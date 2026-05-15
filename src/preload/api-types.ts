@@ -88,6 +88,7 @@ import type {
   WorkspacePortsApi
 } from './api/workspaces/workspace-port-api'
 import type { LinkPreviewApi } from './api/link-preview/link-preview-api'
+import type { LspApi } from './api/lsp/lsp-api'
 import type { WorkspaceSessionApi } from './api/workspaces/workspace-session-api'
 import type {
   FolderWorkspacesApi,
@@ -113,6 +114,7 @@ export type PreloadApi = {
   workspaceSpace: WorkspaceSpaceApi
   workspacePorts: WorkspacePortsApi
   linkPreview: LinkPreviewApi
+  lsp: LspApi
   pty: PtyApi
   feedback: FeedbackApi
   crashReports: CrashReportsApi

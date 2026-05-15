@@ -9,6 +9,7 @@ import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import { lspService } from '../lsp/lsp-service'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { setStructuredAgentSessionTeardownTrigger } from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
 import {
@@ -157,6 +158,8 @@ export function beginDesktopCoreShutdown(
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
   disposeLoadedWslHookRelays()
+  // Language servers are app-owned children; stop them rather than rely on stdin EOF.
+  void lspService.disposeAll()
   // A closed WSL-host channel still in its EOF grace must not outlive the app.
   const wslChannelCleanup =
     process.platform === 'win32'
