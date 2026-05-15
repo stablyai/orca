@@ -31,6 +31,7 @@ import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-to
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
+import { ensureMonacoLspProviders } from '../../monaco-lsp'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
 
@@ -97,6 +98,7 @@ runMonacoSetupSteps([
   ['diff editor disposal guard', () => installMonacoDiffEditorDisposalGuard(monaco)],
   ['diff viewport tokenization', () => installMonacoDiffViewportTokenization(monaco)],
   ['peek references preview options', installMonacoPeekReferencesPreviewOptions],
+  ['language server providers', () => ensureMonacoLspProviders(monaco)],
   // Sandboxed navigator.clipboard blocks Monaco Paste; use trusted IPC as native Cmd+V does.
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
