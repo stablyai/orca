@@ -2,13 +2,15 @@ import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
+import type { TaskRow, TaskStatus } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { abbreviateOrchestrationTasks } from '#shared/orchestration/orchestration-task-summary'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import { parseOrchestrationTaskDepsFlag } from '../../../../orchestration/coordinator/dispatch/task-deps-flag'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import type {
   InboxReplyMessage,
   InboxReplyPage
@@ -226,7 +228,17 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         recordMutationReceipt?.(receipt)
         return receipt
       }
-      const task = db.taskStatus.updateTaskStatus(params.id!, params.status!, params.result)
+      // Why: deps first, so an explicit --status is the final word; one transaction, so a refused --status leaves the deps as they were.
+      const task = runLifecycleWriteTransaction(db.db, 'task_update', () => {
+        let updated: TaskRow | undefined
+        if (params.deps !== undefined) {
+          updated = db.tasks.updateTaskDeps(params.id!, parseOrchestrationTaskDepsFlag(params.deps))
+        }
+        if (params.status !== undefined) {
+          updated = db.taskStatus.updateTaskStatus(params.id!, params.status, params.result)
+        }
+        return updated
+      })
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

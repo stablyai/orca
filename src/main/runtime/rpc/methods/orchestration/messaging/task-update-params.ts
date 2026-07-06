@@ -14,6 +14,8 @@ export const TaskUpdateParams = lazyZodSchema(() =>
           error: `Invalid --status; expected one of: ${TASK_STATUSES.join(', ')}`
         })
         .optional(),
+      /** A JSON array of task IDs, as `task-create --deps`; replaces the Task's deps. */
+      deps: OptionalString,
       result: OptionalString,
       note: z
         .string()
@@ -29,21 +31,24 @@ export const TaskUpdateParams = lazyZodSchema(() =>
       senderPaneKey: OptionalString
     })
     .superRefine((params, ctx) => {
-      const hasStatus = params.status !== undefined
+      const editsTask = params.status !== undefined || params.deps !== undefined
       const hasNote = params.note !== undefined
-      if (hasStatus === hasNote) {
+      if (!editsTask && !hasNote) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Choose --status, --deps or --note.' })
+        return
+      }
+      if (hasNote && editsTask) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: hasStatus
-            ? '--note is for passive worker updates and cannot be combined with --status.'
-            : 'Choose --status or --note.'
+          message:
+            '--note is for passive worker updates and cannot be combined with --status or --deps.'
         })
         return
       }
-      if (hasStatus && !params.id) {
+      if (editsTask && !params.id) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Missing --id' })
       }
-      if (hasNote && params.result !== undefined) {
+      if (params.result !== undefined && params.status === undefined) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: '--result requires --status.' })
       }
     })

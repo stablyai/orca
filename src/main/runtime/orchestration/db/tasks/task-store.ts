@@ -4,7 +4,13 @@ import type { DispatchStatus, TaskStatus, TaskRow } from '../orchestration-recor
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
-import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import {
+  beginLifecycleWriteTransaction,
+  commitLifecycleWriteTransaction,
+  rollbackLifecycleWriteTransaction,
+  transitionLifecycleWithDb
+} from '../lifecycle-transition'
+import { OrchestrationError } from '../../orchestration-error'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
 import {
   REMOTE_DISPATCH_LAST_FAILURE,
@@ -35,6 +41,8 @@ type TaskWithDispatchRow = TaskRow & {
   failed_attempt_status: Extract<DispatchStatus, 'failed' | 'circuit_broken'> | null
   last_failure: string | null
 }
+
+const UPDATE_TASK_DEPS_SAVEPOINT = 'update_task_deps'
 
 export class TaskStore extends OrchestrationStore {
   createTask(task: {
@@ -236,6 +244,50 @@ export class TaskStore extends OrchestrationStore {
             to: 'ready'
           })
         }
+      }
+    })
+  }
+
+  /** Rewrites a Task's deps and its readiness, as createTask would compute it for them; edits are refused once a Task left pending/ready. */
+  updateTaskDeps(id: string, deps: string[]): TaskRow | undefined {
+    return this.notifyCrewAfter('updateTaskDeps', id, () => {
+      const transaction = beginLifecycleWriteTransaction(this.db, UPDATE_TASK_DEPS_SAVEPOINT)
+      try {
+        const task = this.getTask(id)
+        if (!task) {
+          commitLifecycleWriteTransaction(this.db, transaction)
+          return undefined
+        }
+        // Why: deps only drive the pending↔ready readiness; under a live Dispatch or a gate's blocked the edges are locked.
+        if (task.status !== 'pending' && task.status !== 'ready') {
+          throw new OrchestrationError(
+            'task_not_startable',
+            `Task ${id} is ${task.status}; deps can only be edited while pending or ready.`,
+            { taskId: id }
+          )
+        }
+        const dependencyStatuses = deps.map((depId) => {
+          if (depId === id) {
+            throw new Error(`Task ${id} cannot depend on itself`)
+          }
+          const dependency = this.getTask(depId)
+          if (!dependency || dependency.run_id !== task.run_id) {
+            throw new Error(`Dependency task ${depId} must belong to run ${task.run_id}`)
+          }
+          return dependency.status
+        })
+        this.db.prepare('UPDATE tasks SET deps = ? WHERE id = ?').run(JSON.stringify(deps), id)
+        const ready = dependencyStatuses.every((status) => status === 'completed')
+        const status = ready ? 'ready' : 'pending'
+        if (task.status !== status) {
+          transitionLifecycleWithDb(this.db, { entity: 'task', id, from: task.status, to: status })
+        }
+        const updatedTask = this.getTask(id)
+        commitLifecycleWriteTransaction(this.db, transaction)
+        return updatedTask
+      } catch (error) {
+        rollbackLifecycleWriteTransaction(this.db, transaction)
+        throw error
       }
     })
   }
