@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS,
+  recordNativeChatOptimisticSendForExitGuard,
+  shouldSuppressNativeChatExitForPane
+} from './native-chat-exit-suppress'
+import { resolveNativeChatLeafRoute } from './pane/routing/native-chat-leaf-routing'
+import {
+  appendPendingSendCache,
+  clearPendingSendCacheForTests,
+  shouldSuppressNativeChatExitForPane as shouldSuppressPendingExit,
+  writePendingSendCache
+} from './session/terminal/delivery/native-chat-pending'
+
+afterEach(() => {
+  clearPendingSendCacheForTests()
+})
+
+describe('shouldSuppressNativeChatExitForPane', () => {
+  it('suppresses when pending entries exist for the pane', () => {
+    const cache = new Map([['tab:leaf\0codex', [{ sentAt: 10 }]]])
+    expect(shouldSuppressNativeChatExitForPane('tab:leaf', cache, 11)).toBe(true)
+  })
+
+  it('suppresses within grace after recording a send even if pending is empty', () => {
+    recordNativeChatOptimisticSendForExitGuard('tab:leaf', 1_000)
+    const empty = new Map<string, { sentAt: number }[]>()
+    expect(
+      shouldSuppressNativeChatExitForPane(
+        'tab:leaf',
+        empty,
+        1_000 + NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS - 1
+      )
+    ).toBe(true)
+    expect(
+      shouldSuppressNativeChatExitForPane(
+        'tab:leaf',
+        empty,
+        1_000 + NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS
+      )
+    ).toBe(false)
+  })
+
+  it('does not suppress other panes', () => {
+    recordNativeChatOptimisticSendForExitGuard('tab:leaf-a', 50)
+    const cache = new Map([['tab:leaf-a\0codex', [{ sentAt: 50 }]]])
+    expect(shouldSuppressNativeChatExitForPane('tab:leaf-b', cache, 60)).toBe(false)
+  })
+})
+
+describe('native-chat exit suppression integration', () => {
+  it('uses pending sends and the post-send grace window from the delivery cache', () => {
+    const scope = { paneKey: 'tab-1:leaf-a', agent: 'codex' }
+    const sentAt = 1_000
+    appendPendingSendCache(scope, { id: 'p1', text: 'ordinary prose', sentAt })
+
+    expect(shouldSuppressPendingExit(scope.paneKey, sentAt + 10)).toBe(true)
+    writePendingSendCache(scope, [])
+    expect(
+      shouldSuppressPendingExit(scope.paneKey, sentAt + NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS - 1)
+    ).toBe(true)
+    expect(
+      shouldSuppressPendingExit(scope.paneKey, sentAt + NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS)
+    ).toBe(false)
+  })
+
+  it('keeps a mounted chat leaf on a transient confirmed exit but exits after the leaf closes', () => {
+    expect(
+      resolveNativeChatLeafRoute({
+        isChatViewMode: true,
+        chatLeafId: 'agent-leaf',
+        activeLeafId: 'agent-leaf',
+        chatLeafStillMounted: true,
+        activeLeafIsEligible: true,
+        chatLeafHasConfirmedAgentExit: true,
+        suppressExitChat: true
+      })
+    ).toEqual({ chatLeafId: 'agent-leaf', exitChat: false })
+    expect(
+      resolveNativeChatLeafRoute({
+        isChatViewMode: true,
+        chatLeafId: 'closed-leaf',
+        activeLeafId: 'shell-leaf',
+        chatLeafStillMounted: false,
+        activeLeafIsEligible: false,
+        chatLeafHasConfirmedAgentExit: true,
+        suppressExitChat: true
+      })
+    ).toEqual({ chatLeafId: null, exitChat: true })
+  })
+})
