@@ -12,6 +12,9 @@ import {
 } from '../../native-chat/pane/routing/native-chat-leaf-routing'
 import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
 import { readTerminalComposerDraft } from './terminal-composer-draft-read'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
+import { shouldSuppressNativeChatExitForPane } from '../../native-chat/session/terminal/delivery/native-chat-pending'
 
 export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
   const {
@@ -148,6 +151,12 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
         }
       }
       if (route.exitChat && unifiedTabId) {
+        // Why: post-hoc triage for #10098 — ordinary send must not flip Chat UI
+        // without a recorded programmatic handoff reason.
+        recordRendererCrashBreadcrumb('native_chat_exit_to_terminal', {
+          reason: 'leaf_route',
+          chatLeafId: route.chatLeafId
+        })
         setTabViewMode(unifiedTabId, 'terminal')
       }
     },
@@ -169,6 +178,14 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       }
       const panes = managerRef.current?.getPanes() ?? []
       const activeLeafId = managerRef.current?.getActivePane()?.leafId ?? null
+      const paneKey = makePaneKey(tabId, leafId)
+      const suppressExitChat = shouldSuppressNativeChatExitForPane(paneKey)
+      if (suppressExitChat) {
+        recordRendererCrashBreadcrumb('native_chat_agent_exit_suppressed', {
+          reason: 'recent_chat_send',
+          paneKey
+        })
+      }
       applyNativeChatLeafRoute(
         resolveNativeChatLeafRoute({
           isChatViewMode,
@@ -176,11 +193,12 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
           activeLeafId,
           chatLeafStillMounted: panes.some((pane) => pane.leafId === chatLeafId),
           activeLeafIsEligible: isChatEligibleForLeaf(activeLeafId),
-          chatLeafHasConfirmedAgentExit: true
+          chatLeafHasConfirmedAgentExit: true,
+          suppressExitChat
         })
       )
     },
-    [applyNativeChatLeafRoute, chatLeafId, isChatEligibleForLeaf, isChatViewMode, managerRef]
+    [applyNativeChatLeafRoute, chatLeafId, isChatEligibleForLeaf, isChatViewMode, managerRef, tabId]
   )
   useEffect(() => {
     onAgentExitedRef.current = handleConfirmedAgentExit

@@ -11,6 +11,13 @@ import {
   matchingNativeChatUserContentCounts,
   nativeChatPendingContentKey
 } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+import {
+  clearNativeChatExitSuppressForTests,
+  recordNativeChatOptimisticSendForExitGuard,
+  shouldSuppressNativeChatExitForPane as shouldSuppressNativeChatExitForPaneImpl
+} from '../../../native-chat-exit-suppress'
+
+export { NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS } from '../../../native-chat-exit-suppress'
 
 export type NativeChatPendingSendScope = {
   paneKey: string
@@ -53,7 +60,19 @@ export function appendPendingSendCache(
     (candidate) => !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
   )
   const next = assignNativeChatPendingOccurrence(existing, entry)
+  recordNativeChatOptimisticSendForExitGuard(scope.paneKey, next.sentAt)
   return writePendingSendCache(scope, [...existing, next])
+}
+
+/** Facade so TerminalPane can query without importing the cache Map. */
+export function shouldSuppressNativeChatExitForPane(paneKey: string, nowMs = Date.now()): boolean {
+  return shouldSuppressNativeChatExitForPaneImpl(paneKey, pendingSendCache, nowMs)
+}
+
+export function clearPendingSendCacheForTests(): void {
+  pendingSendCache.clear()
+  clearNativeChatExitSuppressForTests()
+  pendingSendCounter = 0
 }
 
 // Synthetic launch ids never match real turns; reconcile normalized user text instead.
