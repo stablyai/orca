@@ -71,18 +71,22 @@ export function getCompactAgentSecondary(
   t?: Translate
 ): string {
   const status = getCompactAgentStatus(agent, now, lastAssistantMessageOverride, presentation, t)
-  if (status) {
-    return status
+  const detail = status
+    ? status
+    : !hideIcon
+      ? ''
+      : agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()
+        ? ''
+        : formatAgentTypeLabel(agent.agentType)
+  // Why: spawn attribution stays on this card; say which sibling the live cwd is in (#10572).
+  const mismatch = agent.liveWorktreeMismatchLabel?.trim() ?? ''
+  if (mismatch && detail) {
+    return `${mismatch} · ${detail}`
   }
-  // The provider icon already names the agent.
-  if (!hideIcon) {
-    return ''
+  if (mismatch) {
+    return mismatch
   }
-  // Why: child rows without descriptions use their role as primary text; repeating its formatted label adds no information.
-  if (agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()) {
-    return ''
-  }
-  return formatAgentTypeLabel(agent.agentType)
+  return detail
 }
 
 /** When the row's short age counts from: when it finished, else when it started. */
