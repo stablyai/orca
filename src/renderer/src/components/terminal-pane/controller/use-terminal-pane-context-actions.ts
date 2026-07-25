@@ -35,6 +35,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     renameUserRequestedBlurCommitRef,
     renameValue,
     renamingPaneId,
+    requestOpenLinksInAppPreference,
     rightClickToPaste,
     setAgentSessionContinuation,
     setAgentSessionFork,
@@ -85,7 +86,8 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     onAgentSessionForkReady: setAgentSessionFork,
     onAgentSessionContinuationReady: setAgentSessionContinuation,
     forceBracketedMultilineTextPaste,
-    rightClickToPaste
+    rightClickToPaste,
+    requestOpenLinksInAppPreference
   })
   const {
     executionHostId: quickCommandExecutionHostId,
