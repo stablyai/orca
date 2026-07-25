@@ -80,4 +80,16 @@ describe('readTerminalContextText', () => {
       'User: build X\nAgent  working'
     )
   })
+
+  it('reads the requested scrollback depth for Copy Context (#10395)', async () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `ROW_${String(index).padStart(2, '0')}`).join(
+      '\r\n'
+    )
+    const shallow = await withTerminal(lines, 40, (terminal) => readTerminalContextText(terminal, 2))
+    const deep = await withTerminal(lines, 40, (terminal) => readTerminalContextText(terminal, 20))
+    expect(shallow.startsWith('ROW_00')).toBe(false)
+    expect(shallow).toContain('ROW_19')
+    expect(deep).toContain('ROW_00')
+    expect(deep).toContain('ROW_19')
+  })
 })
