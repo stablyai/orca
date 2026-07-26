@@ -66,20 +66,17 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.getWorkspaceSessionForWorktree(list)
       const resolvedLaunchOpts = heldTerminalCreate({ id: list }, agentOpts)
-      const wrappedLaunchOpts = {
+      const shellCommandWrapper = this.store?.getSettings?.().shellCommandWrapper
+      const bareLaunchOpts = {
         ...resolvedLaunchOpts,
         ...(resolvedLaunchOpts.command
           ? {
-              command: applyShellCommandWrapper(
-                this.store?.getSettings?.().shellCommandWrapper,
-                resolvedLaunchOpts.command
-              ),
               claudeAgentTeamsSourceCommand:
                 resolvedLaunchOpts.claudeAgentTeamsSourceCommand ?? resolvedLaunchOpts.command
             }
           : {})
       }
-      const launchOpts = inCallerTabGroup(saved, list, wrappedLaunchOpts)
+      const launchOpts = inCallerTabGroup(saved, list, bareLaunchOpts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -150,9 +147,14 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           result = await spawnInAdmittedPane(this.store, ptyController, {
             ...initialSize,
             cwd,
-            command: sequencedStartupCommand
-              ? launchOpts.command
-              : (agentTeamsPlan?.command ?? launchOpts.command),
+            // Why: wrap after teams/sequencing so setup-vs-agent distinction stays real and
+            // teammate-enhanced commands still go through the opt-in shell template.
+            command: applyShellCommandWrapper(
+              shellCommandWrapper,
+              sequencedStartupCommand
+                ? launchOpts.command
+                : (agentTeamsPlan?.command ?? launchOpts.command)
+            ),
             launchAgent: launchOpts.launchAgent,
             ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
