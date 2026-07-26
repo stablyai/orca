@@ -69,16 +69,15 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const resolvedLaunchOpts = heldTerminalCreate({ id: list }, agentOpts)
-      // Why: keep Agent Teams inference on the bare command while the rebase moves wrapping
-      // from launch planning to the final spawn boundary.
+      const shellCommandWrapper = this.store?.getSettings?.().shellCommandWrapper
+      // Why: keep command unwrapped through Agent Teams planning/sequencing so a shell
+      // wrapper alone cannot look like setup sequencing (source !== command). Wrap only
+      // the final spawn command. claudeAgentTeamsSourceCommand stays on the bare agent
+      // line so teammate-mode inference still sees `claude`, not `devenv shell -- claude`.
       const launchOpts = {
         ...resolvedLaunchOpts,
         ...(resolvedLaunchOpts.command
           ? {
-              command: applyShellCommandWrapper(
-                this.store?.getSettings?.().shellCommandWrapper,
-                resolvedLaunchOpts.command
-              ),
               claudeAgentTeamsSourceCommand:
                 resolvedLaunchOpts.claudeAgentTeamsSourceCommand ?? resolvedLaunchOpts.command
             }
@@ -156,9 +155,14 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           result = await spawnInAdmittedPane(this.store, ptyController, {
             ...initialSize,
             cwd,
-            command: sequencedStartupCommand
-              ? launchOpts.command
-              : (agentTeamsPlan?.command ?? launchOpts.command),
+            // Why: wrap after teams/sequencing so setup-vs-agent distinction stays real and
+            // teammate-enhanced commands still go through the opt-in shell template.
+            command: applyShellCommandWrapper(
+              shellCommandWrapper,
+              sequencedStartupCommand
+                ? launchOpts.command
+                : (agentTeamsPlan?.command ?? launchOpts.command)
+            ),
             launchAgent: launchOpts.launchAgent,
             ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
