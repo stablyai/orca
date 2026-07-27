@@ -260,6 +260,9 @@ export function attachDividerDrag(
   }
 
   const onDoubleClick = (): void => {
+    // The second click of a double-click also starts a drag. Drop that capture
+    // before equalize so the two do not fight (#9644).
+    finishActiveDrag(false)
     const split = divider.parentElement
     const runRoot = split && findSameAxisRunRoot(split)
     if (!runRoot || !equalizePaneSplitSizes(runRoot, getSplitDirection(runRoot))) {

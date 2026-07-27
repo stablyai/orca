@@ -1,4 +1,5 @@
 import type { PaneStyleOptions, ManagedPaneInternal } from '../pane-manager-types'
+import { applyDividerEqualizeHint } from './pane-divider-equalize-hint'
 import { attachDividerDrag, disposeDividerDrag, type DividerCallbacks } from './pane-divider-drag'
 
 export function createDivider(isVertical: boolean, callbacks: DividerCallbacks): HTMLElement {
@@ -8,6 +9,9 @@ export function createDivider(isVertical: boolean, callbacks: DividerCallbacks):
   divider.style.cursor = isVertical ? 'col-resize' : 'row-resize'
   divider.style.flex = 'none'
   divider.style.position = 'relative'
+  // Double-click equalize is easy to miss. A native tooltip teaches it without
+  // permanent chrome (#9644). The gesture itself stays equalizePaneSplitSizes.
+  applyDividerEqualizeHint(divider, isVertical)
 
   attachDividerDrag(divider, isVertical, callbacks)
   return divider
