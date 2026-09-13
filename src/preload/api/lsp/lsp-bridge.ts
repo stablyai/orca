@@ -10,6 +10,7 @@ export const lspApi = {
   completion: (args) => ipcRenderer.invoke('lsp:completion', args),
   hover: (args) => ipcRenderer.invoke('lsp:hover', args),
   definition: (args) => ipcRenderer.invoke('lsp:definition', args),
+  references: (args) => ipcRenderer.invoke('lsp:references', args),
   getStats: () => ipcRenderer.invoke('lsp:getStats'),
   onDiagnostics: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: LspDiagnosticsEvent): void =>
