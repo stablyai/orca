@@ -538,6 +538,21 @@ describe('terminal path helpers', () => {
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
+    it('keeps a line-range suffix in the link and opens at its start', () => {
+      const [link] = extractTerminalFileLinks('fakesnow/cursor.py:447-464')
+      expect(link).toMatchObject({
+        pathText: 'fakesnow/cursor.py',
+        line: 447,
+        column: null,
+        displayText: 'fakesnow/cursor.py:447-464'
+      })
+      expect(resolveTerminalFileLink(link, '/repo')).toEqual({
+        absolutePath: '/repo/fakesnow/cursor.py',
+        line: 447,
+        column: null
+      })
+    })
+
     it('keeps Unicode path segments in the detected range', () => {
       expect(extractTerminalFileLinks('/tmp/报告.html').map((link) => link.displayText)).toEqual([
         '/tmp/报告.html'
@@ -672,6 +687,7 @@ describe('terminal path helpers', () => {
   it.each([
     ['file:///tmp/mod.py:1:0', 1, null],
     ['file:///tmp/mod.py:0:5', null, null],
+    ['file:///tmp/mod.py:0-5', null, null],
     ['file:///tmp/mod.py#L10C0', 10, null],
     ['file:///tmp/mod.py#L0', null, null],
     ['file:///tmp/mod.py:10#L0', 10, null]

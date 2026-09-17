@@ -37,7 +37,7 @@ export function splitPathLineHash(
 function parseUrlPathLineSuffix(
   pathname: string
 ): ({ suffixLength: number } & LineHashLocation) | null {
-  const match = /^.+?(:(\d+)(?::(\d+))?)$/.exec(pathname)
+  const match = /^.+?(:(\d+(?:-\d+)?)(?::(\d+))?)$/.exec(pathname)
   if (!match) {
     return null
   }
