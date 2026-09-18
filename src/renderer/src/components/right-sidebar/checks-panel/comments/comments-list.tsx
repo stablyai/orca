@@ -22,6 +22,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import { CommentsAudienceLoading, CommentsListLoading } from './comments-list-loading'
+import { buildCopyAllCommentsText, CopyAllButton } from './comment-controls'
 import {
   getPRCommentsListDisplayModeLabel,
   PR_COMMENT_LIST_DISPLAY_MODES,
@@ -85,6 +86,7 @@ export function PRCommentsList(
   } = useCommentsListState(props)
   const showLoading = loadingSkeleton && !isAddingComment
   const emptyReadError = comments.length === 0 ? commentsError : null
+  const copyAllText = buildCopyAllCommentsText(visibleComments)
   return (
     <div className="border-t border-border">
       <div
@@ -181,6 +183,12 @@ export function PRCommentsList(
                   </Tooltip>
                 )}
               </>
+            )}
+            {comments.length > 0 && (
+              <CopyAllButton
+                text={copyAllText}
+                disabled={commentsLoading || visibleComments.length === 0}
+              />
             )}
             {comments.length > 0 && (
               <DropdownMenu>
