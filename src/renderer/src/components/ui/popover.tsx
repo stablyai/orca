@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useGatedOverlayOpen } from '@/lib/overlay-allowed-context'
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
@@ -42,8 +43,16 @@ const popoverToneVariants = cva('', {
   }
 })
 
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+function Popover({ open, ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
+  // Why: keep-mounted Tasks popovers portal to body; OverlayAllowedContext closes them with the parent view.
+  const gatedOpen = useGatedOverlayOpen(open)
+  return (
+    <PopoverPrimitive.Root
+      data-slot="popover"
+      {...props}
+      {...(gatedOpen === undefined ? {} : { open: gatedOpen })}
+    />
+  )
 }
 
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {

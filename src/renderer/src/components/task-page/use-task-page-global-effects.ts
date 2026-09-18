@@ -5,6 +5,7 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
+import { useDismissTaskPageOverlaysWhenHidden } from '../use-dismiss-task-page-overlays'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
   return (
@@ -48,7 +49,14 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     selectedLinearIssue,
     selectedJiraIssue,
     newLinearIssueOpen,
-    newJiraIssueOpen
+    newJiraIssueOpen,
+    setNewIssueOpen,
+    setNewLinearIssueOpen,
+    setNewLinearProjectOpen,
+    setNewJiraIssueOpen,
+    setNewJiraIssueProjectComboboxOpen,
+    setLinearConnectOpen,
+    setJiraConnectOpen
   } = model
   const isTasksActive = useAppStoreKey('activeView') === 'tasks'
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
@@ -56,6 +64,15 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
     (taskSource === 'linear' && Boolean(selectedLinearIssue))
+  useDismissTaskPageOverlaysWhenHidden({
+    setNewIssueOpen,
+    setNewLinearIssueOpen,
+    setNewLinearProjectOpen,
+    setNewJiraIssueOpen,
+    setNewJiraIssueProjectComboboxOpen,
+    setLinearConnectOpen,
+    setJiraConnectOpen
+  })
   useEffect(() => {
     if (!isTasksActive) {
       return
