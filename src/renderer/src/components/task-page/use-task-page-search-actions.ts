@@ -1,5 +1,5 @@
 import type { TaskPageGitHubQuietRefreshModel } from './github/refresh/use-task-page-github-quiet-refresh'
-import React, { useCallback } from 'react'
+import React, { useCallback, useEffect } from 'react'
 import type { PRFilterChange } from '@/components/github/PRFilterSections'
 import {
   scopeGitHubTaskSearch,
@@ -12,10 +12,16 @@ import { translate } from '@/i18n/i18n'
 import type { GitHubTaskKind } from '@/components/task-page/task-page-localized-options'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel) {
   const {
     setTaskResumeState,
+    activeModal,
     updateSettings,
+    taskSource,
+    githubMode,
     taskSearchInput,
     appliedTaskSearch,
     filteredDraftResumeRef,
@@ -24,8 +30,15 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     setActiveTaskPreset,
     setTasksFiltering,
     setTaskRefreshNonce,
-    activeGithubTaskKind
+    activeGithubTaskKind,
+    dialogWorkItem,
+    newIssueOpen,
+    newLinearProjectOpen,
+    newLinearIssueOpen,
+    newJiraIssueOpen,
+    taskSearchInputRef
   } = model
+  const isTasksActive = useAppStoreKey('activeView') === 'tasks'
   const applyPRFilterChange = useCallback(
     (change: PRFilterChange): void => {
       const applied = scopeGitHubTaskSearch(appliedTaskSearch, activeGithubTaskKind)
@@ -164,6 +177,65 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     },
     [handleApplyTaskSearch]
   )
+  useEffect(() => {
+    if (
+      !isTasksActive ||
+      taskSource !== 'github' ||
+      githubMode !== 'items' ||
+      dialogWorkItem ||
+      newIssueOpen ||
+      newLinearProjectOpen ||
+      newLinearIssueOpen ||
+      newJiraIssueOpen ||
+      activeModal !== 'none'
+    ) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const isMac = navigator.userAgent.includes('Mac')
+      const modifierPressed = isMac ? event.metaKey : event.ctrlKey
+      if (
+        useAppStore.getState().activeView !== 'tasks' ||
+        !modifierPressed ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'f'
+      ) {
+        return
+      }
+      const input = taskSearchInputRef.current
+      if (!input) {
+        return
+      }
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        target !== input &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      input.focus()
+      input.select()
+    }
+    addAppKeyListener('keydown', onKeyDown)
+    return () => removeAppKeyListener('keydown', onKeyDown)
+  }, [
+    activeModal,
+    dialogWorkItem,
+    githubMode,
+    isTasksActive,
+    newIssueOpen,
+    newLinearProjectOpen,
+    newLinearIssueOpen,
+    newJiraIssueOpen,
+    taskSource,
+    taskSearchInputRef
+  ])
   return {
     ...model,
     applyPRFilterChange,

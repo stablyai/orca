@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
@@ -49,12 +50,16 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     newLinearIssueOpen,
     newJiraIssueOpen
   } = model
+  const isTasksActive = useAppStoreKey('activeView') === 'tasks'
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
     (taskSource === 'linear' && Boolean(selectedLinearIssue))
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     // Why: when a modal is open, let it own Esc dismissal.
     if (
       selectedJiraIssue ||
@@ -106,23 +111,30 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     closeTaskDetailPage,
     closeTaskPage,
     detailPageOpen,
+    isTasksActive,
     newIssueOpen,
     newLinearIssueOpen,
     newJiraIssueOpen,
     selectedJiraIssue
   ])
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
     void refreshPreflightStatus()
-  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  }, [expectedPreflightContextKey, isTasksActive, refreshPreflightStatus])
   useTaskPagePreflightRetry(
-    model.taskSourceHostAvailability,
-    model.runtimeTaskSourceHostIds,
+    isTasksActive ? model.taskSourceHostAvailability : [],
+    isTasksActive ? model.runtimeTaskSourceHostIds : [],
     preflightStatusLoading,
     refreshPreflightStatus,
     model.retryRuntimePreflight
   )
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -136,6 +148,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
+    isTasksActive,
     providerRuntimeContextKey
   ])
 
