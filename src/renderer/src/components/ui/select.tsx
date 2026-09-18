@@ -11,7 +11,12 @@ import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-f
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useGatedOverlayState } from '@/lib/overlay-allowed-context'
 
-function Select({ open: controlledOpen, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+function Select({
+  open: controlledOpen,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Root>) {
   const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
   return (
     <SelectPrimitive.Root

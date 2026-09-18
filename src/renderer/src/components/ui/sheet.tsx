@@ -16,14 +16,20 @@ import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useTranslate } from '@/i18n/use-translate'
 
-function Sheet({ open, ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  // Why: keep-mounted Tasks sheets portal to body; OverlayAllowedContext closes them without dropping selection.
-  const gatedOpen = useGatedOverlayOpen(open)
+function Sheet({
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root>) {
+  // Why: stay controlled while gating; parent `open` still restores the sheet when Tasks returns.
+  const gated = useGatedOverlayOpen(open, onOpenChange, defaultOpen)
   return (
     <SheetPrimitive.Root
       data-slot="sheet"
       {...props}
-      {...(gatedOpen === undefined ? {} : { open: gatedOpen })}
+      open={gated.open}
+      onOpenChange={gated.onOpenChange}
     />
   )
 }
