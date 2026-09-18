@@ -35,6 +35,7 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   /** Read only when nothing cheaper decides: it searches the project catalog. */
   getProjectRuntime?: () => ProjectExecutionRuntimeResolution | undefined
   runtimeCliCommand?: OrchestrationCliCommand
+  hostPlatform?: NodeJS.Platform
 }): OrchestrationCliCommand {
   if (args.connectionId) {
     return 'orca'
@@ -42,8 +43,15 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   if (args.runtimeCliCommand) {
     return args.runtimeCliCommand
   }
+  if (args.isWsl === true) {
+    return 'orca-ide'
+  }
+  // Why: GNOME's screen reader also installs `/usr/bin/orca`; Linux workers need Orca's scoped launcher.
+  if (args.hostPlatform === 'linux') {
+    return 'orca-ide'
+  }
   if (args.isWsl !== null && args.isWsl !== undefined) {
-    return args.isWsl ? 'orca-ide' : 'orca'
+    return 'orca'
   }
   const projectRuntime = args.getProjectRuntime?.()
   if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind === 'wsl') {
@@ -51,7 +59,10 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   }
 
   const worktreePath = splitWorktreeIdForFilesystem(args.worktreeId)?.worktreePath
-  return worktreePath && isWslUncPath(worktreePath) ? 'orca-ide' : 'orca'
+  if (worktreePath && isWslUncPath(worktreePath)) {
+    return 'orca-ide'
+  }
+  return 'orca'
 }
 
 export type OrchestrationCliTarget = {
@@ -172,7 +183,8 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
   }
   const cliCommand = resolveTerminalOrchestrationCliCommand({
     ...terminal,
-    runtimeCliCommand: runtimeOrchestrationCliCommand()
+    runtimeCliCommand: runtimeOrchestrationCliCommand(),
+    hostPlatform: process.platform,
   })
   const terminalAgent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
   return {
