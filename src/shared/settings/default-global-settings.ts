@@ -240,6 +240,7 @@ export function buildDefaultSettings(args: {
     skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
+    assignUnassignedGitHubIssuesOnStart: false,
     visibleTaskProviders: [...TASK_PROVIDERS],
     visibleTaskProvidersDefaultedForJira: true,
     defaultRepoSelection: null,
