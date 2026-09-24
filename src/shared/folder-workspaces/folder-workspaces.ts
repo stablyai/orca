@@ -8,6 +8,7 @@ import { normalizeWorkspaceCreatorProvenance } from '../workspace/identity/works
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import { normalizeWorktreeTags } from '../worktree/metadata/worktree-tags'
 import type { OrchestrationWorkspaceProvenance, WorkspaceBotOwner } from '../worktree/types'
 
 function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefined {
@@ -115,6 +116,7 @@ export function normalizeFolderWorkspaces(
     const orchestrationProvenance = normalizeOrchestrationProvenance(raw.orchestrationProvenance)
     const botOwner = normalizeWorkspaceBotOwner(raw.botOwner)
     const orcadRetained = normalizeOrcadRetainedMarker(raw.orcadRetained)
+    const tags = normalizeWorktreeTags(raw.tags)
     seen.add(raw.id)
     // Do not persist fetch-time executionHostId: it may name an unowned runtime authority and lacks a generation fence.
     // connectionId is the durable pin main projects from.
@@ -165,6 +167,7 @@ export function normalizeFolderWorkspaces(
       ...(typeof raw.workspaceStatus === 'string' && raw.workspaceStatus.trim().length > 0
         ? { workspaceStatus: raw.workspaceStatus }
         : {}),
+      ...(tags.length > 0 ? { tags } : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
       ...(raw.pendingFirstAgentMessageRename === true
         ? { pendingFirstAgentMessageRename: true }

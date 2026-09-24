@@ -18,6 +18,7 @@ import {
   applyDiffCommentWrite,
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
+import { applyNormalizedWorktreeTags } from '../../../../shared/worktree/metadata/worktree-tags'
 
 /** Create-time write only; never persisted. A create at a reused path replaces the old row. */
 export type WorktreeMetaCreateMutation = {
@@ -104,6 +105,7 @@ export function mergeWorktreeMetaForWrite(
   )
     ? sourceContext
     : null
+  applyNormalizedWorktreeTags(updated)
   updated.instanceId ||= randomUUID()
   return updated
 }
