@@ -103,6 +103,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
         })
         return applied(reply) && reply.ok ? (reply.result.createdTabs ?? []) : null
       },
+      getSettings: () => this.requireStore().getSettings(),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
         this.setupCompletionTokenByPtyId.set(ptyId, token)
