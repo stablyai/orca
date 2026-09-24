@@ -45,6 +45,7 @@ export function useComposerSubmitOrchestration(
     linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,
     note: target.sourceContextState.note,
+    tags: target.sourceContextState.tags,
     onCreated: target.composerTargetStore.onCreated,
     persistDraft: target.composerTargetStore.persistDraft,
     resolvePendingSmartGitHubSubmit:
@@ -93,6 +94,7 @@ export function useComposerSubmitOrchestration(
     loadHookCheckForRepo: target.providerRuntimeSync.loadHookCheckForRepo,
     name: target.sourceContextState.name,
     note: target.sourceContextState.note,
+    tags: target.sourceContextState.tags,
     prepareQuickSubmitSource: quickSubmitSourcePreparation.prepareQuickSubmitSource,
     repoId: target.initialTargetState.repoId,
     resolvedSetupDecision: target.derivedComposerState.resolvedSetupDecision,

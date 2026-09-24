@@ -19,6 +19,7 @@ import {
 } from '@/lib/text-input/paste/text-control-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import { ComposerTagsField } from './ComposerTagsField'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const LazySparseCheckoutPresetSelect = lazyWithRetry(
@@ -60,6 +61,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'activeFolderWorkspaceId'
   | 'note'
   | 'onNoteChange'
+  | 'tags'
+  | 'onTagsChange'
   | 'setupControlsEnabled'
   | 'setupConfig'
   | 'setupFailure'
@@ -105,6 +108,8 @@ export function NewWorkspaceComposerAdvancedSection({
   activeFolderWorkspaceId = null,
   note,
   onNoteChange,
+  tags,
+  onTagsChange,
   setupControlsEnabled = true,
   setupConfig,
   setupFailure = null,
@@ -260,6 +265,7 @@ export function NewWorkspaceComposerAdvancedSection({
               </div>
             ) : null}
 
+            <ComposerTagsField tags={tags} onTagsChange={onTagsChange} disabled={!advancedOpen} />
             {showSetupRow && setupConfig ? (
               <WorkspaceSetupSection
                 layout="compact"
