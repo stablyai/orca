@@ -44,6 +44,7 @@ export type RuntimeStore = {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo?: Store['pruneSessionlessMissingLocalWorktreeMetadataForRepo']
   getProfileStorageDirectory?: Store['getProfileStorageDirectory']
   getWorktreeMeta: Store['getWorktreeMeta']
+  getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']
   setWorktreeMeta: Store['setWorktreeMeta']
   setWorktreeMetaBatch: Store['setWorktreeMetaBatch']
   getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']

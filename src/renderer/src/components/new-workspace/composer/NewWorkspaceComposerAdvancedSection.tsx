@@ -63,6 +63,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'onNoteChange'
   | 'tags'
   | 'onTagsChange'
+  | 'tagDraft'
+  | 'onTagDraftChange'
   | 'setupControlsEnabled'
   | 'setupConfig'
   | 'setupFailure'
@@ -110,6 +112,8 @@ export function NewWorkspaceComposerAdvancedSection({
   onNoteChange,
   tags,
   onTagsChange,
+  tagDraft,
+  onTagDraftChange,
   setupControlsEnabled = true,
   setupConfig,
   setupFailure = null,
@@ -265,7 +269,7 @@ export function NewWorkspaceComposerAdvancedSection({
               </div>
             ) : null}
 
-            <ComposerTagsField tags={tags} onTagsChange={onTagsChange} disabled={!advancedOpen} />
+            <ComposerTagsField tags={tags} onTagsChange={onTagsChange} draft={tagDraft} onDraftChange={onTagDraftChange} disabled={!advancedOpen} />
             {showSetupRow && setupConfig ? (
               <WorkspaceSetupSection
                 layout="compact"
