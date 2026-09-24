@@ -127,6 +127,8 @@ export type NewWorkspaceComposerCardProps = {
   onCreate: () => void
   note: string
   onNoteChange: (value: string) => void
+  tags: string[]
+  onTagsChange: (tags: string[]) => void
   setupConfig: SetupConfig | null
   setupFailure?: ComposerSetupFailure | null
   requiresExplicitSetupChoice: boolean
