@@ -44,6 +44,7 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
+import { TagHeaderMenu } from './tag-header-actions'
 import {
   RepoHeaderCreateWorkspaceButton,
   RepoHeaderProjectActionsMenu
@@ -387,6 +388,7 @@ export function renderWorktreeSectionHeaderRow(
                 />
               ) : null}
 
+              {row.icon.kind === 'tag' && row.label ? <TagHeaderMenu tag={row.label} /> : null}
               {row.repo && ctx.groupBy === 'repo' ? (
                 <RepoHeaderProjectActionsMenu
                   repo={row.repo}
@@ -397,6 +399,7 @@ export function renderWorktreeSectionHeaderRow(
                 />
               ) : null}
 
+              {row.icon.kind === 'tag' && row.label ? <TagHeaderMenu tag={row.label} /> : null}
               {row.repo && ctx.groupBy === 'repo' ? (
                 <RepoHeaderCreateWorkspaceButton
                   key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}

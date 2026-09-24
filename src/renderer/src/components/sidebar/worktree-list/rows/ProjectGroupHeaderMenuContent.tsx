@@ -19,7 +19,8 @@ export function ProjectGroupHeaderMenuContent({
   projectGroup,
   onRefreshProjectGroup,
   onRename,
-  onDelete
+  onDelete,
+  copy
 }: {
   groupId: string
   hostId?: ExecutionHostId
@@ -28,6 +29,7 @@ export function ProjectGroupHeaderMenuContent({
   onRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
+  copy?: { actionsLabel: string; renameLabel: string; deleteLabel: string }
 }): React.JSX.Element {
   const t = useTranslate()
   const onRefresh = getFolderProjectGroupRefreshHandler(projectGroup, onRefreshProjectGroup)
@@ -89,10 +91,10 @@ export function ProjectGroupHeaderMenuContent({
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
-        {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
+        {copy?.renameLabel ?? t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
       </DropdownMenuItem>
       <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
-        {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
+        {copy?.deleteLabel ?? t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
       </DropdownMenuItem>
     </DropdownMenuContent>
   )

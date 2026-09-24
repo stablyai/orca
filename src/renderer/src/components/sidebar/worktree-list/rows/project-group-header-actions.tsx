@@ -32,7 +32,8 @@ export function ProjectGroupHeaderMenu({
   projectGroup,
   onRefreshProjectGroup,
   onRename,
-  onDelete
+  onDelete,
+  copy
 }: {
   groupId: string
   /** Owner host of the group row, so rename/delete route to the host that holds it. */
@@ -42,6 +43,8 @@ export function ProjectGroupHeaderMenu({
   onRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
+  /** Overrides for headers that are not project groups, such as tag sections. */
+  copy?: { actionsLabel: string; renameLabel: string; deleteLabel: string }
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -55,11 +58,12 @@ export function ProjectGroupHeaderMenu({
           size="icon-xs"
           className={REPO_HEADER_ACTION_BUTTON_CLASS}
           data-repo-header-action=""
-          aria-label={t(
-            'auto.components.sidebar.WorktreeList.79465e9034',
-            'Group actions for {{value0}}',
-            { value0: label }
-          )}
+          aria-label={
+            copy?.actionsLabel ??
+            t('auto.components.sidebar.WorktreeList.79465e9034', 'Group actions for {{value0}}', {
+              value0: label
+            })
+          }
           onClick={(event) => event.stopPropagation()}
           onKeyDown={stopRepoHeaderKeyboardToggle}
           onPointerDown={handleRepoHeaderActionPointerDown}
@@ -77,6 +81,7 @@ export function ProjectGroupHeaderMenu({
             onRefreshProjectGroup={onRefreshProjectGroup}
             onRename={onRename}
             onDelete={onDelete}
+            copy={copy}
           />
         </React.Suspense>
       ) : null}
