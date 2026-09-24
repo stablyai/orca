@@ -3,7 +3,7 @@ import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
-import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
+import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
 import {
   getHostWorktreeIds,
@@ -27,8 +27,10 @@ import type {
   GroupHeaderRow,
   RepoOfWorktree,
   Row,
+  SidebarHeaderIcon,
   WorktreeGroupBy
 } from '../row-types'
+import { UNTAGGED_GROUP_KEY } from './tag-groups'
 
 /** Everything section emission reads that stays fixed for one planSidebarRows call. */
 export type SectionAppendContext = {
@@ -159,12 +161,15 @@ export function appendOrderedGroups(
         worktreeIds: group.items.map((worktree) => worktree.id)
       }
     } else {
-      const prGroup = key.replace(/^pr:/, '') as PRGroupKey
+      const icon: SidebarHeaderIcon = groupBy === 'tag'
+        ? key === UNTAGGED_GROUP_KEY ? { kind: 'untagged' } : { kind: 'tag' }
+        : { kind: 'pr-status', prGroup: PR_GROUP_ORDER.find((prGroup) => getPRLaneKey(prGroup) === key) ?? 'in-progress' }
       header = {
         type: 'header',
         key,
         count: group.items.length + folderPairs.length,
-        icon: { kind: 'pr-status', prGroup },
+        icon,
+        ...(icon.kind === 'tag' ? { label: group.label } : {}),
         ...getLaneHostWorktreeScope(group.items, folderPairs, repoOf, defaultHostId),
         worktreeIds: group.items.map((worktree) => worktree.id)
       }
@@ -220,7 +225,8 @@ export function appendOrderedGroups(
         sectionKey: key,
         hostContextLabelByRepoId,
         hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels,
-        folderPairByIdentity: ctx.folderPairByIdentity
+        folderPairByIdentity: ctx.folderPairByIdentity,
+        sectionScopedFolderRows: groupBy === 'tag'
       })
     }
   }
