@@ -1,6 +1,7 @@
 import { workspaceRowKey } from './renderable-rows'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 
 export function hasRenderedSidebarRowKey(
   sectionRows: readonly HostSectionRow[],
@@ -48,6 +49,8 @@ export function collectRenderedSidebarRowKeys(sectionRows: readonly HostSectionR
       keys.add(row.rowKey)
     } else if (row.type === 'folder-workspace') {
       keys.add(workspaceRowKey(row))
+      // Reveal requests name a folder row by host identity or bare key, not its section-scoped key.
+      keys.add(getFolderWorkspaceHostIdentity(row.folderWorkspace))
       keys.add(folderWorkspaceKey(row.folderWorkspace.id))
     } else if (row.type === 'pending-creation') {
       keys.add(`pending:${row.creationId}`)
