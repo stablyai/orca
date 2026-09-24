@@ -44,6 +44,7 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
+import { TagHeaderMenu } from './tag-header-actions'
 import { RepoHeaderMenuScope, RepoHeaderRepoButtons } from './repo-header-project-actions'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
@@ -392,6 +393,7 @@ export function renderWorktreeSectionHeaderRow(
                   />
                 ) : null}
 
+                {row.icon.kind === 'tag' && row.label ? <TagHeaderMenu tag={row.label} /> : null}
                 {row.repo && ctx.groupBy === 'repo' ? (
                   <RepoHeaderRepoButtons
                     repo={row.repo}
