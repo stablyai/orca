@@ -86,6 +86,7 @@ export function normalizeLoadedUiState(
   const expandedCardPropsMigrated = parsed.ui?._expandedWorktreeCardPropertiesDefaulted === true
   const jiraIssueCardPropDefaulted = parsed.ui?._jiraIssueWorktreeCardPropertyDefaulted === true
   const hostCardPropDefaulted = parsed.ui?._hostWorktreeCardPropertyDefaulted === true
+  const tagsCardPropDefaulted = parsed.ui?._tagsWorktreeCardPropertyDefaulted === true
   const hadExperimentOn = readDeprecatedExperimentFlag(parsed)
   const deliberateUncheck =
     hadExperimentOn && Array.isArray(rawCardProps) && !rawCardProps.includes('inline-agents')
@@ -135,7 +136,12 @@ export function normalizeLoadedUiState(
       hostCardPropDefaulted || jiraCandidate.includes('host')
         ? jiraCandidate
         : [...jiraCandidate, 'host' as const]
-    const normalized = normalizeWorktreeCardProperties(hostCandidate)
+    // Why: 'tags' joined the defaults after profiles saved their list; backfill once so it shows up.
+    const tagsCandidate =
+      tagsCardPropDefaulted || hostCandidate.includes('tags')
+        ? hostCandidate
+        : [...hostCandidate, 'tags' as const]
+    const normalized = normalizeWorktreeCardProperties(tagsCandidate)
     const changed =
       normalized.length !== rawCardProps.length ||
       normalized.some((property, index) => property !== rawCardProps[index])
@@ -146,7 +152,8 @@ export function normalizeLoadedUiState(
     !inlineAgentsMigrated ||
     !expandedCardPropsMigrated ||
     !jiraIssueCardPropDefaulted ||
-    !hostCardPropDefaulted
+    !hostCardPropDefaulted ||
+    !tagsCardPropDefaulted
   ) {
     markNeedsSave()
   }
@@ -256,6 +263,7 @@ export function normalizeLoadedUiState(
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
+    _tagsWorktreeCardPropertyDefaulted: true,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : {})
