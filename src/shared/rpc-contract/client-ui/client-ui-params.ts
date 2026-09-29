@@ -145,6 +145,8 @@ export const UiUpdateFields = lazyZodSchema(() =>
       showWorkspaceLineage: z.boolean().optional(),
       sortBy: z.enum(['name', 'smart', 'recent', 'repo', 'manual']).optional(),
       projectOrderBy: z.enum(['manual', 'recent']).optional(),
+      tagOrderBy: z.enum(['name', 'manual', 'activity']).optional(),
+      manualTagOrder: z.array(z.string()).optional(),
       showActiveOnly: z.boolean().optional(),
       hideSleepingWorkspaces: z.boolean().optional(),
       showSleepingWorkspaces: z.boolean().optional(),

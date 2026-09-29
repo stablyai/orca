@@ -180,7 +180,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         filterRepoIds: args.filterRepoIds,
         hiddenProjects: args.ignoreHiddenProjects
           ? NO_HIDDEN_PROJECTS
-          : indexHiddenProjects(repos, defaultHostId)
+          : indexHiddenProjects(repos, defaultHostId),
+        tagOrder: args.tagOrder
       }),
     [
       args.groupBy,
@@ -207,7 +208,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       hostLabelById,
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
-      args.ignoreHiddenProjects
+      args.ignoreHiddenProjects,
+      args.tagOrder
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({

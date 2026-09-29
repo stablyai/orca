@@ -155,7 +155,7 @@ function WorkspaceOptionsContent({
     model.showClearProjectFilter,
     withGroupByInArrange(
       getShownWorkspaceViewSections({
-        groupBy: view.groupBy,
+        groupBy: view.groupBy === 'tag' ? 'none' : view.groupBy,
         hideSleepingWorkspaces: view.filters.hideSleepingWorkspaces,
         hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
         newCardStyle: view.newCardStyle,

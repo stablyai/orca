@@ -60,6 +60,7 @@ import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
+import { DEFAULT_TAG_SECTION_ORDER, type TagSectionOrder } from './sections/tag-section-order'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
@@ -94,6 +95,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Read only in Tag mode; clients without tag grouping leave it out. */
+  tagOrder?: TagSectionOrder
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
@@ -124,7 +127,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     folderWorkspaces,
     hostLabelById,
     defaultHostId,
-    pinnedDisplayPolicy
+    pinnedDisplayPolicy,
+    tagOrder = DEFAULT_TAG_SECTION_ORDER
   } = inputs
   const filterRepoIds = withoutHiddenFilterRepoIds(
     inputs.filterRepoIds,
@@ -182,6 +186,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         pendingByRepo,
         repoOrder,
         projectOrderBy,
+        tagOrder,
         renderableFolderWorkspaces: naturalFolders.renderable,
         projectGroupPaths
       })
