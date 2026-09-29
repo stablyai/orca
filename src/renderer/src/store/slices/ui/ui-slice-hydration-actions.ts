@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/repository/manual-repo-order'
 import { normalizeWorkspaceCleanupBrowseState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-browse-state'
 import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
+import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureTipIds } from '../../../../../shared/feature-education/feature-tips'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
@@ -126,8 +127,10 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           sortBy,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.
           projectOrderBy: ui.projectOrderBy,
+          tagOrderBy: ui.tagOrderBy ?? 'name',
           // Why: Active-only was retired; force the old flag off so an old profile can't invisibly narrow the workspace list.
           showActiveOnly: false,
+          manualTagOrder: normalizeManualTagOrder(ui.manualTagOrder),
           ...hydrateWorkspaceFilters(
             ui,
             s,

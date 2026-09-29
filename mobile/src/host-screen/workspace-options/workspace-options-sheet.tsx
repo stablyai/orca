@@ -184,7 +184,7 @@ function WorkspaceOptionsContent({
     controller.showClearProjectFilter,
     withGroupByInArrange(
       getShownWorkspaceViewSections({
-        groupBy: state.view.groupBy,
+        groupBy: state.view.groupBy === 'tag' ? 'none' : state.view.groupBy,
         hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
         hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
         newCardStyle: state.view.newCardStyle,

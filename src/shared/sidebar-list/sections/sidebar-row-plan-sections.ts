@@ -1,5 +1,5 @@
 import type { Repo } from '../../repository/repo-types'
-import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
+import type { ProjectOrderBy, TagOrderBy } from '../../ui-chrome/ui-chrome-types'
 import type { WorkspaceSortBy } from '../../workspace-view/workspace-row-sort'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type {
@@ -43,6 +43,7 @@ export function buildSidebarOccurrenceSections(args: {
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
   repoOrder?: Map<string, number>
+  tagOrder: { by: TagOrderBy; manual: readonly string[] }
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
@@ -91,6 +92,8 @@ export function buildSidebarOccurrenceSections(args: {
           pendingByRepo,
           repoOrder,
           projectOrderBy,
+          tagOrderBy: args.tagOrder.by,
+          manualTagOrder: args.tagOrder.manual,
           folderWorkspaces: renderableFolderWorkspaces
         })
   if (pinned.length > 0) {
