@@ -6,7 +6,7 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
-import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
+import { createUiTagOrderActions } from './ui-slice-tag-order-actions'
 import {
   DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
   normalizeAgentActivityDisplayMode
@@ -62,15 +62,6 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     projectOrderBy: 'manual',
     setProjectOrderBy: (p) => set({ projectOrderBy: p }),
 
-    tagOrderBy: 'name',
-    // Why its own write rather than the debounced writer: `ui.set` params are
-    // strict, so a host that predates this field rejects the whole patch it
-    // rides in. Alone, only this write is lost against such a host.
-    setTagOrderBy: (t) => {
-      set({ tagOrderBy: t })
-      window.api.ui.set({ tagOrderBy: t }).catch(console.error)
-    },
-
     showActiveOnly: false,
     setShowActiveOnly: (v) => set({ showActiveOnly: v }),
 
@@ -106,13 +97,6 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ automationHostFilter: filter })
     },
     manualRepoOrder: [],
-    manualTagOrder: [],
-    setManualTagOrder: (order) => {
-      const manualTagOrder = normalizeManualTagOrder(order)
-      set({ manualTagOrder })
-      // Why an immediate write: a drop must survive a quit before the debounced writer fires.
-      window.api.ui.set({ manualTagOrder }).catch(console.error)
-    },
 
     hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),
@@ -316,6 +300,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ usageMachine }).catch(console.error)
       set({ usageMachine })
     },
+    ...createUiTagOrderActions(set),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)
