@@ -22,6 +22,7 @@ import {
   OptionalExecutionHostId,
   WorktreeSelector
 } from './worktree-query-params'
+import { isValidWorkspaceUrl } from '../workspace-url'
 
 export * from './worktree-query-params'
 
@@ -62,6 +63,14 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparsePresetId: OptionalString,
     baseRef: OptionalString,
     workspaceStatus: OptionalString,
+    // Why: '' clears; anything else must be an absolute http(s) link.
+    workspaceUrl: z
+      .string()
+      .refine(
+        (value) => value === '' || isValidWorkspaceUrl(value),
+        'URL must be an absolute http(s) URL'
+      )
+      .optional(),
     pushTarget: z
       .object({
         remoteName: z.string(),
