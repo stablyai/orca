@@ -1,16 +1,8 @@
-import { portSystemBrowserOpener } from './server-port-forward-open'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import type { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { runWorkspacePortScanForTarget } from './workspace-port-scan-client'
-import { browserUrlForPort } from './workspace-port-urls'
-import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
-import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
-import { useAppStore } from '@/store/index'
-import { openWorkspacePortInStreamedBrowser } from './workspace-port-remote-browser-open'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
@@ -18,10 +10,16 @@ import type {
   WorkspacePortScanResult
 } from '../../../../shared/workspace/ports/workspace-ports'
 import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
+import { runWorkspacePortScanForTarget } from './workspace-port-scan-client'
+import {
+  openUrlInWorkspaceBrowser,
+  WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON
+} from './workspace-url-open'
+import { browserUrlForPort } from './workspace-port-urls'
+
+export { openUrlInWorkspaceBrowser } from './workspace-url-open'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
-const WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON =
-  'Workspace ports are unavailable for this execution host.'
 
 /** Projection key for the merged multi-host view; never a per-host scan key. */
 export const WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY = 'all-hosts:all'
@@ -78,16 +76,6 @@ export async function resolveWorkspacePortBrowserUrl(args: {
   }
 }
 
-// Why: servers without a browser engine (managed SSH, desktop-hosted pages) open links here; ports must too.
-function opensRuntimePortOnThisDesktop(worktreeId: string, environmentId: string): boolean {
-  const state = useAppStore.getState()
-  const capabilities = readRuntimeStatuses().get(environmentId)?.status?.capabilities
-  return (
-    !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
-    canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, environmentId)
-  )
-}
-
 export async function openWorkspacePortInBrowser(args: {
   port: WorkspacePort
   activeWorktreeId?: string | null
@@ -105,62 +93,16 @@ export async function openWorkspacePortInBrowser(args: {
     runtimeTarget: args.runtimeTarget,
     localhostLabelRoute: args.localhostLabelRoute
   })
-  const openInSystemBrowser =
-    args.openInOrcaBrowser === false
-      ? portSystemBrowserOpener(
-          url,
-          args.runtimeTarget,
-          args.port.kind === 'workspace' ? args.port.owner.worktreeId : null
-        )
-      : null
-  if (openInSystemBrowser) {
-    try {
-      await openInSystemBrowser()
-      return { ok: true }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return { ok: false, reason: message || 'Failed to open system browser.' }
-    }
-  }
-
-  const worktreeId =
-    args.port.kind === 'workspace' ? args.port.owner.worktreeId : args.activeWorktreeId
-  if (!worktreeId) {
-    return { ok: false, reason: 'No workspace selected for the browser.' }
-  }
-  // The browser is this navigation’s surface; never add an unrequested shell after the last terminal was closed.
-  activateAndRevealWorktree(worktreeId, { providesInitialSurface: true })
-  if (args.runtimeTarget.kind === 'environment') {
-    try {
-      if (opensRuntimePortOnThisDesktop(worktreeId, args.runtimeTarget.environmentId)) {
-        await openWorkspaceBrowserTab({
-          workspaceId: worktreeId,
-          url,
-          intent: { kind: 'url' },
-          expectedRuntimeEnvironmentId: args.runtimeTarget.environmentId
-        })
-        return { ok: true }
-      }
-      await openWorkspacePortInStreamedBrowser({
-        environmentId: args.runtimeTarget.environmentId,
-        worktreeId,
-        url,
-        createBrowserTab: args.createBrowserTab,
-        setRemoteBrowserPageHandle: args.setRemoteBrowserPageHandle
-      })
-      return { ok: true }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return { ok: false, reason: message || 'Failed to open remote browser.' }
-    }
-  }
-  try {
-    args.createBrowserTab(worktreeId, url, { activate: true })
-    return { ok: true }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return { ok: false, reason: message || 'Failed to open browser.' }
-  }
+  return openUrlInWorkspaceBrowser({
+    url,
+    worktreeId:
+      args.port.kind === 'workspace' ? args.port.owner.worktreeId : (args.activeWorktreeId ?? null),
+    runtimeTarget: args.runtimeTarget,
+    createBrowserTab: args.createBrowserTab,
+    setRemoteBrowserPageHandle: args.setRemoteBrowserPageHandle,
+    openInOrcaBrowser: args.openInOrcaBrowser,
+    portOwnerWorktreeId: args.port.kind === 'workspace' ? args.port.owner.worktreeId : null
+  })
 }
 
 /** Atomically publish host scan plus aggregate so hosts cannot overwrite each other or notify twice. Keep synthetic aggregate keys out of the per-host map or later merges duplicate rows. */
