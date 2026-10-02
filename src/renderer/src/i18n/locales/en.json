@@ -9736,6 +9736,12 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "WorktreeWorkspaceUrlField": {
+          "label": "Link",
+          "placeholder": "https://app.test/admin",
+          "hint": "Opened from the card, the status bar, and the Open Workspace Link shortcut.",
+          "invalid": "Enter a full http:// or https:// link."
         }
       },
       "shared": {
