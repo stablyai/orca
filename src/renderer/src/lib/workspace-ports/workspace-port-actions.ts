@@ -43,6 +43,8 @@ import type {
 } from '../../../../shared/workspace/ports/workspace-ports'
 import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
 
+export { openUrlInWorkspaceBrowser } from './workspace-url-open'
+
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
 function workspacePortTargetUnavailableReason(): string {
   return translate(
