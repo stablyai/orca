@@ -6,7 +6,10 @@ import type {
   PRConflictSummary,
   ProviderCheckSummary
 } from '../github/pull-requests/pull-request-types'
-import type { HostedReviewDecision } from '../source-control/hosted-review/hosted-review-contracts'
+import type {
+  HostedReviewApproval,
+  HostedReviewDecision
+} from '../source-control/hosted-review/hosted-review-contracts'
 
 // Why: flat owner/repo is inadequate — projects nest (`group/subgroup/project`) and self-hosted hosts must travel with the path for URL/glab targeting.
 export type GitLabProjectRef = { host: string; path: string }
@@ -56,6 +59,7 @@ export type MRInfo = {
   conflictSummary?: PRConflictSummary
   /** Project the merge request was read from. */
   projectRef?: GitLabProjectRef
+  approval?: HostedReviewApproval
 }
 
 // Why: GitLab emoji awards are open-ended, so we carry the raw award name and let the renderer decide.
@@ -317,6 +321,7 @@ export type GitLabMRUpdate = {
   addLabels?: string[]
   removeLabels?: string[]
   readyForReview?: true
+  approval?: 'approve' | 'unapprove'
 }
 
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
