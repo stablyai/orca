@@ -31,7 +31,8 @@ export function mapGitLabReview(mr: MRInfo): HostedReviewInfo {
     ...(mr.headSha ? { headSha: mr.headSha } : {}),
     ...(mr.baseRefName ? { baseRefName: mr.baseRefName } : {}),
     ...(mr.projectRef ? { gitlabProject: mr.projectRef } : {}),
-    ...(mr.conflictSummary ? { conflictSummary: mr.conflictSummary } : {})
+    ...(mr.conflictSummary ? { conflictSummary: mr.conflictSummary } : {}),
+    ...(mr.approval ? { approval: mr.approval } : {})
   }
 }
 

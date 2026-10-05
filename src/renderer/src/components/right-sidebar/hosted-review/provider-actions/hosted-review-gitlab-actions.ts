@@ -1,21 +1,43 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type {
+  GitLabMRUpdate,
+  GitLabProjectRef
+} from '../../../../../../shared/gitlab/gitlab-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+
+export type GitLabApprovalChange = NonNullable<GitLabMRUpdate['approval']>
+
+function updateGitLabHostedReview(
+  repo: Repo,
+  mrNumber: number,
+  updates: GitLabMRUpdate,
+  projectRef?: GitLabProjectRef | null
+): ReturnType<typeof window.api.gl.updateMR> {
+  return gitLabApiFor({
+    repoPath: repo.path,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+  }).updateMR({ repoPath: repo.path, repoId: repo.id, iid: mrNumber, projectRef, updates })
+}
 
 export function markGitLabHostedReviewReadyForReview(args: {
   repo: Repo
   mrNumber: number
   projectRef?: GitLabProjectRef | null
 }): ReturnType<typeof window.api.gl.updateMR> {
-  return gitLabApiFor({
-    repoPath: args.repo.path,
-    repoOwnerExecutionHostId: getRepoExecutionHostId(args.repo)
-  }).updateMR({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
-    iid: args.mrNumber,
-    projectRef: args.projectRef,
-    updates: { readyForReview: true }
-  })
+  return updateGitLabHostedReview(args.repo, args.mrNumber, { readyForReview: true }, args.projectRef)
+}
+
+export function setGitLabHostedReviewApproval(args: {
+  repo: Repo
+  mrNumber: number
+  approval: GitLabApprovalChange
+  projectRef?: GitLabProjectRef | null
+}): ReturnType<typeof window.api.gl.updateMR> {
+  return updateGitLabHostedReview(
+    args.repo,
+    args.mrNumber,
+    { approval: args.approval },
+    args.projectRef
+  )
 }
