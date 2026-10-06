@@ -16,6 +16,7 @@ import type {
   GitHubRepositoryIdentity as GitHubOwnerRepo,
   GitHubRepositoryIdentity
 } from '../repositories/repository-identity'
+import type { ReviewMergeQueueEntry } from '../pull-requests/merge/review-merge-queue-entry'
 
 export type GitHubWorkItem = {
   id: string
@@ -55,6 +56,7 @@ export type GitHubWorkItem = {
   mergeQueueRequired?: boolean | null
   /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
   viewerCanMerge?: boolean | null
+  mergeQueueEntry?: ReviewMergeQueueEntry | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   maintainerCanModify?: boolean

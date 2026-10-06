@@ -44,6 +44,7 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     item.autoMergeAllowed ?? null,
     item.mergeQueueRequired ?? null,
     item.viewerCanMerge ?? null,
+    item.mergeQueueEntry ?? null,
     item.mergeStateStatus ?? null,
     item.updatedAt
   ])
