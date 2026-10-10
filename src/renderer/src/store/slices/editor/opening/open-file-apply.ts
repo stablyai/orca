@@ -18,7 +18,7 @@ import {
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement,
-  resolveEditorOpenTargetGroupId
+  resolveOpenFileTargetGroupId
 } from '../tabs/editor-open-target-group'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
@@ -139,13 +139,11 @@ export function applyOpenFileToState(
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
   // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
+  const requestedGroupId =
+    linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+  const fixedBy = { options, linkIntent, splitGroup }
   const targetGroupId =
-    splitGroup?.id ??
-    resolveEditorOpenTargetGroupId(
-      s,
-      placementId,
-      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
-    )
+    splitGroup?.id ?? resolveOpenFileTargetGroupId(s, placementId, requestedGroupId, fixedBy)
   scratch.editorItemTargetGroupId = targetGroupId
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)

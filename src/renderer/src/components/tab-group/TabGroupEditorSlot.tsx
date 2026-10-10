@@ -97,6 +97,7 @@ type TabGroupEditorSlotProps = {
   isFocused: boolean
   markdownAnnotationsEnabled: boolean
   attachEditorFileDropOwner: (node: HTMLDivElement | null) => void
+  singlePaneCap: boolean
 }
 
 export function TabGroupEditorSlot({
@@ -106,7 +107,8 @@ export function TabGroupEditorSlot({
   isVisible,
   isFocused,
   markdownAnnotationsEnabled,
-  attachEditorFileDropOwner
+  attachEditorFileDropOwner,
+  singlePaneCap
 }: TabGroupEditorSlotProps): React.JSX.Element | null {
   const t = useTranslate()
   const [parked, setParked] = useState(!isVisible)
@@ -213,7 +215,13 @@ export function TabGroupEditorSlot({
     <div
       ref={attachSlotNode}
       {...{ [EDITOR_PARK_SCOPE_ATTR]: activeViewStateId }}
-      className={isVisible ? 'absolute inset-0 flex min-h-0 min-w-0' : 'hidden'}
+      className={
+        !isVisible
+          ? 'hidden'
+          : singlePaneCap
+            ? 'pane-single-cap absolute inset-0 flex min-h-0 min-w-0'
+            : 'absolute inset-0 flex min-h-0 min-w-0'
+      }
     >
       <PaneCard surfaceClassName="bg-editor-surface">
         <Suspense

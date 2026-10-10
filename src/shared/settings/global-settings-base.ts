@@ -62,6 +62,7 @@ import type {
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { SinglePaneWidthSettings } from '../single-pane-width-settings'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -106,6 +107,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginSystemSettings &
   TerminalScrollSettings &
   TerminalBoldBrightSettings &
+  SinglePaneWidthSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &

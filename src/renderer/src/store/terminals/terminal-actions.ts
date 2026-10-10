@@ -78,7 +78,7 @@ export type TerminalActions = {
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (
     groupId: string,
-    options?: { autoFocus?: boolean }
+    options?: { autoFocus?: boolean; placementFixed?: boolean }
   ) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (

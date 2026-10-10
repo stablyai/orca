@@ -101,4 +101,6 @@ export type TerminalTabCreateOptions = {
   forceHostRuntime?: boolean
   /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
   drawLocally?: boolean
+  /** This call's placement is already decided (reopen replay); never redirect it beside a lone pane. */
+  placementFixed?: boolean
 }

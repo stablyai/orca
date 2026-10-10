@@ -13,6 +13,7 @@ import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-
 import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
+import { resolveAutoPlacementGroupId } from '../../../slices/tabs/lone-pane-split-source'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import {
@@ -45,6 +46,11 @@ export function createTerminalTabCreationActions(
       let tab!: TerminalTab
       const split = options?.split
       const splitGroupId = split ? createBrowserUuid() : undefined
+      // Why: terminals bypass createUnifiedTab, so automatic placement lives here too.
+      const besideGroupId =
+        options?.placementFixed || split
+          ? null
+          : resolveAutoPlacementGroupId(get(), worktreeId, targetGroupId, 'terminal')
       const shouldActivate = options?.activate !== false
       const shouldRecordInteraction =
         options?.recordInteraction ?? (!options?.pendingActivationSpawn && !options?.initialPtyId)
@@ -89,7 +95,7 @@ export function createTerminalTabCreationActions(
           const worktreeActiveGroupId =
             splitEntries?.activeGroupId ?? current.activeGroupIdByWorktree[worktreeId]
           const worktreeLayout = splitEntries?.layout ?? current.layoutByWorktree[worktreeId]
-          const requestedGroupId = splitGroupId ?? targetGroupId
+          const requestedGroupId = splitGroupId ?? besideGroupId ?? targetGroupId
           const draft = buildTerminalTabDraft(s, worktreeId, shellOverride, options, reserved)
           const { orphanTerminalIds, existing, initialLeafId, folder, facts } = draft
           tab = draft.tab
