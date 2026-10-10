@@ -41,11 +41,13 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   activityTerminalPortals = EMPTY_ACTIVITY_PORTALS,
   backgroundMountTabIds = null,
   activationDeferredMountTabIds = null,
-  ownsNativeChatToggleShortcut = true
+  ownsNativeChatToggleShortcut = true,
+  tabAreaUnsplit = false
 }: {
   worktreeId: string
   worktreePath: string
   isWorktreeActive: boolean
+  tabAreaUnsplit?: boolean
   coldParkTerminalPanes?: boolean
   /** Retention-budget force-park keeps eviction-exempt tabs mounted. */
   isForceParked?: boolean
@@ -155,6 +157,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               groupId={assignment?.groupId}
               isVisible
               unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
+              data-tab-area-unsplit={tabAreaUnsplit ? '' : undefined}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
@@ -184,6 +187,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
+            tabAreaUnsplit={tabAreaUnsplit}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}
             captureEmptiedReaction={captureEmptiedReaction}

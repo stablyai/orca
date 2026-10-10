@@ -36,7 +36,8 @@ export function WorkspacePaneOverlayLayers({
   mountEmulatorOverlay,
   surfaceReleased = false,
   ownsNativeChatToggleShortcut = true,
-  useWindowChatSurface = false
+  useWindowChatSurface = false,
+  tabAreaUnsplit = false
 }: {
   worktreeId: string
   worktreePath: string
@@ -56,6 +57,8 @@ export function WorkspacePaneOverlayLayers({
   ownsNativeChatToggleShortcut?: boolean
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
   useWindowChatSurface?: boolean
+  /** True when the tab area shows one pane, so a lone terminal takes the single-pane cap. */
+  tabAreaUnsplit?: boolean
 }): React.JSX.Element {
   const hasBrowserTabs = useAppStore(
     (state) => (state.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
@@ -87,6 +90,7 @@ export function WorkspacePaneOverlayLayers({
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}
         ownsNativeChatToggleShortcut={ownsNativeChatToggleShortcut}
+        tabAreaUnsplit={tabAreaUnsplit}
       />
       {hasBrowserTabs || hasClientHostedBrowserRows ? (
         <Suspense fallback={null}>

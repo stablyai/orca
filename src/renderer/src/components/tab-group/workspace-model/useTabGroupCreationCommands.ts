@@ -19,6 +19,7 @@ import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remo
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -41,9 +42,15 @@ export function useTabGroupCreationCommands({
     (state) => state.openNewMarkdownInActiveWorkspace
   )
 
+  // Why: once split, a panel's own + opens in that panel; a lone pane's + still opens beside it.
+  const plusPlacement = () => ({
+    placementFixed: findLonePaneSourceGroupId(useAppStore.getState(), worktreeId, groupId) === null
+  })
+
+  // Why: these stay unmemoized plain lambdas — the original built them inline in the returned commands object.
   return {
     newBrowserTab: () => {
-      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
+      void openNewBrowserTabInActiveWorkspace(groupId, undefined, plusPlacement()).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
@@ -113,13 +120,20 @@ export function useTabGroupCreationCommands({
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
-      await openNewMarkdownInActiveWorkspace(groupId)
+      await openNewMarkdownInActiveWorkspace(groupId, plusPlacement())
     },
     newTerminalTab: () => {
-      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
+      void openNewTerminalTabInWorkspace(
+        useAppStore.getState,
+        worktreeId,
+        groupId,
+        undefined,
+        plusPlacement()
+      )
     },
     newTerminalWithShell: (shellOverride: string) => {
       void (async () => {
+        const placement = plusPlacement()
         const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
           useAppStore.getState(),
           worktreeId
@@ -130,7 +144,8 @@ export function useTabGroupCreationCommands({
             environmentId,
             targetGroupId: groupId,
             shell: shellOverride,
-            activate: true
+            activate: true,
+            ...placement
           },
           { userAct: true }
         )
@@ -138,7 +153,7 @@ export function useTabGroupCreationCommands({
           return
         }
         const tabId = createBrowserUuid()
-        createTab(worktreeId, groupId, shellOverride, { id: tabId })
+        createTab(worktreeId, groupId, shellOverride, { id: tabId, ...placement })
         setActiveTab(tabId)
         setActiveTabType('terminal', worktreeId)
         focusTerminalTabSurface(tabId)
