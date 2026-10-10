@@ -56,7 +56,8 @@ export function walkAXNodes(
   nodes: AXNode[],
   depth: number,
   entries: SnapshotEntry[],
-  nextRef: () => number
+  nextRef: () => number,
+  excludeBackendNodeIds?: ReadonlySet<number>
 ): void {
   const root = nodes[0]
   if (!root) {
@@ -66,7 +67,7 @@ export function walkAXNodes(
   for (const node of nodes) {
     nodeById.set(node.nodeId, node)
   }
-  walkTree(root, nodeById, depth, entries, nextRef)
+  walkTree(root, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
 }
 
 function walkTree(
@@ -74,10 +75,17 @@ function walkTree(
   nodeById: Map<string, AXNode>,
   depth: number,
   entries: SnapshotEntry[],
-  nextRef: () => number
+  nextRef: () => number,
+  excludeBackendNodeIds?: ReadonlySet<number>
 ): void {
+  // Why: the voice coordinator snapshots the main Orca window, where live xterm panes
+  // would flood the tree with scrollback text; callers pass those subtrees here so a
+  // terminal never drowns out the UI the user asked about.
+  if (node.backendDOMNodeId !== undefined && excludeBackendNodeIds?.has(node.backendDOMNodeId)) {
+    return
+  }
   if (node.ignored) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
     return
   }
 
@@ -85,7 +93,7 @@ function walkTree(
   const name = node.name?.value ?? ''
 
   if (SKIP_ROLES.has(role)) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
     return
   }
 
@@ -95,12 +103,12 @@ function walkTree(
   const isStaticText = role === 'staticText' || role === 'StaticText'
 
   if (!isInteractive && !isHeading && !isLandmark && !isStaticText) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
     return
   }
 
   if (!name && !isLandmark && !isInteractive) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
     return
   }
 
@@ -114,7 +122,7 @@ function walkTree(
       backendDOMNodeId: node.backendDOMNodeId ?? 0,
       depth
     })
-    walkChildren(node, nodeById, depth + 1, entries, nextRef)
+    walkChildren(node, nodeById, depth + 1, entries, nextRef, excludeBackendNodeIds)
     return
   }
 
@@ -151,12 +159,12 @@ function walkTree(
     })
     // Unlabeled editors and ARIA 1.1 combobox wrappers keep their text and inner controls.
     if (!name) {
-      walkChildren(node, nodeById, depth + 1, entries, nextRef)
+      walkChildren(node, nodeById, depth + 1, entries, nextRef, excludeBackendNodeIds)
     }
     return
   }
 
-  walkChildren(node, nodeById, depth, entries, nextRef)
+  walkChildren(node, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
 }
 
 function walkChildren(
@@ -164,7 +172,8 @@ function walkChildren(
   nodeById: Map<string, AXNode>,
   depth: number,
   entries: SnapshotEntry[],
-  nextRef: () => number
+  nextRef: () => number,
+  excludeBackendNodeIds?: ReadonlySet<number>
 ): void {
   if (!node.childIds) {
     return
@@ -172,7 +181,7 @@ function walkChildren(
   for (const childId of node.childIds) {
     const child = nodeById.get(childId)
     if (child) {
-      walkTree(child, nodeById, depth, entries, nextRef)
+      walkTree(child, nodeById, depth, entries, nextRef, excludeBackendNodeIds)
     }
   }
 }

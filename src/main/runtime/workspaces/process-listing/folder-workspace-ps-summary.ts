@@ -35,6 +35,7 @@ export function folderWorkspacePsSummary(
     ...sortStampSummaryFields(worktree),
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     ...(worktree.creatorProvenance ? { creatorProvenance: worktree.creatorProvenance } : {}),
+    ...(worktree.createdWithAgent ? { createdWithAgent: worktree.createdWithAgent } : {}),
     linkedIssue: worktree.linkedIssue ?? null,
     linkedPR: null,
     linkedLinearIssue: worktree.linkedLinearIssue ?? null,

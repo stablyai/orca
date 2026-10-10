@@ -11,7 +11,9 @@ export type WindowShortcutDispatchContext = {
   isAutoRepeat: boolean
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
-  voice: Pick<VoiceSettings, 'enabled' | 'dictationMode' | 'dictationHoldToRecord'> | undefined
+  voice:
+    | Pick<VoiceSettings, 'enabled' | 'dictationMode' | 'dictationHoldToRecord' | 'control'>
+    | undefined
 }
 
 /** Shared by every window router so a resolved chord behaves the same wherever it was caught. */
@@ -49,6 +51,15 @@ export function resolveWindowShortcutDispatch(
       dictationMode === 'toggle' ||
       (dictationMode === 'auto' && input.doubleTapModifier !== undefined)
     if (!toggles) {
+      return 'pass'
+    }
+    return isAutoRepeat ? 'consume' : 'dispatch'
+  }
+
+  // Why: the control toggle is renderer-owned (the control bus decides start vs stop);
+  // main only gates on the feature flag and swallows auto-repeat so a held chord fires once.
+  if (action.type === 'voiceControlToggle') {
+    if (context.voice?.control?.enabled !== true) {
       return 'pass'
     }
     return isAutoRepeat ? 'consume' : 'dispatch'

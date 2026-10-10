@@ -21,7 +21,10 @@ export type SnapshotResult = {
 export async function buildSnapshot(
   sendCommand: CdpCommandSender,
   iframeSessions?: Map<string, string>,
-  makeIframeSender?: (sessionId: string) => CdpCommandSender
+  makeIframeSender?: (sessionId: string) => CdpCommandSender,
+  /** AX subtrees (by backendDOMNodeId) omitted from the walk — e.g. xterm panes when
+   *  snapshotting the main Orca window, whose scrollback would flood the tree. */
+  excludeBackendNodeIds?: ReadonlySet<number>
 ): Promise<SnapshotResult> {
   await sendCommand('Accessibility.enable')
   const { nodes } = (await sendCommand('Accessibility.getFullAXTree')) as { nodes: AXNode[] }
@@ -32,7 +35,7 @@ export async function buildSnapshot(
 
   const entries: SnapshotEntry[] = []
   let refCounter = 1
-  walkAXNodes(nodes, 0, entries, () => refCounter++)
+  walkAXNodes(nodes, 0, entries, () => refCounter++, excludeBackendNodeIds)
 
   const cursorInteractiveEntries = await findCursorInteractiveElements(sendCommand, entries)
   for (const cie of cursorInteractiveEntries) {
@@ -51,7 +54,7 @@ export async function buildSnapshot(
           nodes: AXNode[]
         }
         const startRef = refCounter
-        walkAXNodes(iframeNodes, 1, entries, () => refCounter++)
+        walkAXNodes(iframeNodes, 1, entries, () => refCounter++, excludeBackendNodeIds)
         for (let i = startRef; i < refCounter; i++) {
           iframeRefSessions.set(`@e${i}`, sessionId)
         }

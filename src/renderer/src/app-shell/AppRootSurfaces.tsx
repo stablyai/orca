@@ -75,6 +75,7 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
+  VoiceControlController,
   WorkspaceCleanupDialog,
   WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
@@ -98,6 +99,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const shouldMountDictation = useAppStore(
     (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
   )
+  const voiceControlEnabled = useAppStore(surfaceSettings.selectAppRootSurfaceVoiceControlEnabled)
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -378,13 +380,20 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             document.body
           )
         : null}
-      {shouldMountDictation && (
+      {shouldMountDictation ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />
           </OverlayBoundary>
         </Suspense>
-      )}
+      ) : null}
+      {voiceControlEnabled ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.voice-control" resetKey={activeView}>
+            <VoiceControlController />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
       <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
         <RecentTabSwitcher />
       </OverlayBoundary>

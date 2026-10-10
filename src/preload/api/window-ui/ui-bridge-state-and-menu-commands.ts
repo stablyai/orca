@@ -37,6 +37,10 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
     ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
+  onCloseSettings: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    return subscribeToIpc('ui:closeSettings', listener)
+  },
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
   openInMainWindow: (request: OpenInMainWindowRequest): Promise<{ ok: boolean }> =>
