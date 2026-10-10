@@ -214,6 +214,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       signal?: AbortSignal
       /** Reports whether `prompt` rode the launch line; when given, the caller delivers an uncarried prompt. */
       onStartupPromptCarry?: (carried: boolean) => void
+      preAllocatedHandle?: string
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -251,7 +252,10 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
-        ...ownerSurfacing(opts.surfaceOwner !== false)
+        ...ownerSurfacing(opts.surfaceOwner !== false),
+        // Why: voice dispatch preambles bake the handle in before the PTY exists;
+        // createTerminal exports it as ORCA_TERMINAL_HANDLE, same as the agent-session create flow.
+        ...(opts.preAllocatedHandle ? { preAllocatedHandle: opts.preAllocatedHandle } : {})
       },
       undefined,
       worktree,
