@@ -256,6 +256,7 @@ export default function TabGroupPanel({
             : undefined
         }
         data-worktree-id={worktreeId}
+        data-tab-area-unsplit={hasSplitGroups ? undefined : ''}
         className="relative flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
@@ -278,6 +279,8 @@ export default function TabGroupPanel({
               isFocused={isFocused}
               markdownAnnotationsEnabled={markdownAnnotationsEnabled}
               attachEditorFileDropOwner={attachEditorFileDropOwner}
+              // Diff, conflict-review and check-details share this slot but want the whole window.
+              singlePaneCap={activeTabContentType === 'editor'}
             />
           )}
 
