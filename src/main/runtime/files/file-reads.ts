@@ -25,6 +25,7 @@ import {
   assertPreviewWithinTransportBudget,
   previewableBinaryByteLimit
 } from './file-preview-budget'
+import { buildRuntimeImagePreview, imagePreviewReadLimit } from '../runtime-image-preview'
 import type {
   AttachmentTextChunk,
   AttachmentTextRequest
@@ -112,13 +113,10 @@ export class RuntimeFileReads {
     const mimeType = RUNTIME_PREVIEWABLE_BINARY_MIME_TYPES[extname(filePath).toLowerCase()]
     const buffer = await readPreviewBytes(
       filePath,
-      mimeType ? binaryPreviewMaxBytes(maxContentBytes) : MOBILE_FILE_READ_MAX_BYTES
+      mimeType ? imagePreviewReadLimit(mimeType, maxContentBytes) : MOBILE_FILE_READ_MAX_BYTES
     )
     if (mimeType) {
-      return assertPreviewWithinTransportBudget(
-        { content: buffer.toString('base64'), isBinary: true, isImage: true, mimeType },
-        maxContentBytes
-      )
+      return buildRuntimeImagePreview(buffer, mimeType, maxContentBytes)
     }
 
     if (isBinaryBuffer(buffer)) {
