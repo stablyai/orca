@@ -47,7 +47,6 @@ export type RuntimeStore = {
   getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']
   setWorktreeMeta: Store['setWorktreeMeta']
   setWorktreeMetaBatch: Store['setWorktreeMetaBatch']
-  getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']
   peekWorktreeMetaForHost?: Store['peekWorktreeMetaForHost']
   removeWorktreeMeta: Store['removeWorktreeMeta']
   removeUnhostedWorktreeMeta?: Store['removeUnhostedWorktreeMeta']
