@@ -25,6 +25,7 @@ import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-view
 import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
 import { createPierreHighlightsCoreAliasPlugin } from './config/build-plugins/pierre-highlights-core-alias'
 import { createPierreDiffsShikiStubPlugin } from './config/build-plugins/pierre-diffs-shiki-stub'
+import { createVadModelAssetsPlugin } from './config/build-plugins/vad-model-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createXtermDevRebuildPlugin } from './config/build-plugins/xterm-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
@@ -284,6 +285,7 @@ export const electronViteConfig: UserConfig = {
       createPierreHighlightsCoreAliasPlugin(),
       createPierreDiffsShikiStubPlugin(),
       createXtermDevRebuildPlugin(),
+      createVadModelAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
