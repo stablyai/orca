@@ -27,7 +27,7 @@ import {
   repoConnectionId
 } from './gitlab-repo-access'
 import { invalidateHostedReviewBranchCache } from '../../source-control/hosted-review-branch-cache'
-import { getRepoHostedReviewExecutionHostId } from '../../source-control/hosted-review-execution-host'
+import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 
 type GitLabMRMutationArgs = GitLabRepoSelectorArgs & {
   iid: number
@@ -94,7 +94,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         )
       } finally {
         // Why: the sidebar refresh reads through the host's 60s review cache; drop it so approvals show at once.
-        invalidateHostedReviewBranchCache(repo.path, getRepoHostedReviewExecutionHostId(repo))
+        invalidateHostedReviewBranchCache(repo.path, getStoredRepoExecutionHostId(repo))
       }
     }
   )
