@@ -97,7 +97,13 @@ export function NativeChatComposerField({
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
-  const conversationDrop = useConversationReferenceDrop(draftScopeKey,textareaRef,disabled,imeEnterGesture.isComposing,attachmentEnvironmentId)
+  const conversationDrop = useConversationReferenceDrop({
+    scope: draftScopeKey,
+    input: textareaRef,
+    disabled,
+    composing: imeEnterGesture.isComposing,
+    targetEnvironmentId: attachmentEnvironmentId
+  })
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -265,6 +271,7 @@ export function NativeChatComposerField({
           {joinedCard}
           <div
             ref={card}
+            ref={conversationDrop.ref}
             data-conversation-reference-drop="true"
             onDragOver={conversationDrop.onDragOver}
             onDragLeave={conversationDrop.onDragLeave}

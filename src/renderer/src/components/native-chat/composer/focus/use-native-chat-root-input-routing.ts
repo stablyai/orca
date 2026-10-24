@@ -29,6 +29,19 @@ function sheetCoversComposer(root: HTMLElement | null): boolean {
 // Floating panels can reveal a chat beside the workspace’s chat.
 const revealedChatRoots = new Set<HTMLElement>()
 
+// The chat root focus last entered: the evidence that picks one of several revealed chats.
+let lastFocusedChatRoot: HTMLElement | null = null
+
+/** The chat visible in the focused group; with several revealed, the one last focused, if any. */
+export function focusedNativeChatRoot(): HTMLElement | 'ambiguous' | null {
+  if (revealedChatRoots.size <= 1) {
+    return revealedChatRoots.values().next().value ?? null
+  }
+  return lastFocusedChatRoot && revealedChatRoots.has(lastFocusedChatRoot)
+    ? lastFocusedChatRoot
+    : 'ambiguous'
+}
+
 /** Route revealed-pane typing/dictation to its input when focus is unowned or within that chat. */
 export function useNativeChatRootInputRouting(
   args: Omit<NativeChatComposerRevealFocusArgs, 'scheduleFrame'> & {
@@ -65,7 +78,14 @@ export function useNativeChatRootInputRouting(
         )
       }
     }
+    const onFocusIn = (): void => {
+      lastFocusedChatRoot = root
+    }
     revealedChatRoots.add(root)
+    if (root.contains(root.ownerDocument.activeElement)) {
+      lastFocusedChatRoot = root
+    }
+    root.addEventListener('focusin', onFocusIn)
     root.ownerDocument.addEventListener('keydown', onKeyDown)
     const releaseDictation = registerDictationInputOwner(root, {
       focusInput: () =>
@@ -74,6 +94,8 @@ export function useNativeChatRootInputRouting(
     })
     return () => {
       revealedChatRoots.delete(root)
+      if(lastFocusedChatRoot===root) lastFocusedChatRoot=null
+      root.removeEventListener('focusin',onFocusIn)
       root.ownerDocument.removeEventListener('keydown', onKeyDown)
       releaseDictation()
     }

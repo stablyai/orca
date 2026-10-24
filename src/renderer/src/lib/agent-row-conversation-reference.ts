@@ -11,6 +11,15 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from './workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 
+/** Whether the row names a conversation a reference could be made from, read without the store. */
+export function canReferenceAgentRow(row: DashboardAgentRow): boolean {
+  return (
+    row.rowSource !== 'subagent' &&
+    (row.entry.structuredHostOwned === true ||
+      (Boolean(row.entry.providerSession) && isAiVaultAgent(row.agentType)))
+  )
+}
+
 export function agentRowConversationReference(
   row: DashboardAgentRow,
   title?: string

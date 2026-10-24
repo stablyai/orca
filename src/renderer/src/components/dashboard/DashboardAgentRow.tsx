@@ -7,7 +7,7 @@ import {
 import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
-import { agentRowConversationReference } from '@/lib/agent-row-conversation-reference'
+import { agentRowConversationReference, canReferenceAgentRow } from '@/lib/agent-row-conversation-reference'
 import {
   AgentStateDot,
   agentStateLabel,
@@ -274,7 +274,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     <div
       draggable={
         !sendTargetStatus &&
-        (agent.entry.structuredHostOwned === true || Boolean(agent.entry.providerSession))
+        canReferenceAgentRow(agent)
       }
       onDragStart={(event) => {
         event.stopPropagation()
