@@ -4,6 +4,7 @@ import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
+import { MacosSpeechSession } from './macos-speech-session'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -92,7 +93,7 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
+      session.cloud = manifest.provider === 'macos-native' ? new MacosSpeechSession() : new OpenAiTranscriptionSession(
         () => resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language)
       )

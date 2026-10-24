@@ -68,7 +68,8 @@ const exitCodes = await Promise.all(
     'build:notification-status-macos',
     'build:process-footprint-macos',
     'build:menu-bar-macos',
-    'build:socket-owner-macos'
+    'build:socket-owner-macos',
+    'build:speech-macos'
   ].map((scriptName) => runPnpmScript(scriptName))
 )
 clearTimeout(forceTimer)

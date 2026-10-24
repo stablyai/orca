@@ -103,7 +103,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     if (manifest.provider !== 'local') {
-      const ready = await this.hasCloudCredentials(manifest.provider)
+      const ready = manifest.provider === 'macos-native' || await this.hasCloudCredentials(manifest.provider)
       return { id: modelId, status: ready ? 'ready' : 'not-downloaded' }
     }
 
