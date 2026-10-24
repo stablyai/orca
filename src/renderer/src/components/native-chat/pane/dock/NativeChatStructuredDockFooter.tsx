@@ -14,6 +14,7 @@ type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 export function NativeChatStructuredDockFooter({
   pane,
   paneKey,
+  annotationProps,
   composerRef,
   composerShown,
   botServerDown,
@@ -28,6 +29,7 @@ export function NativeChatStructuredDockFooter({
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   paneKey: string
+  annotationProps?: Pick<ComposerProps, 'hasAnnotations' | 'annotations' | 'annotationScopeKey'>
   composerRef: RefObject<NativeChatComposerHandle | null>
   composerShown: boolean
   botServerDown: boolean
@@ -51,6 +53,7 @@ export function NativeChatStructuredDockFooter({
       {composerShown && <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />}
       {composerShown ? (
         <NativeChatComposer
+          {...annotationProps}
           ref={composerRef}
           terminalTabId={pane.tabId}
           paneKey={paneKey}

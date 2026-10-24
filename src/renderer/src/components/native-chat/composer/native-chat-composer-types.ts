@@ -50,6 +50,9 @@ export type NativeChatComposerRoom = {
 }
 
 export type NativeChatComposerProps = {
+  hasAnnotations?: boolean
+  annotationScopeKey?: string
+  annotations?: React.ReactNode
   room?: NativeChatComposerRoom
   /** Tab hosting the agent; used to resolve the live ptyId + runtime settings. */
   terminalTabId: string

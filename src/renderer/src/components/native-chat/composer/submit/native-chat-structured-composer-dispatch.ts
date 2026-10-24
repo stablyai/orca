@@ -1,4 +1,10 @@
 import {
+  hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
+  captureNativeChatStagedInput
+} from '../../drafts/native-chat-draft-attachment-staging'
+import type { prepareNativeChatAnnotatedMessage } from '../../annotations/native-chat-annotation-delivery'
+import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
   type AgentSessionInteractionCommand
@@ -102,7 +108,12 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
+    | 'alternate'
+    | 'onCreated'
+    | 'prepareAttachments'
+    | 'onSettled'
+    | 'replyCustody'
+    | 'targetSelection'
   > & { interactionModeCommand?: string } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
@@ -156,7 +167,10 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 ||
+    sendIntent.onCreated !== undefined ||
+    sendIntent.prepareAttachments !== undefined ||
+    skills.length > 0
   const accepted = await admission
   return {
     accepted: accepted !== false,
@@ -171,4 +185,46 @@ export async function dispatchNativeChatStructuredComposerText(
         : null,
     revealsTranscript: accepted === true
   }
+}
+
+export function structuredDeliveryCallbacks(
+  annotated: ReturnType<typeof prepareNativeChatAnnotatedMessage> | null,
+  staged: ReturnType<typeof captureNativeChatStagedInput> | undefined,
+  transport: NativeChatStructuredComposerTransport
+): Pick<StructuredAgentSessionSendRequest, 'onCreated' | 'onSettled' | 'prepareAttachments'> {
+  if (!staged && !annotated?.hasAnnotations) {
+    return {}
+  }
+  let messageId: string | undefined
+  return {
+    ...(staged && {
+      prepareAttachments: (input, _, controls) => staged.prepare(input, transport, controls)
+    }),
+    ...(annotated?.hasAnnotations && {
+      onCreated: (id) => {
+        messageId = id
+        annotated.reserve(id)
+      }
+    }),
+    onSettled: (outcome) => {
+      staged?.release()
+      if (messageId && (outcome === 'returned' || outcome === 'dropped')) {
+        annotated?.release(messageId)
+      }
+    }
+  }
+}
+
+export function captureStructuredStagedInput(
+  draftScopeKey: string,
+  structuredTransport: NativeChatStructuredComposerTransport,
+  text: string,
+  attachments: readonly NativeChatComposerImageAttachment[]
+) {
+  return !structuredTransport.attachmentStagingScope &&
+    (hasNativeChatStagedFiles(draftScopeKey) ||
+      (structuredTransport.runtimeEnvironmentId !== null &&
+        hasRestoredNativeChatDraftPaths(draftScopeKey)))
+    ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
+    : undefined
 }

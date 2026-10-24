@@ -1,3 +1,5 @@
+import { prepareNativeChatAnnotatedMessage } from '../../annotations/native-chat-annotation-delivery'
+import type { NativeChatSendOptions } from '../../session/terminal/send/native-chat-input-clear'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
@@ -55,6 +57,7 @@ export function nativeChatPtySendRoute(
 export function useNativeChatPtyComposerSend(args: {
   agent: AgentType
   draft: string
+  annotationScopeKey?: string
   draftScopeKey: string
   imageAttachments: readonly { path: string }[]
   disabled: boolean
@@ -85,7 +88,7 @@ export function useNativeChatPtyComposerSend(args: {
       const imagePaths =
         retry?.imagePaths ??
         (retry ? [] : args.imageAttachments.map((attachment) => attachment.path))
-      if ((text.trim() === '' && imagePaths.length === 0) || args.disabled) {
+      if (args.disabled) {
         return false
       }
       // Why: keep option-command and prompt writes from interleaving on the PTY input line.
@@ -114,6 +117,14 @@ export function useNativeChatPtyComposerSend(args: {
         !retry && nativeChatSendCarriesReply(classification, imagePaths.length)
           ? readNativeChatReplyTarget(args.draftScopeKey)
           : null
+      const annotated =
+        !retry && args.annotationScopeKey && route === 'message'
+          ? prepareNativeChatAnnotatedMessage(args.annotationScopeKey, text)
+          : null
+      text = annotated?.text ?? text
+      if (!text.trim() && imagePaths.length === 0) {
+        return false
+      }
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
@@ -128,7 +139,7 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       let pendingId: string | undefined
-      const sendOptions =
+      const echoOptions: NativeChatSendOptions =
         args.agent === 'claude' && classification === 'chat'
           ? {
               ...launchSendOptions,
@@ -144,6 +155,17 @@ export function useNativeChatPtyComposerSend(args: {
               }
             }
           : launchSendOptions
+      const sendOptions = annotated?.hasAnnotations
+        ? {
+            ...echoOptions,
+            onWriteRejected: echoOptions.onWriteRejected ?? (() => {}),
+            onDeliverySettled: (acknowledged: boolean) => {
+              if (acknowledged) {
+                annotated.consume()
+              }
+            }
+          }
+        : echoOptions
       let pendingHandle: NativeChatSendHandle | null = null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {

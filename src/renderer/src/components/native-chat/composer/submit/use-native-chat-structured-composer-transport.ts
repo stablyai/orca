@@ -1,3 +1,4 @@
+import { useNativeChatAnnotationDelivery } from '../../annotations/use-native-chat-annotation-delivery'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -120,6 +121,10 @@ export function useNativeChatStructuredComposerTransport(args: {
     (controller.sendsHeld
       ? t('components.native-chat.composer.clearingHold', 'Clearing this chat…')
       : null)
+  useNativeChatAnnotationDelivery(JSON.stringify(['structured', props.target, props.sessionId]), {
+    cards: controller.queuedMessages.cards,
+    submissions: controller.submissions
+  })
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
   const acceptsImages = structuredAgentAcceptsImages(
     hostAgent,
@@ -177,6 +182,7 @@ export function useNativeChatStructuredComposerTransport(args: {
         }
         const requiresSession =
           attachments.length > 0 ||
+          request[0]?.onCreated !== undefined ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
         if (starting && requiresSession) {
