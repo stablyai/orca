@@ -1,3 +1,4 @@
+import { CONVERSATION_REFERENCE_NODE,splitConversationReferences,conversationReferenceToken } from '../../../../../../shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -79,7 +80,10 @@ export function openingPromptContent(document: JSONContent | undefined, text: st
 
 export function promptTextContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
-    splitImageReferences(line).flatMap((part) =>
+    splitConversationReferences(line).flatMap((reference): JSONContent[] =>
+    typeof reference !== 'string'
+    ? [{type:CONVERSATION_REFERENCE_NODE,attrs:{...reference,token:conversationReferenceToken(reference)}}]
+    : splitImageReferences(reference).flatMap((part) =>
       typeof part === 'string'
         ? part
             .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
@@ -91,7 +95,7 @@ export function promptTextContent(text: string): JSONContent {
                   : botMentionContent(piece)
             )
         : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
-    )
+    ))
   )
 }
 

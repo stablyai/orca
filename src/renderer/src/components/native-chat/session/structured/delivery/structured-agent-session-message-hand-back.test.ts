@@ -1,3 +1,8 @@
+import {
+  conversationReferenceToken,
+  conversationReferenceUri,
+  withConversationReferenceInstructions
+} from '../../../../../../../shared/conversation-reference'
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -82,4 +87,19 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
   })
+})
+
+it('returns a conversation reference without exposing its agent reading instructions in the draft', () => {
+  const prompt = conversationReferenceToken({
+    uri: conversationReferenceUri('12345678-1234-4234-8234-123456789abc'),
+    title: 'Earlier work',
+    agent: 'codex'
+  })
+  const body = structuredAgentSessionSendBody(withConversationReferenceInstructions(prompt), [])
+  expect(
+    handBackStructuredAgentSessionMessage('session-reference', 'reference-message', body)
+  ).toBe(true)
+  expect(
+    readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey('session-reference')).text
+  ).toBe(prompt)
 })

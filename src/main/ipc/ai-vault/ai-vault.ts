@@ -1,4 +1,5 @@
 import { scanLocalAiVaultSessionsAsIssue } from './ai-vault-local-scan'
+import { registerConversationReferenceHandlers } from '../conversation-reference'
 import {
   captureRuntimeAiVaultProjectionDependency,
   type AiVaultProjectionDependency
@@ -252,6 +253,7 @@ export function registerAiVaultHandlers(
   options: AiVaultHandlerOptions,
   ipc: IpcHandleRegistrar
 ): void {
+  registerConversationReferenceHandlers(ipc, options.ensureStructuredSessionOwnership)
   handlerOptions = options
   // Configure the same source/cache instance used by runtime RPC and headless serve.
   configureAiVaultSessionSources(options)

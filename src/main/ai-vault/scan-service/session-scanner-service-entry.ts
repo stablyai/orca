@@ -1,3 +1,4 @@
+import { readConversationTranscript } from '../conversation-transcript-reader'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
@@ -146,6 +147,12 @@ async function computeRequest(
   if (sessionSearch.handles(request)) {
     return await sessionSearch.execute(request, signal)
   }
+    if (request.operation === 'conversationRead') {
+      return {
+        operation: 'conversationRead',
+        value: await readConversationTranscript(request.request, signal)
+      }
+    }
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)

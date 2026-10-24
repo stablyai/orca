@@ -56,6 +56,11 @@ import type { SlackPeople } from '../../../../../shared/connectors/slack-message
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import './native-chat-markdown.css'
+import {
+  parseConversationReferenceUri,
+  withoutConversationReferenceInstructions
+} from '../../../../../shared/conversation-reference'
+import { NativeChatConversationReference } from '../NativeChatConversationReference'
 
 /** Existing words stay opaque when a reply first starts growing. */
 function useWordFadeArmed(fading: boolean): boolean {
@@ -290,6 +295,9 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        if (props.href && parseConversationReferenceUri(props.href)) {
+          return <NativeChatConversationReference uri={props.href} title={Children.toArray(props.children).join('')} />
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (
@@ -413,7 +421,7 @@ export function NativeChatMarkdown({
           content={
             visualExtension && streaming
               ? withoutPendingNativeChatVisualDirectiveTail(content)
-              : content
+              : withoutConversationReferenceInstructions(content)
           }
           math
           extension={extension}

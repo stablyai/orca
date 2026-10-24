@@ -1,3 +1,5 @@
+import type { ConversationReferencePage } from '../../../shared/conversation-reference'
+import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
   AiVaultListResult,
   AiVaultSession,
@@ -35,6 +37,7 @@ export type AiVaultServiceOperation =
   | 'titles'
   | 'subagents'
   | 'firstPrompt'
+  | 'conversationRead'
   | 'searchSessions'
   | 'searchStatus'
   | 'searchReconcile'
@@ -45,6 +48,7 @@ const AI_VAULT_SERVICE_OPERATIONS: ReadonlySet<string> = new Set<AiVaultServiceO
   'titles',
   'subagents',
   'firstPrompt',
+  'conversationRead',
   'searchSessions',
   'searchStatus',
   'searchReconcile',
@@ -74,6 +78,7 @@ export type AiVaultServiceInit = {
 }
 
 export type AiVaultServiceRequestBody =
+  | { type: 'request'; operation: 'conversationRead'; request: ConversationTranscriptRead }
   | { type: 'request'; operation: 'scan'; options: AiVaultServiceScanOptions }
   | {
       type: 'request'
@@ -121,6 +126,7 @@ export type AiVaultServiceParentMessage =
   | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 
 export type AiVaultServiceResultValue =
+  | { operation: 'conversationRead'; value: Omit<ConversationReferencePage, 'reference'> }
   | {
       operation: 'scan'
       // Throttled progress may omit the final work tally.

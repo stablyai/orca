@@ -1,3 +1,4 @@
+import { parseConversationReferenceUri } from '../../../../shared/conversation-reference'
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import type { MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
@@ -54,7 +55,7 @@ type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 
 const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
-  if (key === 'href' && node?.tagName === 'a' && value.trim().toLowerCase().startsWith('file:')) {
+  if (key === 'href' && node?.tagName === 'a' && (value.trim().toLowerCase().startsWith('file:') || parseConversationReferenceUri(value))) {
     return value
   }
   return commentMarkdownUrlTransform(value, key, node)
