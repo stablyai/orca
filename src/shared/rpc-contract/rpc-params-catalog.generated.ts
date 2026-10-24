@@ -54,6 +54,10 @@ import {
   DesktopBrowserBridgeResultParams,
   DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../browser/client-hosting/desktop-browser-bridge-protocol'
+import {
+  ConversationReferenceCreateParams,
+  ConversationReferenceReadParams
+} from '../conversation-reference'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { MobileWebBundleLocaleCatalogParamsSchema } from '../mobile-web-bundle/locale-catalog-contract'
 import { OrcadMigrationBlobChunkRequestSchema } from '../orcad-migration/orcad-migration-blob-transfer'
@@ -1841,6 +1845,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'conversation.createReference': ConversationReferenceCreateParams,
+  'conversation.read': ConversationReferenceReadParams,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,

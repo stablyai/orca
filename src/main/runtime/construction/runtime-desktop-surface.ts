@@ -1,3 +1,8 @@
+import type {
+  ConversationReferenceCreate,
+  ConversationReferenceRead
+} from '../../../shared/conversation-reference'
+
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 
 /** Optional desktop facilities for runtime hosts, addressed by window id with plain data so a host outside Electron main can supply them.
@@ -22,6 +27,11 @@ export type DesktopNotificationSound = {
 }
 
 export type RuntimeDesktopSurface = {
+  /** Desktop-owned connections can read references on their paired source hosts. */
+  forwardConversationReference?(
+    method: 'conversation.createReference' | 'conversation.read',
+    request: ConversationReferenceCreate | ConversationReferenceRead
+  ): Promise<unknown>
   /** Headless hosts retain the formatter's English defaults. */
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string
   /** This machine's own idle state; undefined is unknown. Absent on hosts with no desktop. */
