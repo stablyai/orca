@@ -170,6 +170,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
+    annotationScopeKey: JSON.stringify(['structured', props.target, props.sessionId]),
     tabId: props.tabId,
     sessionId: props.sessionId,
     isVisible: props.isVisible,
@@ -378,6 +379,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 }}
               />
               <NativeChatStructuredDockFooter
+                annotationProps={surface.annotationProps}
                 pane={activeProps}
                 paneKey={paneKey}
                 composerRef={composerRef}

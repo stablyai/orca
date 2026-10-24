@@ -361,6 +361,14 @@ describe('structured agent session message sender', () => {
     }
   )
 
+  it('warns when a refused message is restored in memory only', async () => {
+    mocks.call.mockResolvedValueOnce(refusedSend)
+    mocks.handBack.mockReturnValueOnce(false)
+    const sent = send('Keep this draft')
+    expect(await sent.outcome).toBe('returned')
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
+  })
+
   it('frees the chat and answers the caller when putting the text back throws', async () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.handBack.mockImplementationOnce(() => {

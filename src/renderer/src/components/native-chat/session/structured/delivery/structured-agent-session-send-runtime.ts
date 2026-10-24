@@ -150,15 +150,16 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
-    handBackStructuredAgentSessionMessage(
+    const target = runtimes.get(entry.clientMessageId)?.target
+    return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
       entry.body,
       entry.imageConnectionIds,
       expiredUploadIds,
-      entry.replyCustody?.()
+      entry.replyCustody?.(),
+      target ? JSON.stringify(['structured', target, entry.sessionId]) : undefined
     )
-    return true
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
