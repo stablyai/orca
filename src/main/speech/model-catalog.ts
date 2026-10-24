@@ -8,6 +8,7 @@ import {
 } from '../../shared/speech/models/dictation-language'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
+import { isMacosTahoeOrNewer } from '../window/desktop-integration/macos-tahoe-release'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'
 
 const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
@@ -15,7 +16,7 @@ const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
 })
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
-  ...(process.platform === 'darwin'
+  ...(process.platform === 'darwin' && isMacosTahoeOrNewer()
     ? [
         {
           id: 'macos-native',

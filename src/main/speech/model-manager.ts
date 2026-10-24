@@ -6,6 +6,7 @@ import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './mod
 import type { SpeechModelDownload } from './model-download-catalog'
 import { downloadSileroVadInBackground, speechModelDownload } from './speech-vad-model'
 import { hasCloudSpeechCredentials } from './cloud-transcription-target'
+import { prepareMacosSpeech } from './macos-speech-session'
 import { getSupportedSpeechModels } from './speech-platform-support'
 import {
   getSpeechModelCacheDirCandidates,
@@ -147,6 +148,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const manifest = speechModelDownload(modelId)
     if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)
+    }
+    if (manifest.provider === 'macos-native') {
+      return prepareMacosSpeech()
     }
     if (manifest.provider !== 'local') {
       throw new Error(`Model does not support downloads: ${modelId}`)
