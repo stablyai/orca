@@ -54,6 +54,7 @@ import {
   selectAgentAccount
 } from './account-selection'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { showAccountUsage } from './account-usage-command'
 
 type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
@@ -297,6 +298,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )
+  },
+  'account usage': async (ctx) => {
+    rejectAccountRemoteSelectionFlags(ctx, 'orca account usage')
+    await showAccountUsage(ctx)
   },
   'account select': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account select')
