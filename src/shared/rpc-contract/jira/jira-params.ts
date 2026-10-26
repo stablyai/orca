@@ -1,6 +1,7 @@
 import { JiraIssueListFiltersParam } from './jira-quick-filter-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isUtf8ByteLengthWithinLimit } from '../../text/utf8-byte-limits'
 import {
   OptionalFiniteNumber,
   OptionalPlainString,
@@ -35,12 +36,24 @@ export const SelectSite = lazyZodSchema(() =>
   })
 )
 
+export const IssueSuggestions = lazyZodSchema(() =>
+  z.object({
+    query: z.string().trim().max(8192).regex(/^\d+$/),
+    currentJql: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((value) => isUtf8ByteLengthWithinLimit(value, 8192))
+  })
+)
+
 export const SearchIssues = lazyZodSchema(() =>
   z.object({
     jql: requiredString('Missing JQL'),
     limit: OptionalFiniteNumber,
     siteId: OptionalString,
-    strict: z.boolean().optional()
+    strict: z.boolean().optional(),
+    suggestions: IssueSuggestions.optional()
   })
 )
 
