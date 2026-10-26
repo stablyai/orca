@@ -68,7 +68,8 @@ export const ProjectUpdate = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
     updates: z.object({
-      localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
+      localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional(),
+      linkedWorkItemPromptTemplate: z.string().nullable().optional()
     })
   })
 )

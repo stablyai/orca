@@ -28,6 +28,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveExecutionHostAgentStartupShell } from '@/runtime/hosts/platform/execution-host-facts'
+import { getLinkedWorkItemPromptTemplate } from '@/lib/work-items/linked-work-item-context'
 import {
   buildFolderWorkspaceLinkedStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
@@ -77,8 +78,10 @@ export async function submitFolderWorkspaceCreate({
     lastAutoName,
     linkedWorkItem
   })
+  const launchState = useAppStore.getState()
+  const promptTemplate = getLinkedWorkItemPromptTemplate(launchState)
   const launchHost = getFolderWorkspaceAgentLaunchFact(
-    useAppStore.getState(),
+    launchState,
     readRuntimeStatuses(),
     projectGroup
   )
@@ -109,6 +112,7 @@ export async function submitFolderWorkspaceCreate({
           settings: effectiveSettings,
           linkedWorkItem,
           note,
+          promptTemplate,
           agentCmdOverrides,
           agentArgs,
           sessionOptions,
@@ -135,7 +139,9 @@ export async function submitFolderWorkspaceCreate({
         : null
   // Argv prefill embeds the draft in launchCommand, so draftPrompt alone cannot detect it.
   const launchDraftPrompt =
-    quickAgent && linkedWorkItem ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note) : null
+    quickAgent && linkedWorkItem
+      ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note, promptTemplate)
+      : null
   const launchRequest = quickAgent
     ? {
         requestId: createBrowserUuid(),
