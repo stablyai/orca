@@ -167,6 +167,7 @@ export function launchTerminalOnHost(
     environmentId,
     workspaceExecutionHostId: args.workspaceExecutionHostId,
     groupId: args.groupId,
+    ...(args.placementFixed ? { placementFixed: args.placementFixed } : {}),
     cwd: args.initialCwd,
     ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
     sessionOptions: args.sessionOptions,
