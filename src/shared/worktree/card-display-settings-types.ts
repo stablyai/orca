@@ -5,4 +5,6 @@ export type WorktreeCardDisplaySettings = {
   experimentalWorktreeCardV2?: boolean
   /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */
   worktreeCardStyleInSettings?: boolean
+  /** Marks sidebar workspace cards whose checkout has uncommitted changes; absent means on. */
+  showWorktreeUncommittedChanges?: boolean
 }
