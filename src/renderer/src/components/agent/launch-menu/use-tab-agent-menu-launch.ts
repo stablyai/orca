@@ -21,6 +21,7 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -104,6 +105,9 @@ export function useTabAgentMenuLaunch({
           : {}),
         worktreeId,
         groupId,
+        // Why: once split, a panel's own + launches in that panel; a lone pane's + still opens beside it.
+        placementFixed:
+          findLonePaneSourceGroupId(useAppStore.getState(), worktreeId, groupId) === null,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
         ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),
