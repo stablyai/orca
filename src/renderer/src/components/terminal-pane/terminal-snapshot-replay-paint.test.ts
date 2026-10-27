@@ -359,41 +359,43 @@ describe('replay baseline grounding', () => {
     }
   })
 
-  // Production alt payloads contain their own ?1049h and can bank Kitty flags; this checks only that the prologue adds no unnecessary switch.
-  it('adds no buffer switch of its own when the pane is already on the alt screen', async () => {
-    const options = {
-      cols: 20,
-      rows: 3,
-      allowProposedApi: true,
-      vtExtensions: { kittyKeyboard: true }
-    }
-    const readKittyFlags = (term: Terminal): unknown => {
-      const flags = (term as unknown as { _core: { coreService: { kittyKeyboard: unknown } } })
-        ._core.coreService.kittyKeyboard
-      // Without this the assertion passes vacuously if xterm renames the field.
-      expect(flags).toBeDefined()
-      return flags
-    }
-
-    const renderer = new Terminal(options)
-    try {
-      await writeTerminal(renderer, '\x1b[?1049h\x1b[>1u')
-      const before = JSON.stringify(readKittyFlags(renderer))
-
-      const writes = buildMainModelSnapshotReplayWrites(
-        { data: 'alt-frame', alternateScreen: true },
-        { paneOnAlternateScreen: true }
-      )
-      expect(writes[0]).not.toContain('\x1b[?1049')
-      for (const write of writes) {
-        await writeTerminal(renderer, write)
+  // Production alt payloads carry their own ?1049h; on an alt pane it would bank the app's Kitty flags for the shell (#25852).
+  it.each([true, false])(
+    'keeps the shell kitty flags when replaying onto a live alt screen (history=%s)',
+    async (withHistory) => {
+      const app = createRendererParityTerminal({ cols: 20, rows: 3 })
+      const renderer = createRendererParityTerminal({ cols: 20, rows: 3 })
+      const readFlags = async (): Promise<string[]> => {
+        const replies: string[] = []
+        const listener = renderer.terminal.onData((reply) => replies.push(reply))
+        await writeTerminal(renderer.terminal, '\x1b[?u')
+        listener.dispose()
+        return replies
       }
-      // Nothing in the prologue moved them; only a payload `?1049h` could.
-      expect(JSON.stringify(readKittyFlags(renderer))).toBe(before)
-    } finally {
-      renderer.dispose()
+      try {
+        const live = '$ app\r\n\x1b[?1049h\x1b[>25ualt frame'
+        await writeToTerminal(app.terminal, live)
+        await writeToTerminal(renderer.terminal, live)
+        const snapshot = buildParityMainBufferSnapshot(app, 1)
+        expect(snapshot.data).toContain('\x1b[?1049h')
+
+        for (const write of buildMainModelSnapshotReplayWrites(
+          withHistory ? snapshot : { ...snapshot, scrollbackAnsi: undefined },
+          { paneOnAlternateScreen: true }
+        )) {
+          await writeTerminal(renderer.terminal, write)
+        }
+        expect(await readFlags()).toEqual(['\x1b[?25u'])
+
+        await writeTerminal(renderer.terminal, '\x1b[<u\x1b[?1049l')
+        expect(renderer.terminal.buffer.active.type).toBe('normal')
+        expect(await readFlags()).toEqual(['\x1b[?0u'])
+      } finally {
+        app.terminal.dispose()
+        renderer.terminal.dispose()
+      }
     }
-  })
+  )
 
   // Ground outgoing normal-buffer margins too; buffer-local stale regions otherwise return when the TUI exits alt.
   it('grounds the source buffer margins when switching to the alt screen', async () => {

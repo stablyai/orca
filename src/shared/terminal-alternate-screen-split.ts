@@ -13,3 +13,8 @@ export function splitAtAlternateScreenEntry(
     alternateAnsi: ansi.slice(start + ALTERNATE_SCREEN_ENTRY.length)
   }
 }
+
+/** Drops alt-screen entries from a frame painted after replay already entered alt. */
+export function stripAlternateScreenEntries(ansi: string): string {
+  return ansi.replaceAll(ALTERNATE_SCREEN_ENTRY, '')
+}

@@ -4,7 +4,10 @@ import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
 } from '../../../../shared/terminal-mode-reset-profiles'
-import { splitAtAlternateScreenEntry } from '../../../../shared/terminal-alternate-screen-split'
+import {
+  splitAtAlternateScreenEntry,
+  stripAlternateScreenEntries
+} from '../../../../shared/terminal-alternate-screen-split'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
 
@@ -107,17 +110,19 @@ export function buildMainModelSnapshotReplayWrites(
     return [normalPreamble, snapshot.data]
   }
   // Older producers lack a mode/frame boundary; retain composed data so skipping frame cannot discard modes.
-  const altFrame =
+  // The prologue owns the alt entry; a repeated ?1049h copies the app's Kitty flags into the shell's slot (#25852).
+  const altFrame = stripAlternateScreenEntries(
     options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
-      ? [snapshot.frameRestoreAnsi]
-      : [snapshot.data]
+      ? snapshot.frameRestoreAnsi
+      : snapshot.data
+  )
   if (snapshot.scrollbackAnsi !== undefined) {
     // Reset each separately serialized buffer before its baseline-diffed payload can inherit gap state (STA-4042).
-    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), ...altFrame]
+    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), altFrame]
   }
   // ?1049h does not clear alt; erase stale cells before painting snapshot blanks.
   return [
     buildSnapshotReplayPreamble({ targetAlternateScreen: true, paneOnAlternateScreen }),
-    ...altFrame
+    altFrame
   ]
 }
