@@ -35,7 +35,6 @@ export function openWorkspaceBoardFromShortcut(): void {
     if (showWorkspaceListThen(useAppStore, toggleBoard)) {
       return
     }
-    store.setSidebarOpen(true)
     toggleBoard()
   })
 }
