@@ -9,6 +9,7 @@ const CATALOG_IMPORTS: Record<Exclude<SupportedUiLocale, 'en'>, () => Promise<st
   de: () => import('./locales-compressed/de.generated').then((module) => module.default),
   es: () => import('./locales-compressed/es.generated').then((module) => module.default),
   fr: () => import('./locales-compressed/fr.generated').then((module) => module.default),
+  gl: () => import('./locales-compressed/gl.generated').then((module) => module.default),
   ja: () => import('./locales-compressed/ja.generated').then((module) => module.default),
   ko: () => import('./locales-compressed/ko.generated').then((module) => module.default),
   pt: () => import('./locales-compressed/pt.generated').then((module) => module.default),
