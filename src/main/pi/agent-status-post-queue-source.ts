@@ -75,7 +75,7 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     "        if (typeof postQueue.finalRetryTimer.unref === 'function') postQueue.finalRetryTimer.unref()",
     '        return',
     '      }',
-    // Console output would corrupt the agent TUI; the next status event resends current state.
+    // The next status event resends current state.
     '      if (!next.ompRuntime || next.revision !== postQueue.postRevision || next.attempts >= 3) return',
     '      const delay = 250 * 2 ** next.attempts++',
     '      postQueue.retryTimer = setTimeout(() => {',

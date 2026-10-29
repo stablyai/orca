@@ -197,7 +197,7 @@ export function createAgentStatusExtensionHarness(args: {
   }
 
   const consoleMock = { warn: vi.fn(), error: vi.fn(), log: vi.fn() }
-  const context = {
+  const context: Record<string, unknown> = {
     module,
     exports: module.exports,
     require: requireMock,
@@ -210,7 +210,7 @@ export function createAgentStatusExtensionHarness(args: {
     AbortController,
     setTimeout,
     clearTimeout
-  } as Record<string, unknown>
+  }
   context.globalThis = context
 
   const source = getPiAgentStatusExtensionSource(args.kind)
