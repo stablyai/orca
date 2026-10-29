@@ -198,6 +198,12 @@ describe('OMP completion delivery', () => {
     await harness.callHook('agent_end')
     await vi.advanceTimersByTimeAsync(30_000)
     expect(harness.fetchMock).toHaveBeenCalledTimes(4)
+    await harness.callHook('session_shutdown')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.fetchMock).toHaveBeenCalledTimes(5)
     expect(vi.getTimerCount()).toBe(0)
+    // Console output lands inside the agent TUI and corrupts its composer (#35267).
+    expect(harness.consoleMock.warn).not.toHaveBeenCalled()
+    expect(harness.consoleMock.error).not.toHaveBeenCalled()
   })
 })

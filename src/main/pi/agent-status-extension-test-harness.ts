@@ -46,6 +46,7 @@ export type AgentStatusExtensionHarness = {
   commands: Record<string, { handler: (args: string, context: HookContext) => Promise<void> }>
   killMock: ReturnType<typeof vi.fn>
   fetchMock: ReturnType<typeof vi.fn>
+  consoleMock: Record<'warn' | 'error' | 'log', ReturnType<typeof vi.fn>>
   spawnMock: ReturnType<typeof vi.fn>
   spawnedChildren: FakeCurlChild[]
   fsMock: {
@@ -195,17 +196,14 @@ export function createAgentStatusExtensionHarness(args: {
     argv: args.argv ?? ['node', '/usr/bin/orca']
   }
 
+  const consoleMock = { warn: vi.fn(), error: vi.fn(), log: vi.fn() }
   const context = {
     module,
     exports: module.exports,
     require: requireMock,
     process: processMock,
     fetch: fetchMock,
-    console: {
-      warn: vi.fn(),
-      error: vi.fn(),
-      log: vi.fn()
-    },
+    console: consoleMock,
     Promise,
     Buffer,
     URL,
@@ -287,6 +285,7 @@ export function createAgentStatusExtensionHarness(args: {
     setModelMock,
     commands,
     fetchMock,
+    consoleMock,
     killMock,
     spawnMock,
     spawnedChildren,
