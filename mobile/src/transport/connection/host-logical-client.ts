@@ -8,6 +8,8 @@ import type { ConnectionLogSink } from '../../diagnostics/connection/connection-
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { directPathForEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { startMobileEndpointLifecycle } from './mobile-endpoint-lifecycle'
+import { isBackgroundKeepAliveActive, subscribeBackgroundKeepAlive } from '../background-keep-alive'
+import { startEndpointForegroundDemand } from '../endpoint-foreground-demand'
 import { watchHostRevocation } from './host-revocation-watch'
 import {
   setHostPairingRefused,
@@ -59,18 +61,13 @@ export function openHostLogicalClient(
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
   setHostUsesRelay(host.id, host.relay !== undefined)
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
-  let wasBackgrounded = AppState.currentState === 'background'
-  endpointLifecycle.setForeground(AppState.currentState === 'active', false)
-  const appStateSubscription = AppState.addEventListener('change', (state) => {
-    if (state === 'background') {
-      wasBackgrounded = true
-    }
-    const active = state === 'active'
-    const fromBackground = active && wasBackgrounded
-    if (active) {
-      wasBackgrounded = false
-    }
-    endpointLifecycle.setForeground(active, fromBackground)
+  // Foreground while the app is active, or while the live agent notification keeps it running.
+  const stopForegroundDemand = startEndpointForegroundDemand({
+    appState: AppState,
+    isKeepAliveActive: isBackgroundKeepAliveActive,
+    subscribeKeepAlive: subscribeBackgroundKeepAlive,
+    apply: (foreground, fromBackground) =>
+      endpointLifecycle.setForeground(foreground, fromBackground)
   })
   // A definite revocation: cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
@@ -93,7 +90,7 @@ export function openHostLogicalClient(
     stopPass()
     stopDeviceKeyMigration()
     stopPageCapabilities()
-    appStateSubscription.remove()
+    stopForegroundDemand()
     endpointLifecycle.stop()
     closeLogical()
   }

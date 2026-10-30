@@ -61,6 +61,8 @@ import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed
 import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pins'
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
+import { LiveAlertsWatcher } from '../src/live-alerts/LiveAlertsWatcher'
+import { liveAlertsNative } from '../src/live-alerts/live-alerts-native'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -276,6 +278,38 @@ export default function RootLayout() {
     }
   }, [openNotificationRoute])
 
+  // Live agent notification taps carry their target in an intent extra, not a push response.
+  useEffect(() => {
+    if (!liveAlertsNative) {
+      return
+    }
+    let disposed = false
+
+    async function openLiveAlertTarget(data: unknown) {
+      const hosts = await loadHostCatalog().catch(() => null)
+      if (disposed) {
+        return
+      }
+      const target = getNotificationNavigationTarget(data, {
+        knownHostIds: hosts ? new Set(hosts.map((host) => host.id)) : undefined,
+        credentialStatusByHostId: hosts
+          ? new Map(hosts.map((host) => [host.id, host.credentialStatus]))
+          : undefined
+      })
+      if (target) {
+        openNotificationRoute(target)
+      }
+    }
+
+    const unsubscribe = liveAlertsNative.subscribeTaps((data) => {
+      void openLiveAlertTarget(data)
+    })
+    return () => {
+      disposed = true
+      unsubscribe()
+    }
+  }, [openNotificationRoute])
+
   // Hide splash only after Stack layout; a placeholder render can precede real screen content and expose a grey gap.
   const onNavigatorLayout = useCallback(async () => {
     if (splashHiddenRef.current) {
@@ -302,6 +336,7 @@ export default function RootLayout() {
 
   return (
     <RpcClientProvider>
+      <LiveAlertsWatcher />
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <LaunchPlaceRestore stored={storedLaunchPlace} />
