@@ -4,10 +4,14 @@ import { isAuthError } from '../accounts/linear-account-client'
 import { ISSUE_QUERY } from './context/issue-context-graphql'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
+import { mapLinearLinkedPullRequests } from './linear-issue-mapping'
 import { loadLinearSdk } from '../requests/linear-sdk'
 
 type LinearIssueDetailNode = LinearIssueNode & {
   children?: { nodes?: NonNullable<LinearIssue['subIssues']> } | null
+  attachments?: {
+    nodes?: { id: string; title: string; url: string; subtitle?: string | null }[]
+  } | null
 }
 type LinearIssueDetailResponse = { issue?: LinearIssueDetailNode | null }
 
@@ -17,7 +21,8 @@ const OPTIONAL_RELATIONS = {
   assignee: true,
   project: true,
   labels: true,
-  children: true
+  children: true,
+  attachments: true
 }
 
 function isOptionalRelation(field: string | undefined): field is keyof typeof OPTIONAL_RELATIONS {
@@ -65,6 +70,9 @@ export async function readLinearIssueDetail(
   return {
     ...mapRawIssueForWorkspace(entry, issue),
     updatedAt: new Date(issue.updatedAt).toISOString(),
-    subIssues: issue.children?.nodes
+    subIssues: issue.children?.nodes,
+    linkedPullRequests: issue.attachments?.nodes
+      ? mapLinearLinkedPullRequests(issue.attachments.nodes)
+      : undefined
   }
 }
