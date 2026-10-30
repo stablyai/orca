@@ -57,6 +57,8 @@ import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
 } from '../src/components/feedback/NativeScreenRecovery'
+import { LiveAlertsWatcher } from '../src/live-alerts/LiveAlertsWatcher'
+import { liveAlertsNative } from '../src/live-alerts/live-alerts-native'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
@@ -245,6 +247,38 @@ export default function RootLayout() {
     }
   }, [openNotificationRoute])
 
+  // Live agent notification taps carry their target in an intent extra, not a push response.
+  useEffect(() => {
+    if (!liveAlertsNative) {
+      return
+    }
+    let disposed = false
+
+    async function openLiveAlertTarget(data: unknown) {
+      const hosts = await loadHostCatalog().catch(() => null)
+      if (disposed) {
+        return
+      }
+      const target = getNotificationNavigationTarget(data, {
+        knownHostIds: hosts ? new Set(hosts.map((host) => host.id)) : undefined,
+        credentialStatusByHostId: hosts
+          ? new Map(hosts.map((host) => [host.id, host.credentialStatus]))
+          : undefined
+      })
+      if (target) {
+        openNotificationRoute(target)
+      }
+    }
+
+    const unsubscribe = liveAlertsNative.subscribeTaps((data) => {
+      void openLiveAlertTarget(data)
+    })
+    return () => {
+      disposed = true
+      unsubscribe()
+    }
+  }, [openNotificationRoute])
+
   // Hide splash only after Stack layout; a placeholder render can precede real screen content and expose a grey gap.
   const onNavigatorLayout = useCallback(async () => {
     if (splashHiddenRef.current) {
@@ -268,6 +302,7 @@ export default function RootLayout() {
     <RpcClientProvider>
       <OrcaQueryProvider>
         <NotificationViewingTracker />
+        <LiveAlertsWatcher />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>
