@@ -29343,6 +29343,10 @@
       "runHere": "Exécuter immédiatement dans le terminal actuel.",
       "insertHere": "Insérer dans le terminal actuel et attendre que vous appuyiez sur Entrée.",
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
+    },
+    "daemonStartupFallbackBanner": {
+      "body": "Le service de terminal n'a pas démarré : les terminaux s'exécutent donc dans Orca et se ferment lorsqu'il quitte ou se met à jour. Terminez ou enregistrez leur travail, puis quittez et rouvrez Orca pour redémarrer le service de terminal.",
+      "title": "Les terminaux se fermeront à la fermeture d'Orca"
     }
   },
   "fileSearch": {

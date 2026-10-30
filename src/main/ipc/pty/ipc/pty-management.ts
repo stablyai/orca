@@ -42,6 +42,7 @@ import {
   type ConfirmedDaemonSession
 } from './daemon-session-stop'
 import { sleep } from '#shared/timers/sleep'
+import { didDaemonStartupFallBack } from '../../../daemon/daemon-startup-fallback'
 
 function getDaemonAdapters(): DaemonPtyAdapter[] {
   const provider = getDaemonProvider()
@@ -133,6 +134,13 @@ export function registerDaemonManagementHandlers(
   ipc: IpcHandleRegistrar,
   options: DaemonManagementHandlerOptions = {}
 ): void {
+  ipc.handle(
+    'pty:management:startupFallback',
+    async (): Promise<{ freshTerminalsInProcess: boolean }> => ({
+      freshTerminalsInProcess: didDaemonStartupFallBack() && isDaemonDegraded()
+    })
+  )
+
   ipc.handle('pty:management:asyncIoHealth', async (): Promise<DaemonAsyncIoStatus> => {
     const provider = getDaemonProvider()
     if (!provider) {

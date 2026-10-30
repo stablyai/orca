@@ -32,6 +32,7 @@ import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-laz
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
+import { DaemonStartupFallbackBanner } from '../maintenance/terminal-daemon/DaemonStartupFallbackBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
@@ -182,6 +183,7 @@ function Sidebar({
       {!sections.projects.hidden && header}
       {!isPairedWebClientWindow() && (
         <>
+          <DaemonStartupFallbackBanner />
           <SeveredTerminalDaemonBanner />
           <StalledTerminalDaemonBanner />
         </>
