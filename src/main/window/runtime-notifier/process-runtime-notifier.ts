@@ -174,14 +174,23 @@ export function ensureProcessRuntimeNotifier(
         ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
         : Promise.reject(new Error('renderer_unavailable'))
     },
-    openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
+    openFile: (
+      worktreeId,
+      filePath,
+      relativePath,
+      runtimeEnvironmentId?,
+      navigation?,
+      position?,
+      preview?
+    ) =>
       targets.sendToWorktreeFileOwner(worktreeId, 'ui:openFileFromMobile', {
         worktreeId,
         filePath,
         relativePath,
         runtimeEnvironmentId,
         ...(navigation ? { navigation } : {}),
-        ...(position ? { position } : {})
+        ...(position ? { position } : {}),
+        ...(preview ? { preview } : {})
       }),
     revealEditorTab: (reveal) => targets.sendTabEvent('ui:revealEditorTabFromRuntime', reveal),
     openDiff: (
