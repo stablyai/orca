@@ -130,6 +130,12 @@ export function registerMobileAndTerminalCloseIpcBridge(
         const basename = relativePath.split(/[\\/]/).pop() || relativePath
         const language = detectLanguage(basename)
         openRuntimeEditorTab(worktreeId, navigation, (store, selection) => {
+          // Edit tabs only offer source and rich, so Markdown's preview is its own read-only tab.
+          if (preview && language === 'markdown') {
+            const file = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId }
+            store.openMarkdownPreview(file, { selection })
+            return
+          }
           // Use File Explorer’s creation path so grouped ordering and markdown bridges stay consistent.
           const fileId = store.openFile(
             {
@@ -142,18 +148,12 @@ export function registerMobileAndTerminalCloseIpcBridge(
             },
             { selection }
           )
-          const finish = (id: string): void => {
-            if (preview && language === 'markdown') {
-              store.setMarkdownViewMode(id, 'preview')
-            }
-            positionFile(id, position, selection === 'focus')
-          }
           if (typeof fileId === 'string') {
-            finish(fileId)
+            positionFile(fileId, position, selection === 'focus')
           } else {
             void fileId.then((id) => {
               if (id) {
-                finish(id)
+                positionFile(id, position, selection === 'focus')
               }
             })
           }
