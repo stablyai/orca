@@ -3,6 +3,7 @@ import { BOT_FOLDER_READ, confinedFolderRead } from './files-bot-folder-read'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { FILE_WATCH_METHOD } from './files-watch-method'
+import type { RuntimeFileOpenPosition } from '../../../../../shared/file-access/runtime-editor-file-open'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
@@ -76,14 +77,16 @@ export const FILE_METHODS = [
     name: 'files.open',
     ...notShared('workspace'),
     params: FileOpenTab,
-    handler: async (params, { runtime }) =>
-      runtime.openMobileFile(
-        params.worktree,
-        params.relativePath,
-        params.navigation ?? 'caller',
-        params.line === undefined ? undefined : { line: params.line, column: params.column },
-        params.preview
-      )
+    handler: async (p, { runtime }) => {
+      const position = p.line === undefined ? undefined : { line: p.line, column: p.column }
+      // Why: send trailing args only when set, so callers without them keep the old call shape.
+      const trailing: [RuntimeFileOpenPosition?, true?] = p.preview
+        ? [position, true]
+        : position
+          ? [position]
+          : []
+      return runtime.openMobileFile(p.worktree, p.relativePath, p.navigation ?? 'caller', ...trailing)
+    }
   }),
   defineLayoutWriteMethod({
     name: 'files.openDiff',
