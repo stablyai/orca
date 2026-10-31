@@ -11,6 +11,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import {
   getTerminalAnimateSplitsEntry,
   getTerminalEqualizeSplitsEntry,
+  getTerminalLinkFilePreviewEntry,
   getTerminalScrollOnUserInputSearchEntry
 } from './appearance/terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
@@ -45,6 +46,7 @@ export function TerminalInteractionSection({
   const t = useTranslate()
   const animateSplits = getTerminalAnimateSplitsEntry(t)
   const equalizeSplits = getTerminalEqualizeSplitsEntry(t)
+  const linkFilePreview = getTerminalLinkFilePreviewEntry(t)
   const rightClickToPasteEntries = getTerminalRightClickToPasteSearchEntry()
   const [copyOnSelectEntry, osc52Entry, trimGutterEntry] = getTerminalClipboardSearchEntries()
   // Context-menu escape always uses Control; call it Control-click on macOS and Ctrl+right-click elsewhere.
@@ -281,6 +283,15 @@ export function TerminalInteractionSection({
               terminalFocusFollowsMouse: !settings.terminalFocusFollowsMouse
             })
           }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting id="terminal-link-file-preview" {...linkFilePreview}>
+        <SettingsSwitchRow
+          label={linkFilePreview.title}
+          description={linkFilePreview.description}
+          checked={settings.terminalLinkMenuFilePreview !== false}
+          onChange={(checked) => updateSettings({ terminalLinkMenuFilePreview: checked })}
         />
       </SearchableSetting>
 

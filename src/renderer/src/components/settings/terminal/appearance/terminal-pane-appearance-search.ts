@@ -95,6 +95,20 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
   }
 ])
 
+export const getTerminalLinkFilePreviewEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.terminal.linkMenuFilePreview.label', 'Preview files in link menu'),
+  description: translate(
+    'settings.terminal.linkMenuFilePreview.description',
+    'Show a preview of the file when you click a file path in the terminal.'
+  ),
+  keywords: searchKeywords([
+    ['settings.terminal.linkMenuFilePreview.keywordPreview', 'preview', { aliases: ['peek'] }],
+    ['settings.terminal.linkMenuFilePreview.keywordFile', 'file'],
+    ['settings.terminal.linkMenuFilePreview.keywordLink', 'link'],
+    ['settings.terminal.linkMenuFilePreview.keywordMenu', 'menu']
+  ])
+}))
+
 export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -201,5 +215,6 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
     ])
   },
+  getTerminalLinkFilePreviewEntry(),
   ...getTerminalClipboardSearchEntries()
 ])

@@ -75,6 +75,9 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
       'Mouse Hide While Typing'
     )
   },
+  get terminalLinkMenuFilePreview() {
+    return translate('settings.terminal.linkMenuFilePreview.label', 'Preview files in link menu')
+  },
   get terminalInlineImages() {
     return translate('auto.components.settings.settingLabels.terminalInlineImages', 'Inline Images')
   },

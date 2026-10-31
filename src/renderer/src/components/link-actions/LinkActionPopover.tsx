@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink, Globe, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -17,6 +17,7 @@ type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   onClose: (dismissed?: TRequest) => void
   onPointerDownOutside?: (event: Event) => void
   onOpenSettings?: (() => void) | null
+  preview?: ReactNode
 }
 
 function ActionRow({
@@ -58,7 +59,8 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   request,
   onClose,
   onPointerDownOutside,
-  onOpenSettings
+  onOpenSettings,
+  preview
 }: LinkActionPopoverProps<TRequest>): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
@@ -173,6 +175,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           sideOffset={6}
           collisionPadding={8}
           className="w-max min-w-52 max-w-[min(21rem,calc(100vw-1rem))] p-1"
+          style={preview ? { maxWidth: 'min(32rem, calc(100vw - 1rem))' } : undefined}
           data-link-action-popover
           data-terminal-link-action-popover
           onOpenAutoFocus={(event) => event.preventDefault()}
@@ -227,6 +230,11 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               </Tooltip>
             ) : null}
           </div>
+          {preview ? (
+            <div data-slot="link-action-preview" className="contents">
+              {preview}
+            </div>
+          ) : null}
           <ActionRow
             action={request.primary}
             shortcut="primary"

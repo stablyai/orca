@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { FileLinkTarget } from '../files/terminal-file-link-target'
+import { loadTerminalFilePeek } from './terminal-file-peek-content'
+
+const localRead = vi.fn(async () => {
+  throw new Error('read this computer')
+})
+const rpcCall = vi.fn(async (_request: { method: string; params?: unknown }) => {
+  throw new Error('offline')
+})
+
+function remoteTarget(
+  absolutePath: string,
+  fileContext: Partial<FileLinkTarget['fileContext']> = {}
+): FileLinkTarget {
+  return {
+    absolutePath,
+    line: null,
+    column: null,
+    fileContext: {
+      target: { kind: 'environment', environmentId: 'peek-env' },
+      worktreeId: 'folder:notes',
+      worktreePath: '/workspace',
+      sourceHostResolved: true,
+      ...fileContext
+    },
+    isRemoteRuntimePath: true,
+    cacheKey: 'peek',
+    isKnownWorktreeRoot: false
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubGlobal('window', {
+    api: {
+      fs: { stat: localRead, readFileChunk: localRead, readDir: localRead, readFile: localRead },
+      runtimeEnvironments: { call: rpcCall }
+    }
+  })
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+// Why: the same path can exist on this computer, and showing it would pass off the wrong file.
+it.each([
+  ['outside the workspace', remoteTarget('/outside/file.ts')],
+  ['without a workspace', remoteTarget('/workspace/file.ts', { worktreeId: null })],
+  [
+    'with no known host',
+    remoteTarget('/workspace/file.ts', { target: { kind: 'local' }, sourceHostResolved: false })
+  ]
+])('never reads this computer for a host file %s', async (_name, target) => {
+  expect(await loadTerminalFilePeek(target, new AbortController().signal)).toBeNull()
+  expect(localRead).not.toHaveBeenCalled()
+  expect(rpcCall).not.toHaveBeenCalled()
+})
+
+it('never falls back to this computer when a Windows host cannot answer', async () => {
+  const target = remoteTarget('c:\\notes\\src\\example.ts', { worktreePath: 'C:\\Notes' })
+  expect(await loadTerminalFilePeek(target, new AbortController().signal)).toEqual({
+    kind: 'notice',
+    path: 'c:\\notes\\src\\example.ts',
+    reason: 'unreadable'
+  })
+  expect(rpcCall).toHaveBeenCalled()
+  expect(localRead).not.toHaveBeenCalled()
+})

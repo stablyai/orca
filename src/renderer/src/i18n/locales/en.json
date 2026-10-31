@@ -1360,6 +1360,14 @@
         "stopAllOlderHosts": "Stop all on older hosts",
         "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
         "stopOlderHostsTitle": "Stop all sessions on older hosts?"
+      },
+      "linkMenuFilePreview": {
+        "label": "Preview files in link menu",
+        "description": "Show a preview of the file when you click a file path in the terminal.",
+        "keywordPreview": "preview",
+        "keywordFile": "file",
+        "keywordLink": "link",
+        "keywordMenu": "menu"
       }
     },
     "appearance": {
@@ -28498,6 +28506,22 @@
       "body": "The terminal service on this computer can’t keep them running. Restart it to fix this. Restarting also ends your open terminals and agents.",
       "restart": "Restart service",
       "dismiss": "Dismiss"
+    },
+    "filePeek": {
+      "markdownImage": "Image",
+      "notice": {
+        "binary": "Binary file, no preview.",
+        "tooLarge": "This file is too large to preview.",
+        "lineOutOfRange": "The referenced line is past the end of the file.",
+        "unreadable": "This file can't be read.",
+        "unsupported": "No preview for this kind of file."
+      },
+      "loading": "Loading preview",
+      "emptyDirectory": "This folder is empty.",
+      "symlink": "Symbolic link",
+      "moreEntries": "More entries are not shown.",
+      "imageUnavailable": "This image can't be shown.",
+      "truncatedLines": "Long lines are cut off."
     }
   },
   "fileExplorer": {

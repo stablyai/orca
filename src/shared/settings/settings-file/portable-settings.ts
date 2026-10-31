@@ -140,6 +140,7 @@ const PORTABLE_SETTINGS = {
     oneOf('terminalLinkClickBehavior')('actions', 'open', 'none'),
     words(['actions', 'menu'])
   ),
+  terminalLinkMenuFilePreview: setting('terminal.linkFilePreview', bool),
   terminalUrlMiddleClickBehavior: setting(
     'terminal.linkMiddleClickAction',
     oneOf('terminalUrlMiddleClickBehavior')('open', 'actions', 'none'),

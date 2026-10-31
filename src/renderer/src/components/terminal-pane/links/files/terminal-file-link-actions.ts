@@ -25,6 +25,7 @@ import {
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
+import type { FileLinkTarget } from './terminal-file-link-target'
 import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
@@ -82,7 +83,8 @@ export function handleTerminalFileLink(
   event: MouseEvent | undefined,
   deps: TerminalFileLinkActionDeps,
   actionContext?: TerminalLinkActionContext | null,
-  actionDestination?: string
+  actionDestination?: string,
+  filePreviewTarget?: FileLinkTarget
 ): boolean {
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
@@ -97,6 +99,7 @@ export function handleTerminalFileLink(
     ...actions,
     destination: actionDestination ?? actions.destination,
     copyValue: actions.destination,
+    filePreviewTarget,
     ...(actions.kind === 'file' && isLiveCwdLink(deps)
       ? { lookUpCopyValue: () => lookUpLiveCwdPath(deps, actions.destination) }
       : {})
