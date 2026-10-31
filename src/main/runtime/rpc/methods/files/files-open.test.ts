@@ -34,6 +34,7 @@ describe('files.open', () => {
     expect(openMobileFile).toHaveBeenCalledWith(
       'id:wt-1',
       'docs/readme.md',
+      'caller',
       undefined,
       undefined,
       undefined
@@ -44,6 +45,13 @@ describe('files.open', () => {
     const { openMobileFile, response } = dispatchOpen({ relativePath: 'a.html', preview: true })
 
     await response
-    expect(openMobileFile).toHaveBeenCalledWith('id:wt-1', 'a.html', undefined, undefined, true)
+    expect(openMobileFile).toHaveBeenCalledWith(
+      'id:wt-1',
+      'a.html',
+      'caller',
+      undefined,
+      undefined,
+      true
+    )
   })
 })
