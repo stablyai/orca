@@ -30,8 +30,7 @@ export function mapGitLabReview(mr: MRInfo): HostedReviewInfo {
     ...(mr.mergeStateStatus !== undefined ? { mergeStateStatus: mr.mergeStateStatus } : {}),
     ...(mr.headSha ? { headSha: mr.headSha } : {}),
     ...(mr.projectRef ? { gitlabProject: mr.projectRef } : {}),
-    ...(mr.conflictSummary ? { conflictSummary: mr.conflictSummary } : {}),
-    ...(mr.approval ? { approval: mr.approval } : {})
+    ...(mr.conflictSummary ? { conflictSummary: mr.conflictSummary } : {})
   }
 }
 
