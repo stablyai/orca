@@ -2,12 +2,7 @@ import { withDeviceSighting, type DeviceSightingFraming } from './device-sightin
 import { DeviceRegistryStore } from './device-registry-store'
 import type { DeviceEntry } from './device-entry'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import {
-  expiredPairingOffers,
-  hasPendingMobileOfferRequiringRotation,
-  pendingPairingOffers
-} from './pairing-offer-expiry'
+import { expiredPairingOffers, pendingPairingOffers } from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
 import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runtime/pairing/mobile-device-label'
@@ -33,18 +28,6 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
 
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
     return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
-  }
-
-  hasPendingMobileOfferRequiringRotation(
-    connectionMode: MobilePairingConnectionMode,
-    hasReusablePending: boolean,
-    createdByDeviceId?: string
-  ): boolean {
-    return hasPendingMobileOfferRequiringRotation(
-      this.listPendingDevices('mobile', createdByDeviceId),
-      connectionMode,
-      hasReusablePending
-    )
   }
 
   updateLastSeen(

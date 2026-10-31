@@ -29,10 +29,12 @@ import { useMobilePairingConnectionMode } from '../../mobile/use-mobile-pairing-
 import { useMobilePairingAddressPreference } from '../../mobile/use-mobile-pairing-address-preference'
 import { usePairingOfferExpiry } from '../../mobile/use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status'
+import { useMobilePairingRelayLocalPath } from '../../mobile/use-mobile-pairing-relay-local-path'
 import { MOBILE_SETTING_ANCHORS, shouldOpenMobilePairingAddress } from './mobile-pane-search'
 import { copyMobileRelayDiagnostics } from './mobile-relay-diagnostics'
 import { useAutoGenerateMobileQr } from './pairing/mobile-qr-auto-generate'
 import { appStoreActions } from '@/store/actions'
+import { useMobilePairingPolicySync } from './use-mobile-pairing-policy-sync'
 
 export function MobilePane(): React.JSX.Element {
   const t = useTranslate()
@@ -54,13 +56,11 @@ export function MobilePane(): React.JSX.Element {
   const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
   const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
+  const relayLocalPath = useMobilePairingRelayLocalPath()
   const [rotateNextQr, setRotateNextQr] = useState(false)
   const codeCopiedResetTimerRef = useRef<number | null>(null)
-  const wasSignedInRef = useRef(signedIn)
   // Invalidate late pairing responses after sign-out, mode or address changes.
   const pairingRequestIdRef = useRef(0)
-  // Distinguish cross-window mode sync from this window’s own changes.
-  const handledModeRef = useRef(connectionMode)
   // Keep invalidatePairing stable so QR/loading changes cannot refetch network interfaces.
   const qrDisplayedRef = useRef(false)
   const loadingRef = useRef(false)
@@ -116,19 +116,6 @@ export function MobilePane(): React.JSX.Element {
     networkInterfaces,
     onSelectionInvalidated: invalidatePairingAddress
   })
-
-  useEffect(() => {
-    const wasSignedIn = wasSignedInRef.current
-    wasSignedInRef.current = signedIn
-    if (connectionMode !== 'automatic' || wasSignedIn === signedIn) {
-      return
-    }
-    if (!signedIn) {
-      invalidatePairing()
-    } else {
-      setRelayMintFailure(null)
-    }
-  }, [signedIn, connectionMode, invalidatePairing])
 
   const clearCodeCopiedResetTimer = useCallback((): void => {
     if (codeCopiedResetTimerRef.current !== null) {
@@ -192,6 +179,7 @@ export function MobilePane(): React.JSX.Element {
         const result = await window.api.mobile.getPairingQR({
           ...(selectedAddress ? { address: selectedAddress } : {}),
           connectionMode: preferredMode,
+          ...(relayLocalPath ? {} : { localPath: false }),
           ...(opts.rotate || rotateNextQr ? { rotate: true } : {})
         })
         // Ignore superseded responses whose policy/address selection is no longer current.
@@ -255,10 +243,22 @@ export function MobilePane(): React.JSX.Element {
       connectionMode,
       loadDevices,
       mountedRef,
+      relayLocalPath,
       rotateNextQr,
       selectedAddress
     ]
   )
+
+  const handledModeRef = useMobilePairingPolicySync({
+    connectionMode,
+    relayLocalPath,
+    signedIn,
+    setRelayMintFailure,
+    qrDisplayedRef,
+    loadingRef,
+    invalidatePairing,
+    generateQR
+  })
 
   const changeConnectionMode = useCallback(
     (nextMode: MobilePairingConnectionMode) => {
@@ -282,6 +282,7 @@ export function MobilePane(): React.JSX.Element {
     [
       connectionMode,
       generateQR,
+      handledModeRef,
       invalidatePairing,
       relayMintFailure,
       signedIn,
@@ -301,15 +302,6 @@ export function MobilePane(): React.JSX.Element {
       isMounted: () => mountedRef.current
     })
   }, [connectionMode, mountedRef, relayMintFailure, selectedAddress])
-
-  // Invalidate cross-window mode changes without writing settings back and creating a sync loop.
-  useEffect(() => {
-    if (connectionMode === handledModeRef.current) {
-      return
-    }
-    handledModeRef.current = connectionMode
-    invalidatePairing({ armRotate: false })
-  }, [connectionMode, invalidatePairing])
 
   useEffect(() => {
     void loadNetworkInterfaces()
@@ -408,7 +400,7 @@ export function MobilePane(): React.JSX.Element {
         />
 
         <WindowsFirewallNotice
-          pairingReady={pairingUrl != null}
+          pairingReady={pairingUrl != null && endpoint != null}
           address={selectedAddress}
           usingRelay={connectionMode === 'automatic'}
         />

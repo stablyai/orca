@@ -12,6 +12,8 @@ export type MobileApi = {
   getPairingQR: (args?: {
     address?: string
     connectionMode?: MobilePairingConnectionMode
+    /** Relay only: false mints a code without a direct address; the listener stays on loopback. */
+    localPath?: boolean
     rotate?: boolean
   }) => Promise<
     | {
