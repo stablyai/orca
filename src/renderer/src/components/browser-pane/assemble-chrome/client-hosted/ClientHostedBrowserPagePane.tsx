@@ -270,7 +270,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
       })
       if (observeUrl || (state.kind === 'title' && presentDocument && !activeLoadFailure)) {
         const title = getBrowserDisplayTitle(metadata.title, metadata.url)
-        recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump })
+        const partition = webview.getAttribute('partition') ?? undefined
+        recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump, partition })
       }
     }
     const onNavigate = (): void => setFindOpen(false)

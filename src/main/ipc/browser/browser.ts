@@ -6,6 +6,7 @@ import {
 } from '../../browser/guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import { registerBrowserBrowsingDataHandlers } from './browser-browsing-data-ipc'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import {
   isLiveBrowserWebContentsId,
@@ -61,6 +62,7 @@ export function registerBrowserHandlers(
     BrowserMemorySaverSettingsSource &
     BrowserSignInImportSettingsSource
 ): void {
+  registerBrowserBrowsingDataHandlers()
   resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
   ipcMain.removeHandler('browser:isGuestRegistered')

@@ -331,7 +331,7 @@ export type BrowserSlice = {
     url: string,
     title: string,
     faviconUrl?: string | null,
-    options?: { bump?: boolean }
+    options?: { bump?: boolean; partition?: string }
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
   mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
@@ -347,8 +347,8 @@ export type BrowserSlice = {
     title: string | null,
     options?: { bump?: boolean }
   ) => void
-  /** Clears pages and documents last visited at or after `since` (everything when omitted). */
-  clearBrowserHistory: (since?: number) => RemovedBrowserHistory
+  /** With a partition, clears only attributed browser visits; otherwise clears the shared history. */
+  clearBrowserHistory: (since?: number, partition?: string) => RemovedBrowserHistory
   /** The page whose history view is open; it opens what you pick in that page. */
   browserHistoryPageId: string | null
   setBrowserHistoryPageId: (pageId: string | null) => void

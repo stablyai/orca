@@ -195,7 +195,8 @@ export function createBrowserPageWebviewNavigationHandlers({
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const title = getBrowserDisplayTitle(event.title, browserModelUrl)
     addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
-      bump: visitPending
+      bump: visitPending,
+      partition: webview.getAttribute('partition') ?? undefined
     })
     visitPending = false
   }

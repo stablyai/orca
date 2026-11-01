@@ -109,6 +109,8 @@ export const browserPageSchema = lazyZodSchema(() =>
 
 const browserHistoryEntrySchema = lazyZodSchema(() =>
   z.object({
+    partitions: z.array(z.string()).optional(),
+    hasUnscopedVisits: z.boolean().optional(),
     url: z.string(),
     normalizedUrl: z.string(),
     title: z.string(),
