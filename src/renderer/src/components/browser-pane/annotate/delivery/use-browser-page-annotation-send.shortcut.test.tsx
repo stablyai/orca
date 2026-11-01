@@ -1,0 +1,149 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { requestBrowserAnnotationSendMenu } from '@/lib/browser-annotation-send-shortcut'
+import { useAppStore } from '@/store/index'
+import type { OpenAgentSendPopoverTargetModeArgs } from '@/store/slices/ui/ui-slice-contract-core'
+import { useBrowserPageAnnotationSend } from './use-browser-page-annotation-send'
+import { useBrowserAnnotationSendShortcut } from './use-browser-annotation-send-shortcut'
+import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
+
+vi.mock('@/store/index', async () => {
+  const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
+  return { useAppStore: createTestStore() }
+})
+
+const RECT = { x: 10, y: 10, width: 100, height: 28 }
+const STYLES = {
+  display: 'block',
+  position: 'static',
+  width: '100px',
+  height: '28px',
+  margin: '0px',
+  padding: '0px',
+  color: 'rgb(0, 0, 0)',
+  backgroundColor: 'rgba(0, 0, 0, 0)',
+  border: '0px none',
+  borderRadius: '0px',
+  fontFamily: 'serif',
+  fontSize: '32px',
+  fontWeight: '700',
+  lineHeight: 'normal',
+  textAlign: 'start',
+  zIndex: 'auto'
+}
+
+function annotation(browserPageId: string, id: string): BrowserPageAnnotation {
+  return {
+    id,
+    browserPageId,
+    comment: 'Fix this button',
+    intent: 'change',
+    priority: 'suggestion',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    payload: {
+      page: {
+        sanitizedUrl: 'http://127.0.0.1/',
+        title: 'Sample Report',
+        viewportWidth: 800,
+        viewportHeight: 600,
+        scrollX: 0,
+        scrollY: 0,
+        devicePixelRatio: 1,
+        capturedAt: '2026-01-01T00:00:00.000Z'
+      },
+      target: {
+        tagName: 'h1',
+        selector: 'h1',
+        textSnippet: 'Sample Report',
+        htmlSnippet: '<h1>Sample Report</h1>',
+        attributes: {},
+        accessibility: {
+          role: 'heading',
+          accessibleName: 'Sample Report',
+          ariaLabel: null,
+          ariaLabelledBy: null
+        },
+        rectViewport: RECT,
+        rectPage: RECT,
+        computedStyles: STYLES
+      },
+      nearbyText: [],
+      ancestorPath: [],
+      screenshot: null
+    }
+  }
+}
+
+let mode: OpenAgentSendPopoverTargetModeArgs | undefined
+
+function useSendWithShortcut(scope: BrowserChromeShortcutScope, workspaceId?: string) {
+  const annotationSend = useBrowserPageAnnotationSend({
+    browserTabId: 'page-1',
+    worktreeId: 'folder-1'
+  })
+  useBrowserAnnotationSendShortcut(
+    'page-1',
+    annotationSend,
+    scope === 'inactive'
+      ? undefined
+      : { workspaceId: workspaceId ?? '', chromeShortcutScope: scope }
+  )
+  return annotationSend
+}
+
+beforeEach(() => {
+  mode = undefined
+  useAppStore.setState({
+    browserAnnotationsByPageId: {},
+    openAgentSendPopoverTargetMode: (next) => {
+      mode = next
+    },
+    closeAgentSendPopoverTargetMode: vi.fn()
+  })
+  useAppStore.getState().addBrowserPageAnnotation(annotation('page-1', 'note-1'))
+  useAppStore.getState().addBrowserPageAnnotation(annotation('page-2', 'note-2'))
+})
+
+describe('send notes shortcut ownership', () => {
+  it('opens only the focused page menu and keeps the notes', () => {
+    const mounted = renderHook(() => useSendWithShortcut('focused', 'browser-1'))
+    act(() => {
+      expect(requestBrowserAnnotationSendMenu({ target: null, browserPageId: 'page-2' })).toBeNull()
+    })
+    expect(mode).toBeUndefined()
+    act(() => {
+      expect(requestBrowserAnnotationSendMenu({ target: null, browserPageId: 'page-1' })).toBe(
+        'opened'
+      )
+    })
+    expect(mode?.id).toBe('browser-annotations:page-1:tray')
+    expect(mode?.worktreeId).toBe('folder-1')
+    expect(mode?.prompt).toContain('Fix this button')
+    expect(useAppStore.getState().browserAnnotationsByPageId['page-1']).toHaveLength(1)
+    mounted.unmount()
+    expect(requestBrowserAnnotationSendMenu({ target: null, browserPageId: 'page-1' })).toBeNull()
+  })
+
+  it('does not fall back to review notes for an empty focused browser', () => {
+    useAppStore.getState().clearBrowserPageAnnotations('page-1')
+    const mounted = renderHook(() => useSendWithShortcut('focused'))
+    expect(requestBrowserAnnotationSendMenu({ target: null })).toBe('empty')
+    expect(mode).toBeUndefined()
+    mounted.unmount()
+  })
+
+  it('ignores inactive panes and notes already in flight', () => {
+    const { result, rerender, unmount } = renderHook(
+      ({ scope }: { scope: 'focused' | 'inactive' }) => useSendWithShortcut(scope),
+      { initialProps: { scope: 'inactive' } }
+    )
+    expect(requestBrowserAnnotationSendMenu({ target: null })).toBeNull()
+    rerender({ scope: 'focused' })
+    act(() => result.current.handleBrowserAnnotationsHandedOff(new Promise(() => {})))
+    expect(requestBrowserAnnotationSendMenu({ target: null })).toBe('empty')
+    expect(mode).toBeUndefined()
+    unmount()
+  })
+})

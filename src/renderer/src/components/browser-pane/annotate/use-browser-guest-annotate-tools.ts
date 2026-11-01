@@ -17,6 +17,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { syncGuestAnnotationViewportBridge } from './viewport/guest-annotation-viewport-bridge'
 import { consumeBrowserAnnotationViewportMessage } from './viewport/browser-annotation-viewport-message'
 import { useBrowserPageAnnotationSend } from './delivery/use-browser-page-annotation-send'
+import { useBrowserAnnotationSendShortcut } from './delivery/use-browser-annotation-send-shortcut'
 import { useBrowserPageGrabAnnotations } from './grab/use-browser-page-grab-annotations'
 import { useGrabMode } from './grab/useGrabMode'
 import { useBrowserGrabShortcuts } from './use-browser-grab-shortcuts'
@@ -108,6 +109,8 @@ export function useBrowserGuestAnnotateTools({
   const annotateElementShortcut = useOptionalShortcutLabel('browser.annotateElement')
   const grab = useGrabMode(toolTargetId, transport, paletteKeys)
   const annotationSend = useBrowserPageAnnotationSend({ browserTabId: browserPageId, worktreeId })
+  // Why: the send-notes shortcut opens only the menu of the visible page that owns the chord.
+  useBrowserAnnotationSendShortcut(browserPageId, annotationSend, isActive ? shortcuts : undefined)
   const grabAnnotations = useBrowserPageGrabAnnotations({
     browserTabId: browserPageId,
     toolTargetId,

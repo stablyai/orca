@@ -87,6 +87,9 @@ export function forwardGuestShortcutInput(
       const renderer = resolveRenderer(browserTabId)
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
+  const sendNotesShortcut =
+    Boolean(resolveWorkspaceId?.(browserTabId)) &&
+    keybindingMatchesAction('sourceControl.sendReviewNotes', input, process.platform, keybindings)
   if (action?.type === 'zoom') {
     if (!page && !ctx.ownsPageZoom) {
       // Why: a plugin frame has no page zoom; Orca zooms what it would with focus outside a pane.
@@ -101,6 +104,7 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
+      sendNotesShortcut ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
@@ -253,6 +257,7 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:dictationKeyDown')
   } else if (
     matchesPlugins ||
+    sendNotesShortcut ||
     matchesGuestTabShortcut(
       input,
       process.platform,
@@ -264,6 +269,7 @@ export function forwardGuestShortcutInput(
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input
     const shortcut: BrowserPageTabShortcut = {
+      ...(sendNotesShortcut ? { browserPageId: browserTabId } : {}),
       key,
       code,
       alt,
