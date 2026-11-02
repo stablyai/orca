@@ -38,6 +38,14 @@ const LazyJiraIssueDialog = lazyWithRetry(
   { reloadKey: 'task-page-jira-issue-dialog' }
 )
 
+const LazyAzureDevOpsWorkItemDialog = lazyWithRetry(
+  () =>
+    import('./azure-devops/WorkItemDialog').then((m) => ({
+      default: m.TaskPageAzureDevOpsWorkItemDialog
+    })),
+  { reloadKey: 'task-page-azure-devops-work-item-dialog' }
+)
+
 const LazyGitLabDialog = lazyWithRetry(
   () =>
     import('./gitlab/Dialog').then((m) => ({
@@ -111,6 +119,12 @@ export function TaskPageSurface({
       <DeferredTaskDialog
         open={model.newJiraIssueOpen}
         Dialog={LazyJiraIssueDialog}
+        model={model}
+      />
+
+      <DeferredTaskDialog
+        open={model.azureDevOpsViews.dialog.open}
+        Dialog={LazyAzureDevOpsWorkItemDialog}
         model={model}
       />
 

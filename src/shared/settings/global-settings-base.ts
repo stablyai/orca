@@ -56,6 +56,7 @@ import type {
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { AzureDevOpsBoardsSettings } from '../azure-devops/boards-settings-types'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -121,7 +122,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting &
   WslDriveRuntimeAskSetting &
-  WslBridgeRemovalNoticeSetting & {
+  WslBridgeRemovalNoticeSetting &
+  AzureDevOpsBoardsSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder
