@@ -468,7 +468,7 @@ orca account rm --agent codex --account old@example.com         # forget a saved
 
 A selection applies to every agent of that provider launched on the host after it — the same switch as the status-bar account menu — not to a single workspace. An email shared by several accounts (one sign-in in two organizations) is refused; pass the id instead. Antigravity has no `system` default, and `account rm` never removes system credentials.
 
-`account usage` prints the same windows as the status-bar **Usage** popover, with a row for every managed Claude and Codex account. It reads the host's last snapshot; `--fresh` re-reads usage for every account first. `--json` returns one entry per agent account with `windows[].usedPercent` and `resetsAt`, so scripts can pick the account with the most headroom.
+`account usage` prints the same windows as the status-bar **Usage** popover, with a row for every managed Claude and Codex account; an account whose usage has not been read yet stays listed with the reason. It reads the host's last snapshot; `--fresh` re-reads usage for every account first. It never switches or signs in an account. `--json` returns one entry per agent account (`agent`, `accountId`, `label`, `active`, `status`, `error`, `windows[]`, `updatedAt`): `status` is `ok` or `unavailable` with `error` saying why, and `resetsAt` / `updatedAt` are ISO 8601 times, so scripts can pick the account with the most headroom.
 
 ## Artifacts
 
