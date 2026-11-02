@@ -71,6 +71,7 @@ import type { DefaultWorktreeHostSettings } from '../execution-host/default-work
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 import type { CustomAcpAgentsSettings } from '../acp/custom-acp-agents'
 import type { CustomCliAgentsSettings } from '../agent-launch/custom-cli-agents'
+import type { AzureDevOpsBoardsSettings } from '../azure-devops/boards-settings-types'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -173,7 +174,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &
-  WslMoveKeptEditsSetting & {
+  WslMoveKeptEditsSetting &
+  AzureDevOpsBoardsSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */

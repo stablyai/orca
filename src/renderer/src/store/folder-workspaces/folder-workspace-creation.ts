@@ -4,8 +4,8 @@ import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-rev
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
-import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
+import { linkedWorkItemRuntimeCapabilityGates } from '../linked-work-item-runtime-capability'
 import { callRememberedRuntimeWrite } from '../../runtime/rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
@@ -34,15 +34,11 @@ export function createFolderWorkspaceCreateAction(
       const stale = () =>
         threadHome && (profile !== get().activeOrcaProfileId || owner !== registration())
       await assertWorkspaceAttachmentWriteCapability(target, args)
-      if (
-        target.kind === 'environment' &&
-        (args.linkedTask?.provider === 'jira' || args.linkedTaskSourceContext?.provider === 'jira')
-      ) {
-        await assertRuntimeEnvironmentCapability(
-          target.environmentId,
-          WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
-          'Update the remote runtime to link Jira'
-        )
+      for (const gate of linkedWorkItemRuntimeCapabilityGates(target, [
+        args.linkedTask?.provider,
+        args.linkedTaskSourceContext?.provider
+      ])) {
+        await assertRuntimeEnvironmentCapability(gate.environmentId, gate.capability, gate.message)
       }
       if (stale()) {
         return null

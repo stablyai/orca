@@ -34,6 +34,11 @@ type AzureDevOpsRemote =
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseAzureDevOpsRemote)
 
+/** @internal - exposed for tests only */
+export function _resetAzureDevOpsRepoRefCache(): void {
+  repoRefProbeCache.clear()
+}
+
 function encodeSegment(value: string): string {
   return encodeURIComponent(value)
 }
