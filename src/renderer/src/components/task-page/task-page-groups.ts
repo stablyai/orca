@@ -1,6 +1,7 @@
 import type { useTaskPageStoreBindings } from './use-task-page-store-bindings'
 import type { useTaskPageRepoSelection } from './use-task-page-repo-selection'
 import type { useTaskPageRuntimeHosts } from './use-task-page-runtime-hosts'
+import type { AzureDevOpsContentProps } from '../use-task-page-azure-devops-state'
 import type { useTaskPageSourceAvailability } from './use-task-page-source-availability'
 import type { useTaskPageSourceSummary } from './use-task-page-source-summary'
 import type { useTaskPageProviderState } from './use-task-page-provider-state'
@@ -48,6 +49,7 @@ export type TaskPageGroups = {
   listOptions: ReturnType<typeof useTaskPageRepoSelection>['listOptions']
   sourceState: ReturnType<typeof useTaskPageRuntimeHosts>['sourceState']
   taskHosts: ReturnType<typeof useTaskPageRuntimeHosts>['taskHosts']
+  azureDevOpsViews: AzureDevOpsContentProps
   sourceHosts: ReturnType<typeof useTaskPageSourceAvailability>
   availabilityNotices: ReturnType<typeof useTaskPageSourceSummary>
   resumeState: ReturnType<typeof useTaskPageProviderState>['resumeState']

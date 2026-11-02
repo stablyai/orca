@@ -42,6 +42,10 @@ const CLIENT_READABLE_SETTINGS = {
     read: (saved) =>
       Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : null
   },
+  // Settings from hosts older than the Azure DevOps task views lack these.
+  azureDevOpsTeamSelection: { read: (saved) => saved ?? null },
+  azureDevOpsViewSelection: { read: (saved) => saved ?? null },
+  azureDevOpsBacklogColumnWidths: { read: (saved) => saved ?? null },
   githubProjects: { read: (saved) => saved },
   experimentalNewWorktreeCardStyle: OFF_UNLESS_ON,
   experimentalWorktreeCardV2: OFF_UNLESS_ON,

@@ -255,6 +255,10 @@ export function taskListParams(input: TaskListInput, repoKey: string): HostQuery
       ? { provider, kind: input.githubKind, query, repos: repoKey }
       : null
   }
+  // Why: the desktop reads Azure DevOps Boards over its own IPC; mobile has no host query for it yet.
+  if (provider === 'azure-devops') {
+    return null
+  }
   return input.linearConnected
     ? {
         provider,

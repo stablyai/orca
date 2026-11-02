@@ -1,4 +1,5 @@
 import type { TaskPageGroups } from './task-page-groups'
+import { isRepoBackedTaskProvider } from '#shared/work-items/task-providers'
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
@@ -58,15 +59,20 @@ export function useTaskPageSourceAvailability(
     [hostRegistryById, taskSource]
   )
   const taskSourceHostAvailability = useMemo<TaskSourceHostAvailability[]>(() => {
-    if (taskSource !== 'github' && taskSource !== 'gitlab') {
+    if (!isRepoBackedTaskProvider(taskSource)) {
       return []
     }
+    const hostAvailability = taskSourceRepoContexts.flatMap((context) => {
+      const host = hostRegistryById.get(context.hostId)
+      const availability = getTaskSourceHostAvailabilityForHost(host, context.hostId)
+      return availability ? [availability] : []
+    })
+    // Why: Azure DevOps talks HTTP from the main process; there is no CLI tool to preflight.
+    if (taskSource === 'azure-devops') {
+      return hostAvailability
+    }
     return [
-      ...taskSourceRepoContexts.flatMap((context) => {
-        const host = hostRegistryById.get(context.hostId)
-        const availability = getTaskSourceHostAvailabilityForHost(host, context.hostId)
-        return availability ? [availability] : []
-      }),
+      ...hostAvailability,
       ...getRepoBackedProviderAvailability({
         provider: taskSource,
         contexts: taskSourceRepoContexts,
