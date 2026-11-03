@@ -18,6 +18,7 @@ import {
 import { filterLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { sortJiraIssues } from './jira-issue-sorter'
 import { useTaskPageJiraProjectScope } from '../filters/use-task-page-jira-project-scope'
+import { withJiraSiteLabel } from '../../../../../../shared/jira/jira-site-label'
 export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
   const {
     accountBackedTaskSourceHostId,
@@ -78,9 +79,10 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
         jiraCacheSnapshot.issueCache,
         jiraCacheSnapshot.searchCache,
         { sourceContext: jiraTaskSourceContext }
-      ),
+      ).map((issue) => withJiraSiteLabel(issue, jiraStatus.sites ?? [])),
     [
       jiraIssues,
+      jiraStatus.sites,
       jiraHasWorkspace,
       appliedJiraSearch,
       jiraCacheSnapshot.issueCache,
