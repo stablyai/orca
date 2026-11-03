@@ -64,6 +64,7 @@ export function setupGuestShortcutForwarding(args: {
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
     resolveRenderer,
+    hasEditableFocus: () => guestHasEditableFocus(guest),
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
@@ -71,7 +72,6 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
-    hasEditableFocus: () => guestHasEditableFocus(guest),
     forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
       event.preventDefault()
       const targetPageId = pageZoomId ? pageZoomId() : browserTabId
