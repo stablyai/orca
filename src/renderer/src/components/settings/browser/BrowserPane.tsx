@@ -15,7 +15,10 @@ import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
 import { BrowserLinkRoutingModifierSetting } from './routing/BrowserLinkRoutingModifierSetting'
-import { BrowserLinkRoutingBackgroundSetting } from './routing/BrowserLinkRoutingBackgroundSetting'
+import {
+  BrowserLinkRoutingBackgroundSetting,
+  BrowserLinkRoutingExistingTabSetting
+} from './routing/BrowserLinkRoutingBackgroundSetting'
 import { BrowserLinkPlacementSetting } from './routing/BrowserLinkPlacementSetting'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
@@ -130,6 +133,7 @@ export function BrowserPane({
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
   const showLinkPlacement = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
+  const showLinkRoutingExistingTab = matchesSettingsSearch(searchQuery, [browserSearchEntries[15]])
   const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
@@ -262,7 +266,8 @@ export function BrowserPane({
       showLinkRouting ||
       showLinkRoutingModifier ||
       showLinkRoutingBackground ||
-      showLinkPlacement ? (
+      showLinkPlacement ||
+      showLinkRoutingExistingTab ? (
         <SettingsGroup>
           {showHomePage ? (
             <BrowserHomePageSetting
@@ -325,6 +330,13 @@ export function BrowserPane({
 
           {showLinkPlacement ? (
             <BrowserLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
+          ) : null}
+
+          {showLinkRoutingExistingTab ? (
+            <BrowserLinkRoutingExistingTabSetting
+              settings={settings}
+              updateSettings={updateSettings}
+            />
           ) : null}
         </SettingsGroup>
       ) : null}
