@@ -40,6 +40,7 @@ import {
 import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
+import { getJiraSiteLabel } from '../../../../../shared/jira/jira-site-label'
 import { appStoreActions } from '@/store/actions'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
@@ -323,7 +324,7 @@ function JiraIntegrationCardView({
                       aria-label={t(
                         'auto.components.settings.task.tracker.integration.cards.dd3529015d',
                         'Disconnect {{value0}}',
-                        { value0: site.displayName }
+                        { value0: getJiraSiteLabel(site) }
                       )}
                       className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
                     >
