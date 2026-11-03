@@ -30,6 +30,7 @@ export function TaskPageSourceBar({
     linearWorkspaces,
     selectedLinearWorkspaceId,
     jiraSites,
+    selectedJiraSite,
     selectedJiraSiteId,
     visibleSourceOptions,
     taskSource,
@@ -184,6 +185,7 @@ export function TaskPageSourceBar({
                 size="xs"
                 aria-label={t('auto.components.TaskPage.jiraSiteLabel', 'Jira site')}
                 className="max-w-55 min-w-0"
+                title={selectedJiraSite ? getJiraSiteLabel(selectedJiraSite) : undefined}
               >
                 <SelectValue />
               </SelectTrigger>
