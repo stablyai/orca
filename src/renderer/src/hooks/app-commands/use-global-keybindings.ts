@@ -1,5 +1,7 @@
-import { requestBrowserAnnotationSendMenu } from '@/lib/browser-annotation-send-shortcut'
-import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/input/browser-keyboard'
+import {
+  claimSendNotesShortcut,
+  readGuestShortcutReplayFields
+} from '@/lib/browser-annotation-send-shortcut'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -268,14 +270,7 @@ export function useGlobalKeybindings(args: {
 
       // Keep one configurable action for the focused browser and review notes.
       if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
-        if (isEditableKeyboardTarget(input.target)) {
-          return
-        }
-        const browserResult = requestBrowserAnnotationSendMenu(input)
-        if (browserResult === 'empty' || (input.browserPageId && browserResult !== 'opened')) {
-          return
-        }
-        if (browserResult === 'opened' || actions.openDiffNotesSendMenuForActiveWorktree()) {
+        if (claimSendNotesShortcut(input, actions.openDiffNotesSendMenuForActiveWorktree)) {
           input.preventDefault()
           notifyCapture('sourceControl.sendReviewNotes')
         }
@@ -292,6 +287,8 @@ export function useGlobalKeybindings(args: {
       if (detected || e.doubleTapModifier) {
         // No key/modifier flags: synthetic input matches only DoubleTap bindings.
         dispatchShortcutInput({
+          // Why: a guest's replayed double tap names its page so only that page's notes open.
+          browserPageId: readGuestShortcutReplayFields(e).browserPageId,
           isComposing: e.isComposing,
           altGraph: e.getModifierState('AltGraph'),
           doubleTapModifier: detected?.modifier ?? e.doubleTapModifier,
@@ -302,8 +299,7 @@ export function useGlobalKeybindings(args: {
         return
       }
       dispatchShortcutInput({
-        browserPageId:
-          'browserPageId' in e && typeof e.browserPageId === 'string' ? e.browserPageId : undefined,
+        ...readGuestShortcutReplayFields(e),
         isComposing: e.isComposing,
         altGraph: e.getModifierState('AltGraph'),
         key: e.key,

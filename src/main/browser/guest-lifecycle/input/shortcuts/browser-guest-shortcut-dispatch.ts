@@ -36,12 +36,19 @@ export type GuestShortcutForwardContext = {
   getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
+  /** Absent means the focus is unknown, so the send-notes key stays with the page. */
+  hasEditableFocus?: () => Promise<boolean>
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
   /** False for plugin frames: no address bar, history, find or page zoom, so zoom and the
    *  right sidebar chord go to Orca, and Close closes the active tab rather than a browser source. */
   browserPage?: boolean
   /** True for non-browser-page guests that still zoom themselves (e.g., workspace-doc previews). */
   ownsPageZoom?: boolean
+}
+
+function toBrowserPageTabShortcut(input: GuestShortcutInput): BrowserPageTabShortcut {
+  const { key, code, alt, meta, control, shift, doubleTapModifier } = input
+  return { key, code, alt, meta, control, shift, doubleTapModifier }
 }
 
 export function forwardGuestShortcutInput(
@@ -61,6 +68,7 @@ export function forwardGuestShortcutInput(
     getKeybindings,
     resolveWorktreeId,
     resolveWorkspaceId,
+    hasEditableFocus,
     forwardBrowserPageZoom
   } = ctx
   const page = ctx.browserPage !== false
@@ -104,7 +112,6 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
-      sendNotesShortcut ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
@@ -257,7 +264,6 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:dictationKeyDown')
   } else if (
     matchesPlugins ||
-    sendNotesShortcut ||
     matchesGuestTabShortcut(
       input,
       process.platform,
@@ -267,18 +273,18 @@ export function forwardGuestShortcutInput(
     matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
-    const { key, code, alt, meta, control, shift, doubleTapModifier } = input
-    const shortcut: BrowserPageTabShortcut = {
-      ...(sendNotesShortcut ? { browserPageId: browserTabId } : {}),
-      key,
-      code,
-      alt,
-      meta,
-      control,
-      shift,
-      doubleTapModifier
-    }
-    renderer.send('ui:browserPageTabShortcut', shortcut)
+    renderer.send('ui:browserPageTabShortcut', toBrowserPageTabShortcut(input))
+  } else if (sendNotesShortcut) {
+    // Why: before-input-event cannot wait for the page, so the key stays with the page and editable focus keeps it.
+    void (hasEditableFocus?.() ?? Promise.resolve(true)).then((editable) => {
+      if (!editable) {
+        resolveRenderer(browserTabId)?.send('ui:browserPageTabShortcut', {
+          ...toBrowserPageTabShortcut(input),
+          browserPageId: browserTabId
+        })
+      }
+    })
+    return false
   } else {
     return false
   }

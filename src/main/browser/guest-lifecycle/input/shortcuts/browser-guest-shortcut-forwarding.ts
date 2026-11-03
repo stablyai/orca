@@ -12,6 +12,7 @@ import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
 } from '../../../../../shared/keybindings/modifier-double-tap-detector'
+import { guestHasEditableFocus } from './browser-guest-editable-focus'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { consumeRecentGuestWheelZoom } from '../browser-guest-wheel-zoom'
 import {
@@ -70,6 +71,7 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
+    hasEditableFocus: () => guestHasEditableFocus(guest),
     forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
       event.preventDefault()
       const targetPageId = pageZoomId ? pageZoomId() : browserTabId
