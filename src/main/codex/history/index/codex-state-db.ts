@@ -92,6 +92,24 @@ export function readCodexStateDbBackfillStatus(codexHomePath: string): CodexStat
   }
 }
 
+/** A continuation can keep its logical ID while moving to a differently named rollout. */
+export function readIndexedCodexThreadRolloutPath(
+  codexHomePath: string,
+  threadId: string
+): string | null {
+  const stateDbPath = findNewestCodexStateDbPath(codexHomePath)
+  if (!stateDbPath) {
+    return null
+  }
+  const db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true, timeout: 0 })
+  try {
+    const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(threadId)
+    return typeof row?.rollout_path === 'string' ? row.rollout_path : null
+  } finally {
+    db.close()
+  }
+}
+
 export function countCodexSessionFilesUpTo(sessionsRoot: string, limit: number): number {
   let count = 0
   const pendingDirectories = [sessionsRoot]
