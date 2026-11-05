@@ -70,10 +70,10 @@ async function readFirstRolloutRecord(
   const head = compressed
     ? await readZstdTranscriptSlice(open(), ROLLOUT_READ_LIMIT)
     : await readTranscriptSlice(filePath, 0, ROLLOUT_READ_LIMIT, priority, signal)
-  if (priority !== 'exact' || head.includes(10) || head.length < ROLLOUT_READ_LIMIT) {
+  if (priority !== 'exact' || head.includes(10)) {
     return head.toString('utf8').split(/\r?\n/, 1)[0]?.trim() ?? ''
   }
-  // Long instructions can be part of a valid metadata record.
+  // A short read need not mean EOF; stream the first complete, bounded record.
   const stream = open()
   try {
     for await (const record of splitTranscriptStreamLines(stream, MAX_METADATA_RECORD_BYTES)) {
