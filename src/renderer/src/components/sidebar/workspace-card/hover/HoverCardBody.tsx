@@ -9,6 +9,7 @@ import {
   WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
   WorktreeContextMenuPortalScope
 } from '../../workspace-actions/context-menu/worktree-context-menu-policy'
+import { resolveWorkspaceIssueReferenceProps } from '../details/workspace-issue-reference-target'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -61,6 +62,10 @@ export function HoverCardBody({
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
   const hostOff = useWslHostOffForRepo(repo)
   const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
+  const issueReferenceProps = React.useMemo(
+    () => resolveWorkspaceIssueReferenceProps(workspace, props.review),
+    [workspace, props.review]
+  )
   const title = props.workspaceTitle || props.branchName
   const taskActions = getWorktreeCardTaskActions(closeHover, props)
   const dismissing = (handler: ((event: React.MouseEvent) => void) | undefined) =>
@@ -145,6 +150,7 @@ export function HoverCardBody({
           </HoverCardGlyph>
           <CommentMarkdownAsync
             content={comment ?? ''}
+            {...issueReferenceProps}
             className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground [&_.comment-md-p+.comment-md-p]:mt-1 [&_.comment-md-p]:block"
             // Mirrors remark-breaks so the fallback keeps the note's line count.
             fallbackClassName="whitespace-pre-wrap"

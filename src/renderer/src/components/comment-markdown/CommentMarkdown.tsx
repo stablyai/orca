@@ -49,8 +49,10 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
-  type GitHubRepoReference
+  type GitHubRepoReference,
+  type IssueReferenceTarget
 } from '../../../../shared/github/markdown/github-reference-links'
+import type { ProjectSlug } from '../../../../shared/new-workspace/gitlab-links'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
@@ -72,9 +74,9 @@ function remarkNativeChatFileLinks(
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference | null
+  target: IssueReferenceTarget | null
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
-  return () => (tree) => linkGitHubReferences(tree, defaultRepo)
+  return () => (tree) => linkGitHubReferences(tree, target)
 }
 
 const unknownHtmlRendersAsText = (html: string): boolean =>
@@ -120,6 +122,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   math?: boolean
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  /** Bare `#N` resolves here when no `githubRepo` is set. */
+  gitlabProject?: ProjectSlug | null
   linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
@@ -162,6 +166,7 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      gitlabProject,
       linkQualifiedGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
@@ -229,8 +234,8 @@ const CommentMarkdown = React.memo(
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
       const withReferences =
-        githubRepo || linkQualifiedGitHubReferences
-          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+        githubRepo || gitlabProject || linkQualifiedGitHubReferences
+          ? [...withExtension, remarkGitHubReferences(githubRepo ?? gitlabProject ?? null)]
           : withExtension
       if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
         return withReferences
@@ -245,6 +250,7 @@ const CommentMarkdown = React.memo(
       fileLinkRootName,
       fileLinkWindowsHost,
       githubRepo,
+      gitlabProject,
       linkQualifiedGitHubReferences,
       math,
       trackCodeFences,
