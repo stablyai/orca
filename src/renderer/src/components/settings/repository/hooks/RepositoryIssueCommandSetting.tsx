@@ -28,7 +28,7 @@ export function RepositoryIssueCommandSetting({
         <h5 className="text-sm font-semibold">
           {t(
             'auto.components.settings.RepositoryHooksSection.da00f141c2',
-            'Custom GitHub issue command'
+            'Custom issue command'
           )}
         </h5>
         <p className="text-xs text-muted-foreground">
@@ -48,7 +48,7 @@ export function RepositoryIssueCommandSetting({
         value={issueCommandDraft}
         aria-label={t(
           'auto.components.settings.RepositoryHooksSection.da00f141c2',
-          'Custom GitHub issue command'
+          'Custom issue command'
         )}
         readOnly={issueCommandReadOnly}
         onChange={(event) => setIssueCommandDraft(event.target.value)}
