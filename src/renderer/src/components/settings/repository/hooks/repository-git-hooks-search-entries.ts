@@ -150,7 +150,7 @@ export function getRepositoryGitHooksSearchParts(
     githubIssueCommand: {
       title: t(
         'auto.components.settings.repository.search.aced2fc1be',
-        'Custom GitHub issue command'
+        'Custom issue command'
       ),
       description: t(
         'auto.components.settings.repository.search.d42d1e49c0',
@@ -164,6 +164,7 @@ export function getRepositoryGitHooksSearchParts(
           ['auto.components.settings.repository.search.ec70364df2', 'workflow'],
           ['auto.components.settings.commit.message.ai.search.3766941527', 'agent'],
           ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+          ['auto.components.settings.tasks.search.11f001cdd4', 'gitlab'],
           ['auto.components.settings.repository.search.603c68b68c', 'orca.yaml'],
           ['auto.components.settings.repository.search.bc7e504b8e', '.orca/issue-command']
         ],
