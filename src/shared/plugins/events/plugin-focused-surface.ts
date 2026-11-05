@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { clampUtf8TextPrefix } from '../../text/utf8-byte-limits'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import { structuredAgentSessionTabId } from '../../agent-session/view/chat-pane-address'
+import { getActiveSidebarWorkspaceId } from '../../workspace/identity/workspace-scope'
 
 export const PLUGIN_FOCUSED_SURFACE_TITLE_MAX_BYTES = 80
 const PLUGIN_FOCUSED_AGENT_ID_MAX_LENGTH = 2048
@@ -23,7 +25,11 @@ export type PluginFocusedSurface = z.output<typeof pluginFocusedSurfaceSchema>
 
 type FocusSession = Pick<
   WorkspaceSessionState,
-  'activeWorktreeId' | 'unifiedTabs' | 'tabGroups' | 'activeGroupIdByWorktree'
+  | 'activeWorkspaceKey'
+  | 'activeWorktreeId'
+  | 'unifiedTabs'
+  | 'tabGroups'
+  | 'activeGroupIdByWorktree'
 >
 type FocusTab = NonNullable<WorkspaceSessionState['unifiedTabs']>[string][number]
 
@@ -44,7 +50,10 @@ export function readPluginFocusedSurface(
   session: FocusSession,
   windowFocused: boolean
 ): PluginFocusedSurface {
-  const worktreeId = session.activeWorktreeId
+  const worktreeId = getActiveSidebarWorkspaceId(
+    session.activeWorkspaceKey ?? null,
+    session.activeWorktreeId
+  )
   if (!windowFocused || !worktreeId) {
     return null
   }
@@ -58,12 +67,12 @@ export function readPluginFocusedSurface(
     return null
   }
   const title = projectPluginFocusedTitle(tab.customLabel ?? tab.generatedLabel ?? tab.label)
+  // Why from the session id: alias and history tabs have their own id, but status rows use the canonical one.
+  const agentId = kind === 'agent' ? structuredAgentSessionTabId(tab.entityId) : null
   return {
     kind,
     title,
-    ...(kind === 'agent' && tab.id.length <= PLUGIN_FOCUSED_AGENT_ID_MAX_LENGTH
-      ? { agentId: tab.id }
-      : {})
+    ...(agentId && agentId.length <= PLUGIN_FOCUSED_AGENT_ID_MAX_LENGTH ? { agentId } : {})
   }
 }
 

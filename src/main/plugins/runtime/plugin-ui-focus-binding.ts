@@ -21,7 +21,10 @@ export function bindPluginUiFocus(
 ): () => PluginFocusedSurface {
   // Headless serve has no window to lose focus; its session follows the paired client's navigation.
   const readFocusedSurface = () =>
-    readPluginFocusedSurface(readFocusSession(store), isServeMode || BrowserWindow.getFocusedWindow() !== null)
+    readPluginFocusedSurface(
+      readFocusSession(store),
+      isServeMode || BrowserWindow.getFocusedWindow() !== null
+    )
   return watchPluginUiFocus({
     events,
     readFocusedSurface,
@@ -53,6 +56,7 @@ function readFocusSession(store: {
   }
   return {
     ...partition,
+    activeWorkspaceKey: local.activeWorkspaceKey,
     activeWorktreeId: local.activeWorktreeId,
     activeGroupIdByWorktree: partition.activeGroupIdByWorktree ?? local.activeGroupIdByWorktree
   }
