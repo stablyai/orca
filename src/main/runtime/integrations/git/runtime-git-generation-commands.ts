@@ -10,6 +10,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
+import { linkedIssueNumberForTemplate } from '../../../source-control/linked-issue-provider'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -223,7 +224,10 @@ export class RuntimeGitGenerationCommands {
     }
     const linkedIssueDetails = await linkedIssueDetailsPromise
     context = {
-      ...withLinkedIssueDraftContext(context, issueMeta?.linkedIssue),
+      ...withLinkedIssueDraftContext(
+        context,
+        linkedIssueNumberForTemplate(issueMeta, input.provider)
+      ),
       ...(input.provider ? { provider: input.provider } : {}),
       ...(linkedIssueDetails ? { linkedIssueDetails } : {})
     }
