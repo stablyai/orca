@@ -70,6 +70,8 @@ export const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
     title: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).optional(),
     /** The combined status the user sees: `working` while the main agent or any live child works. */
     state: z.enum(AGENT_STATUS_STATES),
+    /** Present only while the agent waits on a question; never carries its text. */
+    prompt: z.literal('question').optional(),
     receivedAt: z.number().finite().positive(),
     /** Distinguish the main agent from combined child activity; absent on older hosts or without main-agent evidence. State keeps its meaning. */
     mainAgent: z
@@ -111,7 +113,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.removed':
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
   'agent.status.changed':
-    'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+    'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, `sessionId` (host API 1.8) is what `agent.resume` takes, and `prompt` is `"question"` while the agent waits on a question (host API 1.11). `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'editor.typography.changed':

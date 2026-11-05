@@ -21,7 +21,10 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  readPluginPromptKind,
+  type PluginPromptKindRow
+} from '../../../../shared/plugins/events/plugin-agent-prompt-kind'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -54,11 +57,10 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
 }
 
 /** One agent row from the hook server's status store (the fields plugins may see). */
-export type PluginAgentStatusRow = {
+export type PluginAgentStatusRow = PluginPromptKindRow & {
   paneKey: string
   worktreeId?: string
   terminalHandle?: string
-  state: AgentStatusState
   agentType?: string
   stateStartedAt: number
   providerSessionOnly?: boolean
@@ -183,11 +185,13 @@ export function projectPluginWorkspaceAgents(
   return listed.map((row) => {
     const terminal = terminalForPane(terminals, row)
     const taskTitle = taskTitles.get(row.paneKey)
+    const prompt = readPluginPromptKind(row)
     return {
       terminalId: terminal?.id ?? null,
       title: terminal?.title ?? null,
       agent: row.agentType?.slice(0, 128) ?? null,
       state: row.state,
+      ...(prompt ? { prompt } : {}),
       stateStartedAt: row.stateStartedAt,
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.

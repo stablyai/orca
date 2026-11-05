@@ -15,6 +15,9 @@ export type PluginHostMethodSpec<
   /** Minor in which each optional param was added. Why: an added param is new surface a plugin
    *  must be able to require (`api.minor`, `engines.orca`), even though the method is older. */
   paramsSince?: Readonly<Record<string, number>>
+  /** Minor that added optional result fields. Why: an added field is new surface a plugin must be
+   *  able to require (`api.minor`), even though the method is older. */
+  fieldsSince?: number
   /** Minor that deprecated it; it keeps working until the next major. */
   deprecatedSince?: number
   /** Not frozen yet: only development plugins may call it, and no minor, method list or typings
@@ -52,14 +55,16 @@ export function pluginHostMethodOffered(
   return entry.proposed !== true || allowProposed
 }
 
-/** The newest minor among the method and its added params on a surface: what `api.minor` counts. */
+/** The newest minor among the method, its added params and its added result fields on a surface:
+ *  what `api.minor` counts. */
 export function pluginHostMethodNewestMinorFor(
   entry: PluginHostMethodSpec,
   surface: PluginSurface
 ): number {
   return Math.max(
     pluginHostMethodSinceFor(entry, surface),
-    ...Object.values(entry.paramsSince ?? {})
+    ...Object.values(entry.paramsSince ?? {}),
+    entry.fieldsSince ?? 0
   )
 }
 

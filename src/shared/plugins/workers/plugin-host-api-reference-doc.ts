@@ -83,7 +83,7 @@ export function renderPluginHostApiReference(): string {
           .map(([param, minor]) => ` (\`${param}\`: ${version(minor)})`)
           .join(
             ''
-          )}${spec.deprecatedSince === undefined ? '' : ` (deprecated ${version(spec.deprecatedSince)})`} | ${spec.summary} |`
+          )}${spec.fieldsSince === undefined ? '' : ` (result fields: ${version(spec.fieldsSince)})`}${spec.deprecatedSince === undefined ? '' : ` (deprecated ${version(spec.deprecatedSince)})`} | ${spec.summary} |`
     )
   ]
   for (const spec of specs) {
