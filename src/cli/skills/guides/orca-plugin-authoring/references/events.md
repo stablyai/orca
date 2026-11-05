@@ -16,6 +16,8 @@ List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `tru
   `{ context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }`
 - `editor.typography.changed` (no capability; since 1.4.257): What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.
   `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
+- `ui.focus.changed` (capability `ui:focus`; since 1.4.311): The focused kind of tab or its title changed, or the Orca window gained or lost focus; `focusedSurface` is what `ui.readFocus` now answers. Call `ui.readFocus` for the value before the first change.
+  `{ focusedSurface: { kind: "terminal" | "agent" | "editor" | "browser"; title: string | null; agentId?: string } | null; receivedAt: number }`
 
 ## Frame events (`orca.on(event, handler)` in HTML panels and custom editors)
 

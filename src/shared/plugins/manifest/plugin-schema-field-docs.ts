@@ -27,6 +27,8 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
+/** Plugins can see which kind of tab is focused: `ui:focus`, `ui.readFocus`, `ui.focus.changed`. */
+export const PLUGIN_UI_FOCUS_SINCE = '1.4.311'
 
 type PluginFieldDoc = {
   description: string
