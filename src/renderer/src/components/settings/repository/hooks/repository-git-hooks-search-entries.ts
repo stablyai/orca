@@ -148,10 +148,7 @@ export function getRepositoryGitHooksSearchParts(
       )
     },
     githubIssueCommand: {
-      title: t(
-        'auto.components.settings.repository.search.aced2fc1be',
-        'Custom issue command'
-      ),
+      title: t('auto.components.settings.repository.search.aced2fc1be', 'Custom issue command'),
       description: t(
         'auto.components.settings.repository.search.d42d1e49c0',
         'File-based linked-issue command configured via orca.yaml and optional local override.'

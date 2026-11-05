@@ -1,3 +1,4 @@
+import { buildGitLabIssueUrl, type ProjectSlug } from '../../new-workspace/gitlab-links'
 import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
@@ -6,6 +7,9 @@ export type GitHubRepoReference = {
   /** GitHub Enterprise host; absent means github.com. */
   host?: string
 }
+
+/** Where a bare `#123` resolves. GitHub repos are two segments; GitLab project paths nest. */
+export type IssueReferenceTarget = GitHubRepoReference | ProjectSlug
 
 type MarkdownNode = {
   type: string
@@ -190,9 +194,48 @@ function isAttachmentNumber(value: string, index: number): boolean {
   )
 }
 
+function createGitLabReferenceLink(
+  project: ProjectSlug,
+  label: string,
+  qualified: boolean,
+  number: string
+): MarkdownNode | null {
+  // GitLab paths nest arbitrarily deep, so a two-segment `owner/repo#N` cannot name a project.
+  const issueNumber = Number(number)
+  const url =
+    qualified || !Number.isSafeInteger(issueNumber)
+      ? null
+      : buildGitLabIssueUrl(project, issueNumber)
+  return url === null
+    ? null
+    : { type: 'link', url, title: null, children: [{ type: 'text', value: label }] }
+}
+
+function createGitHubReferenceLink(
+  defaultRepo: GitHubRepoReference | null,
+  label: string,
+  match: RegExpMatchArray,
+  number: string
+): MarkdownNode | null {
+  const owner = match[1] ?? defaultRepo?.owner
+  const repo = match[2] ?? defaultRepo?.repo
+  if (!owner || !repo) {
+    return null
+  }
+  return {
+    type: 'link',
+    // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
+    url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
+    title: null,
+    // Lets chat tell a `#123` it linked from one the author linked.
+    ...(match[1] === undefined ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
+    children: [{ type: 'text', value: label }]
+  }
+}
+
 function splitGitHubReferenceText(
   value: string,
-  defaultRepo: GitHubRepoReference | null
+  target: IssueReferenceTarget | null
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
@@ -213,25 +256,22 @@ function splitGitHubReferenceText(
       continue
     }
 
-    const owner = match[1] ?? defaultRepo?.owner
-    const repo = match[2] ?? defaultRepo?.repo
     const number = match[3]
-    if (!owner || !repo || !number) {
+    if (!number) {
+      continue
+    }
+    const link =
+      target && 'path' in target
+        ? createGitLabReferenceLink(target, label, !isBare, number)
+        : createGitHubReferenceLink(target, label, match, number)
+    if (!link) {
       continue
     }
 
     if (index > cursor) {
       parts.push({ type: 'text', value: value.slice(cursor, index) })
     }
-    parts.push({
-      type: 'link',
-      // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
-      url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
-      title: null,
-      // Lets chat tell a `#123` it linked from one the author linked.
-      ...(isBare ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
-      children: [{ type: 'text', value: label }]
-    })
+    parts.push(link)
     cursor = index + label.length
     previousWasBare = isBare
   }
@@ -247,7 +287,7 @@ function splitGitHubReferenceText(
 
 function walkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null,
+  target: IssueReferenceTarget | null,
   inherited?: InlineHtml
 ): void {
   if (
@@ -274,14 +314,14 @@ function walkGitHubReferences(
       child.data === undefined
     ) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
+      for (const part of splitGitHubReferenceText(child.value, target)) {
         nextChildren.push(part)
       }
     } else {
       if (inline && child.type === 'html' && child.value !== undefined) {
         scanInlineHtml(child.value, inline)
       } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
-        walkGitHubReferences(child, defaultRepo, inline)
+        walkGitHubReferences(child, target, inline)
       } else if (
         inline &&
         (child.type === 'link' ||
@@ -296,7 +336,7 @@ function walkGitHubReferences(
         // HTML5 forbids nested <a>, so any emitted Markdown link closes an open raw anchor.
         inline.anchor = false
       } else {
-        walkGitHubReferences(child, defaultRepo)
+        walkGitHubReferences(child, target)
       }
       nextChildren.push(child)
     }
@@ -306,10 +346,10 @@ function walkGitHubReferences(
 }
 
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
- *  `defaultRepo` leaves bare `#123` as text. */
+ *  `target` leaves bare `#123` as text. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null
+  target: IssueReferenceTarget | null
 ): void {
-  walkGitHubReferences(node, defaultRepo)
+  walkGitHubReferences(node, target)
 }

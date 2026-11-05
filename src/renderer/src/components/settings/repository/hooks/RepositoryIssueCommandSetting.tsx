@@ -26,10 +26,7 @@ export function RepositoryIssueCommandSetting({
     <div className="space-y-3">
       <div className="space-y-1">
         <h5 className="text-sm font-semibold">
-          {t(
-            'auto.components.settings.RepositoryHooksSection.da00f141c2',
-            'Custom issue command'
-          )}
+          {t('auto.components.settings.RepositoryHooksSection.da00f141c2', 'Custom issue command')}
         </h5>
         <p className="text-xs text-muted-foreground">
           <Trans
