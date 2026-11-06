@@ -82,6 +82,8 @@ export type TuiAgentConfig = {
   ctrlEnterEncoding?: 'csi-u'
   /** Agent paints early OSC 10/11 color replies as composer text (#12112, #51192). */
   suppressOscColorQueryReplies?: true
+  /** The agent runs its tools outside the pane's shell, so they never see `ORCA_TERMINAL_HANDLE`; mail pointers name the terminal. */
+  toolsLackTerminalHandle?: true
 }
 
 /** Authoring form: `launchCmd` and `expectedProcess` default to `detectCmd` (true for most agents). */

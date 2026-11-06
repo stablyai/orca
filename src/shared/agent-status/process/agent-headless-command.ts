@@ -5,6 +5,7 @@ import { isDshNonInteractiveCommand } from './dsh-launch-command'
 import { isMuseHeadlessOneShotCommand } from './muse-headless-command'
 import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
+import { isAiworkHeadlessOneShotCommand } from './aiwork-headless-command'
 import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
@@ -28,7 +29,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
-  reasonix: isReasonixHeadlessOneShotCommand
+  reasonix: isReasonixHeadlessOneShotCommand,
+  aiwork: isAiworkHeadlessOneShotCommand
 }
 
 export function isHeadlessOneShotAgentCommand(

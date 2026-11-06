@@ -1,4 +1,7 @@
-import { resolveQoderTerminalCommand } from '../../../runtime/terminal/launch/qoder-terminal-command-resolution'
+import {
+  resolveInstalledAgentTerminalCommand,
+  resolvesInstalledAgentCommand
+} from '../../../runtime/terminal/launch/installed-agent-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
@@ -7,9 +10,14 @@ import {
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { PtyIpcSpawnState } from './spawn-state'
 
-export async function preparePtyIpcQoderCommand(ctx: PtyIpcSpawnState): Promise<void> {
+/** Points a renderer-requested agent launch at the command name installed on the spawn host. */
+export async function preparePtyIpcInstalledAgentCommand(ctx: PtyIpcSpawnState): Promise<void> {
   // Adopted owners and pane launch plans already determine their own runtime command.
-  if (ctx.preAdoptedStablePane || ctx.paneAgentLaunch || ctx.args.launchAgent !== 'qoder') {
+  if (
+    ctx.preAdoptedStablePane ||
+    ctx.paneAgentLaunch ||
+    !resolvesInstalledAgentCommand(ctx.args.launchAgent)
+  ) {
     return
   }
   const connectionId = ctx.args.connectionId
@@ -22,7 +30,7 @@ export async function preparePtyIpcQoderCommand(ctx: PtyIpcSpawnState): Promise<
           ctx.effectiveShellOverride)
         : await resolveEffectiveWindowsTerminalShellAsync(ctx.effectiveShellOverride)
       : ctx.effectiveShellOverride
-  const launch = await resolveQoderTerminalCommand(
+  const launch = await resolveInstalledAgentTerminalCommand(
     {
       launchAgent: ctx.args.launchAgent,
       command: ctx.launchCommand,

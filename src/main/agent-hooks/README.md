@@ -49,6 +49,12 @@ terminal answered queries the way Orca does.
 | Codex (`codex`)        | ✅ live, 0.163.0                          | sends without asking                       | all five | none sent (0.163)    | none                                                           | —            | hooks            | Fallback; state only                                                          |
 | Kimi Code (`kimi`)     | ✅ live, 2.6.3 (also in 2.5.3)            | required (`PI_PROGRAM_STATUS=1` forces it) | 3 of 5   | —                    | the turn's prompt                                              | —            | hooks            | Fallback; reports as `app=kimi-code`                                          |
 | Kiro (`kiro`)          | reported on 3.1.0 (#40567), not run live  | —                                          | —        | —                    | —                                                              | —            | hooks            | Fallback; reports as `app=kiro-cli`                                           |
+| AiWork (`aiwork`)      | ✅ live, 1.26455                          | required                                   | 3 of 5 ² | permission, question | activity, "Awaiting approval", "Awaiting your answer"          | —            | —                | Status and approvals (no hooks) ³                                             |
+
+² AiWork 1.26455 sent `idle`, `working` and `blocked`; its recorded turns ended in `idle`, and it
+sends `done` and `error` only once its daemon has recorded how a turn ended.
+³ Its plan review reports `idle` while it waits for a decision, so Orca also refuses input while
+that review, or an approval or question box, is on the grid (`aiwork-terminal-readiness.ts`).
 
 ### Agents that don't send OSC 7501 yet
 

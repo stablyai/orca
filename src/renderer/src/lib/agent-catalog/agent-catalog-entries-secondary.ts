@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'aiwork',
+      label: translate('auto.lib.agent.catalog.aiwork_label', 'AiWork'),
+      cmd: 'aiwork',
+      homepageUrl: 'https://aiwork.dtagi.cn/home'
     }
   ]
 }

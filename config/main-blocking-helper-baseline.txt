@@ -1221,9 +1221,9 @@
 1 src/main/runtime/terminal/launch/agent-launch-scope-runtime.ts
 1 src/main/runtime/terminal/launch/agent-teams-launch-plan.ts
 7 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
+1 src/main/runtime/terminal/launch/installed-agent-command-resolution.ts
 1 src/main/runtime/terminal/launch/mobile-terminal-chat-fork.ts
 2 src/main/runtime/terminal/launch/mobile-terminal-startup.ts
-1 src/main/runtime/terminal/launch/qoder-terminal-command-resolution.ts
 1 src/main/runtime/terminal/launch/runtime-agent-terminal-startup.ts
 1 src/main/runtime/terminal/launch/terminal-create-team-allocation.ts
 1 src/main/runtime/terminal/launch/terminal-split-source-authority.ts

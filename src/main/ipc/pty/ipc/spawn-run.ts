@@ -9,7 +9,7 @@ import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-h
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
 import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
-import { preparePtyIpcQoderCommand } from './spawn-qoder-command'
+import { preparePtyIpcInstalledAgentCommand } from './spawn-installed-agent-command'
 import { buildPtyIpcSpawnOptions } from './spawn-options'
 import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { commitPtyIpcSpawn } from './spawn-commit'
@@ -90,7 +90,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
-      await preparePtyIpcQoderCommand(ctx)
+      await preparePtyIpcInstalledAgentCommand(ctx)
       await buildPtyIpcSpawnOptions(ctx)
     },
     facts: () => ({
