@@ -180,7 +180,8 @@ export function withTrackedNativeChatModel(
       id: trackedId,
       label: unlistedModelLabel(record.agent, trackedId),
       description: trackedId,
-      options: []
+      // Same options a launch gives an unlisted id; Muse lists no models, so its effort lives here.
+      options: catalog.unknownModelOptions ?? []
     }
   ]
 }
