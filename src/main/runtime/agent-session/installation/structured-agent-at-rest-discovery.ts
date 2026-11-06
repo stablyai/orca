@@ -47,6 +47,7 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
     return claudeDiscoveryArgs(
       claudeDiscoveryOptions({
         configuredArgs,
+        ...(record.sourceTerminalArgs ? { sourceTerminalArgs: record.sourceTerminalArgs } : {}),
         attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
         visuals: visuals && { pluginDir: plugins ? visuals.pluginDir : null },
         linkedRoot: linked.root

@@ -29,6 +29,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { structuredSessionSourceTerminalArgs } from './structured-session-source-terminal-args'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
 type CreateSupport = StructuredAgentCreateSupportReply & {
@@ -248,7 +249,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
               providerSessionId: input.resumeFrom.providerSessionId,
               workspaceCwd: adoption.folder,
               conversationName: adoption.conversationName
-            })
+            }),
+            ...structuredSessionSourceTerminalArgs(input.agent, input.resumeFrom, settings)
           }
         : {}),
       ...(adoption && adoption.folder !== workspaceCwd
