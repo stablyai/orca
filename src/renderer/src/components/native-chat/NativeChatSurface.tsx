@@ -1,3 +1,4 @@
+import { ImageActionsScope } from '@/components/editor/document-images/ImageActions'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -24,6 +25,7 @@ export function NativeChatSurface({
   className?: string
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
+    isVisible,
     rootRef,
     rootProps,
     appearance,
@@ -54,7 +56,7 @@ export function NativeChatSurface({
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
           <NativeChatFindQueryContext value={find.isOpen ? find.query : ''}>
-            {children}
+            <ImageActionsScope enabled={isVisible}>{children}</ImageActionsScope>
           </NativeChatFindQueryContext>
         </NativeChatSessionHistoryScopeContext.Provider>
       </NativeChatLinkProviders>

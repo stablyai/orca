@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
+import { resolveImageAbsolutePath } from '@/components/editor/markdown/link-routing/markdown-preview-links'
 import {
   acquireLocalImageSrcLease,
   getLocalImageSrcCacheKey,
@@ -11,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
+import { nativeChatImageActionSource } from '../native-chat-image-actions'
 import type { NativeChatGalleryEntry } from './native-chat-image-gallery-capture'
 import type { NativeChatGalleryCloseReason } from './NativeChatImageGallery'
 
@@ -68,6 +70,19 @@ export function NativeChatImageGalleryDialog({
   const menuWasOpen = useRef(false)
   const { image } = entry
   const local = image.source.kind === 'local' ? image.source : null
+  const absolutePath = local ? resolveImageAbsolutePath(local.rawSrc, local.filePath) : null
+  const imageSource =
+    local && absolutePath
+      ? nativeChatImageActionSource(
+          absolutePath,
+          local.runtimeContext
+            ? {
+                ...local.runtimeContext,
+                connectionId: local.runtimeContext.connectionId ?? local.connectionId ?? undefined
+              }
+            : local.runtimeContext
+        )
+      : undefined
   const read = useLocalImageSrcResult(
     local?.rawSrc,
     local?.filePath ?? '',
@@ -96,10 +111,8 @@ export function NativeChatImageGalleryDialog({
   const failed = !decoded || (!readable && read.status === 'failed')
   // Copy waits for this entry's image to load: a loading or failed image offers none.
   const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
-  const copySrc =
-    src && loaded?.key === entry.key && loaded.src === src
-      ? copyableNativeChatImageSrc(src)
-      : undefined
+  const actionSrc = src && loaded?.key === entry.key && loaded.src === src ? src : undefined
+  const copySrc = copyableNativeChatImageSrc(actionSrc)
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
   const lease = useRef<(() => void) | undefined>(undefined)
@@ -168,6 +181,8 @@ export function NativeChatImageGalleryDialog({
       open={open}
       onOpenChange={(next) => !next && onClose('user')}
       src={src}
+      actionSrc={actionSrc ?? null}
+      imageSource={imageSource}
       imageKey={entry.key}
       onImageError={() => setUndecodable(readable ?? null)}
       onImageLoad={() => setLoaded(src ? { key: entry.key, src } : null)}
