@@ -76,6 +76,36 @@ describe('sidebar toggle shortcuts while a plugin guest has focus', () => {
     expect(consumed).toHaveBeenCalled()
   })
 
+  it.each([false, true])(
+    'consumes held left sidebar chord repeats without retoggling (browserPage=%s)',
+    (browserPage) => {
+      const { send, press } = pluginGuestHarness(browserPage)
+      press(keyDown('b', 'KeyB'))
+      expect(send).toHaveBeenCalledWith('ui:toggleLeftSidebar')
+      send.mockClear()
+      const consumed = press({ ...keyDown('b', 'KeyB'), isAutoRepeat: true })
+      expect(consumed).toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
+    }
+  )
+
+  it('consumes held right sidebar chord repeats in a plugin frame without retoggling', () => {
+    const { send, press } = pluginGuestHarness()
+    press(keyDown('l', 'KeyL'))
+    expect(send).toHaveBeenCalledWith('ui:toggleRightSidebar')
+    send.mockClear()
+    const consumed = press({ ...keyDown('l', 'KeyL'), isAutoRepeat: true })
+    expect(consumed).toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('leaves right sidebar chord repeats with a browser page', () => {
+    const { send, press } = pluginGuestHarness(true)
+    const consumed = press({ ...keyDown('l', 'KeyL'), isAutoRepeat: true })
+    expect(consumed).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('leaves keys without an Orca chord with the guest', () => {
     const { send, press } = pluginGuestHarness()
     const bare = { ...keyDown('q', 'KeyQ'), meta: false, control: false }
