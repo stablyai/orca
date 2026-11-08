@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type {
   DashboardCard,
   DashboardCardTerminalInput
-} from '../../../../../shared/dashboard-snapshot'
+} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
 import { AgentTerminalDialog, AgentTerminalPanel } from './AgentTerminalDialog'
@@ -108,6 +108,30 @@ describe('AgentTerminalDialog', () => {
       ctrlKey: true,
       altKey: true
     })
+
+    expect(screen.getByText('Agents board')).toBeInTheDocument()
+    expect(screen.queryByTestId('preview')).not.toBeInTheDocument()
+  })
+
+  it('closes the preview with a double-tap modifier shortcut', () => {
+    useAppStore.setState({
+      keybindings: { 'dashboard.closeTerminal': ['DoubleTap+Ctrl'] }
+    })
+    function Host() {
+      const [open, setOpen] = useState(true)
+      return open ? (
+        <AgentTerminalPanel card={card()} onOpenChange={setOpen} onReveal={() => {}} />
+      ) : (
+        <p>Agents board</p>
+      )
+    }
+    render(<Host />)
+    const preview = screen.getByTestId('preview')
+    const firstTap = { key: 'Control', code: 'ControlLeft', ctrlKey: true }
+
+    fireEvent.keyDown(preview, firstTap)
+    fireEvent.keyUp(preview, firstTap)
+    fireEvent.keyDown(preview, firstTap)
 
     expect(screen.getByText('Agents board')).toBeInTheDocument()
     expect(screen.queryByTestId('preview')).not.toBeInTheDocument()
