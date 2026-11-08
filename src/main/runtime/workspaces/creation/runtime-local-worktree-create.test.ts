@@ -301,4 +301,18 @@ describe('runtime create suffix past existing branches', () => {
     await createWorktree({ name: 'app' })
     expect(basename(String(mocks.add.mock.calls[0][1]))).toBe('app-103')
   })
+
+  it('still probes a suffix whose matching ref lives under another prefix', async () => {
+    mocks.consume.mockResolvedValue({ status: 'miss', reason: 'disabled', rearm: mocks.rearm })
+    mocks.branchName.mockImplementation(async (_repo, _override, name: string) => `alice/${name}`)
+    mocks.branchConflict.mockImplementation(async (_repo, branch: string) =>
+      branch === 'alice/app' ? 'local' : null
+    )
+    mocks.git.mockImplementation(async (args: string[]) => ({
+      stdout: args[0] === 'for-each-ref' ? 'refs/remotes/origin/bob/app-2' : '',
+      stderr: ''
+    }))
+    await createWorktree({ name: 'app' })
+    expect(basename(String(mocks.add.mock.calls[0][1]))).toBe('app-2')
+  })
 })

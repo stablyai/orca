@@ -153,7 +153,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.pathClaim.claim(worktreePath)
     )
   }
-  // Skip existing `<name>-N` refs so they cannot exhaust the attempt budget.
+  // Existing `<name>-N` refs are still probed (and reusable) but don't spend the attempt budget.
   const isTakenSuffix =
     shouldRetireGeneratedName || selectedReuseBranchName || args.request.branchNameOverride
       ? null
@@ -171,10 +171,12 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       : args.request.name.trim()
         ? getWorktreeCreateCandidate(args.request.name, suffix)
         : effectiveSanitizedName
-    if (isRetiredName?.(effectiveSanitizedName) || (await isTakenSuffix?.(suffix))) {
+    if (isRetiredName?.(effectiveSanitizedName)) {
       continue
     }
-    attempts += 1
+    if (!(await isTakenSuffix?.(suffix))) {
+      attempts += 1
+    }
     if (selectedReuseBranchName) {
       if (await pathIsAvailable()) {
         worktreePathResolved = true

@@ -1294,7 +1294,7 @@ async function performLocalWorktreeCreate(
       ? await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings)
       : null
     const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
-    // Skip existing `<name>-N` refs so they cannot exhaust the attempt budget.
+    // Existing `<name>-N` refs are still probed (and reusable) but don't spend the attempt budget.
     const isTakenSuffix =
       shouldRetireGeneratedName || selectedReuseBranchName || args.branchNameOverride
         ? null
@@ -1317,10 +1317,12 @@ async function performLocalWorktreeCreate(
         : requestedName.trim()
           ? getWorktreeCreateCandidate(requestedName, suffix)
           : effectiveSanitizedName
-      if (isRetiredName?.(effectiveSanitizedName) || (await isTakenSuffix?.(suffix))) {
+      if (isRetiredName?.(effectiveSanitizedName)) {
         continue
       }
-      attempts += 1
+      if (!(await isTakenSuffix?.(suffix))) {
+        attempts += 1
+      }
       if (selectedReuseBranchName) {
         if (pathIsAvailable()) {
           resolved = true
