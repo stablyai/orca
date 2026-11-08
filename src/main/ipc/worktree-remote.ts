@@ -157,6 +157,7 @@ import {
 } from '../workspaces/execution-host/project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
+  getFreeWorktreeSuffix,
   getGeneratedWorktreeCreateCandidate,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
@@ -1293,12 +1294,18 @@ async function performLocalWorktreeCreate(
       ? await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings)
       : null
     const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
+    const skipTakenSuffixes =
+      !shouldRetireGeneratedName && !selectedReuseBranchName && !args.branchNameOverride
     // Existing review branches need matching branch/path suffixes rather than blocking creation.
     for (
       let suffix = 1, attempts = 0;
       attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS;
       suffix += 1
     ) {
+      // Jump past existing `<name>-N` refs so they cannot exhaust the attempt budget.
+      if (suffix === 2 && skipTakenSuffixes && !selectedExistingLocalBranchName) {
+        suffix = await getFreeWorktreeSuffix(repo, sanitizedName, localWorktreeGitOptions)
+      }
       effectiveSanitizedName = shouldRetireGeneratedName
         ? getGeneratedWorktreeCreateCandidate(
             sanitizedName,

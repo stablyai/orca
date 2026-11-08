@@ -276,3 +276,23 @@ describe('runtime create setup decision', () => {
     expect(timing.finish().executionHost).toBe('local')
   })
 })
+
+describe('runtime create suffix past existing branches', () => {
+  it('picks the next suffix after the highest existing branch instead of failing at 100', async () => {
+    const taken = new Set(['app', ...Array.from({ length: 99 }, (_, i) => `app-${i + 2}`)])
+    mocks.consume.mockResolvedValue({ status: 'miss', reason: 'disabled', rearm: mocks.rearm })
+    mocks.branchName.mockImplementation(async (_repo, _override, name: string) => name)
+    mocks.branchConflict.mockImplementation(async (_repo, branch: string) =>
+      taken.has(branch) ? 'local' : null
+    )
+    mocks.git.mockImplementation(async (args: string[]) => ({
+      stdout:
+        args[0] === 'for-each-ref'
+          ? [...taken].map((branch) => `refs/heads/${branch}`).join('\n')
+          : '',
+      stderr: ''
+    }))
+    await createWorktree({ name: 'app' })
+    expect(basename(String(mocks.add.mock.calls[0][1]))).toBe('app-101')
+  })
+})

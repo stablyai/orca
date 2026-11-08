@@ -12,6 +12,7 @@ import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktree-d
 import { getBranchConflictKind } from '../../../git/repo-branch-conflict'
 import {
   getBranchNameOverrideCandidate,
+  getFreeWorktreeSuffix,
   getGeneratedWorktreeCreateCandidate,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
@@ -152,7 +153,13 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.pathClaim.claim(worktreePath)
     )
   }
+  const skipTakenSuffixes =
+    !shouldRetireGeneratedName && !selectedReuseBranchName && !args.request.branchNameOverride
   for (let suffix = 1, attempts = 0; attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS; suffix += 1) {
+    // Jump past existing `<name>-N` refs so they cannot exhaust the attempt budget.
+    if (suffix === 2 && skipTakenSuffixes && !selectedExistingLocalBranchName) {
+      suffix = await getFreeWorktreeSuffix(args.repo, sanitizedName, args.localWorktreeGitOptions)
+    }
     effectiveSanitizedName = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(
           sanitizedName,
