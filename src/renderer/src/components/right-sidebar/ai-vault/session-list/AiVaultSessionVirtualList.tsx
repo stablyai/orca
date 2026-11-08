@@ -30,11 +30,14 @@ import {
   extractVaultVirtualRowIndexes,
   getVaultStickyHeaderIndexes,
   VAULT_GROUP_HEADER_ROW_HEIGHT,
+  VAULT_GROUP_MORE_ROW_HEIGHT,
   VAULT_SESSION_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
-import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
 import { AiVaultSessionListViewport } from './AiVaultSessionListViewport'
+import { AiVaultVirtualRow } from './AiVaultVirtualRow'
+import type { AiVaultGroupSessionLimit } from './ai-vault-group-session-limit'
+import { useAiVaultListRows } from './use-ai-vault-list-rows'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
@@ -58,6 +61,7 @@ export function AiVaultSessionVirtualList({
   groups,
   collapsedGroups,
   insetGroupScrollbar = false,
+  groupSessionLimit = 'all',
   loading,
   stale = false,
   resultsKey,
@@ -100,6 +104,7 @@ export function AiVaultSessionVirtualList({
   groups: readonly AiVaultSessionListGroup[]
   collapsedGroups: ReadonlySet<string>
   insetGroupScrollbar?: boolean
+  groupSessionLimit?: AiVaultGroupSessionLimit
   loading: boolean
   /** Rows answer an older search while a newer one runs. */
   stale?: boolean
@@ -155,21 +160,11 @@ export function AiVaultSessionVirtualList({
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [resultsKey])
 
-  const vaultRows = useMemo(() => {
-    const rows: AiVaultListRow[] = []
-    for (const sessionGroup of groups) {
-      const label = sessionGroup.label
-      if (label !== null) {
-        rows.push({ type: 'group', group: { ...sessionGroup, label } })
-      }
-      if (label === null || !collapsedGroups.has(sessionGroup.key)) {
-        for (const session of sessionGroup.sessions) {
-          rows.push({ type: 'session', groupKey: sessionGroup.key, session })
-        }
-      }
-    }
-    return rows
-  }, [collapsedGroups, groups])
+  const { vaultRows, toggleGroupExpanded } = useAiVaultListRows({
+    groups,
+    collapsedGroups,
+    groupSessionLimit
+  })
 
   const stickyHeaderIndexes = useMemo(() => getVaultStickyHeaderIndexes(vaultRows), [vaultRows])
   const selection = useAiVaultSessionSelection(
@@ -187,9 +182,11 @@ export function AiVaultSessionVirtualList({
       const row = vaultRows[index]
       return row?.type === 'group'
         ? VAULT_GROUP_HEADER_ROW_HEIGHT
-        : row?.type === 'session' && expandedSessionIds.has(row.session.id)
-          ? VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-          : VAULT_SESSION_ROW_HEIGHT
+        : row?.type === 'group-more'
+          ? VAULT_GROUP_MORE_ROW_HEIGHT
+          : row?.type === 'session' && expandedSessionIds.has(row.session.id)
+            ? VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
+            : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
@@ -210,7 +207,9 @@ export function AiVaultSessionVirtualList({
           ? `missing:${index}`
           : row.type === 'group'
             ? `group:${row.group.key}`
-            : `session:${row.session.id}`
+            : row.type === 'group-more'
+              ? `group-more:${row.groupKey}`
+              : `session:${row.session.id}`
       },
       [vaultRows]
     ),
@@ -398,6 +397,7 @@ export function AiVaultSessionVirtualList({
                   getSessionResumeActions={getSessionResumeActions}
                   getSessionResumeInChat={getSessionResumeInChat}
                   onToggleGroup={onToggleGroup}
+                  onToggleGroupExpanded={toggleGroupExpanded}
                   onToggleSessionDetails={toggleSessionDetails}
                   onJumpToOriginalPane={onJumpToOriginalPane}
                   onJumpToWorktree={onJumpToWorktree}

@@ -99,11 +99,13 @@ export default function AiVaultPanel({
     group,
     hideEmptySessions,
     sessionLimit,
+    groupSessionLimit,
     setSort,
     setSearchSort,
     setGroup,
     setHideEmptySessions,
     setSessionLimit,
+    setGroupSessionLimit,
     setAgentEnabled,
     setAllAgentsEnabled,
     resetViewOptions
@@ -229,7 +231,8 @@ export default function AiVaultPanel({
     hideEmptySessions: alwaysHideEmptySessions
       ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
       : hideEmptySessions,
-    sessionLimit
+    sessionLimit,
+    groupSessionLimit
   })
 
   const { filteredSessions, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
@@ -300,6 +303,7 @@ export default function AiVaultPanel({
         group={group}
         hideEmptySessions={hideEmptySessions}
         sessionLimit={sessionLimit}
+        groupSessionLimit={groupSessionLimit}
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
         headerAction={headerAction}
@@ -314,6 +318,7 @@ export default function AiVaultPanel({
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
+        onGroupSessionLimitChange={setGroupSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
@@ -360,6 +365,7 @@ export default function AiVaultPanel({
             groups={groups}
             insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
+            groupSessionLimit={groupSessionLimit}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}
             scanProgressShown={stripProgress !== null}
