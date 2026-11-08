@@ -1,6 +1,13 @@
-import { useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import {
+  ModifierDoubleTapDetector,
+  toModifierDoubleTapEvent
+} from '#shared/keybindings/modifier-double-tap-detector'
+import { useAppStore } from '@/store'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -16,8 +23,6 @@ import { AgentCardLastMessages, hasAgentCardLastMessages } from '../board/AgentC
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store'
 import { isTerminalPaneCloseChord } from '../../terminal-pane/input/keyboard/terminal-shortcut-policy'
 
 type AgentTerminalDialogProps = {
@@ -35,6 +40,68 @@ type AgentTerminalFrameProps = Omit<AgentTerminalDialogProps, 'card'> & {
   previewClassName?: string
 }
 
+/** Reveal the displayed agent's worktree with its configured shortcut, including modifier double taps. */
+function useAgentTerminalRevealShortcut(reveal: () => void): void {
+  const detectorRef = useRef<ModifierDoubleTapDetector | null>(null)
+  const revealRef = useRef(reveal)
+  useLayoutEffect(() => {
+    revealRef.current = reveal
+  }, [reveal])
+  useEffect(() => {
+    if (detectorRef.current === null) {
+      detectorRef.current = new ModifierDoubleTapDetector()
+    }
+    const doubleTapDetector = detectorRef.current
+    const detectDoubleTap = (event: KeyboardEvent, type: 'keyDown' | 'keyUp') =>
+      doubleTapDetector.process(
+        toModifierDoubleTapEvent({
+          type,
+          code: event.code,
+          key: event.key,
+          shift: event.shiftKey,
+          control: event.ctrlKey,
+          alt: event.altKey,
+          meta: event.metaKey,
+          isAutoRepeat: event.repeat
+        }),
+        Date.now()
+      )
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      const detected = detectDoubleTap(event, 'keyDown')
+      if (event.defaultPrevented || event.isComposing || event.repeat) {
+        return
+      }
+      const { keybindings, settings } = useAppStore.getState()
+      if (
+        !keybindingMatchesAction(
+          'dashboard.openWorktree',
+          detected ? { doubleTapModifier: detected.modifier } : event,
+          getShortcutPlatform(),
+          keybindings,
+          {
+            context: 'terminal',
+            terminalShortcutPolicy: settings?.terminalShortcutPolicy
+          }
+        )
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      revealRef.current()
+    }
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      detectDoubleTap(event, 'keyUp')
+    }
+    document.addEventListener('keydown', handleKeyDown, true)
+    document.addEventListener('keyup', handleKeyUp, true)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true)
+      document.removeEventListener('keyup', handleKeyUp, true)
+    }
+  }, [])
+}
+
 function AgentTerminalFrame({
   card,
   title,
@@ -44,7 +111,7 @@ function AgentTerminalFrame({
   onBrowserForeground
 }: AgentTerminalFrameProps): React.JSX.Element {
   const t = useTranslate()
-  const reveal = (): void => {
+  const reveal = useCallback(() => {
     onReveal({
       repoId: card.repoId,
       worktreeId: card.worktreeId,
@@ -53,7 +120,8 @@ function AgentTerminalFrame({
       leafId: card.leafId
     })
     onOpenChange(false)
-  }
+  }, [card, onOpenChange, onReveal])
+  useAgentTerminalRevealShortcut(reveal)
 
   return (
     <>
