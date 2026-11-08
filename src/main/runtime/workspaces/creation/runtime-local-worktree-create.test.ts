@@ -41,7 +41,8 @@ vi.mock('../../../git/repo-default-base-ref', () => ({
   getBaseRefDefault: mocks.defaultBase,
   resolveDefaultBaseRefWithLocalGit: mocks.defaultBase
 }))
-vi.mock('../../../git/repo-branch-conflict', () => ({
+vi.mock('../../../git/repo-branch-conflict', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   getBranchConflictKind: mocks.branchConflict
 }))
 vi.mock('../../../git/git-username', () => ({ resolveLocalGitUsername: async () => '' }))
@@ -278,21 +279,26 @@ describe('runtime create setup decision', () => {
 })
 
 describe('runtime create suffix past existing branches', () => {
-  it('picks the next suffix after the highest existing branch instead of failing at 100', async () => {
-    const taken = new Set(['app', ...Array.from({ length: 99 }, (_, i) => `app-${i + 2}`)])
+  it('skips every taken suffix, even after a ref-free gap is blocked', async () => {
+    const conflicts = new Set(['app'])
+    for (let suffix = 3; suffix <= 102; suffix += 1) {
+      conflicts.add(`APP-${suffix}`)
+    }
     mocks.consume.mockResolvedValue({ status: 'miss', reason: 'disabled', rearm: mocks.rearm })
     mocks.branchName.mockImplementation(async (_repo, _override, name: string) => name)
     mocks.branchConflict.mockImplementation(async (_repo, branch: string) =>
-      taken.has(branch) ? 'local' : null
+      conflicts.has(branch) || conflicts.has(branch.toUpperCase()) ? 'remote' : null
     )
+    // app-2 has no ref but a leftover directory blocks it.
+    mocks.pathExists.mockImplementation(async (path: string) => basename(path) === 'app-2')
     mocks.git.mockImplementation(async (args: string[]) => ({
       stdout:
         args[0] === 'for-each-ref'
-          ? [...taken].map((branch) => `refs/heads/${branch}`).join('\n')
+          ? [...conflicts].map((branch) => `refs/remotes/origin/alice/${branch}`).join('\n')
           : '',
       stderr: ''
     }))
     await createWorktree({ name: 'app' })
-    expect(basename(String(mocks.add.mock.calls[0][1]))).toBe('app-101')
+    expect(basename(String(mocks.add.mock.calls[0][1]))).toBe('app-103')
   })
 })

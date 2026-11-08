@@ -31,7 +31,8 @@ vi.mock('../../../git/repo-default-base-ref', () => ({
   getBaseRefDefault: mocks.defaultBase,
   resolveDefaultBaseRefWithLocalGit: mocks.defaultBase
 }))
-vi.mock('../../../git/repo-branch-conflict', () => ({
+vi.mock('../../../git/repo-branch-conflict', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   getBranchConflictKind: mocks.branchConflict
 }))
 vi.mock('../../../git/git-username', () => ({ resolveLocalGitUsername: async () => '' }))

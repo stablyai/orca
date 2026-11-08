@@ -1,5 +1,6 @@
 import { getGeneratedWorktreeCreateRetryCandidate } from '../../../shared/new-workspace/worktree-create-retry-policy'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { foldGitRefNameCase } from '../../git/repo-branch-conflict'
 
 export const WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS = 100
 
@@ -7,13 +8,28 @@ export function getWorktreeCreateCandidate(value: string, suffix: number): strin
   return suffix === 1 ? value : `${value}-${suffix}`
 }
 
-/** First `<name>-N` with no local or remote ref under any prefix; the caller still probes it. */
-export async function getFreeWorktreeSuffix(
+/** Whether `<name>-N` has a local or remote ref under any prefix; scans refs once, on first collision. */
+export function createTakenWorktreeSuffixLookup(
   repo: { path: string },
   name: string,
   gitOptions: { wslDistro?: string }
-): Promise<number> {
-  // A failed scan only loses the jump; the candidate loop still probes linearly.
+): (suffix: number) => Promise<boolean> {
+  let takenSuffixes: Promise<Set<number>> | undefined
+  return async (suffix) => {
+    if (suffix === 1) {
+      return false
+    }
+    takenSuffixes ??= listTakenWorktreeSuffixes(repo, name, gitOptions)
+    return (await takenSuffixes).has(suffix)
+  }
+}
+
+async function listTakenWorktreeSuffixes(
+  repo: { path: string },
+  name: string,
+  gitOptions: { wslDistro?: string }
+): Promise<Set<number>> {
+  // A failed scan only loses the skip; the candidate loop still probes every suffix.
   const stdout = await gitExecFileAsync(
     ['for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/remotes/'],
     { cwd: repo.path, ...gitOptions }
@@ -21,19 +37,18 @@ export async function getFreeWorktreeSuffix(
     (result) => result.stdout,
     () => ''
   )
-  const marker = `/${name}-`
-  const takenSuffixes = new Set<string>()
+  // Case-folded like branch conflicts.
+  const marker = foldGitRefNameCase(`/${name}-`)
+  const takenSuffixes = new Set<number>()
   for (const refName of stdout.split(/\r?\n/)) {
-    const index = refName.lastIndexOf(marker)
-    if (index !== -1) {
-      takenSuffixes.add(refName.slice(index + marker.length))
+    const foldedRefName = foldGitRefNameCase(refName)
+    const index = foldedRefName.lastIndexOf(marker)
+    const suffix = index === -1 ? '' : foldedRefName.slice(index + marker.length)
+    if (/^[1-9]\d*$/.test(suffix)) {
+      takenSuffixes.add(Number(suffix))
     }
   }
-  let suffix = 2
-  while (takenSuffixes.has(String(suffix))) {
-    suffix += 1
-  }
-  return suffix
+  return takenSuffixes
 }
 
 export function getGeneratedWorktreeCreateCandidate(
