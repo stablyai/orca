@@ -17,6 +17,10 @@ import {
 } from './ShortcutFilterRail'
 import type { Translate } from '../../../i18n/use-translate'
 
+function isAgentDashboardAction(id: KeybindingActionId): boolean {
+  return id === 'dashboard.toggle' || id === 'dashboard.closeTerminal'
+}
+
 export function buildShortcutRowVisibility(
   options: {
     groups: ShortcutGroup[]
@@ -49,12 +53,12 @@ export function buildShortcutRowVisibility(
           // Binding an experimental action while disabled would silently do nothing; a saved
           // chord still reserves its keys, so keep that row to let the user clear it.
           (options.agentDashboardEnabled ||
-            item.id !== 'dashboard.toggle' ||
+            !isAgentDashboardAction(item.id) ||
             getEffectiveKeybindingsForDefinition(item, options.platform, options.keybindings)
               .length > 0)
       )
       .map((item) => {
-        const clearOnly = !options.agentDashboardEnabled && item.id === 'dashboard.toggle'
+        const clearOnly = !options.agentDashboardEnabled && isAgentDashboardAction(item.id)
         const effective = getEffectiveKeybindingsForDefinition(
           item,
           options.platform,
