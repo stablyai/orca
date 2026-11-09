@@ -44,7 +44,9 @@ export function resolveNativeChatSessionOptionDefaults(
       // A send may refuse a saved level for this agent, so each chat picks its own.
       if (
         sessionOptionValueIsValid(value) &&
-        !(id === 'effort' && confirmsListedEffortAtSend(agent))
+        !(id === 'effort' && confirmsListedEffortAtSend(agent)) &&
+        id !== 'ultracode' &&
+        !(agent === 'claude' && id === 'effort' && value === 'ultracode')
       ) {
         values[id] = value
       }
@@ -62,9 +64,11 @@ export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
   'serviceTier'
 ] as const
 
-/** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
+/** What a launch may hold and a create may seed; the permission mode never rewrites the selection.
+ *  Ultracode is held for its chat only, so no seed remembers it. */
 export const STRUCTURED_LAUNCH_OPTION_IDS = [
   ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  'ultracode',
   'interactionMode',
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID
 ] as const
@@ -102,10 +106,12 @@ export function parseStructuredLaunchSeedOptions(
   const parsed: Record<string, string> = {}
   for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
     const encoded = entries.get(id)
+    // Ultracode was once saved as an effort; a new chat now starts it off at the model default.
     if (
       typeof encoded === 'string' &&
       encoded.trim() &&
-      decodeStructuredAgentSessionOptionValue(id, encoded) !== null
+      decodeStructuredAgentSessionOptionValue(id, encoded) !== null &&
+      !(id === 'effort' && encoded === 'ultracode')
     ) {
       parsed[id] = encoded
     }

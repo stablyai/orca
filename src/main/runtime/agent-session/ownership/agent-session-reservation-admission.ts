@@ -1,7 +1,12 @@
 /** Evaluate reservation identity/replay/CAS without I/O; commit applies the winning record and operation row in one store transaction. */
 
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionAdmissionModels } from '../records/agent-session-record-options'
+import {
+  closedAgentSessionRecord,
+  isAgentSessionOpen,
+  restoredAgentSessionRecord,
+  type AgentSessionAdmissionModels
+} from '../records/agent-session-record-options'
 import { chatAgentsShareConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   agentSessionOperationKey,
@@ -47,7 +52,10 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
+import {
+  assertReservedTabUnheld,
+  effectiveAgentSessionTabs
+} from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
@@ -205,8 +213,10 @@ export function applyAgentSessionReservation(
     throw agentSessionRefusalError('agent_session_conflict', { reason: 'sessionExists' })
   }
   assertReservedTabUnheld(state, request, legacyIds)
+  const open = isAgentSessionOpen(effectiveAgentSessionTabs(state, legacyIds), existing.sessionId)
+  const resumed = open ? restoredAgentSessionRecord(existing) : closedAgentSessionRecord(existing)
   const pinned = {
-    ...existing,
+    ...resumed,
     ...(!existing.launchArgs && request.launchArgs ? { launchArgs: [...request.launchArgs] } : {}),
     ...(!existing.launchArgs && request.launchArgs ? { updatedAt: request.now } : {})
   }
