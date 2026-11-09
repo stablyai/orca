@@ -132,7 +132,7 @@ export function scanAnchorVariant(
   return fired
 }
 
-function containsMarker(text: string, marker: ReadyMarker): boolean {
+export function containsMarker(text: string, marker: ReadyMarker): boolean {
   if (typeof marker === 'string') {
     return text.includes(marker)
   }

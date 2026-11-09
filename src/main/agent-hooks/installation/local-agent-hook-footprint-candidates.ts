@@ -102,6 +102,7 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   muse: { xdgApp: 'muse', configFiles: [SETTINGS] },
   zcode: { homeDir: '.zcode/cli', configFiles: ['config.json', 'setting.json'] },
   dsh: { homeDir: '.dsh', configFiles: ['cordis.patch.yml'], homeEnv: ['DSH_HOME'] },
+  bob: { homeDir: '.bob', configFiles: ['settings/settings.json'] },
   jcode: { homeDir: '.jcode', configFiles: ['config.toml'], homeEnv: ['JCODE_HOME'] },
   kiro: {
     homeDir: '.kiro',

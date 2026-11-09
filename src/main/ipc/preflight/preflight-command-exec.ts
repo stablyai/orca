@@ -8,9 +8,10 @@ import { runProcess } from '@orca/process-host'
 import {
   beginLocalCommandSelection,
   isCommandOnLocalPath,
-  listLocalCommandPaths
+  listLocalCommandPaths,
+  resolveCommandOnLocalPath
 } from '../../command-path/command-path-resolver'
-import { buildLocalPreflightEnv } from './preflight-local-env'
+import { buildLocalPreflightEnv, buildLocalPreflightEnvAsync } from './preflight-local-env'
 import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
@@ -99,6 +100,13 @@ export async function execLocalPreflightCommandOrThrow(
   })
 
   return withPreflightTimeout(command, commandPromise, timeoutMs)
+}
+
+/** Absolute path of `command` on the preflight PATH, or null when absent. */
+export async function resolveLocalCommandPath(command: string): Promise<string | null> {
+  return resolveCommandOnLocalPath(command, {
+    env: withWindowsDiscoveryPath(await buildLocalPreflightEnvAsync())
+  })
 }
 
 // Unreachable distros and absent commands both reject.

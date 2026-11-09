@@ -2,7 +2,10 @@ import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agen
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { TUI_AGENT_FAVICON_DOMAINS } from '../../../src/shared/agent-launch/catalog/tui-agent-favicon-domains'
-import { isTuiAgentEnabled } from '../../../src/shared/agent-launch/catalog/tui-agent-selection'
+import {
+  DEFAULT_DISABLED_TUI_AGENTS,
+  isTuiAgentEnabled
+} from '../../../src/shared/agent-launch/catalog/tui-agent-selection'
 
 // Reuse the shared registry; Metro cannot load renderer ?url icons, so the phone draws favicons.
 
@@ -13,6 +16,7 @@ export const MOBILE_TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>>
   ...TUI_AGENT_FAVICON_DOMAINS,
   openclaude: 'openclaude.gitlawb.com',
   copilot: 'github.com',
+  bob: 'bob.ibm.com',
   opencode: 'opencode.ai',
   dsh: 'deepseek.com',
   omp: 'omp.sh',
@@ -25,10 +29,11 @@ export function mobileTuiAgentLabel(agent: string): string {
   return isTuiAgent(agent) ? MOBILE_TUI_AGENT_LABELS[agent] : agent
 }
 
-function asDisabledList(disabled: unknown): Iterable<unknown> | null {
-  return Array.isArray(disabled) ? disabled : null
+// Raw host settings: anything but an array keeps the desktop opt-out defaults; an explicit `[]` enables all.
+export function mobileDisabledTuiAgents(disabled: unknown): readonly unknown[] {
+  return Array.isArray(disabled) ? disabled : DEFAULT_DISABLED_TUI_AGENTS
 }
 
 export function isMobileTuiAgentEnabled(agent: TuiAgent, disabled?: unknown): boolean {
-  return isTuiAgentEnabled(agent, asDisabledList(disabled))
+  return isTuiAgentEnabled(agent, mobileDisabledTuiAgents(disabled))
 }

@@ -6,6 +6,7 @@ import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-seg
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import {
   readGuestWindowsDriveMounts,
+  readGuestWindowsDriveMountsAsync,
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -19,8 +20,8 @@ function stringOnlyProcessEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return result
 }
 
-export async function buildLocalPreflightEnv(
-  guestWindowsDriveMounts: readonly string[] = readGuestWindowsDriveMounts(),
+async function preflightEnvForMounts(
+  guestWindowsDriveMounts: readonly string[],
   options?: { useCachedWindowsPathOnly?: boolean }
 ): Promise<Record<string, string> | undefined> {
   if (process.platform !== 'win32') {
@@ -40,4 +41,16 @@ export async function buildLocalPreflightEnv(
     await mergePersistedWindowsPathAsync(env)
   }
   return env
+}
+
+export function buildLocalPreflightEnv(
+  guestWindowsDriveMounts: readonly string[] = readGuestWindowsDriveMounts(),
+  options?: { useCachedWindowsPathOnly?: boolean }
+): Promise<Record<string, string> | undefined> {
+  return preflightEnvForMounts(guestWindowsDriveMounts, options)
+}
+
+/** `buildLocalPreflightEnv` without its synchronous mount read. */
+export async function buildLocalPreflightEnvAsync(): Promise<Record<string, string> | undefined> {
+  return preflightEnvForMounts(await readGuestWindowsDriveMountsAsync())
 }

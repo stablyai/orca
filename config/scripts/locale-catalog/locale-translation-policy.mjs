@@ -48,6 +48,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'Grok',
   'Hermes',
   'Hermes Agent',
+  'IBM Bob',
   'Jcode',
   'Jira',
   'Kilocode',

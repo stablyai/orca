@@ -1,3 +1,4 @@
+import { mobileDisabledTuiAgents } from '../../agents/mobile-tui-agents'
 import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
@@ -144,7 +145,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     const kept = workspaceAgent && workspaceAgent !== 'blank' ? workspaceAgent : null
     const agents = listedAgentIds({
       detected: workspaceDetectedAgentIds,
-      disabled: runtimeTaskSettings.disabledTuiAgents,
+      disabled: mobileDisabledTuiAgents(runtimeTaskSettings.disabledTuiAgents),
       kept
     })
     return [
