@@ -165,3 +165,7 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+
+# nix
+/result
+/result-*

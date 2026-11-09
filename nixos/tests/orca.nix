@@ -1,0 +1,108 @@
+{ lib, ... }:
+let
+  # Not in upstream nixpkgs' maintainer list yet; spelled out rather than taken
+  # from lib.maintainers so this test evaluates against an unmodified nixpkgs.
+  maintainer = {
+    email = "gerrydoro97@gmail.com";
+    github = "gerrydoro";
+    githubId = 10131418;
+    name = "Gerardo Doro";
+  };
+in
+{
+  name = "orca";
+  meta.maintainers = [ maintainer ];
+
+  nodes = {
+    server =
+      { ... }:
+      {
+        services.orca-server.servers = {
+          default = {
+            enable = true;
+            port = 6768;
+            bindHost = "127.0.0.1";
+          };
+
+          # A second instance, to show the module is per-instance rather than
+          # global: own unit, own user, own profile under /var/lib/orca-server-<name>.
+          second = {
+            enable = true;
+            port = 6769;
+          };
+
+          disabled.enable = false;
+        };
+      };
+
+    # The identity rule: naming a user hands both the user and the group back
+    # to the caller, so the module creates neither.
+    customUser =
+      { ... }:
+      {
+        services.orca-server.servers.custom = {
+          enable = true;
+          port = 6768;
+          user = "orca-user";
+          group = "orca-group";
+        };
+
+        users.users.orca-user = {
+          isSystemUser = true;
+          group = "orca-group";
+        };
+        users.groups.orca-group = { };
+      };
+  };
+
+  testScript = ''
+    start_all()
+
+    server.wait_for_unit("orca-server-default.service")
+    server.wait_for_unit("orca-server-second.service")
+    server.wait_for_open_port(6768)
+    server.wait_for_open_port(6769)
+
+    with subtest("only enabled instances produce a unit"):
+        server.fail("systemctl status orca-server-disabled.service")
+
+    with subtest("the profile lives in the state directory"):
+        # ORCA_USER_DATA_PATH fences the Electron profile: orca refuses to
+        # start without it, and it is what keeps two instances from sharing a
+        # lock.
+        env = server.succeed("systemctl show -p Environment --value orca-server-default.service")
+        assert "/var/lib/orca-server-default/profile" in env, env
+        server.succeed("test -d /var/lib/orca-server-default")
+
+    with subtest("the two instances do not share a profile"):
+        a = server.succeed("systemctl show -p Environment --value orca-server-default.service")
+        b = server.succeed("systemctl show -p Environment --value orca-server-second.service")
+        assert "/var/lib/orca-server-default/" in a, a
+        assert "/var/lib/orca-server-second/" in b, b
+        assert "/var/lib/orca-server-default/" not in b, b
+
+    with subtest("the unit runs the CLI, not the desktop binary"):
+        server.succeed("grep -q '/bin/orca serve' /etc/systemd/system/orca-server-default.service")
+
+    customUser.wait_for_unit("orca-server-custom.service")
+    customUser.wait_for_open_port(6768)
+
+    with subtest("a named user disables the module's identity management"):
+        customUser.succeed("id orca-user")
+        # The module must not have created a user or a group of its own.
+        customUser.fail("getent passwd orca-server-custom")
+        customUser.fail("getent group orca-server-custom")
+        assert (
+            customUser.succeed("systemctl show -p User --value orca-server-custom.service").strip()
+            == "orca-user"
+        )
+        assert (
+            customUser.succeed("systemctl show -p Group --value orca-server-custom.service").strip()
+            == "orca-group"
+        )
+        # The profile still has to be in this instance's state directory, not
+        # in the named user's home.
+        env = customUser.succeed("systemctl show -p Environment --value orca-server-custom.service")
+        assert "/var/lib/orca-server-custom/profile" in env, env
+  '';
+}
