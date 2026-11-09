@@ -11689,6 +11689,15 @@
           "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
           "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek.",
           "subtitle": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular."
+        },
+        "TabStripPlacementControl": {
+          "description": "Mostra as abas na faixa superior ou em um painel redimensionável à direita.",
+          "keywordSidePanel": "painel lateral",
+          "keywordTabStrip": "faixa de abas",
+          "keywordVerticalTabs": "abas verticais",
+          "rightPanel": "Painel direito",
+          "title": "Posição das abas",
+          "top": "Faixa superior"
         }
       },
       "right": {

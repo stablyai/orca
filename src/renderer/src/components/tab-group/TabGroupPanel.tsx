@@ -2,7 +2,10 @@ import { useCallback, useMemo, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
+import { cn } from '@/lib/class-names'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
+import { TabSidePanel } from './panel/TabSidePanel'
+import { useTabSidePanelEnabled } from './panel/use-tab-side-panel-enabled'
 import {
   ALL_OUTER_EDGES,
   tabGroupOuterEdgeAttributes,
@@ -151,6 +154,8 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
+  const stripVisible = isVisible || quickCommandEditorOpen
+  const usesSidePanel = useTabSidePanelEnabled(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
@@ -219,7 +224,16 @@ export default function TabGroupPanel({
       data-active-chat-surface={activeTabIsStructured ? '' : undefined}
       data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
-      className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+      // Why grid over a wrapper: split geometry reads the panel as the body's parent, and toggling must not remount the body.
+      className={cn(
+        'group/tab-group relative flex-1 min-w-0 min-h-0 overflow-hidden',
+        usesSidePanel
+          ? cn(
+              'grid grid-cols-[minmax(0,1fr)_auto] [&>[data-bot-paused-banner]]:col-span-2',
+              bot?.paused ? 'grid-rows-[auto_auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]'
+            )
+          : 'flex flex-col'
+      )}
       onPointerDown={(event) => {
         // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
         if (!isFocusKeepingPress(event.target)) {
@@ -230,7 +244,7 @@ export default function TabGroupPanel({
       onFocusCapture={focusGroup}
     >
       {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
-      {isVisible || quickCommandEditorOpen ? (
+      {stripVisible ? (
         <TabGroupHeaderStrip
           groupId={groupId}
           worktreeId={worktreeId}
@@ -242,10 +256,15 @@ export default function TabGroupPanel({
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}
+          usesSidePanel={usesSidePanel}
         />
       ) : (
         <div
-          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          className={cn(
+            'shrink-0',
+            isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)',
+            usesSidePanel && 'col-span-2'
+          )}
           aria-hidden="true"
         />
       )}
@@ -260,7 +279,7 @@ export default function TabGroupPanel({
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
-          outerEdges,
+          usesSidePanel ? { ...outerEdges, right: false } : outerEdges,
           (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
         )}
         data-translucent-tab-body={
@@ -303,6 +322,16 @@ export default function TabGroupPanel({
           />
         ) : null}
       </div>
+      {usesSidePanel ? (
+        <TabSidePanel
+          showTabs={stripVisible}
+          groupId={groupId}
+          worktreeId={worktreeId}
+          isFocused={isFocused}
+          hasSplitGroups={hasSplitGroups}
+          hoveredTabInsertion={hoveredTabInsertion}
+        />
+      ) : null}
     </div>
   )
 }

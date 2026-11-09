@@ -16132,6 +16132,15 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "TabStripPlacementControl": {
+          "description": "Show tabs in the top strip, or in a resizable panel on the right.",
+          "keywordSidePanel": "side panel",
+          "keywordTabStrip": "tab strip",
+          "keywordVerticalTabs": "vertical tabs",
+          "rightPanel": "Right panel",
+          "title": "Tab Placement",
+          "top": "Top strip"
         }
       },
       "right": {

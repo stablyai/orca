@@ -7,6 +7,7 @@ import type {
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../store/slices/editor/types/open-file'
 import type { HoveredTabInsertion } from '../tab-group/drag/tab-insertion'
+import type { TabStripOrientation } from './strip/tab-strip-orientation'
 import type { TabCreateEntryArgs } from './create-entry/tab-create-entry-action'
 
 export type TabBarProps = {
@@ -58,4 +59,5 @@ export type TabBarProps = {
   onPinFile?: (fileId: string, tabId?: string) => void
   tabBarOrder?: string[]
   hoveredTabInsertion?: HoveredTabInsertion | null
+  orientation?: TabStripOrientation
 }

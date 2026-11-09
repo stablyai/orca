@@ -1,11 +1,8 @@
 import React from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
 import { TabStripTooltipProvider } from './TabStripTooltipProvider'
@@ -23,34 +20,13 @@ import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRo
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
+import { TabBarNewTabMenu } from '../create-menu/TabBarNewTabMenu'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
   stripSizeClassName
 } from './rendered-tab-strip'
-
-const LazyTabBarNewTabMenuContent = lazyWithRetry(
-  () =>
-    import('../create-menu/TabBarNewTabMenuContent').then((module) => ({
-      default: module.TabBarNewTabMenuContent
-    })),
-  { reloadKey: 'tab-bar-new-tab-menu-content' }
-)
-
-function TabBarNewTabMenuContentHost(
-  menuProps: TabBarNewTabMenuContentProps
-): React.JSX.Element | null {
-  const hasOpened = useLatchedOpen(menuProps.createMenu.newTabMenuOpen)
-  if (!hasOpened) {
-    return null
-  }
-  return (
-    <React.Suspense fallback={null}>
-      <LazyTabBarNewTabMenuContent {...menuProps} />
-    </React.Suspense>
-  )
-}
 
 export function renderTabBarSurface(
   {
@@ -91,7 +67,6 @@ export function renderTabBarSurface(
 ): React.JSX.Element {
   const { worktreeId } = props
   const { resolvedGroupId } = runtime
-  const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
   const { activeVisibleTabId } = itemProjection
   const {
     orderedItems,
@@ -216,41 +191,25 @@ export function renderTabBarSurface(
           </TooltipContent>
         </Tooltip>
       ) : null}
-      <DropdownMenu
-        open={newTabMenuOpen}
-        onOpenChange={setNewTabMenuOpen}
-        // Why: modal would disable body pointer events, making the Mobile Emulator "Hide" re-enable toast unclickable.
-        modal={false}
-      >
-        <DropdownMenuTrigger asChild>
-          {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
-          <button
-            className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! ${
-              !strip.stripHasTabs
-                ? 'ml-tab-strip-inset'
-                : tabStripOverflowState.hasOverflow
-                  ? 'ml-0.5'
-                  : ''
-            } ${newTabButtonHideClassName(strip)}`}
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-            title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-            aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-            data-contextual-tour-target="tab-create-menu"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </DropdownMenuTrigger>
-        <TabBarNewTabMenuContentHost
-          props={props}
-          runtime={runtime}
-          createMenu={createMenu}
-          activeUnifiedTabId={itemProjection.activeUnifiedTabId}
-          activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
-          bot={bot}
-          sharedBot={sharedBot}
-          botGroup={botGroup}
-        />
-      </DropdownMenu>
+      <TabBarNewTabMenu
+        // Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts).
+        triggerClassName={`my-auto ${
+          !strip.stripHasTabs
+            ? 'ml-tab-strip-inset'
+            : tabStripOverflowState.hasOverflow
+              ? 'ml-0.5'
+              : ''
+        } ${newTabButtonHideClassName(strip)}`}
+        t={t}
+        props={props}
+        runtime={runtime}
+        createMenu={createMenu}
+        activeUnifiedTabId={itemProjection.activeUnifiedTabId}
+        activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
+        bot={bot}
+        sharedBot={sharedBot}
+        botGroup={botGroup}
+      />
     </div>
   )
 }

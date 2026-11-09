@@ -14526,6 +14526,15 @@
           "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
           "keySaveFailed": "DeepSeek API 키를 업데이트하지 못했습니다.",
           "subtitle": "상태 표시줄과 모바일에서 DeepSeek API 선불 잔액을 확인하세요."
+        },
+        "TabStripPlacementControl": {
+          "description": "탭을 상단 스트립 또는 크기를 조절할 수 있는 오른쪽 패널에 표시합니다.",
+          "keywordSidePanel": "사이드 패널",
+          "keywordTabStrip": "탭 스트립",
+          "keywordVerticalTabs": "세로 탭",
+          "rightPanel": "오른쪽 패널",
+          "title": "탭 위치",
+          "top": "상단 스트립"
         }
       },
       "right": {

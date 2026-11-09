@@ -15133,6 +15133,15 @@
           "usingEnvHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de cet ordinateur. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
           "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué.",
           "subtitle": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile."
+        },
+        "TabStripPlacementControl": {
+          "description": "Afficher les onglets dans la barre supérieure ou dans un panneau redimensionnable à droite.",
+          "keywordSidePanel": "panneau latéral",
+          "keywordTabStrip": "barre d’onglets",
+          "keywordVerticalTabs": "onglets verticaux",
+          "rightPanel": "Panneau de droite",
+          "title": "Position des onglets",
+          "top": "Barre supérieure"
         }
       },
       "right": {

@@ -88,6 +88,8 @@ const buttonVariants = cva(
         'menu-segment': 'rounded-l-none border-l border-border',
         // A row's trailing chevron in a menu list: spacing separates it, not a rule.
         'menu-segment-flush': 'rounded-l-none',
+        // The mirrored flush segment, for a row whose submenu opens to the left.
+        'menu-segment-flush-start': 'rounded-r-none',
         'pane-title': 'pane-title-split-trigger',
         'pane-title-close': 'pane-title-close',
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.

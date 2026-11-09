@@ -15309,6 +15309,15 @@
           "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
           "keySaveFailed": "DeepSeek API anahtarı güncellenemedi.",
           "subtitle": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda ve mobilde takip edin."
+        },
+        "TabStripPlacementControl": {
+          "description": "Sekmeleri üst şeritte veya sağdaki yeniden boyutlandırılabilir panelde gösterin.",
+          "keywordSidePanel": "yan panel",
+          "keywordTabStrip": "sekme şeridi",
+          "keywordVerticalTabs": "dikey sekmeler",
+          "rightPanel": "Sağ panel",
+          "title": "Sekme Konumu",
+          "top": "Üst şerit"
         }
       },
       "right": {
