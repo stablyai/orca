@@ -5,10 +5,12 @@ import {
   SYNCHRONIZED_OUTPUT_START_SEQUENCE
 } from '../../../terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
+import { BOB_COMPOSER_PLACEHOLDER_RE } from '../../../bob-tui-strings'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
 import {
   advanceAnchorStreamTail,
+  containsMarker,
   DEC_PRIVATE_CSI_PREFIX,
   hasPrivateCsiInChunkOrSeam,
   scanAnchorVariant,
@@ -123,6 +125,12 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
   },
+  // Bob emits neither bracketed-paste nor alt-screen bytes before first input, so its localized composer prefix stands alone.
+  'bob-composer-prompt': {
+    markerAnchors: null,
+    marker: BOB_COMPOSER_PLACEHOLDER_RE,
+    quietAnchor: null
+  },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,
     marker: null,
@@ -175,7 +183,7 @@ function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
   return !(signal in STRUCTURAL_SCANNERS)
 }
 
-/** Create per-variant anchor states for a single-signal spec, or null for structural scanners. */
+/** Create per-variant anchor states for a single-signal spec, or null for scanners that read every chunk. */
 export function createSingleSignalMarkerAnchors(
   signal: DraftPasteReadySignal
 ): AnchorScanState[] | null {
@@ -183,6 +191,9 @@ export function createSingleSignalMarkerAnchors(
     return null
   }
   const { markerAnchors, marker: signalMarker } = DRAFT_PASTE_READY_SIGNALS[signal]
+  if (signalMarker !== null && markerAnchors === null) {
+    return null
+  }
   return signalMarker === null
     ? []
     : (markerAnchors ?? []).map((variant) => ({
@@ -207,6 +218,18 @@ function createSingleSignalScanner(readySignal: SingleSignal): {
     marker: signalMarker,
     quietAnchor
   } = DRAFT_PASTE_READY_SIGNALS[readySignal]
+
+  if (signalMarker !== null && markerAnchors === null) {
+    // Anchorless markers (Bob) match a rolling window so a prefix split across chunks resolves.
+    let recent = ''
+    return {
+      observe(data: string): DraftPasteReadyScanResult {
+        const window = recent + data
+        recent = window.slice(-512)
+        return { ready: containsMarker(window, signalMarker), armQuietTimer: false }
+      }
+    }
+  }
 
   const anchorStates: AnchorScanState[] =
     signalMarker === null

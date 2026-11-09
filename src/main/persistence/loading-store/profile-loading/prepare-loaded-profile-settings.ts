@@ -160,7 +160,8 @@ export function prepareLoadedProfileSettings(
   }
   const claudeAgentTeamsDefaultDisabledMigrated =
     parsed.settings?.claudeAgentTeamsDefaultDisabledMigrated === true
-  if (!claudeAgentTeamsDefaultDisabledMigrated) {
+  const bobDefaultDisabledMigrated = parsed.settings?.bobDefaultDisabledMigrated === true
+  if (!claudeAgentTeamsDefaultDisabledMigrated || !bobDefaultDisabledMigrated) {
     markNeedsSave()
   }
   const migratedDisabledTuiAgents = normalizeDisabledTuiAgents(parsed.settings?.disabledTuiAgents)
@@ -187,11 +188,15 @@ export function prepareLoadedProfileSettings(
   ) {
     markNeedsSave()
   }
-  if (
-    !claudeAgentTeamsDefaultDisabledMigrated &&
-    !migratedDisabledTuiAgents.includes('claude-agent-teams')
-  ) {
-    migratedDisabledTuiAgents.push('claude-agent-teams')
+  // Why: existing profiles predate these opt-in agents, so seed each default once; for IBM Bob
+  // that also avoids exposing it to everyone who holds the unrelated `bob` binary.
+  for (const [agent, migrated] of [
+    ['claude-agent-teams', claudeAgentTeamsDefaultDisabledMigrated],
+    ['bob', bobDefaultDisabledMigrated]
+  ] as const) {
+    if (!migrated && !migratedDisabledTuiAgents.includes(agent)) {
+      migratedDisabledTuiAgents.push(agent)
+    }
   }
   const migratedWindowsRuntimeDefault =
     parsed.settings?.localWindowsRuntimeDefault === undefined

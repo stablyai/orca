@@ -1,3 +1,4 @@
+import { BOB_TUI_AGENT_CONFIG } from './bob-tui-agent-config'
 import type { TuiAgent } from './tui-agent'
 import {
   getOrcaCliCommandNameForPlatform,
@@ -175,10 +176,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitLineSettleMsPerLine: 45,
     suppressOscColorQueryReplies: true
   },
-  aider: {
-    detectCmd: 'aider',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
   goose: {
     detectCmd: 'goose',
     promptInjectionMode: 'stdin-after-start'
@@ -285,6 +283,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: org-managed Copilot accounts reject early Enter while policy loads, holding [Paste #1 - N lines] (#44248).
     submitRetryBudgetMs: 15_000
   },
+  bob: BOB_TUI_AGENT_CONFIG,
   grok: {
     detectCmd: 'grok',
     // Why: argv (grok takes a positional prompt) so multi-line/special-char text isn't mangled as raw PTY keystrokes.

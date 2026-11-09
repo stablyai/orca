@@ -1,9 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createDraftPasteReadyScanner } from './draft-paste-ready-scanner'
 import { createDraftPasteReadyScannerGroup } from './draft-paste-ready-scanner-group'
 import type { DraftPasteReadySignal } from '../../catalog/tui-agent-config-types'
 
-type SingleSignal = Exclude<DraftPasteReadySignal, 'opencode-agent-row' | 'codex-composer-prompt'>
+// Anchorless bob-composer-prompt has no anchored legacy equivalent; its own block covers it.
+type SingleSignal = Exclude<
+  DraftPasteReadySignal,
+  'opencode-agent-row' | 'codex-composer-prompt' | 'bob-composer-prompt'
+>
 
 const SGR_RUN = '(?:\\x1b\\[[0-9;:]*m)*'
 const ANTIGRAVITY_RE = new RegExp(
@@ -238,5 +244,69 @@ describe('DraftPasteReadyScanner old-vs-new differential equivalence', () => {
         }
       }
     }
+  })
+
+  describe('bob-composer-prompt', () => {
+    const POWERLEVEL10K_PROMPT = '░▒▓    ~/Workspace/orca-bob  on   bob-integration \r\n❯ '
+    const BOB_COMPOSER_PREFIX = 'Build Anything, @ for context'
+
+    it('resolves on the composer prefix without a terminal-mode anchor', () => {
+      const scanner = createDraftPasteReadyScanner('bob-composer-prompt')
+      expect(scanner.observe('Bob startup output without a composer')).toEqual({
+        ready: false,
+        armQuietTimer: false
+      })
+      expect(scanner.observe(BOB_COMPOSER_PREFIX)).toEqual({
+        ready: true,
+        armQuietTimer: false
+      })
+    })
+
+    // Why: Bob 2.0.5+ translates the placeholder per the user's locale.
+    it('resolves on a translated composer prefix', () => {
+      const scanner = createDraftPasteReadyScanner('bob-composer-prompt')
+      expect(scanner.observe('❯ 何でも作成、@ でコンテキスト、/ でコマンド、$ で Skill')).toEqual({
+        ready: true,
+        armQuietTimer: false
+      })
+    })
+
+    it('does not treat a Powerlevel10k prompt as Bob readiness', () => {
+      const scanner = createDraftPasteReadyScanner('bob-composer-prompt')
+      expect(scanner.observe(POWERLEVEL10K_PROMPT)).toEqual({
+        ready: false,
+        armQuietTimer: false
+      })
+    })
+
+    it('replays both committed Bob captures without generic readiness anchors', () => {
+      for (const fixture of ['bob-approval-command.txt', 'bob-approval-subagent.txt']) {
+        const capture = readFileSync(
+          join(__dirname, '../../../../main/runtime/__fixtures__', fixture),
+          'utf8'
+        )
+        expect(capture).toContain(BOB_COMPOSER_PREFIX)
+        expect(capture).not.toContain('\x1b[?2004h')
+        expect(capture).not.toContain('\x1b[?1049h')
+        expect(createDraftPasteReadyScanner('bob-composer-prompt').observe(capture)).toEqual({
+          ready: true,
+          armQuietTimer: false
+        })
+      }
+    })
+
+    it('detects the composer prefix split across PTY chunks', () => {
+      for (let split = 1; split < BOB_COMPOSER_PREFIX.length; split += 1) {
+        const scanner = createDraftPasteReadyScanner('bob-composer-prompt')
+        expect(scanner.observe(BOB_COMPOSER_PREFIX.slice(0, split))).toEqual({
+          ready: false,
+          armQuietTimer: false
+        })
+        expect(scanner.observe(BOB_COMPOSER_PREFIX.slice(split))).toEqual({
+          ready: true,
+          armQuietTimer: false
+        })
+      }
+    })
   })
 })

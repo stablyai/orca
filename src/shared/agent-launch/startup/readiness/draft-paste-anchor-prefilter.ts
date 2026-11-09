@@ -123,6 +123,6 @@ export function scanAnchorVariant(
   return fired
 }
 
-function containsMarker(text: string, marker: string | RegExp): boolean {
+export function containsMarker(text: string, marker: string | RegExp): boolean {
   return typeof marker === 'string' ? text.includes(marker) : marker.test(text)
 }

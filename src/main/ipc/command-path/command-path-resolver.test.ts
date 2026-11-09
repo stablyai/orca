@@ -32,6 +32,15 @@ describe('isCommandOnLocalPath', () => {
       await rm(dir, { recursive: true, force: true })
     })
 
+    it('resolves the absolute path of the executable it found', async () => {
+      await expect(
+        resolveCommandOnLocalPath('runme', { platform: 'linux', env: { PATH: dir } })
+      ).resolves.toBe(path.posix.join(dir, 'runme'))
+      await expect(
+        resolveCommandOnLocalPath('plain', { platform: 'linux', env: { PATH: dir } })
+      ).resolves.toBeNull()
+    })
+
     it('rejects a non-executable file on PATH', async () => {
       await expect(
         isCommandOnLocalPath('plain', { platform: 'linux', env: { PATH: dir } })

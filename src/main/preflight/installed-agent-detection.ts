@@ -20,6 +20,8 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import { excludeMisidentifiedAgents } from '../../shared/agent-launch/catalog/tui-agent-identity-exclusion'
+import { buildHostIdentityProbe, clearIdentityProbeCache } from './preflight-identity-probe'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -115,7 +117,16 @@ export async function detectInstalledAgents(
     ])
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, { context })
-  const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
+  // A found override names its binary deliberately; only bare PATH hits need an identity check.
+  const identityChecked = commands.filter(
+    (command) => !found.has(overrides.get(command.id)?.command ?? '')
+  )
+  const detected = await excludeMisidentifiedAgents(
+    identityChecked,
+    resolveDetectedTuiAgentIds(commands, found, runtime),
+    found,
+    buildHostIdentityProbe(context)
+  )
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.
   if (runtime !== 'wsl') {
     const enabled = new Set(commands.map((command) => command.id))
@@ -135,6 +146,15 @@ export async function detectInstalledAgents(
     }
   }
   return detected
+}
+
+/** Detection after a PATH refresh: a cached identity verdict may describe a binary PATH no longer resolves. */
+export async function detectInstalledAgentsAfterPathRefresh(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<string[]> {
+  clearIdentityProbeCache()
+  return detectInstalledAgents(context, options)
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(
