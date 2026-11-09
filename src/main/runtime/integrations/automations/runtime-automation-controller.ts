@@ -154,6 +154,9 @@ export class RuntimeAutomationController {
     if (input.reuseSession && target.workspaceMode !== 'existing') {
       throw new Error('Session reuse requires an existing workspace target.')
     }
+    if (input.onNoReusableSession && !input.reuseSession) {
+      throw new Error('Skipping an unusable previous session requires session reuse.')
+    }
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
@@ -179,6 +182,7 @@ export class RuntimeAutomationController {
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
+          onNoReusableSession: input.onNoReusableSession,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,
