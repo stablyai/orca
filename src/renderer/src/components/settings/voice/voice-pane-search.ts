@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getVoiceAutoSendSearchEntry } from './voice-auto-send-search'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
@@ -97,6 +98,7 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
+  getVoiceAutoSendSearchEntry(),
   {
     title: translate('auto.components.settings.voice.pane.search.microphoneTitle', 'Microphone'),
     description: translate(
