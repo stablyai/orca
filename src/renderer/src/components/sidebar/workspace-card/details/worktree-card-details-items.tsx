@@ -126,7 +126,9 @@ export function WorktreeCardMetaDetailsHover({
       bot={card.metaBot}
       autoNameFailure={card.autoNameFailure}
       detailsAfter={
-        card.hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} worktree={worktree} /> : null
+        card.hasPorts ? (
+          <WorktreeCardPortsDetails ports={workspacePorts} worktree={worktree} />
+        ) : null
       }
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
