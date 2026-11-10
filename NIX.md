@@ -18,7 +18,7 @@ nixos/tests/orca.nix       → the VM test
 
 ```nix
 {
-  inputs.orca.url = "github:gerrydoro/orca";
+  inputs.orca.url = "github:gerrydoro/orca-nix";
 
   # Required: it provides `pkgs.orca-ide`, which the module's `package` option
   # defaults to. Without it evaluation fails with "orca-ide cannot be found in
@@ -52,21 +52,21 @@ orca    serve [--port] [--bind] [--pairing-address] ...    # orca
 `services.orca-server.servers.<name>` — one systemd service per named instance, plus
 the system user and group `orca-server-<name>` unless you set `user`.
 
-| Option | Default | |
-| --- | --- | --- |
-| `port` | `6768` | An occupied port is an error, not a move to the next free one |
-| `bindHost` | `"127.0.0.1"` | Literal IP, Tailscale address, or `0.0.0.0` |
-| `pairingAddress` | `null` | What a client dials; changes only the advertised address |
-| `allowPublic` | `false` | Accept clients from public addresses |
-| `refusePublic` | `false` | Refuse public addresses in every case |
-| `mobilePairing` | `false` | Mobile-scoped pairing QR; needs `bindHost = "0.0.0.0"` |
-| `grantDesktopControl` | `false` | Let a paired client drive this machine's desktop |
-| `projectRoot` | `"/"` | Working directory of the runtime server |
-| `supervise` | `true` | Pass `--supervise`, upstream's flag for service managers |
-| `extraEnv` | `{ }` | Added before `PATH`, which is appended last |
-| `openFirewall` | `false` | Open the TCP port |
-| `user` / `group` | `null` | Setting either hands identity back to the caller |
-| `serviceConfig` | `{ }` | Systemd directives, merged under the module's |
+| Option                | Default       |                                                               |
+| --------------------- | ------------- | ------------------------------------------------------------- |
+| `port`                | `6768`        | An occupied port is an error, not a move to the next free one |
+| `bindHost`            | `"127.0.0.1"` | Literal IP, Tailscale address, or `0.0.0.0`                   |
+| `pairingAddress`      | `null`        | What a client dials; changes only the advertised address      |
+| `allowPublic`         | `false`       | Accept clients from public addresses                          |
+| `refusePublic`        | `false`       | Refuse public addresses in every case                         |
+| `mobilePairing`       | `false`       | Mobile-scoped pairing QR; needs `bindHost = "0.0.0.0"`        |
+| `grantDesktopControl` | `false`       | Let a paired client drive this machine's desktop              |
+| `projectRoot`         | `"/"`         | Working directory of the runtime server                       |
+| `supervise`           | `true`        | Pass `--supervise`, upstream's flag for service managers      |
+| `extraEnv`            | `{ }`         | Added before `PATH`, which is appended last                   |
+| `openFirewall`        | `false`       | Open the TCP port                                             |
+| `user` / `group`      | `null`        | Setting either hands identity back to the caller              |
+| `serviceConfig`       | `{ }`         | Systemd directives, merged under the module's                 |
 
 Forced directives — the ones that carry a secret or would detach the unit from
 the options describing it — are `Type`, `User`, `Group`, `ExecStart`,
@@ -102,7 +102,7 @@ a lock.
 
 `--supervise` is upstream's flag for launchd and systemd: orca restarts the
 server itself with growing delays, waits while an update replaces the app, and
-exits 0 after six failures in fifteen minutes *so the manager stops too*. The
+exits 0 after six failures in fifteen minutes _so the manager stops too_. The
 unit therefore sets `Restart = "no"` by default; restarting on orca's behalf
 would fight that contract. Set `supervise = false` to hand restarts back to
 systemd.
@@ -128,50 +128,55 @@ nix hash convert --hash-algo sha256 --to sri <the printed base32>
 
 The naming is `orca-ide_<version>_amd64.deb` and `orca-ide_<version>_arm64.deb`.
 
+Do not pin below v1.4.255: the module passes `--allow-public` /
+`--refuse-public`, which the CLI only accepts from that release on — an older
+pin boots into `Unknown flag` on every start.
+
 ## Checks
 
 ```sh
-nix flake check          # evaluates both flake outputs
+nix flake check          # evaluates every output
 nix build .#orca-ide     # builds the package, including its install checks
 ```
 
 The install checks verify the CLI reports a version and that the computer-use
 Python can import AT-SPI, Gdk and GdkPixbuf.
 
-`nixos/tests/orca.nix` is the VM test. It is not wired into `flake check`,
-because it boots two VMs and takes minutes; run it explicitly:
+`nixos/tests/orca.nix` is the VM test. Building it runs it — it boots two VMs
+and takes minutes — so it is not wired into `flake check`. Run it explicitly:
 
 ```sh
-nix eval --impure --raw --expr '
-  let f = builtins.getFlake "/home/gerardo/MyStuff/orca"; in
-  (import "${f.inputs.nixpkgs}/nixos/lib/testing-python.nix" {
-    system = "x86_64-linux";
+nix build --impure --no-link --expr '
+  let
+    f = builtins.getFlake "/home/gerardo/MyStuff/orca-nix";
     pkgs = import f.inputs.nixpkgs {
       system = "x86_64-linux";
-      overlays = [ f.overlays.x86_64-linux ];
+      overlays = [ f.overlays.default ];
     };
+  in
+  (import "${f.inputs.nixpkgs}/nixos/lib/testing-python.nix" {
+    system = "x86_64-linux";
+    inherit pkgs;
   }).evalTest {
     imports = [
       ./nixos/tests/orca.nix
       { defaults.imports = [ ./modules/orca.nix ]; }
     ];
     node.pkgs = pkgs;
-  }
-' | xargs nix build --impure --no-link
+  }.config.test'
 ```
 
 `defaults.imports` and `node.pkgs` are what make an out-of-tree module
 testable: the module is not in nixpkgs, so the runner imports it into every
 node, and the node has to be handed this flake's package set to resolve
-`pkgs.orca-ide`.
-
-The install checks verify the CLI reports a version and that the computer-use
-Python can import AT-SPI, Gdk and GdkPixbuf.
+`pkgs.orca-ide`. `config.test` is the driver derivation: `nix build` executes
+it, which is what boots the VMs.
 
 ## Known limitations
 
-- `aarch64-linux` and `aarch64-darwin` are packaged but untested here; the
-  module has only been exercised on `x86_64-linux`.
+- Only the two Linux arches are packaged; `aarch64-linux` is untested here,
+  and `aarch64-darwin` is not packaged at all — the releases publish amd64
+  and arm64 debs.
 - The package is built from the released `.deb`, not from source. That is
   deliberate: the tree is a pnpm monorepo with a bundled orcad runtime, and
   building it would be a multi-hour job that breaks on every upstream change.
@@ -179,6 +184,10 @@ Python can import AT-SPI, Gdk and GdkPixbuf.
 - `chrome-sandbox` is removed, because it needs setuid root and a store path
   can never have it. Electron falls back to user namespaces, which the kernel
   may refuse; the sandbox is a security boundary, not a feature.
+- `orca serve` still polls the GitHub release feed for self-updates, and with
+  `--supervise` it waits while an update replaces the app. On NixOS that
+  replacement can never land — the package is a store path — so updates come
+  through this flake's input, and the wait is a no-op rather than a fault.
 
 ## Why the namespace is `services.orca-server`
 
