@@ -38,10 +38,13 @@
   libXext,
   libXfixes,
   libXrandr,
+  libXScrnSaver,
+  libXtst,
   libxcb,
   libxkbcommon,
   libgbm,
   libglvnd,
+  libuuid,
   libnotify,
   libpulseaudio,
   libsecret,
@@ -166,9 +169,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     libXext
     libXfixes
     libXrandr
+    libXScrnSaver
+    libXtst
     libxcb
     libxkbcommon
     libgbm
+    libuuid
     libayatana-appindicator
     libnotify
     libpulseaudio
@@ -194,8 +200,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     libpulseaudio
     libsecret
     libXcursor
+    libXScrnSaver
+    libXtst
     pipewire
     wayland
+    libuuid
   ];
 
   desktopItems = [ desktopItem ];
@@ -226,13 +235,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   dontWrapGApps = true;
   # orcad-template/targets holds per-platform daemon builds that Orca uploads
   # to remote hosts and verifies by sha256, so they must stay unpatched and
-  # unstripped.
+  # unstripped. resources/agent-browser-* is the same class of artifact: orcad
+  # hashes it before preparing the browser slot, and a patchelf'd copy fails
+  # the slot's checksum and drops serve onto the Electron fallback.
   dontStrip = true;
   dontAutoPatchelf = true;
   postFixup = ''
     autoPatchelf \
       $(find "$out/lib/Orca" -mindepth 1 -maxdepth 1 ! -name resources) \
-      $(find "$out/lib/Orca/resources" -mindepth 1 -maxdepth 1 ! -name orcad-template)
+      $(find "$out/lib/Orca/resources" -mindepth 1 -maxdepth 1 ! -name orcad-template ! -name 'agent-browser-*')
 
     # The computer-use provider runs through Python/GI so AT-SPI is available.
     makeWrapper "${lib.getExe computerUsePython}" "$out/libexec/orca-computer-use-python" \

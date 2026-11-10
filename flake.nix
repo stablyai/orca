@@ -22,6 +22,7 @@
       packages = eachSystem (system: {
         default = packageFor.${system};
         orca = packageFor.${system};
+        orca-ide = packageFor.${system};
       });
 
       nixosModules = {
@@ -29,16 +30,18 @@
         orca = ./modules/orca.nix;
       };
 
-      overlays = eachSystem (
-        system: final: prev: {
-          # `orca` is already nixpkgs' GNOME Orca screen reader, so the overlay
-          # spells the attribute after the deb's package name instead of
-          # shadowing it. The module defaults to this attribute, so a
-          # configuration that forgot the overlay fails at evaluation rather
-          # than exec'ing a screen reader.
-          orca-ide = packageFor.${system};
-        }
-      );
+      # System-agnostic by design: a NixOS overlay is applied to the *target*
+      # system's pkgs, and callPackage resolves the arch from final itself. The
+      # deb publishes amd64 and arm64, so the same overlay serves x86_64 and
+      # aarch64 hosts without the caller naming a system.
+      overlays.default = final: prev: {
+        # `orca` is already nixpkgs' GNOME Orca screen reader, so the overlay
+        # spells the attribute after the deb's package name instead of
+        # shadowing it. The module defaults to this attribute, so a
+        # configuration that forgot the overlay fails at evaluation rather
+        # than exec'ing a screen reader.
+        orca-ide = final.callPackage ./packages/orca/package.nix { };
+      };
 
       lib = {
         maintainers = {
