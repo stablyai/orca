@@ -85,7 +85,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
   const { setup, setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } =
     useDictationSpeechModelSetup(voice, isIdle, setPillAnchor, onFirstRunEnd)
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
-  const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
+  const { follow: followQueuedSend, release: releaseQueuedSend, takeOverAutoSend } = queuedSend
   const cleanup = useDictationCleanup(keptRef)
   const { land: landCleanup, interrupt: interruptCleanup } = cleanup
 
@@ -106,16 +106,14 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
           setPillAnchor(null)
           keptRef.current = null
         }
-        if (next.phase === 'idle' || next.phase === 'error') {
-          clearQueuedSend()
-        }
+        followQueuedSend(next)
         if (next.phase !== 'error') {
           setFailure(null)
         }
       }
       return next
     },
-    [setDictationState, setLiveText, clearQueuedSend]
+    [setDictationState, setLiveText, followQueuedSend]
   )
 
   const finishDictationSession = useCallback(
@@ -212,6 +210,10 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
   }, [dispatch, finishCapture, finishDictationSession, invalidatePendingStart])
 
   const startDictation = useCallback(async () => {
+    // A new dictation during the countdown keeps the draft; that session has already finished.
+    if (takeOverAutoSend()) {
+      dispatch({ type: 'ended' })
+    }
     if (!canStartDictation(sessionRef.current.phase)) {
       return
     }
@@ -332,7 +334,8 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     recordFeatureInteraction,
     showFailure,
     setup,
-    readyToRecord
+    readyToRecord,
+    takeOverAutoSend
   ])
 
   const retryDictation = useDictationRetry({
@@ -370,7 +373,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
   })
 
   const { isHolding } = useHoldDictationGesture({
-    canStartDictation: () => canStartDictation(sessionRef.current.phase),
+    canStartDictation: () => queuedSend.canStart(sessionRef.current.phase),
     isDictationUnderway: () => isDictationUnderway(sessionRef.current.phase),
     keybindings,
     voice,
@@ -417,6 +420,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
       failure={failure}
       queued={queuedSend.queuedKind}
       cleanup={cleanup}
+      autoSend={queuedSend.autoSend}
       setup={setupTarget}
       onSetupClose={closeSetup}
     />

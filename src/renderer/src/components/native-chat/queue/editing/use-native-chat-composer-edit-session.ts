@@ -43,6 +43,7 @@ export function useNativeChatComposerEditSession({
   setNotice,
   disabled,
   sendHeld,
+  launchPrompt,
   submission,
   peekSendClassification,
   completeItem
@@ -62,6 +63,8 @@ export function useNativeChatComposerEditSession({
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
+  /** Enter in a launch prompt starts an agent, which a dictation must never do on its own. */
+  launchPrompt: boolean
   /** Enter's send, and whether Enter would deliver the draft to the agent as a message rather than run it as a command. */
   submission: {
     send: (intent?: NativeChatComposerSendIntent) => void
@@ -145,7 +148,13 @@ export function useNativeChatComposerEditSession({
     !submission.goalActive &&
     !intent?.alternate &&
     sendUnshownChatDraft(agent, structuredTransport)
-  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
+  const sendOrQueue = useSendAfterDictation(
+    root,
+    submission.send,
+    draftScopeKey,
+    sendUnshown,
+    !isEditing && !launchPrompt
+  )
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
