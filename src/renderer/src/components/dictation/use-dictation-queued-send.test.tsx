@@ -3,6 +3,11 @@
 import { Activity, useSyncExternalStore, type RefObject } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import {
+  getDefaultSettings,
+  getDefaultVoiceSettings
+} from '../../../../shared/orca-profiles/constants'
 import type { DictationSession } from './dictation-session-machine'
 import {
   createDictationKeptRecording,
@@ -11,7 +16,11 @@ import {
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { useDictationQueuedSend, useSendAfterDictation } from './use-dictation-queued-send'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 it('sends once the words land even when the chat was hidden after Enter', async () => {
   let draft = ''
@@ -35,7 +44,7 @@ it('sends once the words land even when the chat was hidden after Enter', async 
   }
   function Composer(): null {
     const text = useSyncExternalStore(subscribe, () => draft)
-    send = useSendAfterDictation(root, () => sent(text))
+    send = useSendAfterDictation(root, () => sent(text), null)
     return null
   }
   const app = (visible: boolean): React.JSX.Element => (
@@ -70,4 +79,74 @@ it('sends once the words land even when the chat was hidden after Enter', async 
   rerender(app(true))
   await act(async () => {})
   expect(sent).toHaveBeenCalledTimes(1)
+})
+
+function Chat(props: {
+  autoSendTo: string
+  onSend: () => void
+  sessionRef: RefObject<DictationSession>
+  keptRef: RefObject<DictationKeptRecording | null>
+  ownerRef: { current: ReturnType<typeof useDictationQueuedSend> | null }
+  rootRef: RefObject<HTMLDivElement | null>
+}) {
+  props.ownerRef.current = useDictationQueuedSend(props.sessionRef, props.keptRef)
+  useSendAfterDictation(props.rootRef, props.onSend, props.autoSendTo)
+  return (
+    <div ref={props.rootRef}>
+      <textarea />
+    </div>
+  )
+}
+
+it('never sends a dictated draft to the conversation that replaced the one it was dictated into', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      voice: {
+        ...getDefaultVoiceSettings(),
+        enabled: true,
+        autoSendAfterDictation: true,
+        autoSendDelayMs: 1000
+      }
+    }
+  })
+  const sessionRef: RefObject<DictationSession> = {
+    current: { phase: 'stopping', run: 1, sessionId: '1', heardFinalText: true }
+  }
+  const keptRef: RefObject<DictationKeptRecording | null> = { current: null }
+  const ownerRef: { current: ReturnType<typeof useDictationQueuedSend> | null } = { current: null }
+  const rootRef: RefObject<HTMLDivElement | null> = { current: null }
+  const props = { onSend: vi.fn(), sessionRef, keptRef, ownerRef, rootRef }
+  const view = render(<Chat autoSendTo="session-a" {...props} />)
+  const root = props.rootRef.current!
+  props.keptRef.current = {
+    chunks: [],
+    complete: true,
+    context: {},
+    target: { kind: 'composer', root, insert: () => true },
+    deliver: Object.assign(() => {}, {
+      landedText: () => '',
+      settled: async () => true,
+      held: () => null,
+      releaseHeld: () => {},
+      hold: () => {}
+    })
+  }
+  root.querySelector('textarea')!.focus()
+  props.ownerRef.current!.follow(props.sessionRef.current)
+  void props.ownerRef.current!.release(1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(props.ownerRef.current!.autoSend).not.toBeNull()
+
+  view.rerender(<Chat autoSendTo="session-b" {...props} />)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+
+  expect(props.ownerRef.current!.autoSend).toBeNull()
+  expect(props.onSend).not.toHaveBeenCalled()
 })
