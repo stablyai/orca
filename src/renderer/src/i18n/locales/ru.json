@@ -31408,6 +31408,13 @@
       "turns_many": "{{count}} ответов"
     }
   },
+  "editorGitChangePeek": {
+    "previous": "Предыдущее изменение",
+    "next": "Следующее изменение",
+    "copy": "Копировать исходные строки",
+    "revert": "Отменить изменение",
+    "close": "Закрыть"
+  },
   "editorConflicts": {
     "kind": {
       "addedByUs": "Добавлен у нас",

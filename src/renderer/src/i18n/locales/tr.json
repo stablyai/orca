@@ -29992,6 +29992,13 @@
       "hostKeyStorage": "Bu anahtar {{host}} üzerinde saklanıyor."
     }
   },
+  "editorGitChangePeek": {
+    "previous": "Önceki değişiklik",
+    "next": "Sonraki değişiklik",
+    "copy": "Özgün satırları kopyala",
+    "revert": "Değişikliği geri al",
+    "close": "Kapat"
+  },
   "editorConflicts": {
     "kind": {
       "addedByUs": "Bizim tarafımızdan eklendi",

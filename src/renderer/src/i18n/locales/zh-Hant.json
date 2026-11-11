@@ -30160,6 +30160,13 @@
       "hostKeyStorage": "此金鑰儲存在 {{host}} 上。"
     }
   },
+  "editorGitChangePeek": {
+    "previous": "上一個變更",
+    "next": "下一個變更",
+    "copy": "複製原始行",
+    "revert": "還原變更",
+    "close": "關閉"
+  },
   "editorConflicts": {
     "kind": {
       "addedByUs": "我們新增",
