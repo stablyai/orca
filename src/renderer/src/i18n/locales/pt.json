@@ -2409,6 +2409,12 @@
       "lf": "LF",
       "crlf": "CRLF"
     },
+    "editorGitChangeGutter": {
+      "title": "Indicadores de alterações do Git",
+      "description": "Marca na margem as linhas adicionadas, modificadas e excluídas em relação ao último commit. Desativado por padrão.",
+      "keywordGit": "git",
+      "keywordGutter": "margem"
+    },
     "repositoryFormatter": {
       "description": "Usa o formatador deste projeto para formatar ao salvar.",
       "saveFailed": "Não foi possível salvar as configurações do formatador.",

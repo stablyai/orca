@@ -914,6 +914,12 @@
       "lf": "LF",
       "crlf": "CRLF"
     },
+    "editorGitChangeGutter": {
+      "title": "Git の変更インジケーター",
+      "description": "最後のコミットと比較して、追加・変更・削除された行をガターに表示します。デフォルトではオフです。",
+      "keywordGit": "git",
+      "keywordGutter": "ガター"
+    },
     "repositoryFormatter": {
       "description": "このプロジェクトのフォーマッターを保存時のフォーマットに使用します。",
       "saveFailed": "フォーマッターの設定を保存できませんでした。",
