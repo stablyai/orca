@@ -115,7 +115,7 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
       const target = kept?.target
       if (
         sessionId === null ||
-        (kept !== null && revokedRecordings.has(kept)) ||
+        (kept !== null && (kept.cutOff || revokedRecordings.has(kept))) ||
         !voice?.enabled ||
         !voice.autoSendAfterDictation ||
         target?.kind !== 'composer' ||

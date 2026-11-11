@@ -248,6 +248,14 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
 
     // A stop that arrived while starting is still this run's stop.
     const stopQueued = (): boolean => isCurrent() && sessionRef.current.phase === 'stopping'
+    // Capture ended the recording before the user did; its words still land, but only as a draft.
+    const stopEarly = (markCutOff: () => void, showToast: () => void): void => {
+      markCutOff()
+      if (isCurrent()) {
+        showToast()
+        void stopDictation()
+      }
+    }
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
@@ -271,19 +279,8 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
         onInterrupted: () => {
           captureInterrupted.current = true
         },
-        onCaptureLost: () => {
-          if (isCurrent()) {
-            showMicrophoneDisconnectedToast()
-            void stopDictation()
-          }
-        },
-        onAudioLimitReached: () => {
-          kept.reachedHostLimit()
-          if (isCurrent()) {
-            showCloudLimitToast()
-            void stopDictation()
-          }
-        }
+        onCaptureLost: () => stopEarly(kept.lostCapture, showMicrophoneDisconnectedToast),
+        onAudioLimitReached: () => stopEarly(kept.reachedHostLimit, showCloudLimitToast)
       })
       if (!isCurrent()) {
         return

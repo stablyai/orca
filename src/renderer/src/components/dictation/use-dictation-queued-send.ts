@@ -279,7 +279,7 @@ export function useDictationQueuedSend(
       // A cancel or failure while the words were landing drops the send.
       const stillQueued = (): boolean => sessionRef.current.run === run
       const complete = confirmed && landed && !!delivery.landedText().trim()
-      if (queuedRef.current?.run !== run && complete && stillQueued()) {
+      if (!keptRef.current?.cutOff && queuedRef.current?.run !== run && complete && stillQueued()) {
         const handOff = await countDown(run)
         if (handOff) {
           queuedRef.current = { run, send: handOff }
