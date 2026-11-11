@@ -89,13 +89,19 @@ export function useMobileBotGroupDictation({
       title,
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
-      href: botGroupRouteHref(hostId, groupId, executionHost, threadId)
+      href: botGroupRouteHref(hostId, groupId, executionHost, threadId),
+      conversation: JSON.stringify([groupId, threadId ?? null])
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen
   // Leaving the room's page ends its dictation, so the first Back stops it and inserts what was said.
   useBackClaim(leaveHold.holdsLeave ? leaveHold.hold : null)
-  const live = useMobileDictationLive(dictation, screen.cancelDictation, hostId)
+  const live = useMobileDictationLive(
+    dictation,
+    screen.cancelDictation,
+    hostId,
+    screen.dictationAutoSend
+  )
   // The mic makes this room's draft the target before it starts, as focusing its field does; another
   // room's field may still hold the page's focus.
   const here = (start: () => void) => () => {

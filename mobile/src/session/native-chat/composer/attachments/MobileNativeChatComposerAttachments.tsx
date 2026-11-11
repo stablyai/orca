@@ -33,6 +33,7 @@ import { useContext, useState } from 'react'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { useMobileDictationAutoSendWithdraw } from '../dictation/use-mobile-native-chat-composer-auto-send'
 
 const THUMB_SIZE = 58
 // Items sit 12pt in from the composer box's edge (box padding plus strip padding).
@@ -167,6 +168,8 @@ export function MobileNativeChatComposerAttachments({
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
+  // Removing or opening an attachment takes the message over, as a text edit does, so a dictation countdown ends.
+  const takeOver = useMobileDictationAutoSendWithdraw()
   const { openImage, imageSource: contextImageSource } = useContext(
     MobileNativeChatRowOverlaysContext
   )
@@ -187,6 +190,7 @@ export function MobileNativeChatComposerAttachments({
     return null
   }
   const openPreview = (id: string, uri: string, label: string): void => {
+    takeOver()
     if (openImage) {
       openImage({ uri, label })
     } else {
@@ -211,7 +215,13 @@ export function MobileNativeChatComposerAttachments({
             numbered={numbered}
             imageSource={resolvedImageSource}
             onOpen={(uri, label) => openPreview(image.id, uri, label)}
-            onRemove={onRemoveImage}
+            onRemove={
+              onRemoveImage &&
+              ((id) => {
+                takeOver()
+                onRemoveImage(id)
+              })
+            }
           />
         ))}
         {files.map((file) => (
@@ -223,7 +233,12 @@ export function MobileNativeChatComposerAttachments({
               style={styles.fileText}
               disabled={!file.path || !onOpenFile}
               accessibilityRole="button"
-              onPress={() => file.path && onOpenFile?.(file.path)}
+              onPress={() => {
+                if (file.path && onOpenFile) {
+                  takeOver()
+                  onOpenFile(file.path)
+                }
+              }}
             >
               <Text style={styles.fileName} numberOfLines={1}>
                 {chatTextAttachmentName(file.name, pastedText)}
@@ -249,7 +264,10 @@ export function MobileNativeChatComposerAttachments({
                 label={t('chat.composerAttachments.removeFile', 'Remove {{name}}', {
                   name: chatTextAttachmentName(file.name, pastedText)
                 })}
-                onPress={() => onRemoveFile(file.id)}
+                onPress={() => {
+                  takeOver()
+                  onRemoveFile(file.id)
+                }}
               />
             ) : null}
           </View>

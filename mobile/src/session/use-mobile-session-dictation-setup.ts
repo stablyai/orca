@@ -17,8 +17,9 @@ import {
   stopAfterSilenceSeconds,
   type StopAfterSilenceSeconds
 } from '../../../src/shared/speech/dictation/dictation-silence-stop'
+import { mobileDictationAutoSendDelayMs } from '../dictation/mobile-dictation-auto-send'
 
-// The computer's dictation settings as this session reads them: mic shown, mode, filler switch, and whether setup is needed first.
+// The computer's dictation settings as this session reads them: mic shown, mode, filler switch, auto-send, and whether setup is needed first.
 export function useMobileSessionDictationSetup(
   scope: Pick<
     MobileScreenDictationScope,
@@ -47,6 +48,14 @@ export function useMobileSessionDictationSetup(
   const [silenceSeconds, setSilenceSeconds] = useState<StopAfterSilenceSeconds>(
     DEFAULT_STOP_AFTER_SILENCE_SECONDS
   )
+  // The host's "Send when dictation ends" delay for chat dictation; null while off or unread.
+  const [autoSendDelayMs, setAutoSendDelayMs] = useState<number | null>(null)
+  // It sends on its own, so another host or worktree reads as off until its own setup read lands.
+  const [autoSendReadFor, setAutoSendReadFor] = useState({ client, worktreeId })
+  if (autoSendReadFor.client !== client || autoSendReadFor.worktreeId !== worktreeId) {
+    setAutoSendReadFor({ client, worktreeId })
+    setAutoSendDelayMs(null)
+  }
   // Only a host setup read sets this; while false, the host's start refusal decides (older hosts, first tap before the read).
   const dictationNeedsSetupRef = useRef(false)
 
@@ -79,6 +88,7 @@ export function useMobileSessionDictationSetup(
             : terms
         )
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
+        setAutoSendDelayMs(mobileDictationAutoSendDelayMs(setup))
         setHostMicHidden(dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
@@ -87,6 +97,10 @@ export function useMobileSessionDictationSetup(
         return polling
       }
     } catch (error) {
+      // Keep the last settings when a host cannot report them, but never a send that may be stale.
+      if (read === dictationSettingsReadRef.current) {
+        setAutoSendDelayMs(null)
+      }
       if (error instanceof DictationHostUpdateError) {
         return false
       }
@@ -140,6 +154,7 @@ export function useMobileSessionDictationSetup(
     removeFillerWords,
     dictationTerms,
     silenceSeconds,
+    autoSendDelayMs,
     dictationNeedsSetupRef,
     closeDictationSetup
   }

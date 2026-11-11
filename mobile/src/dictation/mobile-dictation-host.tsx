@@ -141,7 +141,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     removeFillerWords: owner?.removeFillerWords ?? true,
     dictationTerms: owner?.dictationTerms,
     worktreeId: owner?.worktreeId,
-    onTranscript: (text) => {
+    onTranscript: (text, heard) => {
       const current = ownerRef.current
       if (!current) {
         return
@@ -149,7 +149,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       // Kept wherever the words land, even if they end up only on the clipboard.
       recordTerminalInputHistory(text, 'dictation')
       const starting = screenFor(screensRef.current, current, true)
-      if (starting?.shown() && starting.insert(text)) {
+      if (starting?.shown() && starting.insert(text, heard)) {
         return
       }
       void insertMobileDictationAway(current, text).then((inserted) => {

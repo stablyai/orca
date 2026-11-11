@@ -84,7 +84,8 @@ export function useLauncherDictation(args: {
       paneKey: undefined,
       href: `/h/${encodeURIComponent(hostId)}/new-workspace`,
       onStart: lockAutoSelection,
-      awayDraft
+      awayDraft,
+      conversation: draftScope
     }
   )
   const { isStarting, isRecording, isProcessing, failure } = screen.dictation
@@ -124,7 +125,12 @@ export function useLauncherDictation(args: {
     busy: recording || isProcessing,
     failed: failure !== null,
     stop,
-    live: useMobileDictationLive(screen.dictation, screen.cancelDictation, hostId),
+    live: useMobileDictationLive(
+      screen.dictation,
+      screen.cancelDictation,
+      hostId,
+      screen.dictationAutoSend
+    ),
     preview: screen.chatDictationPreview,
     setup: { shown: setupShown, close: screen.closeDictationSetup }
   }

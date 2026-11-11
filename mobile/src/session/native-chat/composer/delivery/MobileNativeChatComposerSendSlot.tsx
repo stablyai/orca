@@ -13,6 +13,7 @@ import {
 import type { MobileNativeChatSteerHead } from '../menus/use-mobile-native-chat-composer-tray'
 import type { MobileNativeChatSteerChordPreview } from '../field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
+import { useMobileNativeChatSendWhenDictationEnds } from '../dictation/use-mobile-native-chat-composer-auto-send'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileStopAfterSendGuard } from './use-mobile-stop-after-send-guard'
 
@@ -32,7 +33,7 @@ export function MobileNativeChatComposerSendSlot({
   stop,
   mic,
   micLive,
-  onSend,
+  onSend: send,
   onWidth
 }: {
   value: string
@@ -58,6 +59,7 @@ export function MobileNativeChatComposerSendSlot({
   const styles = useThemedStyles(stylesSheet)
   const guardStop = useMobileStopAfterSendGuard(sending, draftScopeKey)
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const onSend = useMobileNativeChatSendWhenDictationEnds(draftScopeKey, send, sendDisabled)
   const showsStop = mobileNativeChatComposerShowsStop({
     canStop: stop !== null && !micLive,
     sendBlocked: sendDisabled,

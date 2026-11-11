@@ -56,7 +56,8 @@ export function useSharedAgentDictation(args: {
     name: HOST_SESSION_ROUTE,
     title: args.tab.title ?? '',
     paneKey: sessionTabPaneKey(args.tab),
-    href: args.href
+    href: args.href,
+    conversation: JSON.stringify([args.hostId, sessionTabPaneKey(args.tab)])
   })
   const live = dictation.dictation
   return {
