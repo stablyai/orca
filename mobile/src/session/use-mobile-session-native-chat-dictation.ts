@@ -13,6 +13,7 @@ import { useMobileNativeChatReadability } from './native-chat/transcript/viewpor
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
+import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
@@ -105,7 +106,13 @@ export function useMobileSessionNativeChatDictation(
       href: workspaceRouteHref(
         `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${paneKey ? `?paneKey=${encodeURIComponent(paneKey)}` : ''}`,
         executionHost
-      )
+      ),
+      // The terminal a terminal-backed chat writes, and the agent session: a replaced session or
+      // terminal under the same tab is another conversation, and so is a first session id.
+      conversation: JSON.stringify([
+        activeHandle,
+        resolveMobileNativeChatSessionId(activeSessionTab ?? null)
+      ])
     },
     itemsInFront
   )

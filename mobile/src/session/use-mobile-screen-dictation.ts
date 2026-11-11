@@ -65,7 +65,7 @@ export function useMobileScreenDictation(
   const routeName = route.name
   const [instance] = useState(() => ({}))
   const [inFront, setInFront] = useState(true)
-  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected')
+  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected', route.conversation)
   useFocusEffect(
     useCallback(() => {
       setInFront(true)

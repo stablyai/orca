@@ -74,7 +74,8 @@ export function useMobileBotGroupDictation({
       title,
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
-      href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`
+      href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`,
+      conversation: JSON.stringify([groupId, threadId ?? null])
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen
