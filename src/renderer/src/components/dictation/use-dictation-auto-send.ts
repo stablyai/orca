@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { dictationAutoSendDelayMs } from '../../../../shared/orca-profiles/constants'
-import type { DictationState } from '../../../../shared/speech/speech-types'
+import { dictationAutoSendDelayMs } from '#shared/speech/dictation/dictation-auto-send'
+import type { DictationState } from '#shared/speech/speech-types'
 import { canStartDictation, type DictationSession } from './dictation-session-machine'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import { isAppActive, watchComposerTakeover } from './dictation-composer-takeover'
@@ -18,6 +18,10 @@ export type AutoSendHandoff = {
 }
 
 const composerAutoSends = new WeakMap<HTMLElement, (handoff: AutoSendHandoff) => void>()
+// The owner's hook for a composer that stops taking automatic sends, or now sends somewhere else.
+let composerAutoSendRevoked: ((root: HTMLElement) => void) | null = null
+// Recordings whose composer's destination changed after they started; only they lose auto-send.
+const revokedRecordings = new WeakSet<DictationKeptRecording>()
 
 /** Lets "Send when dictation ends" press this composer's Send; returns the unregister. */
 export function offerComposerAutoSend(
@@ -25,10 +29,12 @@ export function offerComposerAutoSend(
   autoSend: (handoff: AutoSendHandoff) => void
 ): () => void {
   composerAutoSends.set(root, autoSend)
+  composerAutoSendRevoked?.(root)
   return () => {
     if (composerAutoSends.get(root) === autoSend) {
       composerAutoSends.delete(root)
     }
+    composerAutoSendRevoked?.(root)
   }
 }
 
@@ -49,7 +55,8 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
   const [autoSend, setAutoSend] = useState<DictationAutoSendCountdown | null>(null)
   const autoSendOn = useAppStoreKey(
     'settings',
-    (settings) => settings?.voice?.enabled === true && settings.voice.autoSendAfterDictation === true
+    (settings) =>
+      settings?.voice?.enabled === true && settings.voice.autoSendAfterDictation === true
   )
 
   /** Keeps the dictated draft unsent; true when the countdown was showing, so the finished session can end now. */
@@ -71,13 +78,22 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
     }
   }, [autoSendOn, takeOverAutoSend])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    composerAutoSendRevoked = (root) => {
+      const kept = keptRef.current
+      if (kept?.target?.kind === 'composer' && kept.target.root === root) {
+        revokedRecordings.add(kept)
+      }
+      if (autoSendRef.current?.root === root) {
+        takeOverAutoSend()
+      }
+    }
+    return () => {
+      composerAutoSendRevoked = null
       takeOverAutoSend()
       autoSendRef.current = null
-    },
-    [takeOverAutoSend]
-  )
+    }
+  }, [keptRef, takeOverAutoSend])
 
   const endCountdown = useCallback(() => autoSendRef.current?.endCountdown?.(), [])
 
@@ -95,9 +111,11 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
       takeOverAutoSend()
       autoSendRef.current = null
       const voice = useAppStore.getState().settings?.voice
-      const target = keptRef.current?.target
+      const kept = keptRef.current
+      const target = kept?.target
       if (
         sessionId === null ||
+        (kept !== null && revokedRecordings.has(kept)) ||
         !voice?.enabled ||
         !voice.autoSendAfterDictation ||
         target?.kind !== 'composer' ||

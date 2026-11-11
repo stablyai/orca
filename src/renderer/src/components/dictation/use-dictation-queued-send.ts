@@ -52,20 +52,23 @@ function toastSendCanceled(): void {
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
  * then sends them too. `sendUnshown` sends this draft once the composer shows another; false keeps it.
- * With `sendsWhenDictationEnds`, the "Send when dictation ends" setting presses it.
+ * With `autoSendTo`, the conversation it sends to, "Send when dictation ends" presses it; a different
+ * conversation there ends the countdown and keeps the draft, never sending it unshown.
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
   sendMessage: (intent?: Intent) => void,
   scopeKey?: string,
   sendUnshown?: (intent?: Intent) => Promise<boolean>,
-  sendsWhenDictationEnds = false
+  autoSendTo: string | null = null
 ): (intent?: Intent) => void {
   const [pending, setPending] = useState<{
     intent?: Intent
     scopeKey?: string
     sendUnshown?: typeof sendUnshown
     handoff?: AutoSendHandoff
+    /** The conversation an automatic send was handed over for. */
+    destination?: string
   } | null>(null)
   const released = useRef<typeof pending>(null)
   // The countdown's send until this composer's render claims it.
@@ -87,7 +90,10 @@ export function useSendAfterDictation<Intent>(
       released.current = pending
       const { handoff } = pending
       if (handoff) {
-        if (handoff.claim()) {
+        // This commit may also bring a new conversation, before the registration's cleanup can revoke it.
+        if (pending.destination !== autoSendTo) {
+          handoff.dispose()
+        } else if (handoff.claim()) {
           queueMicrotask(() => sendMessage())
         }
         return
@@ -110,26 +116,26 @@ export function useSendAfterDictation<Intent>(
         })
       })
     }
-  }, [pending, scopeKey, sendMessage])
+  }, [pending, scopeKey, sendMessage, autoSendTo])
   const dropPendingAutoSend = useCallback(() => {
     handoffRef.current?.dispose()
     handoffRef.current = null
   }, [])
   useEffect(() => {
     const element = root.current
-    if (!sendsWhenDictationEnds || !element) {
+    if (autoSendTo === null || !element) {
       return
     }
     const unregister = offerComposerAutoSend(element, (handoff) => {
       dropPendingAutoSend()
       handoffRef.current = handoff
-      setPending({ handoff })
+      setPending({ handoff, destination: autoSendTo })
     })
     return () => {
       unregister()
       dropPendingAutoSend()
     }
-  }, [root, sendsWhenDictationEnds, dropPendingAutoSend])
+  }, [root, autoSendTo, dropPendingAutoSend])
   return (intent) => {
     // An explicit Send replaces a countdown send still waiting for this render.
     dropPendingAutoSend()

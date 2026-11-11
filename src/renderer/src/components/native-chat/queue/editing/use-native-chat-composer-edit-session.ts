@@ -43,7 +43,7 @@ export function useNativeChatComposerEditSession({
   setNotice,
   disabled,
   sendHeld,
-  launchPrompt,
+  autoSendTo,
   submission,
   peekSendClassification,
   completeItem
@@ -63,8 +63,8 @@ export function useNativeChatComposerEditSession({
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
-  /** Enter in a launch prompt starts an agent, which a dictation must never do on its own. */
-  launchPrompt: boolean
+  /** The conversation an automatic send goes to; null where Enter starts an agent (a launch prompt). */
+  autoSendTo: string | null
   /** Enter's send, and whether Enter would deliver the draft to the agent as a message rather than run it as a command. */
   submission: {
     send: (intent?: NativeChatComposerSendIntent) => void
@@ -153,7 +153,8 @@ export function useNativeChatComposerEditSession({
     submission.send,
     draftScopeKey,
     sendUnshown,
-    !isEditing && !launchPrompt
+    // A held Send would refuse the countdown's send, so none starts and a running one ends.
+    isEditing || disabled || sendHeld ? null : autoSendTo
   )
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {

@@ -67,7 +67,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       inputOwnedByCard = false,
       notices: chatNotices,
       workspacePending: pending = false,
-      launchPrompt
+      launchPrompt,
+      conversationId
     },
     ref
   ): React.JSX.Element {
@@ -192,6 +193,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
+    const targetKey = JSON.stringify([
+      paneKey,
+      targetPtyId,
+      structuredTransport?.sessionId,
+      structuredTransport?.worktreeId,
+      structuredTransport?.runtimeEnvironmentId
+    ])
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
@@ -202,13 +210,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret,
       setActiveSuggestion,
-      targetKey: JSON.stringify([
-        paneKey,
-        targetPtyId,
-        structuredTransport?.sessionId,
-        structuredTransport?.worktreeId,
-        structuredTransport?.runtimeEnvironmentId
-      ]),
+      targetKey,
       agent,
       disabled,
       resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
@@ -324,7 +326,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
-        launchPrompt: launchPrompt !== undefined,
+        autoSendTo: launchPrompt ? null : JSON.stringify([targetKey, conversationId ?? null]),
         ...picker,
         structuredTransport,
         sendStructured,
