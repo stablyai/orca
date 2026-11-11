@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the pointer-flight class is already at the cap and this guard is a few lines; splitting it would scatter the deferred-flight state it reads. */
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import type { PointerDeliveryDependencies } from './mailbox-pointer-delivery-contract'
 import {
@@ -6,6 +7,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import {
+  isMailboxTerminalAwaitingLiveStatus,
   isMailboxTerminalTakingInput,
   type OrchestrationMailboxTerminal
 } from '../routing/mailbox-owner'
@@ -42,7 +44,16 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
       this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
-      if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+      if (!terminal) {
+        return
+      }
+      if (isMailboxTerminalAwaitingLiveStatus(terminal)) {
+        // Why: a restored PTY keeps its idle/working status but has no live observation yet; its mail
+        // waited for an unrelated status edge. Recheck instead of dropping the message edge.
+        this.deps.armDeliveryRecheck?.(terminal.ptyId)
+        return
+      }
+      if (!isMailboxTerminalTakingInput(terminal)) {
         return
       }
       const mailboxHandle = this.deps.mailboxOwner.resolve(terminal, handle)

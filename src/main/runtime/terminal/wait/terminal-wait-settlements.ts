@@ -23,7 +23,10 @@ import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-deli
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
-import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import {
+  isMailboxTerminalAwaitingLiveStatus,
+  isMailboxTerminalTakingInput
+} from '../../orchestration/mailbox/routing/mailbox-owner'
 import {
   classifyTerminalMailboxHold,
   isPermanentlyUnreadableHold,
@@ -125,6 +128,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (!terminal) {
       return
     }
+    if (isMailboxTerminalAwaitingLiveStatus(terminal)) {
+      // Why: a restored or reattached PTY keeps its idle/working status but starts without a live
+      // observation, so mail waited for an unrelated status edge; probe the surviving agent once
+      // per recheck and recheck again while mail is waiting.
+      this.restoreReattachedAgentStatus(ptyId)
+      this.armDeliveryRecheck(ptyId, effectiveReserved)
+      return
+    }
     const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(
       terminal,
       () => this.clearDeliveryRecheck(ptyId),
@@ -210,8 +221,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
       const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
       this.deliveryRecheckReservedByPtyId.delete(ptyId)
-      // Delivery rechecks settlement first; the agent may have become busy again.
-      this.deliverPendingMessagesForPty(ptyId, deferredReserved)
+      try {
+        // Delivery rechecks settlement first; the agent may have become busy again.
+        this.deliverPendingMessagesForPty(ptyId, deferredReserved)
+      } catch {
+        // A runtime disposed between scheduling and firing must not surface as an uncaught timer error.
+      }
     }, delay)
     timer.unref?.()
     this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
