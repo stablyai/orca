@@ -20,6 +20,7 @@ import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-w
 import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
+  allowsHttpLinkSplit,
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
   prepareRemoteHttpLinkTab,
@@ -122,7 +123,9 @@ export function canHttpLinkOpenInSourceGroup(
   ) {
     return false
   }
-  return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
+  return state
+    ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId, allowsHttpLinkSplit(state))
+    : false
 }
 
 /** The one renderer route to the system browser for an address already resolved for it. */
