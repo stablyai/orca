@@ -133,7 +133,9 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
+    // Typing and every menu pick edit through here; dictation writes the draft from above.
     onChangeText: (text) => {
+      dictation.autoSend.withdraw()
       if (editSession && draftScopeKey) {
         pruneMobileNativeChatDraftSkills(
           draftScopeKey,
@@ -298,7 +300,7 @@ export function MobileNativeChatComposer({
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
-                onKeyboardSubmit={() => {
+                onKeyboardSubmit={dictation.autoSend.takeOver(() => {
                   const first = menu.rows[0]
                   if (first) {
                     menu.pick(first)
@@ -308,9 +310,13 @@ export function MobileNativeChatComposer({
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.
                     headChord?.run(followUp?.action === 'queue' && followUp.offersChoice)
                   }
-                }}
-                {...fieldFocusProps}
-                onWebPaste={onWebPaste}
+                })}
+                // A focus without a tap (VoiceOver, a hardware keyboard) takes over too.
+                onFocus={dictation.autoSend.takeOver(fieldFocusProps.onFocus)}
+                onBlur={fieldFocusProps.onBlur}
+                // A tap reaches here even when the field already has focus, unlike onFocus.
+                onTouchStart={dictation.autoSend.withdraw}
+                onWebPaste={dictation.autoSend.takeOver(onWebPaste)}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}
@@ -337,6 +343,7 @@ export function MobileNativeChatComposer({
             >
               <MobileNativeChatDictationLeading
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
+                autoSend={dictation.autoSend}
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}

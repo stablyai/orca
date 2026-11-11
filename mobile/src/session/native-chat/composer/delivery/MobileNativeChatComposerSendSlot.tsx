@@ -18,6 +18,7 @@ import {
 import type { MobileNativeChatSteerHead } from '../menus/use-mobile-native-chat-composer-tray'
 import { useMobileNativeChatSteerChordPreview } from '../field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
+import { useMobileNativeChatSendWhenDictationEnds } from '../dictation/use-mobile-native-chat-composer-auto-send'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
@@ -40,7 +41,7 @@ export function MobileNativeChatComposerSendSlot({
   stop,
   mic,
   micLive,
-  onSend,
+  onSend: send,
   onWidth
 }: {
   fieldRef: RefObject<TextInputInstance | null>
@@ -69,6 +70,7 @@ export function MobileNativeChatComposerSendSlot({
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const onSend = useMobileNativeChatSendWhenDictationEnds(draftScopeKey, send, sendDisabled)
   const steerChord = useMobileNativeChatSteerChordPreview({
     fieldRef,
     hasDraft: value.trim() !== '' || attachmentCount > 0,

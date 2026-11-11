@@ -12,6 +12,7 @@ import { useFocusEffect, useNavigation } from 'expo-router'
 import { useMobileSessionDictationSetup } from './use-mobile-session-dictation-setup'
 import { triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
+import { useMobileSessionDictationAutoSend } from './use-mobile-session-dictation-auto-send'
 import {
   useMobileDictationDestination,
   useMobileDictationPreviews
@@ -64,6 +65,7 @@ export function useMobileScreenDictation(
   const routeName = route.name
   const [instance] = useState(() => ({}))
   const [inFront, setInFront] = useState(true)
+  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected')
   useFocusEffect(
     useCallback(() => {
       setInFront(true)
@@ -120,10 +122,11 @@ export function useMobileScreenDictation(
 
   const destination = useMobileDictationDestination(nativeChatController)
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
-  const insertHere = (text: string): boolean => {
+  const insertHere = (text: string, heard: { partial: boolean }): boolean => {
     if (destination.landsInChat(showNativeChatRef.current)) {
       if (destination.insertInChat(text)) {
-        host.announce(dictationAnnounceCopy.inserted())
+        // One announcement for the insert and the countdown it starts, if this dictation sends itself.
+        host.announce(dictationAnnounceCopy.inserted(autoSend.start(heard)?.delayMs))
       } else {
         keepUndeliveredDictation(text)
       }
@@ -175,7 +178,7 @@ export function useMobileScreenDictation(
         instance,
         sessionKey,
         shown: () => screenRef.current.shown,
-        insert: (text) => screenRef.current.insert(text),
+        insert: (text, heard) => screenRef.current.insert(text, heard),
         reportFailure: (err) => {
           dictationRouteContextRef.current = null
           screenRef.current.reportFailure(err)
@@ -205,6 +208,7 @@ export function useMobileScreenDictation(
     removeFillerWords,
     dictationTerms,
     silenceSeconds,
+    autoSendDelayMs,
     dictationNeedsSetupRef,
     closeDictationSetup,
     refreshDictationMode
@@ -235,6 +239,8 @@ export function useMobileScreenDictation(
     const routeContext = activeHandle ? { handle: activeHandle } : null
     dictationRouteContextRef.current = routeContext
     const target = destination.captureDestination(showNativeChat, activeHandle)
+    // Only a dictation started into a chat's draft sends itself; a terminal's never does, even if a chat replaces it.
+    autoSend.arm(target?.field === 'chat' ? target.scope : null, autoSendDelayMs)
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
       instance,
@@ -258,6 +264,8 @@ export function useMobileScreenDictation(
       computerName
     })
   }, [
+    autoSend,
+    autoSendDelayMs,
     computerName,
     hostId,
     activeHandle,
@@ -313,6 +321,7 @@ export function useMobileScreenDictation(
 
   return {
     dictation,
+    dictationAutoSend: autoSend,
     dictationLeaveHold,
     ...previews,
     startDictation,

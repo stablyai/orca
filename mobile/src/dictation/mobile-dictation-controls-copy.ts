@@ -18,6 +18,9 @@ export const dictationControlsCopy = {
   finishing: (t: Translate) => t('dictation.controls.finishing', 'Finishing dictation'),
   cancel: (t: Translate) => t('dictation.controls.cancel', 'Cancel dictation'),
   discard: (t: Translate) => t('dictation.controls.discard', 'Discard recording'),
+  cancelSending: (t: Translate) => t('dictation.controls.cancelSending', 'Cancel sending'),
+  sendingIn: (seconds: number, t: Translate) =>
+    t('dictation.controls.sendingIn', 'Sending in {{seconds}}s', { seconds }),
   retry: (t: Translate) => t('dictation.controls.retry', 'Retry dictation'),
   retryShort: (t: Translate) => t('dictation.controls.retryShort', 'Retry'),
   recordingKept: (t: Translate) => t('dictation.failure.recordingKept', 'Recording kept'),
