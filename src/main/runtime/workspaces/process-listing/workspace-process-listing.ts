@@ -212,7 +212,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
-    const resolvedWorktrees = this.resolvedWorktrees.peek()?.worktrees ?? null
+    // A push can land between an invalidation and the next listing; a cleared cache would fail open.
+    const resolvedWorktrees = this.resolvedWorktrees.peekLastKnown()?.worktrees ?? null
     return !!store && isWorkspaceNotificationMuted({ store, resolvedWorktrees }, workspaceId)
   }
 
