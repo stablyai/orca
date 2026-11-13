@@ -20,12 +20,18 @@ import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/
 import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatMessage,
+  NativeChatTextBlock
+} from '../../native-chat-types'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
+  readProviderRetry,
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../agent-session/failures/agent-session-failure'
+import { isProviderRetryRateLimited } from '../../../agent-session/failures/agent-session-provider-retry-words'
 import {
   readCodexAutoReviewDenialFrame,
   type CodexAutoReviewDenial
@@ -84,6 +90,13 @@ export type NativeChatNoticeLook =
     }
   /** An action the agent's automatic review denied, which the person may approve one retry of. */
   | { kind: 'auto-review-denied'; agent: 'Codex'; denial: CodexAutoReviewDenial }
+  /** One summary line that opens the host's own text; counts only when the provider gave both. */
+  | {
+      kind: 'collapsed-notice'
+      label: 'retrying' | 'rate-limited' | 'configuration' | 'deprecation'
+      attempt?: number
+      maxRetries?: number
+    }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -180,12 +193,31 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (permissionNextMessage) {
     return { kind: 'permission-next-message', ...permissionNextMessage }
   }
+  const collapsible = presentation === undefined && !block.orcaStop && block.text.trim() !== ''
+  if (collapsible && block.failure?.kind === 'providerRetrying') {
+    const retry = readProviderRetry(block.failure.retry)
+    return {
+      kind: 'collapsed-notice',
+      label: isProviderRetryRateLimited(retry) ? 'rate-limited' : 'retrying',
+      ...(retry?.attempt && retry.maxRetries
+        ? { attempt: retry.attempt, maxRetries: retry.maxRetries }
+        : {})
+    }
+  }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {
     const frame = block.providerFrame
     const denial = readCodexAutoReviewDenialFrame(frame)
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
+    }
+    if (collapsible && frame?.provider === 'codex' && block.tone !== 'error') {
+      if (frame.kind === 'notification:configWarning') {
+        return { kind: 'collapsed-notice', label: 'configuration' }
+      }
+      if (frame.kind === 'notification:deprecationNotice') {
+        return { kind: 'collapsed-notice', label: 'deprecation' }
+      }
     }
     if (frame?.provider === 'codex' && frame.kind === 'notification:guardianWarning') {
       // Codex also reports approvals here; its own TUI hides them by this prefix.
@@ -206,6 +238,14 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
     kind: 'line',
     tone: tone === 'warning' || tone === 'error' || tone === 'notice' ? tone : null
   }
+}
+
+/** Where a notice row's open choice may be stored, newest first: its own id, then its run's earlier retries. */
+export function nativeChatNoticeDisclosureKeys(
+  message: Pick<NativeChatMessage, 'id' | 'providerRetryRunIds'>
+): string[] {
+  const ids = message.providerRetryRunIds ?? [message.id]
+  return ids.map((_, index) => `notice:${ids[ids.length - 1 - index]}`)
 }
 
 /** The host writes "Forked from <name>"; the name is what links to the source. */

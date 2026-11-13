@@ -53,6 +53,7 @@ import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
+import { MobileNativeChatCollapsedNotice } from './MobileNativeChatCollapsedNotice'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 
@@ -66,7 +67,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  disclosureKeys
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -74,6 +76,8 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** Where a collapsed notice's open choice is kept, newest first. */
+  disclosureKeys?: readonly string[]
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
@@ -195,6 +199,16 @@ export function MobileNativeChatNoticeRow({
         </View>
       )
     }
+    case 'collapsed-notice':
+      return (
+        <MobileNativeChatCollapsedNotice
+          notice={notice}
+          look={look}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+          disclosureKeys={disclosureKeys}
+        />
+      )
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
     case 'compaction':

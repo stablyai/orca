@@ -54,6 +54,7 @@ import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
+import { NativeChatCollapsedNotice } from './NativeChatCollapsedNotice'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
@@ -74,7 +75,8 @@ export function NativeChatNoticeRow({
   timestamp = null,
   agentName,
   hostAgentName,
-  suppressUsageLimitRow = true
+  suppressUsageLimitRow = true,
+  disclosureKeys
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
@@ -85,6 +87,8 @@ export function NativeChatNoticeRow({
   hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
+  /** Where a collapsed notice's open choice is kept, newest first. */
+  disclosureKeys?: readonly string[]
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
@@ -241,6 +245,9 @@ export function NativeChatNoticeRow({
         {payload?.head}
       </Details.NativeChatDetailsDisclosure>
     )
+  }
+  if (look.kind === 'collapsed-notice') {
+    return <NativeChatCollapsedNotice block={block} look={look} disclosureKeys={disclosureKeys} />
   }
   // Name Orca and its host as the stop cause; without host context, preserve the original words.
   const { orcaStop } = block

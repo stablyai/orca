@@ -24,7 +24,10 @@ import { NativeChatNoticeRow } from '../notices/NativeChatNoticeRow'
 import { NativeChatSubagentEndingRow } from '../../subagents/NativeChatSubagentEndingRow'
 import { isNativeChatSubagentEndingPresentation } from '../../subagents/native-chat-subagent-ending'
 import { NativeChatBotCreatedRow, NativeChatTookOverRow } from '../../NativeChatBotCreatedRow'
-import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import {
+  nativeChatNoticeBlock,
+  nativeChatNoticeDisclosureKeys
+} from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatMessageRowBlocks } from './native-chat-message-row-words'
 import { ProviderFrameRow } from '../diagnostics/NativeChatProviderDetails'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -338,6 +341,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             agentName={agentName}
             hostAgentName={hostAgentName}
             suppressUsageLimitRow={blocks.length === 1}
+            disclosureKeys={nativeChatNoticeDisclosureKeys(message)}
           />
         )}
       </div>

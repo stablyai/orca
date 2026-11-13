@@ -28,7 +28,7 @@ import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequ
 import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { mobileNativeChatSystemRow } from './mobile-native-chat-system-row'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
@@ -120,7 +120,8 @@ function MobileNativeChatMessageImpl({
     : withoutSubagentGroupTwins(
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
-  const isSystem = message.role === 'system'
+  const systemRow = mobileNativeChatSystemRow(message, drawnProse)
+  const isSystem = systemRow !== null
   const [firstProse] = drawnProse
   const browserCompletion =
     isSystem &&
@@ -128,12 +129,7 @@ function MobileNativeChatMessageImpl({
     firstProse.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION
       ? firstProse
       : undefined
-  const pullRequestEvent = isSystem
-    ? drawnProse.find(
-        (block): block is Chat.NativeChatTextBlock =>
-          Chat.isTextBlock(block) && block.presentation === PULL_REQUEST_EVENT_PRESENTATION
-      )
-    : undefined
+  const pullRequestEvent = systemRow?.pullRequestEvent
   const showToolRun = tools.length > 0
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
@@ -283,13 +279,15 @@ function MobileNativeChatMessageImpl({
       />
     )
   }
+  const noticeRow = systemRow?.collapsedNotice && styles.collapsedNoticeRow
+  const rowStyle = [styles.row, noticeRow, isUser && styles.rowUser]
   const proseRows = (blocks: Chat.NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, Chat.isTextBlock(block) ? block.text : ''))
   return (
     <>
       {tookOver ? <MobileNativeChatTookOverRow workspace={tookOver.workspace} /> : null}
       {turnStatusAbove ? statusRow : null}
-      <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
+      <View style={rowStyle} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
         <Content onLongPress={onLongPress} style={[styles.content, isUser && styles.userBubble]}>
           {agentFrom ? (
@@ -322,6 +320,7 @@ function MobileNativeChatMessageImpl({
                 <MobileNativeChatNoticeRow
                   blocks={drawnProse}
                   fontScale={fontScale}
+                  disclosureKeys={systemRow?.disclosureKeys}
                   onLongPress={onLongPress}
                   cardId={message.id}
                   timestamp={message.timestamp}

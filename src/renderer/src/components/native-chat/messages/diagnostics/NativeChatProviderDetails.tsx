@@ -71,6 +71,7 @@ export function NativeChatDetailsDisclosure({
   trail,
   summaryClassName,
   bodyClassName,
+  bodyAs = 'pre',
   open,
   onOpenChange,
   children
@@ -80,21 +81,26 @@ export function NativeChatDetailsDisclosure({
   trail?: React.ReactNode
   summaryClassName?: string
   bodyClassName?: string
+  bodyAs?: 'pre' | 'div'
   children: React.ReactNode
 } & DisclosureOpenProps): React.JSX.Element {
+  const Body = bodyAs
   return (
     <details
       className="group text-xs text-chat-foreground-faint"
       open={open}
-      onToggle={
-        onOpenChange
-          ? (event) => onOpenChange(event.currentTarget.open, event.currentTarget)
-          : undefined
-      }
+      onToggle={(event) => {
+        // Mounting already open also fires; only a reader's toggle is a choice.
+        if (event.currentTarget.open !== open) {
+          onOpenChange?.(event.currentTarget.open, event.currentTarget)
+        }
+      }}
     >
       <summary
+        aria-expanded={open}
+        title={summary}
         className={cn(
-          'flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 font-mono hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden',
+          'flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 font-mono hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden',
           summaryClassName
         )}
       >
@@ -106,7 +112,7 @@ export function NativeChatDetailsDisclosure({
           className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-90"
         />
       </summary>
-      <pre
+      <Body
         data-native-chat-code-content
         className={cn(
           'scrollbar-sleek mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-2 font-mono text-chat-code text-foreground',
@@ -114,7 +120,7 @@ export function NativeChatDetailsDisclosure({
         )}
       >
         {children}
-      </pre>
+      </Body>
     </details>
   )
 }

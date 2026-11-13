@@ -29,6 +29,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
+  collapsedNoticeRow: {
+    paddingVertical: 0
+  },
   rowUser: {
     alignItems: 'flex-end'
   },
