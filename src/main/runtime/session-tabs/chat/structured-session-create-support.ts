@@ -1,3 +1,4 @@
+import { withProjectAgentLaunchDefaults } from '../../../../shared/agent-launch/choices/project-agent-launch-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -77,10 +78,19 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   }
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
-  structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
-  ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+  async structuredAgentSessionLaunchSeedOptions(
+    agent: StructuredAgentId,
+    launch: { worktree?: string; resume?: boolean } = {}
+  ): Promise<Record<string, string> | undefined> {
+    const settings = this.requireStore().getSettings()
+    if (launch.resume) {
+      // A resumed chat keeps its own model: only host-wide non-choice seeds apply.
+      return structuredLaunchSeedOptions({ ...settings, agentLaunchChoices: undefined }, agent)
+    }
+    const repo = launch.worktree
+      ? await this.resolveStructuredAgentSessionRepo(launch.worktree)
+      : null
+    return structuredLaunchSeedOptions(withProjectAgentLaunchDefaults(settings, repo), agent)
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -182,13 +192,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
-    )
+    const options = await this.structuredAgentSessionLaunchSeedOptions(input.agent, {
+      worktree: input.worktree,
+      resume: Boolean(input.resumeFrom)
+    })
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()

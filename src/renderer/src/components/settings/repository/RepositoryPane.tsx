@@ -34,6 +34,7 @@ import { getRepositoryPaneSearchMetadata } from './repository-search'
 import { RepositoryHostSetupsSection } from './hosts/RepositoryHostSetupsSection'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
+import { RepositoryAgentDefaultsSection } from './RepositoryAgentDefaultsSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
@@ -361,6 +362,12 @@ export function RepositoryPane({
         ) : null}
       </SettingsGroup>
     ) : null,
+    <RepositoryAgentDefaultsSection
+      key={`${selectedHostId}:${repo.id}:agent-defaults`}
+      repo={repo}
+      updateRepo={updateSelectedRepo}
+      forceVisible={forceFullPaneForRepoMatch}
+    />,
     <RepositoryWorkspaceCleanupSection
       key={`workspace-cleanup:${selectedHostId}:${repo.id}`}
       repo={repo}
