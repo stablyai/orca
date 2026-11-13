@@ -9,6 +9,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { Translate } from '../../../../i18n/use-translate'
 import { translate } from '@/i18n/i18n'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export type NativeChatComposerSendState = {
   /** Why Send is disabled, when the user can do something about it. */
@@ -30,47 +31,64 @@ export type NativeChatComposerSendState = {
   promptSuggestion: string | undefined
 }
 
-/** What the composer's Send/Stop button offers now, and whether it can be pressed. */
-export function nativeChatComposerSendState(
-  input: {
-    agent: AgentType
-    draft: string
-    messageDelivery: boolean
-    imageAttachments: readonly NativeChatComposerImageAttachment[]
-    pastedTextSaving: boolean
-    disabled: boolean
-    structuredTransport:
-      | Pick<
-          NativeChatStructuredComposerTransport,
-          | 'sendOut'
-          | 'sendBlockedReason'
-          | 'threadGoal'
-          | 'sendFollowUp'
-          | 'harnessSwitch'
-          | 'steerInterrupts'
-          | 'optionSnapshot'
-          | 'mcpPanel'
-          | 'promptSuggestion'
-        >
-      | undefined
-    editSession: { canSave: boolean } | undefined
-    isWorking: boolean
-    canStop: boolean
-    /** The draft is an Orca command such as /resume, which runs without the agent. */
-    orcaCommand?: boolean
-    /** Goal mode submits the draft as an objective, which starts work. */
-    goalMode?: boolean
-    /** A picked bot chat that can't take the message, or isn't checked yet: Send waits. */
-    mentionHold?: boolean
-    /** Why the picked bot chat holds Send, shown on hover. */
-    mentionHoldReason?: string
-    /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
-    sideChatOpening?: boolean
-    /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
-    sideChatSent?: boolean
-  },
+type NativeChatComposerSendStateInput = {
+  agent: AgentType
+  draft: string
+  messageDelivery: boolean
+  imageAttachments: readonly NativeChatComposerImageAttachment[]
+  pastedTextSaving: boolean
+  disabled: boolean
+  structuredTransport:
+    | Pick<
+        NativeChatStructuredComposerTransport,
+        | 'sendOut'
+        | 'sendBlockedReason'
+        | 'threadGoal'
+        | 'sendFollowUp'
+        | 'harnessSwitch'
+        | 'steerInterrupts'
+        | 'optionSnapshot'
+        | 'mcpPanel'
+        | 'promptSuggestion'
+      >
+    | undefined
+  editSession: { canSave: boolean } | undefined
+  isWorking: boolean
+  canStop: boolean
+  /** The draft is an Orca command such as /resume, which runs without the agent. */
+  orcaCommand?: boolean
+  /** Goal mode submits the draft as an objective, which starts work. */
+  goalMode?: boolean
+  /** A picked bot chat that can't take the message, or isn't checked yet: Send waits. */
+  mentionHold?: boolean
+  /** Why the picked bot chat holds Send, shown on hover. */
+  mentionHoldReason?: string
+  /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
+  sideChatOpening?: boolean
+  /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
+  sideChatSent?: boolean
+  /** Plain Enter sends; off, Enter adds a line and Cmd/Ctrl+Enter sends. Defaults to on. */
+  enterToSend?: boolean
+}
+
+/** The send state under the user's Enter-to-send setting. */
+export function useNativeChatComposerSendState(
+  input: Omit<NativeChatComposerSendStateInput, 'enterToSend'>,
   t?: Translate
 ): NativeChatComposerSendState {
+  const enterToSend = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatEnterToSend !== false
+  )
+  return nativeChatComposerSendState({ ...input, enterToSend }, t)
+}
+
+/** What the composer's Send/Stop button offers now, and whether it can be pressed. */
+export function nativeChatComposerSendState(
+  input: NativeChatComposerSendStateInput,
+  t?: Translate
+): NativeChatComposerSendState {
+  const enterToSend = input.enterToSend !== false
   const { structuredTransport: transport } = input
   const imageBlock = nativeChatImageSendBlock(input.imageAttachments, t)
   const sideChatHold = input.sideChatOpening === true && !input.editSession
@@ -112,7 +130,7 @@ export function nativeChatComposerSendState(
     ? { action: 'queue' as const, offersChoice: false }
     : transport?.sendFollowUp
   const alternateSend: NativeChatFollowUpBehavior | undefined =
-    input.messageDelivery && !input.editSession && followUp?.offersChoice
+    enterToSend && input.messageDelivery && !input.editSession && followUp?.offersChoice
       ? followUp.action === 'queue'
         ? 'steer'
         : 'queue'
@@ -144,6 +162,7 @@ export function nativeChatComposerSendState(
     alternateSend,
     // Steers the head card in either follow-up mode, or when idle (paused queue); off where the chord offers no choice.
     chordSteersHead:
+      enterToSend &&
       input.messageDelivery &&
       !input.editSession &&
       (alternateSend !== undefined || !input.isWorking),

@@ -27129,6 +27129,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Colocar mensagens de acompanhamento na fila",
+        "enterToSendTitle": "Enviar mensagens com Enter",
+        "enterToSendCopy": "Quando desativado, Enter insere uma quebra de linha e {{shortcut}} envia. Shift+Enter sempre insere uma quebra de linha.",
         "scrollToLatestOnSendTitle": "Rolar até o mais recente ao enviar",
         "scrollToLatestOnSendCopy": "Acompanhe a resposta ao enviar uma mensagem, mesmo se você tiver rolado para cima.",
         "scrollToLatestOnSendSearchPosition": "posição",
@@ -27138,7 +27140,7 @@
         "inlineVisualsTitle": "Visualizações nas respostas",
         "inlineVisualsCopy": "Permita que agentes incluam gráficos, diagramas e mockups em novos chats.",
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
-        "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
+        "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Quando Enter envia mensagens, Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
         "resumeSearchRelaunch": "reiniciar",

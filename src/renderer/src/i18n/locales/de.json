@@ -25797,6 +25797,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Folgenachrichten einreihen",
+        "enterToSendTitle": "Nachrichten mit Enter senden",
+        "enterToSendCopy": "Wenn deaktiviert, fügt Enter einen Zeilenumbruch ein und {{shortcut}} sendet. Shift+Enter fügt immer einen Zeilenumbruch ein.",
         "scrollToLatestOnSendTitle": "Beim Senden zur neuesten Nachricht scrollen",
         "scrollToLatestOnSendCopy": "Nach dem Senden einer Nachricht der Antwort folgen, auch wenn du hochgescrollt hast.",
         "scrollToLatestOnSendSearchPosition": "Position",
@@ -25806,7 +25808,7 @@
         "inlineVisualsTitle": "Eingebettete Grafiken",
         "inlineVisualsCopy": "Agenten Diagramme, Schaubilder und Mockups in neuen Chats einfügen lassen.",
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
-        "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
+        "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Wenn Enter Nachrichten sendet, kehrt Cmd/Ctrl+Enter dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",
         "resumeSearchRelaunch": "Neu starten",

@@ -13,6 +13,7 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordHold } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
@@ -35,6 +36,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   draft: string
   /** Image chips count as composer content, like typed text. */
   hasAttachments?: boolean
+  /** Plain Enter sends; off, Enter adds a line and Cmd/Ctrl+Enter sends. Absent follows the setting. */
+  enterToSend?: boolean
   recall?: NativeChatComposerRecall | undefined
   isComposing: () => boolean
   completePickerItem: (item: NativeChatPickerItem) => void
@@ -65,6 +68,7 @@ export function useNativeChatComposerKeyDown({
   activeSuggestion,
   draft,
   hasAttachments = false,
+  enterToSend: enterToSendOverride,
   recall,
   isComposing,
   completePickerItem,
@@ -80,6 +84,11 @@ export function useNativeChatComposerKeyDown({
   setDraft,
   setCaret
 }: UseNativeChatComposerKeyDownArgs): KeyboardEventHandler<HTMLElement> {
+  const settingEnterToSend = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatEnterToSend !== false
+  )
+  const enterToSend = enterToSendOverride ?? settingEnterToSend
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
@@ -100,6 +109,7 @@ export function useNativeChatComposerKeyDown({
       if (mentionKey?.(event, activeSuggestion)) {
         return
       }
+      const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
 
       if (autocomplete.mode !== 'none') {
         const items = autocomplete.mode === 'slash' ? autocomplete.items : mentionFiles.files
@@ -124,7 +134,12 @@ export function useNativeChatComposerKeyDown({
           }
           const item = autocomplete.items[activeSuggestion] ?? autocomplete.items[0]
           // Only dispatch a command at a dispatchable prompt position; embedded tokens merely complete.
-          if (event.key === 'Enter' && item.kind === 'command' && autocomplete.dispatchable) {
+          if (
+            event.key === 'Enter' &&
+            (enterToSend || modified) &&
+            item.kind === 'command' &&
+            autocomplete.dispatchable
+          ) {
             dispatchPickerCommand(item)
           } else {
             completePickerItem(item)
@@ -163,7 +178,6 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
-      const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
       // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
       if (modified && event.shiftKey) {
         event.preventDefault()
@@ -174,8 +188,11 @@ export function useNativeChatComposerKeyDown({
         return
       }
       if (event.key === 'Enter' && !event.shiftKey) {
+        if (!enterToSend && !modified) {
+          return
+        }
         event.preventDefault()
-        if (!modified) {
+        if (!modified || !enterToSend) {
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
@@ -229,6 +246,7 @@ export function useNativeChatComposerKeyDown({
       draft,
       hasAttachments,
       inputRef,
+      enterToSend,
       interrupt,
       isComposing,
       mentionFiles,

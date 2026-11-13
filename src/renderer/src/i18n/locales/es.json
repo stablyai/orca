@@ -24968,13 +24968,15 @@
     "settings": {
       "nativeChat": {
         "followUpBehaviorTitle": "Poner mensajes de seguimiento en cola",
+        "enterToSendTitle": "Enviar mensajes con Enter",
+        "enterToSendCopy": "Si se desactiva, Enter inserta un salto de línea y {{shortcut}} envía. Shift+Enter siempre inserta un salto de línea.",
         "scrollToLatestOnSendTitle": "Desplazar a lo último al enviar",
         "scrollToLatestOnSendCopy": "Sigue la respuesta al enviar un mensaje, incluso si te has desplazado hacia arriba.",
         "scrollToLatestOnSendSearchPosition": "posición",
         "markNewMessagesTitle": "Marcar mensajes nuevos",
         "markNewMessagesCopy": "Marca dónde empiezan los mensajes nuevos al volver. Si estabas en el último mensaje, se desplaza hasta la marca.",
         "markNewMessagesSearchUnread": "no leído",
-        "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
+        "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cuando Enter envía mensajes, Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales inline",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
         "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
