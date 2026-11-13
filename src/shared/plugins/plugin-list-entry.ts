@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** `page`: a left-sidebar entry opens it as a page. Absent: a right-sidebar tab (and on older hosts). */
+  placement?: 'page'
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

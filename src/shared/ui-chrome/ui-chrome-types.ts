@@ -139,3 +139,5 @@ export type TopLevelView =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  /** A plugin panel opened as a page; `activePluginPageTabKey` names it. */
+  | 'plugin-page'
