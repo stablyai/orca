@@ -28,7 +28,7 @@ import {
 } from './gitlab-repo-access'
 import { invalidateHostedReviewBranchCache } from '../../source-control/hosted-review-branch-cache'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
-import { refreshGitLabApprovals } from '../../gitlab/mr-approval-batch'
+import { refreshGitLabApprovals } from '../../gitlab/merge-requests/mr-approval-batch'
 
 type GitLabMRMutationArgs = GitLabRepoSelectorArgs & {
   iid: number
