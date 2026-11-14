@@ -22,7 +22,7 @@ import {
   OptionalExecutionHostId,
   WorktreeSelector
 } from './worktree-query-params'
-import { isValidWorkspaceUrl } from '../workspace-url'
+import { isValidWorkspaceUrl } from '../../workspace-url'
 
 export * from './worktree-query-params'
 
