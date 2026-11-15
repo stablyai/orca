@@ -95,6 +95,38 @@ Use `--bind <literal-ip>` to choose the listening interface; `--pairing-address`
 
 `orca serve --supervise` is for service managers: the server restarts itself with growing delays instead of exiting when it stops, waits while an update replaces the app, and gives up after repeated failures. `orca serve service install` writes a per-user LaunchAgent (macOS) or systemd user unit (Linux) that runs `orca serve --supervise --no-pairing` for this profile; `orca serve service status` reports whether it is running, and `orca serve service uninstall` stops and removes it. `orca serve restore resume` clears a pause on automatic terminal restores and lists restores an older client asked for. None of these are available on Windows yet, and the service and supervisor commands need the Orca app installed on the machine. See [Remote Orca Servers → `orca serve` as a service](/docs/remote-servers#orca-serve-as-a-service).
 
+## MCP server
+
+`orca mcp` serves Orca to any [Model Context Protocol](https://modelcontextprotocol.io) client over stdio, so an agent outside Orca can create worktrees, start agents in them, and follow their progress without shelling out to the CLI. Register it once with your client:
+
+```bash
+# Claude Code
+claude mcp add orca -- orca mcp
+
+# Codex
+codex mcp add orca -- orca mcp
+```
+
+Or add it to a config file by hand, for example a project `.mcp.json` for Claude Code:
+
+```json
+{ "mcpServers": { "orca": { "command": "orca", "args": ["mcp"] } } }
+```
+
+or `~/.codex/config.toml` for Codex:
+
+```toml
+[mcp_servers.orca]
+command = "orca"
+args = ["mcp"]
+```
+
+On Linux use `orca-ide` as the command. Orca must be running (the desktop app or `orca serve`); add `--environment <name>` to the args to drive a paired server instead.
+
+The server exposes `orca_status`, `worktree_list`, `worktree_ps`, `worktree_create`, `agent_launch`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `orchestration_run_list`, and `orchestration_task_list`. Each tool runs the matching `orca … --json` command, so results, selectors and errors are the same as the CLI's. Nothing destructive is exposed: there is no tool to remove worktrees or stop terminals.
+
+Agent launches are asynchronous. A launch returns the agent's terminal handle at once while the agent keeps working; poll with `worktree_ps` or `terminal_read`, or block briefly with `terminal_wait`. An idle agent has finished its turn and kept its context, so send it a follow-up with `terminal_send` instead of launching a new one.
+
 ## Repos
 
 ```bash
