@@ -11,6 +11,7 @@ export type SendRecipientWarning = {
     | 'stale_task_id'
     | 'superseded_reply'
     | 'files_not_sent'
+    | 'pull_request_outside_workspace'
   recipient: string
   message: string
 }

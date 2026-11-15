@@ -1,3 +1,4 @@
+import { withoutCallerWorkspaceCheck } from '../db/messages/record-workspace-pr-check'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
@@ -52,7 +53,10 @@ export function parseRelayedMessage(payload: string): RelayedMessage {
       message.priority === 'high' || message.priority === 'urgent' ? message.priority : 'normal',
     threadId: typeof message.threadId === 'string' ? message.threadId : null,
     ...(typeof message.replyTo === 'string' ? { replyTo: message.replyTo } : {}),
-    payload: typeof message.payload === 'string' ? message.payload : null
+    payload:
+      typeof message.payload === 'string'
+        ? (withoutCallerWorkspaceCheck(message.payload) ?? null)
+        : null
   }
 }
 
