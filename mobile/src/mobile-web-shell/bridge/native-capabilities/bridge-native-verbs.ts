@@ -20,7 +20,13 @@ import {
   mediaSkippedParamsSchema,
   mediaSkippedResultSchema
 } from './bridge-media-verbs'
+import { isSafeBridgeRelativePath } from './bridge-relative-path'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import {
+  BRIDGE_READ_ALOUD_VERB,
+  readAloudParamsSchema,
+  readAloudResultSchema
+} from './bridge-read-aloud-verb'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
@@ -62,6 +68,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.file.share',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
+  BRIDGE_READ_ALOUD_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
@@ -139,21 +146,6 @@ export const pdfViewResultSchema = z.strictObject({})
 type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
 
 export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
-
-function isSafeBridgeRelativePath(relativePath: string): boolean {
-  if (
-    !relativePath ||
-    relativePath.includes('\0') ||
-    relativePath.startsWith('/') ||
-    /^[a-zA-Z]:[\\/]/.test(relativePath)
-  ) {
-    return false
-  }
-  return relativePath
-    .replace(/\\/g, '/')
-    .split('/')
-    .every((part) => part !== '' && part !== '.' && part !== '..')
-}
 
 // As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
 export const documentViewParamsSchema = z.union([
@@ -270,6 +262,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   [BRIDGE_SPEECH_VERB]: {
     params: speechParamsSchema,
     result: speechResultSchema
+  },
+  [BRIDGE_READ_ALOUD_VERB]: {
+    params: readAloudParamsSchema,
+    result: readAloudResultSchema
   },
   [BRIDGE_STORE_VERB]: {
     params: storeParamsSchema,
