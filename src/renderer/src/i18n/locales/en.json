@@ -29070,7 +29070,8 @@
     "owner": {
       "lead": "Orca Cloud needs a Team plan. Only owners and admins can choose one.",
       "title": "An owner or admin needs to fix this",
-      "trialLead": "Your team can try Orca Cloud free. Only owners and admins can start the trial."
+      "trialLead": "Your team can try Orca Cloud free. Only owners and admins can start it.",
+      "trialTitle": "Ask an owner to start the trial"
     },
     "plan": {
       "lead": "Orca Cloud needs a Team plan. Checkout opens in your browser.",
