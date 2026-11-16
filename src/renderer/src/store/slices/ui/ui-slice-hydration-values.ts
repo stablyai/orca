@@ -7,6 +7,8 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { UISlice } from './ui-slice-contract'
 import { isTaskViewPresetId } from '../../../../../shared/work-items/task-preset-query'
+import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
+import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
 
 const VALID_LINEAR_PRESETS = new Set<NonNullable<TaskResumeState['linearPreset']>>([
   'assigned',
@@ -162,4 +164,28 @@ export function hydrateAgentReadState(
     activityClearedAtByPaneKey: readPaneKeyTimestampRecord(ui.activityClearedAtByPaneKey),
     manuallyUnreadTurnsByPaneKey: readPaneKeyTimestampRecord(ui.manuallyUnreadTurnsByPaneKey)
   }
+}
+
+/** Tag-section order; a host that predates it sends neither field. */
+export function hydrateTagOrder(
+  ui: PersistedUIState
+): Pick<UISlice, 'tagOrderBy' | 'manualTagOrder'> {
+  return {
+    tagOrderBy: ui.tagOrderBy ?? 'name',
+    manualTagOrder: normalizeManualTagOrder(ui.manualTagOrder)
+  }
+}
+
+/** The persisted pet when this build or a saved custom pet still has it, else the default. */
+export function resolveHydratedPetId(
+  petId: unknown,
+  customPets: readonly { id: string }[]
+): string {
+  if (typeof petId !== 'string') {
+    return DEFAULT_PET_ID
+  }
+  if (isBundledPetId(petId) || customPets.some((pet) => pet.id === petId)) {
+    return petId
+  }
+  return DEFAULT_PET_ID
 }

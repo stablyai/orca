@@ -54,8 +54,8 @@ import type {
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
+import type { TagSectionOrder } from './sections/tag-section-order'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
-import { DEFAULT_TAG_SECTION_ORDER, type TagSectionOrder } from './sections/tag-section-order'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
@@ -124,8 +124,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy,
-    filterRepoIds,
-    tagOrder = DEFAULT_TAG_SECTION_ORDER
+    filterRepoIds
   } = inputs
   const hideEmptyGroups =
     groupBy === 'repo' &&
@@ -190,9 +189,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         pendingByRepo,
         repoOrder,
         projectOrderBy,
-        tagOrder,
+        tagOrder: inputs.tagOrder,
         renderableFolderWorkspaces,
         projectGroupPaths
+import type { TagSectionOrder } from './sections/tag-section-order'
       })
   })
   const pinnedSectionWorktrees =
