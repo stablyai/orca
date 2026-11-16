@@ -16,6 +16,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
+import { WorktreeCardTagChips } from '../surface/WorktreeCardTagChips'
 import { cardElement } from './card-template-compiler'
 
 const LinearAgentSkillSetupPrompt = lazy(() =>
@@ -105,6 +106,9 @@ export const CARD_ACTIVITY_PARTS = {
       />
     </Suspense>
   )),
+  Tags: part([], (_props, _children, { worktree }) =>
+    worktree.tags?.length ? <WorktreeCardTagChips tags={worktree.tags} /> : null
+  ),
   ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
       childRefs={card.lineageChildRefs}
