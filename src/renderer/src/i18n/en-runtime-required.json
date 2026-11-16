@@ -1791,6 +1791,18 @@
       "keywordProfile": "browser profile",
       "keywordSignIn": "sign in"
     },
+    "cloudWorkspaces": {
+      "picker": {
+        "inSidebarNote_one": "{{count}} more is already in your sidebar.",
+        "inSidebarNote_other": "{{count}} more are already in your sidebar."
+      }
+    },
+    "confirmation": {
+      "itemList": {
+        "showMore_one": "Show {{count}} more",
+        "showMore_other": "Show {{count}} more"
+      }
+    },
     "native-chat": {
       "approval": {
         "allow": "Allow",
@@ -2429,18 +2441,6 @@
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
           "discarded_other": "Unsaved edits in {{count}} files will be discarded:"
         }
-      }
-    },
-    "cloudWorkspaces": {
-      "picker": {
-        "inSidebarNote_one": "{{count}} more is already in your sidebar.",
-        "inSidebarNote_other": "{{count}} more are already in your sidebar."
-      }
-    },
-    "confirmation": {
-      "itemList": {
-        "showMore_one": "Show {{count}} more",
-        "showMore_other": "Show {{count}} more"
       }
     }
   },

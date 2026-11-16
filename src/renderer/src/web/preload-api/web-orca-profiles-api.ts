@@ -77,8 +77,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       cloudSetupStart: async () => ({ status: 'unconfigured' }),
       cloudSetupGet: async () => ({ status: 'unconfigured' }),
       cloudSetupLink: async () => ({ status: 'unconfigured' }),
-      billingTeamPlans: async () => ({ status: 'unconfigured' }),
-      billingClaimTrial: async () => ({ status: 'unconfigured' })
+      billingTeamPlans: async () => ({ status: 'unconfigured' })
     }
   }
 }

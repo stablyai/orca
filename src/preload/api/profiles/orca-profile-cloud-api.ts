@@ -19,7 +19,6 @@ import type {
   OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
 import type {
-  OrcaBillingTrialClaimResult,
   OrcaBillingReturn,
   OrcaBillingStatusResult,
   OrcaBillingTeamPlansResult
@@ -62,6 +61,4 @@ export type OrcaProfileCloudApi<Base> = Omit<Base, 'connectCurrent' | 'onSignInP
   cloudSetupLink: (args: { sessionId: string }) => Promise<CloudSetupLinkResult>
   /** Plan state for other teams the user is on ("Switch to <team>"); never switches teams. */
   billingTeamPlans: (args: { orgIds: string[] }) => Promise<OrcaBillingTeamPlansResult>
-  /** Starts the team's one-time Orca Cloud trial (idempotent; no card). */
-  billingClaimTrial: () => Promise<OrcaBillingTrialClaimResult>
 }

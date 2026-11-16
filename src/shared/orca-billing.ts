@@ -188,16 +188,6 @@ export function isOrcaCloudTrial(
   return entitlement?.trial != null && entitlement.status === 'trial'
 }
 
-export type OrcaBillingTrialClaimResult =
-  | { status: 'ok'; entitlement: OrcaBillingEntitlement }
-  | { status: 'unconfigured' }
-  | { status: 'signed-out' }
-  /** The trial can't be granted (abuse limits, already used, or the team had a plan). */
-  | { status: 'unavailable' }
-  /** A personal account: setup creates a team first. */
-  | { status: 'team-required' }
-  | { status: 'failed'; error: string }
-
 /** Where Stripe's hosted pages send the browser back: the Worker's return page opens this link. */
 export const ORCA_BILLING_RETURN_CHANNEL = 'billing:return'
 

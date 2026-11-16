@@ -159,10 +159,15 @@ export function currentStepCopy(
         title: t('cloudSetupPage.owner.title', 'An owner or admin needs to fix this'),
         lead:
           detail ??
-          t(
-            'cloudSetupPage.owner.lead',
-            'Orca Cloud needs a Team plan. Only owners and admins can choose one.'
-          )
+          (step?.need === 'trial'
+            ? t(
+                'cloudSetupPage.owner.trialLead',
+                'Your team can try Orca Cloud free. Only owners and admins can start the trial.'
+              )
+            : t(
+                'cloudSetupPage.owner.lead',
+                'Orca Cloud needs a Team plan. Only owners and admins can choose one.'
+              ))
       }
     case 'checking':
       return {
