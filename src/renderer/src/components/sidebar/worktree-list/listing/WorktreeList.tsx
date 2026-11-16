@@ -47,8 +47,7 @@ import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-o
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
-import { useWorkspaceTagCommands } from '../../workspace-tags/use-workspace-tag-commands'
-import { TagRenameDialogHost } from '../../workspace-tags/TagRenameDialogHost'
+import { useSidebarTagModeProps } from '../../workspace-tags/use-sidebar-tag-mode'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { ProjectsCollapseAllButton } from '../controls/ProjectsCollapseAllButton'
@@ -133,8 +132,6 @@ const WorktreeList = React.memo(function WorktreeList({
   const boardStatuses = useWorkspaceBoardStatuses()
   const sortBy = useAppStoreKey('sortBy')
   const projectOrderBy = useAppStoreKey('projectOrderBy')
-  const tagOrderBy = useAppStoreKey('tagOrderBy')
-  const manualTagOrder = useAppStoreKey('manualTagOrder')
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
@@ -167,16 +164,13 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectWindowScope = useCurrentWindowProjectScope()
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
-  const tagOrder = useMemo(
-    () => ({ by: tagOrderBy, manual: manualTagOrder }),
-    [manualTagOrder, tagOrderBy]
-  )
+  const tagMode = useSidebarTagModeProps(groupBy, onWorkspaceBoardDragPreviewStart)
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
     filterState,
     sortBy,
     groupBy,
     projectOrderBy,
-    tagOrder,
+    tagOrder: tagMode.tagOrder,
     pinnedDisplayPolicy,
     defaultHostId,
     workspaceStatuses: boardStatuses,
@@ -226,7 +220,6 @@ const WorktreeList = React.memo(function WorktreeList({
     pinnedDisplayPolicy,
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
-  const tagCommands = useWorkspaceTagCommands()
   const statusMutations = useWorktreeStatusMutations({ workspaceStatuses: boardStatuses, sortBy })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
@@ -296,7 +289,6 @@ const WorktreeList = React.memo(function WorktreeList({
             projectsCollapseTarget
           )
         : null}
-      <TagRenameDialogHost />
       <SidebarWorktreeListDialogs
         dialogs={projectGroupDialogs}
         repos={repos}
@@ -331,7 +323,6 @@ const WorktreeList = React.memo(function WorktreeList({
         groupBy={groupBy}
         pinnedDisplayPolicy={pinnedDisplayPolicy}
         projectOrderBy={projectOrderBy}
-        tagOrder={tagOrder}
         toggleGroup={handleToggleGroup}
         onToggleAllProjects={projectCollapseKeys.length > 0 ? handleToggleAllProjects : undefined}
         recordSectionToggleScrollAnchorRef={recordSectionToggleScrollAnchorRef}
@@ -391,16 +382,11 @@ const WorktreeList = React.memo(function WorktreeList({
         onMoveWorktreesToStatusAtIndex={statusMutations.moveWorktreesToStatusAtIndex}
         onPinWorktree={statusMutations.pinWorktree}
         onPinWorktrees={statusMutations.pinWorktrees}
-        onTagWorktrees={tagCommands.addTagToIdentities}
+        onTagWorktrees={tagMode.onTagWorktrees}
         onDropWorktreesOnWorkspaceBoard={statusMutations.dropWorktreesOnWorkspaceBoard}
         workspaceBoardOpen={workspaceBoardOpen}
         onWorktreeCardClick={onWorktreeCardClick}
-        // Why: a tag-mode drag means "tag this"; auto-opening the status board competes with the tag sections.
-        onWorkspaceBoardDragPreviewStart={
-          groupBy === 'tag'
-            ? NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
-            : onWorkspaceBoardDragPreviewStart
-        }
+        onWorkspaceBoardDragPreviewStart={tagMode.onWorkspaceBoardDragPreviewStart}
         onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
         onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
         shouldShowWorkspaceBoardDropIndicator={
