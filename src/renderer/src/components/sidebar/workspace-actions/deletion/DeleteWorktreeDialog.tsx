@@ -382,7 +382,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         <cloudDelete.DeleteWorktreeDialogFooter
           cloud={cloud}
           onCloudDelete={() => handleDelete(true)}
-          onCloudCancel={() => handleOpenChange(false)}
           isMainWorktree={isMainWorktree}
           isDeleting={isDeleting || isSavingForcePreference}
           isDetachingChildren={isDetachingChildren}

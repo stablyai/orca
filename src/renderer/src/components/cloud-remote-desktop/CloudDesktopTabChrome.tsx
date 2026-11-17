@@ -14,15 +14,17 @@ import {
 } from '@/components/orca-cloud/cloud-workspace-actions'
 import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 import type { CloudDesktopPhase } from '@/lib/cloud-remote-desktop/use-cloud-desktop-connection'
-import { actionLabel, failureCopy } from './CloudRemoteDesktopToast'
+import { actionLabel, failureCopy } from './cloud-remote-desktop-copy'
 import { remoteDesktopReleaseChordLabel } from './RemoteDesktopKeyboardHint'
 
-function phaseLabel(t: Translate, phase: CloudDesktopPhase): string {
+function phaseLabel(t: Translate, phase: CloudDesktopPhase, pending: boolean): string {
   switch (phase.kind) {
     case 'connected':
       return t('components.cloudRemoteDesktop.tab.connected', 'Connected')
     case 'connecting':
       return t('components.cloudRemoteDesktop.tab.connecting', 'Connecting…')
+    case 'starting':
+      return t('components.cloudRemoteDesktop.tab.starting', 'Starting…')
     case 'reconnecting':
       return t('components.cloudRemoteDesktop.tab.reconnecting', 'Reconnecting…')
     case 'asleep':
@@ -35,7 +37,9 @@ function phaseLabel(t: Translate, phase: CloudDesktopPhase): string {
       return t('orcaCloudWorkspace.state.wakeFailed', 'Couldn’t wake')
     case 'failed':
     case 'paused':
-      return t('components.cloudRemoteDesktop.tab.disconnected', 'Disconnected')
+      return pending
+        ? t('components.cloudRemoteDesktop.tab.notStarted', 'Didn’t start')
+        : t('components.cloudRemoteDesktop.tab.disconnected', 'Disconnected')
   }
 }
 
@@ -45,6 +49,7 @@ function phaseDot(phase: CloudDesktopPhase): CloudDotState {
     case 'connected':
       return 'running'
     case 'connecting':
+    case 'starting':
     case 'reconnecting':
     case 'waking':
       return 'waking'
@@ -60,18 +65,28 @@ function phaseDot(phase: CloudDesktopPhase): CloudDotState {
   }
 }
 
+/** "Try again" on a tab whose desktop never opened, "Reconnect" on one that was connected. */
+function retryLabel(t: Translate, pending: boolean): string {
+  return pending
+    ? t('components.cloudRemoteDesktop.retry', 'Try again')
+    : t('components.cloudRemoteDesktop.reconnect', 'Reconnect')
+}
+
 /** Replaces the address bar on a remote desktop tab: what it is, how it stands, Reconnect. */
 export function CloudDesktopTabToolbar({
   chromeHeaderRef,
   phase,
+  pending,
   onReconnect
 }: {
   chromeHeaderRef: RefObject<HTMLDivElement | null>
   phase: CloudDesktopPhase
+  /** The tab has no desktop page yet. */
+  pending: boolean
   onReconnect: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const busy = phase.kind === 'reconnecting' || phase.kind === 'waking'
+  const busy = phase.kind === 'starting' || phase.kind === 'reconnecting' || phase.kind === 'waking'
   const sandboxDown =
     phase.kind === 'asleep' || phase.kind === 'archived' || phase.kind === 'wakeFailed'
   return (
@@ -90,7 +105,7 @@ export function CloudDesktopTabToolbar({
           className="ml-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
         >
           <span className={cn('size-2 shrink-0', CLOUD_DOT_CLASS[phaseDot(phase)])} aria-hidden />
-          <span className="truncate">{phaseLabel(t, phase)}</span>
+          <span className="truncate">{phaseLabel(t, phase, pending)}</span>
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {phase.kind === 'connected' ? (
@@ -112,7 +127,7 @@ export function CloudDesktopTabToolbar({
             onClick={onReconnect}
           >
             <RotateCw aria-hidden />
-            {t('components.cloudRemoteDesktop.reconnect', 'Reconnect')}
+            {retryLabel(t, pending)}
           </Button>
         </span>
       </div>
@@ -157,10 +172,12 @@ function CoverCard({
 export function CloudDesktopTabCover({
   worktreeId,
   phase,
+  pending,
   onReconnect
 }: {
   worktreeId: string
   phase: CloudDesktopPhase
+  pending: boolean
   onReconnect: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -170,6 +187,18 @@ export function CloudDesktopTabCover({
     case 'connecting':
     case 'paused':
       return null
+    case 'starting':
+      body = (
+        <CoverCard
+          busy
+          title={t('components.cloudRemoteDesktop.starting', 'Starting remote desktop…')}
+          detail={t(
+            'components.cloudRemoteDesktop.slowDetail',
+            'The first start in a sandbox can take up to a minute.'
+          )}
+        />
+      )
+      break
     case 'reconnecting':
       body = (
         <CoverCard
@@ -264,9 +293,7 @@ export function CloudDesktopTabCover({
                   signIn ? void useAppStore.getState().connectCurrentOrcaProfile() : onReconnect()
                 }
               >
-                {signIn
-                  ? actionLabel(t, 'sign_in')
-                  : t('components.cloudRemoteDesktop.reconnect', 'Reconnect')}
+                {signIn ? actionLabel(t, 'sign_in') : retryLabel(t, pending)}
               </Button>
             }
           />

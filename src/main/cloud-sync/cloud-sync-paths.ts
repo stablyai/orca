@@ -1,11 +1,12 @@
 // Where synced files live on this computer and which cloud paths may be written there. The cloud
 // side is not trusted: a path that could land outside the folder, or in a git or sync-internal
 // directory, is dropped before anything touches the disk.
+import { createHash } from 'node:crypto'
 import { lstat, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 
-/** `~/orca/cloud/<repository>/<workspace>`, beside the `~/orca/workspaces/…` convention. */
+/** `~/orca/cloud/<repository>/<workspace>-<id>`, beside the `~/orca/workspaces/…` convention. */
 const CLOUD_SYNC_BASE_SEGMENTS = ['orca', 'cloud'] as const
 export const CONTEXT_DIR = '.context'
 /** Temp files for in-flight copies; inside the folder so the final rename stays on one volume. */
@@ -30,10 +31,24 @@ export function folderSegment(name: string | undefined, fallback: string): strin
   return cleaned.length > 0 ? cleaned : fallback
 }
 
-export function cloudSyncFolder(
-  args: { repoName?: string; workspaceName?: string; workspaceId: string },
-  home: string = homedir()
-): string {
+type CloudSyncFolderArgs = { repoName?: string; workspaceName?: string; workspaceId: string }
+
+/**
+ * Each workspace's own folder: the name is for people, the id hash keeps two workspaces with the
+ * same repository and name (or none) from sharing one folder and each other's files.
+ */
+export function cloudSyncFolder(args: CloudSyncFolderArgs, home: string = homedir()): string {
+  const id = createHash('sha256').update(args.workspaceId).digest('hex').slice(0, 10)
+  return join(
+    home,
+    ...CLOUD_SYNC_BASE_SEGMENTS,
+    folderSegment(args.repoName, 'workspace'),
+    `${folderSegment(args.workspaceName, 'workspace')}-${id}`
+  )
+}
+
+/** The folder builds before the id suffix used; only to move an existing copy to its own folder. */
+export function legacyCloudSyncFolder(args: CloudSyncFolderArgs, home: string = homedir()): string {
   return join(
     home,
     ...CLOUD_SYNC_BASE_SEGMENTS,

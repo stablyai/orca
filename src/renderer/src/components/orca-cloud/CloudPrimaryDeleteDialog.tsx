@@ -3,9 +3,9 @@
 // cannot delete it (Git keeps a primary checkout; a paired sandbox isn't this desktop's to destroy),
 // so this is the cloud delete dialog from the sidebar, acting through the control plane:
 // Delete destroys the sandbox, Archive instead archives it (with Undo).
-import React, { useRef, useSyncExternalStore } from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import {
   DeleteCloudWorkspaceFooter,
@@ -101,45 +101,35 @@ async function destroyCloudSandbox(target: Target, name: string): Promise<boolea
 
 export function CloudPrimaryDeleteDialogMount(): React.JSX.Element | null {
   const target = useSyncExternalStore(subscribeCloudPrimaryDelete, cloudPrimaryDeleteRequest)
-  const cancelRef = useRef<HTMLButtonElement | null>(null)
   if (!target) {
     return null
   }
   const close = (): void => setRequested(null)
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
+      {/* Same layout and focus as the local delete dialog: Cancel starts focused. */}
       <DialogContent
+        size="confirm"
         surface="security"
-        className="max-w-md"
+        initialFocus="cancel"
         data-cloud-primary-delete=""
-        onOpenAutoFocus={(event) => {
-          // Deleting the sandbox can't be undone: focus starts on Cancel, so Enter can't do it.
-          event.preventDefault()
-          cancelRef.current?.focus()
-        }}
       >
-        <DialogHeader>
-          <DeleteCloudWorkspaceHeader worktree={target} dirtyCounts={new Map()} />
-        </DialogHeader>
-        <DialogFooter>
-          <DeleteCloudWorkspaceFooter
-            workspaceId={target.id}
-            isDeleting={false}
-            cancelButtonRef={cancelRef}
-            onCancel={close}
-            onArchive={() => {
-              setRequested(null)
-              // The ordinary archive: the archived page at once when it's in front, else Undo.
-              void runArchiveCloudWorkspace(target.id, { name: target.displayName ?? null })
-            }}
-            onDelete={() => {
-              // Like a local worktree delete: the dialog closes at once, the row shows it
-              // removing, and the destroy runs in the background (a failure is a toast).
-              setRequested(null)
-              void destroyCloudPrimary(target)
-            }}
-          />
-        </DialogFooter>
+        <DeleteCloudWorkspaceHeader worktree={target} dirtyCounts={new Map()} />
+        <DeleteCloudWorkspaceFooter
+          workspaceId={target.id}
+          isDeleting={false}
+          onArchive={() => {
+            setRequested(null)
+            // The ordinary archive: the archived page at once when it's in front, else Undo.
+            void runArchiveCloudWorkspace(target.id, { name: target.displayName ?? null })
+          }}
+          onDelete={() => {
+            // Like a local worktree delete: the dialog closes at once, the row shows it
+            // removing, and the destroy runs in the background (a failure is a toast).
+            setRequested(null)
+            void destroyCloudPrimary(target)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )

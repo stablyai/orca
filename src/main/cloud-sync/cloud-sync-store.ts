@@ -94,6 +94,12 @@ export function createCloudSyncStore(userDataPath: string) {
       }
       return { version: 1, folder, lastSyncedAt: null, entries: {} }
     },
+    /** The folder the saved index describes, whichever it is (null without a saved index). */
+    async indexFolder(workspaceId: string): Promise<string | null> {
+      const raw = await readFile(indexPath(workspaceId), 'utf8').catch(() => null)
+      const parsed = raw ? IndexSchema.safeParse(safeJson(raw)) : null
+      return parsed?.success ? parsed.data.folder : null
+    },
     async writeIndex(workspaceId: string, index: CloudSyncIndex): Promise<void> {
       await mkdir(dir, { recursive: true })
       await writeJson(indexPath(workspaceId), index)

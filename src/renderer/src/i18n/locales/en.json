@@ -16761,7 +16761,8 @@
             "wakeLabel": "Let visitors wake the workspace",
             "tryAgain": "Try again",
             "sharePortLabel": "Share port {{port}}…",
-            "portInvalidReserved": "Enter a port from 1 to 65535. Ports {{ports}} are used by Orca."
+            "portInvalidReserved": "Enter a port from 1 to 65535. Ports {{ports}} are used by Orca.",
+            "creating": "Creating…"
           }
         }
       },
@@ -20370,7 +20371,8 @@
               "title": "Sign out of Orca?",
               "cancel": "Cancel",
               "action": "Sign out",
-              "description2": "You'll lose access to your cloud workspaces until you sign in again. Local workspaces aren't affected."
+              "description2": "You'll lose access to your cloud workspaces until you sign in again. Local workspaces aren't affected.",
+              "signingOut": "Signing out…"
             }
           }
         }
@@ -24120,7 +24122,6 @@
     "cloudRemoteDesktop": {
       "starting": "Starting remote desktop…",
       "tabTitle": "Remote desktop",
-      "stillStarting": "Still starting…",
       "retry": "Try again",
       "notCloudTitle": "Remote desktop is only available in cloud workspaces.",
       "notCloudDetail": "Create a cloud workspace to run apps with a screen.",
@@ -24138,7 +24139,6 @@
       "signIn": "Sign in",
       "createWorkspace": "Create workspace",
       "slowDetail": "The first start in a sandbox can take up to a minute.",
-      "dismiss": "Dismiss",
       "openMenuItem": "Open remote desktop",
       "startingTitle": "The workspace is still starting or waking.",
       "archivedTitle": "This workspace is archived.",
@@ -24157,8 +24157,6 @@
       "wakeFailedDetail": "Your files are safe.",
       "unarchive": "Unarchive",
       "waking": "Waking sandbox…",
-      "unarchiving": "Unarchiving workspace…",
-      "wakingDetail": "The remote desktop opens when it’s awake.",
       "paletteDescription": "Open the sandbox’s desktop in a tab.",
       "verbs": {
         "remoteDesktop": "remote desktop",
@@ -24178,7 +24176,9 @@
         "wakingDetail": "The remote desktop reconnects when it’s awake.",
         "asleepDetail": "Wake it to reconnect. Apps that were open on the remote desktop need to be started again. Your files are safe.",
         "asleepTitle": "This workspace is asleep.",
-        "waking": "Waking…"
+        "waking": "Waking…",
+        "starting": "Starting…",
+        "notStarted": "Didn’t start"
       }
     },
     "orcaCloud": {
@@ -27556,7 +27556,8 @@
     "otherAccountDetail": "This computer uses {{email}} for {{agent}}.",
     "switchAccount": "Switch account",
     "switchAccountDetail": "Switch accounts in your browser, then start {{agent}} there again to sign in.",
-    "otherAccountToast": "{{agent}} on {{host}} is signed in as {{email}}"
+    "otherAccountToast": "{{agent}} on {{host}} is signed in as {{email}}",
+    "signingOut": "Signing out…"
   },
   "vmBuildAgentSignIn": {
     "optional": "optional",

@@ -3,9 +3,7 @@
 import { archiveDialogKeptLine } from '@/components/orca-cloud/archive-snapshot-copy'
 import { useArchiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
 import type React from 'react'
-import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { InlineError } from '@/components/ui/inline-error'
 import {
   Dialog,
   DialogContent,
@@ -14,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-workspaces-wire'
 import { memberName, type MemberDirectory } from './cloud-workspace-format'
@@ -66,11 +65,17 @@ export function CloudWorkspaceConfirmDialog({
   // How long archive keeps it, in the same relative words as the Archive tooltip.
   const archiveKept = archiveDialogKeptLine(t, useArchiveTtlDays())
   const losesManagement = pending.kind === 'owner' && w.ownerUserId === selfId && !canAdmin
-  // Destructive for someone else (their agents stop, or you lose access): focus starts on Cancel.
+  // Destructive for someone else (their agents stop, or you lose access): focus starts on Cancel,
+  // as upstream's destructive confirms do; otherwise on the action.
   const focusCancel = losesManagement || pending.kind === 'archive' || pending.kind === 'delete'
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onCancel()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        size="confirm"
+        surface={pending.kind === 'delete' ? 'security' : undefined}
+        busy={busy}
+        initialFocus={focusCancel ? 'cancel' : undefined}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {pending.kind === 'delete' ? (
@@ -92,7 +97,7 @@ export function CloudWorkspaceConfirmDialog({
           ) : (
             <>
               {/* What the change does, before who manages it afterwards. */}
-              <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted-foreground">
+              <ul className="list-disc space-y-1 pl-5 text-left text-[13px] text-muted-foreground">
                 {ownerChangeConsequences(
                   w.ownerUserId === selfId ? null : memberName(directory, w.ownerUserId, selfId, t),
                   t
@@ -114,31 +119,25 @@ export function CloudWorkspaceConfirmDialog({
             </>
           )}
         </DialogHeader>
-        {error ? <InlineError title={error} density="compact" /> : null}
+        {error ? <DialogError>{error}</DialogError> : null}
         <DialogFooter>
-          {/* Giving away your own access starts on Cancel, so Enter cannot do it by accident. */}
+          <DialogCancel>{t('auto.components.cloudWorkspaces.cancel', 'Cancel')}</DialogCancel>
           <Button
             type="button"
-            variant="ghost"
-            onClick={onCancel}
-            autoFocus={focusCancel}
+            size="sm"
+            variant={pending.kind === 'delete' ? 'destructive' : 'default'}
+            onClick={onConfirm}
+            autoFocus={!focusCancel}
             disabled={busy}
           >
-            {t('auto.components.cloudWorkspaces.cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant={pending.kind === 'delete' ? 'destructive' : 'default'}
-            onClick={busy ? undefined : onConfirm}
-            autoFocus={!focusCancel}
-            aria-disabled={busy || undefined}
-            aria-busy={busy || undefined}
-          >
-            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {pending.kind === 'delete'
-              ? t('auto.components.sidebar.DeleteCloudWorkspace.delete', 'Delete')
+              ? busy
+                ? t('worktree.delete.deletingEllipsis', 'Deleting…')
+                : t('auto.components.sidebar.DeleteCloudWorkspace.delete', 'Delete')
               : pending.kind === 'archive'
-                ? t('auto.components.cloudWorkspaces.archive', 'Archive')
+                ? busy
+                  ? t('orcaCloudWorkspace.archiveNow.archiving', 'Archiving…')
+                  : t('auto.components.cloudWorkspaces.archive', 'Archive')
                 : busy
                   ? t('auto.components.cloudWorkspaces.ownerChange.changing', 'Changing owner…')
                   : t('auto.components.cloudWorkspaces.makeOwner', 'Make owner')}

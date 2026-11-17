@@ -13,7 +13,7 @@ import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { isCloudRemoteDesktopUrl } from '../../../../../shared/hosted-sandbox/cloud-remote-desktop'
+import { isCloudRemoteDesktopTabUrl } from '../../../../../shared/hosted-sandbox/cloud-remote-desktop'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getLiveBrowserUrl } from '../../browser-pane/describe-page/live-browser-url-registry'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -101,7 +101,7 @@ export default function BrowserTab({
     // invalid URL — leave disabled
   }
   const tabLabel = getBrowserTabLabel(tab, t)
-  const isRemoteDesktop = isCloudRemoteDesktopUrl(tab.url)
+  const isRemoteDesktop = isCloudRemoteDesktopTabUrl(tab.url)
   const audible = useAppStore((s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
   )

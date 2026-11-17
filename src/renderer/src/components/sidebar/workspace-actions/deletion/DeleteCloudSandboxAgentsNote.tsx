@@ -42,7 +42,7 @@ export function DeleteCloudSandboxAgentsNote({
     return null
   }
   return (
-    <p className="text-xs text-muted-foreground">
+    <p className="text-[12.5px] text-muted-foreground">
       {t(
         'auto.components.sidebar.DeleteWorktreeDialog.cloudSignsAgentsOut',
         'Signs agents out on the sandbox first.'

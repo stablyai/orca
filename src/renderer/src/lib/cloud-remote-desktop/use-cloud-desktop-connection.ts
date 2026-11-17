@@ -3,10 +3,11 @@ import { useAppStore } from '@/store'
 import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { refreshCloudWorkspaceStatus } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useCloudWorkspaceView } from '@/components/orca-cloud/use-cloud-workspace-view'
-import type {
-  CloudRemoteDesktopFailureCode,
-  RemoteDesktopPageState,
-  RemoteDesktopPauseReason
+import {
+  CLOUD_REMOTE_DESKTOP_PENDING_URL,
+  type CloudRemoteDesktopFailureCode,
+  type RemoteDesktopPageState,
+  type RemoteDesktopPauseReason
 } from '../../../../shared/hosted-sandbox/cloud-remote-desktop'
 import { requestCloudRemoteDesktop } from './open-cloud-remote-desktop'
 import { useRemoteDesktopPageState } from './remote-desktop-page-state'
@@ -15,6 +16,8 @@ import { useRemoteDesktopPageState } from './remote-desktop-page-state'
 export type CloudDesktopPhase =
   | { kind: 'connected' }
   | { kind: 'connecting' }
+  /** A new tab: Orca is starting the desktop for the first time. */
+  | { kind: 'starting' }
   /** Orca is opening the desktop again (after a wake, a dropped forward, an app restart). */
   | { kind: 'reconnecting' }
   | { kind: 'asleep' }
@@ -49,10 +52,13 @@ export function desktopNeedsSession(page: RemoteDesktopPageState | null): boolea
 export function deriveCloudDesktopPhase(input: {
   isCloud: boolean
   sandbox: string
+  /** The tab has no desktop page yet (it opened before the desktop started). */
+  pending?: boolean
   page: RemoteDesktopPageState | null
   attempt: Attempt
 }): CloudDesktopPhase {
-  const { isCloud, sandbox, page, attempt } = input
+  const { isCloud, sandbox, pending = false, page, attempt } = input
+  const opening: CloudDesktopPhase = { kind: pending ? 'starting' : 'reconnecting' }
   if (isCloud) {
     if (sandbox === 'sleeping') {
       return { kind: 'asleep' }
@@ -68,9 +74,9 @@ export function deriveCloudDesktopPhase(input: {
     }
   }
   if (attempt.status === 'running') {
-    return { kind: 'reconnecting' }
+    return opening
   }
-  if (desktopNeedsSession(page)) {
+  if (pending || desktopNeedsSession(page)) {
     if (attempt.status === 'failed') {
       // Found asleep on the way: say so even before the status poll catches up.
       return attempt.code === 'not_running'
@@ -78,9 +84,7 @@ export function deriveCloudDesktopPhase(input: {
         : { kind: 'failed', code: attempt.code }
     }
     // Reopened every time, yet the page still has no session: stop and offer Reconnect.
-    return attempt.tries >= MAX_AUTO_ATTEMPTS
-      ? { kind: 'failed', code: 'forward_failed' }
-      : { kind: 'reconnecting' }
+    return attempt.tries >= MAX_AUTO_ATTEMPTS ? { kind: 'failed', code: 'forward_failed' } : opening
   }
   if (page?.connection === 'connected') {
     return { kind: 'connected' }
@@ -155,7 +159,8 @@ export function useCloudDesktopConnection({
   )
 
   const sandboxUp = !view.isCloud || view.state === 'running' || view.state === 'unknown'
-  const needsSession = desktopNeedsSession(page)
+  const pending = url === CLOUD_REMOTE_DESKTOP_PENDING_URL
+  const needsSession = pending || desktopNeedsSession(page)
   const connected = page?.connection === 'connected'
 
   // A connected page, or a sandbox that went down and came back, starts the budget over.
@@ -188,6 +193,7 @@ export function useCloudDesktopConnection({
     phase: deriveCloudDesktopPhase({
       isCloud: view.isCloud,
       sandbox: view.state,
+      pending,
       page,
       attempt
     }),

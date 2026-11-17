@@ -10,6 +10,7 @@ import type {
   CloudSyncView
 } from '../../shared/cloud-sync/cloud-sync-contract'
 import {
+  adoptLegacyFolder,
   cloudRuntimesFrom,
   previewRemoval,
   removeLocalCopy,
@@ -71,6 +72,8 @@ export function createCloudSyncService(deps: CloudSyncServiceDeps) {
   const archiveCheckedAt = new Map<string, number>()
   /** Copies already removed (archived or deleted); nothing to check or remove again. */
   const retired = new Set<string>()
+  /** Workspaces whose old-named folder was checked this run (moved, or left as it was). */
+  const adopted = new Set<string>()
   let reconciling: Promise<void> | null = null
   let again = false
   let disposed = false
@@ -168,6 +171,14 @@ export function createCloudSyncService(deps: CloudSyncServiceDeps) {
         return
       }
       known.add(runtime.workspaceId)
+      if (!adopted.has(runtime.workspaceId)) {
+        adopted.add(runtime.workspaceId)
+        await adoptLegacyFolder(deps.store, runtime, runtimes).catch((error: unknown) =>
+          log(
+            `[cloud-sync] ${runtime.workspaceId}: kept the old folder (${error instanceof Error ? error.message : String(error)})`
+          )
+        )
+      }
       if (runtime.gone) {
         await retire(runtime, 'deleted')
         continue

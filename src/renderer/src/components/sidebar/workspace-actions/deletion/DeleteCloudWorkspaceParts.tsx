@@ -5,10 +5,10 @@
 import { ArchiveSnapshotTooltip } from '@/components/orca-cloud/ArchiveSnapshotTooltip'
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Archive, Loader2, Trash2 } from 'lucide-react'
 import { cloudSyncRemovalPreview } from '@/lib/orca-cloud/cloud-sync-store'
 import { Button } from '@/components/ui/button'
-import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloudSshWorktree } from '../cloud-ssh/use-cloud-ssh-status'
 import { DeleteCloudSandboxAgentsNote } from './DeleteCloudSandboxAgentsNote'
@@ -21,6 +21,8 @@ import { runArchiveCloudWorkspace } from '@/components/orca-cloud/cloud-workspac
 import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { cloudArchiveHookNeedsWake } from '@/components/orca-cloud/cloud-archive-hook-flow'
 import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
+
+const NOTE_CLASS = 'text-[12.5px] text-muted-foreground'
 
 export function DeleteCloudWorkspaceHeader({
   worktree,
@@ -44,62 +46,68 @@ export function DeleteCloudWorkspaceHeader({
   const running = view.state === 'running'
   const localCopy = useCloudSyncRemovalPreview(worktree.id)
   const hookWakes = useArchiveHookNeedsWake(worktree.id)
+  // The unified confirm layout: question title, a meta line (state, repo, branch), the one
+  // consequence line, then single lines below the header: amber for what is lost, muted otherwise.
   return (
     <>
-      <DialogTitle className="text-sm">
-        {t('auto.components.sidebar.DeleteCloudWorkspace.title', 'Delete {{name}}?', {
-          name: worktree.displayName ?? ''
-        })}
-      </DialogTitle>
-      <DialogDescription>
-        {t(
-          'auto.components.sidebar.DeleteCloudWorkspace.bodyNoSnapshot',
-          'Deletes the workspace and all its files, chats and uncommitted changes. This can’t be undone.'
-        )}
-      </DialogDescription>
-      {/* The files live in the sandbox: name, repo and branch, and its state; no local path. */}
-      <div className="mt-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs">
-        <div className="truncate font-medium text-foreground">{worktree.displayName}</div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-muted-foreground">
-          <CloudStateDot state={view.state} />
-          <span>{cloudStateLabel(view.state, t)}</span>
-          {where ? <span className="truncate">· {where}</span> : null}
-        </div>
-        {running && uncommittedCount !== undefined ? (
-          <div className="mt-0.5 text-muted-foreground">
+      <DialogHeader>
+        <DialogTitle className="break-all">
+          {t('auto.components.sidebar.DeleteCloudWorkspace.title', 'Delete {{name}}?', {
+            name: worktree.displayName ?? ''
+          })}
+        </DialogTitle>
+        <DialogDescription size="compact">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <CloudStateDot state={view.state} />
+            <span>{cloudStateLabel(view.state, t)}</span>
+            {where ? <span className="truncate">· {where}</span> : null}
+          </span>
+        </DialogDescription>
+        <DialogDescription>
+          {t(
+            'auto.components.sidebar.DeleteCloudWorkspace.bodyNoSnapshot',
+            'Deletes the workspace and all its files, chats and uncommitted changes. This can’t be undone.'
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      {running && uncommittedCount !== undefined && uncommittedCount > 0 ? (
+        <DialogWarning>
+          {t(
+            'auto.components.sidebar.DeleteCloudWorkspace.uncommitted',
+            '{{count}} uncommitted changes',
+            {
+              count: uncommittedCount,
+              defaultValue_one: '{{count}} uncommitted change'
+            }
+          )}
+        </DialogWarning>
+      ) : null}
+      {localCopy?.hasLocalCopy ? (
+        localCopy.editedHere > 0 ? (
+          <DialogWarning data-cloud-sync-removal>
             {t(
-              'auto.components.sidebar.DeleteCloudWorkspace.uncommitted',
-              '{{count}} uncommitted changes',
+              'orcaCloudSync.removalEdited',
+              '{{count}} changed files on this computer will be removed.',
               {
-                count: uncommittedCount,
-                defaultValue_one: '{{count}} uncommitted change'
+                count: localCopy.editedHere,
+                defaultValue_one: '{{count}} changed file on this computer will be removed.'
               }
             )}
-          </div>
-        ) : null}
-        {localCopy?.hasLocalCopy ? (
-          <div className="mt-0.5 text-muted-foreground" data-cloud-sync-removal>
-            {localCopy.editedHere > 0
-              ? t(
-                  'orcaCloudSync.removalEdited',
-                  '{{count}} changed files on this computer will be removed.',
-                  {
-                    count: localCopy.editedHere,
-                    defaultValue_one: '{{count}} changed file on this computer will be removed.'
-                  }
-                )
-              : t('orcaCloudSync.removal', 'The copy on this computer is removed too.')}
-          </div>
-        ) : null}
-        {hookWakes ? (
-          <div className="mt-0.5 text-muted-foreground" data-cloud-archive-hook-wake>
-            {t(
-              'auto.components.sidebar.DeleteCloudWorkspace.archiveHookWake',
-              'It wakes first to run the archive script in orca.yaml.'
-            )}
-          </div>
-        ) : null}
-      </div>
+          </DialogWarning>
+        ) : (
+          <p className={NOTE_CLASS} data-cloud-sync-removal>
+            {t('orcaCloudSync.removal', 'The copy on this computer is removed too.')}
+          </p>
+        )
+      ) : null}
+      {hookWakes ? (
+        <p className={NOTE_CLASS} data-cloud-archive-hook-wake>
+          {t(
+            'auto.components.sidebar.DeleteCloudWorkspace.archiveHookWake',
+            'It wakes first to run the archive script in orca.yaml.'
+          )}
+        </p>
+      ) : null}
       <DeleteCloudSandboxAgentsNote worktree={worktree} />
     </>
   )
@@ -137,57 +145,59 @@ function useCloudSyncRemovalPreview(
   return preview
 }
 
+/**
+ * Cancel, then Delete; "Archive" is the alternate on the left, like upstream's "Sleep workspace
+ * instead". Focus starts on Cancel (the DialogContent's `initialFocus="cancel"`), as for local delete.
+ */
 export function DeleteCloudWorkspaceFooter({
   workspaceId,
   isDeleting,
-  onCancel,
   onArchive,
-  onDelete,
-  cancelButtonRef
+  onDelete
 }: {
   /** LIFECYCLE-MATRIX: "Archive" only where archiving applies (never on an archived one). */
   workspaceId: string
   isDeleting: boolean
-  onCancel: () => void
   onArchive: () => void
   onDelete: () => void
-  /** Initial focus: deleting the sandbox is irreversible, so Enter must not do it. */
-  cancelButtonRef: React.RefObject<HTMLButtonElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const lifecycle = useCloudWorkspaceActions(workspaceId)
   const offersArchive = !lifecycle || lifecycle.offers('archiveInsteadOfDelete')
   return (
-    <>
+    <DialogFooter
+      start={
+        offersArchive ? (
+          // What archive keeps, for how long, and that it costs no sandbox hours.
+          <ArchiveSnapshotTooltip>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onArchive}
+              disabled={isDeleting || lifecycle?.allows('archiveInsteadOfDelete') === false}
+            >
+              {t('auto.components.sidebar.DeleteCloudWorkspace.archiveInstead', 'Archive')}
+            </Button>
+          </ArchiveSnapshotTooltip>
+        ) : null
+      }
+    >
+      <DialogCancel disabled={isDeleting}>
+        {t('auto.components.sidebar.DeleteCloudWorkspace.cancel', 'Cancel')}
+      </DialogCancel>
       <Button
-        ref={cancelButtonRef}
-        data-dialog-cancel=""
-        variant="ghost"
+        type="button"
+        variant="destructive"
         size="sm"
-        onClick={onCancel}
+        onClick={onDelete}
         disabled={isDeleting}
       >
-        {t('auto.components.sidebar.DeleteCloudWorkspace.cancel', 'Cancel')}
+        {isDeleting
+          ? t('worktree.delete.deletingEllipsis', 'Deleting…')
+          : t('auto.components.sidebar.DeleteCloudWorkspace.delete', 'Delete')}
       </Button>
-      {/* What archive keeps, for how long, and that it costs no sandbox hours (one shared definition). */}
-      {offersArchive ? (
-        <ArchiveSnapshotTooltip>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onArchive}
-            disabled={isDeleting || lifecycle?.allows('archiveInsteadOfDelete') === false}
-          >
-            <Archive />
-            {t('auto.components.sidebar.DeleteCloudWorkspace.archiveInstead', 'Archive')}
-          </Button>
-        </ArchiveSnapshotTooltip>
-      ) : null}
-      <Button variant="destructive" size="sm" onClick={onDelete} disabled={isDeleting}>
-        {isDeleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-        {t('auto.components.sidebar.DeleteCloudWorkspace.delete', 'Delete')}
-      </Button>
-    </>
+    </DialogFooter>
   )
 }
 
