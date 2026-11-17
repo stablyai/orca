@@ -7,7 +7,7 @@ import { describeError } from '../cloud-workspaces/cloud-workspace-errors'
 import { RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { runSleepWorktree } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
+import { runSleepWorktreeVerified } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
 import { openPlansDialog } from '@/components/billing/plans/plans-dialog-store'
 import { signInAgainMessage } from '@/lib/orca-cloud/orca-sign-in-again'
 import { signInAgainToastAction } from '@/lib/orca-cloud/orca-sign-in-again-action'
@@ -245,7 +245,9 @@ export async function runArchiveCloudWorkspace(
   // A Delete that starts while this runs destroys the sandbox; its sleep and archive then fail
   // for a workspace that is going away, which is not worth an error toast.
   const sleep = (id: string): Promise<readonly { completed: boolean }[] | void> =>
-    isCloudWorkspaceDeleting(id) ? Promise.resolve() : runSleepWorktree(id)
+    isCloudWorkspaceDeleting(id)
+      ? Promise.resolve()
+      : runSleepWorktreeVerified(id).then((completed) => [{ completed }])
   const target = cloudWorkspaceTarget(workspaceId)
   const [localCopy, hookNeedsWake] = await Promise.all([
     cloudSyncRemovalPreview(workspaceId).catch(() => undefined),
