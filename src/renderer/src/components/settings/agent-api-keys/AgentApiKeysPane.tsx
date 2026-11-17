@@ -296,6 +296,7 @@ export function AgentApiKeysPane({
                         <AgentApiKeyEditor
                           agent={agent}
                           initial={apiKey}
+                          inAccount={Boolean(cloud?.signedIn && cloud.managed.includes(apiKey.id))}
                           hosts={hosts}
                           onSave={async (request) => {
                             const failure = await model.save(request)

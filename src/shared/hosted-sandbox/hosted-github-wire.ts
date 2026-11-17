@@ -53,7 +53,10 @@ export const HostedGithubUserResponseSchema = z.union([
   z.object({
     connected: z.literal(true),
     login: z.string().min(1),
-    githubUserId: z.number().int()
+    githubUserId: z.number().int(),
+    // The connection exists but GitHub no longer honours it (expired, or refused): reconnect. Older control
+    // planes omit it.
+    reconnect: z.literal(true).optional().catch(undefined)
   }),
   z.object({ connected: z.literal(false) })
 ])

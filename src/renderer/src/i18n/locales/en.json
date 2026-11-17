@@ -13886,6 +13886,8 @@
             "pending": "Finish in your browser",
             "cancel": "Cancel",
             "connectedAs": "Connected as @{{login}}",
+            "needsReconnect": "GitHub stopped accepting the connection for @{{login}}. Reconnect so commits, pull requests and comments show as you again.",
+            "reconnect": "Reconnect GitHub",
             "disconnect": "Disconnect",
             "error": "Couldn't connect GitHub.",
             "tryAgain": "Try again",
@@ -28091,7 +28093,8 @@
       "row": "{{agent}}: your API key ••••{{hint}} is only on this computer",
       "failed": "Couldn’t save {{name}}. Nothing was changed.",
       "rowSaved": "{{agent}}: your API key ••••{{hint}}",
-      "scopeNote": "Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces."
+      "scopeNote": "Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces.",
+      "scopeNoteInAccount": "Also saved to your Orca account and used in your cloud workspaces. Saving here updates that copy."
     },
     "gatewayModelDefaultHint": "Leave empty to use the gateway’s default model."
   },
