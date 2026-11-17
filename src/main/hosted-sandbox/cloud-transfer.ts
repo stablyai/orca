@@ -36,12 +36,18 @@ import {
 import {
   cleanUpCloud,
   importBundle,
+  localCommitTips,
   packInCloud,
   pickCloudWorktree,
   type Prepared,
   WorktreeListingSchema
 } from './cloud-transfer-steps'
-import { busy, CloudTransferError, createCloudTransferCancels } from './cloud-transfer-cancel'
+import {
+  busy,
+  CloudTransferError,
+  createCloudTransferCancels,
+  preparedValue
+} from './cloud-transfer-cancel'
 import { downloadCloudFile } from './cloud-transfer-download'
 import { createHostedRuntimeEnvironmentCall } from './hosted-runtime-environment-call'
 import { findCloudRuntime } from './hosted-workspace-service'
@@ -157,7 +163,9 @@ export function installCloudTransferHandlers(deps: {
           throw new Error('Could not find the workspace on the cloud host.')
         }
         selector = `id:${worktree.id}`
-        const { manifest, archiveBytes } = await packInCloud(call, selector, signal)
+        // Only what this computer lacks travels: its ref tips bound the bundle.
+        const have = await localCommitTips(repoPath)
+        const { manifest, archiveBytes } = await packInCloud(call, selector, signal, have)
         step('downloading', { bytes: 0, totalBytes: archiveBytes })
         await mkdir(dir, { recursive: true })
         const tarPath = join(dir, 'transfer.tar')
@@ -174,35 +182,21 @@ export function installCloudTransferHandlers(deps: {
         // The VM's archive is untrusted: regular files and dirs only, no escapes, capped.
         await safeExtractTar(tarPath, dir, { maxBytes: CLOUD_TRANSFER_MAX_BYTES })
         await rm(tarPath, { force: true })
-        const branch = manifest.hasBundle
-          ? await importBundle(repoPath, join(dir, 'repo.bundle'), manifest)
-          : null
+        const branch =
+          manifest.hasBundle || manifest.headLocal
+            ? await importBundle(
+                repoPath,
+                manifest.hasBundle ? join(dir, 'repo.bundle') : null,
+                manifest
+              )
+            : null
         if (!branch) {
           throw new CloudTransferError('no_commits', 'The cloud workspace has no commits to move.')
         }
         const entry = { dir, manifest, repoPath, workspaceId: args.workspaceId }
         prepared.set(transferId, entry)
         await persistTransfer(entry)
-        // A pushed branch tracks itself: then its base is the project's default, not itself.
-        const upstream = manifest.upstream?.replace(/^[^/]+\//, '') ?? null
-        const baseBranch = upstream && upstream !== manifest.branch ? upstream : null
-        return {
-          ok: true,
-          value: {
-            transferId,
-            repoId,
-            branch,
-            cloudBranch: manifest.branch,
-            baseBranch,
-            counts: {
-              untrackedFiles: manifest.untrackedFiles,
-              claudeSessions: manifest.claudeSessions,
-              codexSessions: manifest.codexSessions,
-              hasChanges:
-                manifest.stagedBytes + manifest.unstagedBytes > 0 || manifest.untrackedFiles > 0
-            }
-          }
-        }
+        return { ok: true, value: preparedValue(transferId, repoId, branch, manifest) }
       } catch (error) {
         await rm(dir, { recursive: true, force: true }).catch(() => undefined)
         if (signal.aborted) {

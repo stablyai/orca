@@ -20,6 +20,8 @@ export const CloudTransferManifestSchema = z
     head: z.string().max(64).nullable(),
     upstream: z.string().max(255).nullable(),
     hasBundle: z.boolean(),
+    /** No bundle needed: HEAD is a commit the desktop already has. */
+    headLocal: z.boolean().optional(),
     stagedBytes: z.number().int().nonnegative(),
     unstagedBytes: z.number().int().nonnegative(),
     untrackedFiles: z.number().int().nonnegative(),
@@ -37,8 +39,11 @@ export const CloudTransferResultSchema = z
  * Bash run in the cloud worktree (cwd) by an orcad terminal. Writes one tar with: a git bundle of
  * HEAD, its branch and upstream; staged and unstaged binary diffs; untracked non-ignored files;
  * Claude Code project sessions and Codex rollouts whose cwd is this worktree; a manifest.
+ * `have`: commits the desktop already has (its ref tips). The bundle leaves out everything they
+ * reach, so only the work the desktop lacks travels; none needed when HEAD is one of them.
  */
-export function cloudTransferPackScript(): string {
+export function cloudTransferPackScript(have: readonly string[] = []): string {
+  const haveList = have.filter((sha) => /^[0-9a-f]{40,64}$/.test(sha)).join(' ')
   return String.raw`set -euo pipefail
 root="$PWD"
 out="$root/${CLOUD_TRANSFER_DIR}"
@@ -53,11 +58,18 @@ branch="$(git symbolic-ref --quiet --short HEAD || true)"
 head="$(git rev-parse --verify --quiet HEAD || true)"
 upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
 has_bundle=false
+head_local=false
+not=()
+for c in ${haveList}; do git cat-file -e "$c^{commit}" 2>/dev/null && not+=("^$c"); done
 if [ -n "$head" ]; then
   refs=(HEAD)
   [ -n "$branch" ] && refs+=("refs/heads/$branch")
   [ -n "$upstream" ] && git rev-parse --verify --quiet "refs/remotes/$upstream" >/dev/null && refs+=("refs/remotes/$upstream")
-  git bundle create "$stage/repo.bundle" "${'$'}{refs[@]}" >/dev/null 2>&1 && has_bundle=true
+  if [ "${'$'}{#not[@]}" -gt 0 ] && [ -z "$(git rev-list -n1 HEAD "${'$'}{not[@]}")" ]; then
+    head_local=true
+  else
+    git bundle create "$stage/repo.bundle" "${'$'}{refs[@]}" ${'$'}{not[@]+"${'$'}{not[@]}"} >/dev/null 2>&1 && has_bundle=true
+  fi
   git diff --cached --binary >"$stage/staged.patch"
   git diff --binary >"$stage/unstaged.patch"
 else
@@ -86,11 +98,11 @@ if [ -d "$codex_home/sessions" ]; then
 fi
 codex=$(find "$stage/codex" -name '*.jsonl' -type f | wc -l | tr -d ' ')
 ORCA_T_ROOT="$root" ORCA_T_BRANCH="$branch" ORCA_T_HEAD="$head" ORCA_T_UPSTREAM="$upstream" \
-ORCA_T_BUNDLE="$has_bundle" ORCA_T_STAGED="$(wc -c <"$stage/staged.patch")" ORCA_T_UNSTAGED="$(wc -c <"$stage/unstaged.patch")" \
+ORCA_T_BUNDLE="$has_bundle" ORCA_T_HEAD_LOCAL="$head_local" ORCA_T_STAGED="$(wc -c <"$stage/staged.patch")" ORCA_T_UNSTAGED="$(wc -c <"$stage/unstaged.patch")" \
 ORCA_T_UNTRACKED="$untracked" ORCA_T_CLAUDE="$claude" ORCA_T_CODEX="$codex" node -e '
 const e = process.env, n = (v) => Number(String(v).trim()) || 0, s = (v) => (v ? v : null)
 process.stdout.write(JSON.stringify({ version: 1, root: e.ORCA_T_ROOT, branch: s(e.ORCA_T_BRANCH), head: s(e.ORCA_T_HEAD),
-  upstream: s(e.ORCA_T_UPSTREAM), hasBundle: e.ORCA_T_BUNDLE === "true", stagedBytes: n(e.ORCA_T_STAGED),
+  upstream: s(e.ORCA_T_UPSTREAM), hasBundle: e.ORCA_T_BUNDLE === "true", headLocal: e.ORCA_T_HEAD_LOCAL === "true", stagedBytes: n(e.ORCA_T_STAGED),
   unstagedBytes: n(e.ORCA_T_UNSTAGED), untrackedFiles: n(e.ORCA_T_UNTRACKED), claudeSessions: n(e.ORCA_T_CLAUDE), codexSessions: n(e.ORCA_T_CODEX) }))
 ' >"$stage/manifest.json"
 tar -cf "$out/transfer.tar" -C "$stage" .
