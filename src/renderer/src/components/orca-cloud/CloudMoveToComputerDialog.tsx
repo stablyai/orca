@@ -1,14 +1,6 @@
 // "Move to this computer" confirm dialog: mounted once in App. Once the move starts, its progress
 // and result are the progress card in the notification stack (CloudMoveProgressCard).
-import React, { useRef } from 'react'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { useTranslate } from '@/i18n/use-translate'
+import React from 'react'
 import { runOrcaCloudTransferToLocal } from '@/lib/orca-cloud-transfer-flow'
 import { reapplyOrcaCloudTransfer } from '@/lib/orca-cloud-transfer-reapply'
 import {
@@ -22,8 +14,8 @@ import { useAppStore } from '@/store'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { runArchiveCloudWorkspace } from './cloud-workspace-actions'
 import { returnFocusToWorkspace } from './cloud-focus-return'
-import { CloudMoveToComputerView, type CloudMoveConflicts } from './CloudMoveToComputerView'
-import { cloudMoveTitle } from './cloud-move-copy'
+import { CloudMoveConfirmDialog } from './CloudMoveConfirmDialog'
+import type { CloudMoveConflicts } from './CloudMoveToComputerView'
 
 /** "Apply changes again" for a failed apply or a partial result on an existing local worktree. */
 export function cloudMoveReapplyFor(state: CloudMoveState): (() => void) | undefined {
@@ -92,8 +84,6 @@ export function CloudMoveToComputerDialogHost({
   conflictsFor: (workspaceId: string) => CloudMoveConflicts
   runningAgentsFor: (workspaceId: string) => number
 }): React.JSX.Element | null {
-  const t = useTranslate()
-  const titleRef = useRef<HTMLHeadingElement>(null)
   const state = useCloudMoveState()
   // Only the confirm step is a dialog: the running move and its result are the progress card.
   if (state.stage !== 'confirm') {
@@ -101,50 +91,16 @@ export function CloudMoveToComputerDialogHost({
   }
   const runningAgents = runningAgentsFor(state.workspaceId)
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) {
-          closeMoveToThisComputer()
-        }
+    <CloudMoveConfirmDialog
+      state={state}
+      conflicts={conflictsFor(state.workspaceId)}
+      runningAgents={runningAgents}
+      onConfirm={() => {
+        startCloudMove(state, runningAgents)
+        returnFocusAfterConfirm()
       }}
-    >
-      <DialogContent
-        className="top-[18vh] max-w-md translate-y-0"
-        // Start on the title, not the primary action: Enter must not start a move.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          titleRef.current?.focus()
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle ref={titleRef} tabIndex={-1}>
-            {cloudMoveTitle(state, t)}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            {t('orcaCloudMove.description', 'Copy this cloud workspace to a local workspace.')}
-          </DialogDescription>
-        </DialogHeader>
-        <CloudMoveToComputerView
-          state={state}
-          conflicts={conflictsFor(state.workspaceId)}
-          runningAgents={runningAgents}
-          now={0}
-          onConfirm={() => {
-            startCloudMove(state, runningAgents)
-            returnFocusAfterConfirm()
-          }}
-          onArchiveAfterChange={setMoveArchiveAfter}
-          onCancelMove={noop}
-          onCancel={closeMoveToThisComputer}
-          onClose={closeMoveToThisComputer}
-          onOpenLocal={noop}
-          onOpenFolder={noop}
-          onArchiveCloud={noop}
-        />
-      </DialogContent>
-    </Dialog>
+      onClose={closeMoveToThisComputer}
+      onArchiveAfterChange={setMoveArchiveAfter}
+    />
   )
 }
-
-const noop = (): void => {}

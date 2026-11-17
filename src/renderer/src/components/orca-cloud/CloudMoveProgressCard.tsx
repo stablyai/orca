@@ -18,14 +18,11 @@ import {
   ProgressCardHeader,
   useProgressCardExit
 } from '../maintenance/progress-card/ProgressCard'
-import { runArchiveCloudWorkspace } from './cloud-workspace-actions'
 import { CloudMoveToComputerView } from './CloudMoveToComputerView'
 import { cloudMoveReapplyFor, startCloudMove } from './CloudMoveToComputerDialog'
 import { cloudMoveTitle } from './cloud-move-copy'
 
 export type CloudMoveCardState = Extract<CloudMoveState, { stage: 'running' | 'done' | 'failed' }>
-
-const noop = (): void => {}
 
 /** The card's body for one state (fixtures render it without the stores). */
 export function CloudMoveProgressCardView({
@@ -38,8 +35,7 @@ export function CloudMoveProgressCardView({
   onRetry,
   onReapply,
   onOpenLocal,
-  onOpenFolder,
-  onArchiveCloud
+  onOpenFolder
 }: {
   state: CloudMoveCardState
   now: number
@@ -51,7 +47,6 @@ export function CloudMoveProgressCardView({
   onReapply?: () => void
   onOpenLocal: (worktreeId: string) => void
   onOpenFolder: (dir: string) => void
-  onArchiveCloud: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const running = state.stage === 'running'
@@ -70,17 +65,12 @@ export function CloudMoveProgressCardView({
         />
         <CloudMoveToComputerView
           state={state}
-          conflicts={{ branchCheckedOutLocally: null }}
-          runningAgents={0}
           now={now}
           onConfirm={onRetry}
-          onCancel={noop}
           onCancelMove={onCancelMove}
           onClose={onDismiss}
           onOpenLocal={onOpenLocal}
           onOpenFolder={onOpenFolder}
-          onArchiveCloud={onArchiveCloud}
-          onArchiveAfterChange={noop}
           onReapply={onReapply}
         />
       </div>
@@ -111,10 +101,6 @@ export function CloudMoveProgressCard(): React.JSX.Element | null {
       onReapply={cloudMoveReapplyFor(state)}
       onOpenLocal={(worktreeId) => activateAndRevealWorktree(worktreeId)}
       onOpenFolder={(dir) => void window.api.shell.openPath(dir, LOCAL_EXECUTION_HOST_ID)}
-      onArchiveCloud={() => {
-        closeMoveToThisComputer()
-        void runArchiveCloudWorkspace(state.workspaceId, { name: state.name })
-      }}
     />
   )
 }

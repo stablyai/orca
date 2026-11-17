@@ -1,23 +1,16 @@
-// "Move to this computer" body: confirm what moves, the steps with elapsed time, then the result.
-// A plain view (fixtures render it inline): CloudMoveToComputerDialog wraps the confirm step in the
-// app's Dialog; the progress card (CloudMoveProgressCard) wraps the rest.
+// "Move to this computer" progress card body: the steps with elapsed time, then a failure or a
+// partial result (a full result is the background-create toast). The confirm is its own dialog.
 import React from 'react'
-import { Check, Circle, Loader2, Monitor } from 'lucide-react'
+import { Check, Circle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { InlineError } from '@/components/ui/inline-error'
 import { formatElapsedTime } from '@/components/worktree-creation/worktree-creation-clock'
 import { useTranslate } from '@/i18n/use-translate'
 import { useArchiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
 import { cn } from '@/lib/class-names'
-import {
-  CLOUD_MOVE_STEPS,
-  effectiveArchiveAfter,
-  type CloudMoveState
-} from '@/lib/orca-cloud/orca-cloud-move-store'
+import { CLOUD_MOVE_STEPS, type CloudMoveState } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
 import { cloudMoveStepLabel, formatMoveSize } from './cloud-move-copy'
-import { BulletList, CloudMovePartialResult } from './cloud-move-parts'
+import { CloudMovePartialResult } from './cloud-move-parts'
 import { CloudMoveFailedBody } from './CloudMoveFailedBody'
 
 export type CloudMoveConflicts = {
@@ -25,36 +18,26 @@ export type CloudMoveConflicts = {
   branchCheckedOutLocally: { branch: string } | null
 }
 
-type OpenState = Exclude<CloudMoveState, { stage: 'closed' }>
+type CardState = Extract<CloudMoveState, { stage: 'running' | 'done' | 'failed' }>
 
-/** The dialog's body for one state. Pure: actions come in as callbacks. */
+/** The card's body for one state. Pure: actions come in as callbacks. */
 export function CloudMoveToComputerView({
   state,
-  conflicts,
-  runningAgents,
   now,
   onConfirm,
-  onCancel,
   onOpenFolder,
-  onArchiveCloud,
   onOpenLocal,
   onClose,
-  onArchiveAfterChange,
   onCancelMove,
   onReapply
 }: {
-  state: OpenState
-  conflicts: CloudMoveConflicts
-  /** Agents working in the cloud workspace now: archiving afterwards would stop them. */
-  runningAgents: number
+  state: CardState
   now: number
+  /** Retry after a failure. */
   onConfirm: () => void
-  onCancel: () => void
   onOpenFolder: (dir: string) => void
-  onArchiveCloud: () => void
   onOpenLocal: (worktreeId: string) => void
   onClose: () => void
-  onArchiveAfterChange: (archiveAfter: boolean) => void
   /** Cancel on a running move: stops it and removes what it left here. */
   onCancelMove: () => void
   /** "Apply changes again" on the same local worktree (failed apply, or partial result). */
@@ -62,118 +45,6 @@ export function CloudMoveToComputerView({
 }): React.JSX.Element {
   const t = useTranslate()
   const archiveTtl = useArchiveTtlDays() ?? DEFAULT_ARCHIVE_TTL_DAYS
-
-  if (state.stage === 'confirm') {
-    const known = state.known
-    const taken = conflicts.branchCheckedOutLocally
-    return (
-      <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          {t('orcaCloudMove.confirm.intro', 'This creates a local workspace from {{name}}:', {
-            name: state.name
-          })}
-        </p>
-        <BulletList
-          items={[
-            {
-              key: 'branch',
-              node: known?.branch
-                ? t('orcaCloudMove.confirm.branchNamed', 'Branch {{branch}} and its commits', {
-                    branch: known.branch
-                  })
-                : t('orcaCloudMove.confirm.branch', 'The branch and its commits')
-            },
-            {
-              key: 'changes',
-              node:
-                known && known.uncommittedChanges > 0
-                  ? t(
-                      'orcaCloudMove.confirm.changesCount',
-                      '{{count}} uncommitted changes, plus untracked files',
-                      {
-                        count: known.uncommittedChanges,
-                        defaultValue_one: '{{count}} uncommitted change, plus untracked files'
-                      }
-                    )
-                  : t('orcaCloudMove.confirm.changes', 'Uncommitted changes and untracked files')
-            },
-            {
-              key: 'chats',
-              node:
-                known && known.chats > 0
-                  ? t(
-                      'orcaCloudMove.confirm.chatsContinue',
-                      '{{count}} agent chats, so you can continue them here',
-                      {
-                        count: known.chats,
-                        defaultValue_one: '{{count}} agent chat, so you can continue it here'
-                      }
-                    )
-                  : t(
-                      'orcaCloudMove.confirm.chatsContinueAny',
-                      'Claude and Codex chats, so you can continue them here'
-                    )
-            }
-          ]}
-        />
-        <p className="text-xs text-muted-foreground">
-          {t('orcaCloudMove.confirm.ignoredStay', 'Ignored files stay in the cloud.')}
-        </p>
-        {taken ? (
-          <InlineError
-            tone="neutral"
-            density="compact"
-            title={t(
-              'orcaCloudMove.confirm.branchTaken',
-              '{{branch}} is already checked out on this computer',
-              {
-                branch: taken.branch
-              }
-            )}
-            detail={t(
-              'orcaCloudMove.confirm.branchTakenRenamed',
-              'It gets a new name here. Chats already on this computer are kept.'
-            )}
-          />
-        ) : null}
-        {state.archived ? (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'orcaCloudMove.confirm.archivedStays',
-              'It’s archived: Orca unarchives it to copy it, then archives it again.'
-            )}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={effectiveArchiveAfter(state.archiveAfter, runningAgents)}
-                onCheckedChange={(checked) => onArchiveAfterChange(checked === true)}
-              />
-              {t('orcaCloudMove.confirm.archiveAfter', 'Archive the cloud workspace afterwards')}
-            </label>
-            {runningAgents > 0 ? (
-              <p className="pl-6 text-xs text-muted-foreground">
-                {t('orcaCloudMove.confirm.stopsAgents', 'Stops {{count}} running agents', {
-                  count: runningAgents,
-                  defaultValue_one: 'Stops {{count}} running agent'
-                })}
-              </p>
-            ) : null}
-          </div>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {t('orcaCloudMove.cancel', 'Cancel')}
-          </Button>
-          <Button size="sm" onClick={onConfirm}>
-            <Monitor />
-            {t('orcaCloudMove.confirm.action', 'Move')}
-          </Button>
-        </div>
-      </div>
-    )
-  }
 
   if (state.stage === 'running') {
     const current = CLOUD_MOVE_STEPS.indexOf(state.step)
@@ -303,11 +174,6 @@ export function CloudMoveToComputerView({
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
-        {state.archivedAfter ? null : (
-          <Button variant="outline" size="sm" onClick={onArchiveCloud}>
-            {t('orcaCloudMove.archive', 'Archive')}
-          </Button>
-        )}
         <Button
           size="sm"
           onClick={() => {

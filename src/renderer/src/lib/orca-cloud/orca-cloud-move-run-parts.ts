@@ -1,7 +1,10 @@
 // Pieces of the "Move to this computer" run (orca-cloud-transfer-flow.ts).
 import { useAppStore } from '@/store'
+import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import { getCloudWorkspaceSnapshot } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { setCloudWorkspacePending } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
+import { translate } from '@/i18n/i18n'
+import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import type { CloudMoveStep } from '@/lib/orca-cloud/orca-cloud-move-store'
 import type { CloudTransferProgressEvent } from '../../../../shared/hosted-sandbox/cloud-transfer-api'
 
@@ -45,7 +48,7 @@ export async function createMovedWorktree(
   repoId: string,
   branch: string,
   baseBranch: string | null
-): Promise<{ id: string; path: string }> {
+): Promise<CreatedWorktreeResult['worktree']> {
   const { worktree } = await useAppStore
     .getState()
     .createWorktree(
@@ -77,4 +80,32 @@ export async function createMovedWorktree(
       { branchIntent: 'open-existing-v2' }
     )
   return worktree
+}
+
+/**
+ * A move that landed in full: the same toast as a workspace created in the background ("Go to
+ * workspace" becomes "Open here", the local copy). A partial result keeps the card instead.
+ */
+export function showCloudMoveDoneToast(
+  worktree: Parameters<typeof showWorktreeCreationReadyToast>[0],
+  name: string,
+  archived: boolean,
+  archiveTtlDays: number
+): void {
+  showWorktreeCreationReadyToast(worktree, undefined, {
+    title: translate('orcaCloudMove.title.movedHere', 'Moved {{name}} here', { name }),
+    ...(archived
+      ? {
+          description: translate(
+            'orcaCloudMove.done.archivedShort',
+            'Cloud copy archived; deleted in {{count}} days.',
+            {
+              count: archiveTtlDays,
+              defaultValue_one: 'Cloud copy archived; deleted in {{count}} day.'
+            }
+          )
+        }
+      : {}),
+    actionLabel: translate('orcaCloudMove.openHere', 'Open here')
+  })
 }

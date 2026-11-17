@@ -28383,23 +28383,14 @@
       "applying": "Applying changes"
     },
     "confirm": {
-      "intro": "This creates a local workspace from {{name}}:",
-      "branch": "The branch and its commits",
-      "changes": "Uncommitted changes and untracked files",
-      "branchTaken": "{{branch}} is already checked out on this computer",
       "action": "Move",
-      "branchNamed": "Branch {{branch}} and its commits",
-      "changesCount_one": "{{count}} uncommitted change, plus untracked files",
-      "changesCount_other": "{{count}} uncommitted changes, plus untracked files",
-      "archiveAfter": "Archive the cloud workspace afterwards",
       "stopsAgents_one": "Stops {{count}} running agent",
       "stopsAgents_other": "Stops {{count}} running agents",
-      "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
-      "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
-      "chatsContinueAny": "Claude and Codex chats, so you can continue them here",
       "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again.",
-      "ignoredStay": "Ignored files stay in the cloud.",
-      "branchTakenRenamed": "It gets a new name here. Chats already on this computer are kept."
+      "title": "Move {{name}} to this computer?",
+      "body": "Copies its branch, uncommitted changes and agent chats into a local workspace. Ignored files stay in the cloud.",
+      "branchTakenLine": "{{branch}} is already checked out here, so it gets a new name.",
+      "archiveCloudCopy": "Archive the cloud copy afterwards"
     },
     "cancel": "Cancel",
     "steps": "Steps",
@@ -28419,7 +28410,6 @@
       "confirm": "Move to this computer",
       "movedHere": "Moved {{name}} here"
     },
-    "description": "Copy this cloud workspace to a local workspace.",
     "stepState": {
       "active": "in progress",
       "done": "done",
@@ -28433,8 +28423,7 @@
       "applying": "The changes couldn’t be applied to the local workspace."
     },
     "notice": {
-      "done": "{{name}} is on this computer",
-      "lateDone": "{{name}} finished moving to this computer"
+      "done": "{{name}} is on this computer"
     },
     "timeout": {
       "waking": "Waking the sandbox is taking too long, so Orca stopped waiting. Your files are safe; try again.",
@@ -28462,7 +28451,6 @@
     "cancelling": "Cancelling…",
     "reapplyShort": "Reapply",
     "retryShort": "Retry",
-    "archive": "Archive",
     "segment": {
       "running": "Moving {{name}} · {{step}}",
       "doneLabel": "Moved",
