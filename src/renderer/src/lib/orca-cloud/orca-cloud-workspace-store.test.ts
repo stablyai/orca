@@ -19,6 +19,7 @@ import {
   refreshCloudWorkspaceStatus,
   seedCloudWorkspaceSnapshot
 } from './orca-cloud-workspace-store'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 
 const ready: HostedWorkspaceStatus = {
   state: 'ready',
@@ -240,5 +241,18 @@ describe('orca cloud workspace store', () => {
     noteCloudOom({ workspaceId: 'a', oomKills: 2, victim: null, at: 1 })
     await restartCloudWorkspace('a')
     expect(getCloudWorkspaceSnapshot().oomDismissed.a).toBe(2)
+  })
+})
+
+describe('an archived workspace holds its panes', () => {
+  it('marks the sleep intent the moment its status says archived, so panes never reattach', async () => {
+    stubApi({
+      getStatus: vi.fn(async () =>
+        ok({ ...ready, state: 'archived' as const, archive: { archivedAt: 1, expiresAt: 2 } })
+      )
+    })
+    expect(hasWorktreeSleepIntent('arch-1')).toBe(false)
+    await refreshCloudWorkspaceStatus('arch-1')
+    expect(hasWorktreeSleepIntent('arch-1')).toBe(true)
   })
 })
