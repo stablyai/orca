@@ -1,6 +1,7 @@
 // "Move to this computer" dialog state: confirm → running (steps) → done / partial / failed. Any
 // entry point (context menu, status panel) opens it; CloudMoveToComputerDialogHost renders it.
 import { useSyncExternalStore } from 'react'
+import { isCloudWorkspaceArchived } from './orca-cloud-workspace-store'
 import type {
   CloudTransferFinished,
   CloudTransferPrepared
@@ -25,6 +26,8 @@ export type CloudMoveState =
       known: CloudMoveKnownCounts | null
       /** Null until the user touches the checkbox: then the default (on unless agents run there) applies. */
       archiveAfter: boolean | null
+      /** Already archived: the move unarchives it to copy it, then archives it again (no checkbox). */
+      archived?: boolean
     }
   | {
       stage: 'running'
@@ -113,7 +116,14 @@ export function openMoveToThisComputer(workspaceId: string, name: string): void 
     setCloudMoveState({ ...state, hidden: false })
     return
   }
-  setCloudMoveState({ stage: 'confirm', workspaceId, name, known: null, archiveAfter: null })
+  setCloudMoveState({
+    stage: 'confirm',
+    workspaceId,
+    name,
+    known: null,
+    archiveAfter: null,
+    ...(isCloudWorkspaceArchived(workspaceId) ? { archived: true } : {})
+  })
   // Counts from the client cache, so the confirm screen can say what moves without waking anything.
   void (typeof window === 'undefined' ? undefined : window.api?.orcaCloudOffline)
     ?.getSnapshot({ workspaceId })

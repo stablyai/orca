@@ -5,6 +5,7 @@
 import { toast } from 'sonner'
 import { claimMoveRun, releaseMoveRun } from '@/lib/orca-cloud/orca-cloud-move-run'
 import { translate } from '@/i18n/i18n'
+import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -32,7 +33,12 @@ export const MOVE_TIMEOUT_MS = 15 * 60_000
 export async function runOrcaCloudTransferToLocal(
   workspaceId: string,
   name: string,
-  options: { archiveAfter?: boolean; onArchive?: (workspaceId: string, name: string) => void } = {}
+  options: {
+    archiveAfter?: boolean
+    /** Archived: unarchive it (same disk) before the wake that copies it. */
+    unarchiveFirst?: boolean
+    onArchive?: (workspaceId: string, name: string) => void
+  } = {}
 ): Promise<void> {
   const api = window.api?.orcaCloudWorkspace
   // One move at a time: a second click (or a retry racing the first) must not start another pack.
@@ -108,6 +114,12 @@ export async function runOrcaCloudTransferToLocal(
       step = 'waking'
       skipped = []
       publish()
+      if (options.unarchiveFirst) {
+        const unarchived = await api.unarchive(cloudWorkspaceTarget(workspaceId))
+        if (!unarchived.ok) {
+          throw new Error(unarchived.userMessage ?? unarchived.message)
+        }
+      }
       await window.api.ephemeralVm.resumeWorkspace({ workspaceId })
       step = 'packing'
       publish()
