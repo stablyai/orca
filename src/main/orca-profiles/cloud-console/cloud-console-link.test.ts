@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false }, shell: { openExternal: vi.fn() } }))
 
-import { CLOUD_CONSOLE_TICKET_PATH, cloudConsoleOrigin } from './cloud-console-config'
+import {
+  CLOUD_CONSOLE_TICKET_PATH,
+  cloudConsoleFallbackUrl,
+  cloudConsoleOrigin
+} from './cloud-console-config'
 import {
   acceptedTicketUrl,
   advertisedConsoleOrigin,
@@ -33,6 +37,32 @@ describe('console origin', () => {
     expect(
       cloudConsoleOrigin(config, { ORCA_CLOUD_CONSOLE_URL: 'http://127.0.0.1:8787' }, true)
     ).toBe('http://127.0.0.1:8787')
+  })
+})
+
+describe('console fallback without a ticket', () => {
+  it('opens the page itself, with the plan hint for billing, or the team list without a team', () => {
+    const origin = 'https://console.example'
+    expect(
+      cloudConsoleFallbackUrl(origin, {
+        section: 'billing',
+        orgId: 'org:a b',
+        billingHint: { plan: 'team', interval: 'year' }
+      })
+    ).toBe('https://console.example/console/orgs/org:a%20b/billing?plan=team&interval=year')
+    expect(
+      cloudConsoleFallbackUrl(origin, {
+        section: 'team',
+        orgId: 'org_1',
+        billingHint: { plan: 'team', interval: 'year' }
+      })
+    ).toBe('https://console.example/console/orgs/org_1/team')
+    expect(cloudConsoleFallbackUrl(origin, { section: 'billing', orgId: null })).toBe(
+      'https://console.example/console'
+    )
+    expect(cloudConsoleFallbackUrl(origin, { section: 'home', orgId: 'org_1' })).toBe(
+      'https://console.example/console'
+    )
   })
 })
 

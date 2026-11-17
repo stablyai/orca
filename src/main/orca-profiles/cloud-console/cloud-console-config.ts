@@ -2,6 +2,10 @@
 // the contract is easy to adjust (orca-cloud apps/auth/src/http/console-ticket-route.ts).
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
+import type {
+  OrcaCloudConsoleBillingHint,
+  OrcaCloudConsoleSection
+} from '../../../shared/orca-cloud-console'
 
 /**
  * Mints a single-use console ticket for the signed-in desktop session (Bearer access token).
@@ -31,7 +35,28 @@ export function cloudConsoleTicketUrl(config: Pick<OrcaCloudAuthConfig, 'apiBase
   return new URL(CLOUD_CONSOLE_TICKET_PATH, `${config.apiBaseUrl}/`).toString()
 }
 
-/** Without a ticket: the console's front door, where the browser asks the person to sign in. */
-export function cloudConsoleFallbackUrl(origin: string): string {
-  return new URL('/console', origin).toString()
+/**
+ * Without a ticket: the page itself, where a signed-out browser signs in and comes back to the same
+ * path (the console keeps it, and the billing page's plan hint, through its sign-in). The team
+ * list (`/console`) when there is no team or the page isn't a team page.
+ */
+export function cloudConsoleFallbackUrl(
+  origin: string,
+  target: {
+    section: OrcaCloudConsoleSection
+    orgId: string | null
+    billingHint?: OrcaCloudConsoleBillingHint | null
+  } = { section: 'home', orgId: null }
+): string {
+  if (!target.orgId || target.section === 'home') {
+    return new URL('/console', origin).toString()
+  }
+  // The console's own org path segment (its teamHref): encoded, with ':' kept as is.
+  const org = encodeURIComponent(target.orgId).replaceAll('%3A', ':')
+  const url = new URL(`/console/orgs/${org}/${target.section}`, origin)
+  if (target.section === 'billing' && target.billingHint) {
+    url.searchParams.set('plan', target.billingHint.plan)
+    url.searchParams.set('interval', target.billingHint.interval)
+  }
+  return url.toString()
 }
