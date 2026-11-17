@@ -59,9 +59,11 @@ function asResult(
 export function archiveSandboxThroughControlPlane(
   sandboxId: string,
   name: string,
-  deps: HomeArchiveDeps = defaultDeps()
+  deps: HomeArchiveDeps = defaultDeps(),
+  /** A sidebar row's own id, so its Delete cancels this queued archive (pending-cloud-archive). */
+  queueKey = `home:${sandboxId}`
 ): Promise<boolean> {
-  return deps.archiveWithUndo(`home:${sandboxId}`, {
+  return deps.archiveWithUndo(queueKey, {
     name,
     commit: async () => asResult(await deps.patchArchived(sandboxId, true))
   })
