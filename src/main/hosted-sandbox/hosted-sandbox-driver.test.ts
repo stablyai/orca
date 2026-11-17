@@ -286,7 +286,12 @@ describe('waitForClone', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = await rejection(
       waitForClone(
-        { ...client, destroy: async () => Promise.reject(new Error('offline')) },
+        {
+          ...client,
+          destroy: async () => {
+            throw new Error('offline')
+          }
+        },
         'sbx_1',
         {},
         { pollMs: 0 }
