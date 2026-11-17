@@ -1,8 +1,10 @@
 // "Move to this computer" confirm, on the app's unified confirmation dialog: title, one body line,
-// at most one note, the archive-afterwards choice, and Cancel / Move with Move as the default.
-import React, { useRef } from 'react'
+// at most one note, the archive-afterwards choice in the footer's start slot, and Cancel / Move
+// with Move as the default.
+import React, { useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -36,6 +38,7 @@ export function CloudMoveConfirmDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const move = useRef<HTMLButtonElement>(null)
+  const archiveId = useId()
   const taken = conflicts.branchCheckedOutLocally
   const archiveAfter = effectiveArchiveAfter(state.archiveAfter, runningAgents)
   return (
@@ -71,32 +74,36 @@ export function CloudMoveConfirmDialog({
           </DialogWarning>
         ) : null}
         {state.archived ? (
-          <p className="text-[13px] text-muted-foreground">
+          <DialogDescription>
             {t(
               'orcaCloudMove.confirm.archivedStays',
               'It’s archived: Orca unarchives it to copy it, then archives it again.'
             )}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            <label className="flex items-center gap-2 text-[13px]">
-              <Checkbox
-                checked={archiveAfter}
-                onCheckedChange={(checked) => onArchiveAfterChange(checked === true)}
-              />
-              {t('orcaCloudMove.confirm.archiveCloudCopy', 'Archive the cloud copy afterwards')}
-            </label>
-            {runningAgents > 0 ? (
-              <p className="pl-6 text-[12.5px] text-muted-foreground">
-                {t('orcaCloudMove.confirm.stopsAgents', 'Stops {{count}} running agents', {
-                  count: runningAgents,
-                  defaultValue_one: 'Stops {{count}} running agent'
-                })}
-              </p>
-            ) : null}
-          </div>
-        )}
-        <DialogFooter>
+          </DialogDescription>
+        ) : runningAgents > 0 && archiveAfter ? (
+          <DialogWarning>
+            {t('orcaCloudMove.confirm.stopsAgents', 'Stops {{count}} running agents', {
+              count: runningAgents,
+              defaultValue_one: 'Stops {{count}} running agent'
+            })}
+          </DialogWarning>
+        ) : null}
+        <DialogFooter
+          start={
+            state.archived ? null : (
+              <>
+                <Checkbox
+                  id={archiveId}
+                  checked={archiveAfter}
+                  onCheckedChange={(checked) => onArchiveAfterChange(checked === true)}
+                />
+                <Label htmlFor={archiveId} variant="dialog">
+                  {t('orcaCloudMove.confirm.archiveCloudCopy', 'Archive the cloud copy afterwards')}
+                </Label>
+              </>
+            )
+          }
+        >
           <DialogCancel />
           <Button ref={move} size="sm" onClick={onConfirm}>
             {t('orcaCloudMove.confirm.action', 'Move')}
