@@ -36,10 +36,10 @@ function openCloudWorkspacePickerAction(): void {
   queueMicrotask(() => openCloudWorkspacePicker())
 }
 
-function openCloudRemoteDesktopAction(worktreeId: string, environmentId: string): void {
-  // Loaded on use: the desktop flow pulls in the cloud workspace store and toasts.
+function openCloudRemoteDesktopAction(worktreeId: string): void {
+  // Loaded on use, like the palette's other cloud actions.
   void import('@/lib/cloud-remote-desktop/open-cloud-remote-desktop').then((module) =>
-    module.openCloudRemoteDesktop(worktreeId, environmentId)
+    module.openCloudRemoteDesktop(worktreeId)
   )
 }
 

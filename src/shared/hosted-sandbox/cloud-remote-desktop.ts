@@ -62,6 +62,17 @@ export function isCloudRemoteDesktopUrl(url: string | null | undefined): boolean
 }
 
 /**
+ * A remote desktop tab opened before its desktop has started: blank (it asks no port for anything)
+ * until the tab's own connection moves it to the desktop page, so the tab shows at once.
+ */
+export const CLOUD_REMOTE_DESKTOP_PENDING_URL = 'about:blank#orca-remote-desktop'
+
+/** A remote desktop tab: its desktop page, or one still starting. */
+export function isCloudRemoteDesktopTabUrl(url: string | null | undefined): boolean {
+  return url === CLOUD_REMOTE_DESKTOP_PENDING_URL || isCloudRemoteDesktopUrl(url)
+}
+
+/**
  * How a desktop page stands with main: `none` = no session for it on this computer (a tab restored
  * after a restart, or its forward closed when the sandbox slept), then connecting, connected, or
  * paused (main stopped retrying; `reason` says why).

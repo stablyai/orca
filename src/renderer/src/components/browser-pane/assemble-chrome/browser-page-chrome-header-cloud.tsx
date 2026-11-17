@@ -1,6 +1,6 @@
 import type React from 'react'
 import { CloudDesktopTabSurface } from '../../cloud-remote-desktop/CloudDesktopTabSurface'
-import { isCloudRemoteDesktopUrl } from '../../../../../shared/hosted-sandbox/cloud-remote-desktop'
+import { isCloudRemoteDesktopTabUrl } from '../../../../../shared/hosted-sandbox/cloud-remote-desktop'
 import { BrowserPageChromeHeader } from './browser-page-chrome-header'
 
 /**
@@ -13,7 +13,7 @@ export function BrowserPageChromeHeaderOrCloudDesktop({
 }: React.ComponentProps<typeof BrowserPageChromeHeader> & {
   viewportContainer: HTMLElement | null
 }): React.JSX.Element {
-  if (!isCloudRemoteDesktopUrl(props.browserTab.url)) {
+  if (!isCloudRemoteDesktopTabUrl(props.browserTab.url)) {
     return <BrowserPageChromeHeader {...props} />
   }
   return (

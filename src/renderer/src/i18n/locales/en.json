@@ -24120,7 +24120,6 @@
     "cloudRemoteDesktop": {
       "starting": "Starting remote desktop…",
       "tabTitle": "Remote desktop",
-      "stillStarting": "Still starting…",
       "retry": "Try again",
       "notCloudTitle": "Remote desktop is only available in cloud workspaces.",
       "notCloudDetail": "Create a cloud workspace to run apps with a screen.",
@@ -24138,7 +24137,6 @@
       "signIn": "Sign in",
       "createWorkspace": "Create workspace",
       "slowDetail": "The first start in a sandbox can take up to a minute.",
-      "dismiss": "Dismiss",
       "openMenuItem": "Open remote desktop",
       "startingTitle": "The workspace is still starting or waking.",
       "archivedTitle": "This workspace is archived.",
@@ -24157,8 +24155,6 @@
       "wakeFailedDetail": "Your files are safe.",
       "unarchive": "Unarchive",
       "waking": "Waking sandbox…",
-      "unarchiving": "Unarchiving workspace…",
-      "wakingDetail": "The remote desktop opens when it’s awake.",
       "paletteDescription": "Open the sandbox’s desktop in a tab.",
       "verbs": {
         "remoteDesktop": "remote desktop",
@@ -24178,7 +24174,9 @@
         "wakingDetail": "The remote desktop reconnects when it’s awake.",
         "asleepDetail": "Wake it to reconnect. Apps that were open on the remote desktop need to be started again. Your files are safe.",
         "asleepTitle": "This workspace is asleep.",
-        "waking": "Waking…"
+        "waking": "Waking…",
+        "starting": "Starting…",
+        "notStarted": "Didn’t start"
       }
     },
     "orcaCloud": {
