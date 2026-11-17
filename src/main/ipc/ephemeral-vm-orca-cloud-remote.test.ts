@@ -23,7 +23,7 @@ vi.mock('../hosted-sandbox/hosted-sandbox-install', async (importOriginal) => ({
   withProviderRecipes: async () => [ORCA_CLOUD_RECIPE]
 }))
 
-import { registerEphemeralVmHandlers } from './ephemeral-vm'
+import { registerEphemeralVmHandlers } from './ephemeral-vm/ephemeral-vm'
 
 const tempDirs: string[] = []
 const unregister: (() => void)[] = []

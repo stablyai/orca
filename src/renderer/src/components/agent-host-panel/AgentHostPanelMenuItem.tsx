@@ -4,7 +4,7 @@ import React from 'react'
 import { KeyRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../../shared/execution-host/execution-host-health'
 import { openAgentHostPanel } from './agent-host-panel-store'
 

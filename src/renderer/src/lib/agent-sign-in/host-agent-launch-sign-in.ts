@@ -1,4 +1,4 @@
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { HostAgentLaunch } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hostPlannableAgentLaunch } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'

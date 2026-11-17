@@ -34,6 +34,7 @@ import { registerPlanBillingMenuItem } from './components/billing/register-plan-
 import { installOrcaCloudSessionEvents } from './lib/orca-cloud-session-events'
 import { installCloudWorkspaceLinks } from './components/cloud-workspaces/cloud-workspace-links'
 import { installRunActionEvents } from './lib/run-actions/run-action-events'
+import { trackPageFocusLossForTerminalIme } from './components/terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
@@ -52,6 +53,8 @@ installRendererCrashDiagnostics()
 installTypingLatencyDiagnostic()
 installAppKeyboardRouter()
 installAutomationHostDiagnostic()
+// Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
+trackPageFocusLossForTerminalIme()
 
 if (
   import.meta.env.DEV &&

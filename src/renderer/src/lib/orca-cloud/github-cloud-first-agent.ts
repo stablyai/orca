@@ -12,7 +12,7 @@ import { captureAgentTabLaunchContext } from '@/components/agent-tab-launch-cont
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudEnvironmentForLaunch } from './orca-cloud-environment-id'
 import { readHeldCloudLaunches } from './cloud-held-launch-memory'
 import {

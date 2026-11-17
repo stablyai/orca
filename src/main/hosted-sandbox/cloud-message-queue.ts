@@ -16,7 +16,7 @@ import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-se
 import {
   AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS,
   parseAgentSessionOperationTimestamp
-} from '../../shared/agent-session/agent-session-host-authority'
+} from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { SendParams } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {

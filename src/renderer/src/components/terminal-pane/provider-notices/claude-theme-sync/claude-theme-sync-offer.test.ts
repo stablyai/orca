@@ -10,7 +10,7 @@ vi.mock('@/app-shell/chrome/desktop-window-chrome', () => ({ isPairedWebClientWi
 import { useAppStore } from '@/store/index'
 import { seedCloudWorkspaceSnapshot } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useClaudeThemeSyncOffer } from './claude-theme-sync-offer'
-import { getDefaultSettings } from '../../../../../../shared/constants'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { makeTerminalTab } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 
 const initial = useAppStore.getState()

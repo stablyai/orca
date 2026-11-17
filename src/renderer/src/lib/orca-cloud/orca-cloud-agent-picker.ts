@@ -10,7 +10,7 @@ import {
   isOrcaCloudImageAgent
 } from '../../../../shared/hosted-sandbox/orca-cloud-image-agents'
 import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import type { NewTabAgentMenuModel } from '@/components/tab-bar/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
 
 /**
  * The agents an Orca Cloud workspace can start before its VM exists: the image ships them, so the

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeEnvironmentCallRequest } from '../../../../runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeWorktree } from '../worktree.test-fixture'
-import '../../../../../../shared/constants'
+import '../../../../../../shared/orca-profiles/constants'
 import {
   createTestStore,
   mockApi,

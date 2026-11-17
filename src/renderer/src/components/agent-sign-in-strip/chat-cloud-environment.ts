@@ -3,7 +3,7 @@
 // itself may not, so its workspace's runtime owner names the environment (the sidebar row's own rule).
 import type { AppState } from '@/store/types'
 import { orcaCloudEnvironmentIdForWorktree } from '@/components/orca-cloud/use-cloud-agent-row-sign-in'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 /** The environment the chat's tab runs on (`runtime:` host, else its workspace's owner), or null. */
 export function chatCloudEnvironmentId(

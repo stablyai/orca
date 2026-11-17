@@ -5,7 +5,7 @@ import {
   refreshSshAgentReport,
   useSshAgentState
 } from '@/lib/ssh-agent-sign-in/ssh-agent-sign-in-store'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ResolvedAgentHost } from '../use-agent-host'
 import type { HostAgentReport } from '../use-host-agent-report'
 

@@ -26,13 +26,16 @@ import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import {
   isENOENT,
   isPathAbsentError
-} from '../../ipc/filesystem/access/filesystem-path-containment'
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths
 } from './file-target'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { FileStat } from '../../providers/filesystem/provider-contract'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
 

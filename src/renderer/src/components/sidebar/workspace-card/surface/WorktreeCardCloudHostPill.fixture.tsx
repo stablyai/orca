@@ -1,6 +1,6 @@
 // An Orca Cloud row (owned or paired) shows its cloud mark and no "Orca Cloud"
 // host pill on line 2; an SSH row keeps its host pill. Line 2 keeps the branch and the state word.
-import { getDefaultSettings } from '../../../../../../shared/constants'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { HostedWorkspaceStatus } from '../../../../../../shared/hosted-sandbox/hosted-sandbox-wire'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'

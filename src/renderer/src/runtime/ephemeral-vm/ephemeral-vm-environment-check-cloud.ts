@@ -6,7 +6,7 @@ import type {
   EnvironmentDoctorCheck,
   EnvironmentDoctorResult
 } from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   awaitVmEnvironmentCheckDecision,
   resolveVmEnvironmentCheckDecision,

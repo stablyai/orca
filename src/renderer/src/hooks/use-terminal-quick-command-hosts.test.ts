@@ -3,9 +3,9 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { getDefaultSettings } from '../../../shared/constants'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeTerminalQuickCommands } from '@/store/terminals/quick-commands/terminal-quick-command-hosts'
 
 type TestState = {

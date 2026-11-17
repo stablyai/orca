@@ -16,7 +16,7 @@ import {
   type CloudSshRevokeResult,
   type CloudSshStatus
 } from '../../shared/cloud-ssh'
-import type { OpenInApplication } from '../../shared/ui-chrome-types'
+import type { OpenInApplication } from '../../shared/ui-chrome/ui-chrome-types'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
 import {
   launchExternalEditor,

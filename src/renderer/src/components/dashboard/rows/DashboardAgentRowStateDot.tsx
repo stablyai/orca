@@ -5,7 +5,6 @@ import {
   CloudAgentRowSignInDot,
   type CloudAgentRowStatusText
 } from '@/components/orca-cloud/CloudAgentRowSignInTarget'
-import { useHasWorktreeCardUnreadRollup } from '@/components/sidebar/workspace-card/surface/worktree-card-title-status'
 
 /** The row's leading state dot; an Orca Cloud agent awaiting sign-in shows its Settings link instead. */
 export function DashboardAgentRowStateDot({
@@ -23,7 +22,6 @@ export function DashboardAgentRowStateDot({
   unread: boolean
   tooltipLabel: string
 }): React.JSX.Element {
-  const hasUnreadRollup = useHasWorktreeCardUnreadRollup()
   if (signIn) {
     return <CloudAgentRowSignInDot status={signIn} size={size} />
   }
@@ -40,7 +38,6 @@ export function DashboardAgentRowStateDot({
             title={null}
             progress={progress}
             unread={unread}
-            unreadDisplay={hasUnreadRollup ? 'label' : 'dot'}
           />
         </span>
       </TooltipTrigger>

@@ -3,7 +3,7 @@
 // sign-in expired) holds before `agentSession.create`: it never launches until the strip releases it,
 // and a cancelled hold creates nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionLaunchIntent } from '../agent-session/launch/structured-agent-session-launch-intent'
 import type * as LaunchHoldModule from './cloud-agent-launch-hold'
 

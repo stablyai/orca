@@ -31,7 +31,7 @@
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/star-nag/StarNagToastHost.tsx
 1 src/renderer/src/components/stats/ShareUsageButton.tsx
-1 src/renderer/src/components/tab-bar/BrowserTab.tsx
+1 src/renderer/src/components/tab-bar/browser-tabs/BrowserTab.tsx
 1 src/renderer/src/lib/agent-sign-in/agent-sign-in-gate.ts
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
 1 src/renderer/src/lib/workspace-ports/workspace-port-actions.ts

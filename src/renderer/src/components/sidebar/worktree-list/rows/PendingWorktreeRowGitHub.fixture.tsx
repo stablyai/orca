@@ -1,7 +1,7 @@
 // A GitHub-only Orca Cloud create has a sidebar row while it builds, atop the list
 // (it has no project here yet), with the cloud glyph from the start; the paired workspace's rows
 // replace it on hand-off.
-import { getDefaultSettings } from '../../../../../../shared/constants'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { githubCreateRequest } from '@/lib/orca-cloud/start-cloud-workspace-from-github'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'

@@ -2,7 +2,7 @@
 // is ready, carrying a picked Orca Cloud across project changes, and the rollout flag.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ORCA_CLOUD_RECIPE_ID } from '../../../shared/hosted-sandbox/orca-cloud-recipe-id'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   OrcaCloudAvailability,
   OrcaVmRecipe

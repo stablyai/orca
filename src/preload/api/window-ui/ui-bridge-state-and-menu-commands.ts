@@ -5,7 +5,7 @@ import {
   ORCA_PLAN_BILLING_SETTINGS_TARGET,
   type OrcaOpenSettingsTarget
 } from '../../../shared/orca-billing'
-import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 import type {

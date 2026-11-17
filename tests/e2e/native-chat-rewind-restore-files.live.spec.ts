@@ -10,10 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from './helpers/orca-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
-import {
-  createStructuredAgentSessionId,
-  structuredAgentSessionCreateParams
-} from '../../src/shared/agent-session/structured-agent-session-create'
+import { structuredAgentSessionCreateParams } from '../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -98,7 +95,7 @@ test.describe('rewind with file restore, live agent', () => {
           return (worktreeId = listed.worktrees[0]?.id ?? '')
         })
         .not.toBe('')
-      const sessionId = createStructuredAgentSessionId('claude', randomUUID)
+      const sessionId = randomUUID()
       await call(
         'agentSession.create',
         structuredAgentSessionCreateParams({

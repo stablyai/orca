@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
 vi.mock('../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store', () => ({
   listEphemeralVmRuntimes: listRuntimesMock
 }))
-vi.mock('./ephemeral-vm-recipe-context', () => ({
+vi.mock('./ephemeral-vm/ephemeral-vm-recipe-context', () => ({
   getRuntimeRecipeContext: recipeContextMock
 }))
 

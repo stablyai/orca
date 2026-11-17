@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 

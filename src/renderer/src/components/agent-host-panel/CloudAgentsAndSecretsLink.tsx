@@ -16,7 +16,7 @@ import {
   type OrcaCloudAccountAgent
 } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
 import { agentList } from '../worktree-creation/cloud-agents-row/build-agents-row-copy'
-import { getWorktreeExecutionHostId } from '../../../../shared/execution-host'
+import { getWorktreeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { agentName, keyPhrase } from '../settings/agent-accounts/orca-cloud-accounts-copy'
 import { openAgentHostPanel } from './agent-host-panel-store'
 

@@ -79,7 +79,6 @@ export const homeFolderOrcaCloudBefore = defineFixture({
       <AgentLaunchPicker
         model={model}
         agent="claude"
-        matchTriggerWidth={false}
         emptyLabel="Blank terminal"
         defaultAgent="claude"
         onSetDefault={noop}

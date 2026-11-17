@@ -4,7 +4,7 @@
 // remembers the explicit agent args and launch preferences each placed launch used, and a later create
 // for the same pane and agent that names none of its own reuses them. In memory: an orcad restart forgets,
 // and the pane then gets the host defaults, as before.
-import type { RuntimeCreateAgentSessionRequest } from '../../../../shared/agent-session/agent-session-host-authority'
+import type { RuntimeCreateAgentSessionRequest } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 type Remembered = Pick<RuntimeCreateAgentSessionRequest, 'agentArgs' | 'launchPreferences'>
 
