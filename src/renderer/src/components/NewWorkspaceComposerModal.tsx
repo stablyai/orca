@@ -40,6 +40,7 @@ import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useComposerCloudStart } from './new-workspace/run-on/use-composer-cloud-start'
 import { composerAgentSelection } from './new-workspace/composer-agent-cli'
+import { ORCA_CLOUD_PICKER_HOST } from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from './new-workspace/composer-cloud-auto-start'
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
@@ -187,8 +188,10 @@ function QuickTabBody({
     cardProps.agentRows?.detectionTarget,
     { wakeOnOpen: true }
   )
+  // A setup picked for Orca Cloud stays with Orca Cloud: switching Run on drops it, like any host.
+  const pickerContextKey = orcaCloud ? ORCA_CLOUD_PICKER_HOST : observation.contextKey
   const pickerDraft =
-    quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
+    quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === pickerContextKey
       ? quickAgentPick.draft
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
@@ -205,11 +208,15 @@ function QuickTabBody({
     ) => {
       setQuickAgentOverride(agent)
       // Orca Cloud is terminal-only; keeping its surface would pin the agent to a terminal locally.
-      setQuickAgentPick(
-        orcaCloud ? { agent } : { agent, surface, draft, entry, contextKey: observation.contextKey }
-      )
+      setQuickAgentPick({
+        agent,
+        ...(orcaCloud ? {} : { surface }),
+        draft,
+        entry,
+        contextKey: pickerContextKey
+      })
     },
-    [observation.contextKey, orcaCloud]
+    [pickerContextKey, orcaCloud]
   )
 
   const handleCreate = useCallback(async (): Promise<void> => {
@@ -358,10 +365,10 @@ function QuickTabBody({
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
         agentSetupDisabled={
-          // Orca Cloud's per-agent defaults live on a VM that does not exist yet.
-          orcaCloud ||
-          observation.model.state !== 'settled' ||
-          observation.model.pickerContext?.executionHostId !== 'local'
+          // Orca Cloud sets up from the built-in catalog; its VM does not exist yet.
+          !orcaCloud &&
+          (observation.model.state !== 'settled' ||
+            observation.model.pickerContext?.executionHostId !== 'local')
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
