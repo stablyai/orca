@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
+const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<never>>())
 const call = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({
   ipcMain: {
-    handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+    handle: (channel: string, fn: (...args: unknown[]) => Promise<never>) =>
+      handlers.set(channel, fn),
     removeHandler: vi.fn()
   }
 }))
@@ -24,11 +25,11 @@ import { installCloudTransferHandlers } from './cloud-transfer'
 import { setCloudArchiveCheck } from './hosted-workspace-runtime'
 import { setCloudAsleepCheck } from './hosted-remote-sleep'
 
-function prepare(): Promise<{ ok: boolean; code?: string }> {
-  return handlers.get(CH.prepare)!({}, { workspaceId: 'ws-1' }) as Promise<{
-    ok: boolean
-    code?: string
-  }>
+type PrepareAnswer = { ok: boolean; code?: string }
+
+async function prepare(): Promise<PrepareAnswer> {
+  const answer: PrepareAnswer = await handlers.get(CH.prepare)!({}, { workspaceId: 'ws-1' })
+  return answer
 }
 
 describe('Move to this computer: prepare asks Orca Cloud, not only the local record', () => {
