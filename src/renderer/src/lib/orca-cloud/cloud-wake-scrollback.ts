@@ -62,6 +62,8 @@ function keepPreReplay(leafId: string, copy: Omit<PreReplaySnapshot, 'expiry'>):
 // Keyed by the pane's durable leaf id; cleared once restored, or when the pane goes away.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
 const pending = new Map<string, PendingHistory>()
+/** Restores a payload took and has not painted for good yet (see abandonWakeScrollbackRestore). */
+const taken = new Map<string, PendingHistory>()
 
 type ScrollbackSource = {
   rows: number
@@ -215,6 +217,7 @@ export function hasPendingWakeScrollback(leafId: string): boolean {
 export function forgetWakeScrollback(leafIds: Iterable<string>): void {
   for (const id of leafIds) {
     pending.delete(id)
+    taken.delete(id)
     dropPreReplay(id)
   }
 }
@@ -298,6 +301,8 @@ type WokenTerminal = {
 
 /** A restore started on the woken terminal's snapshot, finished once that snapshot painted. */
 export type WakeScrollbackRestore = {
+  /** The pane's leaf, so an abandoned restore can be put back for the next snapshot. */
+  leafId: string
   /** The restored output (text + SGR only) and its divider. */
   block: string
   /** Where a person who had scrolled up was, or null when pinned to the bottom. */
@@ -328,9 +333,12 @@ export function beginWakeScrollbackRestore(
   if (entry.text === null) {
     return null
   }
+  // Kept until the restore is written for good: a snapshot superseded mid-paint puts it back.
+  taken.set(leafId, entry)
   const active = terminal.buffer.active
   const scrolledHere = active.viewportY < active.baseY
   return {
+    leafId,
     // A remount on wake starts at the bottom: the person's scroll is the one noted before it.
     scrolledTo: scrolledHere ? active.viewportY : entry.scrolledTo,
     anchor: scrolledHere ? wakeAnchorText(active, active.viewportY) : entry.scrolledText,
@@ -354,7 +362,25 @@ function rowHasText(buffer: RestoreBuffer, y: number): boolean {
  * clear until the rewrite, so no frame shows a blank pane or the woken prompt without its history.
  */
 export const HOLD_RENDER_UNTIL_RESTORED = '\x1b[?2026h'
-const RELEASE_RENDER = '\x1b[?2026l'
+export const RELEASE_RENDER = '\x1b[?2026l'
+
+/** The payload that took this restore painted it for good: nothing to put back any more. */
+export function settleWakeScrollbackRestore(restore: WakeScrollbackRestore): void {
+  taken.delete(restore.leafId)
+}
+
+/**
+ * The payload that took this restore went stale before it finished (a newer snapshot or a
+ * resubscribe while the wake reconnects): put the pre-sleep capture back, armed, so the next
+ * clearing replay restores it. A newer capture for the pane wins.
+ */
+export function abandonWakeScrollbackRestore(restore: WakeScrollbackRestore): void {
+  const entry = taken.get(restore.leafId)
+  taken.delete(restore.leafId)
+  if (entry && !pending.has(restore.leafId)) {
+    pending.set(restore.leafId, { ...entry, armed: true })
+  }
+}
 
 /**
  * The client-side rewrite once the snapshot painted: the restored output, the divider, then the
@@ -409,6 +435,7 @@ export async function finishWakeScrollbackRestore(
 /** Tests only. */
 export function resetWakeScrollbackForTests(): void {
   pending.clear()
+  taken.clear()
   for (const id of preReplay.keys()) {
     dropPreReplay(id)
   }
