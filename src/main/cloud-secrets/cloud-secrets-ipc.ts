@@ -29,6 +29,7 @@ import {
   type CloudSecretsClient
 } from './cloud-secrets-client'
 import {
+  forgetAgentApiKeyCloudVariables,
   recordAgentApiKeyCloudWrite,
   setAgentApiKeyCloudClient
 } from '../agent-api-keys/agent-api-key-cloud-connection'
@@ -124,26 +125,50 @@ export function registerCloudSecretsHandlers(userDataPath: string): void {
     const target = Target.safeParse(raw)
     return target.success ? attempt(client, (c) => c.list(target.data)) : invalid
   })
-  ipcMain.handle('cloudSecrets:put', (_event, raw: unknown) => {
+  // Fable #5: a personal variable the user sets or deletes here no longer holds a desktop key the vault saved,
+  // so Settings › Agent API keys stops showing that key as "Saved in your Orca account".
+  const forgetPersonal = async <T>(
+    target: { scope: string },
+    names: readonly string[],
+    result: CloudSecretsResult<T>
+  ): Promise<CloudSecretsResult<T>> => {
+    if (result.ok && target.scope === 'personal') {
+      await forgetAgentApiKeyCloudVariables(names)
+    }
+    return result
+  }
+  ipcMain.handle('cloudSecrets:put', async (_event, raw: unknown) => {
     const request = PutRequest.safeParse(raw)
     return request.success
-      ? attempt(client, (c) => c.put(request.data.target, request.data.name, request.data.value))
+      ? forgetPersonal(
+          request.data.target,
+          [request.data.name],
+          await attempt(client, (c) => c.put(request.data.target, request.data.name, request.data.value))
+        )
       : invalid
   })
-  ipcMain.handle('cloudSecrets:remove', (_event, raw: unknown) => {
+  ipcMain.handle('cloudSecrets:remove', async (_event, raw: unknown) => {
     const request = RemoveRequest.safeParse(raw)
     return request.success
-      ? attempt(client, async (c) => {
-          await c.remove(request.data.target, request.data.name)
-          return true as const
-        })
+      ? forgetPersonal(
+          request.data.target,
+          [request.data.name],
+          await attempt(client, async (c) => {
+            await c.remove(request.data.target, request.data.name)
+            return true as const
+          })
+        )
       : invalid
   })
-  ipcMain.handle('cloudSecrets:batch', (_event, raw: unknown) => {
+  ipcMain.handle('cloudSecrets:batch', async (_event, raw: unknown) => {
     const request = BatchRequest.safeParse(raw)
     return request.success
-      ? attempt(client, (c) =>
-          c.batch(request.data.target, { set: request.data.set, delete: request.data.delete })
+      ? forgetPersonal(
+          request.data.target,
+          [...Object.keys(request.data.set ?? {}), ...(request.data.delete ?? [])],
+          await attempt(client, (c) =>
+            c.batch(request.data.target, { set: request.data.set, delete: request.data.delete })
+          )
         )
       : invalid
   })

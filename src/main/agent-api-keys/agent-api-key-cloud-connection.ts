@@ -22,6 +22,19 @@ export async function recordAgentApiKeyCloudWrite(agent: TuiAgent, envName: stri
   await recorder?.(agent, envName).catch(() => undefined)
 }
 
+let forgetter: ((envNames: readonly string[]) => Promise<void>) | null = null
+
+/** Lets the vault stop claiming personal variables the user changed or deleted in Settings › Cloud secrets. */
+export function setAgentApiKeyCloudForgetter(next: ((envNames: readonly string[]) => Promise<void>) | null): void {
+  forgetter = next
+}
+
+export async function forgetAgentApiKeyCloudVariables(envNames: readonly string[]): Promise<void> {
+  if (envNames.length > 0) {
+    await forgetter?.(envNames).catch(() => undefined)
+  }
+}
+
 export function setAgentApiKeyCloudClient(next: CloudSecretsClient | null): void {
   client = next
 }
