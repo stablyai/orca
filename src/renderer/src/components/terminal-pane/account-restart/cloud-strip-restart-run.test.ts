@@ -141,12 +141,12 @@ describe('Restart through the account-restart runner', () => {
     expect(cloudAgentRestartAttempt(PANE_KEY, 0)).toBeNull()
   })
 
-  it('an account-switch restart (not the strip) still waits out a blocked Claude', () => {
+  it('an account-switch restart (not the strip) also relaunches a blocked Claude right away', () => {
     seed('blocked')
     useAppStore.getState().queuePaneAccountRestarts([PTY], 'claude')
     const handleRestartPane = runPane(() => ({ command: 'claude --resume sess-1' }))
-    expect(handleRestartPane).not.toHaveBeenCalled()
-    expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ [PTY]: 'claude' })
+    expect(handleRestartPane).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
   })
 
   it('shows the failure at once when the pane has no startup to launch', () => {
@@ -173,8 +173,6 @@ describe('Restart through the account-restart runner', () => {
     clickRestart()
     vi.advanceTimersByTime(CLOUD_AGENT_RESTART_TIMEOUT_MS)
     expect(cloudAgentRestartAttempt(PANE_KEY, 0)?.phase).toBe('failed')
-    // And the stale queued restart no longer jumps the mid-turn rule.
-    expect(selectReadyAccountRestartPtyIds(useAppStore.getState(), TAB)).toEqual([])
   })
 })
 

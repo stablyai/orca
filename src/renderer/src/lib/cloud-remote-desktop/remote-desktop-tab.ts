@@ -1,3 +1,4 @@
+import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -53,7 +54,10 @@ export function useRemoteDesktopTabEntry(worktreeId: string): RemoteDesktopTabEn
   const canOpen =
     typeof window !== 'undefined' &&
     typeof window.api?.ephemeralVm?.openCloudRemoteDesktop === 'function'
-  return { available: Boolean(environmentId) && isCloud && canOpen, isGoTo }
+  // LIFECYCLE-MATRIX: only where the workspace can run it (a live VM).
+  const lifecycle = useCloudWorkspaceActions(worktreeId)
+  const runnable = lifecycle === null || lifecycle.offers('remoteDesktop')
+  return { available: Boolean(environmentId) && isCloud && canOpen && runnable, isGoTo }
 }
 
 /** The + menu entry's model, stable across renders: null where it is not offered. */

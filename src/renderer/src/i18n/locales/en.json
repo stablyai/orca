@@ -7842,7 +7842,8 @@
           "moveToThisComputer": "Move to this computer",
           "deleteCloudWorkspace": "Delete workspace…",
           "muteNotifications": "Mute Notifications",
-          "unmuteNotifications": "Unmute Notifications"
+          "unmuteNotifications": "Unmute Notifications",
+          "copyBranchOption": "Branch Name"
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",
@@ -20028,7 +20029,7 @@
       "agent": {
         "AgentCombobox": {
           "19522e25ee": "Manage agents",
-          "986f946354": "Blank terminal",
+          "986f946354": "Blank Terminal",
           "579c768bde": "No agents match your search.",
           "48c6a5a9b4": "Search agents...",
           "9c6b59fe58": "Set as default",
@@ -27882,7 +27883,10 @@
     "undo": "Undo",
     "unarchiveFailed": "Couldn’t unarchive the workspace",
     "asleep": {
-      "noCopy": "Asleep · no read-only copy"
+      "noCopy": "Asleep · no read-only copy",
+      "deletesInShort_one": "deletes in {{count}} day",
+      "deletesInShort_other": "deletes in {{count}} days",
+      "deletesTodayShort": "deletes today"
     },
     "bytes": {
       "gb": "{{value}} GB",
@@ -28008,6 +28012,13 @@
       "keep": "Keep it",
       "wakeFirst": "It wakes first to run the archive script in orca.yaml.",
       "skip": "Skip script"
+    },
+    "archiveNow": {
+      "notYet": "Not archived yet",
+      "hookWaking": "Waking to run its archive script…",
+      "hookRunning": "Running its archive script…",
+      "archiving": "Archiving…",
+      "hookFailed": "Its archive script failed"
     }
   },
   "cloudAgentSetup": {
@@ -28324,7 +28335,8 @@
       "stopsAgents_other": "Stops {{count}} running agents",
       "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
       "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
-      "chatsContinueAny": "Claude and Codex chats, so you can continue them here"
+      "chatsContinueAny": "Claude and Codex chats, so you can continue them here",
+      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again."
     },
     "cancel": "Cancel",
     "steps": "Steps",

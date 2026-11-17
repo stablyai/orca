@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
+import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 
 /**
@@ -19,11 +20,17 @@ export function WorktreeCloudTransferMenuItem({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const isCloud = useIsCloudWorkspace(worktreeId)
-  if (!isCloud || !window.api?.orcaCloudWorkspace?.prepareTransferToLocal) {
+  const actions = useCloudWorkspaceActions(worktreeId)
+  if (
+    !isCloud ||
+    !window.api?.orcaCloudWorkspace?.prepareTransferToLocal ||
+    !actions?.offers('moveToComputer')
+  ) {
     return null
   }
   return (
     <DropdownMenuItem
+      disabled={!actions.allows('moveToComputer')}
       onSelect={() =>
         openMoveToThisComputer(
           worktreeId,

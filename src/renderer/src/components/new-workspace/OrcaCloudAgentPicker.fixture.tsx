@@ -25,7 +25,7 @@ function Picker(props: {
         <AgentLaunchPicker
           model={model}
           agent={props.agent}
-          emptyLabel="Blank terminal"
+          emptyLabel="Blank Terminal"
           defaultAgent="claude"
           onSetDefault={noop}
           onSelectBlankTerminal={noop}

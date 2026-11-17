@@ -202,7 +202,8 @@ export function CloudMoveToComputerDialogHost({
             void runOrcaCloudTransferToLocal(state.workspaceId, state.name, {
               archiveAfter:
                 state.stage === 'confirm'
-                  ? effectiveArchiveAfter(state.archiveAfter, runningAgents)
+                  ? state.archived === true ||
+                    effectiveArchiveAfter(state.archiveAfter, runningAgents)
                   : state.stage === 'running' || state.stage === 'failed'
                     ? state.archiveAfter
                     : false,

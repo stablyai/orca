@@ -340,14 +340,10 @@ export function CloudWakingOverlay({
               </div>
             ) : null}
             {stuck ? (
-              <div className="flex gap-2">
-                <Button size="xs" variant="ghost" onClick={onRestart}>
-                  {t('orcaCloudWorkspace.restartSandbox', 'Restart')}
-                </Button>
-                <Button size="xs" onClick={onRetry}>
-                  {t('orcaCloudWorkspace.overlay.tryAgain', 'Try again')}
-                </Button>
-              </div>
+              // The first wake is still running: another would only join it, so Restart is the way out.
+              <Button size="xs" onClick={onRestart}>
+                {t('orcaCloudWorkspace.restartSandbox', 'Restart')}
+              </Button>
             ) : null}
           </div>
         )}

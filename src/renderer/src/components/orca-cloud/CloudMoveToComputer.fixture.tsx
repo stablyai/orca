@@ -76,6 +76,22 @@ export const moveConfirm = defineFixture({
   )
 })
 
+// Already archived: no "Archive afterwards" choice; it is archived again after the move.
+export const moveConfirmArchived = defineFixture({
+  width: 460,
+  render: () => (
+    <Frame
+      state={{
+        stage: 'confirm',
+        ...base,
+        known: { branch: 'fix-auth-redirect', uncommittedChanges: 4, chats: 2 },
+        archiveAfter: null,
+        archived: true
+      }}
+    />
+  )
+})
+
 export const moveConfirmBranchTaken = defineFixture({
   width: 460,
   render: () => (

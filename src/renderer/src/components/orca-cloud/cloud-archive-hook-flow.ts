@@ -85,7 +85,13 @@ type CloudArchiveHookOutcome =
 /** Runs the hook with a progress toast; answers what happened, never throws. */
 export async function runCloudArchiveHook(
   workspaceId: string,
-  options: { name?: string | null; wake: boolean; target: CloudWorkspaceTarget }
+  options: {
+    name?: string | null
+    wake: boolean
+    target: CloudWorkspaceTarget
+    /** The archived page shows progress and the result itself (ARCHIVE-NOW): no toasts. */
+    quiet?: boolean
+  }
 ): Promise<CloudArchiveHookOutcome> {
   const bridge = cloudWorkspaceApi()
   if (!bridge) {
@@ -93,27 +99,29 @@ export async function runCloudArchiveHook(
   }
   const toastId = `orca-cloud-archive-hook:${workspaceId}`
   const name = options.name ?? ''
-  const timer = setTimeout(
-    () =>
-      toast.loading(
-        options.wake
-          ? translate(
-              'orcaCloudWorkspace.archiveHook.waking',
-              'Waking {{name}} to run its archive script…',
-              { name }
-            )
-          : translate(
-              'orcaCloudWorkspace.archiveHook.running',
-              'Running {{name}}’s archive script…',
-              {
-                name
-              }
-            ),
-        { id: toastId }
-      ),
-    // A workspace without a hook answers at once: no toast flashes for it.
-    400
-  )
+  const timer = options.quiet
+    ? undefined
+    : setTimeout(
+        () =>
+          toast.loading(
+            options.wake
+              ? translate(
+                  'orcaCloudWorkspace.archiveHook.waking',
+                  'Waking {{name}} to run its archive script…',
+                  { name }
+                )
+              : translate(
+                  'orcaCloudWorkspace.archiveHook.running',
+                  'Running {{name}}’s archive script…',
+                  {
+                    name
+                  }
+                ),
+            { id: toastId }
+          ),
+        // A workspace without a hook answers at once: no toast flashes for it.
+        400
+      )
   const answer = await bridge
     .runArchiveHook({ ...options.target, wake: options.wake })
     .catch((error: unknown) => ({
@@ -140,7 +148,7 @@ export async function runCloudArchiveHook(
     })
     return { kind: 'failed', result: { ...result, state: 'failed' } }
   }
-  if (result.state === 'succeeded') {
+  if (result.state === 'succeeded' && !options.quiet) {
     const output = archiveHookOutputTail(result.runs)
     toast.success(
       translate('orcaCloudWorkspace.archiveHook.succeeded', '{{name}}’s archive script finished', {

@@ -6,7 +6,9 @@ import {
   File,
   Folder,
   GitPullRequest,
-  Loader2
+  Loader2,
+  Monitor,
+  Undo2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
@@ -28,6 +30,8 @@ import { CloudGitChanges } from './CloudGitChanges'
 import { archivedCountdownShort } from './archive-snapshot-copy'
 import { CloudWorkspaceHeader } from './CloudWorkspaceHeader'
 import { FOCUS_RING } from './cloud-focus'
+import type { OptimisticArchive } from '@/lib/orca-cloud/optimistic-cloud-archive'
+import { CloudArchivePendingBody, archivePendingStateLine } from './CloudArchivePending'
 
 export type ArchiveLoad =
   | { status: 'loading' }
@@ -151,7 +155,9 @@ export function CloudArchivedWorkspaceView({
   onRetry,
   onOpenUrl,
   headingRef,
-  now: nowOverride
+  now: nowOverride,
+  pending,
+  onMove
 }: {
   workspaceName: string | null
   archivedAt: number | null
@@ -159,6 +165,10 @@ export function CloudArchivedWorkspaceView({
   load: ArchiveLoad
   unarchiving: boolean
   onUnarchive: () => void
+  /** ARCHIVE-NOW: Archive was just pressed; the page shows while it runs. */
+  pending?: OptimisticArchive
+  /** "Move to this computer", the same flow as the menu; absent where it doesn't apply. */
+  onMove?: () => void
   onRetry: () => void
   onOpenUrl: (url: string) => void
   headingRef?: React.Ref<HTMLHeadingElement>
@@ -184,6 +194,7 @@ export function CloudArchivedWorkspaceView({
   ]
     .filter(Boolean)
     .join(' · ')
+  const pendingLine = pending ? archivePendingStateLine(t, pending) : null
 
   return (
     <div
@@ -195,40 +206,71 @@ export function CloudArchivedWorkspaceView({
           icon={Cloud}
           title={workspaceName ?? t('orcaCloudWorkspace.archived.title', 'Archived workspace')}
           state="archived"
-          stateLine={stateLine}
+          stateLine={pendingLine ?? stateLine}
           // The countdown is in the state line; without a date, the note names the 30-day rule.
           note={
-            expiresAt
+            pending?.phase === 'undo' && pending.skipHook
               ? t(
-                  'orcaCloudWorkspace.archiveSnapshot.archivedNote',
-                  'Read-only. Unarchive it to keep working.'
+                  'orcaCloudWorkspace.archiveHook.wakeFirst',
+                  'It wakes first to run the archive script in orca.yaml.'
                 )
-              : t(
-                  'orcaCloudWorkspace.archiveSnapshot.archived',
-                  'Read-only. Deletes 30 days after archiving unless you unarchive it.'
-                )
+              : pending
+                ? undefined
+                : expiresAt
+                  ? t(
+                      'orcaCloudWorkspace.archiveSnapshot.archivedNote',
+                      'Read-only. Unarchive it to keep working.'
+                    )
+                  : t(
+                      'orcaCloudWorkspace.archiveSnapshot.archived',
+                      'Read-only. Deletes 30 days after archiving unless you unarchive it.'
+                    )
           }
           headingRef={headingRef}
           action={
-            <Button
-              size="sm"
-              variant="default-held"
-              aria-disabled={unarchiving || undefined}
-              onClick={() => {
-                if (!unarchiving) {
-                  onUnarchive()
-                }
-              }}
-            >
-              {unarchiving ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}
-              {unarchiving
-                ? t('orcaCloudWorkspace.archived.unarchiving', 'Unarchiving…')
-                : t('orcaCloudWorkspace.unarchive', 'Unarchive')}
-            </Button>
+            pending?.phase === 'undo' ? (
+              <div className="flex items-center gap-2">
+                {pending.skipHook ? (
+                  <Button size="sm" variant="ghost" onClick={pending.skipHook}>
+                    {t('orcaCloudWorkspace.archiveHook.skip', 'Skip script')}
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="outline" onClick={pending.undo}>
+                  <Undo2 />
+                  {t('orcaCloudWorkspace.undo', 'Undo')}
+                </Button>
+              </div>
+            ) : pending ? null : (
+              <div className="flex items-center gap-2">
+                {onMove ? (
+                  <Button size="sm" variant="outline" disabled={unarchiving} onClick={onMove}>
+                    <Monitor />
+                    {t('orcaCloudWorkspace.moveToComputer', 'Move to this computer')}
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="default-held"
+                  aria-disabled={unarchiving || undefined}
+                  onClick={() => {
+                    if (!unarchiving) {
+                      onUnarchive()
+                    }
+                  }}
+                >
+                  {unarchiving ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}
+                  {unarchiving
+                    ? t('orcaCloudWorkspace.archived.unarchiving', 'Unarchiving…')
+                    : t('orcaCloudWorkspace.unarchive', 'Unarchive')}
+                </Button>
+              </div>
+            )
           }
         />
 
-        {load.status === 'loading' ? (
+        {pending ? (
+          <CloudArchivePendingBody pending={pending} skeleton={<ArchiveSkeleton />} />
+        ) : load.status === 'loading' ? (
           <ArchiveSkeleton />
         ) : load.status === 'error' ? (
           <InlineError

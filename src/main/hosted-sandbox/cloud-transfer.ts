@@ -44,6 +44,8 @@ import {
 } from './cloud-transfer-steps'
 import { createHostedRuntimeEnvironmentCall } from './hosted-runtime-environment-call'
 import { findCloudRuntime } from './hosted-workspace-service'
+import { isCloudWorkspaceArchivedOnControlPlane } from './hosted-workspace-runtime'
+import { isCloudWorkspaceAsleepOnControlPlane } from './hosted-remote-sleep'
 
 export { importBundle, installSessions, pickCloudWorktree } from './cloud-transfer-steps'
 export { listPendingCloudTransfers, sweepCloudTransfers } from './cloud-transfer-pending'
@@ -104,7 +106,17 @@ export function installCloudTransferHandlers(deps: {
         return { ok: false, code: 'not_cloud', message: 'Not an Orca Cloud workspace.' }
       }
       const { runtime } = found
-      if (runtime.status !== 'running' || !runtime.runtimeEnvironmentId) {
+      // Ask Orca Cloud, not only this computer's record: a workspace archived or put to sleep
+      // elsewhere still reads "running" here, and its pack then failed against a stopped VM.
+      if (await isCloudWorkspaceArchivedOnControlPlane(args.workspaceId)) {
+        // The window unarchives it (same disk), wakes it, retries, and archives it again after.
+        return { ok: false, code: 'archived', message: 'Unarchive the workspace before moving it.' }
+      }
+      if (
+        runtime.status !== 'running' ||
+        !runtime.runtimeEnvironmentId ||
+        (await isCloudWorkspaceAsleepOnControlPlane(args.workspaceId))
+      ) {
         // The window wakes first through its ordinary wake path, then retries.
         return { ok: false, code: 'asleep', message: 'Wake the workspace before moving it.' }
       }

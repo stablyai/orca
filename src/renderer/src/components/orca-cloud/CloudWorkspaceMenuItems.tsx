@@ -11,6 +11,11 @@ import { useCloudWorkspaceView } from './use-cloud-workspace-view'
 import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 import { useCloudPanelActions } from './use-cloud-panel-actions'
 import { useCloudWorkspaceRecord } from './use-cloud-workspace-record'
+import {
+  cloudLifecycleState,
+  cloudWorkspaceActions,
+  type CloudLifecycleAction
+} from '@/lib/orca-cloud/cloud-lifecycle-actions'
 
 const noop = (): void => {}
 
@@ -73,12 +78,17 @@ function CloudMenuRows({
   // Before the first status read lands (rows read it on mount, so rarely) Restart sits disabled in
   // its place; a running workspace, the usual answer, then enables it without moving any row.
   const statusUnknown = view.state === 'unknown'
-  const has = (action: CloudWorkspaceAction): boolean =>
-    groups.some((group) => group.actions.includes(action))
+  // LIFECYCLE-MATRIX: the team record says who may; the workspace's state says what applies now.
+  const lifecycle = cloudWorkspaceActions(cloudLifecycleState(view.state))
+  const has = (action: CloudWorkspaceAction & CloudLifecycleAction): boolean =>
+    groups.some((group) => group.actions.includes(action)) && lifecycle.offers(action)
   return (
     <>
       {has('restart') && actions.onRestart ? (
-        <DropdownMenuItem disabled={busy || statusUnknown} onSelect={actions.onRestart}>
+        <DropdownMenuItem
+          disabled={busy || statusUnknown || !lifecycle.allows('restart')}
+          onSelect={actions.onRestart}
+        >
           <RotateCw className="size-3.5" />
           {t('orcaCloudWorkspace.restart', 'Restart')}
         </DropdownMenuItem>
@@ -86,7 +96,10 @@ function CloudMenuRows({
       {moveItem}
       {has('archive') && actions.onArchive ? (
         <ArchiveSnapshotTooltip side="left">
-          <DropdownMenuItem disabled={busy || view.state === 'waking'} onSelect={actions.onArchive}>
+          <DropdownMenuItem
+            disabled={busy || !lifecycle.allows('archive')}
+            onSelect={actions.onArchive}
+          >
             <Archive className="size-3.5" />
             {t('orcaCloudWorkspace.archive', 'Archive')}
           </DropdownMenuItem>

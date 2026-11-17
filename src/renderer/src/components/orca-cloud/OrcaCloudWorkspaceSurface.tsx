@@ -25,7 +25,7 @@ import { CloudArchivedWorkspaceView, type ArchiveLoad } from './CloudArchivedWor
 import { CloudWakingOverlay } from './CloudWakingOverlay'
 import { useWakeOverlay } from './use-wake-overlay'
 import { PairedCloudWorkspaceSurface, useIsPairedCloudRow } from './PairedCloudWorkspaceSurface'
-import { CloudWorkspaceNotice } from './CloudWorkspaceNotice'
+import { CloudArchiveFailedNotice, CloudWorkspaceNotice } from './CloudWorkspaceNotice'
 import { CloudSetupNoticesDock } from './CloudSetupNotices'
 import { useConfirmedRestart } from './use-cloud-panel-actions'
 import { useCloudVersionSkewNotice } from './use-cloud-version-skew-notice'
@@ -41,7 +41,17 @@ import { useWakeInput, useWakeInputNotices } from './use-wake-input'
 import { useWakeAttachHold } from './use-wake-attach-hold'
 import { useWakeAfterSleep } from '@/lib/worktree-sleep-wake-request'
 import { clearWakeInput } from '@/components/terminal-pane/input/wake-input-buffer'
-import { runUnarchiveCloudWorkspace, wakeCloudWorkspace } from './cloud-workspace-actions'
+import {
+  runArchiveCloudWorkspace,
+  runUnarchiveCloudWorkspace,
+  wakeCloudWorkspace
+} from './cloud-workspace-actions'
+import {
+  setCloudArchiveFailure,
+  useCloudArchiveFailure
+} from '@/lib/orca-cloud/optimistic-cloud-archive'
+import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
+import { useCloudWorkspaceActions } from './use-cloud-workspace-actions'
 import { keepWorkspaceAwakeDuringSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 
 /** Machine sizes live on the team's cloud environments (MEMGUARD's "Consider a larger machine"). */
@@ -74,24 +84,35 @@ export function OrcaCloudWorkspaceSurface({
   return <CloudSurface key={worktreeId} workspaceId={worktreeId} />
 }
 
+/** The last archive read per workspace: selecting it again shows that at once, never a skeleton. */
+const archiveLoads = new Map<string, Extract<ArchiveLoad, { status: 'ready' }>>()
+
 function useArchiveLoad(workspaceId: string, enabled: boolean): [ArchiveLoad, () => void] {
-  const [load, setLoad] = useState<ArchiveLoad>({ status: 'loading' })
+  const [load, setLoad] = useState<ArchiveLoad>(
+    () => archiveLoads.get(workspaceId) ?? { status: 'loading' }
+  )
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!enabled) {
       return
     }
     let cancelled = false
-    setLoad({ status: 'loading' })
+    // A cached read stays on screen while it refreshes; only a first read shows the skeleton.
+    if (!archiveLoads.has(workspaceId)) {
+      setLoad({ status: 'loading' })
+    }
     void window.api.orcaCloudWorkspace
       .getArchive(cloudWorkspaceTarget(workspaceId))
       .then((result) => {
-        if (!cancelled) {
-          setLoad(
-            result.ok
-              ? { status: 'ready', archive: result.value }
-              : { status: 'error', message: result.message }
-          )
+        if (cancelled) {
+          return
+        }
+        if (result.ok) {
+          const ready = { status: 'ready' as const, archive: result.value }
+          archiveLoads.set(workspaceId, ready)
+          setLoad(ready)
+        } else if (!archiveLoads.has(workspaceId)) {
+          setLoad({ status: 'error', message: result.message })
         }
       })
       .catch((error: unknown) => {
@@ -142,7 +163,12 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
   const goingToSleep = useIsWorktreeGoingToSleep(workspaceId) && viewOnly
   // Past main's last reopen check Keep awake can't work: Wake to continue (an honest wake) instead.
   const suspendCommitted = useIsWorktreeSuspendCommitted(workspaceId)
-  const [archiveLoad, retryArchive] = useArchiveLoad(workspaceId, archived)
+  // Archive pressed here: the metadata is captured at the end, so it's read once it's real.
+  const [archiveLoad, retryArchive] = useArchiveLoad(
+    workspaceId,
+    archived && !view.optimisticArchive
+  )
+  const archiveFailure = useCloudArchiveFailure(workspaceId)
   const offline = useAsleepCopyData(workspaceId, (maybeAsleep || viewOnly) && !archived)
   const asleep = (Boolean(offline.snapshot?.asleep) && maybeAsleep) || viewOnly
   const wakeInFlight =
@@ -225,6 +251,11 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
   // Checked once the sandbox answers; inside the protocol range nothing shows.
   const versionSkewNotice = useCloudVersionSkewNotice(workspaceId, view.state === 'running')
   const restart = useConfirmedRestart(workspaceId)
+  // LIFECYCLE-MATRIX: the pages offer what the menus offer in this state.
+  const lifecycle = useCloudWorkspaceActions(workspaceId)
+  const move = lifecycle?.allows('moveToComputer')
+    ? () => openMoveToThisComputer(workspaceId, name ?? workspaceId)
+    : undefined
   const wake = useCallback(() => {
     dismissCloudWake(workspaceId)
     void wakeCloudWorkspace(workspaceId)
@@ -257,6 +288,20 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
         notice={{ kind: 'unresponsive' }}
         restarting={view.pending === 'restart'}
         onRestart={restart}
+      />
+    )
+  }
+  if (layer === null && archiveFailure) {
+    notices.push(
+      <CloudArchiveFailedNotice
+        key="archive-failed"
+        workspaceName={name}
+        message={archiveFailure}
+        onRetry={() => {
+          setCloudArchiveFailure(workspaceId, null)
+          void runArchiveCloudWorkspace(workspaceId, { name })
+        }}
+        onDismiss={() => setCloudArchiveFailure(workspaceId, null)}
       />
     )
   }
@@ -298,7 +343,11 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
           {layer === 'archived' ? (
             <CloudArchivedWorkspaceView
               workspaceName={name}
-              archivedAt={view.entry?.status?.archive?.archivedAt ?? null}
+              archivedAt={
+                view.optimisticArchive?.startedAt ?? view.entry?.status?.archive?.archivedAt ?? null
+              }
+              pending={view.optimisticArchive}
+              onMove={move}
               expiresAt={view.entry?.status?.archive?.expiresAt ?? null}
               load={archiveLoad}
               unarchiving={view.pending === 'unarchive'}
@@ -335,12 +384,14 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                 now={Math.max(now, slowNow)}
                 goingToSleep={goingToSleep}
                 copySave={offline.copySave}
+                idleDeleteAt={view.entry?.status?.idleDeleteAt ?? null}
                 onKeepAwake={
                   suspendCommitted ? undefined : () => keepWorkspaceAwakeDuringSleep(workspaceId)
                 }
                 viewOnly={viewOnly}
                 headingRef={headingRef}
                 onWake={wake}
+                onMove={move}
                 onQueue={async (sessionId, text) => {
                   const answer = await window.api.orcaCloudOffline.queuePrompt({
                     workspaceId,

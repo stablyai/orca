@@ -24,6 +24,8 @@ import {
   registerQueuedCloudArchive
 } from '@/lib/orca-cloud/pending-cloud-archive'
 import { cloudSyncRemovalPreview } from '@/lib/orca-cloud/cloud-sync-store'
+import { useAppStore } from '@/store'
+import { runArchiveNow } from './cloud-archive-now-flow'
 import { archiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
 import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
@@ -252,6 +254,26 @@ export async function runArchiveCloudWorkspace(
   // A Delete that started while the preview was read found no queued archive to cancel yet:
   // the workspace is going away, so this archive never queues.
   if (isCloudWorkspaceDeleting(workspaceId)) {
+    return
+  }
+  if (useAppStore.getState().activeWorktreeId === workspaceId) {
+    // In front: the archived page shows at once and carries the undo, hook and failure inline.
+    await runArchiveNow(workspaceId, {
+      undoMs: options.undoMs ?? ARCHIVE_UNDO_MS,
+      hookNeedsWake,
+      ...(localCopy ? { localCopy } : {}),
+      runHook: async (wake) => {
+        const outcome = await runCloudArchiveHook(workspaceId, {
+          name: options.name,
+          wake,
+          target,
+          quiet: true
+        })
+        return outcome.kind === 'failed' ? outcome.result : null
+      },
+      commit: (beforeSleep) => archiveCloudWorkspace(workspaceId, { sleep, beforeSleep }),
+      reportFailure: () => !isCloudWorkspaceDeleting(workspaceId)
+    })
     return
   }
   let skipHook = false

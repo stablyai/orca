@@ -1353,6 +1353,12 @@ export function createRemoteRuntimePtyTransport(
     if (!isCurrent() || recovery.currentPhase === 'disconnected') {
       return undefined
     }
+    if (paneHandle && paneHandle !== hostHandle) {
+      // Why: the host replaced this tab's shell (a VM woke from sleep). Keys held for the old one must
+      // never reach it (#10065), and an attach never settles its hold, so leaving it armed for the old
+      // handle would swallow every key typed into the restored pane while its output still streams.
+      discardPendingInput()
+    }
     handle = hostHandle
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)

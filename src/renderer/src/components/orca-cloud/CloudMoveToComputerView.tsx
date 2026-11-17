@@ -133,23 +133,32 @@ export function CloudMoveToComputerView({
             )}
           />
         ) : null}
-        <div className="flex flex-col gap-0.5">
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={effectiveArchiveAfter(state.archiveAfter, runningAgents)}
-              onCheckedChange={(checked) => onArchiveAfterChange(checked === true)}
-            />
-            {t('orcaCloudMove.confirm.archiveAfter', 'Archive the cloud workspace afterwards')}
-          </label>
-          {runningAgents > 0 ? (
-            <p className="pl-6 text-xs text-muted-foreground">
-              {t('orcaCloudMove.confirm.stopsAgents', 'Stops {{count}} running agents', {
-                count: runningAgents,
-                defaultValue_one: 'Stops {{count}} running agent'
-              })}
-            </p>
-          ) : null}
-        </div>
+        {state.archived ? (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'orcaCloudMove.confirm.archivedStays',
+              'It’s archived: Orca unarchives it to copy it, then archives it again.'
+            )}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-0.5">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={effectiveArchiveAfter(state.archiveAfter, runningAgents)}
+                onCheckedChange={(checked) => onArchiveAfterChange(checked === true)}
+              />
+              {t('orcaCloudMove.confirm.archiveAfter', 'Archive the cloud workspace afterwards')}
+            </label>
+            {runningAgents > 0 ? (
+              <p className="pl-6 text-xs text-muted-foreground">
+                {t('orcaCloudMove.confirm.stopsAgents', 'Stops {{count}} running agents', {
+                  count: runningAgents,
+                  defaultValue_one: 'Stops {{count}} running agent'
+                })}
+              </p>
+            ) : null}
+          </div>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onCancel}>
             {t('orcaCloudMove.cancel', 'Cancel')}

@@ -53,13 +53,20 @@ export function findCloudRuntimeBySandboxId(
   return null
 }
 
-/** A status read said `state`: asleep there but running here was slept from another client. */
+/**
+ * A status read said `state`: asleep (or archived) there but running here was stopped from another
+ * client. Archived counts too: its VM is gone, and a record left "running" kept its transport
+ * reconnecting and its panes reattaching (a "Waking…" flash on every select).
+ */
 export function noteCloudRuntimeRemoteState(
   deps: { userDataPath: string; syncSessions: () => void },
   seen: EphemeralVmRuntimeRecord,
   state: string
 ): void {
-  if (state === 'sleeping' && markCloudRuntimeSleptElsewhere(deps.userDataPath, seen)) {
+  if (
+    (state === 'sleeping' || state === 'archived') &&
+    markCloudRuntimeSleptElsewhere(deps.userDataPath, seen)
+  ) {
     // Its lease scheduler stops: the session it renewed is gone.
     deps.syncSessions()
   }

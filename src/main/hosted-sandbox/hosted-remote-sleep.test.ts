@@ -93,4 +93,12 @@ describe('a cloud VM slept from another client', () => {
     expect(state.updates).toEqual([{ id: 'vm-1', patch: { status: 'suspended' } }])
     expect(syncSessions).toHaveBeenCalledTimes(1)
   })
+
+  it('archived elsewhere: the record goes suspended too, so its panes stop reattaching', () => {
+    const syncSessions = vi.fn()
+    const seen = findCloudRuntimeBySandboxId('/u', 'sbx_1')
+    noteCloudRuntimeRemoteState({ userDataPath: '/u', syncSessions }, seen!, 'archived')
+    expect(state.updates).toEqual([{ id: 'vm-1', patch: { status: 'suspended' } }])
+    expect(syncSessions).toHaveBeenCalledTimes(1)
+  })
 })

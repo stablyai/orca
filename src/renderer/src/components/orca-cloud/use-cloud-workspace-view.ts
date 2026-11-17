@@ -16,6 +16,10 @@ import {
   type CloudStatusEntry
 } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { isCloudStatusRow } from '@/lib/orca-cloud/orca-cloud-workspace-rows'
+import {
+  useOptimisticArchive,
+  type OptimisticArchive
+} from '@/lib/orca-cloud/optimistic-cloud-archive'
 import type {
   CloudOomEvent,
   CloudWakeProgressEvent
@@ -28,6 +32,8 @@ type CloudWorkspaceView = {
   wake: CloudWakeProgressEvent | undefined
   oom: CloudOomEvent | null
   pending: 'restart' | 'archive' | 'unarchive' | undefined
+  /** ARCHIVE-NOW: Archive was pressed and is still running; it shows as archived meanwhile. */
+  optimisticArchive: OptimisticArchive | undefined
 }
 
 /**
@@ -47,6 +53,7 @@ export function useCloudWorkspaceView(
   const oomEvent = useCloudWorkspace((s) => s.oom[workspaceId])
   const oomDismissed = useCloudWorkspace((s) => s.oomDismissed[workspaceId])
   const pending = useCloudWorkspace((s) => s.pending[workspaceId])
+  const optimisticArchive = useOptimisticArchive(workspaceId)
   const sleeping = useIsSleepingWorktree(workspaceId)
   // The local VM record flips the moment this computer puts it to sleep; the last status read can
   // still say "ready" for a while, which dropped "Asleep ·" from the row.
@@ -81,13 +88,16 @@ export function useCloudWorkspaceView(
     isCloud,
     // A ready wake newer than the reads beats a VM record that hasn't caught up yet.
     state:
-      derived === 'running' && vmSuspended && !isWakeReadyAfterRead(wake, entry?.status)
-        ? 'sleeping'
-        : derived,
+      isCloud && optimisticArchive
+        ? 'archived'
+        : derived === 'running' && vmSuspended && !isWakeReadyAfterRead(wake, entry?.status)
+          ? 'sleeping'
+          : derived,
     entry,
     wake,
     oom: visibleOom(oomEvent, oomDismissed),
-    pending
+    pending,
+    optimisticArchive
   }
 }
 
