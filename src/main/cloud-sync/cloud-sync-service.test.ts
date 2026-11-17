@@ -54,7 +54,7 @@ async function setup() {
     home,
     log: () => undefined
   })
-  const folder = join(home, 'orca', 'cloud', 'Hello-World', 'my-ws')
+  const folder = join(home, 'orca', 'cloud', 'Hello-World', 'my-ws-50a66195d3')
   const synced = async (): Promise<void> => {
     await vi.waitFor(() => expect(views.at(-1)?.phase).toBe('synced'))
   }
@@ -84,7 +84,7 @@ describe('cloud sync service', () => {
     const view = await t.service.getState('ws')
     expect(view).toMatchObject({
       choice: { context: true },
-      displayPath: '~/orca/cloud/Hello-World/my-ws/.context'
+      displayPath: '~/orca/cloud/Hello-World/my-ws-50a66195d3/.context'
     })
     await t.service.openFolder('ws')
     expect(t.opened).toEqual([join(t.folder, '.context')])
