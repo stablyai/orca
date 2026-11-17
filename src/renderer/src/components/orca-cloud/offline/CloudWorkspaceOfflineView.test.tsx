@@ -56,7 +56,7 @@ describe('the asleep view kept on screen after Sleep', () => {
     fireEvent.click(getByRole('button', { name: 'Send and wake' }))
     expect(props.onQueue).not.toHaveBeenCalled()
     expect(props.onWake).not.toHaveBeenCalled()
-    fireEvent.click(getByRole('button', { name: 'Wake to continue' }))
+    fireEvent.click(getByRole('button', { name: 'Wake' }))
     expect(props.onWake).toHaveBeenCalledTimes(1)
   })
 
@@ -72,13 +72,13 @@ describe('the asleep view kept on screen after Sleep', () => {
     expect(container.textContent).toContain(
       'Terminals, chats and changes will be readable here in a moment.'
     )
-    expect(queryByRole('button', { name: 'Wake to continue' })).toBeNull()
+    expect(queryByRole('button', { name: 'Wake' })).toBeNull()
     fireEvent.click(getByRole('button', { name: 'Keep awake' }))
     expect(onKeepAwake).toHaveBeenCalledTimes(1)
     expect(props.onWake).not.toHaveBeenCalled()
     rerender(<CloudWorkspaceOfflineView {...props} goingToSleep={false} />)
     expect(queryByRole('button', { name: 'Keep awake' })).toBeNull()
-    expect(getByRole('button', { name: 'Wake to continue' })).toBeTruthy()
+    expect(getByRole('button', { name: 'Wake' })).toBeTruthy()
     expect(container.textContent).not.toContain('Saving a read-only copy')
   })
 
@@ -96,7 +96,7 @@ describe('the asleep view kept on screen after Sleep', () => {
   it('once main commits the suspend (no Keep awake handler) offers Wake to continue instead', () => {
     const { getByRole, queryByRole, props } = view({ goingToSleep: true, viewOnly: true })
     expect(queryByRole('button', { name: 'Keep awake' })).toBeNull()
-    fireEvent.click(getByRole('button', { name: 'Wake to continue' }))
+    fireEvent.click(getByRole('button', { name: 'Wake' }))
     expect(props.onWake).toHaveBeenCalledTimes(1)
   })
 
@@ -132,7 +132,7 @@ describe('the asleep view kept on screen after Sleep', () => {
     expect(container.textContent).not.toContain('Orca keeps a copy')
     expect(container.textContent).toContain('Asleep · no read-only copy')
     const wakes = getAllByRole('button', { name: /Wake/ })
-    expect(wakes.map((button) => button.textContent)).toEqual(['Wake to continue'])
+    expect(wakes.map((button) => button.textContent)).toEqual(['Wake'])
     fireEvent.click(wakes[0]!)
     expect(props.onWake).toHaveBeenCalledTimes(1)
   })

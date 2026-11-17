@@ -1,6 +1,6 @@
 import React from 'react'
 import { cloudWorkspaceTitle } from '@/lib/orca-cloud/cloud-workspace-name-copy'
-import { Cloud, Play, SquareTerminal } from 'lucide-react'
+import { Cloud, Monitor, Play, SquareTerminal } from 'lucide-react'
 import type {
   CloudOfflineSnapshot,
   CloudQueuedPrompt
@@ -23,6 +23,8 @@ export type CloudOfflineViewProps = {
   workspaceName: string | null
   now: number
   onWake: () => void
+  /** "Move to this computer", the menu's move flow (it wakes the workspace to copy it). */
+  onMove?: () => void
   onQueue: (sessionId: string, text: string) => Promise<boolean>
   onCancel: (id: string) => void
   onEdit: (id: string, text: string) => Promise<boolean>
@@ -91,11 +93,19 @@ export function CloudWorkspaceOfflineView(props: CloudOfflineViewProps): React.J
               <Play />
               {t('components.orcaCloud.offline.keepAwake', 'Keep awake')}
             </Button>
-          ) : saving && !props.goingToSleep ? undefined : ( // Still saving its copy: not "asleep" yet, so no Wake to continue beside the spinner.
-            <Button size="sm" onClick={props.onWake}>
-              <Play />
-              {t('components.orcaCloud.read.wakeToContinue', 'Wake to continue')}
-            </Button>
+          ) : saving && !props.goingToSleep ? undefined : ( // Still saving its copy: not "asleep" yet, so no Wake beside the spinner.
+            <div className="flex items-center gap-2">
+              {props.onMove && !props.goingToSleep ? (
+                <Button size="sm" variant="outline" onClick={props.onMove}>
+                  <Monitor />
+                  {t('orcaCloudWorkspace.moveToComputer', 'Move to this computer')}
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={props.onWake}>
+                <Play />
+                {t('orcaCloudWorkspace.wake', 'Wake')}
+              </Button>
+            </div>
           )
         }
       />
