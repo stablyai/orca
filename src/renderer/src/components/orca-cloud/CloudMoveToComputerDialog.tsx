@@ -200,8 +200,6 @@ export function CloudMoveToComputerDialogHost({
           now={now}
           onConfirm={() =>
             void runOrcaCloudTransferToLocal(state.workspaceId, state.name, {
-              // An archived workspace is unarchived to copy it and archived again after.
-              ...(state.stage === 'confirm' && state.archived ? { unarchiveFirst: true } : {}),
               archiveAfter:
                 state.stage === 'confirm'
                   ? state.archived === true ||
