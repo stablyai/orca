@@ -28330,7 +28330,6 @@
       "branch": "The branch and its commits",
       "changes": "Uncommitted changes and untracked files",
       "branchTaken": "{{branch}} is already checked out on this computer",
-      "branchTakenDetail": "It will be {{newName}}. Chats already on this computer are kept.",
       "action": "Move",
       "branchNamed": "Branch {{branch}} and its commits",
       "changesCount_one": "{{count}} uncommitted change, plus untracked files",
@@ -28341,7 +28340,9 @@
       "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
       "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
       "chatsContinueAny": "Claude and Codex chats, so you can continue them here",
-      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again."
+      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again.",
+      "ignoredStay": "Ignored files stay in the cloud.",
+      "branchTakenRenamed": "It gets a new name here. Chats already on this computer are kept."
     },
     "cancel": "Cancel",
     "steps": "Steps",
@@ -28360,7 +28361,8 @@
       "stillRunning": "The cloud workspace is still running and adding to your usage. Archive it if you’re done.",
       "open": "Open workspace",
       "archived_one": "Cloud workspace archived. It’s kept for {{count}} day, then deleted.",
-      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted."
+      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted.",
+      "notMoved": "Left in the cloud (links aren’t moved): {{files}}"
     },
     "partialDetail": "Some changes didn’t apply cleanly. They were saved here, so nothing is lost:",
     "title": {
@@ -28402,7 +28404,11 @@
       "detail": "They are saved on this computer. Nothing you changed here is overwritten.",
       "stillLeft": "Some changes still conflict with edits made here. They stay saved.",
       "done": "All changes applied",
-      "discard": "Discard"
+      "discard": "Discard",
+      "discardConfirm": "Delete the saved changes?",
+      "discardDetail": "This can’t be undone. They may be the only copy.",
+      "keep": "Keep",
+      "delete": "Delete"
     },
     "failedLocalNextV2": "Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace.",
     "cancelling": "Cancelling…",
@@ -28415,7 +28421,15 @@
       "doneLabel": "Moved",
       "failedLabel": "Move failed",
       "aria": "{{status}}. Click to expand."
-    }
+    },
+    "failedRestoredArchived": "It’s archived again. Nothing changed on this computer.",
+    "reason": {
+      "tooLarge": "This workspace is too large to move in one go.",
+      "noLocalRepo": "Its project isn’t on this computer. Add the project, then move it.",
+      "noCommits": "The cloud workspace has no commits to move.",
+      "busy": "This workspace is still being moved. Try again in a moment."
+    },
+    "notWritten": "Already here, not overwritten: {{files}}"
   },
   "orcaCloud": {
     "agentHold": {

@@ -5,7 +5,6 @@
 // prepare: pack in the VM → download in chunks → fetch the branch into the local repo.
 // finish (after the window created the local worktree): apply staged/unstaged diffs, untracked
 // files, and install Claude/Codex sessions remapped to the new path so native resume works.
-import { createWriteStream } from 'node:fs'
 import { cp, lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { z } from 'zod'
@@ -24,8 +23,9 @@ import {
 } from '../../shared/hosted-sandbox/cloud-transfer-pack'
 import type { RuntimeCall } from './hosted-agent-auto-resume'
 import { raceAbort } from './race-abort'
+import { CloudTransferError } from './cloud-transfer-cancel'
 
-const CHUNK_BYTES = 512 * 1024
+export const CHUNK_BYTES = 512 * 1024
 const PACK_TIMEOUT_MS = 10 * 60_000
 
 export type Prepared = {
@@ -56,7 +56,7 @@ const FileChunkSchema = z.looseObject({
   eof: z.boolean().optional()
 })
 
-async function readChunk(
+export async function readChunk(
   call: RuntimeCall,
   params: { worktree: string; relativePath: string; offset: number; length: number }
 ): Promise<z.infer<typeof FileChunkSchema>> {
@@ -154,7 +154,7 @@ export async function packInCloud(
     )
   }
   if (parsed.data.archiveBytes > CLOUD_TRANSFER_MAX_BYTES) {
-    throw new Error('This workspace is too large to move in one go.')
+    throw new CloudTransferError('too_large', 'This workspace is too large to move in one go.')
   }
   return parsed.data
 }
@@ -188,39 +188,6 @@ async function readCloudText(
 ): Promise<string> {
   const page = await readChunk(call, { worktree, relativePath, offset: 0, length: CHUNK_BYTES })
   return Buffer.from(page.contentBase64, 'base64').toString('utf8')
-}
-
-/** Pages a cloud file to disk; returns bytes written. */
-export async function downloadCloudFile(
-  call: RuntimeCall,
-  worktree: string,
-  relativePath: string,
-  destination: string,
-  onProgress: (bytes: number) => void,
-  signal?: AbortSignal
-): Promise<number> {
-  const out = createWriteStream(destination)
-  let offset = 0
-  try {
-    for (;;) {
-      signal?.throwIfAborted()
-      const page = await readChunk(call, { worktree, relativePath, offset, length: CHUNK_BYTES })
-      const bytes = Buffer.from(page.contentBase64, 'base64')
-      if (!out.write(bytes)) {
-        await new Promise<void>((resolve) => out.once('drain', () => resolve()))
-      }
-      offset += bytes.byteLength
-      onProgress(offset)
-      if (offset > CLOUD_TRANSFER_MAX_BYTES) {
-        throw new Error('This workspace is too large to move in one go.')
-      }
-      if (page.eof || page.bytesRead === 0) {
-        return offset
-      }
-    }
-  } finally {
-    await new Promise<void>((resolve) => out.end(resolve))
-  }
 }
 
 async function branchExists(repoPath: string, name: string): Promise<boolean> {

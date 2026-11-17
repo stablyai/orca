@@ -126,7 +126,7 @@ export const moveConfirmBranchTaken = defineFixture({
     <Frame
       state={{ stage: 'confirm', ...base, known: null, archiveAfter: null }}
       conflicts={{
-        branchCheckedOutLocally: { branch: 'fix-auth-redirect', newName: 'fix-auth-redirect-2' }
+        branchCheckedOutLocally: { branch: 'fix-auth-redirect' }
       }}
       // An agent is working there, so archive-afterwards defaults off (archiving would stop it).
       runningAgents={1}
@@ -186,6 +186,7 @@ export const moveDone = defineFixture({
         finished,
         elapsedMs: 8_300,
         archivedAfter: true,
+        archiveAfter: true,
         minimized: false
       }}
     />
@@ -204,6 +205,7 @@ export const moveDonePartial = defineFixture({
         finished: { ...finished, leftoverPatchDir: '/Users/me/Library/Orca/cloud-transfers/t1' },
         elapsedMs: 9_100,
         archivedAfter: false,
+        archiveAfter: false,
         minimized: false
       }}
       reapply
@@ -220,6 +222,9 @@ export const moveFailed = defineFixture({
         ...base,
         step: 'downloading',
         timedOut: false,
+        reason: null,
+        retryable: true,
+        restored: null,
         archiveAfter: true,
         localWorktreeId: null,
         minimized: false
@@ -237,6 +242,9 @@ export const moveFailedAfterLocal = defineFixture({
         ...base,
         step: 'applying',
         timedOut: false,
+        reason: null,
+        retryable: true,
+        restored: null,
         archiveAfter: true,
         localWorktreeId: 'l1',
         minimized: false
@@ -269,6 +277,48 @@ export const moveRunningCancelling = defineFixture({
 export const movingNotice = defineFixture({
   width: 400,
   render: () => <CloudMovingNotice />
+})
+
+/** Main's reason, named; Retry isn't offered for a failure it would repeat. */
+export const moveFailedTooLarge = defineFixture({
+  width: 400,
+  render: () => (
+    <CardFrame
+      state={{
+        stage: 'failed',
+        ...base,
+        step: 'packing',
+        timedOut: false,
+        reason: 'too_large',
+        retryable: false,
+        restored: null,
+        archiveAfter: false,
+        localWorktreeId: null,
+        minimized: false
+      }}
+    />
+  )
+})
+
+/** An archived workspace whose move failed: it is archived again. */
+export const moveFailedRestoredArchive = defineFixture({
+  width: 400,
+  render: () => (
+    <CardFrame
+      state={{
+        stage: 'failed',
+        ...base,
+        step: 'downloading',
+        timedOut: false,
+        reason: null,
+        retryable: true,
+        restored: 'archived',
+        archiveAfter: false,
+        localWorktreeId: null,
+        minimized: false
+      }}
+    />
+  )
 })
 
 /** After the move: the cloud workspace stays usable, with a quiet "Copied to this computer" line. */

@@ -18,6 +18,8 @@ export async function reapplyOrcaCloudTransfer(args: {
   prepared: CloudTransferPrepared
   worktreePath: string
   archiveAfter: boolean
+  /** Archives the cloud workspace once everything applied (when archiveAfter). */
+  onArchive?: (workspaceId: string, name: string) => void
 }): Promise<void> {
   const api = window.api?.orcaCloudWorkspace
   if (!api) {
@@ -49,6 +51,8 @@ export async function reapplyOrcaCloudTransfer(args: {
       throw new Error(result.message)
     }
     noteCloudWorkspaceMoved(args.workspaceId, Date.now(), args.localWorktreeId)
+    // The archive was held back only while something was left to apply.
+    const archiveNow = args.archiveAfter && !result.value.leftoverPatchDir
     setCloudMoveState({
       stage: 'done',
       workspaceId: args.workspaceId,
@@ -57,9 +61,13 @@ export async function reapplyOrcaCloudTransfer(args: {
       prepared: args.prepared,
       finished: result.value,
       elapsedMs: Date.now() - startedAt,
-      archivedAfter: false,
+      archivedAfter: archiveNow,
+      archiveAfter: args.archiveAfter,
       minimized: false
     })
+    if (archiveNow) {
+      args.onArchive?.(args.workspaceId, args.name)
+    }
   } catch (error) {
     console.error('[orca-cloud] apply changes again failed', error)
     setCloudMoveState({
@@ -67,6 +75,9 @@ export async function reapplyOrcaCloudTransfer(args: {
       stage: 'failed',
       step: 'applying',
       timedOut: false,
+      reason: null,
+      retryable: true,
+      restored: null,
       localWorktreeId: args.localWorktreeId,
       retry: { prepared: args.prepared, worktreePath: args.worktreePath },
       minimized: false
@@ -74,6 +85,23 @@ export async function reapplyOrcaCloudTransfer(args: {
   } finally {
     releaseMoveRun(run)
   }
+}
+
+/** Asks once more before deleting a move's saved changes, then deletes them. */
+function confirmDiscardPendingTransfer(transferId: string): void {
+  toast.warning(translate('orcaCloudMove.pending.discardConfirm', 'Delete the saved changes?'), {
+    id: `orca-cloud-move-discard-${transferId}`,
+    description: translate(
+      'orcaCloudMove.pending.discardDetail',
+      'This can’t be undone. They may be the only copy.'
+    ),
+    duration: Infinity,
+    cancel: { label: translate('orcaCloudMove.pending.keep', 'Keep'), onClick: () => undefined },
+    action: {
+      label: translate('orcaCloudMove.pending.delete', 'Delete'),
+      onClick: () => void window.api?.orcaCloudWorkspace?.discardPendingTransfer({ transferId })
+    }
+  })
 }
 
 /**
@@ -96,9 +124,10 @@ export async function offerPendingCloudTransfers(): Promise<number> {
           'They are saved on this computer. Nothing you changed here is overwritten.'
         ),
         duration: Infinity,
+        // Two steps: these saved changes may be the only copy (the cloud one may be archived).
         cancel: {
           label: translate('orcaCloudMove.pending.discard', 'Discard'),
-          onClick: () => void api.discardPendingTransfer({ transferId: transfer.transferId })
+          onClick: () => confirmDiscardPendingTransfer(transfer.transferId)
         },
         action: {
           label: translate('orcaCloudMove.reapply', 'Apply changes again'),

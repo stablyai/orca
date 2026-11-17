@@ -43,6 +43,31 @@ export function cloudMoveTitle(state: CloudMoveState, t: Translate): string {
   }
 }
 
+/** Main's reason when the card can name it (and say what to do); null falls back to the step. */
+export function cloudMoveFailureReason(reason: string | null, t: Translate): string | null {
+  if (reason === null) {
+    return null
+  }
+  switch (reason) {
+    case 'too_large':
+      return t('orcaCloudMove.reason.tooLarge', 'This workspace is too large to move in one go.')
+    case 'no_local_repo':
+      return t(
+        'orcaCloudMove.reason.noLocalRepo',
+        'Its project isn’t on this computer. Add the project, then move it.'
+      )
+    case 'no_commits':
+      return t('orcaCloudMove.reason.noCommits', 'The cloud workspace has no commits to move.')
+    case 'busy':
+      return t(
+        'orcaCloudMove.reason.busy',
+        'This workspace is still being moved. Try again in a moment.'
+      )
+    default:
+      return null
+  }
+}
+
 /** Why the move stopped, one sentence per step (separate keys: no case-folding of translations). */
 export function cloudMoveFailureCause(
   step: CloudMoveStep,

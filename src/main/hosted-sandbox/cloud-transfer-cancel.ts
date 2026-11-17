@@ -1,5 +1,7 @@
 // Cancel for "Move to this computer": a prepare can be stopped while it packs or downloads, and
-// refuses once the branch import begins (from there the move goes on). Also the "busy" refusal.
+// refuses once the branch import begins (from there the move goes on). One prepare per workspace
+// at a time: a second (Try again after a timeout, another window) is refused until the first ends,
+// so two runs never share the VM's scratch folder or import the branch twice.
 import type { CloudTransferResult } from '../../shared/hosted-sandbox/cloud-transfer-api'
 
 /** An apply for this transfer is already running (finish and "Apply changes again" share it). */
@@ -9,8 +11,19 @@ export const busy = <T>(): CloudTransferResult<T> => ({
   message: 'Changes from this move are already being applied.'
 })
 
+/** A failure the window names (too large, no commits…) instead of the step's generic cause. */
+export class CloudTransferError extends Error {
+  constructor(
+    readonly code: 'too_large' | 'no_commits',
+    message: string
+  ) {
+    super(message)
+  }
+}
+
 export function createCloudTransferCancels(): {
-  begin: (workspaceId: string) => AbortSignal
+  /** Null while another prepare for this workspace is still running. */
+  begin: (workspaceId: string) => AbortSignal | null
   /** Throws if cancelled; past this point Cancel is refused. */
   commit: (workspaceId: string, signal: AbortSignal) => void
   end: (workspaceId: string, signal: AbortSignal) => void
@@ -21,6 +34,9 @@ export function createCloudTransferCancels(): {
   const importing = new Set<string>()
   return {
     begin: (workspaceId) => {
+      if (cancellable.has(workspaceId) || importing.has(workspaceId)) {
+        return null
+      }
       const controller = new AbortController()
       cancellable.set(workspaceId, controller)
       return controller.signal
