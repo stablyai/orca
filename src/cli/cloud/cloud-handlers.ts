@@ -38,6 +38,7 @@ import {
   defaultCloudHandlerDeps,
   getAgentFlag,
   normalizeCloudRepoUrl,
+  readIdempotencyKey,
   readMessageFlags,
   resolveCloudProjectId,
   resolveCloudWorkspaceId,
@@ -48,6 +49,7 @@ import {
 } from './cloud-operations'
 
 import { cloudLifecycleHandler, type CloudLifecycleAction } from './cloud-lifecycle'
+import { readCloudProgressMode } from './cloud-progress'
 import { createCloudRoutineHandlers } from './cloud-routines'
 
 export type { CloudHandlerDeps } from './cloud-operations'
@@ -172,6 +174,8 @@ export function createCloudHandlers(
           { field: 'prompt' }
         )
       }
+      const progress = readCloudProgressMode(flags, json)
+      const idempotencyKey = readIdempotencyKey(flags)
       const repoFlag = getOptionalStringFlag(flags, 'repo')
       const ref = getOptionalStringFlag(flags, 'ref')
       if (ref && !repoFlag) {
@@ -190,7 +194,11 @@ export function createCloudHandlers(
         ...(region ? { region } : {}),
         ...(prompt ? { message: { text: prompt, ...(agent ? { agent } : {}) } } : {})
       }
-      const result = await createCloudWorkspace(api, input, deps.now)
+      const result = await createCloudWorkspace(api, input, {
+        now: deps.now,
+        progress,
+        idempotencyKey
+      })
       printCloudResult(result, json, (value) => formatCloudWorkspace(value, deps.now()))
     },
     'cloud workspace sleep': mutate('sleep'),
@@ -202,6 +210,7 @@ export function createCloudHandlers(
     'cloud message': async ({ flags, json }) => {
       const deps = getDeps()
       const body = readMessageFlags(flags)
+      const idempotencyKey = readIdempotencyKey(flags)
       const waitSeconds = getOptionalPositiveIntegerFlag(flags, 'timeout') ?? DEFAULT_MESSAGE_WAIT_S
       const api = cloudClient(deps)
       const id = await resolveCloudWorkspaceId(api, getRequiredStringFlag(flags, 'workspace'))
@@ -209,7 +218,7 @@ export function createCloudHandlers(
       const { message } = await api.request<{ message: CloudMessage }>(
         'POST',
         workspacePath(id, '/messages'),
-        { body }
+        { body, idempotencyKey }
       )
       if (flags.get('wait') !== true) {
         printCloudResult({ message }, json, formatCloudMessage)

@@ -50,6 +50,8 @@ export type CloudTransferFinished = {
   conflicts?: string[]
   /** Untracked files not written because something is already at that path. */
   skippedUntracked?: string[]
+  /** Untracked entries a transfer never writes (symlinks, links): left in the cloud workspace. */
+  notMoved?: string[]
 }
 
 /** A move whose changes were not all applied; kept on disk so "Apply changes again" can retry. */

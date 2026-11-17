@@ -106,6 +106,13 @@ export function GitHubIdentityRowView({
         {t('auto.components.settings.orcaAccount.github.tryAgain', 'Try again')}
       </Button>
     )
+  } else if (state.kind === 'connected' && state.reconnect) {
+    detail = t(
+      'auto.components.settings.orcaAccount.github.needsReconnect',
+      'GitHub stopped accepting the connection for @{{login}}. Reconnect so commits, pull requests and comments show as you again.',
+      { login: state.login }
+    )
+    action = connectButton(t('auto.components.settings.orcaAccount.github.reconnect', 'Reconnect GitHub'))
   } else if (state.kind === 'connected') {
     detail = t(
       'auto.components.settings.orcaAccount.github.connectedAs',

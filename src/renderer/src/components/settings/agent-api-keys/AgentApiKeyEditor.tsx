@@ -36,12 +36,15 @@ function hostIdsFor(choice: AgentApiKeyHostChoice): ExecutionHostId[] {
 export function AgentApiKeyEditor({
   agent,
   initial,
+  inAccount = false,
   hosts,
   onSave,
   onCancel
 }: {
   agent: TuiAgent
   initial?: AgentApiKeySummary
+  /** This key was saved to the Orca account: saving it again updates that copy too. */
+  inAccount?: boolean
   hosts: readonly AgentApiKeyHostChoice[]
   onSave: (request: AgentApiKeySaveRequest) => Promise<string | null>
   onCancel: () => void
@@ -219,10 +222,15 @@ export function AgentApiKeyEditor({
           </label>
         </RadioGroup>
         <p className="text-2xs text-muted-foreground">
-          {t(
-            'cloudAgentSetup.desktopKeys.scopeNote',
-            'Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces.'
-          )}
+          {inAccount
+            ? t(
+                'cloudAgentSetup.desktopKeys.scopeNoteInAccount',
+                'Also saved to your Orca account and used in your cloud workspaces. Saving here updates that copy.'
+              )
+            : t(
+                'cloudAgentSetup.desktopKeys.scopeNote',
+                'Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces.'
+              )}
         </p>
         {scope === 'hosts' ? (
           <div className="space-y-1.5 pl-6">

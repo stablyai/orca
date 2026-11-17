@@ -18,6 +18,8 @@ export type GitHubIdentityState =
       githubUserId: number
       /** A confirmed Disconnect failed; the row offers Try again (no second confirm). */
       disconnectFailed?: true
+      /** GitHub no longer honours the connection (expired or revoked): the row offers Reconnect. */
+      reconnect?: true
     }
   | { kind: 'error' }
 
@@ -40,6 +42,10 @@ export function gitHubIdentityReducer(
 ): GitHubIdentityState {
   switch (event.type) {
     case 'status':
+      // Reconnecting: the old, dead connection still reads connected until the browser flow replaces it.
+      if (event.user.connected && event.user.reconnect && state.kind === 'pending') {
+        return state
+      }
       if (event.user.connected) {
         // A re-read of the same identity keeps a failed Disconnect on screen until retried.
         const keepFailure =
@@ -50,7 +56,8 @@ export function gitHubIdentityReducer(
           kind: 'connected',
           login: event.user.login,
           githubUserId: event.user.githubUserId,
-          ...(keepFailure ? { disconnectFailed: true as const } : {})
+          ...(keepFailure ? { disconnectFailed: true as const } : {}),
+          ...(event.user.reconnect ? { reconnect: true as const } : {})
         }
       }
       // "Not connected yet" says nothing while the browser is still open, and doesn't clear an

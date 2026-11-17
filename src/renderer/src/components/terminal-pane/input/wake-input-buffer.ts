@@ -6,7 +6,7 @@
 // settles without a terminal to take it, and when the workspace wakes again.
 
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { applyWakeInput } from './wake-input-text'
+import { applyWakeInputCapped } from './wake-input-text'
 import { noteUserInputForPane, pruneUserInput, resetPaneUserInputForTests } from './pane-user-input'
 
 export { WAKE_INPUT_CAP, applyWakeInput } from './wake-input-text'
@@ -28,6 +28,8 @@ type PaneBuffer = {
   isReady: () => boolean
   /** The pane's transport was seen not ready during the wake, so "ready" means re-attached. */
   sawUnready: boolean
+  /** Typing past the cap was refused and the person told, once per held buffer. */
+  overflowTold?: boolean
 }
 
 type WorkspaceWake = {
@@ -176,7 +178,10 @@ export function beginWorkspaceWake(workspaceId: string, startedAt: number): void
     current.startedAt = Math.min(current.startedAt, startedAt)
     return
   }
-  // A settled wake's leftovers never carry into the next one.
+  // A settled wake's leftovers never carry into the next one; any still held are announced as lost.
+  if (current && hasHeldText(current)) {
+    discard(workspaceId, current, true)
+  }
   wakes.set(workspaceId, { startedAt, outcome: 'pending', settledAt: null, panes: new Map() })
   ensureTimer()
   changed()
@@ -231,8 +236,16 @@ export function captureWakeInput(
   }
   pane.deliver = deliver
   pane.isReady = isReady
-  pane.text = applyWakeInput(pane.text, data)
+  const applied = applyWakeInputCapped(pane.text, data)
+  pane.text = applied.text
   wake.panes.set(paneId, pane)
+  if (applied.overflowed && !pane.overflowTold) {
+    // Refused whole rather than cut mid-way; what is already held still goes in.
+    pane.overflowTold = true
+    for (const listener of droppedListeners) {
+      listener({ workspaceId })
+    }
+  }
   ensureTimer()
   changed()
   return true

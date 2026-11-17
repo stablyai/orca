@@ -35,14 +35,14 @@ import {
 } from '../../shared/hosted-sandbox/cloud-transfer-api'
 import {
   cleanUpCloud,
-  downloadCloudFile,
   importBundle,
   packInCloud,
   pickCloudWorktree,
   type Prepared,
   WorktreeListingSchema
 } from './cloud-transfer-steps'
-import { busy, createCloudTransferCancels } from './cloud-transfer-cancel'
+import { busy, CloudTransferError, createCloudTransferCancels } from './cloud-transfer-cancel'
+import { downloadCloudFile } from './cloud-transfer-download'
 import { createHostedRuntimeEnvironmentCall } from './hosted-runtime-environment-call'
 import { findCloudRuntime } from './hosted-workspace-service'
 import { isCloudWorkspaceArchivedOnControlPlane } from './hosted-workspace-runtime'
@@ -81,7 +81,7 @@ export function installCloudTransferHandlers(deps: {
   ): CloudTransferResult<T> => {
     const message = error instanceof Error ? error.message : String(error)
     emit({ workspaceId, transferId, phase: 'failed', message })
-    return { ok: false, code: 'failed', message }
+    return { ok: false, code: error instanceof CloudTransferError ? error.code : 'failed', message }
   }
 
   void sweepCloudTransfers(join(deps.userDataPath, 'cloud-transfers'), Date.now()).catch(
@@ -142,6 +142,9 @@ export function installCloudTransferHandlers(deps: {
       )
       let selector: string | null = null
       const signal = cancels.begin(args.workspaceId)
+      if (!signal) {
+        return { ok: false, code: 'busy', message: 'This workspace is already being moved.' }
+      }
       try {
         step('packing')
         const listing = WorktreeListingSchema.parse(await call('worktree.list', {}))
@@ -175,12 +178,14 @@ export function installCloudTransferHandlers(deps: {
           ? await importBundle(repoPath, join(dir, 'repo.bundle'), manifest)
           : null
         if (!branch) {
-          throw new Error('The cloud workspace has no commits to move.')
+          throw new CloudTransferError('no_commits', 'The cloud workspace has no commits to move.')
         }
         const entry = { dir, manifest, repoPath, workspaceId: args.workspaceId }
         prepared.set(transferId, entry)
         await persistTransfer(entry)
-        const baseBranch = manifest.upstream?.replace(/^[^/]+\//, '') ?? null
+        // A pushed branch tracks itself: then its base is the project's default, not itself.
+        const upstream = manifest.upstream?.replace(/^[^/]+\//, '') ?? null
+        const baseBranch = upstream && upstream !== manifest.branch ? upstream : null
         return {
           ok: true,
           value: {

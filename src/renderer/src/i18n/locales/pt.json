@@ -460,6 +460,21 @@
     }
   },
   "sidebar": {
+    "worktreeCardsIntroNotice": {
+      "title": "Experimente os novos cartões",
+      "dismiss": "Agora não",
+      "body": "Status do agente, pontos de não lido e resumos dos filhos em cada cartão.",
+      "switchBack": "Volte quando quiser em <path>Opções do espaço de trabalho › Estilo dos cartões</path>",
+      "switchLabel": "Estilo dos cartões",
+      "classic": "Clássico",
+      "new": "Novo",
+      "keep": "Manter novo",
+      "useClassic": "Usar clássico",
+      "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
+      "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",
+      "keptTitle": "Os novos cartões estão ativados",
+      "keptBody": "Altere aqui, em Estilo dos cartões."
+    },
     "revealFiltered": {
       "title": "Exibir espaço de trabalho oculto?",
       "description": "O espaço de trabalho ativo está oculto na barra lateral. Exibi-lo ajustará apenas os filtros que o ocultam.",
@@ -2361,7 +2376,6 @@
             "2f6c78a039": "Falha ao atualizar a autenticação do perfil",
             "a37b5e6d37": "Sessão do Orca encerrada",
             "83600521e7": "Falha ao sair",
-            "76deec8f58": "Falha ao alternar organização",
             "7d4bc516ee": "Falha ao alternar perfil",
             "f518e89aa5": "O projeto já existe nesse perfil",
             "f03ae7f27b": "Falha ao transferir o projeto"
@@ -5987,6 +6001,9 @@
             "modeAriaLabel": "Modo de abertura do Painel de Agentes",
             "modeInWindow": "Na própria janela",
             "modePopout": "Janela separada"
+          },
+          "worktreeCardStyle": {
+            "title": "Estilo dos cartões"
           }
         },
         "RuntimePairingUrlGenerator": {

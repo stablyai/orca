@@ -221,9 +221,47 @@ export class AgentApiKeyCloudSync {
     }
     const names = { ...(await this.ledger()).accounts[connection.accountId] }
     names[key.envName] = { keyId: key.id, keyUpdatedAt: key.updatedAt, syncedAt: this.now() }
+    // Fable #6: a renamed key's old variable is removed; one that can't be stays for "Remove from both".
+    for (const old of namesWrittenBy(names, key.id).filter((name) => name !== key.envName)) {
+      try {
+        await connection.client.remove(PERSONAL, old)
+        delete names[old]
+      } catch (error) {
+        if (cloudSecretsFailureCode(error) === 'not_found') {
+          delete names[old]
+        }
+      }
+    }
     await this.setNames(connection.accountId, names)
     await this.setPending(connection.accountId, key.id, null)
     return { kind: 'synced' }
+  }
+
+  /** Editor saves (Fable #4): only a key already saved to the account updates it; others stay on this computer. */
+  async pushIfInAccount(key: AgentApiKeySummary): Promise<AgentApiKeyCloudOutcome> {
+    const link = await this.link()
+    if (link.kind === 'signed-out') {
+      return { kind: 'skipped' }
+    }
+    // Offline too: an account copy that needs updating is retried once Orca is reachable (push sets it pending).
+    const accountId = link.kind === 'connected' ? link.connection.accountId : link.accountId
+    const names = (await this.ledger()).accounts[accountId] ?? {}
+    return namesWrittenBy(names, key.id).length > 0 ? this.push(key) : { kind: 'skipped' }
+  }
+
+  /** Fable #5: personal variables changed or deleted in Cloud secrets no longer hold this computer's key. */
+  async forgetAccountVariables(envNames: readonly string[]): Promise<void> {
+    const connection = await this.connection()
+    if (!connection || envNames.length === 0) {
+      return
+    }
+    const names = (await this.ledger()).accounts[connection.accountId] ?? {}
+    const rest = Object.fromEntries(
+      Object.entries(names).filter(([name]) => !envNames.includes(name))
+    )
+    if (Object.keys(rest).length !== Object.keys(names).length) {
+      await this.setNames(connection.accountId, rest)
+    }
   }
 
   /**

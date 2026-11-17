@@ -1,5 +1,6 @@
 // Private build only: the API operations behind `orca cloud …` (and `worktree create --on cloud`):
 // selectors, create, message polling and flag readers. No Orca runtime involved.
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -10,7 +11,13 @@ import {
   type CloudCredentialEnv,
   type CloudCredentialFs
 } from './cloud-credentials'
-import type { CloudMessage, CloudProject, CloudWorkspace } from './cloud-format'
+import {
+  cloudWorkspaceStateLabel,
+  type CloudMessage,
+  type CloudProject,
+  type CloudWorkspace
+} from './cloud-format'
+import { cloudProgress, type CloudProgressMode } from './cloud-progress'
 
 export type CloudHandlerDeps = {
   env: CloudCredentialEnv
@@ -32,6 +39,7 @@ export function isCloudAgent(value: string): value is CloudAgent {
 const WORKSPACE_ID = /^sbx_[A-Za-z0-9]+$/
 const PROJECT_ID = /^prj_[A-Za-z0-9]+$/
 const SESSION_HANDLE = /^term_[A-Za-z0-9-]{1,80}$/
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
 /** A create waits for the sandbox to boot; the control plane bounds that, this only stops a hang. */
 const CREATE_TIMEOUT_MS = 6 * 60_000
 export const MUTATE_TIMEOUT_MS = 3 * 60_000
@@ -152,18 +160,52 @@ export type CloudWorkspaceCreateInput = {
   message?: { text: string; agent?: CloudAgent }
 }
 
+/**
+ * `--idempotency-key`, or a fresh key for this run. A create or message the control plane already
+ * took (reply lost, timeout) runs once when it is retried with the same key.
+ */
+export function readIdempotencyKey(flags: Map<string, string | boolean>): string {
+  const key = getOptionalStringFlag(flags, 'idempotency-key')
+  if (key === undefined) {
+    return randomUUID()
+  }
+  if (!IDEMPOTENCY_KEY.test(key)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--idempotency-key takes 1-128 letters, digits, or . _ : -',
+      { field: 'idempotency-key' }
+    )
+  }
+  return key
+}
+
+/** Creates the workspace, saying so on stderr (a create can take minutes; never silent). */
 export async function createCloudWorkspace(
   api: CloudApiClient,
   input: CloudWorkspaceCreateInput,
-  now: () => number
+  options: { now: () => number; progress: CloudProgressMode; idempotencyKey: string }
 ): Promise<{ workspace: CloudWorkspace; message?: CloudMessage; elapsedMs: number }> {
-  const started = now()
-  const created = await api.request<{ workspace: CloudWorkspace; message?: CloudMessage }>(
-    'POST',
-    '/v1/workspaces',
-    { body: input, timeoutMs: CREATE_TIMEOUT_MS, intent: 'create' }
+  const progress = cloudProgress(options.progress)
+  progress.phase(
+    'create',
+    `Starting your cloud workspace${input.repo ? ` from ${input.repo.url}` : ''}...`
   )
-  return { ...created, elapsedMs: now() - started }
+  const started = options.now()
+  const created = await progress.track(
+    api.request<{ workspace: CloudWorkspace; message?: CloudMessage }>('POST', '/v1/workspaces', {
+      body: input,
+      timeoutMs: CREATE_TIMEOUT_MS,
+      intent: 'create',
+      idempotencyKey: options.idempotencyKey
+    }),
+    (s) => `Still starting (${s}s). This is taking longer than usual.`
+  )
+  progress.phase(
+    'ready',
+    `Workspace ${created.workspace.id} is ${cloudWorkspaceStateLabel(created.workspace).toLowerCase()} (took ${progress.elapsedSeconds()}s).`,
+    { workspaceId: created.workspace.id }
+  )
+  return { ...created, elapsedMs: options.now() - started }
 }
 
 /** Repo URLs the control plane accepts: https only. `git@host:owner/repo` is rewritten. */

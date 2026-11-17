@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const archiveCloudWorkspace = vi.hoisted(() => vi.fn())
-const runSleepWorktree = vi.hoisted(() => vi.fn())
+const runSleepWorktreeVerified = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
 
 vi.mock('sonner', () => ({
@@ -13,7 +13,7 @@ vi.mock('@/lib/orca-cloud/orca-cloud-workspace-actions', () => ({
   unarchiveCloudWorkspace: vi.fn()
 }))
 vi.mock('@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow', () => ({
-  runSleepWorktree
+  runSleepWorktreeVerified
 }))
 vi.mock('@/lib/workspace/activation/sidebar-worktree-activation', () => ({
   activateWorktreeFromSidebar: vi.fn()
@@ -56,7 +56,7 @@ describe('archive after Move to this computer vs Delete', () => {
     const done = runArchiveCloudWorkspace('ws-1', { undoMs: 5_000 })
     await vi.advanceTimersByTimeAsync(6_000)
     await done
-    expect(runSleepWorktree).not.toHaveBeenCalled()
+    expect(runSleepWorktreeVerified).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
   })
 })

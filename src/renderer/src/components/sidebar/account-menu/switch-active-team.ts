@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import type { SelectOrcaProfileOrgResult } from '../../../../../shared/orca-profiles/orca-profiles'
 
 // The team pick in flight, shared by every switcher (the account menu's team submenu and the
 // composer's "Switch to <team>" row): the menu unmounts on select, so component state would forget
@@ -24,6 +26,19 @@ function subscribePending(listener: () => void): () => void {
 /** The org being switched to (the personal account's sentinel included), or null. */
 export function usePendingTeamSwitch(): string | null {
   return useSyncExternalStore(subscribePending, () => pendingOrg)
+}
+
+/** The one message for a team switch that didn't happen (null: it did). */
+export function teamSwitchFailedCopy(result: SelectOrcaProfileOrgResult | null): string | null {
+  if (result?.status === 'selected') {
+    return null
+  }
+  return result?.status === 'reconnect-required'
+    ? translate(
+        'auto.components.sidebar.teamSwitcher.signInAgain',
+        'Sign in to Orca again to switch teams.'
+      )
+    : translate('auto.components.sidebar.teamSwitcher.failed', 'Couldn’t switch teams. Try again.')
 }
 
 /**
@@ -58,9 +73,7 @@ export function switchActiveTeam({
         )
         return true
       }
-      toast.error(
-        t('auto.components.sidebar.teamSwitcher.failed', 'Couldn’t switch teams. Try again.')
-      )
+      toast.error(teamSwitchFailedCopy(result))
       return false
     })
     .finally(() => {

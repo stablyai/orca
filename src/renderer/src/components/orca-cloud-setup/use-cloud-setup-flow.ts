@@ -11,6 +11,7 @@ import { useAppStore } from '@/store'
 import { openCloudConsole } from '@/lib/orca-cloud/open-cloud-console'
 import {
   invalidateOrcaCloudBilling,
+  pollOrcaCloudBilling,
   prefetchOrcaCloudBilling,
   useOrcaCloudRunTargetAccess
 } from '@/components/new-workspace/orca-cloud-billing-cache'
@@ -93,6 +94,8 @@ export type CloudSetupFlow = CloudSetupPageModel & {
   abandon: () => void
   /** The browser trip is open: the current step reads "Waiting for your browser". */
   inBrowser: boolean
+  /** The setup session couldn't open and the step has no other fix: "Couldn't start setup". */
+  startFailed: boolean
   error: ReturnType<typeof parseCloudSetupError>
   canManageBilling: boolean
   teamAction: React.ReactNode | null
@@ -161,7 +164,9 @@ export function useCloudSetupFlow(
       return
     }
     return installWindowVisibilityInterval({
-      run: () => void prefetchOrcaCloudBilling(true),
+      // A tick joins a read still running: superseding it every 4 s would drop every read that
+      // takes longer than that, and the page would never move on.
+      run: () => void pollOrcaCloudBilling(),
       intervalMs: BILLING_POLL_MS
     })
   }, [accessOverride, waiting])
@@ -182,10 +187,20 @@ export function useCloudSetupFlow(
     []
   )
 
-  const fallback = useCallback(
-    () => setupActionFor(stepsRef.current, access, availability)?.(),
-    [access, availability]
-  )
+  // Nothing opened and nothing else to try: the step keeps its button and says so.
+  const [startFailed, setStartFailed] = useState(false)
+  /**
+   * The session couldn't open: run the step's own fix instead (sign-in, the plans dialog). It
+   * opens its own UI, so the page doesn't claim to wait on a browser; with no fix, say it failed.
+   */
+  const fallback = useCallback(() => {
+    const action = setupActionFor(stepsRef.current, access, availability)
+    if (action) {
+      action()
+    } else {
+      setStartFailed(true)
+    }
+  }, [access, availability])
 
   const runRef = useRef(0)
   const [startedSignIn, setStartedSignIn] = useState(false)
@@ -208,10 +223,10 @@ export function useCloudSetupFlow(
         void openInstall()
         return
       }
+      setStartFailed(false)
       const start = getCloudSetupStarter()
       if (!start) {
         copy?.onUrl(null)
-        markInBrowser()
         fallback()
         return
       }
@@ -228,8 +243,9 @@ export function useCloudSetupFlow(
             // Cancelled, timed out or replaced: back to the step's own button; nothing reopens.
             return
           }
-          markInBrowser()
           if (opened) {
+            // Only once the session (and its browser tab) actually opened.
+            markInBrowser()
             copy?.onUrl(opened.url ?? null)
             setSessionId(opened.sessionId)
           } else {
@@ -268,6 +284,17 @@ export function useCloudSetupFlow(
     }
   }, [busy, cancelSignIn, startedSignIn])
 
+  /** The console's billing page; the page waits on the browser only once it actually opened. */
+  const openBillingInBrowser = useCallback(() => {
+    setStartFailed(false)
+    invalidateOrcaCloudBilling({ refetchNow: false })
+    void openCloudConsole('billing').then((opened) => {
+      if (opened) {
+        markInBrowser()
+      }
+    })
+  }, [markInBrowser])
+
   const startTrial = useCallback(() => {
     // The trial starts on the console's billing page for the active team ("Start free trial");
     // the billing poll moves the page on once it's granted. A personal account has no team yet:
@@ -276,31 +303,31 @@ export function useCloudSetupFlow(
       continueInBrowser()
       return
     }
-    markInBrowser()
-    invalidateOrcaCloudBilling({ refetchNow: false })
-    void openCloudConsole('billing')
-  }, [continueInBrowser, markInBrowser])
+    openBillingInBrowser()
+  }, [continueInBrowser, openBillingInBrowser])
 
-  const fixBilling = useCallback(() => {
-    markInBrowser()
-    invalidateOrcaCloudBilling({ refetchNow: false })
-    fallback()
-  }, [fallback, markInBrowser])
+  // Hours, the spend cap and payment are all changed on the console's billing page.
+  const fixBilling = openBillingInBrowser
 
   const installGitHub = useCallback(() => {
     markInBrowser()
     void openInstall()
   }, [markInBrowser, openInstall])
 
-  const checkAgain = useCallback(() => {
-    // Orca Cloud may have been turned on for the team since (or the team started paying,
-    // which auth counts as access); the page moves on by itself once the fresh capabilities land.
-    void recheckCloudCapability({
-      refreshAuth: () => useAppStore.getState().refreshCurrentOrcaProfileAuth(),
-      prefetchBilling: () => prefetchOrcaCloudBilling(true),
-      rereadAvailability
-    })
-  }, [rereadAvailability])
+  const recheck = useCallback(
+    (silent: boolean) => {
+      // Orca Cloud may have been turned on for the team since (or the team started paying,
+      // which auth counts as access); the page moves on by itself once the fresh capabilities land.
+      void recheckCloudCapability({
+        refreshAuth: () => useAppStore.getState().refreshCurrentOrcaProfileAuth({ silent }),
+        prefetchBilling: () => prefetchOrcaCloudBilling(true),
+        rereadAvailability
+      })
+    },
+    [rereadAvailability]
+  )
+  // "Try again" says when auth can't be reached; the automatic check below stays quiet.
+  const checkAgain = useCallback(() => recheck(false), [recheck])
   // The capabilities main read may predate the team's plan: ask auth once when the step first shows,
   // so a paying team never has to press "Try again" to get past it.
   const capabilityRechecked = useRef(false)
@@ -309,8 +336,8 @@ export function useCloudSetupFlow(
       return
     }
     capabilityRechecked.current = true
-    checkAgain()
-  }, [model.action, checkAgain])
+    recheck(true)
+  }, [model.action, recheck])
   // "Contact us": billing catalog's contact target, never a hard-coded address.
   const catalog = usePlanCatalog(model.action === 'capability-off')
   const contactUrl = cloudContactUrl(catalog.result)
@@ -323,6 +350,7 @@ export function useCloudSetupFlow(
     cancelSignIn,
     abandon,
     inBrowser: browserStep !== null && (sessionId !== null || model.current?.id === browserStep),
+    startFailed: startFailed && !busy,
     error,
     canManageBilling: access.state === 'no-plan' ? access.canManageBilling : true,
     teamAction: switchTeam?.action ?? null,

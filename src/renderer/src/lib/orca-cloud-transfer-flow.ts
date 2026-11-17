@@ -5,12 +5,16 @@
 // Cancel is honoured while waking, packing and downloading; from the branch import on it isn't.
 import { toast } from 'sonner'
 import { claimMoveRun, releaseMoveRun } from '@/lib/orca-cloud/orca-cloud-move-run'
-import { translate } from '@/i18n/i18n'
 import {
-  cloudWorkspaceTarget,
-  getCloudWorkspaceSnapshot
-} from '@/lib/orca-cloud/orca-cloud-workspace-store'
-import { useAppStore } from '@/store'
+  createMovedWorktree,
+  MoveCancelled,
+  MoveFailed,
+  NOT_RETRYABLE,
+  releaseMoveHold,
+  STEP_OF_PHASE
+} from '@/lib/orca-cloud/orca-cloud-move-run-parts'
+import { translate } from '@/i18n/i18n'
+import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { suspendEphemeralVmWorkspace } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { setCloudWorkspacePending } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
@@ -20,24 +24,10 @@ import {
   setCloudMoveState,
   type CloudMoveStep
 } from '@/lib/orca-cloud/orca-cloud-move-store'
-import type {
-  CloudTransferPrepared,
-  CloudTransferProgressEvent
-} from '../../../shared/hosted-sandbox/cloud-transfer-api'
-
-const STEP_OF_PHASE: Partial<Record<CloudTransferProgressEvent['phase'], CloudMoveStep>> = {
-  packing: 'packing',
-  downloading: 'downloading',
-  importing: 'downloading',
-  'creating-worktree': 'creating',
-  applying: 'applying'
-}
+import type { CloudTransferPrepared } from '../../../shared/hosted-sandbox/cloud-transfer-api'
 
 /** A move that hasn't settled by now is reported as failed (the pack or download stalled). */
 export const MOVE_TIMEOUT_MS = 15 * 60_000
-
-/** Thrown inside the run once Cancel has been honoured. */
-class MoveCancelled extends Error {}
 
 // The running move's Cancel; null when no move runs or Cancel is no longer offered.
 let cancelRunning: (() => void) | null = null
@@ -45,13 +35,6 @@ let cancelRunning: (() => void) | null = null
 /** Cancel on the progress card: stops the move and removes what it left on this computer. */
 export function cancelOrcaCloudTransfer(): void {
   cancelRunning?.()
-}
-
-/** Ends the cloud workspace's "moving" hold, unless something else (archive) took it since. */
-function releaseMoveHold(workspaceId: string): void {
-  if (getCloudWorkspaceSnapshot().pending[workspaceId] === 'move') {
-    setCloudWorkspacePending(workspaceId, null)
-  }
 }
 
 export async function runOrcaCloudTransferToLocal(
@@ -144,16 +127,20 @@ export async function runOrcaCloudTransferToLocal(
     )
   }
   const timeout = setTimeout(() => {
-    // Stop waiting: release the guard so Try again works; this run's late results are ignored
-    // except a late success, which still lands as a notice (the workspace really is here).
+    // Stop waiting, and stop main too while it still packs or downloads. Retry waits until this
+    // run has settled (main refuses a second prepare meanwhile); a late success still lands as a
+    // notice (the workspace really is here).
     timedOut = true
-    releaseMoveRun(run)
+    void api.cancelTransferToLocal?.({ workspaceId }).catch(() => undefined)
     setCloudMoveState({
       stage: 'failed',
       workspaceId,
       name,
       step,
       timedOut: true,
+      reason: null,
+      retryable: false,
+      restored: null,
       localWorktreeId,
       archiveAfter,
       minimized: isMinimized()
@@ -190,13 +177,17 @@ export async function runOrcaCloudTransferToLocal(
         // Same disk back from the archive snapshot; only a running sandbox can pack it.
         const unarchived = await api.unarchive(cloudWorkspaceTarget(workspaceId))
         if (!unarchived.ok) {
-          throw new Error(unarchived.userMessage ?? unarchived.message)
+          throw new MoveFailed('wake_failed', unarchived.userMessage ?? unarchived.message)
         }
         archiveAfter = true
         unarchivedIt = true
       }
-      await window.api.ephemeralVm.resumeWorkspace({ workspaceId })
+      const woke = await window.api.ephemeralVm.resumeWorkspace({ workspaceId })
       throwIfCancelled()
+      if (!woke.ok) {
+        // Named while the step still says Waking (not as a packing failure).
+        throw new MoveFailed('wake_failed', woke.error)
+      }
       step = 'packing'
       setCloudWorkspacePending(workspaceId, 'move')
       publish()
@@ -206,7 +197,7 @@ export async function runOrcaCloudTransferToLocal(
       throw new MoveCancelled()
     }
     if (!prepared.ok) {
-      throw new Error(prepared.message)
+      throw new MoveFailed(prepared.code, prepared.message)
     }
     // A Cancel that raced the end of the download: the branch is already here, so the move goes on.
     cancelled = false
@@ -215,36 +206,7 @@ export async function runOrcaCloudTransferToLocal(
     const { transferId, repoId, branch, baseBranch } = prepared.value
     step = 'creating'
     publish()
-    const { worktree } = await useAppStore
-      .getState()
-      .createWorktree(
-        repoId,
-        branch,
-        baseBranch ?? undefined,
-        'inherit',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        branch,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { branchIntent: 'open-existing-v2' }
-      )
+    const worktree = await createMovedWorktree(repoId, branch, baseBranch)
     localWorktreeId = worktree.id
     retry = { prepared: prepared.value, worktreePath: worktree.path }
     step = 'applying'
@@ -255,6 +217,11 @@ export async function runOrcaCloudTransferToLocal(
     }
     if (timedOut) {
       noteCloudWorkspaceMoved(workspaceId, Date.now(), worktree.id)
+      // The "taking too long" card is moot (and its Retry would move it twice): the notice replaces it.
+      const stale = getCloudMoveState()
+      if (stale.stage === 'failed' && stale.workspaceId === workspaceId) {
+        setCloudMoveState({ stage: 'closed' })
+      }
       toast.success(
         translate('orcaCloudMove.notice.lateDone', '{{name}} finished moving to this computer', {
           name
@@ -281,6 +248,7 @@ export async function runOrcaCloudTransferToLocal(
       finished: finished.value,
       elapsedMs: Date.now() - startedAt,
       archivedAfter: archiveNow,
+      archiveAfter,
       // The result shows itself (it never takes focus or switches workspace); Open goes there.
       minimized: false
     })
@@ -302,8 +270,14 @@ export async function runOrcaCloudTransferToLocal(
       }
       return
     }
-    // Details go to the log, not the card (error tone: plain words, nothing lost, one action).
+    // Details go to the log; the card names the reason when it is one the user can act on.
     console.error('[orca-cloud] move to this computer failed', error)
+    const reason = error instanceof MoveFailed ? error.code : null
+    // Nothing landed here: a workspace this move unarchived goes back to the archive, as promised.
+    const restore = unarchivedIt && localWorktreeId === null && !timedOut
+    if (restore) {
+      options.onArchive?.(workspaceId, name)
+    }
     if (live()) {
       setCloudMoveState({
         stage: 'failed',
@@ -311,15 +285,23 @@ export async function runOrcaCloudTransferToLocal(
         name,
         step,
         timedOut: false,
+        reason,
+        retryable: !NOT_RETRYABLE.has(reason ?? ''),
+        restored: restore ? 'archived' : null,
         localWorktreeId,
         retry,
-        archiveAfter,
+        archiveAfter: restore ? false : archiveAfter,
         minimized: false
       })
     }
   } finally {
     clearTimeout(timeout)
     releaseMoveRun(run)
+    // A timed-out run has now settled in main: Retry can start a fresh one.
+    const current = getCloudMoveState()
+    if (timedOut && current.stage === 'failed' && current.workspaceId === workspaceId) {
+      setCloudMoveState({ ...current, retryable: true })
+    }
     releaseMoveHold(workspaceId)
     cancelRunning = null
     dispose()

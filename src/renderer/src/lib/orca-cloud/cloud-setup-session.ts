@@ -1,7 +1,9 @@
 // Orca Cloud setup session, renderer side: starts the one-tab browser setup, polls the
 // session while it is open, and keeps the latest snapshot for the composer's setup panel
 // (w2-lifecycle's seam reads it synchronously) and the setup tracker (np4-shell).
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { teamSwitchFailedCopy } from '@/components/sidebar/account-menu/switch-active-team'
 import { onCloudSetupReturn } from './cloud-setup-return'
 import type {
   CloudSetupNeed,
@@ -19,7 +21,8 @@ type CloudSetupRowId = 'account' | 'team' | 'plan' | 'github'
 /** One row of the setup panel; the same shape as the composer's CloudSetupStep for these ids. */
 type CloudSetupSnapshotStep = {
   id: CloudSetupRowId
-  state: 'done' | 'needed' | 'active' | 'pending' | 'failed' | 'optional'
+  /** 'loading': setup chose a team, but this device hasn't switched to it yet. */
+  state: 'done' | 'needed' | 'active' | 'pending' | 'failed' | 'optional' | 'loading'
   detail?: string
 }
 
@@ -59,8 +62,10 @@ type Entry = {
   timer: number | null
   inFlight: boolean
   gone: boolean
-  /** The team the profile was switched to for this session (once). */
+  /** The team the profile is confirmed on for this session (set only after the switch landed). */
   switchedTo: string | null
+  /** A failed switch was reported once; later polls retry quietly. */
+  switchFailureShown: boolean
 }
 
 const entries = new Map<string, Entry>()
@@ -86,7 +91,8 @@ function schedule(sessionId: string, entry: Entry): void {
   if (entry.timer !== null) {
     window.clearTimeout(entry.timer)
   }
-  if (entry.gone || entry.snapshot?.finished) {
+  // A finished session keeps polling while its team switch is still owed, so the switch retries.
+  if (entry.gone || (entry.snapshot?.finished && !teamSwitchPending(entry))) {
     entry.timer = null
     return
   }
@@ -97,17 +103,44 @@ function schedule(sessionId: string, entry: Entry): void {
 
 /**
  * Setup chose or created a team in the browser: make it this profile's active team, so billing,
- * sandboxes and the composer's checks all read that team (cloud work belongs to a team).
+ * sandboxes and the composer's checks all read that team (cloud work belongs to a team). Recorded
+ * only once the switch landed; a failed one is retried on the next poll.
  */
 async function followSetupTeam(entry: Entry, session: CloudSetupSession): Promise<void> {
   const orgId = session.team?.orgId
   if (!orgId || entry.switchedTo === orgId) {
     return
   }
-  entry.switchedTo = orgId
   const state = useAppStore.getState()
-  if (state.orcaProfileAuthStatus?.cloud?.activeOrgId !== orgId) {
-    await state.selectOrcaProfileOrg(orgId)
+  if (state.orcaProfileAuthStatus?.cloud?.activeOrgId === orgId) {
+    entry.switchedTo = orgId
+    return
+  }
+  const result = await state.selectOrcaProfileOrg(orgId)
+  if (result?.status === 'selected') {
+    entry.switchedTo = orgId
+    return
+  }
+  if (!entry.switchFailureShown) {
+    entry.switchFailureShown = true
+    toast.error(teamSwitchFailedCopy(result))
+  }
+}
+
+/** True while setup's team isn't this device's active team yet (the switch is still owed). */
+function teamSwitchPending(entry: Entry): boolean {
+  const orgId = entry.snapshot?.team?.orgId
+  return Boolean(orgId) && entry.switchedTo !== orgId
+}
+
+/**
+ * Until the switch lands, the team row reads as still checking, so the page never reports "All
+ * set" (and auto-starts) under the previous account.
+ */
+function holdTeamRow(snapshot: CloudSetupSnapshot): CloudSetupSnapshot {
+  return {
+    ...snapshot,
+    steps: snapshot.steps.map((step) => (step.id === 'team' ? { ...step, state: 'loading' } : step))
   }
 }
 
@@ -123,6 +156,9 @@ export async function refreshCloudSetupSession(sessionId: string): Promise<void>
     if (result.status === 'ok') {
       entry.snapshot = snapshotFromSession(result.session)
       await followSetupTeam(entry, result.session)
+      if (teamSwitchPending(entry)) {
+        entry.snapshot = holdTeamRow(entry.snapshot)
+      }
       emit(sessionId)
     } else if (result.status === 'not-found') {
       // Expired or another account's: stop polling; the composer falls back to its own rows.
@@ -156,7 +192,8 @@ export function watchCloudSetupSession(sessionId: string): Entry {
       timer: null,
       inFlight: false,
       gone: false,
-      switchedTo: null
+      switchedTo: null,
+      switchFailureShown: false
     }
     entries.set(sessionId, entry)
     window.setTimeout(() => void refreshCloudSetupSession(sessionId), 0)
@@ -176,10 +213,7 @@ function stopWatchingCloudSetupSession(sessionId: string): void {
  * What "Set up and start" got back: the session it opened, `cancelled` when the user cancelled the
  * sign-in (or it timed out, or a newer one replaced it), or null when setup couldn't open.
  */
-type CloudSetupSessionStart =
-  | { sessionId: string; url?: string }
-  | { cancelled: true }
-  | null
+type CloudSetupSessionStart = { sessionId: string; url?: string } | { cancelled: true } | null
 
 /** "Set up and start": opens the one browser tab and starts polling. */
 export async function startCloudSetupSession(request: {

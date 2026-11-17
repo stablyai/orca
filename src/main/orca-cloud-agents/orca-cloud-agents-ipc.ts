@@ -51,7 +51,9 @@ const CHANNELS = [
   'orcaCloudAgents:remove',
   'orcaCloudAgents:setDefaultSource',
   'orcaCloudAgents:workspaceSources',
-  'orcaCloudAgents:setWorkspaceSource'
+  'orcaCloudAgents:setWorkspaceSource',
+  // Every channel registered below must be here, or reopening the main window (macOS dock) throws on re-register.
+  'orcaCloudAgents:isCloudEnvironment'
 ] as const
 
 function broadcast(setups: OrcaCloudAgentSetups): void {

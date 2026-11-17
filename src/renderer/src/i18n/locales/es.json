@@ -913,7 +913,6 @@
             "2f6c78a039": "Error al actualizar autenticación del perfil",
             "a37b5e6d37": "Sesión cerrada en Orca",
             "83600521e7": "Error al cerrar sesión",
-            "76deec8f58": "Error al cambiar organización",
             "7d4bc516ee": "Error al cambiar perfil",
             "f518e89aa5": "El proyecto ya existe en ese perfil",
             "f03ae7f27b": "Error al transferir proyecto"
@@ -7655,6 +7654,9 @@
             "modeAriaLabel": "Modo de apertura del Panel de agentes",
             "modeInWindow": "En ventana",
             "modePopout": "Ventana emergente"
+          },
+          "worktreeCardStyle": {
+            "title": "Estilo de tarjeta"
           }
         },
         "FloatingWorkspacePane": {
@@ -21580,6 +21582,21 @@
     "failed": "No se pudo abrir el archivo."
   },
   "sidebar": {
+    "worktreeCardsIntroNotice": {
+      "title": "Prueba las nuevas tarjetas",
+      "dismiss": "Ahora no",
+      "body": "Estado del agente, puntos de no leído y resúmenes de elementos secundarios en cada tarjeta.",
+      "switchBack": "Puedes volver cuando quieras en <path>Opciones de espacio de trabajo › Estilo de tarjeta</path>",
+      "switchLabel": "Estilo de tarjeta",
+      "classic": "Clásico",
+      "new": "Nuevo",
+      "keep": "Mantener nuevo",
+      "useClassic": "Usar clásico",
+      "laterToast": "Prueba las nuevas tarjetas cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
+      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo.",
+      "keptTitle": "Las nuevas tarjetas están activas",
+      "keptBody": "Cámbialo aquí, en Estilo de tarjeta."
+    },
     "revealFiltered": {
       "title": "¿Mostrar el espacio de trabajo oculto?",
       "description": "El espacio de trabajo activo está oculto en la barra lateral. Mostrarlo solo ajustará los filtros que lo ocultan.",

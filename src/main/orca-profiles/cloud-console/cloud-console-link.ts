@@ -189,7 +189,15 @@ export async function openOrcaCloudConsole(
   )
   const ticketUrl = acceptedTicketUrl(minted.url, allowed)
   try {
-    await openExternal(ticketUrl ?? cloudConsoleFallbackUrl(minted.consoleOrigin ?? configured))
+    await openExternal(
+      ticketUrl ??
+        cloudConsoleFallbackUrl(minted.consoleOrigin ?? configured, {
+          section,
+          // The team this device shows, as the ticket would have named it.
+          orgId: ensureActiveOrcaProfile(userDataPath).profile.cloud?.activeOrgId ?? null,
+          billingHint: options.billingHint ?? null
+        })
+    )
     return openedResult(minted, ticketUrl)
   } catch (error) {
     return { status: 'failed', error: error instanceof Error ? error.message : String(error) }

@@ -16,12 +16,13 @@ import {
   type CloudMoveState
 } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
-import { cloudMoveFailureCause, cloudMoveStepLabel, formatMoveSize } from './cloud-move-copy'
+import { cloudMoveStepLabel, formatMoveSize } from './cloud-move-copy'
 import { BulletList, CloudMovePartialResult } from './cloud-move-parts'
+import { CloudMoveFailedBody } from './CloudMoveFailedBody'
 
 export type CloudMoveConflicts = {
   /** The cloud branch is already checked out here: the move gets this new name instead. */
-  branchCheckedOutLocally: { branch: string; newName: string } | null
+  branchCheckedOutLocally: { branch: string } | null
 }
 
 type OpenState = Exclude<CloudMoveState, { stage: 'closed' }>
@@ -115,6 +116,9 @@ export function CloudMoveToComputerView({
             }
           ]}
         />
+        <p className="text-xs text-muted-foreground">
+          {t('orcaCloudMove.confirm.ignoredStay', 'Ignored files stay in the cloud.')}
+        </p>
         {taken ? (
           <InlineError
             tone="neutral"
@@ -127,9 +131,8 @@ export function CloudMoveToComputerView({
               }
             )}
             detail={t(
-              'orcaCloudMove.confirm.branchTakenDetail',
-              'It will be {{newName}}. Chats already on this computer are kept.',
-              { newName: taken.newName }
+              'orcaCloudMove.confirm.branchTakenRenamed',
+              'It gets a new name here. Chats already on this computer are kept.'
             )}
           />
         ) : null}
@@ -252,52 +255,14 @@ export function CloudMoveToComputerView({
   }
 
   if (state.stage === 'failed') {
-    // Only when the local worktree really exists: a create that threw left nothing here.
-    const localStarted = state.localWorktreeId !== null
     return (
-      <div className="flex flex-col gap-4">
-        <InlineError
-          title={cloudMoveFailureCause(state.step, state.timedOut, t)}
-          detail={
-            localStarted && state.retry
-              ? t(
-                  'orcaCloudMove.failedLocalReapply',
-                  'Apply changes again to bring them over. Nothing you changed here is overwritten, and your files are safe in the cloud workspace.'
-                )
-              : localStarted
-                ? t(
-                    'orcaCloudMove.failedLocalNextV2',
-                    'Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace.'
-                  )
-                : t(
-                    'orcaCloudMove.failedDetail',
-                    'Your files are safe in the cloud workspace. Nothing changed on this computer.'
-                  )
-          }
-        />
-        <div className="flex justify-end gap-2">
-          {localStarted && state.retry && onReapply ? (
-            <Button variant="outline" size="sm" onClick={onReapply}>
-              {t('orcaCloudMove.reapplyShort', 'Reapply')}
-            </Button>
-          ) : null}
-          {state.localWorktreeId ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                onOpenLocal(state.localWorktreeId!)
-                onClose()
-              }}
-            >
-              {t('orcaCloudMove.open', 'Open')}
-            </Button>
-          ) : (
-            <Button size="sm" onClick={onConfirm}>
-              {t('orcaCloudMove.retryShort', 'Retry')}
-            </Button>
-          )}
-        </div>
-      </div>
+      <CloudMoveFailedBody
+        state={state}
+        onConfirm={onConfirm}
+        onClose={onClose}
+        onOpenLocal={onOpenLocal}
+        onReapply={onReapply}
+      />
     )
   }
 
@@ -364,9 +329,17 @@ export function CloudMoveToComputerView({
         <CloudMovePartialResult
           folder={partial}
           conflicts={finished.conflicts ?? []}
+          notWritten={finished.skippedUntracked ?? []}
           onOpenFolder={onOpenFolder}
           onReapply={onReapply}
         />
+      ) : null}
+      {finished.notMoved && finished.notMoved.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t('orcaCloudMove.done.notMoved', 'Left in the cloud (links aren’t moved): {{files}}', {
+            files: finished.notMoved.slice(0, 5).join(', ')
+          })}
+        </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
         {state.archivedAfter

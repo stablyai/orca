@@ -21,7 +21,10 @@ export type OrcaProfilesAuthActions = {
   connectCurrentOrcaProfile: (args?: {
     openBrowser?: boolean
   }) => Promise<ConnectCurrentOrcaProfileResult | null>
-  refreshCurrentOrcaProfileAuth: () => Promise<RefreshCurrentOrcaProfileAuthResult | null>
+  /** `silent`: an automatic check the person didn't ask for; failures don't toast. */
+  refreshCurrentOrcaProfileAuth: (args?: {
+    silent?: boolean
+  }) => Promise<RefreshCurrentOrcaProfileAuthResult | null>
   signOutCurrentOrcaProfile: () => Promise<SignOutCurrentOrcaProfileResult | null>
   selectOrcaProfileOrg: (orgId: string | null) => Promise<SelectOrcaProfileOrgResult | null>
 }
@@ -168,7 +171,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
       }
     },
 
-    refreshCurrentOrcaProfileAuth: async () => {
+    refreshCurrentOrcaProfileAuth: async ({ silent = false } = {}) => {
       try {
         const result = await window.api.orcaProfiles.refreshAuth()
         set({
@@ -180,6 +183,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               }
             : {})
         })
+        if (silent) {
+          return result
+        }
         if (result.status === 'reconnect-required') {
           toast.error(
             translate('auto.store.slices.orca.profiles.d6e764e7db', 'Reconnect this profile')
@@ -196,6 +202,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
         return result
       } catch (err) {
         console.error('Failed to refresh Orca profile auth:', err)
+        if (silent) {
+          return null
+        }
         toast.error(
           translate('auto.store.slices.orca.profiles.2f6c78a039', 'Failed to refresh profile auth'),
           {
@@ -243,28 +252,11 @@ export const createOrcaProfilesAuthActions: StateCreator<
               }
             : {})
         })
-        if (result.status === 'reconnect-required') {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.d6e764e7db', 'Reconnect this profile')
-          )
-        } else if (result.status === 'failed') {
-          toast.error(
-            translate(
-              'auto.store.slices.orca.profiles.76deec8f58',
-              'Failed to switch organization'
-            ),
-            { description: result.error }
-          )
-        }
+        // Quiet: each caller says what failed in its own words (teamSwitchFailedCopy), so one
+        // failure is one toast.
         return result
       } catch (err) {
         console.error('Failed to switch Orca profile org:', err)
-        toast.error(
-          translate('auto.store.slices.orca.profiles.76deec8f58', 'Failed to switch organization'),
-          {
-            description: err instanceof Error ? err.message : String(err)
-          }
-        )
         return null
       }
     }

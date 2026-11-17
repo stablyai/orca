@@ -6,28 +6,23 @@ import { getWorkingAgentsPerWorktree } from '@/lib/agent-status/aggregation/work
 import { CloudMoveToComputerDialogHost } from './CloudMoveToComputerDialog'
 import type { CloudMoveConflicts } from './CloudMoveToComputerView'
 
-/** The cloud branch is already checked out by another workspace here: the move gets a new name. */
+/**
+ * The cloud branch is already checked out by another workspace of the same project here: the move
+ * gives it a new name (the exact name is picked during the move).
+ */
 function cloudMoveConflictsFor(workspaceId: string): CloudMoveConflicts {
   const all = Object.values(selectWorktreesByRepo(useAppStore.getState())).flat()
-  const branch = all.find((worktree) => worktree.id === workspaceId)?.branch ?? null
-  const shortBranch = branch?.replace(/^refs\/heads\//, '') ?? null
+  const self = all.find((worktree) => worktree.id === workspaceId)
+  const shortBranch = self?.branch?.replace(/^refs\/heads\//, '') ?? null
   const taken =
     shortBranch !== null &&
     all.some(
       (worktree) =>
         worktree.id !== workspaceId &&
+        worktree.repoId === self?.repoId &&
         worktree.branch?.replace(/^refs\/heads\//, '') === shortBranch
     )
-  if (!taken || shortBranch === null) {
-    return { branchCheckedOutLocally: null }
-  }
-  // The transfer renames a taken branch with the first free numeric suffix.
-  const names = new Set(all.map((worktree) => worktree.branch?.replace(/^refs\/heads\//, '')))
-  let suffix = 2
-  while (names.has(`${shortBranch}-${suffix}`)) {
-    suffix++
-  }
-  return { branchCheckedOutLocally: { branch: shortBranch, newName: `${shortBranch}-${suffix}` } }
+  return { branchCheckedOutLocally: taken && shortBranch ? { branch: shortBranch } : null }
 }
 
 /** Agents working in this workspace right now (archiving afterwards would stop them). */

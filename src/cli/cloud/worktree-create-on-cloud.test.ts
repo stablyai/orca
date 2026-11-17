@@ -156,7 +156,7 @@ describe('worktree create --on cloud', () => {
     await expect(run({ agent: 'gemini', prompt: 'x' })).rejects.toThrow(
       '--agent gemini is not available'
     )
-    await expect(run({ prompt: 'x' })).rejects.toThrow('--prompt requires --agent')
+    await expect(run({ agent: 'claude' })).rejects.toThrow('--agent needs --prompt')
     await expect(run({ size: 'xl' })).rejects.toThrow('--size')
     expect(fetchImpl).not.toHaveBeenCalled()
   })

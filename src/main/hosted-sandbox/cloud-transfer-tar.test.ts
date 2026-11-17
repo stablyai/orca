@@ -75,7 +75,7 @@ describe('safe extraction of VM archives', () => {
     const result = await safeExtractTar(archive, dest, { maxBytes: 1024 })
     expect(readFileSync(join(dest, 'notes/todo.md'), 'utf8')).toBe('hi')
     expect(result.files).toBe(1)
-    expect(result.skipped.sort()).toEqual(['../evil', '/abs', 'fifo', 'hard', 'link'])
+    expect(result.refused.sort()).toEqual(['../evil', '/abs', 'fifo', 'hard', 'link'])
     expect(existsSync(join(root, 'evil'))).toBe(false)
   })
 
@@ -141,7 +141,7 @@ describe('safe extraction of VM archives', () => {
     const result = await safeExtractTar(archive, dest, { maxBytes: 4096 })
     expect(existsSync(join(dest, '.git'))).toBe(false)
     expect(existsSync(join(dest, 'sub', '.GIT'))).toBe(false)
-    expect(result.skipped).toEqual(['.git/hooks/pre-commit', 'sub/.GIT/config'])
+    expect(result.refused).toEqual(['.git/hooks/pre-commit', 'sub/.GIT/config'])
     expect(statSync(join(dest, 'run.sh')).mode & 0o111).not.toBe(0)
     expect(existsSync(join(dest, 'odd-dir'))).toBe(true)
     expect(readFileSync(join(dest, longName), 'utf8')).toBe('pax body')

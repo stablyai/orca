@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
-import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
+import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
 
 export type AccountMenuItem = {
   /** Stable id; registering the same id again replaces the earlier entry. */
@@ -15,9 +15,12 @@ export type AccountMenuItem = {
   requiredCapability?: string
   /** Show only to signed-in (connected) accounts, with no capability flag needed. */
   requiresSignIn?: boolean
-  /** Show only to an owner or admin of the active team (the console refuses members). */
+  /**
+   * Show only to someone who can choose a plan: an owner or admin of the active team, or a
+   * personal account (canChoosePlan). The console refuses team members.
+   */
   requiresTeamAdmin?: boolean
-  /** Hide from owners and admins of the active team (they get a different entry in its place). */
+  /** Hide from those who can choose a plan (they get a different entry in its place). */
   hideFromTeamAdmin?: boolean
   /** An Orca Cloud entry: hidden while the rollout flag hides Orca Cloud (useOrcaCloudEnabled). */
   orcaCloud?: boolean
@@ -67,8 +70,8 @@ export function selectVisibleAccountMenuItems(
     .filter((item) => !item.orcaCloud || orcaCloudEnabled)
     .filter((item) => !item.requiredCapability || flags?.[item.requiredCapability] === true)
     .filter((item) => !item.requiresSignIn || authStatus?.state === 'connected')
-    .filter((item) => !item.requiresTeamAdmin || canManageActiveTeam(authStatus))
-    .filter((item) => !item.hideFromTeamAdmin || !canManageActiveTeam(authStatus))
+    .filter((item) => !item.requiresTeamAdmin || canChoosePlan(authStatus))
+    .filter((item) => !item.hideFromTeamAdmin || !canChoosePlan(authStatus))
     .map((item, index) => ({ item, index }))
     .sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0) || a.index - b.index)
     .map(({ item }) => item)

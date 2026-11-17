@@ -11,7 +11,7 @@ vi.mock('../../web-session-tabs-sync/identity/web-runtime-session-environment', 
   isWebRuntimeSessionActive: () => true,
   captureRuntimeEnvironmentCall: () => call
 }))
-vi.mock('../../web-session-tabs-sync/frame-drawn-server-workspace-set', () => ({
+vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set', () => ({
   isServerFrameDrawnWorkspace: () => false
 }))
 

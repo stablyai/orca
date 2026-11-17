@@ -16,7 +16,7 @@ import {
 } from '@/runtime/provider-accounts/sign-in/host-agent-sign-in-status-client'
 import type * as HostAgentSignInClient from '@/runtime/provider-accounts/sign-in/host-agent-sign-in-status-client'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { makeTabWithIds } from '@/components/activity/ActivityPrototypePage-test-fixtures'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import {
   closeOrcaCloudSignInSheet,
@@ -72,7 +72,10 @@ function accounts(
           codex: { state: 'none' },
           providerEnabled: { claude: true, codex: true }
         },
-        sources: { defaults: {}, coveredByKey: { claude: false, codex: false } }
+        sources: {
+          defaults: {},
+          coveredByKey: { claude: false, codex: false }
+        }
       }
     },
     setups: { claude: { phase: 'idle' }, codex: { phase: 'idle' } },
@@ -85,7 +88,12 @@ function accounts(
 function makeAgent(worktreeId: string, sessionBoundary: boolean): DashboardAgentRowData {
   return {
     paneKey: 'tab-1:leaf-1',
-    tab: makeTabWithIds('tab-1', worktreeId),
+    tab: makeTab({
+      id: 'tab-1',
+      ptyId: 'pty-tab-1',
+      worktreeId,
+      title: 'tab-1'
+    }),
     agentType: 'claude',
     state: 'done',
     startedAt: 500,
@@ -106,7 +114,12 @@ function makeAgent(worktreeId: string, sessionBoundary: boolean): DashboardAgent
 function makeMirroredAgent(worktreeId: string): DashboardAgentRowData {
   return {
     paneKey: 'tab-1:leaf-1',
-    tab: makeTabWithIds('tab-1', worktreeId),
+    tab: makeTab({
+      id: 'tab-1',
+      ptyId: 'pty-tab-1',
+      worktreeId,
+      title: 'tab-1'
+    }),
     agentType: 'claude',
     state: 'done',
     startedAt: 500,
@@ -132,7 +145,12 @@ function makeMirroredAgent(worktreeId: string): DashboardAgentRowData {
 function makeTitleDerivedAgent(worktreeId: string): DashboardAgentRowData {
   return {
     paneKey: 'tab-1:leaf-1',
-    tab: makeTabWithIds('tab-1', worktreeId),
+    tab: makeTab({
+      id: 'tab-1',
+      ptyId: 'pty-tab-1',
+      worktreeId,
+      title: 'tab-1'
+    }),
     agentType: 'claude',
     rowSource: 'live',
     state: 'idle',
@@ -243,7 +261,10 @@ describe('CompactAgentRow on an Orca Cloud workspace: Agent accounts decide', ()
     expect(container.textContent).toContain('Sign-in expired - Claude')
     rerenderRow(makeAgent(CLOUD_WORKTREE, false))
     expect(container.textContent).toContain('Sign-in expired - Claude')
-    rerenderRow({ ...makeMirroredAgent(CLOUD_WORKTREE), state: 'unverifiable' })
+    rerenderRow({
+      ...makeMirroredAgent(CLOUD_WORKTREE),
+      state: 'unverifiable'
+    })
     expect(container.textContent).toContain('Sign-in expired - Claude')
   })
 
@@ -286,7 +307,10 @@ describe('CompactAgentRow on an Orca Cloud workspace: Agent accounts decide', ()
       const container = renderRow(makeAgent(CLOUD_WORKTREE, false))
       expect(container.textContent).toContain('Needs sign-in - Claude')
       const finished = makeAgent(CLOUD_WORKTREE, false)
-      rerenderRow({ ...finished, entry: { ...finished.entry, turnEndedAt: 6_000 } })
+      rerenderRow({
+        ...finished,
+        entry: { ...finished.entry, turnEndedAt: 6_000 }
+      })
       expect(container.textContent).toContain('Done - Claude')
     } finally {
       vi.useRealTimers()
@@ -299,7 +323,11 @@ describe('CompactAgentRow on an Orca Cloud workspace: Agent accounts decide', ()
     const container = renderRow({
       ...working,
       state: 'working',
-      entry: { ...working.entry, state: 'working', prompt: 'Fix the login redirect' }
+      entry: {
+        ...working.entry,
+        state: 'working',
+        prompt: 'Fix the login redirect'
+      }
     })
     expect(container.textContent).not.toContain('Sign-in expired')
   })
@@ -307,8 +335,14 @@ describe('CompactAgentRow on an Orca Cloud workspace: Agent accounts decide', ()
   it('shows nothing extra while the Orca account path is paused (providerState disabled)', () => {
     const paused = accounts({ state: 'none' })
     if (paused.load.kind === 'ready') {
-      paused.load.status.credentials.providerEnabled = { claude: false, codex: true }
-      paused.load.status.credentials.providerState = { claude: 'disabled', codex: 'on' }
+      paused.load.status.credentials.providerEnabled = {
+        claude: false,
+        codex: true
+      }
+      paused.load.status.credentials.providerState = {
+        claude: 'disabled',
+        codex: 'on'
+      }
     }
     setOrcaCloudAgentAccountsStateForTest(paused)
     expect(renderRow(makeMirroredAgent(CLOUD_WORKTREE)).textContent).toContain('Done - Claude')
@@ -414,7 +448,10 @@ describe.each([
   ['full', renderFullRow]
 ] as const)('%s row: the sign-in status opens the Orca Cloud sign-in sheet', (_name, render) => {
   beforeEach(() => {
-    useAppStore.setState({ activeView: 'terminal', settingsNavigationTarget: null })
+    useAppStore.setState({
+      activeView: 'terminal',
+      settingsNavigationTarget: null
+    })
   })
 
   it('has a focusable dot and text, with no native title', () => {

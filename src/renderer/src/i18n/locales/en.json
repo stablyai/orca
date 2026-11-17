@@ -86,16 +86,17 @@
       "dismiss": "Dismiss"
     },
     "worktreeCardsIntroNotice": {
-      "title": "New card style",
-      "experimental": "Experimental",
+      "title": "Try the new cards",
       "dismiss": "Not now",
-      "previewBody": "Agent status, unread dots and child summaries on every card. This is a preview of your list.",
-      "classicBody": "Back to your current cards. Flip to New to preview again.",
+      "body": "Agent status, unread dots and child summaries on every card.",
+      "switchBack": "Switch back anytime in <path>Workspace options › Card style</path>",
       "switchLabel": "Card style",
       "classic": "Classic",
       "new": "New",
       "keep": "Keep new",
+      "useClassic": "Use classic",
       "laterToast": "Try the new cards any time from Workspace options › Card style",
+      "saveFailedToast": "Couldn't save the card style. Try again.",
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
     },
@@ -2122,7 +2123,6 @@
             "2f6c78a039": "Failed to refresh profile auth",
             "a37b5e6d37": "Signed out of Orca",
             "83600521e7": "Failed to sign out",
-            "76deec8f58": "Failed to switch organization",
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
@@ -8689,7 +8689,8 @@
           "personal": "Personal account",
           "switched": "Switched to {{value0}}",
           "triggerLabel": "Team: {{value0}}, switch teams",
-          "triggerPersonal": "Personal account, switch teams"
+          "triggerPersonal": "Personal account, switch teams",
+          "signInAgain": "Sign in to Orca again to switch teams."
         },
         "DeleteCloudWorkspace": {
           "title": "Delete {{name}}?",
@@ -13885,6 +13886,8 @@
             "pending": "Finish in your browser",
             "cancel": "Cancel",
             "connectedAs": "Connected as @{{login}}",
+            "needsReconnect": "GitHub stopped accepting the connection for @{{login}}. Reconnect so commits, pull requests and comments show as you again.",
+            "reconnect": "Reconnect GitHub",
             "disconnect": "Disconnect",
             "error": "Couldn't connect GitHub.",
             "tryAgain": "Try again",
@@ -28090,7 +28093,8 @@
       "row": "{{agent}}: your API key ••••{{hint}} is only on this computer",
       "failed": "Couldn’t save {{name}}. Nothing was changed.",
       "rowSaved": "{{agent}}: your API key ••••{{hint}}",
-      "scopeNote": "Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces."
+      "scopeNote": "Not used in Orca Cloud. Save a key to your Orca account to use it in cloud workspaces.",
+      "scopeNoteInAccount": "Also saved to your Orca account and used in your cloud workspaces. Saving here updates that copy."
     },
     "gatewayModelDefaultHint": "Leave empty to use the gateway’s default model."
   },
@@ -28329,7 +28333,6 @@
       "branch": "The branch and its commits",
       "changes": "Uncommitted changes and untracked files",
       "branchTaken": "{{branch}} is already checked out on this computer",
-      "branchTakenDetail": "It will be {{newName}}. Chats already on this computer are kept.",
       "action": "Move",
       "branchNamed": "Branch {{branch}} and its commits",
       "changesCount_one": "{{count}} uncommitted change, plus untracked files",
@@ -28340,7 +28343,9 @@
       "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
       "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
       "chatsContinueAny": "Claude and Codex chats, so you can continue them here",
-      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again."
+      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again.",
+      "ignoredStay": "Ignored files stay in the cloud.",
+      "branchTakenRenamed": "It gets a new name here. Chats already on this computer are kept."
     },
     "cancel": "Cancel",
     "steps": "Steps",
@@ -28359,7 +28364,8 @@
       "stillRunning": "The cloud workspace is still running and adding to your usage. Archive it if you’re done.",
       "open": "Open workspace",
       "archived_one": "Cloud workspace archived. It’s kept for {{count}} day, then deleted.",
-      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted."
+      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted.",
+      "notMoved": "Left in the cloud (links aren’t moved): {{files}}"
     },
     "partialDetail": "Some changes didn’t apply cleanly. They were saved here, so nothing is lost:",
     "title": {
@@ -28401,7 +28407,11 @@
       "detail": "They are saved on this computer. Nothing you changed here is overwritten.",
       "stillLeft": "Some changes still conflict with edits made here. They stay saved.",
       "done": "All changes applied",
-      "discard": "Discard"
+      "discard": "Discard",
+      "discardConfirm": "Delete the saved changes?",
+      "discardDetail": "This can’t be undone. They may be the only copy.",
+      "keep": "Keep",
+      "delete": "Delete"
     },
     "failedLocalNextV2": "Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace.",
     "cancelling": "Cancelling…",
@@ -28414,7 +28424,15 @@
       "doneLabel": "Moved",
       "failedLabel": "Move failed",
       "aria": "{{status}}. Click to expand."
-    }
+    },
+    "failedRestoredArchived": "It’s archived again. Nothing changed on this computer.",
+    "reason": {
+      "tooLarge": "This workspace is too large to move in one go.",
+      "noLocalRepo": "Its project isn’t on this computer. Add the project, then move it.",
+      "noCommits": "The cloud workspace has no commits to move.",
+      "busy": "This workspace is still being moved. Try again in a moment."
+    },
+    "notWritten": "Already here, not overwritten: {{files}}"
   },
   "orcaCloud": {
     "agentHold": {
@@ -29279,7 +29297,8 @@
       "title": "Orca Cloud isn’t turned on for your team yet",
       "lead": "Your team has a plan, but Orca Cloud isn’t turned on for it yet. Try again in a few minutes, or contact us and we’ll turn it on.",
       "leadNoContact": "Your team has a plan, but Orca Cloud isn’t turned on for it yet. Try again in a few minutes."
-    }
+    },
+    "startFailed": "Couldn’t start setup. Try again."
   },
   "orcaCloudSignInSheet": {
     "title": "Agents in Orca Cloud",

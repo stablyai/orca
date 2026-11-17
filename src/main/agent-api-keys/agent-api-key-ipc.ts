@@ -9,7 +9,11 @@ import { AgentApiKeyStore } from './agent-api-key-store'
 import { mutate, stateOf } from './agent-api-key-state'
 import { installAgentApiKeyLaunchEnvResolver } from './agent-api-key-launch-env'
 import { AgentApiKeyCloudSync } from './agent-api-key-cloud-sync'
-import { agentApiKeyCloudLink, setAgentApiKeyCloudRecorder } from './agent-api-key-cloud-connection'
+import {
+  agentApiKeyCloudLink,
+  setAgentApiKeyCloudForgetter,
+  setAgentApiKeyCloudRecorder
+} from './agent-api-key-cloud-connection'
 import {
   createAgentApiKeyCloudRetry,
   type AgentApiKeyCloudRetry
@@ -47,7 +51,7 @@ export function registerAgentApiKeyHandlers(userDataPath: string): AgentApiKeySt
   }
   ipcMain.handle('agentApiKeys:list', () => stateOf(store, cloud))
   ipcMain.handle('agentApiKeys:save', (_event, request: AgentApiKeySaveRequest) =>
-    serial(() => mutate(store, cloud, async () => cloud.push(await store.save(request))))
+    serial(() => mutate(store, cloud, async () => cloud.pushIfInAccount(await store.save(request))))
   )
   ipcMain.handle('agentApiKeys:remove', (_event, raw: unknown) =>
     serial(() =>
@@ -75,6 +79,17 @@ export function registerAgentApiKeyHandlers(userDataPath: string): AgentApiKeySt
       )
       if (key) {
         await cloud.record(key)
+      }
+    })
+  )
+  // Fable #5: a personal variable changed or deleted in Cloud secrets no longer holds this computer's key.
+  setAgentApiKeyCloudForgetter((envNames) =>
+    serial(async () => {
+      await cloud.forgetAccountVariables(envNames)
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send('agentApiKeys:changed')
+        }
       }
     })
   )

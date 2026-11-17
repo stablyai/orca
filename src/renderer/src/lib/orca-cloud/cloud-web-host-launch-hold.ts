@@ -22,7 +22,11 @@ import {
   holdCloudAgentLaunch,
   takeCloudAgentHoldStartedByPerson
 } from './cloud-agent-launch-hold'
-import { forgetHeldCloudLaunch, rememberHeldCloudLaunch } from './cloud-held-launch-memory'
+import {
+  forgetHeldCloudLaunch,
+  heldLaunchOptions,
+  rememberHeldCloudLaunch
+} from './cloud-held-launch-memory'
 
 export type CreateHostTerminal = (
   args: CreateWebRuntimeSessionTerminalOnHostArgs
@@ -90,6 +94,7 @@ export async function createWithCloudAgentHold(
       prompt: args.prompt?.trim() || null,
       cwd: args.cwd?.trim() || null,
       targetGroupId: args.targetGroupId ?? null,
+      options: heldLaunchOptions(args),
       createdAt: Date.now()
     })
   }
@@ -98,8 +103,10 @@ export async function createWithCloudAgentHold(
 
 /**
  * Holds a launch in its placeholder tab until the strip releases it, then starts the agent in its
- * own tab and closes the placeholder. Cancel leaves the shell (returns null). The record of the held
- * placeholder is forgotten once the hold settles either way.
+ * own tab and closes the placeholder. Cancel leaves the shell (returns null). An agent create that
+ * fails (the VM went to sleep meanwhile, the host timed out) keeps the placeholder, its record and
+ * the prompt, and holds again so Start can retry. The record is forgotten only once the agent
+ * started or the hold was cancelled.
  */
 export async function settleHeldPlaceholder({
   args,
@@ -118,6 +125,50 @@ export async function settleHeldPlaceholder({
 }): Promise<CreatedWebRuntimeSessionTerminal | null> {
   const paneKey = cloudTabHoldKey(tabId)
   const prompt = args.prompt?.trim() || null
+  let holdDecided = decided
+  let holdRestored = restored
+  for (let attempt = 0; ; attempt++) {
+    const created = await releaseHeldPlaceholderOnce({
+      args,
+      tabId,
+      agent,
+      create,
+      paneKey,
+      prompt,
+      decided: holdDecided,
+      restored: holdRestored,
+      retrying: attempt > 0
+    })
+    if (created !== 'retry') {
+      return created
+    }
+    // Held again in the same shell, as a launch waiting for Start (the account itself is fine).
+    holdDecided = true
+    holdRestored = true
+  }
+}
+
+async function releaseHeldPlaceholderOnce({
+  args,
+  tabId,
+  agent,
+  create,
+  paneKey,
+  prompt,
+  decided,
+  restored,
+  retrying
+}: {
+  args: CreateWebRuntimeSessionTerminalOnHostArgs
+  tabId: string
+  agent: 'claude' | 'codex'
+  create: CreateHostTerminal
+  paneKey: string
+  prompt: string | null
+  decided: boolean
+  restored: boolean
+  retrying: boolean
+}): Promise<CreatedWebRuntimeSessionTerminal | null | 'retry'> {
   let outcome: 'proceed' | 'cancel'
   try {
     outcome = await holdCloudAgentLaunch({ paneKey, agent, prompt, decided, restored })
@@ -129,10 +180,12 @@ export async function settleHeldPlaceholder({
       takeCloudAgentHoldStartedByPerson(paneKey)
       outcome = await holdCloudAgentLaunch({ paneKey, agent, prompt, decided: true, restored })
     }
-  } finally {
+  } catch (error) {
     forgetHeldCloudLaunch(tabId)
+    throw error
   }
   if (outcome === 'cancel') {
+    forgetHeldCloudLaunch(tabId)
     // The confirmation answers the person's own Cancel, while the shell is still
     // there. A hold that ended because its tab or workspace went away (deleted, archived, closed)
     // says nothing: there is no shell left, and nothing failed to start.
@@ -150,7 +203,23 @@ export async function settleHeldPlaceholder({
   // Started by the person's click in the held pane: bring the agent's tab forward so they see their
   // queued prompt run. A Renew's auto-start (maybe on a background tab) never steals focus.
   const startedByPerson = takeCloudAgentHoldStartedByPerson(cloudTabHoldKey(tabId))
+  if (retrying && !startedByPerson) {
+    // An automatic release right after a failed start (e.g. covered in this workspace) would retry in
+    // a tight loop while the host is still down: space those retries out. Start always runs at once.
+    await new Promise((resolve) => setTimeout(resolve, HELD_START_RETRY_MS))
+  }
   const created = await create(startedByPerson ? { ...args, activate: true } : args)
+  if (created.outcome.status !== 'created') {
+    // No agent tab: keep the shell, its record and the prompt, and hold again so Start can retry
+    // (a tab or workspace that went away meanwhile ends that hold as a cancel).
+    console.info(`[orca-cloud] held launch did not start; holding again in ${tabId}`)
+    if (isTabOpen(args.worktreeId, tabId)) {
+      return 'retry'
+    }
+    forgetHeldCloudLaunch(tabId)
+    return created
+  }
+  forgetHeldCloudLaunch(tabId)
   // The agent opened in its own tab; the placeholder shell has done its job.
   if (args.environmentId) {
     const closed = closeWebRuntimeSessionTab({
@@ -170,6 +239,9 @@ export async function settleHeldPlaceholder({
   }
   return created
 }
+
+/** Spacing of automatic retries after a held agent failed to start. */
+const HELD_START_RETRY_MS = 10_000
 
 /** The held placeholder's tab is still in its workspace (not closed, deleted or archived away). */
 export function isTabOpen(worktreeId: string, tabId: string): boolean {
