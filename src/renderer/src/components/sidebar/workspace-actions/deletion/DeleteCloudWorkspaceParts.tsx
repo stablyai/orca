@@ -56,10 +56,12 @@ export function DeleteCloudWorkspaceHeader({
             name: worktree.displayName ?? ''
           })}
         </DialogTitle>
-        <DialogDescription size="compact" className="flex min-w-0 items-center gap-1.5">
-          <CloudStateDot state={view.state} />
-          <span>{cloudStateLabel(view.state, t)}</span>
-          {where ? <span className="truncate">· {where}</span> : null}
+        <DialogDescription size="compact">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <CloudStateDot state={view.state} />
+            <span>{cloudStateLabel(view.state, t)}</span>
+            {where ? <span className="truncate">· {where}</span> : null}
+          </span>
         </DialogDescription>
         <DialogDescription>
           {t(
