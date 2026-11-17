@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/agent-launch/picker/agent-launch-picker'
 import { DirectWorkItemSetupDialog } from './new-workspace/setup/DirectWorkItemSetupDialog'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
@@ -40,6 +40,10 @@ import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useComposerCloudStart } from './new-workspace/run-on/use-composer-cloud-start'
 import { composerAgentSelection } from './new-workspace/composer-agent-cli'
+import {
+  activeWorkspaceHostId,
+  withActiveWorkspaceRunOn
+} from './new-workspace/run-on/active-workspace-run-on'
 import { ORCA_CLOUD_PICKER_HOST } from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from './new-workspace/composer-cloud-auto-start'
 
@@ -53,20 +57,25 @@ const HostedAddRepoDialog = lazyWithRetry(
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
-  const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
+  const openedWith = useAppStore((s) => s.modalData as ComposerModalData | undefined)
   const closeModal = useAppStore((s) => s.closeModal)
+  // Read once per open: switching workspaces behind the dialog must not move its Run on.
+  const modalData = useMemo(
+    () => (visible ? withActiveWorkspaceRunOn(openedWith ?? {}, activeWorkspaceHostId()) : null),
+    [visible, openedWith]
+  )
 
-  if (!visible) {
+  if (!modalData) {
     return null
   }
 
-  if (modalData?.directSetup) {
+  if (modalData.directSetup) {
     return (
       <DirectWorkItemSetupDialog key={modalData.directSetup.id} request={modalData.directSetup} />
     )
   }
 
-  return <ComposerModalBody modalData={modalData ?? {}} onClose={closeModal} />
+  return <ComposerModalBody modalData={modalData} onClose={closeModal} />
 }
 
 function ComposerModalBody({
