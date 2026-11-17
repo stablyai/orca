@@ -38,9 +38,17 @@ function mirrorTab(tabId: string, activate: boolean): void {
   })
 }
 
+// The create opens the sandbox's clone, then gives the workspace its own branch: that's `wt-1`.
+vi.mock('./github-cloud-workspace-branch', () => ({
+  createGitHubCloudWorkspaceBranch: async () => 'wt-1'
+}))
 vi.mock('@/components/cloud-workspaces/open-cloud-workspace', () => ({
-  openCloudWorkspace: async () => ({ ok: true, worktreeId: 'wt-1', hostId: 'runtime:env-paired' }),
-  firstWorktreeOnHost: () => 'wt-1'
+  openCloudWorkspace: async () => ({
+    ok: true,
+    worktreeId: 'wt-clone',
+    hostId: 'runtime:env-paired'
+  }),
+  firstWorktreeOnHost: () => 'wt-clone'
 }))
 vi.mock('@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle', () => ({
   closeWebRuntimeSessionTab: async () => 'applied'

@@ -75,7 +75,9 @@ export async function launchFirstCloudAgent(request: FirstCloudAgentRequest): Pr
     )
     return
   }
-  if (worktreeId) {
+  // In place of the clone the open revealed; never over a workspace the person moved to since.
+  const activeWorktreeId = useAppStore.getState().activeWorktreeId
+  if (worktreeId && (activeWorktreeId === clone || !activeWorktreeId)) {
     activateAndRevealWorktree(worktreeId, { executionHostId: host?.id })
   }
   if (!isTuiAgent(agent)) {
