@@ -53,6 +53,8 @@ type AgentLaunchPickerDropdownProps = {
   onClose: () => void
   /** Rows under the card that are not agents. */
   choices?: readonly AgentPickerChoice[]
+  /** A muted status per agent, such as Orca Cloud's "Not set up"; none means ready. */
+  statusLabels?: ReadonlyMap<Agent, string>
 }
 
 const focusSearch = (from: Element) =>
@@ -101,6 +103,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         pane={pane.agent}
         defaultAgent={props.defaultAgent}
         onSetDefault={props.onSetDefault}
+        statusLabels={props.statusLabels}
         onSelect={(next) => {
           setPaneAgent(next)
           setSwitched(true)
@@ -123,14 +126,17 @@ function AgentPickerAgentTabs({
   pane,
   defaultAgent,
   onSetDefault,
+  statusLabels,
   onSelect
 }: {
   entries: AgentPickerEntry[]
   pane: Agent
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
+  statusLabels?: ReadonlyMap<Agent, string>
   onSelect: (agent: Agent) => void
 }) {
+  const paneStatus = statusLabels?.get(pane)
   const t = useTranslate()
   return (
     <div
@@ -166,6 +172,8 @@ function AgentPickerAgentTabs({
       {entries.map((entry) => {
         const missing = entry.surfaces.length === 0
         const selected = entry.agent === pane
+        const status = statusLabels?.get(entry.agent)
+        const label = status ? `${entry.label} · ${status}` : entry.label
         return (
           <AgentDefaultContextMenu
             key={entry.agent}
@@ -179,7 +187,7 @@ function AgentPickerAgentTabs({
                   role="tab"
                   tabIndex={selected ? 0 : -1}
                   aria-selected={selected}
-                  aria-label={entry.label}
+                  aria-label={label}
                   // Why: a click keeps focus, and typing, in the search field.
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => onSelect(entry.agent)}
@@ -191,16 +199,27 @@ function AgentPickerAgentTabs({
                     missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
                   )}
                 >
-                  <AgentVariantIcon agent={entry.agent} size={16} />
+                  <span className="relative">
+                    <AgentVariantIcon agent={entry.agent} size={16} />
+                    {status ? (
+                      <span className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-muted-foreground" />
+                    ) : null}
+                  </span>
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {entry.label}
+                {label}
               </TooltipContent>
             </Tooltip>
           </AgentDefaultContextMenu>
         )
       })}
+      {paneStatus ? (
+        // The tab's label already says it; this keeps the shown agent's status in view.
+        <span aria-hidden className="ml-auto shrink-0 pr-1.5 pl-2 text-xs text-muted-foreground">
+          {paneStatus}
+        </span>
+      ) : null}
     </div>
   )
 }
