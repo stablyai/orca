@@ -1,7 +1,11 @@
 import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it } from 'vitest'
 import { keepDeeperHistoryAfterReplay, mergeDeeperHistory } from './cloud-replay-depth-guard'
-import { noteBeforeCloudReplay, resetWakeScrollbackForTests } from './cloud-wake-scrollback'
+import {
+  noteBeforeCloudReplay,
+  preReplayCopy,
+  resetWakeScrollbackForTests
+} from './cloud-wake-scrollback'
 
 afterEach(() => {
   resetWakeScrollbackForTests()
@@ -168,6 +172,17 @@ describe('a shallower replay never shrinks a cloud pane', () => {
 
     expect(kept).toBe(false)
     expect(rows(terminal)[0]).toBe('07001 line')
+  })
+
+  it('a replay as deep as the pane is left alone and frees the pane copy', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 10, scrollback: 6000, allowProposedApi: true })
+    await write(terminal, `${lines(1, 500).join('\r\n')}\r\n$ `)
+
+    const kept = await shallowReplay(terminal, `${lines(1, 500).join('\r\n')}\r\n$ `)
+
+    expect(kept).toBe(false)
+    expect(rows(terminal)[0]).toBe('00001 line')
+    expect(preReplayCopy('leaf', PTY)).toBeNull()
   })
 
   it('merges at the overlap and never repeats lines', () => {

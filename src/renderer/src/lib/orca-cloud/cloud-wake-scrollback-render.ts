@@ -137,6 +137,18 @@ export function renderBufferRows(buffer: RestoreBuffer, from: number, to: number
   return out
 }
 
+/** How many lines `renderBufferRows` returns for these rows (split on CRLF), without rendering. */
+export function countRenderedLines(buffer: RestoreBuffer, from: number, to: number): number {
+  let lines = 1
+  for (let y = Math.max(0, from); y < Math.min(to, buffer.length); y++) {
+    const line = buffer.getLine(y)
+    if (y > from && line && !line.isWrapped) {
+      lines++
+    }
+  }
+  return lines
+}
+
 /** `renderBufferRows` in 1000-row chunks, yielding between them (off the input path). */
 export async function renderBufferRowsAsync(
   buffer: RestoreBuffer,
