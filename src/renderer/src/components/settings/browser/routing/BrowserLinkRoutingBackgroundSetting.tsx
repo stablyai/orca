@@ -7,6 +7,7 @@ import {
   getLinkRoutingExistingTabSearchEntry
 } from './browser-link-routing-copy'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { BrowserLinkPlacementSetting } from './BrowserLinkPlacementSetting'
 
 type BrowserLinkOpeningToggleKey = 'openLinksInAppInBackground' | 'openLinksInExistingBrowserTab'
 
@@ -75,5 +76,34 @@ export function BrowserLinkRoutingExistingTabSetting({
         })
       }
     />
+  )
+}
+
+// Why: one entry point for the link-opening settings keeps BrowserPane under its max-lines budget.
+export function BrowserLinkOpeningToggles({
+  settings,
+  updateSettings,
+  showBackground,
+  showPlacement,
+  showExistingTab
+}: {
+  settings: Pick<GlobalSettings, BrowserLinkOpeningToggleKey | 'openLinksInAppPlacement'>
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+  showBackground: boolean
+  showPlacement: boolean
+  showExistingTab: boolean
+}): React.JSX.Element {
+  return (
+    <>
+      {showBackground ? (
+        <BrowserLinkRoutingBackgroundSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+      {showPlacement ? (
+        <BrowserLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+      {showExistingTab ? (
+        <BrowserLinkRoutingExistingTabSetting settings={settings} updateSettings={updateSettings} />
+      ) : null}
+    </>
   )
 }
