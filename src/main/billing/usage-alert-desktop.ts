@@ -2,7 +2,7 @@
 // billing target, which opens the web console's billing page for an owner or admin and Settings ›
 // Orca account for a member (settings-sidebar-ipc-bridge).
 import { app, Notification } from 'electron'
-import { retainNotificationUntilRelease } from '../ipc/native-notification-lifecycle'
+import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import { getTrustedUIRendererWindow } from '../ipc/ui'
 import { safelyRevealWindow } from '../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'

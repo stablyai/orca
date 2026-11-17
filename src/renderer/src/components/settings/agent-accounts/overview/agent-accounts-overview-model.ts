@@ -9,7 +9,7 @@ import type {
   AgentKeyKind,
   OrcaCloudAgentsStatus
 } from '../../../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SshAgentSignInReport } from '../../../../../../shared/ssh-agent-sign-in-types'
 import { ORCA_CLOUD_HOST_LABEL } from '../../../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import type { ExecutionHostHealth } from '../../../../../../shared/execution-host/execution-host-health'

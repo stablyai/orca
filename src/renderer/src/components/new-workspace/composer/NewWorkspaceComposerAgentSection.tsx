@@ -84,10 +84,6 @@ export function NewWorkspaceComposerAgentSection({
           value={agentPickerDraft}
           cli={agentSurfaceRows?.selection.cli === true}
           setupDisabled={agentSetupDisabled}
-          // The field is always full width here, so its menu is too: a 256 px menu under it reads as
-          // broken (a "~" folder or GitHub-only repo with Orca Cloud fell back to it).
-          matchTriggerWidth
-          onOpenAgentSettings={onOpenAgentSettings}
           onTriggerEnter={createDisabled ? undefined : onCreate}
           emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank terminal')}
           defaultAgent={defaultTuiAgent}

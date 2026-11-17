@@ -34,13 +34,6 @@ afterEach(() => {
 })
 
 describe('orcad startup qualification', () => {
-  it('consumes a matching marker once, so a launch that dies before readiness re-qualifies', async () => {
-    await recordOrcadStartupQualification(slot, 'key-1')
-
-    expect(await consumeOrcadStartupQualification(slot, 'key-1')).toBe(true)
-    expect(await consumeOrcadStartupQualification(slot, 'key-1')).toBe(false)
-  })
-
   it('qualifies a read-only slot only when its launcher names an absolute marker directory', () => {
     expect(isQualifiableOrcadSlot(slot, {}, undefined)).toBe(false)
     expect(

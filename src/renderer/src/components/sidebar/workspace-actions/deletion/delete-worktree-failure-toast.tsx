@@ -7,7 +7,7 @@ import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
 import * as cloudToast from './delete-worktree-failure-toast-cloud'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLockedWorktreeRemovalError,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,

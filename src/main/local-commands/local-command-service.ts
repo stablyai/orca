@@ -24,7 +24,7 @@ import {
   subscribeRuntimeEnvironment
 } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getTrustedUIRendererWindow, isTrustedUIRenderer, sendToTrustedUIRenderer } from '../ipc/ui'
-import { retainNotificationUntilRelease } from '../ipc/native-notification-lifecycle'
+import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import { translateMain } from '../i18n/main-i18n'
 import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import { safelyRevealWindow } from '../window/activation/focus-existing-window'

@@ -3,7 +3,7 @@
 // each as one dismissible line with one action. Session-only: a restart re-checks nothing, and
 // what was worth saying once is not re-raised.
 import { useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { CloudSetupNotice } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check-triage'
 
 export type CloudSetupNoticesRecord = {

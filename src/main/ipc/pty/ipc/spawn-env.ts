@@ -14,7 +14,7 @@ import {
   selectWindowJcodeRuntimeDir,
   stampPtySpawnPaneEnv,
   stampWorkspacePortEnv
-} from '../spawn-pane-env'
+} from '../host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildTabCreateMenuOptions,
   findMatchingTabCreateMenuOptions
-} from './tab-create-menu-options'
+} from './create-menu/tab-create-menu-options'
 
 const t = (_key: string, fallback: string): string => fallback
 const base = {

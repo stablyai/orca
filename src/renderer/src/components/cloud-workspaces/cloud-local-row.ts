@@ -5,7 +5,7 @@
 // through the control plane (or pairs, for Open) as it would on another desktop.
 import { useAppStore } from '@/store'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export function hasLocalSidebarRow(local: {
   worktreeId: string | null

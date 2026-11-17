@@ -1,7 +1,7 @@
 // Orca Cloud side of the card's identity parts: the cloud marks beside the title, no primary
 // badge on a cloud workspace's own checkout, and the one host mark slot (with Orca Cloud in it).
 import React from 'react'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { useIsCloudHostRow } from '@/lib/orca-cloud/cloud-host-rows'
 import { WorktreeCardRuntimeHostMark } from '../identity/worktree-card-header-items'

@@ -16,7 +16,10 @@ import { AGENT_CREDENTIAL_NAMES } from '../../shared/cloud-secrets/cloud-secret-
 import { ORCA_CLOUD_HOST_RUNTIME_CAPABILITY } from '../../shared/hosted-sandbox/orca-cloud-host-capability'
 import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getConnectionExecutionHostId, toRuntimeExecutionHostId } from '../../shared/execution-host'
+import {
+  getConnectionExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 
 // Set once the desktop starts (registerCloudSecretsHandlers); this module stays free of Electron

@@ -4,7 +4,7 @@ import {
   selectAgentApiKeys,
   type AgentApiKeySaveRequest
 } from '../../shared/agent-api-keys/agent-api-key-catalog'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { AgentApiKeyStore } from './agent-api-key-store'
 import { mutate, stateOf } from './agent-api-key-state'
 import { installAgentApiKeyLaunchEnvResolver } from './agent-api-key-launch-env'

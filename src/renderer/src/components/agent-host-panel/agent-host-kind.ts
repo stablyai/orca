@@ -1,7 +1,7 @@
 // Which of the panel's seven kinds a sidebar host is, and whether it can answer now. Read only from
 // what the renderer already knows; nothing here contacts, wakes or starts the host.
 import type { ExecutionHostHealth } from '../../../../shared/execution-host/execution-host-health'
-import type { ExecutionHostKind } from '../../../../shared/execution-host'
+import type { ExecutionHostKind } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import {
   isEphemeralVmRuntimeEnvironment,

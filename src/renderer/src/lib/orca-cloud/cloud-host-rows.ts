@@ -18,7 +18,7 @@ import {
 import { getCloudWorkspaceSnapshot, useIsCloudWorkspace } from './orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 
 type Row = { id: string; hostId?: string | null; isMainWorktree?: boolean }

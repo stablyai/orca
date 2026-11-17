@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   AGENT_API_KEY_PRESETS,
   agentApiKeyEnvNameError,

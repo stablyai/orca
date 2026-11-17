@@ -5,7 +5,7 @@ import {
   summarizeRecipeForwardedEnv,
   type RecipeForwardedEnvSummary
 } from '../../shared/ephemeral-vm-recipe-forwarded-env'
-import { getRuntimeRecipeContext } from './ephemeral-vm-recipe-context'
+import { getRuntimeRecipeContext } from './ephemeral-vm/ephemeral-vm-recipe-context'
 
 /** Which recipe host the renderer asks about. Main looks its recipe up; it never takes a passEnv. */
 type RecipeForwardedEnvSummaryArgs = { environmentId?: string }

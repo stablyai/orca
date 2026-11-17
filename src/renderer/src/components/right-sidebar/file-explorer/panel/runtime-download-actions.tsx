@@ -14,7 +14,7 @@ import {
   subscribeRuntimeDownloadProgress,
   trackRuntimeDownload
 } from '@/runtime/files/downloads/runtime-download-progress-store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   canOpenRuntimeDownloadLocally,
   type RuntimeDownloadResult

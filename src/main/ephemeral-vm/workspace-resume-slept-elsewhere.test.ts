@@ -29,7 +29,7 @@ vi.mock('../hosted-sandbox/hosted-remote-sleep', () => ({
   isCloudWorkspaceAsleepOnControlPlane: async () => state.asleep,
   markCloudRuntimeSleptElsewhere: mocks.markSlept
 }))
-vi.mock('../ipc/ephemeral-vm-recipe-context', () => ({
+vi.mock('../ipc/ephemeral-vm/ephemeral-vm-recipe-context', () => ({
   getRuntimeRecipeContext: () => ({ repoPath: '/repo', recipe: { resume: 'orca-cloud resume' } })
 }))
 vi.mock('./runtime-service', () => ({ resumeEphemeralVmRuntime: mocks.resume }))

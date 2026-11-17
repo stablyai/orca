@@ -23,7 +23,7 @@ import {
   useCloudWorkspaceIdentities
 } from '@/components/cloud-workspaces/cloud-workspace-identity'
 import { useCloudReadSnapshot } from '@/components/cloud-workspaces/use-cloud-read-snapshot'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { coveredPaneHadFocus, useInertSiblings } from './cloud-cover-focus'
 import { CloudWakingOverlay } from './CloudWakingOverlay'
 import { useWakeOverlay } from './use-wake-overlay'

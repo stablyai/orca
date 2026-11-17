@@ -8,6 +8,7 @@ import { PLUGIN_HANDLER_GROUPS } from '../plugins/plugin-handler-groups'
 import { HOST_HANDLER_GROUPS } from '../hosts/host-handler-groups'
 import { WORKTREE_HANDLER_GROUPS } from '../workspaces/worktree-handler-groups'
 import { CLOUD_HANDLER_GROUP } from '../cloud/cloud-handler-group'
+import { CLOUD_COMPANION_HANDLER_GROUPS } from '../cloud/cloud-companion-handler-groups'
 
 export type HandlerGroup = {
   name: string
@@ -219,6 +220,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../agents/agent-launch.js')).AGENT_LAUNCH_HANDLERS
   },
   {
+    name: 'agent-conversations',
+    keys: ['agent list', 'agent show', 'agent read'],
+    load: async () => (await import('../agents/agent-conversations.js')).AGENT_CONVERSATION_HANDLERS
+  },
+  {
     name: 'chat',
     keys: ['chat rename'],
     load: async () => (await import('../agents/chat.js')).CHAT_HANDLERS
@@ -246,27 +252,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['diagnostics memory', 'terminal-daemon status', 'terminal-daemon restart'],
     load: async () => (await import('../diagnostics/diagnostics.js')).DIAGNOSTICS_HANDLERS
   },
-  {
-    name: 'cloud-env',
-    keys: [
-      'cloud env show',
-      'cloud env set-install-script',
-      'cloud env build',
-      'cloud env builds',
-      'cloud env logs'
-    ],
-    load: async () => (await import('../handlers/cloud-env.js')).CLOUD_ENV_HANDLERS
-  },
-  {
-    name: 'secret',
-    keys: ['secret request'],
-    load: async () => (await import('../handlers/secret.js')).SECRET_HANDLERS
-  },
-  {
-    name: 'local-command',
-    keys: ['local-command run', 'local-command mcp'],
-    load: async () => (await import('../handlers/local-command.js')).LOCAL_COMMAND_HANDLERS
-  },
+  ...CLOUD_COMPANION_HANDLER_GROUPS,
   {
     name: 'speech',
     keys: ['speech openai-key status', 'speech openai-key set', 'speech openai-key clear'],

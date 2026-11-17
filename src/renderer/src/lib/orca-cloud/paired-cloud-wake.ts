@@ -3,7 +3,7 @@
 // owned workspace reports, so the waking overlay, predictive wake and billing refusals behave alike.
 import { translate } from '@/i18n/i18n'
 import type { CloudWakeSource } from '../../../../shared/hosted-sandbox/cloud-workspace-api'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { resolveCloudRowSandboxId } from './cloud-host-rows'
 import {
   getCloudWorkspaceSnapshot,

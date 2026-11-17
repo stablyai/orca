@@ -6,7 +6,7 @@ import {
   type HostAgentSignInReport
 } from '../../../../shared/host-agent-sign-in-status'
 import type { AgentApiKeySummary } from '../../../../shared/agent-api-keys/agent-api-key-catalog'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type HostAgentPanelState =
   | 'signedIn'

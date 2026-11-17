@@ -14,7 +14,7 @@ import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { CloudWorkspaceMenuItems } from '@/components/orca-cloud/CloudWorkspaceMenuItems'
 import { prefetchCloudWorkspaceRecord } from '@/components/orca-cloud/use-cloud-workspace-record'
 import { useIsCloudHostRow, usePrimeCloudRowBindings } from '@/lib/orca-cloud/cloud-host-rows'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { WorktreeOpenInAndSshSubMenus } from '../cloud-ssh/WorktreeOpenInAndSshSubMenus'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
 import { WorktreeCloudTransferMenuItem } from './WorktreeCloudTransferMenuItem'
@@ -26,6 +26,8 @@ import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/Worktree
 import { WorktreeRemoteDesktopMenuItem } from '../../workspace-card/host/WorktreeRemoteDesktopMenuItem'
 import { usePrimeCloudEnvironmentIds } from '@/lib/cloud-remote-desktop/cloud-environment-ids'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
+import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -205,6 +207,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                 : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
             </DropdownMenuItem>
           )}
+          {!isMultiContext && (
+            <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+          )}
           {/* Cloud rows end with Delete, alone (its own danger group); local rows keep it here. */}
           {isCloud ? null : <WorktreeContextMenuDeleteItems model={model} />}
           <DropdownMenuSeparator />
@@ -241,6 +246,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               {/* Nesting and project groups are this computer's arrangement; not for cloud. */}
               {isCloud ? null : <WorktreeLineageSubMenu model={model} />}
               {isCloud ? null : <WorktreeProjectGroupSubMenu model={model} />}
+              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
             </>
           )}
           {isMultiContext && hasAnyContextLineage ? (

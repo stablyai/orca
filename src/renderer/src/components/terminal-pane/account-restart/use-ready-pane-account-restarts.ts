@@ -1,7 +1,10 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store'
-import { selectReadyAccountRestartPtyIds } from './pane-account-restart-readiness'
+import {
+  onQueuedRestartPaneBound,
+  selectReadyAccountRestartPtyIds
+} from './pane-account-restart-readiness'
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
@@ -27,19 +30,20 @@ export function useReadyPaneAccountRestarts({
   releasePaneForRestart: ReturnType<typeof usePaneProcessRestart>['releasePaneForRestart']
   panePtyLayoutBindings: TerminalPaneCloseController['savedLayout']['ptyIdsByLeafId']
 }) {
-  // Why primitive ids: unrelated status updates stay shallow-equal and skip this pane.
-  const readyRestartPtyIds = useAppStore(
+  // Why primitive ids: another tab's queued restart stays shallow-equal and skips this pane.
+  const queuedRestartPtyIds = useAppStore(
     useShallow((state) => selectReadyAccountRestartPtyIds(state, tabId))
   )
-  useEffect(() => {
+  const runQueuedAccountRestarts = useCallback(() => {
     const manager = managerRef.current
-    if (!manager || readyRestartPtyIds.length === 0) {
+    const ready = selectReadyAccountRestartPtyIds(useAppStore.getState(), tabId)
+    if (!manager || ready.length === 0) {
       return
     }
     runReadyPaneAccountRestarts({
       panes: manager.getPanes(),
       ptyIdOf: (paneId) => paneTransportsRef.current.get(paneId)?.getPtyId() ?? null,
-      readyRestartPtyIds,
+      readyRestartPtyIds: ready,
       tabId,
       consumePendingPaneAccountRestart,
       buildAccountRestartStartup,
@@ -51,10 +55,16 @@ export function useReadyPaneAccountRestarts({
     consumePendingPaneAccountRestart,
     handleRestartPane,
     releasePaneForRestart,
-    panePtyLayoutBindings,
-    readyRestartPtyIds,
     managerRef,
     paneTransportsRef,
     tabId
   ])
+  useEffect(() => {
+    runQueuedAccountRestarts()
+  }, [panePtyLayoutBindings, queuedRestartPtyIds, runQueuedAccountRestarts])
+  // Why a microtask: the bind fires inside the connection handler, which must finish before a restart replaces it.
+  useEffect(
+    () => onQueuedRestartPaneBound(tabId, () => queueMicrotask(runQueuedAccountRestarts)),
+    [runQueuedAccountRestarts, tabId]
+  )
 }

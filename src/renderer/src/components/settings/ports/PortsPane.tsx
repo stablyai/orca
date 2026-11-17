@@ -8,7 +8,7 @@ import {
   normalizeRuntimePortForwardSettings,
   type RuntimePortForwardSettings
 } from '../../../../../shared/runtime-port-forwards'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 /** One port box that commits on blur/Enter, clamped to [min, max]; bad input snaps back. */
 function PortBox({

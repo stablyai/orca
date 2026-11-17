@@ -1,7 +1,7 @@
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
-} from '../../../../shared/agent-session/agent-session-runtime-capabilities'
+} from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 
 /**
  * What every Orca Cloud image we ship advertises for structured chats. The

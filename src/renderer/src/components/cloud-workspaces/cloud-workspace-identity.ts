@@ -2,7 +2,7 @@
 // Numbers come from the control plane's list; the worktree mapping comes from this desktop: the
 // owner's own hosted runtime (by worktree id) or a paired runtime environment (by host id). A tiny external store so palette rows and headers stay cheap.
 import { useSyncExternalStore } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-workspaces-wire'
 
 export type CloudWorkspaceIdentity = {
