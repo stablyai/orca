@@ -3,16 +3,17 @@
 // output the pane showed before the sleep is written back above a "Slept 14:02–14:31 · processes
 // stopped" divider, client-side only (nothing reaches the PTY), as rendered text + SGR.
 import { wakeAnchoredRow, wakeAnchorText } from './cloud-wake-scroll-anchor'
-import { translate } from '@/i18n/i18n'
 import { parseRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isOrcaCloudEnvironmentId } from './orca-cloud-environment-id'
+import { wakeDividerLine } from './cloud-wake-divider'
 import {
-  formatSleptRange,
   renderBufferRows,
   renderBufferRowsAsync,
   sanitizeRestoredText,
   type RestoreBuffer
 } from './cloud-wake-scrollback-render'
+
+export { displayWidth, wakeDividerLine } from './cloud-wake-divider'
 
 type PendingHistory = {
   /** Which sleep this is from (its start); one capture per sleep. */
@@ -159,34 +160,6 @@ export function captureWakeScrollback(
       entry.text = plain.join('').trim() === '' ? null : plain.join('\r\n')
     })
     .catch(() => undefined)
-}
-
-/**
- * The divider, dim, between the restored output and the woken terminal. It
- * never wraps: the longest form that fits the pane's columns when it is written, decided once —
- * "── Slept 2:02–2:31 PM · processes stopped ──", then "── Slept 2:02–2:31 PM ──", then
- * "── Slept ──", then a bare rule the pane's width. No ellipsis; the time range is never split.
- */
-export function wakeDividerLine(sleptAt: number, wokeAt: number, cols = Infinity): string {
-  const range = formatSleptRange(sleptAt, wokeAt)
-  const labels = [
-    translate(
-      'orcaCloudWorkspace.terminal.sleptRangeDivider',
-      'Slept {{range}} · processes stopped',
-      {
-        range
-      }
-    ),
-    translate('orcaCloudWorkspace.terminal.sleptRangeShortDivider', 'Slept {{range}}', { range }),
-    translate('orcaCloudWorkspace.terminal.sleptBareDivider', 'Slept')
-  ]
-  const fitting = labels.map((label) => `── ${label} ──`).find((form) => displayWidth(form) <= cols)
-  return `\x1b[0;2m${fitting ?? '─'.repeat(Math.max(1, Math.floor(cols)))}\x1b[0m`
-}
-
-/** Columns a divider takes: one per code point (its text has no wide characters). */
-export function displayWidth(text: string): number {
-  return [...text].length
 }
 
 /** The workspace is waking or live: these panes' next clearing replay restores their output. */
