@@ -12,6 +12,7 @@ import {
   type OrcaCloudAgentsStatus
 } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
 import type { OrcaCloudAgentAccountsState } from './orca-cloud-agent-accounts-store'
+import { plainDataEqual } from './plain-data-equal'
 
 /** The names that make a key cover an agent, as the control plane counts them (coveredByKey). */
 const KEY_NAMES: Record<OrcaCloudAccountAgent, readonly string[]> = {
@@ -183,4 +184,30 @@ export function orcaCloudAgentCoverageFromAccounts(
   return accounts.load.kind === 'ready'
     ? orcaCloudAgentCoverage(agent, accounts.load.status, accounts.keyKinds[agent])
     : null
+}
+
+type AccountsReadFields = Pick<
+  OrcaCloudAgentAccountsState,
+  'load' | 'keyKinds' | 'cloudSecretNames'
+>
+
+/**
+ * Only the fields a re-read actually changed (by value), so an unchanged poll publishes nothing
+ * and every selector keeps its references.
+ */
+export function changedAccountsReadFields(
+  current: AccountsReadFields,
+  next: AccountsReadFields
+): Partial<AccountsReadFields> {
+  const changed: Partial<AccountsReadFields> = {}
+  if (!plainDataEqual(current.load, next.load)) {
+    changed.load = next.load
+  }
+  if (!plainDataEqual(current.keyKinds, next.keyKinds)) {
+    changed.keyKinds = next.keyKinds
+  }
+  if (!plainDataEqual(current.cloudSecretNames, next.cloudSecretNames)) {
+    changed.cloudSecretNames = next.cloudSecretNames
+  }
+  return changed
 }

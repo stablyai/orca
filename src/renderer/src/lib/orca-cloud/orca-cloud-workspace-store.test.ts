@@ -96,6 +96,43 @@ describe('orca cloud workspace store', () => {
     expect(entry.loading).toBe(false)
   })
 
+  it('publishes nothing for a background refresh that reads the same status', async () => {
+    const bridge = stubApi()
+    await refreshCloudWorkspaceStatus('a')
+    const before = getCloudWorkspaceSnapshot()
+    const entry = before.status.a
+    const read = refreshCloudWorkspaceStatus('a')
+    // No `loading` write over an entry that already has a good status.
+    expect(getCloudWorkspaceSnapshot()).toBe(before)
+    await read
+    expect(getCloudWorkspaceSnapshot()).toBe(before)
+    expect(getCloudWorkspaceSnapshot().status.a).toBe(entry)
+    expect(bridge.getStatus).toHaveBeenCalledTimes(2)
+
+    bridge.getStatus = vi.fn(async () => ok({ ...ready, uptimeMs: 2000 }))
+    await refreshCloudWorkspaceStatus('a')
+    expect(getCloudWorkspaceSnapshot()).not.toBe(before)
+    expect(getCloudWorkspaceSnapshot().status.a?.status?.uptimeMs).toBe(2000)
+  })
+
+  it('shows the retry as loading when the last read failed', async () => {
+    let settle: (value: CloudWorkspaceResult<HostedWorkspaceStatus>) => void = () => {}
+    stubApi({
+      getStatus: vi.fn(
+        () =>
+          new Promise<CloudWorkspaceResult<HostedWorkspaceStatus>>((resolve) => (settle = resolve))
+      )
+    })
+    seedCloudWorkspaceSnapshot({
+      status: { a: { status: null, loading: false, error: 'down', fetchedAt: null } }
+    })
+    const read = refreshCloudWorkspaceStatus('a')
+    expect(getCloudWorkspaceSnapshot().status.a?.loading).toBe(true)
+    settle(ok(ready))
+    await read
+    expect(getCloudWorkspaceSnapshot().status.a).toMatchObject({ loading: false, error: null })
+  })
+
   it('forgets a workspace the main process says is not cloud', async () => {
     stubApi({
       getStatus: vi.fn(async () => ({

@@ -33,6 +33,38 @@ type CloudScopeState = Pick<AppState, 'runtimeEnvironments'> &
  * one saved before pairings were stamped is `~host` until the prune stamps it.
  */
 export function selectOrcaCloudHostScopeKey(state: CloudScopeState): string {
+  // Several selectors run this on every store write; most writes touch none of its inputs.
+  const cloud = state.orcaProfileAuthStatus?.cloud
+  const cached = scopeKeyCache
+  if (
+    cached &&
+    cached.runtimeEnvironments === state.runtimeEnvironments &&
+    cached.owners === state.cloudAccountIdByEnvironmentId &&
+    cached.pending === state.pendingWorktreeCreations &&
+    cached.cloud === cloud
+  ) {
+    return cached.key
+  }
+  const key = computeOrcaCloudHostScopeKey(state)
+  scopeKeyCache = {
+    runtimeEnvironments: state.runtimeEnvironments,
+    owners: state.cloudAccountIdByEnvironmentId,
+    pending: state.pendingWorktreeCreations,
+    cloud,
+    key
+  }
+  return key
+}
+
+let scopeKeyCache: {
+  runtimeEnvironments: CloudScopeState['runtimeEnvironments']
+  owners: CloudScopeState['cloudAccountIdByEnvironmentId']
+  pending: CloudScopeState['pendingWorktreeCreations']
+  cloud: NonNullable<CloudScopeState['orcaProfileAuthStatus']>['cloud'] | undefined
+  key: string
+} | null = null
+
+function computeOrcaCloudHostScopeKey(state: CloudScopeState): string {
   const active = orcaCloudAccountId(state.orcaProfileAuthStatus?.cloud)
   const owners = state.cloudAccountIdByEnvironmentId ?? {}
   // A GitHub-only create's pending row stands for its server's rows until the

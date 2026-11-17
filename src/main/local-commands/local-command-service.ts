@@ -44,6 +44,7 @@ import {
 } from './local-command-executor'
 import { isLocalCommandSandboxId, LocalCommandSettingsStore } from './local-command-settings-store'
 import { onEphemeralVmRuntimesChanged } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import { isEphemeralVmSuspended } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
 import { eventField } from './local-command-request-checks'
 import {
   createLocalCommandSettingsController,
@@ -70,7 +71,12 @@ function listLocalCloudWorkspaces(userDataPath: string): LocalCloudWorkspaceRef[
     }
     refs.push({
       sandboxId: handle.environmentId,
-      runtimeEnvironmentId: runtime.runtimeEnvironmentId ?? null,
+      // A sleeping workspace has no server to attach to: listed (Settings still shows it) but not
+      // attached. Its wake writes the runtime record, and onEphemeralVmRuntimesChanged below
+      // reconciles and attaches then, so the bridge never retries a sleeping one.
+      runtimeEnvironmentId: isEphemeralVmSuspended(runtime)
+        ? null
+        : (runtime.runtimeEnvironmentId ?? null),
       fallbackLabel: runtime.workspaceName ?? handle.environmentId
     })
   }

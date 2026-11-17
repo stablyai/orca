@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { OrcaCloudAgentsStatus } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
+import type { OrcaCloudAgentAccountsState } from './orca-cloud-agent-accounts-store'
 import {
   agentKeyKinds,
+  changedAccountsReadFields,
   orcaCloudAccountRow,
   orcaCloudAgentCoverage
 } from './orca-cloud-agent-accounts-model'
@@ -222,5 +224,31 @@ describe('signing in inside each workspace', () => {
 
   it('an older server without the field changes nothing', () => {
     expect(orcaCloudAgentCoverage('claude', status({}), null)).toEqual({ kind: 'notSetUp' })
+  })
+})
+
+type AccountsRead = Pick<OrcaCloudAgentAccountsState, 'load' | 'keyKinds' | 'cloudSecretNames'>
+
+describe('changedAccountsReadFields', () => {
+  const read = (names: string[]): AccountsRead => ({
+    load: { kind: 'ready', status: status({ covered: true }) },
+    keyKinds: { claude: 'team', codex: null },
+    cloudSecretNames: new Set(names)
+  })
+
+  it('is empty for a re-read that is the same by value', () => {
+    expect(changedAccountsReadFields(read(['A', 'B']), read(['B', 'A']))).toEqual({})
+  })
+
+  it('names only the fields that changed', () => {
+    const next = read(['A', 'C'])
+    expect(changedAccountsReadFields(read(['A', 'B']), next)).toEqual({
+      cloudSecretNames: next.cloudSecretNames
+    })
+    const signedOut: AccountsRead = {
+      ...read(['A']),
+      load: { kind: 'failed', error: 'signed_out' }
+    }
+    expect(Object.keys(changedAccountsReadFields(read(['A']), signedOut))).toEqual(['load'])
   })
 })
