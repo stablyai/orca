@@ -99,7 +99,7 @@ export const CLOUD_COMMAND_SPECS: CommandSpec[] = [
     path: ['cloud', 'workspace', 'create'],
     summary: 'Create an Orca Cloud workspace and wait until it is running',
     usage:
-      'orca cloud workspace create [--name <name>] [--project <id-or-name>] [--repo <https-url> [--ref <ref>]] [--region <region>] [--agent claude|codex --prompt <text>] [--json]',
+      'orca cloud workspace create [--name <name>] [--project <id-or-name>] [--repo <https-url> [--ref <ref>]] [--region <region>] [--prompt <text> [--agent claude|codex]] [--idempotency-key <key>] [--progress text|json|none] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'name',
@@ -108,10 +108,13 @@ export const CLOUD_COMMAND_SPECS: CommandSpec[] = [
       'ref',
       'region',
       'agent',
-      'prompt'
+      'prompt',
+      'idempotency-key',
+      'progress'
     ],
     notes: [
       'Returns once the sandbox is running. --prompt queues a first message for --agent (default claude), delivered as soon as the sandbox is up; follow it with `orca cloud messages`.',
+      'Progress goes to stderr (--progress, default text; none with --json). A retry with the same --idempotency-key never creates a second workspace.',
       `Every sandbox is ${ORCA_CLOUD_SANDBOX_SPEC.vcpus} vCPU · ${ORCA_CLOUD_SANDBOX_SPEC.memoryGb} GB; there is no size to pick.`,
       'Inside a workspace (workspace token) the new workspace is visible to the workspace that created it.',
       CREDENTIALS_NOTE,
@@ -139,7 +142,7 @@ export const CLOUD_COMMAND_SPECS: CommandSpec[] = [
     path: ['cloud', 'message'],
     summary: 'Send a message to an agent in an Orca Cloud workspace',
     usage:
-      'orca cloud message <workspace> --text <text> [--agent claude|codex] [--session <handle>] [--wait [--timeout <seconds>]] [--json]',
+      'orca cloud message <workspace> --text <text> [--agent claude|codex] [--session <handle>] [--wait [--timeout <seconds>]] [--idempotency-key <key>] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'workspace',
@@ -147,12 +150,14 @@ export const CLOUD_COMMAND_SPECS: CommandSpec[] = [
       'agent',
       'session',
       'wait',
-      'timeout'
+      'timeout',
+      'idempotency-key'
     ],
     positionalArgs: ['workspace'],
     notes: [
       'Without --session a new agent session starts with the text as its prompt; --session <handle> (from `orca cloud sessions` or a previous message) types it into that session.',
       'An asleep workspace wakes first. --wait polls until the message is delivered to the agent (default timeout 180s); it does not wait for the agent to finish.',
+      'A retry with the same --idempotency-key never sends the message twice.',
       WORKSPACE_ARG_NOTE,
       JSON_NOTE
     ],

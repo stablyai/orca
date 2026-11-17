@@ -10,8 +10,8 @@ import { isAbsolute, resolve } from 'node:path'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { cloudWorkspaceStateLabel, formatCloudWorkspace, printCloudResult } from './cloud-format'
-import { cloudProgress, readCloudProgressMode } from './cloud-progress'
+import { formatCloudWorkspace, printCloudResult } from './cloud-format'
+import { readCloudProgressMode } from './cloud-progress'
 import {
   CLOUD_AGENTS,
   cloudClient,
@@ -19,6 +19,7 @@ import {
   defaultCloudHandlerDeps,
   isCloudAgent,
   normalizeCloudRepoUrl,
+  readIdempotencyKey,
   resolveCloudProjectId,
   type CloudHandlerDeps,
   type CloudWorkspaceCreateInput
@@ -36,6 +37,7 @@ const SUPPORTED = new Set([
   'prompt',
   'env',
   'progress',
+  'idempotency-key',
   'json',
   'help'
 ])
@@ -146,12 +148,16 @@ export async function createWorktreeOnCloud(
       { field: 'agent' }
     )
   }
-  if (prompt && !agent) {
-    throw new RuntimeClientError('invalid_argument', '--prompt requires --agent', {
-      field: 'agent'
-    })
+  // Same rule as `orca cloud workspace create`: --prompt alone goes to the default agent (claude).
+  if (agent && !prompt) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--agent needs --prompt (the first message).',
+      { field: 'prompt' }
+    )
   }
   const progress = readCloudProgressMode(flags, json)
+  const idempotencyKey = readIdempotencyKey(flags)
   const deps = getDeps()
   const ref = getOptionalStringFlag(flags, 'base-branch')
   const repo = target.project ? null : resolveCloudRepo(flags, cwd, deps.originUrl)
@@ -177,22 +183,13 @@ export async function createWorktreeOnCloud(
     ...(environment ? { environment } : {}),
     ...(target.project ? { projectId: await resolveCloudProjectId(api, target.project) } : {}),
     ...(repo ? { repo: { url: repo.url, ...(ref ? { ref } : {}) } } : {}),
-    ...(prompt && agent ? { message: { text: prompt, agent } } : {})
+    ...(prompt ? { message: { text: prompt, ...(agent ? { agent } : {}) } } : {})
   }
-  const progressLines = cloudProgress(progress)
-  progressLines.phase(
-    'create',
-    `Starting your cloud workspace${repo ? ` from ${repo.url}` : ''}...`
-  )
-  const created = await progressLines.track(
-    createCloudWorkspace(api, input, deps.now),
-    (s) => `Still starting (${s}s). This is taking longer than usual.`
-  )
-  progressLines.phase(
-    'ready',
-    `Workspace ${created.workspace.id} is ${cloudWorkspaceStateLabel(created.workspace).toLowerCase()} (took ${progressLines.elapsedSeconds()}s).`,
-    { workspaceId: created.workspace.id }
-  )
+  const created = await createCloudWorkspace(api, input, {
+    now: deps.now,
+    progress,
+    idempotencyKey
+  })
   printCloudResult(
     {
       ...created,
@@ -216,7 +213,7 @@ export async function maybeCreateWorktreeOnCloud(
   context: Pick<HandlerContext, 'flags' | 'cwd' | 'json'>
 ): Promise<boolean> {
   const { flags } = context
-  if (!flags.has('on') && !flags.has('env') && !flags.has('progress')) {
+  if (!['on', 'env', 'progress', 'idempotency-key'].some((name) => flags.has(name))) {
     return false
   }
   if (!readCloudOnTarget(flags)) {
@@ -224,7 +221,7 @@ export async function maybeCreateWorktreeOnCloud(
       'invalid_argument',
       flags.has('on')
         ? '--on supports `cloud` or `cloud:<project>` in this build.'
-        : '--env and --progress apply to `--on cloud`.',
+        : '--env, --progress and --idempotency-key apply to `--on cloud`.',
       { field: flags.has('on') ? 'on' : 'env' }
     )
   }

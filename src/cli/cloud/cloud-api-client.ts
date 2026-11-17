@@ -24,6 +24,8 @@ export class CloudApiClient {
       query?: Record<string, string | undefined>
       /** Picks create-time error copy ("Nothing was created") over "Your files are safe". */
       intent?: CloudRequestIntent
+      /** The control plane runs a repeat of a keyed POST once and replays its answer. */
+      idempotencyKey?: string
     } = {}
   ): Promise<T> {
     const url = new URL(`${this.credentials.apiUrl}${path}`)
@@ -39,7 +41,8 @@ export class CloudApiClient {
         headers: {
           authorization: `Bearer ${this.credentials.token}`,
           accept: 'application/json',
-          ...(options.body !== undefined ? { 'content-type': 'application/json' } : {})
+          ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
+          ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {})
         },
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
         // Why: a redirect could forward the bearer token to another origin.
@@ -48,6 +51,15 @@ export class CloudApiClient {
       })
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'TimeoutError'
+      const key = options.idempotencyKey
+      // The request may have reached the control plane: a plain retry could run it twice.
+      const mayHaveRun = key
+        ? [
+            options.intent === 'create'
+              ? `The workspace may still be starting: check \`orca cloud workspace list\` first, or rerun with --idempotency-key ${key} so a retry can't create a second one.`
+              : `It may have gone through: rerun with --idempotency-key ${key} so a retry can't send it twice.`
+          ]
+        : []
       throw new RuntimeClientError(
         'cloud_unreachable',
         timedOut
@@ -57,11 +69,13 @@ export class CloudApiClient {
           apiUrl: this.credentials.apiUrl,
           request: `${method} ${path}`,
           cause: error instanceof Error ? error.message : String(error),
-          nextSteps: this.credentials.token.startsWith('orca_ws_')
-            ? [
-                "Inside a cloud workspace, Orca Cloud must be on the sandbox's egress allowlist. Restart the workspace, then try again."
-              ]
-            : ['Check your network and ORCA_CLOUD_API_URL, then try again.']
+          ...(key ? { idempotencyKey: key } : {}),
+          nextSteps: [
+            ...mayHaveRun,
+            this.credentials.token.startsWith('orca_ws_')
+              ? "Inside a cloud workspace, Orca Cloud must be on the sandbox's egress allowlist. Restart the workspace, then try again."
+              : 'Check your network and ORCA_CLOUD_API_URL, then try again.'
+          ]
         }
       )
     }
