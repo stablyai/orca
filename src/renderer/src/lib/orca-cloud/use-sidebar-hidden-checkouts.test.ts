@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
 import { EMPTY_PENDING_VM_CHECKOUT_INDEX } from '../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import { withOrcaCloudHosts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
@@ -199,16 +199,13 @@ describe('the status bar host list after a team switch', () => {
 
 describe('host scope key memoization', () => {
   it('reuses the key while its inputs are the same references, and recomputes on a new one', () => {
-    let reads = 0
-    const counted = (): never[] =>
-      new Proxy([], {
-        get(target, property, receiver) {
-          if (property === 'filter') {
-            reads += 1
-          }
-          return Reflect.get(target, property, receiver)
-        }
-      })
+    const filterSpies: { mock: { calls: unknown[] } }[] = []
+    const counted = (): never[] => {
+      const list: never[] = []
+      filterSpies.push(vi.spyOn(list, 'filter'))
+      return list
+    }
+    const reads = (): number => filterSpies.reduce((sum, spy) => sum + spy.mock.calls.length, 0)
     const runtimeEnvironments = counted()
     const owners = {}
     expect(
@@ -216,11 +213,11 @@ describe('host scope key memoization', () => {
     ).toBe('')
     // Another store write that left every input alone: no recompute.
     selectOrcaCloudHostScopeKey({ runtimeEnvironments, cloudAccountIdByEnvironmentId: owners })
-    expect(reads).toBe(1)
+    expect(reads()).toBe(1)
     selectOrcaCloudHostScopeKey({
       runtimeEnvironments: counted(),
       cloudAccountIdByEnvironmentId: owners
     })
-    expect(reads).toBe(2)
+    expect(reads()).toBe(2)
   })
 })
