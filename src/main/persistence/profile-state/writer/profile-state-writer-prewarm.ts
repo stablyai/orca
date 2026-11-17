@@ -29,6 +29,7 @@ export function prewarmProfileStateWriterThread(
   let worker: Worker
   try {
     worker = spawnWorkerThread(workerPath, {
+      name: 'orca-profile-state-writer',
       workerData: PROFILE_STATE_WRITER_AWAIT_INITIALIZATION,
       execArgv: []
     })

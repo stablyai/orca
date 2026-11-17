@@ -9,7 +9,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrcaCloudAgentsStatus } from '../../../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { makeTabWithIds } from '@/components/activity/ActivityPrototypePage-test-fixtures'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import DashboardAgentRowView from '@/components/dashboard/DashboardAgentRow'
 import { CompactAgentRow } from './worktree-card-compact-agent-row'
 
@@ -61,8 +61,15 @@ function accounts(claude: Credential, codex: Credential): OrcaCloudAgentAccounts
     load: {
       kind: 'ready',
       status: {
-        credentials: { claude, codex, providerEnabled: { claude: true, codex: true } },
-        sources: { defaults: {}, coveredByKey: { claude: false, codex: false } }
+        credentials: {
+          claude,
+          codex,
+          providerEnabled: { claude: true, codex: true }
+        },
+        sources: {
+          defaults: {},
+          coveredByKey: { claude: false, codex: false }
+        }
       }
     },
     setups: { claude: { phase: 'idle' }, codex: { phase: 'idle' } },
@@ -75,7 +82,12 @@ function row(agentType: AgentType, prompt: string | null): DashboardAgentRow {
   const paneKey = `cloud-${agentType}:11111111-1111-4111-8111-111111111111`
   return {
     paneKey,
-    tab: makeTabWithIds(`cloud-${agentType}`, worktree.id, prompt ?? ''),
+    tab: makeTab({
+      id: `cloud-${agentType}`,
+      ptyId: `pty-cloud-${agentType}`,
+      worktreeId: worktree.id,
+      title: prompt ?? ''
+    }),
     agentType,
     state: 'done',
     startedAt: now - 2 * 60_000,

@@ -12,7 +12,7 @@ import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
-import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn-server-workspace-set'
+import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isRecipeVmWakingRefusal } from '../../../../../shared/remote-runtime/recipe-vm-wake'
 
 /** A push refused because the VM is still waking is sent again (each send waits for the wake in

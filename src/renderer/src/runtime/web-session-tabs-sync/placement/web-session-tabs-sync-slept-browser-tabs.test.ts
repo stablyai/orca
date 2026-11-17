@@ -4,7 +4,7 @@ import type {
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { applyWebSessionTabsSnapshot } from '../snapshot-api'
+import { applyWebSessionTabsSnapshot } from '../snapshots/snapshot-api'
 import {
   ENV,
   NOW,

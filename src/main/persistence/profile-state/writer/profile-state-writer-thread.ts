@@ -18,7 +18,13 @@ export class ProfileStateWriterThread {
     }
   ) {
     const prewarmed = takePrewarmedProfileStateWriterThread(workerPath)
-    this.worker = prewarmed ?? spawnWorkerThread(workerPath, { workerData, execArgv: [] })
+    this.worker =
+      prewarmed ??
+      spawnWorkerThread(workerPath, {
+        name: 'orca-profile-state-writer',
+        workerData,
+        execArgv: []
+      })
     this.worker.on('message', handlers.message)
     this.worker.on('error', handlers.error)
     this.worker.once('exit', (code) => {
