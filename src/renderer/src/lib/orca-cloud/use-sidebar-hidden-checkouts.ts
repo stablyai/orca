@@ -7,10 +7,7 @@ import {
   withOrcaCloudHosts,
   type HiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import {
-  getRepoExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { orcaCloudAccountId } from '../../../../shared/hosted-sandbox/orca-cloud-account'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import type { Repo } from '../../../../shared/repository/repo-types'

@@ -2,10 +2,7 @@
 // pane's does (cloud-agent-credential-spawn-gate): an agent that isn't set up, or whose Orca-account
 // sign-in expired with no key, holds on the strip at the top of the chat; the session is never
 // created until the strip's Start (or Renew) releases it, so it can't start and fail at /login.
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
