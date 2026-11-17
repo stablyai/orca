@@ -143,11 +143,13 @@ describe('Orca Cloud surfaces', () => {
       <CloudWakingOverlay wake={wake} {...props} />
     )
     expect(container.textContent).toMatch(/Waking…\s*3s/)
-    expect(queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(queryByRole('button', { name: 'Restart' })).toBeNull()
     rerender(<CloudWakingOverlay wake={{ ...wake, startedAt: T0 - 25_000 }} {...props} />)
     expect(container.textContent).toContain('Taking longer than usual')
     rerender(<CloudWakingOverlay wake={{ ...wake, startedAt: T0 - 65_000 }} {...props} />)
-    expect(queryByRole('button', { name: 'Try again' })).not.toBeNull()
+    // Still waking: another wake would only join it, so Restart is the only way out.
+    expect(queryByRole('button', { name: 'Restart' })).not.toBeNull()
+    expect(queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
   it('type-through: slow at 10 s with the reassurance, Connecting… once up, keys waiting in plural', () => {
