@@ -103,8 +103,8 @@ export default function ProjectCombobox({
     setListNode
   } = useTypeAheadCombobox(
     deriveRowKeys,
-    // Opening arms the committed project, matching the Run-on picker.
-    value ?? null
+    // Opening arms the committed choice, matching the Run-on picker.
+    cloudRepoValue ? cloudRepoKey(cloudRepoValue) : (value ?? null)
   )
 
   const close = useCallback((): void => {
@@ -381,7 +381,8 @@ export default function ProjectCombobox({
                       nameHits={scored.nameHits}
                       detailHits={scored.detailHits}
                       armed={armedKey === scored.option.id}
-                      current={scored.option.id === value}
+                      // A picked cloud-only repository is the choice; the project behind it isn't.
+                      current={selected?.id === scored.option.id}
                       ambiguous={ambiguous.has(scored.option.id)}
                       optionId={armedKey === scored.option.id ? `${listId}-armed` : undefined}
                       onArm={() => armClosingCascade(scored.option.id)}
