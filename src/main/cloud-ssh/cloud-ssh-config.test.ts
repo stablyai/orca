@@ -43,6 +43,7 @@ describe('cloudSshKeyComment', () => {
 
 describe('renderCloudSshConfig', () => {
   const config = renderCloudSshConfig({
+    platform: 'linux',
     entries: [entry],
     knownHostsFile: '/Users/me/Library/Application Support/orca/cloud-ssh/known_hosts',
     cliCommand: '/Applications/Orca.app/Contents/Resources/bin/orca'
@@ -65,6 +66,7 @@ describe('renderCloudSshConfig', () => {
 
   it('doubles % so ssh does not expand tokens in paths, and pins the app profile', () => {
     const rendered = renderCloudSshConfig({
+      platform: 'linux',
       entries: [{ ...entry, identityFile: '/home/me/100%/key' }],
       knownHostsFile: '/tmp/kh',
       cliCommand: '/opt/orca',
@@ -88,6 +90,7 @@ describe('renderCloudSshConfig', () => {
   it('refuses values that would break out of a quoted ssh_config value', () => {
     expect(() =>
       renderCloudSshConfig({
+        platform: 'linux',
         entries: [{ ...entry, identityFile: '/tmp/a"\nHost *\n  ProxyCommand evil' }],
         knownHostsFile: '/tmp/kh',
         cliCommand: 'orca'
@@ -97,17 +100,64 @@ describe('renderCloudSshConfig', () => {
 
   it.each(['/tmp/$(id)', '/tmp/`id`', '/tmp/a\\b'])('refuses shell-expandable path %s', (path) => {
     expect(() =>
-      renderCloudSshConfig({ entries: [entry], knownHostsFile: '/tmp/kh', cliCommand: path })
+      renderCloudSshConfig({
+        platform: 'linux',
+        entries: [entry],
+        knownHostsFile: '/tmp/kh',
+        cliCommand: path
+      })
     ).toThrow()
   })
 
   it('skips anything that is not an Orca alias', () => {
     const rendered = renderCloudSshConfig({
+      platform: 'linux',
       entries: [{ ...entry, alias: '*' }],
       knownHostsFile: '/tmp/kh',
       cliCommand: 'orca'
     })
     expect(rendered).not.toContain('Host *')
+  })
+})
+
+describe('Windows OpenSSH (F4)', () => {
+  it('renders native Windows paths instead of refusing them, and pastes with double quotes', () => {
+    const rendered = renderCloudSshConfig({
+      platform: 'win32',
+      entries: [
+        {
+          ...entry,
+          identityFile: 'C:\\Users\\Alice\\AppData\\Roaming\\Orca\\cloud-ssh\\keys\\orca-x'
+        }
+      ],
+      knownHostsFile: 'C:\\Users\\Alice\\AppData\\Roaming\\Orca\\cloud-ssh\\known_hosts',
+      cliCommand: 'C:\\Program Files\\Orca\\resources\\bin\\orca.cmd',
+      userDataPath: 'C:\\Users\\Alice\\AppData\\Roaming\\Orca'
+    })
+    expect(rendered).toContain(
+      '  IdentityFile "C:/Users/Alice/AppData/Roaming/Orca/cloud-ssh/keys/orca-x"\n'
+    )
+    expect(rendered).toContain(
+      '  UserKnownHostsFile "C:/Users/Alice/AppData/Roaming/Orca/cloud-ssh/known_hosts"\n'
+    )
+    expect(rendered).toContain(
+      '  ProxyCommand "C:\\Program Files\\Orca\\resources\\bin\\orca.cmd" ssh-proxy evm-123\n'
+    )
+    expect(() =>
+      renderCloudSshConfig({
+        platform: 'win32',
+        entries: [entry],
+        knownHostsFile: 'C:\\kh',
+        cliCommand: 'C:\\100%\\orca.cmd'
+      })
+    ).toThrow()
+    expect(
+      cloudSshCommandLine(
+        'C:\\Users\\Alice\\AppData\\Roaming\\Orca\\cloud-ssh\\config',
+        'orca-x-0001',
+        'win32'
+      )
+    ).toBe('ssh -F "C:/Users/Alice/AppData/Roaming/Orca/cloud-ssh/config" orca-x-0001')
   })
 })
 
@@ -122,11 +172,12 @@ describe('cloudSshCommandLine', () => {
     expect(
       cloudSshCommandLine(
         '/Users/me/Library/Application Support/orca/cloud-ssh/config',
-        'orca-x-0001'
+        'orca-x-0001',
+        'darwin'
       )
     ).toBe("ssh -F '/Users/me/Library/Application Support/orca/cloud-ssh/config' orca-x-0001")
-    expect(cloudSshCommandLine('/home/me/.config/orca/cloud-ssh/config', 'orca-x-0001')).toBe(
-      'ssh -F /home/me/.config/orca/cloud-ssh/config orca-x-0001'
-    )
+    expect(
+      cloudSshCommandLine('/home/me/.config/orca/cloud-ssh/config', 'orca-x-0001', 'linux')
+    ).toBe('ssh -F /home/me/.config/orca/cloud-ssh/config orca-x-0001')
   })
 })
