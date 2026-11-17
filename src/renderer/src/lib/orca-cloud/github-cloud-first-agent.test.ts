@@ -14,8 +14,10 @@ const mocks = vi.hoisted(() => {
     toasts: string[]
     dismissed: string[]
     cloud: boolean
+    lastArgs: Record<string, unknown> | null
   } = {
     cloud: true,
+    lastArgs: null,
     opened: { ok: true, worktreeId: 'wt-1' },
     worktree: null,
     launches: [],
@@ -46,6 +48,7 @@ vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
     prompt?: string
     worktreeId: string
   }) => {
+    mocks.lastArgs = args
     mocks.launches.push({ agent: args.agent, prompt: args.prompt, worktreeId: args.worktreeId })
   }
 }))
@@ -77,6 +80,21 @@ describe('launchFirstCloudAgent', () => {
   it('starts the chosen agent with no prompt, once', async () => {
     await startCloudWorkspaceFromGitHub(request())
     expect(mocks.launches).toEqual([{ agent: 'claude', prompt: undefined, worktreeId: 'wt-1' }])
+  })
+
+  it('starts it the way the composer picked: a chat, with its setup', async () => {
+    await launchFirstCloudAgent({
+      fullName: 'acme/web',
+      agent: 'claude',
+      launch: { requestedSurface: 'chat', chatSessionOptions: { model: 'opus' } },
+      ...mocks.opened
+    })
+    expect(mocks.lastArgs).toMatchObject({
+      agent: 'claude',
+      worktreeId: 'wt-1',
+      requestedSurface: 'chat',
+      chatSessionOptions: { model: 'opus' }
+    })
   })
 
   it('Blank terminal starts nothing, not the default agent', async () => {

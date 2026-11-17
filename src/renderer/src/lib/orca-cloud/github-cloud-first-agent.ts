@@ -15,6 +15,7 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudEnvironmentForLaunch } from './orca-cloud-environment-id'
 import { readHeldCloudLaunches } from './cloud-held-launch-memory'
+import type { CloudFirstAgentLaunch } from './github-create-source'
 import {
   beginWebRuntimeInitialTerminalBootstrap,
   endWebRuntimeInitialTerminalBootstrap,
@@ -29,6 +30,8 @@ type FirstCloudAgentRequest = {
    * composer's name field only names the workspace.
    */
   agent: string | null
+  /** The composer's chat-or-terminal pick and setup for it. */
+  launch?: CloudFirstAgentLaunch
   worktreeId: string | null
   hostId?: string
 }
@@ -70,6 +73,7 @@ export async function launchFirstCloudAgent(request: FirstCloudAgentRequest): Pr
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     ...captureAgentTabLaunchContext(worktreeId),
+    ...request.launch,
     agent,
     worktreeId,
     launchSource: 'unknown'

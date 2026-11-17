@@ -10,6 +10,7 @@ import {
   type OrcaCloudGitHubRepository
 } from '@/lib/orca-cloud/use-orca-cloud-github-repositories'
 import { startCloudWorkspaceFromGitHub } from '@/lib/orca-cloud/start-cloud-workspace-from-github'
+import type { CloudFirstAgentLaunch } from '@/lib/orca-cloud/github-create-source'
 import type { CloudSetupStep } from './cloud-start-model'
 import {
   isRemoteServerProject,
@@ -17,6 +18,8 @@ import {
   remoteServerProjectGitHubKey
 } from './cloud-only-project'
 import { useGitHubAccessHandoff, type GitHubAccessHandoffPhase } from './use-github-access-handoff'
+
+type StartRequest = { name: string; agent: string | null; firstAgent?: CloudFirstAgentLaunch }
 
 export type CloudOnlyRepo = {
   repos: readonly OrcaCloudGitHubRepository[] | null
@@ -45,7 +48,7 @@ export type CloudOnlyRepo = {
   githubHandoff: GitHubAccessHandoffPhase
   /** After the wait ran out with nothing new: read once more and wait again. */
   checkGitHubAgain: () => void
-  start: (request: { name: string; agent: string | null }) => Promise<boolean>
+  start: (request: StartRequest) => Promise<boolean>
 }
 
 export function useCloudOnlyRepo({
@@ -122,7 +125,7 @@ export function useCloudOnlyRepo({
     void window.api.orcaCloudWorkspace.connectGitHub()
   }, [beginHandoff])
   const start = useCallback(
-    (request: { name: string; agent: string | null }) =>
+    (request: StartRequest) =>
       picked
         ? startCloudWorkspaceFromGitHub({
             repoUrl: picked.url,
@@ -177,6 +180,7 @@ export function useCloudOnlyCreate({
   createWorkspace,
   name,
   agent,
+  firstAgent,
   profileId,
   onClose
 }: {
@@ -185,6 +189,7 @@ export function useCloudOnlyCreate({
   /** The composer's name field: the workspace's name, never the agent's prompt. */
   name: string
   agent: string | null
+  firstAgent?: CloudFirstAgentLaunch
   profileId: string | null
   onClose?: () => void
 }): () => void {
@@ -195,9 +200,9 @@ export function useCloudOnlyCreate({
       return
     }
     clearCloudStartDraft(profileId)
-    void start({ name, agent })
+    void start({ name, agent, ...(firstAgent ? { firstAgent } : {}) })
     onClose?.()
-  }, [agent, createWorkspace, name, onClose, picked, profileId, start])
+  }, [agent, createWorkspace, firstAgent, name, onClose, picked, profileId, start])
 }
 
 /**

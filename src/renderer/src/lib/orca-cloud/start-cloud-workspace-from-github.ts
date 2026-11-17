@@ -19,6 +19,7 @@ import { appendProvisioningLog } from '@/lib/workspace/creation/pending-creation
 import { setOrcaCloudCancelRetry, trackOrcaCloudCreateStep } from '@/lib/orca-cloud-cancel-cleanup'
 import { CANCEL_CLEANUP_UNCONFIRMED } from '../../../../shared/hosted-sandbox/cloud-workspace-api'
 import { launchFirstCloudAgent } from './github-cloud-first-agent'
+import type { CloudFirstAgentLaunch } from './github-create-source'
 import {
   beginCloudCreateGitHubAccess,
   gateCloudCreateOnGitHubAccess
@@ -39,6 +40,7 @@ type StartFromGitHubRequest = {
   agent: string | null
   /** The project the composer had selected, for Back to draft. */
   composerRepoId?: string
+  firstAgent?: CloudFirstAgentLaunch
 }
 
 const NETWORK_FAILURE =
@@ -76,7 +78,8 @@ export function githubCreateRequest(request: StartFromGitHubRequest): WorktreeCr
       repoUrl: request.repoUrl,
       fullName: request.fullName,
       name: request.name,
-      composerRepoId: request.composerRepoId ?? ''
+      composerRepoId: request.composerRepoId ?? '',
+      ...(request.firstAgent ? { firstAgent: request.firstAgent } : {})
     }
   }
 }
@@ -263,6 +266,7 @@ async function runGitHubCloudCreate(creationId: string): Promise<boolean> {
   void launchFirstCloudAgent({
     fullName: source.fullName,
     agent: request.agent,
+    launch: source.firstAgent,
     worktreeId: opened.worktreeId,
     hostId: opened.hostId
   })

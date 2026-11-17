@@ -281,11 +281,21 @@ function QuickTabBody({
     modalData,
     cardProps
   ])
+  // A start straight from GitHub launches the agent itself: same chat-or-terminal pick and setup.
+  const requestedSurface = launchSelection.choice?.requestedSurface
+  const firstAgent = useMemo(
+    () => ({
+      ...quickWorkspacePickerInputs(pickerDraft, quickAgentPick.entry, undefined).launchInputs,
+      ...(requestedSurface ? { requestedSurface } : {})
+    }),
+    [pickerDraft, quickAgentPick.entry, requestedSurface]
+  )
   const { cloudStart, primaryCreateDisabled, onPrimary } = useComposerCloudStart({
     active,
     modalData,
     cardProps,
     quickAgent,
+    firstAgent,
     handleCreate,
     createDisabled,
     quickAgentPick,

@@ -5,6 +5,7 @@ import { useNeedsRepoSubmitGuard } from './use-needs-repo-submit-guard'
 import type { ComposerModalData } from '../composer/composer-modal-data'
 import type { NewWorkspaceComposerCardProps } from '../composer/new-workspace-composer-card-props'
 import { useCloudStartComposer } from './use-cloud-start-composer'
+import type { CloudFirstAgentLaunch } from '@/lib/orca-cloud/github-create-source'
 import { buildComposerSnapshot } from '../composer-cloud-auto-start'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
@@ -24,6 +25,7 @@ export function useComposerCloudStart({
   modalData,
   cardProps,
   quickAgent,
+  firstAgent,
   handleCreate,
   createDisabled,
   quickAgentPick,
@@ -34,6 +36,8 @@ export function useComposerCloudStart({
   modalData: ComposerModalData
   cardProps: ComposerCardState
   quickAgent: TuiAgent | null
+  /** The agent's chat-or-terminal pick and setup, for a start straight from GitHub. */
+  firstAgent?: CloudFirstAgentLaunch
   handleCreate: () => Promise<void>
   createDisabled: boolean
   /** The agent pick (surface, draft) as the composer keeps it, for the setup page's snapshot. */
@@ -63,6 +67,7 @@ export function useComposerCloudStart({
     openRepoPicker: modalData.openCloudRepoPicker === true,
     name: cardProps.name,
     agent: quickAgent,
+    firstAgent,
     initialTargetFixed: Boolean(
       modalData.initialEphemeralVmRecipeId || modalData.initialWorkspaceTarget || modalData.recovery
     ),
