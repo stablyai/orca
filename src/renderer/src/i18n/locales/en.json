@@ -23916,7 +23916,8 @@
         "reposUnavailable": "Couldn’t load GitHub repositories.",
         "retryRepos": "Retry",
         "reposLoading": "Loading…",
-        "openLater2": "Your cloud workspace started, but this computer couldn’t open it yet. Try again, or open it later from Open cloud workspace…"
+        "openLater2": "Your cloud workspace started, but this computer couldn’t open it yet. Try again, or open it later from Open cloud workspace…",
+        "branchFailed": "Couldn’t create a branch for this workspace, so no agent was started."
       },
       "agentLabel": "Agent"
     },
