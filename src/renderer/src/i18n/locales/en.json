@@ -28008,6 +28008,13 @@
       "keep": "Keep it",
       "wakeFirst": "It wakes first to run the archive script in orca.yaml.",
       "skip": "Skip script"
+    },
+    "archiveNow": {
+      "notYet": "Not archived yet",
+      "hookWaking": "Waking to run its archive script…",
+      "hookRunning": "Running its archive script…",
+      "archiving": "Archiving…",
+      "hookFailed": "Its archive script failed"
     }
   },
   "cloudAgentSetup": {
@@ -28324,7 +28331,8 @@
       "stopsAgents_other": "Stops {{count}} running agents",
       "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
       "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
-      "chatsContinueAny": "Claude and Codex chats, so you can continue them here"
+      "chatsContinueAny": "Claude and Codex chats, so you can continue them here",
+      "archivedStays": "It’s archived: Orca unarchives it to copy it, then archives it again."
     },
     "cancel": "Cancel",
     "steps": "Steps",

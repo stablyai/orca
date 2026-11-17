@@ -231,3 +231,39 @@ export function CloudVersionSkewNotice({
     />
   )
 }
+
+/** ARCHIVE-NOW: the archive pressed here didn't finish; the workspace is back as it was. */
+export function CloudArchiveFailedNotice({
+  workspaceName,
+  message,
+  onRetry,
+  onDismiss
+}: {
+  workspaceName: string | null
+  message: string
+  onRetry: () => void
+  onDismiss: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <CloudNoticeCard
+      noticeKind="archive-failed"
+      icon={TriangleAlert}
+      title={
+        workspaceName
+          ? t('orcaCloudWorkspace.archiveFailedNamed', 'Couldn’t archive {{name}}', {
+              name: workspaceName
+            })
+          : t('orcaCloudWorkspace.archiveFailed', 'Couldn’t archive the workspace')
+      }
+      detail={message}
+      onDismiss={onDismiss}
+      action={
+        <Button size="xs" variant="outline" onClick={onRetry}>
+          <RotateCw />
+          {t('orcaCloudWorkspace.tryAgain', 'Try again')}
+        </Button>
+      }
+    />
+  )
+}
