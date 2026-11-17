@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
@@ -24,6 +25,15 @@ import { useIsCloudHostRow } from '@/lib/orca-cloud/cloud-host-rows'
 import { useHostStateWord } from '../host/WorktreeCardHostMark'
 import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+
+
+/** Cloud lifecycle states that already explain an unreachable host (no "offline" beside them). */
+const LIFECYCLE_HOST_STATES: ReadonlySet<CloudDotState> = new Set<CloudDotState>([
+  'sleeping',
+  'waking',
+  'wakeFailed',
+  'archived'
+])
 
 export function useWorktreeCardFoundation({
   worktree,
@@ -213,11 +223,21 @@ export function useWorktreeCardFoundation({
     ? (getHostDisplayLabelOverrides(settings).get(runtimeHostId) ?? runtimeEnvironmentName)
     : null
   // Missing runtime probe data means unknown, not disconnected.
-  const isRuntimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
+  const runtimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
   // An Orca Cloud row (owned or paired) shows its cloud mark, not a host pill too.
   const isCloudHostRow = useIsCloudHostRow(worktree)
   // Line 2 stays for a state word ("Asleep ·") now that a cloud row has no host pill to hold it.
-  const hasHostStateWord = useHostStateWord(worktree.id) !== null
+  const hostStateWord = useHostStateWord(worktree.id)
+  const hasHostStateWord = hostStateWord !== null
+  // A cloud row whose lifecycle already says why its host is unreachable (asleep, waking, a wake
+  // that failed, archived) is not "offline": its paired server's reconnect attempts flip the
+  // connection between disconnected and connecting, which re-dimmed the row and toggled the
+  // offline slot on every attempt (n84 flicker).
+  const lifecycleExplainsHost =
+    isCloudHostRow &&
+    (hostStateWord?.going === true ||
+      (hostStateWord?.state != null && LIFECYCLE_HOST_STATES.has(hostStateWord.state)))
+  const isRuntimeDisconnected = runtimeDisconnected && !lifecycleExplainsHost
   const [titleRenaming, setTitleRenaming] = useState(false)
   const [showRenameErrorDialog, setShowRenameErrorDialog] = useState(false)
   // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
