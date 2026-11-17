@@ -3,6 +3,7 @@ import type { OwnerChangeNotice } from '../../../../shared/cloud-workspaces/owne
 import type { CloudWorkspaceIdentity } from './cloud-workspace-identity'
 import {
   OWNER_CHANGE_NOTICE_MAX_AGE_MS,
+  keepUnchangedNotices,
   markNewOwnerNoticeSeen,
   markOwnerChangeMadeHere,
   newOwnerWorkspaces,
@@ -107,5 +108,30 @@ describe('noticesForThisDevice', () => {
     const here = memoryStorage()
     markOwnerChangeMadeHere(here, 'sbx_other')
     expect(noticesForThisDevice([BY_ME], 'user_ada', here)).toEqual([])
+  })
+})
+
+describe('keepUnchangedNotices', () => {
+  const notice = (id: string, name: string | null): OwnerChangeNotice => ({
+    id,
+    kind: 'workspace_owner_changed',
+    workspace: { id: `sbx_${id}`, name, number: 1 },
+    actor: { userId: 'user_grace', name: null },
+    newOwner: { userId: 'user_linus', name: 'Linus Park' },
+    at: 1
+  })
+
+  it('keeps the shown list when a re-read is unchanged by value', () => {
+    const shown = [notice('a', 'One'), notice('b', 'Two')]
+    expect(keepUnchangedNotices(shown, [notice('a', 'One'), notice('b', 'Two')])).toBe(shown)
+  })
+
+  it('takes a changed read but keeps each unchanged notice object', () => {
+    const shown = [notice('a', 'One'), notice('b', 'Two')]
+    const next = keepUnchangedNotices(shown, [notice('a', 'One'), notice('b', 'Renamed')])
+    expect(next).not.toBe(shown)
+    expect(next[0]).toBe(shown[0])
+    expect(next[1]?.workspace.name).toBe('Renamed')
+    expect(keepUnchangedNotices(shown, shown.slice(0, 1))).toEqual(shown.slice(0, 1))
   })
 })

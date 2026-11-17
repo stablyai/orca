@@ -27,13 +27,13 @@ import { noteCloudGitSetupRead, noteCloudGitSetupReady } from './cloud-git-setup
 import { WAKE_FAILED_STALE_MS, WAKE_STALE_MS } from './orca-cloud-workspace-state'
 import { isSilentPredictiveWake, predictiveWakeStartedAt } from './cloud-predictive-wake'
 import { wakeAfterSleepStartedAt } from '@/lib/worktree-sleep-wake-request'
+import {
+  loadingStatusEntry,
+  settledStatusEntry,
+  type CloudStatusEntry
+} from './orca-cloud-workspace-status-entry'
 
-export type CloudStatusEntry = {
-  status: CloudWorkspaceStatus | null
-  loading: boolean
-  error: string | null
-  fetchedAt: number | null
-}
+export type { CloudStatusEntry }
 
 export type CloudWorkspaceSnapshot = {
   /** This desktop's own cloud workspaces (runtime records in main). */
@@ -74,7 +74,13 @@ const listeners = new Set<() => void>()
 export function updateCloudWorkspaceSnapshot(
   patch: (current: CloudWorkspaceSnapshot) => Partial<CloudWorkspaceSnapshot>
 ): void {
-  snapshot = { ...snapshot, ...patch(snapshot) }
+  const next = patch(snapshot)
+  const current: Readonly<Record<string, unknown>> = snapshot
+  // A patch that changes no field publishes nothing (no new snapshot, no listener calls).
+  if (Object.entries(next).every(([key, value]) => current[key] === value)) {
+    return
+  }
+  snapshot = { ...snapshot, ...next }
   for (const listener of listeners) {
     listener()
   }
@@ -126,17 +132,10 @@ export function refreshCloudWorkspaceStatus(workspaceId: string): Promise<void> 
     return Promise.resolve()
   }
   return statusReads.run(workspaceId, () => {
-    updateCloudWorkspaceSnapshot((s) => ({
-      status: {
-        ...s.status,
-        [workspaceId]: {
-          status: s.status[workspaceId]?.status ?? null,
-          error: s.status[workspaceId]?.error ?? null,
-          fetchedAt: s.status[workspaceId]?.fetchedAt ?? null,
-          loading: true
-        }
-      }
-    }))
+    updateCloudWorkspaceSnapshot((s) => {
+      const entry = loadingStatusEntry(s.status[workspaceId])
+      return entry ? { status: { ...s.status, [workspaceId]: entry } } : {}
+    })
     return bridge
       .getStatus(cloudWorkspaceTarget(workspaceId))
       .then((result) => applyStatus(workspaceId, result))
@@ -193,19 +192,8 @@ function applyStatus(
       // the binding is gone, and the next registration drops it then.
       return { ids, status }
     }
-    return {
-      status: {
-        ...s.status,
-        [workspaceId]: result.ok
-          ? { status: result.value, loading: false, error: null, fetchedAt: Date.now() }
-          : {
-              status: previous?.status ?? null,
-              loading: false,
-              error: result.message,
-              fetchedAt: previous?.fetchedAt ?? null
-            }
-      }
-    }
+    const entry = settledStatusEntry(previous, result, Date.now())
+    return entry === previous ? {} : { status: { ...s.status, [workspaceId]: entry } }
   })
 }
 

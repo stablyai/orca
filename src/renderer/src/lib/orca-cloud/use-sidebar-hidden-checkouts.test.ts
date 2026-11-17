@@ -196,3 +196,31 @@ describe('the status bar host list after a team switch', () => {
     expect(withoutHiddenHostEnvironments(envs, new Set())).toBe(envs)
   })
 })
+
+describe('host scope key memoization', () => {
+  it('reuses the key while its inputs are the same references, and recomputes on a new one', () => {
+    let reads = 0
+    const counted = (): never[] =>
+      new Proxy([], {
+        get(target, property, receiver) {
+          if (property === 'filter') {
+            reads += 1
+          }
+          return Reflect.get(target, property, receiver)
+        }
+      })
+    const runtimeEnvironments = counted()
+    const owners = {}
+    expect(
+      selectOrcaCloudHostScopeKey({ runtimeEnvironments, cloudAccountIdByEnvironmentId: owners })
+    ).toBe('')
+    // Another store write that left every input alone: no recompute.
+    selectOrcaCloudHostScopeKey({ runtimeEnvironments, cloudAccountIdByEnvironmentId: owners })
+    expect(reads).toBe(1)
+    selectOrcaCloudHostScopeKey({
+      runtimeEnvironments: counted(),
+      cloudAccountIdByEnvironmentId: owners
+    })
+    expect(reads).toBe(2)
+  })
+})

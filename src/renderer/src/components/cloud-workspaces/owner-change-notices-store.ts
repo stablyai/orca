@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import type { OwnerChangeNotice } from '../../../../shared/cloud-workspaces/owner-change-wire'
 import type { CloudWorkspaceIdentity } from './cloud-workspace-identity'
+import { plainDataEqual } from '@/lib/orca-cloud/plain-data-equal'
 
 /** The same 90 days the control plane keeps a previous owner's notice. */
 export const OWNER_CHANGE_NOTICE_MAX_AGE_MS = 90 * 24 * 60 * 60_000
@@ -41,8 +42,29 @@ export async function refreshPreviousOwnerNotices(accountKey: string | null): Pr
   }
   const result = await window.api.cloudWorkspaces.ownerNotices().catch(() => null)
   if (result?.ok && state.accountKey === accountKey) {
-    set({ accountKey, notices: result.value })
+    const notices = keepUnchangedNotices(state.notices, result.value)
+    if (notices !== state.notices) {
+      set({ accountKey, notices })
+    }
   }
+}
+
+/**
+ * The read with every unchanged notice kept as the object already shown, and the shown list itself
+ * when nothing changed: the toasts are keyed by identity, so a fresh copy would re-issue each one.
+ */
+export function keepUnchangedNotices(
+  shown: readonly OwnerChangeNotice[],
+  read: readonly OwnerChangeNotice[]
+): readonly OwnerChangeNotice[] {
+  const byId = new Map(shown.map((notice) => [notice.id, notice]))
+  const kept = read.map((notice) => {
+    const previous = byId.get(notice.id)
+    return previous && plainDataEqual(previous, notice) ? previous : notice
+  })
+  return kept.length === shown.length && kept.every((notice, index) => notice === shown[index])
+    ? shown
+    : kept
 }
 
 /** Re-reads for whichever account is showing (after you hand over a workspace of your own). */

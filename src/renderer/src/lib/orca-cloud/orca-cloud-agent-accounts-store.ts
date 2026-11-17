@@ -13,7 +13,7 @@ import {
   type OrcaCloudAgentsErrorCode,
   type OrcaCloudAgentsStatus
 } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
-import { agentKeyKinds } from './orca-cloud-agent-accounts-model'
+import { agentKeyKinds, changedAccountsReadFields } from './orca-cloud-agent-accounts-model'
 
 export type OrcaCloudAgentAccountsLoad =
   | { kind: 'loading' }
@@ -82,7 +82,8 @@ export async function reloadOrcaCloudAgentAccounts(): Promise<void> {
     return
   }
   loadedAt = Date.now()
-  set({
+  // The 30 s poll mostly reads what is already shown: publish only what changed.
+  const changed = changedAccountsReadFields(state, {
     load: result.ok
       ? { kind: 'ready', status: result.value }
       : result.error === 'not_configured'
@@ -93,6 +94,9 @@ export async function reloadOrcaCloudAgentAccounts(): Promise<void> {
       ? new Set(effective.value.secrets.map((secret) => secret.name))
       : state.cloudSecretNames
   })
+  if (Object.keys(changed).length > 0) {
+    set(changed)
+  }
 }
 
 function start(): void {

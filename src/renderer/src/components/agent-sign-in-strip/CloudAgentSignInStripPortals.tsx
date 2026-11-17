@@ -2,7 +2,7 @@
 // private launch hold waits, or #40228's per-workspace gate while the Orca-account path is paused or
 // never offered. It overlays the top 56 px of the pane while the agent hasn't started, so the
 // terminal's size never changes. SSH, WSL and paired hosts keep #40228's card.
-import React, { useEffect, useSyncExternalStore } from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isOrcaCloudEnvironmentId } from '@/lib/orca-cloud/orca-cloud-environment-id'
@@ -54,7 +54,8 @@ export function useCloudGatePaneKeys(controller: TerminalPaneController): Readon
       })
       .join('\u0000')
   )
-  return new Set(joined ? joined.split('\u0000') : [])
+  // One Set per distinct key list, so consumers' deps and memo props stay stable across renders.
+  return useMemo(() => new Set(joined ? joined.split('\u0000') : []), [joined])
 }
 
 function CloudStripPortal({
