@@ -332,7 +332,9 @@ export function CloudWorkspaceStatusPanel({
           items={{
             details: { open: detailsOpen, toggle: () => setCloudCardDetailsOpen(!detailsOpen) },
             restart: canRestart && primary !== 'restart' ? actions.onRestart : undefined,
-            moveToComputer: canArchive ? actions.onMoveToComputer : undefined,
+            // An archived one moves too: the move unarchives it to copy it, then archives it again.
+            moveToComputer:
+              canArchive || state === 'archived' ? actions.onMoveToComputer : undefined,
             archive: canArchive ? actions.onArchive : undefined,
             delete: actions.onDelete
           }}

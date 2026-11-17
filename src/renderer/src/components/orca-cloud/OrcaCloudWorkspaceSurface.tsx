@@ -373,6 +373,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                 viewOnly={viewOnly}
                 headingRef={headingRef}
                 onWake={wake}
+                onMove={() => openMoveToThisComputer(workspaceId, name ?? workspaceId)}
                 onQueue={async (sessionId, text) => {
                   const answer = await window.api.orcaCloudOffline.queuePrompt({
                     workspaceId,
