@@ -60,6 +60,7 @@ export function DeleteWorktreeDialogFooter({
   }
   return (
     <DeleteCloudWorkspaceFooter
+      workspaceId={cloud.id}
       isDeleting={props.isDeleting}
       onCancel={props.onCancel}
       onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}

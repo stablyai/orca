@@ -23,12 +23,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/WorktreeStatusMenuItems'
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
-import { WorktreeRemoteDesktopMenuItem } from '../../workspace-card/host/WorktreeRemoteDesktopMenuItem'
 import { usePrimeCloudEnvironmentIds } from '@/lib/cloud-remote-desktop/cloud-environment-ids'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
+import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import {
   WorktreeCopySubMenu,
   WorktreeLineageSubMenu,
@@ -87,6 +87,8 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   usePrimeCloudRowBindings()
   // Paired rows too: a workspace opened here but created elsewhere is still cloud.
   const isCloud = useIsCloudHostRow(worktree)
+  // LIFECYCLE-MATRIX: what this cloud workspace offers in its state (null off Orca Cloud).
+  const cloudActions = useCloudWorkspaceActions(worktree.id)
   const sleepRefusedHint = usePairedSleepRefusalHint(worktree.id)
   const sleepItems = (
     <WorkspaceSleepMenuItems
@@ -170,7 +172,6 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             </DropdownMenuLabel>
           )}
           {!isMultiContext && <WorktreeWslHostStartMenuItem worktreeId={worktree.id} />}
-          {!isMultiContext && <WorktreeRemoteDesktopMenuItem worktreeId={worktree.id} />}
           {isMultiContext ? (
             sleepItems
           ) : (
@@ -237,12 +238,14 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
           {!isMultiContext && (
             <>
               <DropdownMenuSeparator />
-              <WorktreeOpenInAndSshSubMenus
-                worktree={worktree}
-                connectionId={repo?.connectionId ?? null}
-                disabled={isDeleting}
-              />
-              <WorktreeCopySubMenu model={model} />
+              {cloudActions && !cloudActions.offers('openIn') ? null : (
+                <WorktreeOpenInAndSshSubMenus
+                  worktree={worktree}
+                  connectionId={repo?.connectionId ?? null}
+                  disabled={isDeleting}
+                />
+              )}
+              <WorktreeCopySubMenu model={model} cloudActions={cloudActions} />
               {/* Nesting and project groups are this computer's arrangement; not for cloud. */}
               {isCloud ? null : <WorktreeLineageSubMenu model={model} />}
               {isCloud ? null : <WorktreeProjectGroupSubMenu model={model} />}

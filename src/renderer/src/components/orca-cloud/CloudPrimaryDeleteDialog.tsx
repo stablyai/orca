@@ -113,6 +113,7 @@ export function CloudPrimaryDeleteDialogMount(): React.JSX.Element | null {
         </DialogHeader>
         <DialogFooter>
           <DeleteCloudWorkspaceFooter
+            workspaceId={target.id}
             isDeleting={deleting}
             cancelButtonRef={cancelRef}
             onCancel={close}

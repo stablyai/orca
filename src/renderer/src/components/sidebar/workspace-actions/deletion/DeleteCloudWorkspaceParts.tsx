@@ -18,6 +18,7 @@ import { CloudStateDot } from '@/components/orca-cloud/CloudStateDot'
 import { cloudStateLabel } from '@/components/orca-cloud/cloud-state-copy'
 import { useCloudWorkspaceView } from '@/components/orca-cloud/use-cloud-workspace-view'
 import { runArchiveCloudWorkspace } from '@/components/orca-cloud/cloud-workspace-actions'
+import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { cloudArchiveHookNeedsWake } from '@/components/orca-cloud/cloud-archive-hook-flow'
 import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 
@@ -137,12 +138,15 @@ function useCloudSyncRemovalPreview(
 }
 
 export function DeleteCloudWorkspaceFooter({
+  workspaceId,
   isDeleting,
   onCancel,
   onArchive,
   onDelete,
   cancelButtonRef
 }: {
+  /** LIFECYCLE-MATRIX: "Archive" only where archiving applies (never on an archived one). */
+  workspaceId: string
   isDeleting: boolean
   onCancel: () => void
   onArchive: () => void
@@ -151,6 +155,8 @@ export function DeleteCloudWorkspaceFooter({
   cancelButtonRef: React.RefObject<HTMLButtonElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const lifecycle = useCloudWorkspaceActions(workspaceId)
+  const offersArchive = !lifecycle || lifecycle.offers('archiveInsteadOfDelete')
   return (
     <>
       <Button
@@ -163,12 +169,19 @@ export function DeleteCloudWorkspaceFooter({
         {t('auto.components.sidebar.DeleteCloudWorkspace.cancel', 'Cancel')}
       </Button>
       {/* What archive keeps, for how long, and that it costs no sandbox hours (one shared definition). */}
-      <ArchiveSnapshotTooltip>
-        <Button variant="outline" size="sm" onClick={onArchive} disabled={isDeleting}>
-          <Archive />
-          {t('auto.components.sidebar.DeleteCloudWorkspace.archiveInstead', 'Archive')}
-        </Button>
-      </ArchiveSnapshotTooltip>
+      {offersArchive ? (
+        <ArchiveSnapshotTooltip>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onArchive}
+            disabled={isDeleting || lifecycle?.allows('archiveInsteadOfDelete') === false}
+          >
+            <Archive />
+            {t('auto.components.sidebar.DeleteCloudWorkspace.archiveInstead', 'Archive')}
+          </Button>
+        </ArchiveSnapshotTooltip>
+      ) : null}
       <Button variant="destructive" size="sm" onClick={onDelete} disabled={isDeleting}>
         {isDeleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
         {t('auto.components.sidebar.DeleteCloudWorkspace.delete', 'Delete')}

@@ -51,6 +51,7 @@ import {
   useCloudArchiveFailure
 } from '@/lib/orca-cloud/optimistic-cloud-archive'
 import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
+import { useCloudWorkspaceActions } from './use-cloud-workspace-actions'
 import { keepWorkspaceAwakeDuringSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 
 /** Machine sizes live on the team's cloud environments (MEMGUARD's "Consider a larger machine"). */
@@ -250,6 +251,11 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
   // Checked once the sandbox answers; inside the protocol range nothing shows.
   const versionSkewNotice = useCloudVersionSkewNotice(workspaceId, view.state === 'running')
   const restart = useConfirmedRestart(workspaceId)
+  // LIFECYCLE-MATRIX: the pages offer what the menus offer in this state.
+  const lifecycle = useCloudWorkspaceActions(workspaceId)
+  const move = lifecycle?.allows('moveToComputer')
+    ? () => openMoveToThisComputer(workspaceId, name ?? workspaceId)
+    : undefined
   const wake = useCallback(() => {
     dismissCloudWake(workspaceId)
     void wakeCloudWorkspace(workspaceId)
@@ -341,7 +347,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                 view.optimisticArchive?.startedAt ?? view.entry?.status?.archive?.archivedAt ?? null
               }
               pending={view.optimisticArchive}
-              onMove={() => openMoveToThisComputer(workspaceId, name ?? workspaceId)}
+              onMove={move}
               expiresAt={view.entry?.status?.archive?.expiresAt ?? null}
               load={archiveLoad}
               unarchiving={view.pending === 'unarchive'}
@@ -385,7 +391,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                 viewOnly={viewOnly}
                 headingRef={headingRef}
                 onWake={wake}
-                onMove={() => openMoveToThisComputer(workspaceId, name ?? workspaceId)}
+                onMove={move}
                 onQueue={async (sessionId, text) => {
                   const answer = await window.api.orcaCloudOffline.queuePrompt({
                     workspaceId,
