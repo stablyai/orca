@@ -34,8 +34,12 @@ export function setArchiveCheckoutsProvider(
   cachedCheckouts = provider
 }
 
-export function findCloudRuntime(userDataPath: string, workspaceId: string): CloudRuntime | null {
-  for (const runtime of listEphemeralVmRuntimes(userDataPath)) {
+export function findCloudRuntime(
+  userDataPath: string,
+  workspaceId: string,
+  runtimes: readonly EphemeralVmRuntimeRecord[] = listEphemeralVmRuntimes(userDataPath)
+): CloudRuntime | null {
+  for (const runtime of runtimes) {
     if (runtime.recipe?.provider !== 'orca-cloud' || runtime.workspaceId !== workspaceId) {
       continue
     }

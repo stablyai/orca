@@ -6,7 +6,10 @@ import { failQueuedCloudPrompts } from './cloud-offline-seam'
 import { ipcMain, type BrowserWindow } from 'electron'
 import { listTeamCloudRuntimes } from './orca-cloud-active-account'
 import { HOSTED_ACCOUNT_CHANNELS, registerHostedAccountHandlers } from './hosted-account-ipc'
-import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  updateEphemeralVmRuntimeStatus
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   ORCA_CLOUD_WORKSPACE_CHANNELS as CH,
   type CloudWakeProgressEvent,
@@ -151,23 +154,18 @@ export function installHostedWorkspaceService(deps: {
       return source
     },
     async pollOom() {
-      const live = new Set(
-        activeCloudRuntimes()
-          .filter((runtime) => runtime.status === 'running' && runtime.workspaceId)
-          .map((runtime) => findCloudRuntime(deps.userDataPath, runtime.workspaceId!)?.sandboxId)
-      )
-      oom.prune(live)
-      for (const runtime of activeCloudRuntimes()) {
-        if (runtime.status !== 'running' || !runtime.workspaceId) {
-          continue
-        }
-        const found = findCloudRuntime(deps.userDataPath, runtime.workspaceId)
-        if (!found) {
-          continue
-        }
+      // One store snapshot per pass (each lookup used to re-read the whole store).
+      const all = listEphemeralVmRuntimes(deps.userDataPath)
+      const targets = activeCloudRuntimes().flatMap((runtime) => {
+        const workspaceId = runtime.status === 'running' ? runtime.workspaceId : undefined
+        const found = workspaceId ? findCloudRuntime(deps.userDataPath, workspaceId, all) : null
+        return workspaceId && found ? [{ workspaceId, sandboxId: found.sandboxId }] : []
+      })
+      oom.prune(new Set(targets.map((target) => target.sandboxId)))
+      for (const { workspaceId, sandboxId } of targets) {
         try {
-          const { status } = await deps.client.workspaceStatus(found.sandboxId)
-          oom.observe(runtime.workspaceId, found.sandboxId, status)
+          const { status } = await deps.client.workspaceStatus(sandboxId)
+          oom.observe(workspaceId, sandboxId, status)
         } catch {
           // Status is advisory; the next beat retries.
         }
