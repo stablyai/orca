@@ -50,7 +50,7 @@ export function beginCloudSleep(worktreeIds: readonly string[]): void {
 export async function finishCloudSleep(
   worktreeIds: readonly string[],
   outcome: Pick<WorktreeSleepOutcome, 'results' | 'vmStillRunningIds' | 'unsleptWorktreeIds'>,
-  retry: (ids: string[]) => void
+  retry: (ids: readonly string[]) => void
 ): Promise<boolean> {
   const { results, vmStillRunningIds, unsleptWorktreeIds } = outcome
   // A paired workspace is still going to sleep until its sandbox has slept

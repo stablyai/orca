@@ -27,14 +27,6 @@ import type {
   RecipeVmOpening,
   RecipeVmState
 } from '../../../runtime/workspaces/sleep/recipe-vm-operations'
-// Orca Cloud: holds a request that does not open the workspace through a wake already in flight.
-export {
-  RECIPE_VM_IN_FLIGHT_WAKE_HOLD_MS,
-  awaitRecipeVmInFlightWake,
-  holdForInFlightRecipeVmWake,
-  type HeldRecipeVmWake
-} from './runtime-environment-recipe-vm-wake-hold'
-
 export type RecipeVmEnvironment = Pick<KnownRuntimeEnvironment, 'id' | 'source' | 'orcadDeployment'>
 
 /** The workspace and stored state of the live recipe VM serving this environment. */
