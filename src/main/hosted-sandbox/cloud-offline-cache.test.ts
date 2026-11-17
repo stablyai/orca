@@ -72,6 +72,34 @@ describe('cloud offline cache', () => {
     })
   })
 
+  it('re-seals the file only when an answer changes, and still refreshes its time', async () => {
+    let seals = 0
+    const counting: OfflineCacheCodec = {
+      encrypt: (plain) => (seals++, testCodec.encrypt(plain)),
+      decrypt: testCodec.decrypt
+    }
+    let now = 1_000
+    const cache = createCloudOfflineCache({
+      root: mkdtempSync(join(tmpdir(), 'orca-offline-')),
+      codec: counting,
+      limits: { minRecordIntervalMs: 0 },
+      now: () => now,
+      flushDelayMs: 0
+    })
+    const read = { terminal: 't1', limit: 400 }
+    cache.record('env', 'terminal.read', read, ok({ tail: 'idle' }))
+    await cache.flush()
+    const afterFirst = seals
+    now += 10
+    cache.record('env', 'terminal.read', read, ok({ tail: 'idle' }))
+    await cache.flush()
+    expect(seals).toBe(afterFirst)
+    expect((await cache.lookup('env', 'terminal.read', read))?.at).toBe(1_010)
+    cache.record('env', 'terminal.read', read, ok({ tail: 'busy' }))
+    await cache.flush()
+    expect(seals).toBe(afterFirst + 1)
+  })
+
   it('keeps nothing when the OS cannot seal files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-offline-'))
     const cache = createCloudOfflineCache({ root, codec: null, flushDelayMs: 0 })
