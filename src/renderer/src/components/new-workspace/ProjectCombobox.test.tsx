@@ -189,4 +189,28 @@ describe('ProjectCombobox', () => {
     expect(group?.querySelectorAll('[data-cloud-only-badge]')).toHaveLength(2)
     type('')
   })
+
+  // Regression: with a GitHub repository picked, the project still held behind it was checked too.
+  it('checks only the picked GitHub repository, not the project behind it', () => {
+    act(() => {
+      renderField(
+        <ProjectCombobox
+          options={projects}
+          value="github:stablyai/orca"
+          onValueChange={vi.fn()}
+          cloudRepos={[
+            { fullName: 'acme/infra', url: 'https://github.com/acme/infra', private: true }
+          ]}
+          cloudRepoValue="acme/infra"
+          onCloudRepoSelected={vi.fn()}
+        />
+      )
+    })
+    openList()
+    const current = [...document.querySelectorAll('[role="option"]')].filter((option) =>
+      option.textContent?.includes('(current)')
+    )
+    expect(current).toHaveLength(1)
+    expect(current[0]?.getAttribute('aria-label')).toBe('acme/infra, private, cloud only')
+  })
 })
