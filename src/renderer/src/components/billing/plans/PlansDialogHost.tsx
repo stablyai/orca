@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from '@/components/ui/dialog'
-import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
+import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
 import { openCloudConsole } from '@/lib/orca-cloud/open-cloud-console'
 import { useAppStore } from '@/store/index'
 import { useOrcaBillingStatus } from '../use-orca-billing-status'
@@ -17,7 +17,8 @@ export function PlansDialogHost(): React.JSX.Element {
   const open = usePlansDialogOpen()
   const billing = useOrcaBillingStatus(open)
   const catalog = usePlanCatalog(open)
-  const canManage = useAppStore((state) => canManageActiveTeam(state.orcaProfileAuthStatus))
+  // A personal account chooses too: Continue opens the console, where its plan starts with a team.
+  const canManage = useAppStore((state) => canChoosePlan(state.orcaProfileAuthStatus))
   const [opening, setOpening] = useState(false)
 
   return (

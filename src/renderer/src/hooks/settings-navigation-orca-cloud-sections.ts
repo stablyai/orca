@@ -11,7 +11,7 @@ import {
 } from '@/components/settings/orca-cloud/orca-cloud-settings-search'
 import { getCloudAgentSignInsSearchEntries } from '@/components/settings/agent-accounts/agent-accounts-search'
 import { translate } from '@/i18n/i18n'
-import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
+import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SettingsNavSection,
@@ -210,8 +210,9 @@ export function gatherOrcaCloudSettingsGroup(
 }
 
 /**
- * Signed in with billing turned on, as an owner or admin of the active team: the combined page has
- * a billing half. Members don't get it: the console refuses them Plan & billing.
+ * Signed in with billing turned on, as someone who can choose a plan (an owner or admin of the
+ * active team, or a personal account): the combined page has a billing half. Team members don't
+ * get it: the console refuses them Plan & billing.
  */
 export function hasOrcaBillingAccount(state: {
   orcaProfileAuthStatus: OrcaProfileAuthStatus | null
@@ -220,7 +221,7 @@ export function hasOrcaBillingAccount(state: {
   return (
     status?.state === 'connected' &&
     status.capabilities?.flags.billing === true &&
-    canManageActiveTeam(status)
+    canChoosePlan(status)
   )
 }
 
