@@ -322,6 +322,7 @@ export const AgentLaunchPicker = memo(
                 onPick={pick}
                 onClose={close}
                 choices={extraChoices}
+                statusLabels={statusLabels}
               />
             ) : model.state === 'settled' ? (
               <AgentLaunchPickerMenu

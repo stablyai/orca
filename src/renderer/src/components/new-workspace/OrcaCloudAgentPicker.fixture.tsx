@@ -116,3 +116,10 @@ export const openSetup = defineFixture({
   render: () => <Picker agent="claude" statusLabels={STATUS} />,
   interact: openClaudeSetup
 })
+
+/** The shown agent isn't set up: its tab is marked and the strip says so. */
+export const openNotSetUp = defineFixture({
+  width: 480,
+  render: () => <Picker agent="codex" statusLabels={STATUS} />,
+  interact: open
+})
