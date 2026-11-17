@@ -5,7 +5,7 @@ import React, { useEffect, useId, useState } from 'react'
 import { ChevronLeft, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cloudWorkspaceMoved } from '@/lib/orca-cloud/orca-cloud-move-store'
+import { cloudWorkspaceMoved, useCloudMoveState } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useNow } from '@/hooks/use-now'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,6 +30,11 @@ import { CloudWorkspaceSyncSection } from './CloudWorkspaceSyncSection'
 import { CloudWorkspaceCardDetails, MeterSkeleton } from './CloudWorkspaceCardDetails'
 import { CloudWorkspaceCardMenu } from './CloudWorkspaceCardMenu'
 import { CloudCardPrimaryAction as PrimaryAction } from './cloud-card-primary-action'
+import {
+  cloudLifecycleState,
+  cloudWorkspaceActions,
+  type CloudLifecycleAction
+} from '@/lib/orca-cloud/cloud-lifecycle-actions'
 import { isPairedCloudStatusRow } from '@/lib/orca-cloud/orca-cloud-workspace-rows'
 import { useCloudOfflineData } from './offline/use-cloud-offline-data'
 import {
@@ -122,13 +127,20 @@ export function CloudWorkspaceStatusPanel({
   const status = entry?.status ?? null
   const metrics = status?.metrics ?? null
   const moved = cloudWorkspaceMoved(workspaceId)
+  const moveStage = useCloudMoveState()
   const unavailable = !status && Boolean(entry?.error)
   const firstLoad = !status && !entry?.error
   const anyBusy = pending !== undefined
   const live = state === 'running' || state === 'unresponsive'
-  const canArchive = state === 'running' || state === 'sleeping' || state === 'unresponsive'
+  // LIFECYCLE-MATRIX: the same answer as the sidebar menu, the pages and the dialogs.
+  const lifecycle = cloudWorkspaceActions(
+    cloudLifecycleState(state, {
+      moving: moveStage.stage === 'running' && moveStage.workspaceId === workspaceId
+    })
+  )
   const paired = useCloudWorkspace((s) => isPairedCloudStatusRow(s, workspaceId))
-  const canRestart = live || state === 'failed' || state === 'wakeFailed'
+  const offered = (action: CloudLifecycleAction, run: (() => void) | undefined) =>
+    lifecycle.allows(action) ? run : undefined
   const attention = attentionOverride === undefined ? liveAttention : attentionOverride
   const name = nameOverride ?? storeName
   const asOf = asOfOverride === undefined ? (offline.snapshot?.capturedAt ?? null) : asOfOverride
@@ -331,11 +343,9 @@ export function CloudWorkspaceStatusPanel({
           onOpenChange={onMenuOpenChange}
           items={{
             details: { open: detailsOpen, toggle: () => setCloudCardDetailsOpen(!detailsOpen) },
-            restart: canRestart && primary !== 'restart' ? actions.onRestart : undefined,
-            // An archived one moves too: the move unarchives it to copy it, then archives it again.
-            moveToComputer:
-              canArchive || state === 'archived' ? actions.onMoveToComputer : undefined,
-            archive: canArchive ? actions.onArchive : undefined,
+            restart: primary === 'restart' ? undefined : offered('restart', actions.onRestart),
+            moveToComputer: offered('moveToComputer', actions.onMoveToComputer),
+            archive: offered('archive', actions.onArchive),
             delete: actions.onDelete
           }}
         />

@@ -3,6 +3,27 @@
 // Open, Owner, Lifecycle, Danger. Each surface leaves out only what it already shows elsewhere (the
 // sidebar row *is* the open workspace; the list has no local-only items) and never invents its own.
 import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-workspaces-wire'
+import {
+  cloudLifecycleStateFromServer,
+  cloudWorkspaceActions,
+  type CloudLifecycleAction
+} from '@/lib/orca-cloud/cloud-lifecycle-actions'
+
+/** The lifecycle actions the shared table decides; the rest (open, read, owner) are this list's own. */
+const MATRIX_ACTIONS: ReadonlySet<string> = new Set([
+  'wake',
+  'sleep',
+  'restart',
+  'archive',
+  'unarchive',
+  'delete'
+])
+
+function isMatrixAction(
+  action: CloudWorkspaceAction
+): action is CloudWorkspaceAction & CloudLifecycleAction {
+  return MATRIX_ACTIONS.has(action)
+}
 
 export type CloudWorkspaceAction =
   | 'open'
@@ -58,12 +79,19 @@ export function cloudWorkspaceActionGroups(
 
   const danger: CloudWorkspaceAction[] = input.canManage ? ['delete'] : []
 
+  // LIFECYCLE-MATRIX: what applies in this state, the same table every other surface reads.
+  const matrix = cloudWorkspaceActions(
+    cloudLifecycleStateFromServer(input.status, input.archivedAt)
+  )
+  const applies = (action: CloudWorkspaceAction): boolean =>
+    !isMatrixAction(action) || matrix.offers(action)
+
   return (
     [
       { id: 'open', actions: open },
       { id: 'owner', actions: owner },
-      { id: 'lifecycle', actions: lifecycle },
-      { id: 'danger', actions: danger }
+      { id: 'lifecycle', actions: lifecycle.filter(applies) },
+      { id: 'danger', actions: danger.filter(applies) }
     ] satisfies CloudWorkspaceActionGroup[]
   ).filter((group) => group.actions.length > 0)
 }

@@ -7842,7 +7842,8 @@
           "moveToThisComputer": "Move to this computer",
           "deleteCloudWorkspace": "Delete workspace…",
           "muteNotifications": "Mute Notifications",
-          "unmuteNotifications": "Unmute Notifications"
+          "unmuteNotifications": "Unmute Notifications",
+          "copyBranchOption": "Branch Name"
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",
