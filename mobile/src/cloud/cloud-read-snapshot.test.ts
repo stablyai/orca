@@ -37,9 +37,11 @@ import {
   readCloudWorkspaceSnapshot
 } from './cloud-read-snapshot'
 import { PAYLOAD, fakePlane, registered, sealLikeVm } from './cloud-read-snapshot.test-fixture'
-import { loadCloudReaderKey } from './cloud-reader-key'
+import { clearCloudReaderKey, loadCloudReaderKey } from './cloud-reader-key'
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The key is cached in memory; clearing it there too is the app's own reset.
+  await clearCloudReaderKey()
   store.clear()
   local.clear()
 })
