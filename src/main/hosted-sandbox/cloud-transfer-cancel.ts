@@ -1,5 +1,13 @@
 // Cancel for "Move to this computer": a prepare can be stopped while it packs or downloads, and
-// refuses once the branch import begins (from there the move goes on).
+// refuses once the branch import begins (from there the move goes on). Also the "busy" refusal.
+import type { CloudTransferResult } from '../../shared/hosted-sandbox/cloud-transfer-api'
+
+/** An apply for this transfer is already running (finish and "Apply changes again" share it). */
+export const busy = <T>(): CloudTransferResult<T> => ({
+  ok: false,
+  code: 'busy',
+  message: 'Changes from this move are already being applied.'
+})
 
 export function createCloudTransferCancels(): {
   begin: (workspaceId: string) => AbortSignal

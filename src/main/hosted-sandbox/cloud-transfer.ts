@@ -42,7 +42,7 @@ import {
   type Prepared,
   WorktreeListingSchema
 } from './cloud-transfer-steps'
-import { createCloudTransferCancels } from './cloud-transfer-cancel'
+import { busy, createCloudTransferCancels } from './cloud-transfer-cancel'
 import { createHostedRuntimeEnvironmentCall } from './hosted-runtime-environment-call'
 import { findCloudRuntime } from './hosted-workspace-service'
 import { isCloudWorkspaceArchivedOnControlPlane } from './hosted-workspace-runtime'
@@ -62,11 +62,6 @@ export function installCloudTransferHandlers(deps: {
   const cancels = createCloudTransferCancels()
   // One apply at a time per transfer (finish and "Apply changes again" share it).
   const applying = new Set<string>()
-  const busy = <T>(): CloudTransferResult<T> => ({
-    ok: false,
-    code: 'busy',
-    message: 'Changes from this move are already being applied.'
-  })
   const claudeHome = deps.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
   const codexHome = deps.codexHome ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
   const emit = (event: Omit<CloudTransferProgressEvent, 'at'>): void => {
