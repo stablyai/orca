@@ -9,6 +9,7 @@ import {
   ORCA_CLOUD_IMAGE_AGENTS,
   isOrcaCloudImageAgent
 } from '../../../../shared/hosted-sandbox/orca-cloud-image-agents'
+import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import type { NewTabAgentMenuModel } from '@/components/tab-bar/new-tab-agent-menu-model'
 
 /**
@@ -30,15 +31,27 @@ export function pickOrcaCloudAgent(
 }
 
 /**
+ * Stands in for the VM's host before it exists. It names no host, so the picker's per-agent setup
+ * offers the built-in model and option catalog instead of asking this computer's CLIs.
+ */
+export const ORCA_CLOUD_PICKER_HOST = 'orca-cloud'
+
+/**
  * Picker rows for the Orca Cloud image. Terminal only: whether an agent's chat runs on the VM is
  * not knowable before the VM exists, and the terminal is what create launches there today.
  */
 export function orcaCloudAgentMenuModel(
-  settings: NewTabAgentMenuSettings | null | undefined
+  settings: (NewTabAgentMenuSettings & AgentPickerDefaultSettings) | null | undefined
 ): Extract<NewTabAgentMenuModel, { state: 'settled' }> {
   const detectedIds: TuiAgent[] = [...ORCA_CLOUD_IMAGE_AGENTS]
   return {
     state: 'settled',
+    pickerContext: {
+      workspace: { kind: 'git-worktree' },
+      executionHostId: ORCA_CLOUD_PICKER_HOST,
+      settings: settings ?? null,
+      key: ORCA_CLOUD_PICKER_HOST
+    },
     rows: buildNewTabAgentMenuRows({
       settings,
       detectedOnHost: detectedIds,

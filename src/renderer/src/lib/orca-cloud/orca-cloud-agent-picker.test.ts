@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { ORCA_CLOUD_IMAGE_AGENTS } from '../../../../shared/hosted-sandbox/orca-cloud-image-agents'
 import { resolveQuickWorkspaceAgentSelection } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import {
@@ -32,6 +33,13 @@ describe('pickOrcaCloudAgent', () => {
 })
 
 describe('orcaCloudAgentMenuModel', () => {
+  it('names no host, so per-agent setup reads the built-in catalog, not this computer', () => {
+    const settings = { agentDefaultArgs: { claude: '--verbose' } }
+    const context = orcaCloudAgentMenuModel(settings).pickerContext
+    expect(parseExecutionHostId(context?.executionHostId)).toBeNull()
+    expect(context?.settings).toBe(settings)
+  })
+
   it('lists exactly the image agents as terminal rows, default first', () => {
     const model = orcaCloudAgentMenuModel({ defaultTuiAgent: 'opencode' })
     expect(model.state).toBe('settled')
