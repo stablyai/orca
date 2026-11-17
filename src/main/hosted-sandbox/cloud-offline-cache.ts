@@ -39,6 +39,8 @@ export function createCloudOfflineCache(options: {
   /** Write delay; 0 writes as soon as a record lands (tests). */
   flushDelayMs?: number
 }): CloudOfflineCache {
+  // Each write re-serializes and re-seals the whole environment file, so changes are batched.
+  // Sleep capture and dispose flush explicitly; the timer only bounds what a crash could lose.
   // All file work runs one task at a time, in call order, off the main thread's sync fs path.
   let io: Promise<unknown> = Promise.resolve()
   function serial<T>(task: () => Promise<T>): Promise<T> {
@@ -54,7 +56,7 @@ export function createCloudOfflineCache(options: {
   }
   const limits = { ...DEFAULT_OFFLINE_CACHE_LIMITS, ...options.limits }
   const now = options.now ?? Date.now
-  const flushDelayMs = options.flushDelayMs ?? 1_000
+  const flushDelayMs = options.flushDelayMs ?? 10_000
   // Map insertion order is the LRU order: a touched environment is re-inserted at the end.
   const loaded = new Map<string, EnvironmentFile>()
   const loading = new Map<string, Promise<EnvironmentFile>>()
@@ -174,7 +176,11 @@ export function createCloudOfflineCache(options: {
   // Records apply after their environment loads; flush waits for those still landing.
   const applying = new Set<Promise<void>>()
 
-  async function flush(): Promise<void> {
+  // The total-size pass lists and stats every file, so timed flushes run it at most this often.
+  const EVICT_TOTAL_EVERY_MS = 60_000
+  let evictedTotalAt = Number.NEGATIVE_INFINITY
+
+  async function flush({ timed = false } = {}): Promise<void> {
     if (timer) {
       clearTimeout(timer)
       timer = null
@@ -183,7 +189,10 @@ export function createCloudOfflineCache(options: {
     const files = [...dirty].flatMap((environmentId) => loaded.get(environmentId) ?? [])
     dirty.clear()
     await Promise.all(files.map((file) => write(file).catch(logWriteFailure)))
-    await serial(evictTotal)
+    if (!timed || now() - evictedTotalAt >= EVICT_TOTAL_EVERY_MS) {
+      evictedTotalAt = now()
+      await serial(evictTotal)
+    }
   }
 
   function markDirty(environmentId: string): void {
@@ -193,7 +202,7 @@ export function createCloudOfflineCache(options: {
       return
     }
     if (!timer) {
-      timer = setTimeout(() => void flush(), flushDelayMs)
+      timer = setTimeout(() => void flush({ timed: true }), flushDelayMs)
       timer.unref?.()
     }
   }
@@ -211,6 +220,17 @@ export function createCloudOfflineCache(options: {
           return
         }
         const resultJson = JSON.stringify(response.result ?? null)
+        // The same answer again (an idle terminal, a quiet git status) only refreshes its time;
+        // it rides the next write instead of forcing one.
+        if (
+          existing &&
+          existing.resultJson === resultJson &&
+          existing.runtimeId === response._meta.runtimeId
+        ) {
+          existing.at = at
+          file.updatedAt = at
+          return
+        }
         const bytes = resultJson.length + key.length
         if (bytes > limits.maxEntryBytes) {
           // Too big to keep; don't serve an older, smaller answer as if it were current either.
@@ -284,6 +304,6 @@ export function createCloudOfflineCache(options: {
       dirty.clear()
       return serial(() => rm(options.root, { recursive: true, force: true }))
     },
-    flush
+    flush: () => flush()
   }
 }
