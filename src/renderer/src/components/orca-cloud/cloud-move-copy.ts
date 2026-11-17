@@ -45,6 +45,9 @@ export function cloudMoveTitle(state: CloudMoveState, t: Translate): string {
 
 /** Main's reason when the card can name it (and say what to do); null falls back to the step. */
 export function cloudMoveFailureReason(reason: string | null, t: Translate): string | null {
+  if (reason === null) {
+    return null
+  }
   switch (reason) {
     case 'too_large':
       return t('orcaCloudMove.reason.tooLarge', 'This workspace is too large to move in one go.')
