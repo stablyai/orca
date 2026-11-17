@@ -16,7 +16,7 @@ import { CloudWokeAgentNotice } from '../orca-cloud/offline/CloudWokeAgentNotice
 import { CloudChatBannerSlot } from './CloudChatBannerSlot'
 import { CloudPaneBannerPortal } from './CloudPaneBannerPortal'
 import { resetCloudChatBannerSlotsForTest } from './cloud-chat-banner-slot'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string, params?: Record<string, unknown>) =>
