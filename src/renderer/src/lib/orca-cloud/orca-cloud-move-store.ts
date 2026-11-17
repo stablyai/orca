@@ -150,12 +150,30 @@ export function openMoveToThisComputer(workspaceId: string, name: string): void 
         ...current,
         known: {
           branch: snapshot.git?.branch ?? null,
-          uncommittedChanges: snapshot.git?.changeCount ?? 0,
+          uncommittedChanges: snapshot.git ? trackedChangeCount(snapshot.git) : 0,
           chats: snapshot.chats.length
         }
       })
     })
     .catch(() => undefined)
+}
+
+/**
+ * Changed tracked files: the confirm line names untracked files separately ("…, plus untracked
+ * files"), and a file both staged and unstaged is one change.
+ */
+function trackedChangeCount(git: {
+  changes: readonly { path: string; area: string }[]
+  changeCount: number
+}): number {
+  const untracked = git.changes.filter((change) => change.area === 'untracked').length
+  // The snapshot lists a capped number of changes: past the cap, count what isn't untracked.
+  if (git.changes.length < git.changeCount) {
+    return Math.max(0, git.changeCount - untracked)
+  }
+  return new Set(
+    git.changes.filter((change) => change.area !== 'untracked').map((change) => change.path)
+  ).size
 }
 
 export function setMoveArchiveAfter(archiveAfter: boolean): void {
