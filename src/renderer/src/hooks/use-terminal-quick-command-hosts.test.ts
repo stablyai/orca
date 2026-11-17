@@ -47,7 +47,7 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
 import {
   useTerminalQuickCommandHosts,
   type TerminalQuickCommandHost
-} from './use-terminal-quick-command-hosts'
+} from '../lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 
 let renderedHosts: TerminalQuickCommandHost[] = []
 

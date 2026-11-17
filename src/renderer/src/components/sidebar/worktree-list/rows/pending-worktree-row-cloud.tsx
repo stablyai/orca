@@ -1,6 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store/index'
-import { HostGlyph } from '@/components/host-row-icon'
+import { HostGlyph } from '@/components/host-picker/host-row-icon'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { Translate } from '@/i18n/use-translate'
 import { vmBuildFailureSummary } from '@/components/worktree-creation/vm-build-failure-toast'

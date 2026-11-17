@@ -6,7 +6,7 @@ import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orc
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { resetCloudWorkspacesAvailabilityForFixtures } from '../cloud-workspaces/use-cloud-workspaces'
 import { makeRepo } from '../worktree-jump/worktree-jump-palette-test-fixtures'
-import Landing from '../Landing'
+import Landing from '../onboarding/landing/Landing'
 import { AUTH_STATUS } from '../cloud-workspaces/cloud-workspaces.test-fixture'
 
 const repo: Repo = { ...makeRepo(), displayName: 'orca' }

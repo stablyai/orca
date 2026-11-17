@@ -14,7 +14,7 @@ import type {
   OrcaCloudAvailability,
   OrcaVmRecipe
 } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { OrcaCloudDropReason } from '@/hooks/useEphemeralVmRecipeOptions'
+import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'

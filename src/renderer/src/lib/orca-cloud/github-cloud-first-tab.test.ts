@@ -56,7 +56,7 @@ vi.mock('@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecyc
 vi.mock('@/runtime/hosted-terminals/placement/web-session-terminal-placement', () => ({
   webTerminalPlacementParentTabId: (id: string) => id
 }))
-vi.mock('@/components/agent-tab-launch-context', () => ({
+vi.mock('@/lib/agent-session/launch/pane/agent-tab-launch-context', () => ({
   captureAgentTabLaunchContext: () => ({})
 }))
 // The new-tab launch on a paired web host is one host terminal create through the account hold.

@@ -1,6 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
-import { HostGlyph, vmStateToDot, type HostGlyphKind } from '@/components/host-row-icon'
+import { HostGlyph, vmStateToDot, type HostGlyphKind } from '@/components/host-picker/host-row-icon'
 import { selectEphemeralVmWorkspaceState } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'

@@ -7,7 +7,7 @@ vi.mock('sonner', () => ({ toast }))
 
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConfirmationDialogOptions } from '@/components/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useNativeChatRewind } from './use-native-chat-rewind'
 import type { NativeChatCheckpointClient } from './native-chat-rewind-files'
 import type { AgentSessionCheckpointPreview } from '../../../../../../shared/agent-session/lifecycle/agent-session-checkpoint'

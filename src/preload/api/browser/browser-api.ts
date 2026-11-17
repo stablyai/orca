@@ -1,4 +1,3 @@
-import type { RemoteDesktopBrowserApi } from './remote-desktop-browser-api'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserGuestDiscardApi } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
@@ -7,6 +6,7 @@ import type { BrowserSetAnnotationViewportBridgeArgs } from '../../../shared/bro
 import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
 import type { BrowserExtensionToolbarApi } from './browser-extension-toolbar-api'
+import type { BrowserExtensionSidePanelApi } from './browser-extension-side-panel-api'
 import type { BrowserExtensionContextMenuApi } from './browser-extension-context-menu-api'
 import type { BrowserExtensionWebStoreApi } from './browser-extension-webstore-api'
 import type {
@@ -79,7 +79,7 @@ import type {
   BrowserClientPageRendererRequest
 } from '../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
-export type BrowserApi = RemoteDesktopBrowserApi & {
+export type BrowserApi = {
   /** Absent on clients that host no browser guests, including web clients. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (
@@ -302,6 +302,7 @@ export type BrowserApi = RemoteDesktopBrowserApi & {
   onExtensionsChanged: (callback: () => void) => () => void
 } & BrowserGuestDiscardApi &
   BrowserExtensionToolbarApi &
+  BrowserExtensionSidePanelApi &
   BrowserExtensionWebStoreApi &
   BrowserExtensionContextMenuApi &
   BrowserSessionCookieApi &

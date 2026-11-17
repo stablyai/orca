@@ -1,4 +1,4 @@
-import type { OrcaCloudDropReason } from '@/hooks/useEphemeralVmRecipeOptions'
+import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'

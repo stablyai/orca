@@ -1,7 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
 import type { OrcaBillingEntitlement } from '../../../../shared/orca-billing'
-import SidebarToolbar from './SidebarToolbar'
+import SidebarToolbar from './chrome/SidebarToolbar'
 import { registerPlanBillingMenuItem } from '../billing/register-plan-billing-menu-item'
 import { recordBillingStatus } from '../billing/billing-summary-store'
 import { sampleTeam } from '../billing/plan-billing-fixtures'

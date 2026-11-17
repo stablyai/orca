@@ -1,6 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import {
   CLOUD_OPEN_COVER_MAX_MS,
   releaseCloudOpenCover,

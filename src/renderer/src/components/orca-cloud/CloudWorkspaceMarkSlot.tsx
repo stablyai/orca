@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { useAppStore } from '@/store'
-import { HostGlyph } from '@/components/host-row-icon'
+import { HostGlyph } from '@/components/host-picker/host-row-icon'
 import {
   refreshCloudWorkspaceIds,
   useCloudWorkspace

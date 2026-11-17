@@ -11,7 +11,7 @@ import {
 } from '@/components/cloud-workspaces/cloud-workspace-identity'
 import { seedCloudWorkspaceSnapshot } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import WorktreeContextMenu from './WorktreeContextMenu'
-import { ConfirmationDialogProvider } from '@/components/confirmation-dialog'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 
 const repo: Repo = {
   id: 'cloud',

@@ -7,7 +7,7 @@ import type { CloudStartView } from '../run-on/use-cloud-start-composer'
 import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import { cloudAddProjectExtraItems } from '../ProjectComboboxCloudAddProjectEntry'
 import type { ProjectComboboxProps } from '../project-combobox-props'
-import type { OrcaCloudDropReason } from '@/hooks/useEphemeralVmRecipeOptions'
+import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
 import type RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
 

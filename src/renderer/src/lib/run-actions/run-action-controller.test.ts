@@ -74,7 +74,7 @@ const { installRunActionEvents, armAutoRunAfterSetup, autoRunProvisionedWorkspac
   await import('./run-action-events')
 const { getRunActionRun, resetRunActionRunsForTests } = await import('./run-actions-store')
 const { dispatchTerminalCommandFinishedEvent } =
-  await import('@/hooks/terminal-command-finished-event')
+  await import('@/lib/terminal/output/terminal-command-finished-event')
 
 const WT_A = 'repo-1::/work/a'
 const WT_B = 'repo-1::/work/b'

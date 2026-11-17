@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { InlineError } from '@/components/ui/inline-error'
-import { OrcaSignInButton } from '@/components/OrcaSignInProgress'
+import { OrcaSignInButton } from '@/components/orca-profiles/OrcaSignInProgress'
 import { signInAgainActionLabel } from '@/lib/orca-cloud/orca-sign-in-again'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsSegmentedControl'
 import { Switch } from '@/components/ui/switch'

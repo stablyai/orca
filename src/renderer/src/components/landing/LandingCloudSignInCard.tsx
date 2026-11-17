@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCloudWorkspacesAvailable } from '@/components/cloud-workspaces/use-cloud-workspaces'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../OrcaSignInProgress'
+import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 
 /** Signed out of an Orca account this build can sign in to: never signed in, or the session ended. */
 export function isSignedOutOfOrcaCloud(

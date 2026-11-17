@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { LandingAddProjectMenu } from './LandingAddProjectMenu'
-import { SidebarHeaderActions } from '../sidebar/sidebar-header-actions'
+import { SidebarHeaderActions } from '../sidebar/chrome/sidebar-header-actions'
 import {
   closeCloudWorkspacePicker,
   getCloudWorkspacePickerRequest

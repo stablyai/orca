@@ -14,7 +14,7 @@ import type { AutomationsPageLocalState } from './use-automations-page-local-sta
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
 import { useTranslate } from '../../i18n/use-translate'
 import { runtimeEnvironmentDisplayName } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
-import { translateLocalExecutionHostLabel } from '../sidebar/execution-host-label'
+import { translateLocalExecutionHostLabel } from '../../runtime/hosts/display/execution-host-label'
 
 /** Display labels and action availability derived from the selected host row. */
 export function useAutomationsPagePresentationState({

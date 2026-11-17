@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { suggestedRunCommands } from '@/hooks/use-cloud-suggested-run-commands'
-import type { HostedTerminalQuickCommand } from '@/hooks/use-terminal-quick-command-hosts'
+import type { HostedTerminalQuickCommand } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { TabBarQuickCommandItem } from './quick-commands/TabBarQuickCommandItem'
 
 const HOST = { hostId: 'runtime:env' as const, label: 'Orca Cloud' }

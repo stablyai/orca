@@ -11,7 +11,7 @@ import {
   isEditable,
   useInertSiblings
 } from './cloud-cover-focus'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWakeActive } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 import {

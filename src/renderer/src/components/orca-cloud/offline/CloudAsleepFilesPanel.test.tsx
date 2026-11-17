@@ -12,7 +12,7 @@ import {
 
 const NOW = 1_800_000_000_000
 const DAY = 24 * 60 * 60 * 1000
-vi.mock('@/hooks/use-now', () => ({ useNow: () => NOW }))
+vi.mock('@/lib/window-activity/use-now', () => ({ useNow: () => NOW }))
 
 // English defaults with {{slots}} filled, like i18next with no catalog.
 const t = (_key: string, fallback: string, params?: Record<string, unknown>): string =>

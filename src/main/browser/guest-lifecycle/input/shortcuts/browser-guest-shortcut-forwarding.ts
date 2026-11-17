@@ -24,7 +24,8 @@ import {
 
 // Focused guest key events do not reach renderer shortcut handlers.
 export function setupGuestShortcutForwarding(args: {
-  browserTabId: string
+  /** A function for a guest that acts for whichever page it sits beside (extension side panels). */
+  browserTabId: string | (() => string | null)
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
   isLocalRenderer?: (renderer: Electron.WebContents) => boolean
@@ -39,7 +40,7 @@ export function setupGuestShortcutForwarding(args: {
   isKeyboardCaptured?: () => boolean
 }): () => void {
   const {
-    browserTabId,
+    browserTabId: browserTabIdSource,
     guest,
     resolveRenderer,
     isLocalRenderer,
@@ -55,16 +56,7 @@ export function setupGuestShortcutForwarding(args: {
   const doubleTapDetector = new ModifierDoubleTapDetector()
   const resetDoubleTapDetector = (): void => doubleTapDetector.reset()
 
-  const forwardBrowserPageZoom = (
-    event: Electron.Event,
-    direction: BrowserPageZoomDirection
-  ): void => {
-    event.preventDefault()
-    const renderer = resolveRenderer(browserTabId)
-    renderer?.send('ui:zoomBrowserPage', { browserPageId: browserTabId, direction })
-  }
-
-  const forwardContext: GuestShortcutForwardContext = {
+  const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
     resolveRenderer,
     isLocalRenderer,
@@ -73,8 +65,23 @@ export function setupGuestShortcutForwarding(args: {
     getKeybindings,
     resolveWorktreeId,
     resolveWorkspaceId,
-    forwardBrowserPageZoom,
+    forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
+      event.preventDefault()
+      resolveRenderer(browserTabId)?.send('ui:zoomBrowserPage', {
+        browserPageId: browserTabId,
+        direction
+      })
+    },
     browserPage
+  })
+  const fixedContext =
+    typeof browserTabIdSource === 'string' ? makeForwardContext(browserTabIdSource) : null
+  const currentContext = (): GuestShortcutForwardContext | null => {
+    if (fixedContext) {
+      return fixedContext
+    }
+    const browserTabId = typeof browserTabIdSource === 'function' ? browserTabIdSource() : null
+    return browserTabId ? makeForwardContext(browserTabId) : null
   }
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
@@ -82,6 +89,11 @@ export function setupGuestShortcutForwarding(args: {
     if (isAgentInjectingInput(guest) || isKeyboardCaptured?.()) {
       return
     }
+    const forwardContext = currentContext()
+    if (!forwardContext) {
+      return
+    }
+    const { browserTabId } = forwardContext
     const keybindings = getKeybindings?.()
     if (
       input.type === 'keyDown' &&
@@ -155,7 +167,7 @@ export function setupGuestShortcutForwarding(args: {
     if (!nativeZoomCommandMatchesKeybindings(zoomDirection, process.platform, getKeybindings?.())) {
       return
     }
-    forwardBrowserPageZoom(event, zoomDirection)
+    currentContext()?.forwardBrowserPageZoom(event, zoomDirection)
   }
 
   guest.on('before-input-event', handler)

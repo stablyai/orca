@@ -67,7 +67,7 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
 vi.mock('./orca-cloud-environment-id', () => ({
   isOrcaCloudEnvironmentForLaunch: async () => mocks.cloud
 }))
-vi.mock('@/components/agent-tab-launch-context', () => ({
+vi.mock('@/lib/agent-session/launch/pane/agent-tab-launch-context', () => ({
   captureAgentTabLaunchContext: () => ({})
 }))
 

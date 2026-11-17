@@ -9,7 +9,7 @@ import {
   isExpectedAgentProcess
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import { translate } from '@/i18n/i18n'
-import { getPtyIdForPaneKey } from '@/hooks/pane-key-pty-id'
+import { getPtyIdForPaneKey } from '@/lib/pane-manager/pane-layout/pane-key-pty-id'
 import { sendBracketedPasteToRunningAgent } from '@/lib/agent-session/messaging/paste/agent-paste-draft'
 import { INTERRUPTED_TURN_CONTINUE_PROMPT } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {

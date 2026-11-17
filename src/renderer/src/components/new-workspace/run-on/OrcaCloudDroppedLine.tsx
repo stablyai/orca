@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { OrcaCloudDropReason } from '@/hooks/useEphemeralVmRecipeOptions'
+import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 
 /**
  * A picked Orca Cloud stays picked across project changes. Only when the newly picked

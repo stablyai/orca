@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Moon } from 'lucide-react'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Whole minutes left before the sandbox sleeps, never below one while it is still awake. */

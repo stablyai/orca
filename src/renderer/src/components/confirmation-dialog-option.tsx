@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import type { ConfirmationDialogOptions } from '@/components/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 
 /** A confirmation's optional part: sits in the body, right under the description, because it
  *  changes what the confirm button does. The line under it says what the current state means. */
