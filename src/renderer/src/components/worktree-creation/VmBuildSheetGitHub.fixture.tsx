@@ -7,8 +7,8 @@ import { githubCreateRequest } from '@/lib/orca-cloud/start-cloud-workspace-from
 import { sheet, stampsFor, stubBillingRole, T0 } from './vm-build-sheet-fixture-support'
 
 const REQUEST = githubCreateRequest({
-  repoUrl: 'https://github.com/nwparker/orca-sandbox-push-test',
-  fullName: 'nwparker/orca-sandbox-push-test',
+  repoUrl: 'https://github.com/acme/orca-sandbox-push-test',
+  fullName: 'acme/orca-sandbox-push-test',
   name: 'Add a push test',
   agent: 'claude',
   composerRepoId: 'repo'

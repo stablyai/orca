@@ -66,17 +66,17 @@ function primaryMenu(repo: Repo, worktree: Worktree, pairedEnvironmentId?: strin
 export const cloudDefaultBranch = primaryMenu(
   {
     id: 'cloud',
-    path: '/workspace/orca-private',
-    displayName: 'orca-private (cloud)',
+    path: '/workspace/orca-app',
+    displayName: 'orca-app (cloud)',
     badgeColor: '',
     addedAt: 1
   },
   {
     ...base,
-    id: 'cloud::/workspace/orca-private',
+    id: 'cloud::/workspace/orca-app',
     repoId: 'cloud',
     hostId: 'runtime:env-cloud',
-    path: '/workspace/orca-private',
+    path: '/workspace/orca-app',
     displayName: 'main',
     branch: 'main'
   },

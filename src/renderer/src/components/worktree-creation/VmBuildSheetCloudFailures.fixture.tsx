@@ -196,7 +196,7 @@ export const cloudGithubNotConnected = cloudFailure(
 
 export const cloudGithubNotConnectedHttps = defineFixture({
   ...cloudGithubNotConnected,
-  setup: () => seedFixtureRepo('https://github.com/nwparker/orca-sandbox-push-test.git')
+  setup: () => seedFixtureRepo('https://github.com/acme/orca-sandbox-push-test.git')
 })
 
 // Refused on this computer before the control plane is asked: no sandbox, no charge.
