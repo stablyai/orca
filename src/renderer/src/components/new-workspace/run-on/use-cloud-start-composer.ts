@@ -26,6 +26,7 @@ import { useSwitchTeamSteps } from '../cloud-setup/use-cloud-setup-tracker'
 import { cloudSetupRequired } from '../../orca-cloud-setup/cloud-setup-page-model'
 import { useRunOnDefault } from './use-run-on-default'
 import { useCloudOnlyCreate, useCloudOnlyRepo } from './use-cloud-only-repo'
+import type { CloudFirstAgentLaunch } from '@/lib/orca-cloud/github-create-source'
 import {
   isGitHubBackedProject,
   orcaCloudNeedsGitHubRepo,
@@ -44,6 +45,7 @@ export function useCloudStartComposer({
   openRepoPicker = false,
   name,
   agent,
+  firstAgent,
   initialTargetFixed,
   autoStartIntent = null,
   createReady = true,
@@ -64,6 +66,8 @@ export function useCloudStartComposer({
   /** The composer's name field (the setup page keeps it as its draft text). */
   name: string
   agent: string | null
+  /** The agent's chat-or-terminal pick and setup, for a start straight from GitHub. */
+  firstAgent?: CloudFirstAgentLaunch
   /** The composer was opened on an explicit target (Landing card, a recovery). */
   initialTargetFixed: boolean
   /**
@@ -124,6 +128,7 @@ export function useCloudStartComposer({
     createWorkspace,
     name,
     agent,
+    firstAgent,
     profileId,
     onClose
   })

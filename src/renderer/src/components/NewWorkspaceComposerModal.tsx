@@ -286,6 +286,8 @@ function QuickTabBody({
     modalData,
     cardProps,
     quickAgent,
+    launchChoice: launchSelection.choice,
+    pickerDraft,
     handleCreate,
     createDisabled,
     quickAgentPick,
