@@ -40,7 +40,6 @@ import { PAIR_COMMAND_SPECS } from './pair'
 import { PLUGIN_VIEW_COMMAND_SPECS } from './plugin-view'
 import { PLUGIN_INSTALL_COMMAND_SPECS } from './plugin-install'
 import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
-import { UNINSTALL_COMMAND_SPECS } from './uninstall'
 import { CLOUD_COMMAND_SPECS } from '../cloud/cloud-specs'
 
 export const COMMAND_SPECS: CommandSpec[] = [
@@ -85,6 +84,5 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...PLUGIN_VIEW_COMMAND_SPECS,
   ...PLUGIN_INSTALL_COMMAND_SPECS,
   ...PAIR_COMMAND_SPECS,
-  ...UNINSTALL_COMMAND_SPECS,
   ...CLOUD_COMMAND_SPECS
 ]
