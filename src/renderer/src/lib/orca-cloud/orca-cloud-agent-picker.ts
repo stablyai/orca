@@ -10,6 +10,9 @@ import {
   isOrcaCloudImageAgent
 } from '../../../../shared/hosted-sandbox/orca-cloud-image-agents'
 import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import { isNativeChatSupportedAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
 
 /**
@@ -36,9 +39,15 @@ export function pickOrcaCloudAgent(
  */
 export const ORCA_CLOUD_PICKER_HOST = 'orca-cloud'
 
+/** The image agents that also open as a native chat on an Orca Cloud workspace. */
+const ORCA_CLOUD_CHAT_AGENTS: readonly TuiAgent[] = ORCA_CLOUD_IMAGE_AGENTS.filter(
+  isNativeChatSupportedAgent
+)
+
 /**
- * Picker rows for the Orca Cloud image. Terminal only: whether an agent's chat runs on the VM is
- * not knowable before the VM exists, and the terminal is what create launches there today.
+ * Picker rows for the Orca Cloud image: every image agent as a terminal, and as a chat where it has
+ * one. The image ships each agent, so its chat runs there; a VM that refuses the chat after all (an
+ * older image) falls back to its terminal.
  */
 export function orcaCloudAgentMenuModel(
   settings: (NewTabAgentMenuSettings & AgentPickerDefaultSettings) | null | undefined
@@ -55,9 +64,9 @@ export function orcaCloudAgentMenuModel(
     rows: buildNewTabAgentMenuRows({
       settings,
       detectedOnHost: detectedIds,
-      chatAgents: [],
-      hostChatAnswer: () => 'no-chats',
-      chatProgram: () => 'unknown'
+      chatAgents: ORCA_CLOUD_CHAT_AGENTS,
+      hostChatAnswer: () => 'yes',
+      chatProgram: () => 'available'
     }),
     detection: {
       detectedIds,
@@ -69,4 +78,22 @@ export function orcaCloudAgentMenuModel(
     },
     defaultTuiAgent: settings?.defaultTuiAgent
   }
+}
+
+/** The composer's chat-or-terminal choice for Orca Cloud, read from the image, not this computer. */
+export function orcaCloudAgentSelection(
+  agent: TuiAgent | null,
+  surface: AgentLaunchSurface | undefined,
+  settings: NewTabAgentMenuSettings | null | undefined
+): ReturnType<typeof resolveAgentMenuSelection> {
+  const chat = agent !== null && ORCA_CLOUD_CHAT_AGENTS.includes(agent)
+  return resolveAgentMenuSelection({
+    agent,
+    surface,
+    settings,
+    inventoryReady: true,
+    answer: chat ? 'yes' : 'no-chats',
+    chatPending: false,
+    plain: !chat
+  })
 }
