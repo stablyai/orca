@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { vmStateToDot } from '@/components/host-row-icon'
+import { vmStateToDot } from '@/components/host-picker/host-row-icon'
 import { cloudStateLabel } from '@/components/orca-cloud/cloud-state-copy'
-import { translateExecutionHostDetail } from '../../execution-host-label'
+import { translateExecutionHostDetail } from '../../../../runtime/hosts/display/execution-host-label'
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
 export function getHostHeaderDetail(
