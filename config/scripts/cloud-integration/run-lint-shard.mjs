@@ -1,0 +1,73 @@
+// One slice of `pnpm lint` for the premerge gate's parallel lint jobs (PREMERGE_PHASE=lint:<i>/<n>).
+//   node config/scripts/cloud-integration/run-lint-shard.mjs <i> <n>
+// Takes every n-th step of run-lint.mjs's LINT_STEPS (slowest first, so the heavy steps land on different shards) and
+// runs them the same way run-lint.mjs does: the package script via pnpm, or oxlint directly. The n shards together run
+// exactly the steps of `pnpm lint`. Steps run one at a time by default (2 cpu / 8 GB hosted runners); set
+// PREMERGE_LINT_CONCURRENCY to run more.
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+import { LINT_STEPS } from '../preflight/changed-checks/run-lint.mjs'
+import { resolveOxlintInvocation } from '../tool-invocation/oxlint-cli-invocation.mjs'
+import { resolvePnpmCliInvocation } from '../tool-invocation/pnpm-cli-invocation.mjs'
+
+const root = path.resolve(import.meta.dirname, '../../..')
+const [index, count] = process.argv.slice(2).map(Number)
+if (!Number.isInteger(index) || !Number.isInteger(count) || count < 1 || index < 1 || index > count) {
+  console.error('usage: run-lint-shard.mjs <i> <n>  (1 <= i <= n)')
+  process.exit(2)
+}
+const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+const pnpm = resolvePnpmCliInvocation()
+const steps = LINT_STEPS.filter((_, position) => position % count === index - 1).map((name) => {
+  if (name === 'oxlint') {
+    const { command, prefixArgs } = resolveOxlintInvocation(root)
+    return { name, program: command, args: prefixArgs }
+  }
+  if (!scripts[name]) {
+    throw new Error(`Lint step ${name} has no package.json script.`)
+  }
+  return { name, program: pnpm.command, args: [...pnpm.prefixArgs, 'run', name] }
+})
+
+function runStep({ name, program, args }) {
+  const startedAt = performance.now()
+  return new Promise((resolve) => {
+    const child = spawn(program, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    child.stdout.on('data', (chunk) => (output += chunk))
+    child.stderr.on('data', (chunk) => (output += chunk))
+    const done = (ok, extra = '') =>
+      resolve({ name, ok, output: output + extra, elapsed: `${((performance.now() - startedAt) / 1000).toFixed(1)}s` })
+    child.on('error', (error) => done(false, String(error.message ?? error)))
+    child.on('close', (code, signal) => done(code === 0 && !signal))
+  })
+}
+
+const startedAt = performance.now()
+const concurrency = Math.max(1, Number(process.env.PREMERGE_LINT_CONCURRENCY) || 1)
+const results = []
+let next = 0
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, steps.length) }, async () => {
+    while (next < steps.length) {
+      const result = await runStep(steps[next++])
+      console.log(`${result.ok ? '✓' : '✗'} ${result.name} (${result.elapsed})`)
+      if (!result.ok) {
+        console.error(result.output.trimEnd())
+      }
+      results.push(result)
+    }
+  })
+)
+const failed = results.filter((result) => !result.ok)
+const elapsed = `${((performance.now() - startedAt) / 1000).toFixed(1)}s`
+if (failed.length > 0) {
+  console.error(
+    `\n✗ lint shard ${index}/${count}: ${failed.length} of ${results.length} step(s) failed in ${elapsed}: ${failed.map((result) => result.name).join(', ')}`
+  )
+  process.exitCode = 1
+} else {
+  console.log(`✓ lint shard ${index}/${count}: ${results.length} step(s) passed in ${elapsed}.`)
+}
