@@ -3,7 +3,7 @@
 // cannot delete it (Git keeps a primary checkout; a paired sandbox isn't this desktop's to destroy),
 // so this is the cloud delete dialog from the sidebar, acting through the control plane:
 // Delete destroys the sandbox, Archive instead archives it (with Undo).
-import React, { useRef, useState, useSyncExternalStore } from 'react'
+import React, { useRef, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
@@ -12,7 +12,8 @@ import {
   DeleteCloudWorkspaceHeader
 } from '@/components/sidebar/workspace-actions/deletion/DeleteCloudWorkspaceParts'
 import { describeError } from '@/components/cloud-workspaces/cloud-workspace-errors'
-import { archiveSandboxThroughControlPlane } from '@/components/cloud-workspaces/cloud-workspace-home-archive'
+import { useAppStore } from '@/store'
+import { runArchiveCloudWorkspace } from './cloud-workspace-actions'
 import {
   noteCloudWorkspaceDeleteSettled,
   noteCloudWorkspaceDeleting
@@ -56,20 +57,33 @@ async function withSandbox(target: Target, run: (sandboxId: string) => Promise<v
   await run(sandboxId)
 }
 
-/** Destroys the sandbox (only "destroyed" counts) and refreshes what lists it. */
+/**
+ * Destroys the sandbox (only "destroyed" counts) and refreshes what lists it. Runs in the
+ * background like a local worktree delete: the row shows the shared removing state meanwhile, and
+ * a failure restores it and says why in a toast.
+ */
 export async function destroyCloudPrimary(target: Target): Promise<void> {
   const name = target.displayName ?? ''
+  const store = useAppStore.getState()
+  const row = { id: target.id, hostId: target.hostId }
   // For cloud rows (owned or PAIRED), Delete cancels an archive still in its Undo window and
   // quiets one already under way, the same as the sidebar's ordinary delete.
   noteCloudWorkspaceDeleting(target.id)
+  store.markWorktreesDeleting([row])
+  let destroyed = false
   try {
-    await destroyCloudSandbox(target, name)
+    destroyed = await destroyCloudSandbox(target, name)
   } finally {
     noteCloudWorkspaceDeleteSettled(target.id)
+    // Destroyed: the row stays "removing" until the bindings refresh drops it. Failed: it's back.
+    if (!destroyed) {
+      useAppStore.getState().clearWorktreeDeleteState(target.id, target.hostId)
+    }
   }
 }
 
-async function destroyCloudSandbox(target: Target, name: string): Promise<void> {
+async function destroyCloudSandbox(target: Target, name: string): Promise<boolean> {
+  let destroyed = false
   await withSandbox(target, async (sandboxId) => {
     const result = await window.api.cloudWorkspaces.destroy(sandboxId)
     if (!result.ok) {
@@ -79,23 +93,19 @@ async function destroyCloudSandbox(target: Target, name: string): Promise<void> 
       )
       return
     }
+    destroyed = true
     void refreshCloudWorktreeBindings().catch(() => undefined)
-    toast.success(translate('orcaCloudWorkspace.deletedNamed', 'Deleted {{name}}', { name }))
   })
+  return destroyed
 }
 
 export function CloudPrimaryDeleteDialogMount(): React.JSX.Element | null {
   const target = useSyncExternalStore(subscribeCloudPrimaryDelete, cloudPrimaryDeleteRequest)
-  const [deleting, setDeleting] = useState(false)
   const cancelRef = useRef<HTMLButtonElement | null>(null)
   if (!target) {
     return null
   }
-  const close = (): void => {
-    if (!deleting) {
-      setRequested(null)
-    }
-  }
+  const close = (): void => setRequested(null)
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
@@ -114,26 +124,19 @@ export function CloudPrimaryDeleteDialogMount(): React.JSX.Element | null {
         <DialogFooter>
           <DeleteCloudWorkspaceFooter
             workspaceId={target.id}
-            isDeleting={deleting}
+            isDeleting={false}
             cancelButtonRef={cancelRef}
             onCancel={close}
             onArchive={() => {
               setRequested(null)
-              void withSandbox(target, async (sandboxId) => {
-                await archiveSandboxThroughControlPlane(
-                  sandboxId,
-                  target.displayName ?? '',
-                  undefined,
-                  target.id
-                )
-              })
+              // The ordinary archive: the archived page at once when it's in front, else Undo.
+              void runArchiveCloudWorkspace(target.id, { name: target.displayName ?? null })
             }}
             onDelete={() => {
-              setDeleting(true)
-              void destroyCloudPrimary(target).finally(() => {
-                setDeleting(false)
-                setRequested(null)
-              })
+              // Like a local worktree delete: the dialog closes at once, the row shows it
+              // removing, and the destroy runs in the background (a failure is a toast).
+              setRequested(null)
+              void destroyCloudPrimary(target)
             }}
           />
         </DialogFooter>
