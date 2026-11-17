@@ -16,7 +16,7 @@ vi.mock('@/lib/orca-cloud/cloud-predictive-wake', () => ({
   notePredictiveWakeHoverEnd: wake.hoverEnd,
   notePredictiveWakeSelect: wake.select
 }))
-vi.mock('../../../terminal/terminal-worktree-prewarm', () => ({
+vi.mock('../../../terminal/worktree-prewarm/terminal-worktree-prewarm', () => ({
   setTerminalPrewarmWorktrees: vi.fn()
 }))
 
