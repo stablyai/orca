@@ -3,6 +3,7 @@
 // what only an owned workspace has on this computer: its runtime record (no status to flip), its
 // synced copy (none is kept for a paired one) and its cached checkouts (main never captures them).
 import { cloudPairedSandboxesByEnvironment } from '../cloud-workspaces/cloud-paired-environment-ids'
+import { clearPairedCloudSandboxDormant } from '../cloud-workspaces/cloud-paired-dormant'
 import type {
   CloudWakeProgressEvent,
   CloudWorkspaceResult,
@@ -70,6 +71,8 @@ export async function unarchivePairedOrNotCloud(
   emit({ workspaceId, phase: 'waking', source: 'unarchive', startedAt })
   try {
     await deps.client.unarchive(paired.sandboxId)
+    // Unarchived: its server may be dialed again, before the reconnect below.
+    clearPairedCloudSandboxDormant(paired.sandboxId)
     const invalidate = deps.invalidate ?? invalidateRuntimeEnvironmentTransport
     for (const [environmentId, bound] of cloudPairedSandboxesByEnvironment()) {
       if (bound === paired.sandboxId) {
