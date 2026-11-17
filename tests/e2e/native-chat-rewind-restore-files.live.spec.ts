@@ -8,8 +8,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from './helpers/orca-app'
-import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import { expect, test } from './desktop/electron-fixtures/orca-app'
+import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
 import { structuredAgentSessionCreateParams } from '../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   createStructuredAgentSessionOperationId,

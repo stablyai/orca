@@ -2,10 +2,10 @@
 // account-recovery strip when the Orca-account sign-in expired; the agent never starts on the host.
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import type { Page } from '@stablyai/playwright-test'
-import { expect, test } from './helpers/orca-app'
+import { expect, test } from './desktop/electron-fixtures/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
-import { launchPairedElectronClient } from './helpers/paired-electron-client'
-import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import { launchPairedElectronClient } from './remote/paired-runtime/client-hosts/paired-electron-client'
+import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
 import { writeAgentSignInFakeClaude } from './helpers/agent-sign-in-fake-claude'
 
 const CLAUDE_MENU_ITEM = /^Claude(?:\s|$)/i
