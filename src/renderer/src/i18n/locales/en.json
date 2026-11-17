@@ -28389,25 +28389,16 @@
     "failedDetail": "Your files are safe in the cloud workspace. Nothing changed on this computer.",
     "done": {
       "branch": "Branch {{branch}}",
-      "branchRenamed": "Branch {{branch}} (renamed from {{cloud}})",
-      "changes": "Uncommitted changes",
-      "untracked_one": "{{count}} untracked file",
-      "untracked_other": "{{count}} untracked files",
-      "chats_one": "{{count}} agent chat",
-      "chats_other": "{{count}} agent chats",
-      "changesPartial": "Uncommitted changes, partly",
-      "stillRunning": "The cloud workspace is still running and adding to your usage. Archive it if you’re done.",
-      "open": "Open workspace",
-      "archived_one": "Cloud workspace archived. It’s kept for {{count}} day, then deleted.",
-      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted.",
-      "notMoved": "Left in the cloud (links aren’t moved): {{files}}"
+      "notMoved": "Left in the cloud (links aren’t moved): {{files}}",
+      "archivedShort_one": "Cloud copy archived; deleted in {{count}} day.",
+      "archivedShort_other": "Cloud copy archived; deleted in {{count}} days."
     },
     "partialDetail": "Some changes didn’t apply cleanly. They were saved here, so nothing is lost:",
     "title": {
       "running": "Moving {{name}} to this computer",
-      "done": "Moved to this computer",
       "failed": "Couldn’t move {{name}}",
-      "confirm": "Move to this computer"
+      "confirm": "Move to this computer",
+      "movedHere": "Moved {{name}} here"
     },
     "description": "Copy this cloud workspace to a local workspace.",
     "stepState": {
@@ -28451,7 +28442,6 @@
     "failedLocalNextV2": "Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace.",
     "cancelling": "Cancelling…",
     "reapplyShort": "Reapply",
-    "open": "Open",
     "retryShort": "Retry",
     "archive": "Archive",
     "segment": {
@@ -28467,7 +28457,8 @@
       "noCommits": "The cloud workspace has no commits to move.",
       "busy": "This workspace is still being moved. Try again in a moment."
     },
-    "notWritten": "Already here, not overwritten: {{files}}"
+    "notWritten": "Already here, not overwritten: {{files}}",
+    "openHere": "Open here"
   },
   "orcaCloud": {
     "agentHold": {

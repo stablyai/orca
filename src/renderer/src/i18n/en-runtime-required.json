@@ -2595,12 +2595,8 @@
       "stopsAgents_other": "Stops {{count}} running agents"
     },
     "done": {
-      "archived_one": "Cloud workspace archived. It’s kept for {{count}} day, then deleted.",
-      "archived_other": "Cloud workspace archived. It’s kept for {{count}} days, then deleted.",
-      "chats_one": "{{count}} agent chat",
-      "chats_other": "{{count}} agent chats",
-      "untracked_one": "{{count}} untracked file",
-      "untracked_other": "{{count}} untracked files"
+      "archivedShort_one": "Cloud copy archived; deleted in {{count}} day.",
+      "archivedShort_other": "Cloud copy archived; deleted in {{count}} days."
     }
   },
   "orcaCloudSync": {

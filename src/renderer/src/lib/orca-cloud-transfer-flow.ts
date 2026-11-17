@@ -229,7 +229,7 @@ export async function runOrcaCloudTransferToLocal(
         {
           duration: 12_000,
           action: {
-            label: translate('orcaCloudMove.done.open', 'Open workspace'),
+            label: translate('orcaCloudMove.openHere', 'Open here'),
             onClick: () => activateAndRevealWorktree(worktree.id)
           }
         }
