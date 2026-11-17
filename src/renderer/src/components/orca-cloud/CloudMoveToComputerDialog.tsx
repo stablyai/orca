@@ -36,7 +36,8 @@ export function cloudMoveReapplyFor(state: CloudMoveState): (() => void) | undef
         localWorktreeId,
         prepared: retry.prepared,
         worktreePath: retry.worktreePath,
-        archiveAfter: state.archiveAfter
+        archiveAfter: state.archiveAfter,
+        onArchive: archiveCloud
       })
   }
   if (state.stage === 'done' && state.finished.leftoverPatchDir) {
@@ -47,10 +48,15 @@ export function cloudMoveReapplyFor(state: CloudMoveState): (() => void) | undef
         localWorktreeId: state.localWorktreeId,
         prepared: state.prepared,
         worktreePath: state.finished.worktreePath,
-        archiveAfter: false
+        archiveAfter: state.archiveAfter,
+        onArchive: archiveCloud
       })
   }
   return undefined
+}
+
+function archiveCloud(workspaceId: string, name: string): void {
+  void runArchiveCloudWorkspace(workspaceId, { name })
 }
 
 /** The dialog unmounts once the move starts; give focus back to the workspace, not <body>. */
@@ -74,7 +80,7 @@ export function startCloudMove(
         : state.stage === 'running' || state.stage === 'failed'
           ? state.archiveAfter
           : false,
-    onArchive: (workspaceId, name) => void runArchiveCloudWorkspace(workspaceId, { name })
+    onArchive: archiveCloud
   })
 }
 

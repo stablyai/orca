@@ -23,11 +23,14 @@ export function BulletList({
 export function CloudMovePartialResult({
   folder,
   conflicts,
+  notWritten,
   onOpenFolder,
   onReapply
 }: {
   folder: string
   conflicts: string[]
+  /** Untracked files not written because something else is at that path here. */
+  notWritten: string[]
   onOpenFolder: (dir: string) => void
   onReapply?: () => void
 }): React.JSX.Element {
@@ -56,6 +59,13 @@ export function CloudMovePartialResult({
           </Button>
         ) : null}
       </div>
+      {notWritten.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t('orcaCloudMove.notWritten', 'Already here, not overwritten: {{files}}', {
+            files: notWritten.slice(0, 5).join(', ')
+          })}
+        </p>
+      ) : null}
       {conflicts.length > 0 ? (
         <p className="text-xs text-muted-foreground">
           {t('orcaCloudMove.conflicts', 'Changed here since: {{files}}', {

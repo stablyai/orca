@@ -139,6 +139,7 @@ export async function applyTransferToWorktree(
     leftovers
   )
   let skippedUntracked: string[] = []
+  let notMoved: string[] = []
   await sweepTransferTemps(worktreePath)
   if ((await fileSize(join(entry.dir, 'untracked.tgz'))) > 0) {
     // Inflate with a cap (no gzip bombs), then extract without clobbering anything already there.
@@ -152,6 +153,8 @@ export async function applyTransferToWorktree(
     // Files that differ from what is here were not written: keep the archive and name them, so
     // nothing is lost and the folder (and "Apply changes again") stays.
     skippedUntracked = [...extracted.existing, ...extracted.skipped].slice(0, 200)
+    // Symlinks and the like are never written from a transfer: named once, not retried forever.
+    notMoved = extracted.refused.slice(0, 200)
     // Anything not written (a different file here, or refused for safety: a symlink or directory at
     // the path, a symlinked parent) keeps the archive and its list, so nothing is lost and archiving
     // the cloud copy stays blocked.
@@ -192,7 +195,8 @@ export async function applyTransferToWorktree(
     codexSessions,
     leftoverPatchDir: kept ? leftovers : null,
     conflicts: [...staged.conflicts, ...unstaged.conflicts],
-    skippedUntracked
+    skippedUntracked,
+    notMoved
   }
 }
 

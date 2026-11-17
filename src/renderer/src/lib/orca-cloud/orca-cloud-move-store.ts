@@ -59,6 +59,8 @@ export type CloudMoveState =
       elapsedMs: number
       /** "Archive the cloud workspace afterwards" was ticked: it is being archived (with undo). */
       archivedAfter: boolean
+      /** The user's archive-afterwards choice (a partial result archives after Apply again). */
+      archiveAfter: boolean
       /** Minimized to the status bar. */
       minimized: boolean
     }
@@ -69,6 +71,12 @@ export type CloudMoveState =
       step: CloudMoveStep
       /** The move gave up after MOVE_TIMEOUT_MS. */
       timedOut: boolean
+      /** Main's reason code when it is one the card names (too_large, no_local_repo, busy…). */
+      reason: string | null
+      /** Retry would help: false for failures it repeats exactly, and while a timed-out run settles. */
+      retryable: boolean
+      /** What the move put back: a workspace it unarchived is archived again. */
+      restored: 'archived' | null
       /** The local worktree that was created before the failure, if any. */
       localWorktreeId: string | null
       /** Set when the apply step failed on an existing worktree: "Apply changes again" retries it. */

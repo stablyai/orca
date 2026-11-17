@@ -27,7 +27,9 @@ type TarExtractResult = {
   files: number
   dirs: number
   bytes: number
-  /** Entries refused for safety (links, devices, escapes, symlinked ancestors). */
+  /** Entries the archive itself may not carry (links, devices, escapes, .git): never written. */
+  refused: string[]
+  /** Entries refused because of what is at the destination (a symlinked ancestor, a non-file). */
   skipped: string[]
   /** `noClobber`: a different file was already at the path; the transferred one was not written. */
   existing: string[]
@@ -126,6 +128,7 @@ export async function safeExtractTar(
     files: 0,
     dirs: 0,
     bytes: 0,
+    refused: [],
     skipped: [],
     existing: [],
     identical: 0
@@ -172,7 +175,7 @@ export async function safeExtractTar(
       const relative = safeEntryPath(rawName)
       const regular = type === '0' || type === '\0' || type === '7'
       if (!relative || (!regular && type !== '5')) {
-        result.skipped.push(rawName.slice(0, 200))
+        result.refused.push(rawName.slice(0, 200))
         offset += padded
         continue
       }

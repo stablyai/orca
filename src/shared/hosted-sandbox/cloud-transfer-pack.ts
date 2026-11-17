@@ -66,7 +66,8 @@ else
 fi
 git ls-files --others --exclude-standard -z | { grep -zv '^${CLOUD_TRANSFER_DIR}/' || true; } >"$stage/untracked.list"
 untracked=$(tr -cd '\0' <"$stage/untracked.list" | wc -c | tr -d ' ')
-tar --null -T "$stage/untracked.list" -czf "$stage/untracked.tgz"
+# A nested clone's .git never moves (the desktop refuses it anyway, which would block the move).
+tar --exclude=.git --null -T "$stage/untracked.list" -czf "$stage/untracked.tgz"
 rm -f "$stage/untracked.list"
 enc="$(printf '%s' "$root" | sed 's#[^A-Za-z0-9]#-#g')"
 claude_home="${'$'}{CLAUDE_CONFIG_DIR:-$HOME/.claude}"
