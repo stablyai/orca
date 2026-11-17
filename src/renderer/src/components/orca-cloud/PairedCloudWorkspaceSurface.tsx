@@ -1,6 +1,6 @@
 // The Orca Cloud layer over a PAIRED workspace (a "<name> (cloud)" server
 // bound to a sandbox; this desktop has no runtime record for it). Same waking overlay as an owned
-// workspace; asleep, the read-only copy is the control plane's SEALED snapshot (the only copy a
+// workspace, and the same archived page; asleep, the read-only copy is the control plane's SEALED snapshot (the only copy a
 // paired workspace has), with the saving and failed states after a Sleep pressed here.
 import {
   cloudWorkspaceAnnouncement,
@@ -26,6 +26,9 @@ import { useCloudReadSnapshot } from '@/components/cloud-workspaces/use-cloud-re
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { coveredPaneHadFocus, useInertSiblings } from './cloud-cover-focus'
 import { CloudWakingOverlay } from './CloudWakingOverlay'
+import { CloudArchivedWorkspaceView } from './CloudArchivedWorkspaceView'
+import { useArchiveLoad } from './use-cloud-archive-load'
+import { runUnarchiveCloudWorkspace } from './cloud-workspace-actions'
 import { useWakeOverlay } from './use-wake-overlay'
 import { useWakeInput, useWakeInputNotices } from './use-wake-input'
 import { clearWakeInput } from '@/components/terminal-pane/input/wake-input-buffer'
@@ -141,7 +144,19 @@ export function PairedCloudWorkspaceSurface({
     view.state !== 'archived' &&
     ((view.state === 'sleeping' && Boolean(view.entry?.status)) ||
       copySaveEntry?.state === 'saving')
-  const layer: 'waking' | 'asleep' | null = overlay.wake ? 'waking' : asleep ? 'asleep' : null
+  // Archived (or Archive just pressed): the same page and actions as this desktop's own workspaces.
+  const archived = view.state === 'archived'
+  const [archiveLoad, retryArchive] = useArchiveLoad(
+    workspaceId,
+    archived && !view.optimisticArchive
+  )
+  const layer: 'archived' | 'waking' | 'asleep' | null = archived
+    ? 'archived'
+    : overlay.wake
+      ? 'waking'
+      : asleep
+        ? 'asleep'
+        : null
 
   const sandbox = usePairedSandboxId(workspaceId, layer === 'asleep')
   const copy = usePairedSealedCopy(workspaceId, layer === 'asleep' ? sandbox.sandboxId : null)
@@ -161,7 +176,7 @@ export function PairedCloudWorkspaceSurface({
     setTakeFocus(layer !== null && coveredPaneHadFocus(coverRef.current))
   }, [layer])
   useEffect(() => {
-    if (takeFocus && layer === 'asleep') {
+    if (takeFocus && (layer === 'asleep' || layer === 'archived')) {
       headingRef.current?.focus()
     }
   }, [takeFocus, layer])
@@ -175,9 +190,11 @@ export function PairedCloudWorkspaceSurface({
   const announcement =
     layer === 'waking' && overlay.wake && overlay.wake.phase !== 'failed'
       ? cloudWorkspaceAnnouncement('waking', name, t)
-      : layer === 'asleep' && copy.copySave !== 'saving'
-        ? cloudWorkspaceAnnouncement('asleep', name, t)
-        : ''
+      : layer === 'archived'
+        ? cloudWorkspaceAnnouncement('archived', name, t)
+        : layer === 'asleep' && copy.copySave !== 'saving'
+          ? cloudWorkspaceAnnouncement('asleep', name, t)
+          : ''
 
   return (
     <>
@@ -197,7 +214,22 @@ export function PairedCloudWorkspaceSurface({
           data-cloud-cover={layer}
           data-cloud-paired=""
         >
-          {layer === 'waking' && overlay.wake ? (
+          {layer === 'archived' ? (
+            <CloudArchivedWorkspaceView
+              workspaceName={name}
+              archivedAt={
+                view.optimisticArchive?.startedAt ?? view.entry?.status?.archive?.archivedAt ?? null
+              }
+              expiresAt={view.entry?.status?.archive?.expiresAt ?? null}
+              load={archiveLoad}
+              unarchiving={view.pending === 'unarchive'}
+              onUnarchive={() => void runUnarchiveCloudWorkspace(workspaceId)}
+              onRetry={retryArchive}
+              onOpenUrl={(url) => void window.api.shell.openUrl(url)}
+              headingRef={headingRef}
+              pending={view.optimisticArchive}
+            />
+          ) : layer === 'waking' && overlay.wake ? (
             <CloudWakingOverlay
               wake={overlay.wake}
               workspaceName={name}

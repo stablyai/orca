@@ -15,13 +15,13 @@ import { useNow } from '@/hooks/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWakeActive } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 import {
-  cloudWorkspaceTarget,
   dismissCloudOom,
   dismissCloudWake,
   useIsCloudWorkspace
 } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import type { CloudOfflineSnapshot } from '../../../../shared/hosted-sandbox/cloud-workspace-offline-api'
-import { CloudArchivedWorkspaceView, type ArchiveLoad } from './CloudArchivedWorkspaceView'
+import { CloudArchivedWorkspaceView } from './CloudArchivedWorkspaceView'
+import { useArchiveLoad } from './use-cloud-archive-load'
 import { CloudWakingOverlay } from './CloudWakingOverlay'
 import { useWakeOverlay } from './use-wake-overlay'
 import { PairedCloudWorkspaceSurface, useIsPairedCloudRow } from './PairedCloudWorkspaceSurface'
@@ -86,52 +86,6 @@ export function OrcaCloudWorkspaceSurface({
   }
   // Keyed: switching worktrees resets every piece of per-workspace state.
   return <CloudSurface key={worktreeId} workspaceId={worktreeId} />
-}
-
-/** The last archive read per workspace: selecting it again shows that at once, never a skeleton. */
-const archiveLoads = new Map<string, Extract<ArchiveLoad, { status: 'ready' }>>()
-
-function useArchiveLoad(workspaceId: string, enabled: boolean): [ArchiveLoad, () => void] {
-  const [load, setLoad] = useState<ArchiveLoad>(
-    () => archiveLoads.get(workspaceId) ?? { status: 'loading' }
-  )
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    let cancelled = false
-    // A cached read stays on screen while it refreshes; only a first read shows the skeleton.
-    if (!archiveLoads.has(workspaceId)) {
-      setLoad({ status: 'loading' })
-    }
-    void window.api.orcaCloudWorkspace
-      .getArchive(cloudWorkspaceTarget(workspaceId))
-      .then((result) => {
-        if (cancelled) {
-          return
-        }
-        if (result.ok) {
-          const ready = { status: 'ready' as const, archive: result.value }
-          archiveLoads.set(workspaceId, ready)
-          setLoad(ready)
-        } else if (!archiveLoads.has(workspaceId)) {
-          setLoad({ status: 'error', message: result.message })
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setLoad({
-            status: 'error',
-            message: error instanceof Error ? error.message : String(error)
-          })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [workspaceId, enabled, attempt])
-  return [load, useCallback(() => setAttempt((n) => n + 1), [])]
 }
 
 function emptySnapshot(workspaceId: string): CloudOfflineSnapshot {
