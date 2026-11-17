@@ -32,7 +32,7 @@ vi.mock('./cloud-device-identity', () => ({
 }))
 
 import type { SealedReadSnapshot } from '../../../src/shared/cloud-workspaces/read-snapshot'
-import { loadCloudReaderKey } from './cloud-reader-key'
+import { clearCloudReaderKey, loadCloudReaderKey } from './cloud-reader-key'
 import {
   PAYLOAD,
   fakePlane,
@@ -68,7 +68,9 @@ function serving(next: () => SealedReadSnapshot) {
   ).plane
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The key is cached in memory; clearing it there too is the app's own reset.
+  await clearCloudReaderKey()
   secure.clear()
   local.clear()
 })

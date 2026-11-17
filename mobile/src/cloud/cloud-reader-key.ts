@@ -63,12 +63,20 @@ function toKey(stored: Stored): CloudReaderKey {
   }
 }
 
+// The keychain item as last read or written here (this module is its only writer), so the
+// workspace list's poll skips the keychain read and the scalarMult.
+let current: CloudReaderKey | null = null
+
 /** This session's reader key, generated on first use (only once the phone is enrolled). */
 export function loadCloudReaderKey(deviceSessionId: string): Promise<CloudReaderKey> {
   return serial(async () => {
+    if (current?.deviceSessionId === deviceSessionId) {
+      return current
+    }
     const stored = await readStored()
     if (stored && stored.deviceSessionId === deviceSessionId) {
-      return toKey(stored)
+      current = toKey(stored)
+      return current
     }
     const pair = nacl.box.keyPair()
     const fresh: Stored = {
@@ -77,7 +85,8 @@ export function loadCloudReaderKey(deviceSessionId: string): Promise<CloudReader
       registration: null
     }
     await SecureStore.setItemAsync(STORE_KEY, JSON.stringify(fresh), OPTIONS)
-    return toKey(fresh)
+    current = toKey(fresh)
+    return current
   })
 }
 
@@ -91,14 +100,19 @@ export function saveCloudReaderKeyRegistration(
     if (!stored || stored.deviceSessionId !== key.deviceSessionId) {
       return
     }
-    if (toKey(stored).publicKeyB64 !== key.publicKeyB64) {
+    const storedKey = toKey(stored)
+    if (storedKey.publicKeyB64 !== key.publicKeyB64) {
       return
     }
     await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ ...stored, registration }), OPTIONS)
+    current = { ...storedKey, registration }
   })
 }
 
 /** Drops the key with the cloud session: nothing this phone could read outlives its access. */
 export function clearCloudReaderKey(): Promise<void> {
-  return serial(() => SecureStore.deleteItemAsync(STORE_KEY, OPTIONS))
+  return serial(async () => {
+    current = null
+    await SecureStore.deleteItemAsync(STORE_KEY, OPTIONS)
+  })
 }

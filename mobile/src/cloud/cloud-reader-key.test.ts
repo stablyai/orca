@@ -28,7 +28,9 @@ import {
 
 const STORE_KEY = 'orca.cloud-reader.v1'
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The key is cached in memory; clearing it there too is the app's own reset.
+  await clearCloudReaderKey()
   store.clear()
   options.length = 0
 })
