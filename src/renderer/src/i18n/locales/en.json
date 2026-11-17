@@ -23540,7 +23540,6 @@
         "previewFailed": "Couldn't check which workspaces this change matches.",
         "pinFailed": "Couldn't keep {{name}}.",
         "rules": {
-          "title": "Rules",
           "branchNote": "Merged branches are deleted with their workspace. Unmerged branches are kept.",
           "recommended": "Recommended",
           "inactiveDescription": "No activity for {{count}} days.",
@@ -23569,13 +23568,15 @@
           "inactiveDescription_other": "No activity for {{count}} days.",
           "matchesCount_one": "Matches 1 workspace now",
           "matchesCount_other": "Matches {{count}} workspaces now",
-          "checking": "Checking which workspaces match…"
+          "checking": "Checking which workspaces match…",
+          "checkFailed": "Couldn't check which workspaces match."
         },
         "protection": {
           "title": "Protection",
-          "alwaysKept": "Always kept: pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count."
+          "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "alwaysKeptLabel": "Always kept",
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -23646,15 +23647,13 @@
           "startup": "On startup",
           "hourly": "Hourly",
           "settings": "After a rule change",
-          "runNow": "Clean up now",
+          "runNow": "Run rules now",
           "cli": "From the CLI"
         },
         "search": {
           "cleanup": "cleanup",
           "cleanUp": "clean up",
           "delete": "delete",
-          "statusDescription": "Run the cleanup rules now, or review workspaces yourself.",
-          "reviewWorkspaces": "review workspaces",
           "automatic": "automatic",
           "pullRequest": "PR",
           "inactiveDescription": "No activity for a number of days.",
@@ -23669,9 +23668,13 @@
           "envFile": ".env",
           "chat": "chat",
           "transcripts": "transcripts",
-          "diskSpace": "disk space"
+          "diskSpace": "disk space",
+          "manual": "manual",
+          "automaticDescription": "Whether automatic cleanup is on, when it runs next, and running the rules now.",
+          "runRulesNow": "run rules now",
+          "cleanUpNow": "clean up now",
+          "schedule": "schedule"
         },
-        "cleanUpNow": "Clean up now",
         "status": {
           "lastRunFailed": "Last run {{when}} couldn't finish: {{error}}",
           "lastRunNothing": "Last run {{when}} removed nothing.",
@@ -23679,13 +23682,7 @@
           "lastRunFreed_other": "Last run {{when}} removed {{count}} workspaces and freed {{size}}.",
           "lastRunRemoved_one": "Last run {{when}} removed 1 workspace.",
           "lastRunRemoved_other": "Last run {{when}} removed {{count}} workspaces.",
-          "offDetail": "Nothing is removed until you turn on a rule.",
-          "running": "Cleaning up now…",
           "nextRun": "Next run {{when}}.",
-          "on": "Automatic cleanup is on.",
-          "off": "Automatic cleanup is off.",
-          "review": "Review workspaces",
-          "turnOnHint": "Turn on a rule to use this.",
           "justNow": "just now",
           "inUnderAMinute": "in under a minute",
           "lastRunChats_one": "Last run {{when}} deleted 1 chat from a deleted workspace.",
@@ -23729,6 +23726,21 @@
           "confirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
           "deleteWithWorkspace": "Delete chat history with the workspace",
           "deleteWithWorkspaceDescription": "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+        },
+        "manual": {
+          "title": "Manual cleanup",
+          "label": "Delete workspaces you pick",
+          "review": "Review workspaces",
+          "description": "See every workspace and choose which to delete."
+        },
+        "automatic": {
+          "offDetail": "Turn on a rule to remove workspaces on a schedule.",
+          "running": "Removing what your rules match…",
+          "title": "Automatic cleanup",
+          "on": "On",
+          "off": "Off",
+          "runningButton": "Running…",
+          "runNow": "Run rules now"
         }
       },
       "repository": {
@@ -26894,10 +26906,11 @@
   },
   "agentPicker": {
     "catalogUnsupportedLaunch": "{{agent}} models are unavailable on this host. Your current choices still apply.",
-    "catalogFailed": "Could not load {{agent}} models. Close and reopen the agent picker to try again.",
-    "catalogSignIn": "Sign in to {{agent}} to load its models, then close and reopen the agent picker.",
-    "catalogInstall": "Install {{agent}} on this host to load its models, then close and reopen the agent picker.",
-    "catalogUnresolved": "{{agent}} models have not loaded. Close and reopen the agent picker to try again.",
+    "catalogLoadFailed": "Could not load {{agent}} models.",
+    "catalogSignInToLoad": "Sign in to {{agent}} to load its models.",
+    "catalogInstallToLoad": "Install {{agent}} on this host to load its models.",
+    "catalogNotLoaded": "{{agent}} models have not loaded.",
+    "retryModels": "Retry",
     "catalogEmpty": "{{agent}} has no available models.",
     "workspaceStartupFailed": "Could not start {{agent}}. Check Arguments in this setup and try again.",
     "search": "Search, e.g. Opus 5.5…",
@@ -26908,6 +26921,7 @@
     "launchChat": "Launch chat",
     "launchTerminal": "Launch terminal",
     "sameAsTextDefault": "Same as default · {{value0}}",
+    "effortDefault": "Default",
     "setByArguments": "Set by your Arguments",
     "searchModels": "Search models",
     "noModels": "No models match your search.",
@@ -26925,9 +26939,9 @@
     "chatTag": "(Chat)",
     "agents": "Agents",
     "noChat": "No chat for {{agent}}",
-    "openIn": "Open as",
-    "chat": "Chat",
-    "cli": "CLI"
+    "noTerminal": "No terminal for {{agent}}",
+    "openAsChat": "Open as chat",
+    "openAsTerminal": "Open as terminal"
   },
   "automations": {
     "runFailures": {
