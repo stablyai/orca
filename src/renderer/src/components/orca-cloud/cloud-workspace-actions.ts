@@ -25,6 +25,7 @@ import { archiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
 import {
   cloudWorkspaceTarget,
+  getCloudWorkspaceSnapshot,
   updateCloudWorkspaceSnapshot
 } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import {
@@ -67,6 +68,15 @@ export async function runRestartCloudWorkspace(
 }
 
 const ARCHIVE_UNDO_MS = 5_000
+
+/** Its VM is stopped: the control plane says asleep, or this computer's record is suspended. */
+function isCloudWorkspaceAlreadyAsleep(workspaceId: string): boolean {
+  const state = getCloudWorkspaceSnapshot().status[workspaceId]?.status?.state
+  return (
+    state === 'sleeping' ||
+    useAppStore.getState().ephemeralVmRuntimesByWorkspaceId?.[workspaceId]?.status === 'suspended'
+  )
+}
 
 function archiveFailedTitle(name: string | null | undefined): string {
   return name
@@ -236,7 +246,11 @@ export async function runArchiveCloudWorkspace(
   const sleep = (id: string): Promise<readonly { completed: boolean }[] | void> =>
     isCloudWorkspaceDeleting(id)
       ? Promise.resolve()
-      : runSleepWorktreeVerified(id).then((completed) => [{ completed }])
+      : // Already asleep: nothing to stop, and the sleep can't reach its server (it would report
+        // "not slept" and the archive would never run). The control plane archives it as is.
+        isCloudWorkspaceAlreadyAsleep(id)
+        ? Promise.resolve([{ completed: true }])
+        : runSleepWorktreeVerified(id).then((completed) => [{ completed }])
   const target = cloudWorkspaceTarget(workspaceId)
   const [localCopy, hookNeedsWake] = await Promise.all([
     cloudSyncRemovalPreview(workspaceId).catch(() => undefined),
