@@ -40,7 +40,10 @@ import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useComposerCloudStart } from './new-workspace/run-on/use-composer-cloud-start'
 import { composerAgentSelection } from './new-workspace/composer-agent-cli'
-import { withActiveWorkspaceRunOn } from './new-workspace/run-on/active-workspace-run-on'
+import {
+  activeWorkspaceHostId,
+  withActiveWorkspaceRunOn
+} from './new-workspace/run-on/active-workspace-run-on'
 import { ORCA_CLOUD_PICKER_HOST } from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from './new-workspace/composer-cloud-auto-start'
 
@@ -58,7 +61,7 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const closeModal = useAppStore((s) => s.closeModal)
   // Read once per open: switching workspaces behind the dialog must not move its Run on.
   const modalData = useMemo(
-    () => (visible ? withActiveWorkspaceRunOn(openedWith ?? {}, useAppStore.getState()) : null),
+    () => (visible ? withActiveWorkspaceRunOn(openedWith ?? {}, activeWorkspaceHostId()) : null),
     [visible, openedWith]
   )
 
