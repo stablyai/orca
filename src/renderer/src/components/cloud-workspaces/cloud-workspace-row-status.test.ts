@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
 import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-workspaces-wire'
 import { rowStatusLabel } from './CloudWorkspaceRow'
+import { workspace as fixture } from './cloud-workspaces.test-fixture'
 
 const NOW = Date.UTC(2026, 10, 16, 12)
 const DAY = 86_400_000
 
 const workspace = (over: Partial<CloudWorkspace>): CloudWorkspace =>
-  ({ status: 'suspended', archivedAt: null, ...over }) as CloudWorkspace
+  fixture({ status: 'suspended', archivedAt: null, ...over })
 
 describe('row status: idle-deletion countdown', () => {
   it('an asleep workspace in its last 7 days says when it deletes', () => {
