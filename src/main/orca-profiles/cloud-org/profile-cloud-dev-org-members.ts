@@ -4,8 +4,7 @@ import type {
   OrcaOrgPendingInvite
 } from '../../../shared/orca-profiles/orca-profiles'
 
-// With no dev-auth server, this roster mirrors real membership states (read-only: the team is
-// managed in the web console).
+// With no dev-auth server, this roster mirrors real membership states (the console manages it).
 type DevOrgRoster = {
   members: OrcaOrgMember[]
   pendingInvites: OrcaOrgPendingInvite[]

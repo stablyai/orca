@@ -1,10 +1,6 @@
-import {
-  noteSleptRemotePageAnswered,
-  sleptRemotePageMissingAction,
-  useReopenSleptRemotePage
-} from './use-slept-remote-page'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
@@ -32,7 +28,7 @@ import {
 } from './remote-browser-page-observation'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { javaScriptDialogPrompt } from '../browser-javascript-dialog-prompt'
-import { useCloseOrphanedRemotePageOnTeardown } from './use-close-orphaned-remote-page'
+import { useSleptRemotePageLifecycle } from './use-slept-remote-page'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -70,7 +66,6 @@ export function useRemoteBrowserPageLifecycle({
   const isActiveRef = useRef(isActive)
   const currentWorkspaceIdRef = useRef(browserTab.workspaceId)
   const currentBrowserTabIdRef = useRef(browserTab.id)
-  const currentWorktreeIdRef = useRef(browserTab.worktreeId)
   const currentBrowserTabUrlRef = useRef(browserTab.url)
   const runtimeWorktree = useMemo(() => toRuntimeWorktreeSelector(worktreeId), [worktreeId])
   const runtimeWorktreeRef = useRef(runtimeWorktree)
@@ -82,11 +77,11 @@ export function useRemoteBrowserPageLifecycle({
   const closeBrowserTab = useAppStore((s) => s.closeBrowserTab)
   // Stable for the provider's life, so the once-built lifecycle may hold it.
   const confirm = useConfirmationDialog()
+  const sleptPage = useSleptRemotePageLifecycle(browserTab, lifecycleRef, mountedRef)
 
   useLayoutEffect(() => {
     currentWorkspaceIdRef.current = browserTab.workspaceId
     currentBrowserTabIdRef.current = browserTab.id
-    currentWorktreeIdRef.current = browserTab.worktreeId
     currentBrowserTabUrlRef.current = browserTab.url
     activeRuntimeEnvironmentIdRef.current = activeRuntimeEnvironmentId
     isActiveRef.current = isActive
@@ -94,9 +89,8 @@ export function useRemoteBrowserPageLifecycle({
   }, [
     activeRuntimeEnvironmentId,
     browserTab.id,
-    browserTab.url,
     browserTab.workspaceId,
-    browserTab.worktreeId,
+    browserTab.url,
     isActive,
     runtimeWorktree
   ])
@@ -139,14 +133,7 @@ export function useRemoteBrowserPageLifecycle({
         // Every transition invalidates the pane notice; stale direct feedback would outrank the stream’s failure beside Reconnect.
         setPaneNotice(null)
       },
-      applyTabInfo: (tab) => {
-        noteSleptRemotePageAnswered({
-          id: currentBrowserTabIdRef.current,
-          workspaceId: currentWorkspaceIdRef.current,
-          worktreeId: currentWorktreeIdRef.current
-        })
-        streamBridgeRef.current.applyTabInfo(tab)
-      },
+      applyTabInfo: (tab) => sleptPage.answered(() => streamBridgeRef.current.applyTabInfo(tab)),
       clearFrame: () => streamBridgeRef.current.clearFrame(),
       handleFrameBytes: (token, bytes) => streamBridgeRef.current.handleFrameBytes(token, bytes),
       closeMissingRemotePage: (remotePageId) =>
@@ -158,13 +145,6 @@ export function useRemoteBrowserPageLifecycle({
     })
   }
   const lifecycle = lifecycleRef.current
-
-  const isMounted = useCallback(() => mountedRef.current, [])
-  useReopenSleptRemotePage(
-    { id: browserTab.id, worktreeId: browserTab.worktreeId },
-    lifecycle,
-    isMounted
-  )
 
   const runtimeTarget = useCallback(() => {
     return activeRuntimeEnvironmentId
@@ -195,16 +175,7 @@ export function useRemoteBrowserPageLifecycle({
         state.removeRemoteBrowserPageHandle(browserTab.id, remotePageId)
       }
       lifecycle.abandonRemotePage()
-      // Slept with its VM: wait, or reopen at its URL, instead of closing.
-      const action = sleptRemotePageMissingAction({
-        id: browserTab.id,
-        worktreeId: browserTab.worktreeId
-      })
-      if (action !== 'close') {
-        clearStreamFrame()
-        if (action === 'reopen') {
-          lifecycle.open()
-        }
+      if (sleptPage.handleMissing(clearStreamFrame)) {
         return
       }
       if (remoteViewportTimerRef.current !== null) {
@@ -226,14 +197,14 @@ export function useRemoteBrowserPageLifecycle({
     [
       browserTab.id,
       browserTab.workspaceId,
-      browserTab.worktreeId,
       clearStreamFrame,
       closeBrowserPage,
       closeBrowserTab,
       lifecycle,
       resetRemoteInputQueue,
       setPaneBusy,
-      setPaneNotice
+      setPaneNotice,
+      sleptPage
     ]
   )
 
@@ -280,14 +251,47 @@ export function useRemoteBrowserPageLifecycle({
     lifecycle
   ])
 
-  useCloseOrphanedRemotePageOnTeardown({
+  useEffect(() => {
+    if (!activeRuntimeEnvironmentId) {
+      return
+    }
+    return () => {
+      const remotePageId = lifecycle.tokens.remotePage
+      if (!remotePageId) {
+        return
+      }
+      const state = useAppStore.getState()
+      const currentEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+      const pageStillExists =
+        useAppStore
+          .getState()
+          .browserPagesByWorkspace[browserTab.workspaceId]?.some(
+            (page) => page.id === browserTab.id
+          ) ?? false
+      if (currentEnvironmentId === activeRuntimeEnvironmentId && pageStillExists) {
+        return
+      }
+      const removedHandle = state.removeRemoteBrowserPageHandle(browserTab.id, remotePageId)
+      lifecycle.tokens.setRemotePage(null)
+      if (!removedHandle) {
+        return
+      }
+      // Why: remote tabs outlive React components on the daemon; close only when the local page or its runtime environment is gone.
+      void callRuntimeRpc(
+        { kind: 'environment', environmentId: removedHandle.environmentId },
+        'browser.tabClose',
+        { worktree: runtimeWorktree, page: removedHandle.remotePageId },
+        { timeoutMs: 15_000, suppressFeatureInteraction: true }
+      ).catch(() => {})
+    }
+  }, [
     activeRuntimeEnvironmentId,
-    browserTabId: browserTab.id,
-    workspaceId: browserTab.workspaceId,
+    browserTab.id,
+    browserTab.workspaceId,
     lifecycle,
     runtimeWorktree,
     worktreeId
-  })
+  ])
 
   return {
     lifecycle,

@@ -22,7 +22,6 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getLocalWorkspacePortSections,
-  shouldShowCenteredPortsEmpty,
   shouldShowLocalWorkspacePortSections
 } from './local-workspace-port-sections'
 import { LocalPortSection } from './local-port-section'
@@ -31,6 +30,7 @@ import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
 import { useRuntimePortRowForwarding } from '../use-runtime-port-row-forwarding'
 import { RuntimeForwardedPortsSection } from '../runtime-forwarded-ports-section'
 import { RuntimePortsEmptyText } from '../runtime-ports-empty-text'
+import { remotePortsPanelLayout } from './local-workspace-ports-panel-cloud'
 
 export function LocalWorkspacePortsPanel({
   isVisible,
@@ -223,17 +223,12 @@ export function LocalWorkspacePortsPanel({
     otherWorkspacePorts,
     externalPorts
   })
-  const remoteOnlyForwards =
-    runtimeForwarding?.forwards.filter(
-      (forward) => !displayScan?.ports.some((port) => port.port === forward.remotePort)
-    ) ?? []
-  const showCenteredEmpty = shouldShowCenteredPortsEmpty(displayScan, {
-    activePorts,
-    otherWorkspacePorts,
-    externalPorts,
-    remoteOnlyForwards,
-    hasFooter: Boolean(footer)
-  })
+  const { remoteOnlyForwards, showCenteredEmpty } = remotePortsPanelLayout(
+    displayScan,
+    runtimeForwarding,
+    Boolean(footer),
+    { activePorts, otherWorkspacePorts, externalPorts }
+  )
 
   if (!activeRepoId) {
     return (

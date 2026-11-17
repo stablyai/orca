@@ -38,7 +38,7 @@ import {
   settleCloudAgentRestart
 } from '@/lib/orca-cloud/cloud-agent-restart-attempt'
 import { selectReadyAccountRestartPtyIds } from './pane-account-restart-readiness'
-import { runReadyPaneAccountRestarts } from './use-ready-pane-account-restarts'
+import { runReadyPaneAccountRestarts } from './run-ready-pane-account-restarts-cloud'
 import { resolveTuiAgentLaunchRawArgs } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
 
@@ -69,19 +69,21 @@ function seed(state: AgentStatusEntry['state']): void {
         ptyIdsByLeafId: { [LEAF]: PTY }
       }
     },
-    agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({
-      [PANE_KEY]: {
-        paneKey: PANE_KEY,
-        tabId: TAB,
-        state,
-        prompt: '',
-        updatedAt: 1,
-        stateStartedAt: 1,
-        stateHistory: [],
-        agentType: 'claude',
-        providerSession: { key: 'session_id', id: 'sess-1' }
-      }
-    }))
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      Object.entries({
+        [PANE_KEY]: {
+          paneKey: PANE_KEY,
+          tabId: TAB,
+          state,
+          prompt: '',
+          updatedAt: 1,
+          stateStartedAt: 1,
+          stateHistory: [],
+          agentType: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-1' }
+        }
+      })
+    )
   })
 }
 
@@ -114,7 +116,10 @@ describe('Restart through the account-restart runner', () => {
   afterEach(() => {
     resetCloudRunningSignoutForTest()
     resetCloudAgentRestartsForTest()
-    useAppStore.setState({ pendingPaneAccountRestarts: {}, agentStatusByPaneKey: acceptedAgentStatuses() })
+    useAppStore.setState({
+      pendingPaneAccountRestarts: {},
+      agentStatusByPaneKey: acceptedAgentStatuses()
+    })
     vi.useRealTimers()
   })
 
@@ -224,16 +229,21 @@ describe('Restart on a paired (remote) pane', () => {
           ptyIdsByLeafId: { [OTHER_LEAF]: OTHER }
         }
       },
-      agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({
-        [PANE_KEY]: entry(TAB, LEAF),
-        [makePaneKey(OTHER_TAB, OTHER_LEAF)]: entry(OTHER_TAB, OTHER_LEAF)
-      }))
+      agentStatusByPaneKey: acceptedAgentStatuses(
+        Object.entries({
+          [PANE_KEY]: entry(TAB, LEAF),
+          [makePaneKey(OTHER_TAB, OTHER_LEAF)]: entry(OTHER_TAB, OTHER_LEAF)
+        })
+      )
     })
   })
   afterEach(() => {
     resetCloudRunningSignoutForTest()
     resetCloudAgentRestartsForTest()
-    useAppStore.setState({ pendingPaneAccountRestarts: {}, agentStatusByPaneKey: acceptedAgentStatuses() })
+    useAppStore.setState({
+      pendingPaneAccountRestarts: {},
+      agentStatusByPaneKey: acceptedAgentStatuses()
+    })
     vi.useRealTimers()
   })
 
@@ -720,7 +730,9 @@ describe('Restart on a paired (remote) pane', () => {
   // An account switch on a paired pane reattached to the old agent and never relaunched.
   it('an account-switch restart on a paired pane stops that host terminal, then reconnects', async () => {
     useAppStore.setState({
-      agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({ [PANE_KEY]: { ...entry(TAB, LEAF), state: 'done' } }))
+      agentStatusByPaneKey: acceptedAgentStatuses(
+        Object.entries({ [PANE_KEY]: { ...entry(TAB, LEAF), state: 'done' } })
+      )
     })
     useAppStore.getState().queuePaneAccountRestarts([REMOTE], 'claude')
     const stopRemotePane = vi.fn(() => Promise.resolve())
@@ -737,7 +749,9 @@ describe('Restart on a paired (remote) pane', () => {
     cloud.ids.add('env-1')
     try {
       useAppStore.setState({
-        agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({ [PANE_KEY]: { ...entry(TAB, LEAF), state: 'done' } }))
+        agentStatusByPaneKey: acceptedAgentStatuses(
+          Object.entries({ [PANE_KEY]: { ...entry(TAB, LEAF), state: 'done' } })
+        )
       })
       useAppStore.getState().queuePaneAccountRestarts([REMOTE], 'claude')
       const handleRestartPane = runRemote(() => Promise.resolve())

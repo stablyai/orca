@@ -10,26 +10,19 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../OrcaSignInProgress'
-import { useOrcaCloudApiAvailable } from '@/hooks/useOrcaCloudApiAvailability'
-import { AccountMfaRow } from './AccountMfaRow'
-import { AccountTeamAdminRow } from './AccountTeamAdminRow'
-import { GitHubIdentityRow } from './GitHubIdentityRow'
-import type { OrcaProfileReconnectReason } from '../../../../../../shared/orca-profile-reconnect-reason'
+import {
+  HiddenWithOrcaCloud,
+  OrcaAccountCloudRows,
+  orcaCloudAccountStatusCopy
+} from './OrcaAccountCloudRows'
 
-export function accountStatusCopy(
+function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
   email: string | undefined,
-  t: Translate = translate,
-  reconnectReason?: OrcaProfileReconnectReason
+  t: Translate = translate
 ): string {
   if (state === 'connected') {
     return email ?? t('auto.components.settings.orcaAccount.connected', 'Connected')
-  }
-  if (state === 'reconnect-required' && reconnectReason === 'sso-required') {
-    return t(
-      'auto.components.settings.orcaAccount.ssoRequired',
-      'Your team now requires single sign-on. Sign in again and choose Sign in with SSO.'
-    )
   }
   if (state === 'reconnect-required') {
     return t(
@@ -78,7 +71,6 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
-  const cloudAvailable = useOrcaCloudApiAvailable()
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'
@@ -119,12 +111,8 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               ) : null}
             </div>
             <p className="truncate text-xs text-muted-foreground">
-              {accountStatusCopy(
-                authStatus?.state,
-                authStatus?.cloud?.email,
-                t,
-                authStatus?.reconnectReason
-              )}
+              {orcaCloudAccountStatusCopy(authStatus, t) ??
+                accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
             </p>
           </div>
           {connected ? (
@@ -147,18 +135,9 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </div>
 
-        {/* The person's own GitHub for cloud commits; only signed in to Orca Cloud. */}
-        {connected && cloudAvailable ? <GitHubIdentityRow /> : null}
+        <OrcaAccountCloudRows connected={connected} />
 
-        {/* Their own second factor: status, and a link to the account page that manages it. */}
-        {connected && cloudAvailable ? <AccountMfaRow /> : null}
-
-        {/* Team, billing and admin are managed in the web console; this row is the way there. */}
-        {connected && cloudAvailable ? <AccountTeamAdminRow /> : null}
-
-        {/* With Orca Cloud the page is identity + Sign out (and the console row); agents and
-            the rest of Orca Cloud have their own entries in the group right beside it. */}
-        {cloudAvailable ? null : (
+        <HiddenWithOrcaCloud>
           <div className="space-y-4 border-t border-border/60 pt-5">
             <SettingsGroupHeader
               className="px-0"
@@ -203,7 +182,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               />
             </div>
           </div>
-        )}
+        </HiddenWithOrcaCloud>
       </div>
 
       <OrcaProfileSignOutConfirmDialog

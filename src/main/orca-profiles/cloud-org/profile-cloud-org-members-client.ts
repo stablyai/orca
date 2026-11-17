@@ -1,4 +1,3 @@
-import type { OrcaOrgMemberMfa } from '../../../shared/orca-account-mfa'
 import type {
   OrcaOrgMember,
   OrcaOrgMembersRoster,
@@ -8,6 +7,7 @@ import type {
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { OrcaCloudRequestError } from '../cloud-auth/profile-cloud-client'
+import { cloudOrgMemberFields } from './profile-cloud-org-member-cloud-fields'
 
 const CLOUD_REQUEST_TIMEOUT_MS = 30_000
 const ORG_ROLES: readonly OrcaOrgRole[] = ['owner', 'admin', 'member']
@@ -41,35 +41,6 @@ function normalizeTimestamp(value: unknown): number {
   return Date.now()
 }
 
-// The renderer loads this image, so only a plain https URL from auth is kept.
-function optionalPictureUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length > 2048) {
-    return undefined
-  }
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : undefined
-  } catch {
-    return undefined
-  }
-}
-
-const MEMBER_MFA: readonly OrcaOrgMemberMfa[] = ['on', 'off', 'pending', 'sso']
-
-// Absent for plain members (the server leaves it out); an unknown value is dropped, never guessed.
-function normalizeMemberMfa(
-  record: Record<string, unknown>
-): Pick<OrcaOrgMember, 'mfa' | 'mfaDeadline'> {
-  const mfa = MEMBER_MFA.find((status) => status === record.mfa)
-  if (!mfa) {
-    return {}
-  }
-  const deadline = record.mfaDeadline
-  return mfa === 'pending' && typeof deadline === 'number' && Number.isFinite(deadline)
-    ? { mfa, mfaDeadline: deadline }
-    : { mfa }
-}
-
 function normalizeMember(value: unknown): OrcaOrgMember | null {
   if (!value || typeof value !== 'object') {
     return null
@@ -84,11 +55,8 @@ function normalizeMember(value: unknown): OrcaOrgMember | null {
     userId: userId ?? null,
     email,
     displayName: optionalString(record.displayName),
-    ...(optionalPictureUrl(record.pictureUrl)
-      ? { pictureUrl: optionalPictureUrl(record.pictureUrl) }
-      : {}),
     role: normalizeRole(record.role, 'member'),
-    ...normalizeMemberMfa(record)
+    ...cloudOrgMemberFields(record)
   }
 }
 

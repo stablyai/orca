@@ -13,7 +13,6 @@ import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { getWorktreeDeleteErrorToShow } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { DeleteWorktreeLineageNotice } from './DeleteWorktreeLineageNotice'
-import { DeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import { DeleteWorktreeDialogDescription } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeWarningPanels } from './DeleteWorktreeWarningPanels'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
@@ -367,35 +366,29 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         />
 
         <DialogFooter>
-          <cloudDelete.CloudDeleteFooter
+          <cloudDelete.DeleteWorktreeDialogFooter
             cloud={cloud}
-            isDeleting={isDeleting}
+            onCloudDelete={() => handleDelete(true)}
+            isMainWorktree={isMainWorktree}
+            isDeleting={isDeleting || isSavingForcePreference}
+            isDetachingChildren={isDetachingChildren}
+            deleteDisabled={preserveChildrenSelected && !canPreserveChildren}
+            canForceDelete={canForceDelete}
             onCancel={() => handleOpenChange(false)}
-            onDelete={() => handleDelete(true)}
-            cancelButtonRef={confirmButtonRef}
-          >
-            <DeleteWorktreeDialogFooter
-              isMainWorktree={isMainWorktree}
-              isDeleting={isDeleting || isSavingForcePreference}
-              isDetachingChildren={isDetachingChildren}
-              deleteDisabled={preserveChildrenSelected && !canPreserveChildren}
-              canForceDelete={canForceDelete}
-              onCancel={() => handleOpenChange(false)}
-              onForceDelete={
-                preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
-              }
-              onSavingChange={setIsSavingForcePreference}
-              onDelete={
-                preserveChildrenSelected
-                  ? handleDetachAndDelete
-                  : canDeleteAllLineage
-                    ? handleDeleteAll
-                    : () => handleDelete(false)
-              }
-              onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
-              confirmButtonRef={confirmButtonRef}
-            />
-          </cloudDelete.CloudDeleteFooter>
+            onForceDelete={
+              preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
+            }
+            onSavingChange={setIsSavingForcePreference}
+            onDelete={
+              preserveChildrenSelected
+                ? handleDetachAndDelete
+                : canDeleteAllLineage
+                  ? handleDeleteAll
+                  : () => handleDelete(false)
+            }
+            onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
+            confirmButtonRef={confirmButtonRef}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>

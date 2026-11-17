@@ -24,11 +24,8 @@ import {
   exchangeOrcaCloudAuthCode,
   revokeOrcaCloudSession
 } from './profile-cloud-client'
-import {
-  beginOrcaCloudPkceFlow,
-  pkceSignInOptions,
-  type OrcaCloudAuthorizationCode
-} from './profile-cloud-pkce'
+import { beginOrcaCloudPkceFlow, type OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
+import { continueCloudSetupInBrowser, pkceSignInOptions } from './profile-cloud-setup-sign-in'
 import {
   createCloudLinkedOrcaProfileRecord,
   linkOrcaProfileToCloud,
@@ -92,59 +89,49 @@ export async function connectCurrentOrcaProfile(
   }
 
   const attempt = ++nextCloudConnectAttempt
+  const browserWait = new AbortController()
+  startOrcaCloudSignInProgress(attempt, () => browserWait.abort())
+  let respondToBrowser: OrcaCloudAuthorizationCode['respond'] | undefined
   // Cancel (or a newer attempt) aborts this one at any stage before the session is saved.
-  const attemptAbort = new AbortController()
-  let browser: Pick<OrcaCloudAuthorizationCode, 'respond' | 'redirect'> | undefined
-  // Every outcome also answers the browser tab still waiting on the loopback callback.
+  const stale = (): boolean => attempt < linkedCloudConnectAttempt || browserWait.signal.aborted
+  let end: 'timed-out' | undefined
   const finish = (result: ConnectCurrentOrcaProfileResult): ConnectCurrentOrcaProfileResult => {
-    browser?.respond(
+    respondToBrowser?.(
       result.status === 'failed'
         ? { status: 'failed', error: result.error }
         : { status: result.auth.state === 'connected' ? 'connected' : 'cancelled' }
     )
     return result
   }
-  const cancelled = (): ConnectCurrentOrcaProfileResult =>
-    finish({
-      status: 'cancelled',
-      auth: getCurrentOrcaProfileAuthStatus(userDataPath)
-    })
-  const stale = (): boolean => attempt < linkedCloudConnectAttempt || attemptAbort.signal.aborted
-  let end: 'timed-out' | undefined
-  startOrcaCloudSignInProgress(attempt, () => attemptAbort.abort())
   try {
     const code = await beginOrcaCloudPkceFlow(configState.config, active.profile.id, {
-      signal: attemptAbort.signal,
+      signal: browserWait.signal,
       onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link),
       ...pkceSignInOptions(setup)
     })
-    browser = code
+    respondToBrowser = code.respond
     // The callback listener has closed, so its browser link is dead.
     setOrcaCloudSignInLink(attempt, null)
     if (stale()) {
-      return cancelled()
+      return finish({
+        status: 'cancelled',
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
+      })
     }
     const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
-      code: code.code,
-      codeVerifier: code.codeVerifier,
-      nonce: code.nonce,
-      redirectUri: code.redirectUri,
-      state: code.state,
+      ...code,
       localProfileId: active.profile.id
     })
     if (stale()) {
-      return cancelled()
+      return finish({
+        status: 'cancelled',
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
+      })
     }
     signInCloudSession(active.profile.id, userDataPath, exchange)
     const list = linkOrcaProfileToCloud(active.profile.id, exchange.cloud, userDataPath)
     linkedCloudConnectAttempt = attempt
-    if (setup && 'afterSignIn' in setup) {
-      // Cloud setup continues in the same tab when it has a next page to show.
-      const next = await setup.afterSignIn().catch(() => null)
-      if (next) {
-        code.redirect(next)
-      }
-    }
+    await continueCloudSetupInBrowser(setup, code)
     return finish({
       status: 'connected',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),
@@ -155,10 +142,16 @@ export async function connectCurrentOrcaProfile(
     const message = error instanceof Error ? error.message : String(error)
     if (!stale() && message === 'orca_cloud_auth_timeout' && attempt === nextCloudConnectAttempt) {
       end = 'timed-out'
-      return finish({ status: 'timed-out', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
+      return finish({
+        status: 'timed-out',
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
+      })
     }
-    if (attemptAbort.signal.aborted || ORCA_CLOUD_AUTH_STOPPED_ERRORS.has(message)) {
-      return cancelled()
+    if (browserWait.signal.aborted || ORCA_CLOUD_AUTH_STOPPED_ERRORS.has(message)) {
+      return finish({
+        status: 'cancelled',
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
+      })
     }
     return finish({
       status: 'failed',
@@ -167,7 +160,7 @@ export async function connectCurrentOrcaProfile(
     })
   } finally {
     // Every return above answered the tab already; this only covers an unexpected throw.
-    browser?.respond({ status: 'cancelled' })
+    respondToBrowser?.({ status: 'cancelled' })
     endOrcaCloudSignInProgress(attempt, end)
   }
 }

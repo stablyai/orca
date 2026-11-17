@@ -1,5 +1,4 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption,
@@ -9,13 +8,28 @@ import {
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'
-import { ORCA_CLOUD_SANDBOX_SPEC } from '../../../../../shared/hosted-sandbox/hosted-sandbox-wire'
+import {
+  getOrcaCloudDetail,
+  isOrcaCloudRecipe,
+  matchOrcaCloudRow,
+  RUN_TARGET_ORCA_CLOUD_KEY,
+  withOrcaCloudRow,
+  withoutOrcaCloudRecipes,
+  type OrcaCloudRunTargetRow
+} from './run-target-options-cloud'
+
+export {
+  getOrcaCloudDetail,
+  isOrcaCloudRecipe,
+  isOrcaCloudSelection,
+  ORCA_CLOUD_LABEL,
+  RUN_TARGET_ORCA_CLOUD_KEY
+} from './run-target-options-cloud'
 
 export type EphemeralVmRecipeOption = NonNullable<OrcaHooks['environmentRecipes']>[number]
 
 export const RUN_TARGET_ADD_HOST_KEY = 'add-host'
 export const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
-export const RUN_TARGET_ORCA_CLOUD_KEY = 'orca-cloud'
 
 /** Submenu item keys, used for keyboard arming and `aria-activedescendant`. */
 export const RUN_TARGET_ADD_SSH_HOST_ITEM = 'add-ssh-host'
@@ -27,43 +41,12 @@ export type RunTargetSubmenu = 'recipes' | 'add-host'
 export type RunTargetRowModel =
   | { key: string; kind: 'ready'; option: ReadyProjectHostSetupOption }
   | { key: string; kind: 'needs-setup'; option: NeedsSetupProjectHostOption }
-  | {
-      key: typeof RUN_TARGET_ORCA_CLOUD_KEY
-      kind: 'orca-cloud'
-      /** Null for the sign-in/upsell row shown before the account can use Orca Cloud. */
-      recipe: EphemeralVmRecipeOption | null
-    }
+  | OrcaCloudRunTargetRow
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
 
 export function getEphemeralVmLabel(t: Translate = translate): string {
   return t('auto.components.NewWorkspaceComposerCard.customEnvironments', 'Custom environments')
-}
-
-export function isOrcaCloudRecipe(recipe: EphemeralVmRecipeOption): boolean {
-  return recipe.provider === 'orca-cloud'
-}
-
-export function isOrcaCloudSelection({
-  ephemeralVmRecipes,
-  selectedEphemeralVmRecipeId
-}: {
-  ephemeralVmRecipes?: readonly EphemeralVmRecipeOption[]
-  selectedEphemeralVmRecipeId?: string | null
-}): boolean {
-  const selected = ephemeralVmRecipes?.find((recipe) => recipe.id === selectedEphemeralVmRecipeId)
-  return selected ? isOrcaCloudRecipe(selected) : false
-}
-
-export function getOrcaCloudDetail(t: Translate = translate): string {
-  return `${t('auto.components.new.workspace.RunTargetCombobox.orcaCloudHosted', 'Sandbox')} · ${t(
-    'auto.components.new.workspace.RunTargetCombobox.orcaCloudSpecs2',
-    '{{value0}} vCPU · {{value1}} GB',
-    {
-      value0: String(ORCA_CLOUD_SANDBOX_SPEC.vcpus),
-      value1: String(ORCA_CLOUD_SANDBOX_SPEC.memoryGb)
-    }
-  )}`
 }
 
 export function getRecipeCommandDisplay(command: string): string {
@@ -137,11 +120,7 @@ function matches(haystack: string, query: string): boolean {
 function buildHostRows(
   hostOptions: readonly ProjectHostSetupOption[],
   query: string
-): {
-  readyRows: RunTargetRowModel[]
-  needsSetupRows: RunTargetRowModel[]
-  hiddenHostCount: number
-} {
+): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
   const hostMatches = (option: ProjectHostSetupOption): boolean =>
     query === '' ||
     matches(option.label, query) ||
@@ -167,19 +146,19 @@ function buildHostRows(
     // Why the query again: ranks an exact name first so typing it always reaches the host.
     { query }
   )
-  return {
-    readyRows: ready.map((option) => ({
+  const rows: RunTargetRowModel[] = [
+    ...ready.map((option) => ({
       key: getRunTargetHostRowKey(option),
       kind: 'ready' as const,
       option
     })),
-    needsSetupRows: needsSetup.shown.map(({ id, option }) => ({
+    ...needsSetup.shown.map(({ id, option }) => ({
       key: `needs:${id}`,
       kind: 'needs-setup' as const,
       option
-    })),
-    hiddenHostCount: needsSetup.hiddenCount
-  }
+    }))
+  ]
+  return { rows, hiddenHostCount: needsSetup.hiddenCount }
 }
 
 function matchRecipes(
@@ -194,24 +173,6 @@ function matchRecipes(
       matches(getEphemeralVmLabel(t), query) ||
       matches(recipe.description ?? '', query)
   )
-}
-
-export const ORCA_CLOUD_LABEL = 'Orca Cloud'
-
-function matchOrcaCloud(
-  recipes: readonly EphemeralVmRecipeOption[],
-  offerWithoutRecipe: boolean,
-  query: string,
-  t?: Translate
-): { recipe: EphemeralVmRecipeOption | null } | null {
-  const recipe = recipes.find(isOrcaCloudRecipe) ?? null
-  if (!recipe && !offerWithoutRecipe) {
-    return null
-  }
-  if (query !== '' && !matches(ORCA_CLOUD_LABEL, query) && !matches(getOrcaCloudDetail(t), query)) {
-    return null
-  }
-  return { recipe }
 }
 
 function buildSubmenuRows(hasRecipes: boolean, hasAddHost: boolean): RunTargetRowModel[] {
@@ -280,30 +241,11 @@ export function buildRunTargetRows(
   hiddenHostCount: number
 } {
   const trimmed = query.trim().toLowerCase()
-  // Orca Cloud is a first-class target, so it never also appears inside the recipe submenu.
-  const orcaCloud = matchOrcaCloud(recipes, orcaCloudOffered, trimmed, t)
-  const matchedRecipes = matchRecipes(
-    recipes.filter((recipe) => !isOrcaCloudRecipe(recipe)),
-    trimmed,
-    t
-  )
+  const orcaCloud = matchOrcaCloudRow(recipes, orcaCloudOffered, trimmed, t)
+  const matchedRecipes = matchRecipes(withoutOrcaCloudRecipes(recipes), trimmed, t)
   const hostRows = buildHostRows(hostOptions, trimmed)
-  const isLocalRow = (row: RunTargetRowModel): boolean =>
-    row.kind === 'ready' && row.option.hostId === LOCAL_EXECUTION_HOST_ID
   const rows: RunTargetRowModel[] = [
-    ...hostRows.readyRows.filter(isLocalRow),
-    // Right under this machine, so it never scrolls away behind a long host list.
-    ...(orcaCloud
-      ? [
-          {
-            key: RUN_TARGET_ORCA_CLOUD_KEY,
-            kind: 'orca-cloud',
-            recipe: orcaCloud.recipe
-          } satisfies RunTargetRowModel
-        ]
-      : []),
-    ...hostRows.readyRows.filter((row) => !isLocalRow(row)),
-    ...hostRows.needsSetupRows,
+    ...withOrcaCloudRow(hostRows.rows, orcaCloud),
     ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost)
   ]
   return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }

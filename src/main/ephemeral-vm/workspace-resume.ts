@@ -8,7 +8,6 @@ import {
   getEphemeralVmRecipeResultPairingCode
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getPreferredPairedRuntimeConnection } from '../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   EphemeralVmFailureError,
   ephemeralVmFailureFromError,
@@ -16,22 +15,17 @@ import {
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resumeEphemeralVmRuntime } from './runtime-service'
 import { syncHostedSessions } from '../hosted-sandbox/hosted-session-sync'
-import { isCloudWorkspaceArchivedOnControlPlane } from '../hosted-sandbox/hosted-workspace-runtime'
 import {
-  isCloudWorkspaceAsleepOnControlPlane,
-  markCloudRuntimeSleptElsewhere
-} from '../hosted-sandbox/hosted-remote-sleep'
-import { CLOUD_WORKSPACE_ARCHIVED_ERROR } from '../../shared/hosted-sandbox/cloud-workspace-api'
+  preopenWokenSharedControl,
+  refreshAfterWokenControl,
+  startCloudArchivedCheck,
+  startCloudWake,
+  withCloudSleptElsewhere,
+  type WokenServerReopenOptions
+} from './workspace-resume-cloud'
 import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
-import { applyResumedRuntimePairing, probeSavedPairing } from './runtime-resume-pairing'
-import { isQuietWake, noteQuietWakeResumed } from './quiet-wakes'
-import { getRecipeVmWaker } from '../runtime/workspaces/sleep/recipe-vm-waker-registry'
-import {
-  preconnectWokenServer,
-  proveSavedPairingViaControl,
-  waitForWokenControl
-} from './woken-server-control'
+import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 import {
   isSshUserDisconnected,
@@ -43,7 +37,6 @@ import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environmen
 import { reconnectSharedControlIfIdle } from '../ipc/runtime-environments/runtime-environment-shared-control-reconnect'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
-  ensureRemoteRuntimeSharedControlConnection,
   getRuntimeEnvironmentStatusOwner,
   reconnectRemoteRuntimeSharedControlConnection
 } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
@@ -66,14 +59,7 @@ export async function resumeEphemeralVmWorkspace(
   if (!found) {
     return null
   }
-  // Slept from the CLI, the phone or another window: the record still says running, and the
-  // control plane says otherwise. Resume it now instead of waiting minutes for lost contact.
-  const runtime =
-    found.status === 'running' &&
-    found.recipe?.provider === 'orca-cloud' &&
-    (await isCloudWorkspaceAsleepOnControlPlane(workspaceId).catch(() => false))
-      ? (markCloudRuntimeSleptElsewhere(userDataPath, found) ?? found)
-      : found
+  const runtime = await withCloudSleptElsewhere(userDataPath, workspaceId, found)
   // A VM recorded as up whose host Orca gave up reaching may have been stopped or reclaimed by its
   // provider (#34089): its recipe's resume brings it back. A failure there keeps the record as it
   // was, so a VM that was only out of reach is still reconnected as before.
@@ -92,14 +78,7 @@ export async function resumeEphemeralVmWorkspace(
       updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { status: runtime.status })
     }
   }
-  // An archived Orca Cloud workspace is browsed from its archive; only Unarchive wakes it, so a
-  // stale window (or a cold start before its status loaded) can never wake it by opening it. The
-  // control plane refuses to resume an archive, so the check runs alongside the resume instead of
-  // adding a round trip in front of every wake; it only names the refusal.
-  const archivedCheck =
-    runtime.recipe?.provider === 'orca-cloud'
-      ? isCloudWorkspaceArchivedOnControlPlane(workspaceId).catch(() => false)
-      : null
+  const archivedCheck = startCloudArchivedCheck(runtime, workspaceId)
   // After the recipe marked the VM running, an SSH host Orca cannot reach again is still a failed
   // resume, saved with its reason so the row can explain it after a restart.
   const failAfterResume = (error: unknown): void => {
@@ -121,64 +100,22 @@ export async function resumeEphemeralVmWorkspace(
     }
     throw new Error(RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE)
   }
-  const wakeStartedAt = Date.now()
-  // Hosted VMs keep their server endpoint across a stop, so the control socket can dial from the
-  // saved pairing while the VM boots and connect the moment its server listens.
-  const preconnectEnvironmentId =
-    runtime.recipe?.provider === 'orca-cloud' &&
-    runtime.connectionMode === 'orca-server' &&
-    runtime.runtimeEnvironmentId &&
-    // A lost-contact recovery may still reach the old boot; only a clean wake pre-connects.
-    !lostContact &&
-    !isRuntimeEnvironmentManuallyDisconnected(runtime.runtimeEnvironmentId)
-      ? runtime.runtimeEnvironmentId
-      : null
-  const stopPreconnect = preconnectEnvironmentId
-    ? preconnectWokenServer(userDataPath, preconnectEnvironmentId, () => {
-        // Only while this wake is still on: a sleep or a failed wake leaves the record asleep.
-        const current = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
-        return (
-          current?.status === 'running' || getRecipeVmWaker()?.state(workspaceId, true) === 'waking'
-        )
-      })
-    : () => {}
-  let result: Awaited<ReturnType<typeof resumeEphemeralVmRuntime>>
-  try {
-    result = await resumeEphemeralVmRuntime({
-      userDataPath,
-      repoPath: recipeContext.repoPath,
-      recipe: recipeContext.recipe,
-      runtimeId: runtime.id
-    })
-  } catch (error) {
-    stopPreconnect()
-    throw error
-  }
+  const cloudWake = startCloudWake(userDataPath, workspaceId, runtime, lostContact, archivedCheck)
+  const result = await resumeEphemeralVmRuntime({
+    userDataPath,
+    repoPath: recipeContext.repoPath,
+    recipe: recipeContext.recipe,
+    runtimeId: runtime.id
+  }).catch(cloudWake.stopAndRethrow)
   if (!result.ok) {
-    stopPreconnect()
     restoreAfterFailedRecovery()
-    if (isQuietWake(workspaceId)) {
-      // A wake on intent that nobody opened: no failed resume is saved for the row to show.
-      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-        status: runtime.status,
-        lifecycleLastError: null
-      })
-    }
-    if (archivedCheck && (await archivedCheck)) {
-      // Not a failed resume: the workspace is archived. Leave the record as it was.
-      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-        status: runtime.status,
-        lifecycleLastError: null
-      })
-      throw new Error(CLOUD_WORKSPACE_ARCHIVED_ERROR)
-    }
+    await cloudWake.failed()
     throw new EphemeralVmFailureError({
       error: result.error,
       ...pickEphemeralVmFailureCode(result)
     })
   }
-  // The VM really resumed (not an early return on a VM already up): a quiet wake may count it.
-  noteQuietWakeResumed(workspaceId)
+  cloudWake.resumed()
   if (lostContact && runtime.runtimeEnvironmentId) {
     // The resume restarted the VM; its server's old failures say nothing about the new boot.
     clearRuntimeEnvironmentContactLoss(runtime.runtimeEnvironmentId)
@@ -199,21 +136,7 @@ export async function resumeEphemeralVmWorkspace(
       environmentId: runtime.runtimeEnvironmentId,
       pairingCode,
       invalidateTransport: invalidateRuntimeEnvironmentTransport,
-      // The wake's own reconnect proves the kept token; a separate probe first would put one more
-      // connection setup between the click and the terminal.
-      confirmInBackground: true,
-      // A pre-connected control socket that authenticated against the woken server already proved
-      // the kept token: one handshake per wake. Only without it does the standalone probe run.
-      ...(preconnectEnvironmentId
-        ? {
-            probeSavedPairing: (pairedConnection) =>
-              proveSavedPairingViaControl(preconnectEnvironmentId, wakeStartedAt, () =>
-                probeSavedPairing(pairedConnection)
-              )
-          }
-        : {}),
-      onRepairedInBackground: (repaired) =>
-        noteRecipeVmWakePairing(repaired.id, repaired.pairingRevision ?? repaired.createdAt, true)
+      ...cloudWake.pairingOptions
     })
     noteRecipeVmWakePairing(
       environment.id,
@@ -222,12 +145,7 @@ export async function resumeEphemeralVmWorkspace(
     )
   }
   if (connection.type !== 'ssh' && runtime.runtimeEnvironmentId) {
-    reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId, {
-      // A hosted VM always runs a shared-control server, so its control socket can dial alongside
-      // the health probe instead of after the probe confirms the capability (one setup saved).
-      preopenSharedControl: runtime.recipe?.provider === 'orca-cloud',
-      wakeStartedAt
-    })
+    reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId, cloudWake.reopen)
   }
   // Suspend tore down the runtime-owned SSH transport, so an SSH VM reconnects even when its
   // recipe had no resume step to run.
@@ -286,40 +204,20 @@ function isPairedServerContactLost(environmentId: string): boolean {
 function reestablishWokenServer(
   userDataPath: string,
   environmentId: string,
-  options: { preopenSharedControl?: boolean; wakeStartedAt?: number } = {}
+  options: WokenServerReopenOptions = {}
 ): void {
   setTimeout(async () => {
     try {
-      if (options.preopenSharedControl) {
-        ensureRemoteRuntimeSharedControlConnection(
-          environmentId,
-          getPreferredPairedRuntimeConnection(await resolveEnvironment(userDataPath, environmentId))
-        )
-      }
+      await preopenWokenSharedControl(userDataPath, environmentId, options)
       reconnectSharedControlIfIdle({
         getDiagnostics: () => getRemoteRuntimeSharedControlDiagnostics(environmentId),
         reconnectNow: () => reconnectRemoteRuntimeSharedControlConnection(environmentId)
       })
-      const refreshStatus = async (): Promise<void> => {
-        try {
-          await (
-            await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)
-          ).refresh({
-            reconnect: true
-          })
-        } catch {
-          // The status owner reports its own failures; this reopen is best effort.
-        }
-      }
-      if (options.preopenSharedControl && options.wakeStartedAt !== undefined) {
-        // Ride the control socket once it is up (one handshake) rather than open a second one.
-        void waitForWokenControl(environmentId, options.wakeStartedAt).then(
-          refreshStatus,
-          refreshStatus
-        )
-      } else {
-        void refreshStatus()
-      }
+      refreshAfterWokenControl(environmentId, options, async () => {
+        void (await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId))
+          .refresh({ reconnect: true })
+          .catch(() => {})
+      })
     } catch (error) {
       console.warn('[ephemeral-vm] reconnect after wake failed', error)
     }

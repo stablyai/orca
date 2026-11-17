@@ -17,9 +17,11 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environment-host-ki
 }))
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({ assertWslHostReachable: () => {} }))
 vi.mock('./managed-orcad/runtime-environment-recipe-vm-wake', () => ({
-  RECIPE_VM_IN_FLIGHT_WAKE_HOLD_MS: 60_000,
-  awaitRecipeVmInFlightWake: wake.awaitInFlight,
   prepareRecipeVm: wake.prepare
+}))
+vi.mock('./managed-orcad/runtime-environment-recipe-vm-wake-hold', () => ({
+  RECIPE_VM_IN_FLIGHT_WAKE_HOLD_MS: 60_000,
+  awaitRecipeVmInFlightWake: wake.awaitInFlight
 }))
 
 import { resolveSubscribedRuntimeEnvironment } from './managed-orcad/runtime-environment-managed-tunnel'

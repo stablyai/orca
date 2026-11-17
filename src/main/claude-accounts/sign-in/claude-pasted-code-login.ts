@@ -1,18 +1,15 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import {
-  signInCallbackPort,
-  type HostAccountSignInChannel,
-  type HostAccountSignInPrompt
+import type {
+  HostAccountSignInChannel,
+  HostAccountSignInPrompt
 } from '../../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
+import { publishCallbackLink } from './claude-pasted-code-callback-link'
 
 // Match the desktop login window and allow time to sign in on another device.
 const LOGIN_TIMEOUT_MS = 600_000
 const MAX_SCAN_CHARS = 8_000
-// Claude prints its paste-code page right after handing BROWSER the callback link.
-const PASTE_LINK_GRACE_MS = 2_000
 const CLAUDE_AUTHORIZE_HOSTS = new Set(['claude.com', 'claude.ai'])
 const CLAUDE_SIGN_IN_CANCELLED_MESSAGE = 'Claude sign-in was cancelled.'
 export const CLAUDE_PASTED_CODE_REJECTED_MESSAGE =
@@ -141,43 +138,4 @@ export async function runClaudePastedCodeLogin(
       console.warn('[claude-accounts] Could not remove the Claude sign-in browser:', error)
     })
   }
-}
-
-/** Publishes the callback link Claude handed BROWSER, with its paste-code page as a fallback. */
-async function publishCallbackLink(
-  browser: Awaited<ReturnType<typeof prepareClaudeSignInBrowser>>,
-  signal: AbortSignal,
-  pasteUrl: () => string | null,
-  publish: (prompt: HostAccountSignInPrompt) => void,
-  fallBackToPaste: () => void
-): Promise<void> {
-  const link = await browser.nextLink(signal)
-  const callbackPort = link ? signInCallbackPort(link) : null
-  if (!link || callbackPort === null) {
-    if (signal.aborted) {
-      return
-    }
-    // No forwardable callback: the paste-code page signs in, now or whenever Claude prints it.
-    fallBackToPaste()
-    const url = pasteUrl()
-    if (url) {
-      publish({ url, userCode: null, needsCode: true })
-    }
-    return
-  }
-  const deadline = Date.now() + PASTE_LINK_GRACE_MS
-  while (!pasteUrl() && !signal.aborted && Date.now() < deadline) {
-    await delay(100, undefined, { signal }).catch(() => {})
-  }
-  if (signal.aborted) {
-    return
-  }
-  const url = pasteUrl()
-  publish({
-    url: link,
-    userCode: null,
-    needsCode: true,
-    callbackPort,
-    ...(url ? { pasteUrl: url } : {})
-  })
 }

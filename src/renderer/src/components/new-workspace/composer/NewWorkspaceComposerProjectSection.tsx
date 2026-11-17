@@ -1,7 +1,3 @@
-import { OrcaCloudNeedsRepoLine } from '../run-on/OrcaCloudNeedsRepoLine'
-import { OrcaCloudDroppedLine } from '../run-on/OrcaCloudDroppedLine'
-import { GitHubHandoffLine } from '../run-on/GitHubHandoffLine'
-import { ORCA_CLOUD_NEEDS_REPO_ID } from '../run-on/cloud-start-view'
 import React, { useMemo } from 'react'
 import { FolderPlus, LoaderCircle, PlugZap } from 'lucide-react'
 import type { AddRemoteHostMode } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
@@ -12,17 +8,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
-import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
 import { resolveComposerAddProjectDefaultHostId } from '../project-selection/composer-add-project-default-host'
-import { cloudAddProjectExtraItems } from '../ProjectComboboxCloudAddProjectEntry'
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 import { EMPTY_PROJECT_OPTIONS } from './new-workspace-composer-card-props'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
+import { projectSectionCloud } from './project-section-cloud'
 
 type NewWorkspaceComposerProjectSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -108,14 +103,20 @@ export function NewWorkspaceComposerProjectSection({
   orcaCloudAccess,
   cloudStart = null
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
-  // Cloud-only rows: while Orca Cloud is picked, and for a folder, which only starts from GitHub.
-  const cloudOnly =
-    selectedEphemeralVmRecipeId === ORCA_CLOUD_RECIPE_ID || cloudStart?.folderProject
-      ? cloudStart?.cloudOnly
-      : undefined
   const t = useTranslate()
-  // Each stopped Create moves focus to Project (quietly), where the error is.
-  const needsRepo = cloudStart?.needsGitHubRepo ?? null
+  const cloud = projectSectionCloud({
+    selectedEphemeralVmRecipeId,
+    cloudStart,
+    projectError,
+    projectDescriptionId,
+    onProjectChange,
+    onAddProject,
+    handleProjectHostSetupChange,
+    onEphemeralVmRecipeChange,
+    orcaCloudAvailability,
+    orcaCloudDropped,
+    orcaCloudAccess
+  })
   const addProjectLabel = t('auto.components.NewWorkspaceComposerCard.d6b0a96f32', 'Add project')
   const defaultAddProjectHostId = useMemo(
     () =>
@@ -147,8 +148,6 @@ export function NewWorkspaceComposerProjectSection({
   )
   return (
     <fieldset disabled={disabled} className="space-y-1">
-      {/* One row, two equal columns: Project | Run on. Picking a target never changes the rows
-          below it, so the dialog keeps its height. */}
       <div className={cn('grid gap-3', shouldShowRunTargetPicker && 'grid-cols-2')}>
         <div className="min-w-0 space-y-1">
           <div className="flex h-5 items-center justify-between gap-2">
@@ -165,9 +164,7 @@ export function NewWorkspaceComposerProjectSection({
                   defaultHostId={defaultAddProjectHostId}
                   onOpenEntryRequest={onAddProjectEntryRequest}
                   onOpenRemoteHostDialog={handleOpenRemoteHostDialog}
-                  // The button beside "Project" gets the same "Orca Cloud" group as the
-                  // list's Add project row while Run on is Orca Cloud.
-                  extraItems={cloudAddProjectExtraItems(cloudOnly?.moreAccess)}
+                  extraItems={cloud.addProjectExtraItems}
                 >
                   <Button
                     type="button"
@@ -209,57 +206,25 @@ export function NewWorkspaceComposerProjectSection({
                 selectedProjectHostSetupId,
                 selectedRepoExecutionHostId
               )}
-              onValueChange={(projectId) => {
-                cloudOnly?.clear()
-                onProjectChange(projectId)
-              }}
+              onValueChange={onProjectChange}
               onValueSelected={focusNameInput}
               onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
               addProjectMenu={comboboxAddProjectMenu}
-              // While Orca Cloud is picked, GitHub repositories with no clone here.
-              cloudRepos={cloudOnly?.repos ?? null}
-              cloudRepoValue={cloudOnly?.picked?.fullName ?? null}
-              onCloudRepoSelected={(fullName) => {
-                cloudOnly?.pick(fullName)
-                cloudStart?.onSelectOrcaCloud()
-              }}
-              onMoreCloudAccess={cloudOnly?.moreAccess}
-              onShowMoreCloudRepos={cloudOnly?.showMore ?? null}
-              cloudReposRetry={
-                cloudOnly?.retryRepos
-                  ? { retry: cloudOnly.retryRepos, retrying: cloudOnly.retryingRepos }
-                  : null
-              }
               placeholder={
                 projectPlaceholder ??
                 t('auto.components.NewWorkspaceComposerCard.dccd26d4e4', 'Choose project')
               }
               triggerClassName="h-9 w-full border-input text-sm focus-visible:border-focus-ring focus-visible:ring-1 focus-visible:ring-focus-ring"
-              invalid={Boolean(projectError) || Boolean(needsRepo)}
-              // Waiting for a GitHub repository is a fixable precondition: amber, not red.
-              invalidTone={!projectError && needsRepo ? 'warning' : 'error'}
-              describedBy={
-                !projectError && needsRepo ? ORCA_CLOUD_NEEDS_REPO_ID : projectDescriptionId
-              }
-              focusSignal={needsRepo?.attempt ?? 0}
-              openSignal={cloudStart?.openRepoPickerSignal ?? 0}
+              invalid={Boolean(projectError)}
+              describedBy={projectDescriptionId}
+              {...cloud.comboboxProps}
             />
             {projectError ? (
               <p id={projectDescriptionId} className="text-[11px] text-destructive">
                 {projectError}
               </p>
-            ) : cloudOnly && cloudOnly.githubHandoff !== 'idle' ? (
-              <GitHubHandoffLine
-                phase={cloudOnly.githubHandoff}
-                onCheckAgain={cloudOnly.checkGitHubAgain}
-              />
-            ) : needsRepo ? (
-              <OrcaCloudNeedsRepoLine
-                hasRepos={needsRepo.hasRepos}
-                onAddRepository={onAddProject}
-                unreachable={needsRepo.unreachable === true}
-                onMoreAccess={cloudOnly?.moreAccess}
-              />
+            ) : cloud.projectLine ? (
+              cloud.projectLine
             ) : projectOptions.length === 0 ? (
               <p id={projectDescriptionId} className="text-[11px] text-muted-foreground">
                 {emptyProjectMessage ??
@@ -280,32 +245,23 @@ export function NewWorkspaceComposerProjectSection({
               hostOptions={projectHostSetupOptions ?? []}
               hostValue={selectedProjectHostSetupId ?? null}
               hostExecutionHostId={selectedRepoExecutionHostId}
-              onHostChange={(setupId) => {
-                cloudStart?.onUserPick()
-                handleProjectHostSetupChange(setupId)
-              }}
+              onHostChange={handleProjectHostSetupChange}
               recipes={ephemeralVmRecipes}
               recipeValue={selectedEphemeralVmRecipeId}
-              onRecipeChange={(recipeId) => {
-                cloudStart?.onUserPick()
-                onEphemeralVmRecipeChange?.(recipeId)
-              }}
+              onRecipeChange={onEphemeralVmRecipeChange}
               onAddSshHost={handleAddSshHost}
               onAddRemoteServer={handleAddRemoteServer}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
-              orcaCloudAvailability={orcaCloudAvailability}
-              {...(orcaCloudAccess ? { orcaCloudAccess } : {})}
-              // Setup happens after Start, on its own page: picking Orca Cloud just picks it.
-              {...(cloudStart ? { onSelectOrcaCloud: cloudStart.onSelectOrcaCloud } : {})}
+              {...cloud.runTargetProps}
             />
             {ephemeralVmRecipeError ? (
               <p className="whitespace-pre-line text-[11px] text-destructive">
                 {ephemeralVmRecipeError}
               </p>
-            ) : orcaCloudDropped ? (
-              <OrcaCloudDroppedLine reason={orcaCloudDropped} />
-            ) : null}
+            ) : (
+              cloud.runTargetLine
+            )}
           </div>
         ) : null}
       </div>

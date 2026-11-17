@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
+import { openPortRowMenuBelow } from './local-port-row-more-actions'
 
 const LOCAL_PORT_MENU_CONTENT_CLASS =
   '!rounded-md !border-border/60 !bg-popover !text-popover-foreground !shadow-[0_10px_24px_rgba(0,0,0,0.18)] !backdrop-blur-none'
@@ -77,18 +78,8 @@ export function LocalPortRow({
     [handleOpenBrowser]
   )
 
-  // The row menu is a context menu; this opens it under the button so keyboard and trackpad users reach Share… and the rest.
   const handleMoreActionsClick = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    menuTriggerRef.current?.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        button: 2,
-        clientX: rect.left,
-        clientY: rect.bottom
-      })
-    )
+    openPortRowMenuBelow(menuTriggerRef.current, event)
   }, [])
 
   const processLabel =
@@ -115,7 +106,6 @@ export function LocalPortRow({
     'More actions for port {{port}}',
     { port: port.port }
   )
-  const stopProcessLabel = t('auto.components.right.sidebar.PortsPanel.stopProcess', 'Stop process')
   const canStopProcess =
     port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
 
@@ -242,7 +232,7 @@ export function LocalPortRow({
           onSelect={() => onStop(port)}
         >
           <Trash2 size={13} />
-          {stopProcessLabel}
+          {t('auto.components.right.sidebar.PortsPanel.stopProcess', 'Stop process')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

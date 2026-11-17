@@ -4,16 +4,8 @@ import type { EphemeralVmRecipeDoctorResult } from '../../shared/remote-runtime/
 import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isFolderRepo, isGitRepoKind } from '../../shared/repository/repo-kind'
-import type {
-  OrcaCloudAvailability,
-  OrcaVmRecipe
-} from '../../shared/workspace-setup/orca-yaml-hook-types'
-import type { PluginService } from '../plugins/plugin-service'
-import { orcaCloudEnvironmentName } from '../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
-import {
-  getOrcaCloudAvailability,
-  withProviderRecipes
-} from '../hosted-sandbox/hosted-sandbox-install'
+import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
+import { reserveBuiltInProviderRecipes } from './ephemeral-vm-recipe-context-cloud'
 import {
   EphemeralVmFailureError,
   ephemeralVmFailure,
@@ -28,19 +20,6 @@ export type EphemeralVmRecipeListResult = {
   message?: string
   messageCode?: string
   messageParams?: Record<string, string | number>
-}
-
-export type EphemeralVmProvisionArgs = {
-  repoId: string
-  recipeId: string
-  workspaceName?: string
-  projectId?: string
-  workspaceId?: string
-  branch?: string
-  ref?: string
-  provisionId?: string
-  /** Orca Cloud: the Create press's key; a re-fired create gets the first one's sandbox. */
-  idempotencyKey?: string
 }
 
 export type EphemeralVmRecipeCatalogEntry = {
@@ -78,30 +57,6 @@ export function listRecipes(
     repoPath: repo.path,
     recipes: combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes),
     diagnostics: hooks?.environmentRecipeDiagnostics ?? []
-  }
-}
-
-// Glossary: an Orca Cloud machine is a sandbox; "VM" stays only for bring-your-own recipes.
-export function buildEphemeralEnvironmentName(
-  repo: string,
-  runtimeId: string,
-  recipe: { provider?: string }
-): string {
-  return recipe.provider === 'orca-cloud'
-    ? orcaCloudEnvironmentName(repo, runtimeId)
-    : `${repo} VM ${runtimeId.slice(-8)}`
-}
-
-/** The Run-on picker's list, plus Orca Cloud availability so it can offer sign-in or an upsell. */
-export async function listPickerRecipes(
-  store: Store,
-  repoId: string,
-  pluginService?: PluginService
-): Promise<EphemeralVmRecipeListResult & { orcaCloud: OrcaCloudAvailability }> {
-  const orcaCloud = await getOrcaCloudAvailability()
-  return {
-    ...listRecipes(store, repoId, await withProviderRecipes(pluginService, orcaCloud)),
-    orcaCloud
   }
 }
 
@@ -205,21 +160,14 @@ export function resolveRecipeForRepo(
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow
- * same-id global plugin recipes without disabling the rest of the pack. Built-in providers keep
- * their reserved ids and lead the list. */
+ * same-id global plugin recipes without disabling the rest of the pack. */
 export function combineEphemeralVmRecipes(
   repoRecipes: readonly OrcaVmRecipe[],
   pluginRecipes: readonly OrcaVmRecipe[]
 ): OrcaVmRecipe[] {
-  const builtIns = pluginRecipes.filter((recipe) => recipe.provider)
-  const reserved = new Set(builtIns.map((recipe) => recipe.id))
-  const repo = repoRecipes.filter((recipe) => !reserved.has(recipe.id))
+  const { builtIns, repo, plugins } = reserveBuiltInProviderRecipes(repoRecipes, pluginRecipes)
   const repoIds = new Set(repo.map((recipe) => recipe.id))
-  return [
-    ...builtIns,
-    ...repo,
-    ...pluginRecipes.filter((recipe) => !recipe.provider && !repoIds.has(recipe.id))
-  ]
+  return [...builtIns, ...repo, ...plugins.filter((recipe) => !repoIds.has(recipe.id))]
 }
 
 function failedRecipeRepo(repoPath: string | null, failure: EphemeralVmFailure): RecipeRepoResult {

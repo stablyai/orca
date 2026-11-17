@@ -213,14 +213,13 @@ function QuickTabBody({
   )
 
   const handleCreate = useCallback(async (): Promise<void> => {
-    const agent = quickAgent
     if (createDisabled) {
       return
     }
-    await submitQuick(agent, {
+    await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
-      setupOnly: agent === null,
-      ...(agent === null ? {} : { launchChoice: launchSelection.choice }),
+      setupOnly: quickAgent === null,
+      ...(quickAgent === null ? {} : { launchChoice: launchSelection.choice }),
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
@@ -293,9 +292,10 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const isFolderWorkspaceTarget =
-    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
-    'project-group'
+  const selectedProjectOption = cardProps.projectOptions.find(
+    (option) => option.id === cardProps.selectedProjectId
+  )
+  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
   // Run on never changes the button, and it matches the title for every target.
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)

@@ -37,11 +37,11 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: supportsCapability
 }))
 
+import { gateVmCreateOnEnvironmentCheck } from './ephemeral-vm-environment-check'
 import {
   BLOCKED_SANDBOX_SLEEP_MS,
-  gateVmCreateOnEnvironmentCheck,
   type CloudEnvironmentCheckContext
-} from './ephemeral-vm-environment-check'
+} from './ephemeral-vm-environment-check-cloud'
 import {
   cancelVmEnvironmentCheck,
   resolveVmEnvironmentCheckDecision

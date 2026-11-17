@@ -2,6 +2,7 @@ import type React from 'react'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
+import { DeleteWorktreeDialogFooter as LocalDeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   archiveInsteadOfDelete,
@@ -44,32 +45,26 @@ export function LocalDeleteTargetPreview({
 
 /** Cloud: Cancel, Archive instead, Delete (the dialog is the consent: an asleep sandbox is
  *  deleted without waking it). Everything else keeps the dialog's own footer. */
-export function CloudDeleteFooter({
+export function DeleteWorktreeDialogFooter({
   cloud,
-  isDeleting,
-  onCancel,
-  onDelete,
-  cancelButtonRef,
-  children
-}: {
+  onCloudDelete,
+  ...props
+}: React.ComponentProps<typeof LocalDeleteWorktreeDialogFooter> & {
   cloud: Worktree | null
-  isDeleting: boolean
-  onCancel: () => void
-  onDelete: () => void
-  cancelButtonRef: React.RefObject<HTMLButtonElement | null>
-  children: React.ReactNode
+  onCloudDelete: () => void
+  confirmButtonRef: React.RefObject<HTMLButtonElement | null>
 }): React.JSX.Element {
   const closeModal = useAppStore((s) => s.closeModal)
   if (!cloud) {
-    return <>{children}</>
+    return <LocalDeleteWorktreeDialogFooter {...props} />
   }
   return (
     <DeleteCloudWorkspaceFooter
-      isDeleting={isDeleting}
-      onCancel={onCancel}
+      isDeleting={props.isDeleting}
+      onCancel={props.onCancel}
       onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}
-      onDelete={onDelete}
-      cancelButtonRef={cancelButtonRef}
+      onDelete={onCloudDelete}
+      cancelButtonRef={props.confirmButtonRef}
     />
   )
 }

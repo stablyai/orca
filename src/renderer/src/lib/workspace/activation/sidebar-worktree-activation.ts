@@ -11,27 +11,11 @@ import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { ephemeralVmFailureFromError } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import {
-  getCloudWorkspaceSnapshot,
-  isCloudWorkspaceArchived,
-  noteCloudWakeProgress,
-  refreshCloudWorkspaceStatusIfStale,
-  refreshCloudWorkspaceStatus
-} from '@/lib/orca-cloud/orca-cloud-workspace-store'
-import {
-  beginWorkspaceWake,
-  endWorkspaceWake
-} from '@/components/terminal-pane/input/wake-input-buffer'
-import { CLOUD_WORKSPACE_ARCHIVED_ERROR } from '../../../../../shared/hosted-sandbox/cloud-workspace-api'
-import { isWakeActive } from '@/lib/orca-cloud/orca-cloud-workspace-state'
-import { claimPredictiveWake } from '@/lib/orca-cloud/cloud-predictive-wake'
-import {
-  isWorktreeSleepViewHeld,
-  isWorktreeSuspendCommitted,
-  releaseWorktreeSleepView
-} from '@/lib/worktree-sleep-view'
-import { requestWakeAfterSleep } from '@/lib/worktree-sleep-wake-request'
-import { markWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { holdActiveCloudSleepView } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-view-hold'
+  cloudResumeFailureOutcome,
+  deferOpenUntilCloudSleepEnds,
+  holdWakeInputUntilResumed,
+  startCloudResume
+} from './sidebar-worktree-activation-cloud'
 
 /** Coded failures render through the catalog; a thrown IPC error only has its message. */
 async function settleLifecycleCall(
@@ -64,26 +48,9 @@ export async function activateWorktreeFromSidebar(
     })
     return { ok: true }
   }
-  // "Wake to continue", or opening it again from its row, while main is already suspending its VM:
-  // the VM must go down before it can wake, so it shows as waking from now and wakes once the
-  // sleep ends (the sleep follower does that). Opening it now would show dead panes meanwhile.
-  if (isWorktreeSuspendCommitted(worktreeId)) {
-    if (!isWorktreeSleepViewHeld(worktreeId)) {
-      // Left and come back: select it, then (before its panes mount) keep it asleep and on
-      // screen read-only, as when it went to sleep, so its panes wait instead of reattaching.
-      activateAndRevealWorktree(worktreeId, {
-        navigationIntent: 'user-open',
-        revealInSidebar: false,
-        ...(executionHostId ? { executionHostId } : {})
-      })
-      markWorktreeSleepIntent(worktreeId)
-      holdActiveCloudSleepView(worktreeId)
-    }
-    requestWakeAfterSleep(worktreeId, Date.now())
+  if (deferOpenUntilCloudSleepEnds(worktreeId, executionHostId)) {
     return { ok: true }
   }
-  // Opening (or "Wake to continue" on) a workspace kept read-only after its Sleep wakes it.
-  releaseWorktreeSleepView(worktreeId)
   // Keep navigation independent from an optional runtime wake IPC.
   activateAndRevealWorktree(worktreeId, {
     navigationIntent: 'user-open',
@@ -107,35 +74,12 @@ export async function resumeEphemeralVmWorkspace(
   if (typeof window === 'undefined' || !window.api?.ephemeralVm?.resumeWorkspace) {
     return { ok: true }
   }
-  // Opening takes over a wake started on intent: its progress and any failure now show.
-  claimPredictiveWake(worktreeId)
-  // A PAIRED cloud workspace has no VM record here: the control plane wakes it.
-  if (worktreeId in getCloudWorkspaceSnapshot().paired) {
-    const { wakePairedCloudWorkspaceIfAsleep } = await import('@/lib/orca-cloud/paired-cloud-wake')
-    return wakePairedCloudWorkspaceIfAsleep(worktreeId)
-  }
-  // An archived Orca Cloud workspace opens its read-only archive view; only Unarchive wakes it.
-  // A cold start or a stale read must not wake it, so a cloud workspace re-reads its status first.
-  const cloud = getCloudWorkspaceSnapshot()
-  const maybeCloud = !cloud.idsLoaded || cloud.ids.has(worktreeId)
-  // Known archived: never wake. Otherwise don't wait on a status round trip before waking: main
-  // and the control plane both refuse to resume an archive, and that refusal shows the archive.
-  if (maybeCloud && isCloudWorkspaceArchived(worktreeId)) {
-    return { ok: true }
-  }
-  if (maybeCloud) {
-    void refreshCloudWorkspaceStatusIfStale(worktreeId, 30_000)
-  }
-  // Typing from the click on is accepted and delivered to the woken terminal.
-  const startedAt = Date.now()
-  const cloudAsleep = cloud.status[worktreeId]?.status?.state === 'sleeping'
-  if (cloudAsleep) {
-    beginWorkspaceWake(worktreeId, startedAt)
+  const cloudResume = startCloudResume(worktreeId)
+  if ('outcome' in cloudResume) {
+    return cloudResume.outcome
   }
   // Start the wake before loading the store so activation never waits on a module import.
-  const resume = window.api.ephemeralVm.resumeWorkspace({
-    workspaceId: worktreeId
-  })
+  const resume = window.api.ephemeralVm.resumeWorkspace({ workspaceId: worktreeId })
   const store = (await import('@/store/index')).useAppStore
   // Every activation asks; only known VM workspaces pay for Waking state and a record re-read.
   const vmStatus = store.getState().ephemeralVmRuntimesByWorkspaceId[worktreeId]?.status
@@ -143,42 +87,21 @@ export async function resumeEphemeralVmWorkspace(
   const isVmWorkspace = vmStatus === 'suspended' || vmStatus === 'resume_failed'
   if (isVmWorkspace) {
     store.getState().setEphemeralVmWorkspaceWaking(worktreeId, true)
-    beginWorkspaceWake(worktreeId, startedAt)
   }
-  const wakeHeld = cloudAsleep || isVmWorkspace
-  void resume
-    .then(
-      (result) => result,
-      () => null
-    )
-    .then((result) => {
-      if (!wakeHeld) {
-        return
-      }
-      // A wake main reports (waking → ready/failed) settles the hold itself; the answer to this
-      // call can come before the woken terminal is attached. Settle here only when no wake ran.
-      if (getCloudWorkspaceSnapshot().wake[worktreeId]) {
-        return
-      }
-      endWorkspaceWake(worktreeId, result && result.ok !== false ? 'ready' : 'failed')
-    })
+  holdWakeInputUntilResumed(worktreeId, resume, cloudResume, isVmWorkspace)
   try {
     const result = await settleLifecycleCall(resume)
     if (!result.ok) {
       // The record keeps the reason for the row tooltip; the toast reports it now.
       const reason = ephemeralVmErrorText(result)
-      if (JSON.stringify(result).includes(CLOUD_WORKSPACE_ARCHIVED_ERROR)) {
-        // Archived elsewhere since this window last looked: show the archive instead of failing.
-        void refreshCloudWorkspaceStatus(worktreeId)
-        return { ok: true }
-      }
-      if (getCloudWorkspaceSnapshot().ids.has(worktreeId)) {
-        // The cloud waking overlay turns into its own failure card; no second toast.
-        failCloudWake(worktreeId, reason)
-        return { ok: false, reason }
-      }
-      if (options.reportFailure === false) {
-        return { ok: false, reason }
+      const cloudOutcome = cloudResumeFailureOutcome(
+        worktreeId,
+        result,
+        reason,
+        options.reportFailure
+      )
+      if (cloudOutcome) {
+        return cloudOutcome
       }
       toast.error(
         translate(
@@ -240,13 +163,4 @@ export async function suspendEphemeralVmWorkspace(worktreeId: string): Promise<v
       .refreshRuntimeEnvironmentStatus(environmentId)
       .catch(() => undefined)
   }
-}
-
-/** Main reports a step failure itself; this covers failures after the step (re-pairing). */
-function failCloudWake(worktreeId: string, message: string): void {
-  const wake = getCloudWorkspaceSnapshot().wake[worktreeId]
-  if (!wake || !isWakeActive(wake, Date.now())) {
-    return
-  }
-  noteCloudWakeProgress({ ...wake, phase: 'failed', at: Date.now(), message })
 }
