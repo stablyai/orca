@@ -19,6 +19,7 @@ import {
 } from './cloud-workspace-format'
 import { cloudWorkspaceTitle } from './open-cloud-workspace'
 import { CloudWorkspaceRowBadges } from './CloudWorkspaceRowBadges'
+import { asleepCountdownShort } from '@/components/orca-cloud/archive-snapshot-copy'
 
 /** The shared Orca Cloud dot vocabulary (shape and tone), same as the sidebar and panel. */
 export function dotState(w: CloudWorkspace): CloudDotState {
@@ -67,6 +68,17 @@ export function statusLabel(w: CloudWorkspace, t: Translate): string {
   }
 }
 
+/**
+ * The row's status: the lifecycle label, plus the idle-deletion countdown in an asleep workspace's
+ * last 7 days ("Asleep · deletes in 3 days"), the same words an archived workspace counts down in.
+ */
+export function rowStatusLabel(w: CloudWorkspace, t: Translate, now: number): string {
+  const label = statusLabel(w, t)
+  return w.archivedAt === null && w.status === 'suspended' && typeof w.idleDeleteAt === 'number'
+    ? `${label} · ${asleepCountdownShort(t, w.idleDeleteAt, now)}`
+    : label
+}
+
 export function CloudWorkspaceRow({
   workspace: w,
   directory,
@@ -90,8 +102,8 @@ export function CloudWorkspaceRow({
   const intlLocale = useIntlLocale()
   const descriptionId = useId()
   const [menuOpen, setMenuOpen] = useState(false)
-  const status = statusLabel(w, t)
   const archived = w.archivedAt !== null
+  const status = rowStatusLabel(w, t, now)
   const showStatus = archived || w.status !== 'running'
   const canManage = w.access === 'owner' || canAdmin
   const title = cloudWorkspaceTitle(w, t)

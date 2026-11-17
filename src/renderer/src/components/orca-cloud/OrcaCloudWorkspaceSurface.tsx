@@ -335,6 +335,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                 now={Math.max(now, slowNow)}
                 goingToSleep={goingToSleep}
                 copySave={offline.copySave}
+                idleDeleteAt={view.entry?.status?.idleDeleteAt ?? null}
                 onKeepAwake={
                   suspendCommitted ? undefined : () => keepWorkspaceAwakeDuringSleep(workspaceId)
                 }

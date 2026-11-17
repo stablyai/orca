@@ -74,6 +74,20 @@ export function archivedSnapshotLine(
       )
 }
 
+/**
+ * An asleep workspace's countdown to idle deletion (the control plane deletes one left asleep and
+ * unused for 90 days, and reports `idleDeleteAt` in its last 7), after "Asleep · ". Waking keeps it.
+ */
+export function asleepCountdownShort(t: Translate, deleteAt: number, now: number): string {
+  const days = daysUntilDeletion(deleteAt, now)
+  return days === 0
+    ? t('orcaCloudWorkspace.asleep.deletesTodayShort', 'deletes today')
+    : t('orcaCloudWorkspace.asleep.deletesInShort', 'deletes in {{count}} days', {
+        count: days,
+        defaultValue_one: 'deletes in {{count}} day'
+      })
+}
+
 /** The archived view's header countdown, after "Archived 3 days ago · ". */
 export function archivedCountdownShort(t: Translate, keptUntil: number, now: number): string {
   const days = daysUntilDeletion(keptUntil, now)

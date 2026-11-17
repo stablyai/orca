@@ -17,6 +17,7 @@ import { formatAsleepSince } from './CloudAsleepTerminalNotice'
 import { tidyTerminalTail } from './tidy-terminal-tail'
 
 import { CloudSleepCopyFailed, CloudSleepCopySaving } from './CloudSleepCopyState'
+import { asleepCountdownShort } from '../archive-snapshot-copy'
 export type CloudOfflineViewProps = {
   snapshot: CloudOfflineSnapshot
   queued: CloudQueuedPrompt[]
@@ -35,6 +36,8 @@ export type CloudOfflineViewProps = {
   viewOnly?: boolean
   /** Its copy is still being saved, or never arrived (never the empty lines). */
   copySave?: 'saving' | 'failed' | null
+  /** When idle retention deletes it, in its last 7 days asleep (control plane `idleDeleteAt`). */
+  idleDeleteAt?: number | null
 }
 
 /** A terminal tail opens at its newest lines, the way the live pane did. */
@@ -59,7 +62,7 @@ export function CloudWorkspaceOfflineView(props: CloudOfflineViewProps): React.J
   const saving = props.goingToSleep === true || props.copySave === 'saving'
   const failed = !saving && props.copySave === 'failed'
   const asOf = snapshot.capturedAt === null ? null : asOfParts(snapshot.capturedAt, now)
-  const stateLine = saving
+  const asleepLine = saving
     ? t(
         'components.orcaCloud.offline.copySaving.state',
         'Going to sleep · Saving a read-only copy…'
@@ -67,6 +70,11 @@ export function CloudWorkspaceOfflineView(props: CloudOfflineViewProps): React.J
     : asOf
       ? t('components.orcaCloud.read.asOf', 'Asleep · As of {{when}}', { when: asOf.relative })
       : t('orcaCloudWorkspace.asleep.noCopy', 'Asleep · no read-only copy')
+  // "Asleep · As of 2 h ago · deletes in 3 days", the same countdown an archived workspace shows.
+  const stateLine =
+    !saving && typeof props.idleDeleteAt === 'number'
+      ? `${asleepLine} · ${asleepCountdownShort(t, props.idleDeleteAt, now)}`
+      : asleepLine
   return (
     <section
       className="flex h-full min-h-0 w-full max-w-3xl flex-col gap-5 px-6 py-8"
