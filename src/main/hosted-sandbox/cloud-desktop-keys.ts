@@ -6,7 +6,10 @@ import {
   resolveAgentApiKeyLaunchEnv,
   withAgentApiKeyLaunchEnv
 } from '../agent-api-keys/agent-api-key-launch-env'
-import { withAgentApiKeyRuntimeEnv } from '../agent-api-keys/agent-api-key-runtime-call'
+import {
+  mayCarryAgentApiKeys,
+  withAgentApiKeyRuntimeEnv
+} from '../agent-api-keys/agent-api-key-runtime-call'
 import { isCloudSshAlias } from '../cloud-ssh/cloud-ssh-config'
 import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
 import { AGENT_CREDENTIAL_NAMES } from '../../shared/cloud-secrets/cloud-secret-rules'
@@ -40,7 +43,10 @@ function isOrcaCloudEndpoint(endpoint: string): boolean {
 }
 
 /** The verdict from this desktop's VM records, or null when it has no record for `environmentId`. */
-function orcaCloudVerdictFromVmRecords(userDataPath: string, environmentId: string): boolean | null {
+function orcaCloudVerdictFromVmRecords(
+  userDataPath: string,
+  environmentId: string
+): boolean | null {
   const runtime = listEphemeralVmRuntimes(userDataPath).find(
     (record) => record.runtimeEnvironmentId === environmentId
   )
@@ -109,8 +115,10 @@ export async function withHostAgentApiKeyEnv(
   params: unknown,
   readStatus: Parameters<typeof withAgentApiKeyRuntimeEnv>[3]
 ): Promise<unknown> {
+  // Checked first: the Orca Cloud check reads the VM store, and almost no call launches an agent.
   // Without the desktop's records nothing can be ruled out, so no keys go anywhere.
   if (
+    !mayCarryAgentApiKeys(method) ||
     desktopUserDataPath === null ||
     (await isOrcaCloudRuntimeEnvironment(desktopUserDataPath, environmentId))
   ) {
