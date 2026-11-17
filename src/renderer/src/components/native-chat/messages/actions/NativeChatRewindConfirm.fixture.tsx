@@ -15,7 +15,6 @@ function OpenRewindPrompt({ preview }: { preview: AgentSessionCheckpointPreview 
       confirmLabel: 'Rewind',
       cancelLabel: 'Cancel',
       confirmVariant: 'destructive',
-      cancelVariant: 'ghost',
       initialFocus: 'cancel'
     })
   }, [confirm, preview])

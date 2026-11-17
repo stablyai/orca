@@ -170,6 +170,7 @@ describe('ConfirmationDialogProvider', () => {
   it('shows three listed items, then the rest on request', async () => {
     renderDialog({
       title: 'Rewind to here?',
+      confirmLabel: 'Rewind',
       itemList: { label: 'Changed files', items: ['a', 'b', 'c', 'd', 'e'], total: 7 }
     })
     await userEvent.click(screen.getByRole('button', { name: 'ask' }))

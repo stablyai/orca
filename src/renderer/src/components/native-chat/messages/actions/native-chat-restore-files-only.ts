@@ -54,7 +54,6 @@ export async function restoreNativeChatFilesOnly(
     confirmLabel: translate('components.native-chat.rewind.filesOnlyConfirm', 'Restore files'),
     cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
     confirmVariant: 'destructive',
-    cancelVariant: 'ghost',
     initialFocus: 'cancel'
   })
   if (confirmed) {
