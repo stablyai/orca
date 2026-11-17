@@ -155,15 +155,24 @@ export function currentStepCopy(
             )
       }
     case 'ask-owner':
-      return {
-        title: t('cloudSetupPage.owner.title', 'An owner or admin needs to fix this'),
-        lead:
-          detail ??
-          t(
-            'cloudSetupPage.owner.lead',
-            'Orca Cloud needs a Team plan. Only owners and admins can choose one.'
-          )
-      }
+      // A trial isn't a problem to fix: a member just asks an owner or admin to start it.
+      return step?.need === 'trial' && !detail
+        ? {
+            title: t('cloudSetupPage.owner.trialTitle', 'Ask an owner to start the trial'),
+            lead: t(
+              'cloudSetupPage.owner.trialLead',
+              'Your team can try Orca Cloud free. Only owners and admins can start it.'
+            )
+          }
+        : {
+            title: t('cloudSetupPage.owner.title', 'An owner or admin needs to fix this'),
+            lead:
+              detail ??
+              t(
+                'cloudSetupPage.owner.lead',
+                'Orca Cloud needs a Team plan. Only owners and admins can choose one.'
+              )
+          }
     case 'checking':
       return {
         title: t('cloudSetupPage.checking.title', 'Checking your Orca Cloud account…'),

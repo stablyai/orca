@@ -13,45 +13,24 @@ import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/n
 import { clearNativeChatPendingAttachments } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 import { releaseNativeChatStagedFiles } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
-  beginOrcaCloudCancelCleanup,
-  isOrcaCloudCreateRequest
-} from '@/lib/orca-cloud-cancel-cleanup'
-import {
-  classifyVmBuildFailure,
-  isAccountGate
-} from '@/components/worktree-creation/vm-build-failure'
+  nextErrorAt,
+  replaceStaleRefusedCreations,
+  trackOrcaCloudCancelCleanup
+} from './pending-worktree-creation-cloud'
 
-/**
- * An Orca Cloud create refused before anything started (an account
- * limit such as running sandboxes, a plan, sign-in). Its row keeps the prompt with Retry and
- * Dismiss until the person starts another create, which replaces it. A slot freeing up alone
- * never clears it: that would lose the prompt.
- */
-export function isStaleRefusedCreation(entry: PendingWorktreeCreation): boolean {
-  return (
-    entry.status === 'error' &&
-    isOrcaCloudCreateRequest(entry.request) &&
-    isAccountGate(classifyVmBuildFailure({ entry, error: entry.error ?? null, cloud: true }))
-  )
-}
+export { isStaleRefusedCreation } from './pending-worktree-creation-cloud'
 
 export function createBeginPendingWorktreeCreation(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['beginPendingWorktreeCreation'] {
   return (entry) => {
-    // A new create replaces any stale refused row (nothing started there, so nothing to clean up).
-    const stale = Object.values(get().pendingWorktreeCreations).filter(
-      (other) => other.creationId !== entry.creationId && isStaleRefusedCreation(other)
-    )
     const logged = { ...entry, phaseLog: [{ phase: entry.phase, at: entry.startedAt }] }
     set((s) => ({
       pendingWorktreeCreations: { ...s.pendingWorktreeCreations, [entry.creationId]: logged },
       activePendingCreationId: entry.creationId
     }))
-    for (const refused of stale) {
-      get().removePendingWorktreeCreation(refused.creationId, { cleanupVm: false })
-    }
+    replaceStaleRefusedCreations(get, entry.creationId)
   }
 }
 
@@ -67,18 +46,6 @@ function nextPhaseLog(
     return [...(entry.phaseLog ?? []), { phase: patch.phase, at: Date.now() }]
   }
   return entry.phaseLog
-}
-
-// When this attempt failed, so a failed step can show how long it ran.
-function nextErrorAt(
-  entry: PendingWorktreeCreation,
-  patch: Partial<PendingWorktreeCreation>
-): number | undefined {
-  const status = patch.status ?? entry.status
-  if (status !== 'error') {
-    return undefined
-  }
-  return entry.status === 'error' ? entry.errorAt : Date.now()
 }
 
 export function createUpdatePendingWorktreeCreation(
@@ -122,15 +89,11 @@ export function createUpdatePendingWorktreeCreation(
       if (!hasChange) {
         return s
       }
+      const errorAt = nextErrorAt(entry, changes)
       return {
         pendingWorktreeCreations: {
           ...s.pendingWorktreeCreations,
-          [creationId]: {
-            ...entry,
-            ...changes,
-            phaseLog: nextPhaseLog(entry, changes),
-            errorAt: nextErrorAt(entry, changes)
-          }
+          [creationId]: { ...entry, ...changes, phaseLog: nextPhaseLog(entry, changes), errorAt }
         }
       }
     })
@@ -173,37 +136,24 @@ export function createRemovePendingWorktreeCreation(
         .cancelProvision({ provisionId: creationId })
         .catch(() => undefined)
     }
-    const cleanup = cleanUpCancelledVm(creationId, removedEntry.request, get)
-    if (removedEntry.status === 'creating' && isOrcaCloudCreateRequest(removedEntry.request)) {
-      beginOrcaCloudCancelCleanup(creationId, cleanup ? [cleanup] : [], {
-        runtimeId: removedEntry.request.ephemeralVmRuntimeId,
-        createStartedAt: removedEntry.startedAt,
-        canceledAt: Date.now()
-      })
+    if (!removedEntry.request.ephemeralVmRuntimeId || !window.api?.ephemeralVm?.cleanup) {
+      trackOrcaCloudCancelCleanup(creationId, removedEntry, null)
+      return
     }
+    const cleanup = cleanupFailedEphemeralVmWorkspace(removedEntry.request, {
+      deleteProjectHostSetup: (setupId, hostId) =>
+        get().deleteProjectHostSetup({ setupId, hostId }),
+      cleanupRuntime: (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
+      reportSetupError: (error) =>
+        console.error('Failed to remove cancelled provisioned-root project setup:', error),
+      reportRuntimeError: (error) =>
+        console.error('Failed to clean up cancelled ephemeral VM runtime:', error)
+    }).then((cleanedUp) => {
+      settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
+      return cleanedUp
+    })
+    trackOrcaCloudCancelCleanup(creationId, removedEntry, cleanup)
   }
-}
-
-/** Resolves false when the VM may still be running; null when the cancel owns no VM yet. */
-function cleanUpCancelledVm(
-  creationId: string,
-  request: PendingWorktreeCreation['request'],
-  get: WorktreeSliceGet
-): Promise<boolean> | null {
-  if (!request.ephemeralVmRuntimeId || !window.api?.ephemeralVm?.cleanup) {
-    return null
-  }
-  return cleanupFailedEphemeralVmWorkspace(request, {
-    deleteProjectHostSetup: (setupId, hostId) => get().deleteProjectHostSetup({ setupId, hostId }),
-    cleanupRuntime: (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-    reportSetupError: (error) =>
-      console.error('Failed to remove cancelled provisioned-root project setup:', error),
-    reportRuntimeError: (error) =>
-      console.error('Failed to clean up cancelled ephemeral VM runtime:', error)
-  }).then((cleanedUp) => {
-    settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
-    return cleanedUp
-  })
 }
 
 export function createSetActivePendingWorktreeCreation(

@@ -8,15 +8,16 @@ import {
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
-  CLOUD_DELETE_NOT_SENT,
-  CLOUD_DELETE_NOT_SENT_IN_USE,
-  CLOUD_DELETE_NOT_SENT_NO_DESTROY,
-  CLOUD_DELETE_NOT_SENT_UNCHECKED,
   RecipeWorkspaceRemovalError,
   type RecipeEnvironmentDescription,
   type RecipeHostRemovalState
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
+import {
+  refuseCloudCleanedWithoutDestroy,
+  refuseCloudDeleteUnlessAlone,
+  refuseCloudDeleteWithoutDestroy
+} from './workspace-removal-cloud'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
@@ -171,13 +172,7 @@ export async function removeRecipeWorkspace(
     throw new Error('Recipe workspace ownership changed. Refresh and try again.')
   }
   const environmentId = runtime.runtimeEnvironmentId
-  const isOrcaCloud = runtime.recipe?.provider === 'orca-cloud'
-  if (isOrcaCloud && (runtime.recipe?.destroyDisabled || runtime.cleanupStatus === 'disabled')) {
-    // Nothing would destroy the sandbox, so refuse before touching anything.
-    throw new RecipeWorkspaceRemovalError(CLOUD_DELETE_NOT_SENT, CLOUD_DELETE_NOT_SENT_NO_DESTROY, {
-      runtimeId: runtime.id
-    })
-  }
+  const isOrcaCloud = refuseCloudDeleteWithoutDestroy(runtime)
   const { destroyHost: _destroyHost, ...forwarded } = params
   let checkoutResult: Record<string, unknown> = {}
   // A provisioned root is the VM's primary checkout, protected from ordinary Git deletion.
@@ -201,18 +196,7 @@ export async function removeRecipeWorkspace(
           )
         : undefined
     }
-    // Deleting an Orca Cloud workspace means deleting its sandbox, so prove the sandbox is
-    // its alone before touching anything. A refusal then really deleted nothing (Try again is safe).
-    if (isOrcaCloud) {
-      const others = await otherWorkspaces()
-      if (!others || others.length > 0) {
-        throw new RecipeWorkspaceRemovalError(
-          CLOUD_DELETE_NOT_SENT,
-          others ? CLOUD_DELETE_NOT_SENT_IN_USE : CLOUD_DELETE_NOT_SENT_UNCHECKED,
-          { runtimeId: runtime.id }
-        )
-      }
-    }
+    await refuseCloudDeleteUnlessAlone(isOrcaCloud, runtime, otherWorkspaces)
     const response = await ports.call(environmentId, 'worktree.rm', {
       ...forwarded,
       hostId: 'local',
@@ -238,13 +222,10 @@ export async function removeRecipeWorkspace(
       }
       checkoutResult = { ...removed, removed: true }
     }
-    // A recipe VM shared by several workspaces stays while others live on it. (Orca Cloud proved
-    // its sandbox was this workspace's alone above, so its delete always goes on to destroy.)
-    if (!isOrcaCloud) {
-      const remaining = await otherWorkspaces()
-      if (!remaining || remaining.length > 0) {
-        return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
-      }
+    // Orca Cloud proved its sandbox was this workspace's alone above, so it goes on to destroy.
+    const remaining = isOrcaCloud ? [] : await otherWorkspaces()
+    if (!remaining || remaining.length > 0) {
+      return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
     }
   }
   const cleaned = await orderDestroy(() => ports.cleanup(runtime.id))
@@ -255,12 +236,7 @@ export async function removeRecipeWorkspace(
       { runtimeId: runtime.id }
     )
   }
-  if (isOrcaCloud && cleaned.cleanupStatus === 'disabled') {
-    // Guard only (checked up front): a "cleaned" record without a destroy is never "Deleted".
-    throw new RecipeWorkspaceRemovalError(CLOUD_DELETE_NOT_SENT, CLOUD_DELETE_NOT_SENT_NO_DESTROY, {
-      runtimeId: runtime.id
-    })
-  }
+  refuseCloudCleanedWithoutDestroy(isOrcaCloud, runtime, cleaned)
   return {
     ...checkoutResult,
     removed: true,

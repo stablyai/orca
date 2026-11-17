@@ -15,7 +15,8 @@ import type {
   RecipeVmOpening,
   RecipeVmState
 } from '../../../runtime/workspaces/sleep/recipe-vm-operations'
-import { holdForInFlightRecipeVmWake, prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
+import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
+import { holdForInFlightRecipeVmWake } from './runtime-environment-recipe-vm-wake-hold'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import {
   forgetRecipeVmWakePairingsForTests,

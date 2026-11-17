@@ -43,11 +43,11 @@ import { wslHostPhoneRefusal } from '../../../wsl/host-lifecycle/wsl-host-phone-
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 import {
   RECIPE_VM_IN_FLIGHT_WAKE_HOLD_MS,
-  awaitRecipeVmInFlightWake,
-  prepareRecipeVm
-} from './runtime-environment-recipe-vm-wake'
+  awaitRecipeVmInFlightWake
+} from './runtime-environment-recipe-vm-wake-hold'
 
 /** `wslStart: 'never'` serves a WSL host only while it runs: a paired phone never boots a distro.
  *  `recipeVmHoldMs` bounds how long an open of a sleeping recipe VM workspace is held. */

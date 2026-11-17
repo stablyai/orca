@@ -95,6 +95,22 @@ export const trialPlan = defineFixture({
     )
 })
 
+/** A member on a trial-eligible team: the trial starts on the console's billing page, an owner's. */
+export const trialPlanMember = defineFixture({
+  width: 1000,
+  render: () =>
+    page(
+      [
+        { id: 'account', state: 'done' },
+        { id: 'plan', state: 'needed', need: 'trial', canFix: false, trialSeconds: 7200 },
+        { id: 'github', state: 'needed', need: 'github', canFix: true },
+        { id: 'agent', state: 'optional' }
+      ],
+      'codex',
+      'Codex'
+    )
+})
+
 /** The team has a plan, but Orca Cloud isn't turned on for it yet. */
 export const capabilityOff = defineFixture({
   width: 1000,

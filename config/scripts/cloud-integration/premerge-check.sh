@@ -93,16 +93,45 @@ sys.exit(rc)
 fi
 trap 'git -C "$dir" worktree remove --force "$dir" >/dev/null 2>&1 || true' EXIT
 cd "$dir"
+# PREMERGE_PHASE splits the check into parallel jobs (the GitHub Actions lane: 2 cpu / 8 GB runners): typecheck (root
+# and cloud packages), lint or lint:<i>/<n> (every n-th lint step, run-lint-shard.mjs), wire, tests. Unset = all of it,
+# in order. A phase prints "premerge phase OK: <phase>", never "premerge OK"; the lane reports the combined result.
+phase=${PREMERGE_PHASE:-all}
+case $phase in
+  all | typecheck | lint | wire | tests | lint:[1-9]/[1-9] | lint:[1-9]/[1-9][0-9] | lint:[1-9][0-9]/[1-9][0-9]) ;;
+  *) echo "premerge: unknown PREMERGE_PHASE=$phase"; exit 2 ;;
+esac
+want() { [[ $phase == all || $phase == "$1" || $phase == "$1":* ]]; }
+# The paths orca-cloud's apps import (its PINNED_PATHS, dev/scripts/desktop-source.mjs); see the wire check below.
+wire_paths=(src/shared src/main/cloud-workspaces src/main/environment-providers src/main/hosted-sandbox src/main/daemon
+  src/main/filesystem src/main/runtime-downloads src/main/worker-threads src/cli/orchestration src/cli/runtime
+  src/renderer/src/components/cloud-remote-desktop/remote-desktop-page-css.ts)
+wire_diff=$(git diff --name-only "$base"...HEAD -- "${wire_paths[@]}")
+if [[ $phase == wire && ( -z "$wire_diff" || -z "${ORCA_CLOUD_REPO:-}" ) ]]; then
+  [[ -n "$wire_diff" ]] && echo "premerge: WARNING: wire check skipped (no ORCA_CLOUD_REPO): this PR touches files the private cloud apps import" >&2
+  echo "premerge phase OK: wire (nothing to check)"
+  exit 0
+fi
 pnpm install --frozen-lockfile >/dev/null
-pnpm typecheck
-pnpm lint
+if want typecheck; then pnpm typecheck; fi
+if [[ $phase == lint:* ]]; then
+  shard=${phase#lint:}
+  node config/scripts/workspace-package-build/build-workspace-packages.mjs >/dev/null
+  node config/scripts/cloud-integration/run-lint-shard.mjs "${shard%/*}" "${shard#*/}"
+elif want lint; then
+  pnpm lint
+fi
 
 tests=()
 # Typecheck and lint only by default (Neil, 2026-11-16: no test runs per PR; testing happens in the final landing pass).
 # PREMERGE_TESTS=1 runs the targeted vitest selection, cloud app suites and the image boot check; PREMERGE_FULL=1 implies it.
 run_tests=0
 if [[ "${PREMERGE_TESTS:-}" == 1 || "${PREMERGE_FULL:-}" == 1 ]]; then run_tests=1; fi
-if ((!run_tests)); then
+wire_tests=$run_tests
+if ! want tests; then run_tests=0; fi
+if ! want tests; then
+  :
+elif ((!run_tests)); then
   echo "premerge: tests skipped (typecheck and lint only; PREMERGE_TESTS=1 runs the targeted tests)"
 elif [[ "${PREMERGE_FULL:-}" == 1 ]]; then
   # Full suite via the repo's own runner (what every build cut runs before its smoke). Slow; use for wide changes.
@@ -229,7 +258,7 @@ if [[ -n "$(git diff --name-only "$base"...HEAD -- src/shared)" ]]; then
     cloud_pkgs=$(printf "%s\n" $cloud_pkgs $shared_apps | sort -u)
   fi
 fi
-if [[ -n "$cloud_pkgs" ]]; then
+if [[ -n "$cloud_pkgs" ]] && { want typecheck || ((run_tests)); }; then
   (cd cloud && pnpm install --frozen-lockfile >/dev/null && pnpm -r --filter "./packages/**" build >/dev/null)
 fi
 if ((run_tests)); then
@@ -245,7 +274,7 @@ tc_pkgs=()
 for pkg in $cloud_pkgs; do
   if [[ -d "$pkg" ]] && grep -qx "$pkg" "$tc_list" 2>/dev/null; then tc_pkgs+=("$pkg"); fi
 done
-if ((${#tc_pkgs[@]})); then
+if ((${#tc_pkgs[@]})) && want typecheck; then
   for pkg in "${tc_pkgs[@]}"; do
     echo "premerge: typecheck $pkg"
     (cd "$pkg" && pnpm typecheck)
@@ -255,15 +284,12 @@ fi
 # few src/main and src/cli files by path. When a PR touches those, typecheck and test the apps against this merge result,
 # so a desktop refactor can't break the Worker unseen. ORCA_CLOUD_REPO is a git repo with orca-cloud's main (the gate's
 # lanes provide it). The paths are orca-cloud's PINNED_PATHS (dev/scripts/desktop-source.mjs).
-wire_paths=(src/shared src/main/cloud-workspaces src/main/environment-providers src/main/hosted-sandbox src/main/daemon
-  src/main/filesystem src/main/runtime-downloads src/main/worker-threads src/cli/orchestration src/cli/runtime
-  src/renderer/src/components/cloud-remote-desktop/remote-desktop-page-css.ts)
-if [[ -n "$(git diff --name-only "$base"...HEAD -- "${wire_paths[@]}")" ]]; then
+if [[ -n "$wire_diff" ]] && want wire; then
   if [[ -z "${ORCA_CLOUD_REPO:-}" ]]; then
     echo "premerge: WARNING: wire check skipped (no ORCA_CLOUD_REPO): this PR touches files the private cloud apps import" >&2
   fi
 fi
-if [[ -n "${ORCA_CLOUD_REPO:-}" && -n "$(git diff --name-only "$base"...HEAD -- "${wire_paths[@]}")" ]]; then
+if [[ -n "${ORCA_CLOUD_REPO:-}" && -n "$wire_diff" ]] && want wire; then
   oc=$(mktemp -d "${TMPDIR:-/tmp}/premerge-orca-cloud.XXXXXX")
   git -C "$ORCA_CLOUD_REPO" worktree add -q --detach "$oc" "${ORCA_CLOUD_REF:-origin/main}"
   # Keeps the merge worktree's cleanup (the EXIT trap above) and adds this one.
@@ -278,10 +304,11 @@ if [[ -n "${ORCA_CLOUD_REPO:-}" && -n "$(git diff --name-only "$base"...HEAD -- 
   (cd "$oc/cloud" && pnpm install --frozen-lockfile --filter '@orca-cloud/sandbox-control...' --filter '@orca-cloud/billing...' >/dev/null)
   (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing typecheck)
   # Their suites follow the gate's test opt-in (PREMERGE_TESTS=1); CI in orca-cloud runs them on every pin bump.
-  if ((run_tests)); then
+  if ((wire_tests)); then
     (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing test)
   fi
 fi
+if [[ $phase != all ]]; then echo "premerge phase OK: $phase"; exit 0; fi
 if ((!run_tests)); then scope="no tests (PREMERGE_TESTS=1 runs them)"
 elif [[ "${PREMERGE_FULL:-}" == 1 ]]; then scope="the full vitest suite"; else scope="${#tests[@]} targeted test file(s)"; fi
 echo "premerge OK: $branch merges cleanly into cloud/integration with typecheck, lint and $scope green."

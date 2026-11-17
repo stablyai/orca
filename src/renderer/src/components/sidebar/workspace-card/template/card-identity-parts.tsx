@@ -5,7 +5,6 @@ import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-h
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
-import { useIsCloudHostRow } from '@/lib/orca-cloud/cloud-host-rows'
 import {
   WorktreeCardDeleteQuickAction,
   WorktreeCardPrimaryBadge,
@@ -23,15 +22,17 @@ import {
 import { shouldBeginWorktreeRename } from '../controller/worktree-card-model'
 import { WorktreeCardSshHostControl } from '../host/WorktreeCardSshHostControl'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
-import { WorktreeCardHostMark, WorktreeCardHostStateWord } from '../host/WorktreeCardHostMark'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
   WorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
-import { CloudAgentHeldMark } from '@/components/orca-cloud/CloudAgentHeldMark'
-import { CloudMemoryPressureMark } from '@/components/orca-cloud/CloudMemoryPressureMark'
 import { cardElement } from './card-template-compiler'
+import {
+  createCardHostParts,
+  NotOnCloudRow,
+  withCloudTitleMarks
+} from './card-identity-parts-cloud'
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
@@ -49,39 +50,30 @@ function CardTitle({
   const { affiliateListMode, worktree } = card
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
-  return (
-    <>
-      <WorktreeTitleInlineRename
-        displayName={card.visibleCardTitle}
-        disabled={card.isDeleting || affiliateListMode}
-        showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
-        dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
-        className="text-[13px] leading-5"
-        editingClassName="flex-1"
-        titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
-        onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
-        onRename={card.handleRenameTitle}
-        beginEditing={
-          !affiliateListMode &&
-          shouldBeginWorktreeRename(card.renamingWorktreeId, worktree.id, card.renameRowKey)
-        }
-        onBeginEditingConsumed={
-          affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
-        }
-      />
-      {/* The agent waits on its pane's strip (Orca Cloud): this mark is the signal away. */}
-      {card.titleRenaming ? null : <CloudAgentHeldMark worktreeId={worktree.id} />}
-      {/* MEMGUARD: the cloud VM is short of memory. */}
-      {card.titleRenaming ? null : <CloudMemoryPressureMark worktreeId={worktree.id} />}
-    </>
+  const title = (
+    <WorktreeTitleInlineRename
+      displayName={card.visibleCardTitle}
+      disabled={card.isDeleting || affiliateListMode}
+      showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
+      dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
+      className="text-[13px] leading-5"
+      editingClassName="flex-1"
+      titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
+      onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
+      onRename={card.handleRenameTitle}
+      beginEditing={
+        !affiliateListMode &&
+        shouldBeginWorktreeRename(card.renamingWorktreeId, worktree.id, card.renameRowKey)
+      }
+      onBeginEditingConsumed={
+        affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
+      }
+    />
   )
+  return withCloudTitleMarks(title, card)
 }
 
-function sshControl(
-  props: Readonly<Record<string, unknown>>,
-  card: Card,
-  actionOnly = false
-): React.ReactNode {
+function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
   const { repo } = card
   if (!repo?.connectionId) {
     return null
@@ -94,7 +86,7 @@ function sshControl(
       targetRemoved={card.sshTargetRemoved}
       sshOwnerEnvironmentId={card.sshOwnerEnvironmentId}
       iconOnly={props.iconOnly === true}
-      actionOnly={actionOnly}
+      actionOnly={props.actionOnly === true}
       onPointerDown={card.stopQuickActionPointerPropagation}
     />
   )
@@ -116,20 +108,6 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   )
 }
 
-/**
- * An Orca Cloud workspace's own checkout (owned or PAIRED) IS the workspace, not a repo's primary
- * checkout: no "primary" badge or star on it.
- */
-function NotOnCloudRow({
-  worktree,
-  children
-}: {
-  worktree: WorktreeCardController['worktree']
-  children: React.ReactNode
-}): React.JSX.Element | null {
-  return useIsCloudHostRow(worktree) ? null : <>{children}</>
-}
-
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
@@ -138,28 +116,14 @@ export const CARD_IDENTITY_PARTS = {
   RepoChip: part([], (_props, _children, { repo }) =>
     repo ? <WorktreeCardRepoChip repo={repo} /> : null
   ),
-  // The one host mark (SSH, Orca server, recipe VM, Orca Cloud or this computer) in a 12px slot.
-  HostMark: part(['runtime'], (props, _children, card) => (
-    <WorktreeCardHostMark
-      worktreeId={card.worktree.id}
-      hostId={getWorktreeExecutionHostId(card.worktree, card.repo)}
-      onPointerDown={card.stopQuickActionPointerPropagation}
-      // Always icon-only in the 12px slot; classic cards show Connect on line 2 (SshConnect).
-      sshControl={sshControl({ iconOnly: true }, card)}
-      runtimeMark={
-        props.runtime === true ? (
-          <WorktreeCardRuntimeHostMark
-            disconnected={card.isRuntimeDisconnected}
-            hostLabel={card.runtimeHostLabel}
-          />
-        ) : undefined
-      }
+  SshControl: part(['iconOnly'], (props, _children, card) => sshControl(props, card)),
+  RuntimeHostMark: part([], (_props, _children, card) => (
+    <WorktreeCardRuntimeHostMark
+      disconnected={card.isRuntimeDisconnected}
+      hostLabel={card.runtimeHostLabel}
     />
   )),
-  SshConnect: part([], (_props, _children, card) => sshControl({ iconOnly: false }, card, true)),
-  HostStateWord: part([], (_props, _children, card) => (
-    <WorktreeCardHostStateWord worktreeId={card.worktree.id} />
-  )),
+  ...createCardHostParts(sshControl),
   RenameError: part([], (_props, _children, card) => (
     <WorktreeCardRenameErrorButton
       onPointerDown={card.stopQuickActionPointerPropagation}

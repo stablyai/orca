@@ -1,5 +1,3 @@
-import { toast } from 'sonner'
-import type { CloudCreateRendererPhase } from '../../../../../shared/orca-cloud/cloud-create-phases'
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -8,10 +6,6 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
 import { gateVmCreateOnEnvironmentCheck } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check'
-import { orcaCloudGitHubRepoUrl } from '@/lib/orca-cloud/use-orca-cloud-repo-access'
-import { showVmBuildFailureToast } from '@/components/worktree-creation/vm-build-failure-toast'
-import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   hideVmCreateCheckout,
   settleVmCreateCheckoutAfterCleanup
@@ -20,13 +14,15 @@ import {
   appendProvisioningLog,
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
-import { cloudCreateIdempotencyKey } from '@/lib/orca-cloud/cloud-create-intent'
-import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import {
-  beginCloudCreateGitHubAccess,
-  gateCloudCreateOnGitHubAccess
-} from '@/lib/orca-cloud/cloud-create-github-access'
-import { applyCloudGitHubAccessToSandbox } from '@/lib/orca-cloud/cloud-create-github-apply'
+  beginCloudCreate,
+  cloudCreateIdempotency,
+  cloudEnvironmentCheckContext,
+  gateCloudCreateBeforeWorkspace,
+  notePhase,
+  notifyVmCreateFailed,
+  restartVmCreate
+} from './ephemeral-vm-worktree-creation-cloud'
 
 export async function prepareRequestForCreate(
   creationId: string,
@@ -58,13 +54,7 @@ async function prepareEphemeralVmRecipeRequest(
     // A retry provisions a new VM; the sheet must not act on the last one.
     vmEnvironmentId: undefined
   })
-  if (recipe.provider === 'orca-cloud') {
-    // The GitHub access step: asked alongside Start sandbox, so it adds nothing when access is fine.
-    beginCloudCreateGitHubAccess(
-      creationId,
-      orcaCloudGitHubRepoUrl(store.repos.find((repo) => repo.id === recipe.sourceRepoId))
-    )
-  }
+  beginCloudCreate(creationId, recipe)
   const unsubscribeProvisionEvents = window.api.ephemeralVm.onProvisionEvent?.((event) => {
     if (event.provisionId !== creationId || event.stream !== 'stderr') {
       return
@@ -117,19 +107,7 @@ async function prepareEphemeralVmRecipeRequest(
       error: preparedTarget.error,
       errorCode: preparedTarget.errorCode
     })
-    // The build sheet explains the failure and offers its fix; toast only when it is not on screen.
-    const state = useAppStore.getState()
-    if (
-      state.activePendingCreationId !== creationId ||
-      !selectWorktreeCreationSurfaceShown(state)
-    ) {
-      const failed = state.pendingWorktreeCreations[creationId]
-      if (failed) {
-        showVmBuildFailureToast(failed, preparedTarget.error, state.repos)
-      } else {
-        toast.error(ephemeralVmErrorText(preparedTarget))
-      }
-    }
+    notifyVmCreateFailed(creationId, preparedTarget)
     return null
   }
   appendProvisioningWarnings(creationId, preparedTarget.warnings)
@@ -178,42 +156,18 @@ async function prepareEphemeralVmRecipeRequest(
           creationId,
           preparedTarget.environmentId,
           preparedTarget.setup.repo.path,
-          recipe.provider === 'orca-cloud'
-            ? {
-                runtimeId: preparedTarget.runtimeId,
-                // `inherit` follows the project's setup policy, which runs it on create.
-                setupRunsOnCreate: request.setupDecision !== 'skip',
-                repoId: preparedTarget.setup.repo.id,
-                hostId: preparedTarget.setup.setup.hostId,
-                repoUrl: orcaCloudGitHubRepoUrl(
-                  useAppStore.getState().repos.find((repo) => repo.id === recipe.sourceRepoId)
-                )
-              }
-            : undefined
+          cloudEnvironmentCheckContext(recipe, request, preparedTarget)
         )
   notePhase(creationId, gate === 'proceed' ? 'env-check-end' : 'failed')
-  if (gate !== 'proceed') {
+  if (
+    gate !== 'proceed' ||
+    !(await gateCloudCreateBeforeWorkspace(creationId, recipe, preparedTarget.environmentId))
+  ) {
     await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
-    if (gate === 'restart' && useAppStore.getState().pendingWorktreeCreations[creationId]) {
-      // Lazy: the creation flow imports this module.
-      const { retryBackgroundWorktreeCreation } =
-        await import('@/lib/workspace/creation/worktree-creation-flow')
-      retryBackgroundWorktreeCreation(creationId)
+    if (gate === 'restart') {
+      await restartVmCreate(creationId)
     }
     return null
-  }
-  if (recipe.provider === 'orca-cloud') {
-    // The GitHub access step: held here, before Open workspace, while the GitHub step asks for access.
-    const github = await gateCloudCreateOnGitHubAccess(creationId)
-    if (!github.proceed || !useAppStore.getState().pendingWorktreeCreations[creationId]) {
-      notePhase(creationId, 'failed')
-      await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
-      return null
-    }
-    if (github.grantedDuringCreate && preparedTarget.environmentId) {
-      // Granted after the sandbox started: its git gets the token now, not after a restart.
-      await applyCloudGitHubAccessToSandbox({ environmentId: preparedTarget.environmentId })
-    }
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {
     phase: 'fetching',
@@ -301,18 +255,4 @@ export function getProvisionedRootSparseCheckoutError(): string {
     'auto.lib.ephemeralVmWorktreeCreation.sparseCheckoutUnsupported',
     'Provisioned-root recipes do not support sparse checkout.'
   )
-}
-
-/** Orca Cloud creates carry the Create press's Idempotency-Key; other recipes don't. */
-function cloudCreateIdempotency(recipeId: string, creationId: string): { idempotencyKey?: string } {
-  if (recipeId !== ORCA_CLOUD_RECIPE_ID) {
-    return {}
-  }
-  const key = cloudCreateIdempotencyKey(creationId)
-  return key ? { idempotencyKey: key } : {}
-}
-
-/** Reports a create phase to main's app log (no-op in the web client). */
-function notePhase(creationId: string, phase: CloudCreateRendererPhase): void {
-  window.api.ephemeralVm.notePhase?.({ provisionId: creationId, phase })
 }

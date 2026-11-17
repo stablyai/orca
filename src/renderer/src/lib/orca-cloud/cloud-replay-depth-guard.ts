@@ -10,6 +10,7 @@ import {
 } from './cloud-wake-scrollback'
 import { wakeAnchorText } from './cloud-wake-scroll-anchor'
 import {
+  countRenderedLines,
   renderBufferRows,
   sanitizeRestoredText,
   type RestoreBuffer
@@ -119,6 +120,34 @@ function lastScreenRow(terminal: ReplayedTerminal): number {
   return active.cursorY
 }
 
+function lineCount(text: string): number {
+  let lines = 1
+  for (let at = text.indexOf('\r\n'); at !== -1; at = text.indexOf('\r\n', at + 2)) {
+    lines++
+  }
+  return lines
+}
+
+/**
+ * The replay holds at least as many lines as the pane's copy, so `mergeDeeperHistory` would keep
+ * the replay as it is. Read from the buffer's line flags, so a no-op renders nothing. Conservative:
+ * a copy that may hold a wake divider (any box-drawing rule) always takes the full merge.
+ */
+function replayKeepsCopy(
+  paneCopy: string,
+  active: RestoreBuffer & { baseY: number },
+  last: number
+): boolean {
+  if (paneCopy.includes('─')) {
+    return false
+  }
+  const screenLines = countRenderedLines(active, active.baseY, active.baseY + last + 1)
+  const historyLines = countRenderedLines(active, 0, active.baseY)
+  // One history line may render empty and drop out of the image, so count only the screen then.
+  const replayLines = historyLines > 1 ? historyLines + screenLines : screenLines
+  return lineCount(paneCopy) <= replayLines
+}
+
 /**
  * After a clearing replay painted: puts back the pane's deeper history when the replay cut it. The
  * host's whole image (history and screen) is compared, since its newest lines sit on the screen;
@@ -136,6 +165,11 @@ export async function keepDeeperHistoryAfterReplay(
     return false
   }
   const last = lastScreenRow(terminal)
+  if (replayKeepsCopy(paneCopy, active, last)) {
+    // Nothing deeper to put back, and a later sleep reads the pane itself.
+    forgetPreReplayCopy(leafId)
+    return false
+  }
   const history = renderBufferRows(active, 0, active.baseY)
   const screen = renderBufferRows(active, active.baseY, active.baseY + last + 1)
   const merged = mergeDeeperHistory(paneCopy, history === '' ? screen : `${history}\r\n${screen}`)

@@ -5,14 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
-import { useCloudWorkspace, useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
-import {
-  isArchivedCloudStatus,
-  isPairedCloudStatusRow
-} from '@/lib/orca-cloud/orca-cloud-workspace-rows'
-import { wakeCloudWorkspace } from '@/components/orca-cloud/cloud-workspace-actions'
-import { useCloudWorkspaceView } from '@/components/orca-cloud/use-cloud-workspace-view'
-import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
+import { cloudVmMenuLabels, useCloudVmLifecycle } from './workspace-vm-lifecycle-cloud'
 import { selectEphemeralVmWorkspaceRuntime } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import {
   resumeEphemeralVmWorkspace,
@@ -47,34 +40,6 @@ export function getWorkspaceVmLifecycleAction(
     case 'cleanup_failed':
     case 'cleaned':
       return null
-  }
-}
-
-/**
- * A paired cloud workspace (one this desktop opened or created from a GitHub-only
- * project) has no VM record here, so its lifecycle item follows the same state the sidebar line
- * shows (deriveCloudDotState: an in-flight wake first, then the control plane): Waking… while the
- * row reads Waking, Wake while it reads Asleep, Try waking again after a failed wake, and otherwise
- * the plain Sleep items (which reach the sandbox).
- */
-export function getPairedCloudLifecycleAction(state: CloudDotState): {
-  action: WorkspaceVmLifecycleAction
-  retry: boolean
-} {
-  switch (state) {
-    case 'waking':
-      return { action: 'waking', retry: false }
-    case 'sleeping':
-      return { action: 'resume', retry: false }
-    case 'wakeFailed':
-      return { action: 'resume', retry: true }
-    case 'running':
-    case 'starting':
-    case 'unresponsive':
-    case 'failed':
-    case 'archived':
-    case 'unknown':
-      return { action: null, retry: false }
   }
 }
 
@@ -133,39 +98,27 @@ export function WorkspaceVmLifecycleMenuItems({
     })
   )
   const t = useTranslate()
-  // Orca Cloud speaks the product's lifecycle verbs (sleep / wake), never "Suspend/Resume VM".
-  const cloud = useIsCloudWorkspace(worktreeId)
-  // An archived cloud workspace (owned or paired) can't sleep or wake;
-  // Unarchive is its one lifecycle action, so neither Sleep nor Wake is offered here.
-  const archived = useCloudWorkspace((state) =>
-    isArchivedCloudStatus(state.status[worktreeId]?.status)
-  )
-  const paired = useCloudWorkspace((state) => isPairedCloudStatusRow(state, worktreeId))
-  // The sidebar's own view of the row, so the menu never disagrees with the line beside it.
-  const view = useCloudWorkspaceView(worktreeId, { pairedRows: true })
-  const pairedLifecycle = paired
-    ? getPairedCloudLifecycleAction(view.state)
-    : { action: null, retry: false }
+  const { cloud, archived, paired, wake } = useCloudVmLifecycle(worktreeId)
   const action = getWorkspaceVmLifecycleAction(status, waking, canSuspend)
   if (archived) {
     return null
   }
-  if (!action && pairedLifecycle.action) {
+  if (!action && paired.action) {
+    // A paired cloud workspace has no VM record here; its item follows the sidebar's row.
     return (
       <VmLifecycleMenuItem
-        action={pairedLifecycle.action}
+        action={paired.action}
         cloud
-        retry={pairedLifecycle.retry}
+        retry={paired.retry}
         disabled={disabled}
         t={t}
-        onResume={() => void wakeCloudWorkspace(worktreeId)}
+        onResume={wake}
         onSuspend={onSleep}
       />
     )
   }
   if (!action) {
-    // This desktop's own cloud workspace mid-transition has no lifecycle item. (A paired one has no
-    // VM record here; its Sleep is `sleepItems`, which reaches the sandbox.)
+    // This desktop's own cloud workspace mid-transition has no lifecycle item.
     return cloud ? null : <>{sleepItems}</>
   }
   const vmItem = (
@@ -189,9 +142,8 @@ export function WorkspaceVmLifecycleMenuItems({
     />
   )
   // Sleep and Suspend VM are one action on a running VM. A VM still asleep or waking keeps Sleep
-  // only while it has restored panels to close; otherwise Sleep would sit there disabled. Not on
-  // On Orca Cloud that "Sleep" read as a second, contradictory item beside Wake; the
-  // cloud row has exactly one lifecycle item, Sleep or Wake.
+  // only while it has restored panels to close; otherwise Sleep would sit there disabled.
+  // The Orca Cloud row has exactly one lifecycle item, Sleep or Wake.
   return cloud || (replacesSleep && (action === 'suspend' || !hasSleepableActivity)) ? (
     vmItem
   ) : (
@@ -219,13 +171,12 @@ function VmLifecycleMenuItem({
   onResume: () => void
   onSuspend: () => void
 }): React.JSX.Element {
+  const cloudLabels = cloudVmMenuLabels(cloud, retry, t)
   if (action === 'waking') {
     return (
       <DropdownMenuItem disabled>
         <Loader2 className="size-3.5 animate-spin" />
-        {cloud
-          ? t('orcaCloudWorkspace.menu.waking', 'Waking…')
-          : t('workspace.vm.menu.waking', 'Waking VM…')}
+        {cloudLabels?.waking ?? t('workspace.vm.menu.waking', 'Waking VM…')}
       </DropdownMenuItem>
     )
   }
@@ -233,13 +184,10 @@ function VmLifecycleMenuItem({
     return (
       <DropdownMenuItem disabled={disabled} onSelect={onResume}>
         <Play className="size-3.5" />
-        {cloud
-          ? retry
-            ? t('orcaCloudWorkspace.menu.retryWake', 'Try waking again')
-            : t('orcaCloudWorkspace.menu.wake', 'Wake')
-          : retry
+        {cloudLabels?.resume ??
+          (retry
             ? t('workspace.vm.menu.retryResume', 'Retry Resume VM')
-            : t('workspace.vm.menu.resume', 'Resume VM')}
+            : t('workspace.vm.menu.resume', 'Resume VM'))}
       </DropdownMenuItem>
     )
   }
@@ -248,21 +196,15 @@ function VmLifecycleMenuItem({
       <TooltipTrigger asChild>
         <DropdownMenuItem disabled={disabled} onSelect={onSuspend}>
           <Moon className="size-3.5" />
-          {cloud
-            ? t('orcaCloudWorkspace.menu.sleep', 'Sleep')
-            : t('workspace.vm.menu.suspend', 'Suspend VM')}
+          {cloudLabels?.suspend ?? t('workspace.vm.menu.suspend', 'Suspend VM')}
         </DropdownMenuItem>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8} className="max-w-[220px]">
-        {cloud
-          ? t(
-              'orcaCloudWorkspace.menu.sleepDescription',
-              'Pauses the workspace until you open it again.'
-            )
-          : t(
-              'workspace.vm.menu.suspendDescription',
-              "Close this workspace's panels and suspend its VM. Opening the workspace wakes it."
-            )}
+        {cloudLabels?.suspendDescription ??
+          t(
+            'workspace.vm.menu.suspendDescription',
+            "Close this workspace's panels and suspend its VM. Opening the workspace wakes it."
+          )}
       </TooltipContent>
     </Tooltip>
   )

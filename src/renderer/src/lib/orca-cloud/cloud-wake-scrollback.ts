@@ -36,11 +36,28 @@ type PendingHistory = {
  * The pane just before a clearing replay of its own terminal (a resubscribe, e.g. while the VM
  * suspends): that replay keeps only the host's 1000 rows. One per pane, replaced, never piled up.
  */
-type PreReplaySnapshot = { ptyId: string; at: number; aboveScreen: string; screen: string }
+type PreReplaySnapshot = {
+  ptyId: string
+  at: number
+  aboveScreen: string
+  screen: string
+  expiry: ReturnType<typeof setTimeout>
+}
 const preReplay = new Map<string, PreReplaySnapshot>()
-/** The host's subscribe/recovery replay keeps this many rows of history. */
 /** A sleep that follows a resubscribe within this long uses what the pane held before it. */
 const PRE_REPLAY_MAX_AGE_MS = 10 * 60_000
+
+function dropPreReplay(leafId: string): void {
+  clearTimeout(preReplay.get(leafId)?.expiry)
+  preReplay.delete(leafId)
+}
+
+/** Kept until a sleep or a merge takes it, or until it is too old for either to read it. */
+function keepPreReplay(leafId: string, copy: Omit<PreReplaySnapshot, 'expiry'>): void {
+  dropPreReplay(leafId)
+  const expiry = setTimeout(() => preReplay.delete(leafId), PRE_REPLAY_MAX_AGE_MS)
+  preReplay.set(leafId, { ...copy, expiry })
+}
 
 // Keyed by the pane's durable leaf id; cleared once restored, or when the pane goes away.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
@@ -112,7 +129,7 @@ export function captureWakeScrollback(
       text = fuller.split('\r\n').slice(-options.maxRows).join('\r\n')
     }
   }
-  preReplay.delete(leafId)
+  dropPreReplay(leafId)
   const active = terminal.buffer.active
   const entry: PendingHistory = {
     sleptAt: options.sleptAt ?? Date.now(),
@@ -198,7 +215,7 @@ export function hasPendingWakeScrollback(leafId: string): boolean {
 export function forgetWakeScrollback(leafIds: Iterable<string>): void {
   for (const id of leafIds) {
     pending.delete(id)
-    preReplay.delete(id)
+    dropPreReplay(id)
   }
 }
 
@@ -225,7 +242,7 @@ export function noteBeforeCloudReplay(
   return (async () => {
     const aboveScreen = await renderBufferRowsAsync(normal, 0, normal.baseY)
     const screen = renderBufferRows(normal, normal.baseY, lastTextRow(normal) + 1)
-    preReplay.set(leafId, { ptyId, at: Date.now(), aboveScreen, screen })
+    keepPreReplay(leafId, { ptyId, at: Date.now(), aboveScreen, screen })
   })()
 }
 
@@ -240,7 +257,7 @@ export function preReplayCopy(leafId: string, ptyId: string, maxAgeMs = 60_000):
 
 /** The copy was put back: a later sleep reads the pane itself. */
 export function forgetPreReplayCopy(leafId: string): void {
-  preReplay.delete(leafId)
+  dropPreReplay(leafId)
 }
 
 /** The person scrolled the waking pane: where to put them back after the restore. */
@@ -392,5 +409,7 @@ export async function finishWakeScrollbackRestore(
 /** Tests only. */
 export function resetWakeScrollbackForTests(): void {
   pending.clear()
-  preReplay.clear()
+  for (const id of preReplay.keys()) {
+    dropPreReplay(id)
+  }
 }

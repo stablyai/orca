@@ -32,7 +32,7 @@ const cloudWorkspacesQueryKey = (sessionId: string | null) =>
   ['orca-cloud', 'workspaces', sessionId] as const
 
 /** True while this screen is on top; Home stays mounted under every pushed screen. */
-function useScreenFocused(): boolean {
+export function useScreenFocused(): boolean {
   const [focused, setFocused] = useState(true)
   useFocusEffect(
     useCallback(() => {
@@ -62,13 +62,16 @@ export function useCloudEnrollment(): CloudEnrollment | null | undefined {
   return enrollment
 }
 
-export function useCloudWorkspaces(enrollment: CloudEnrollment | null | undefined) {
+export function useCloudWorkspaces(
+  enrollment: CloudEnrollment | null | undefined,
+  options: { enabled?: boolean } = {}
+) {
   const sessionId = enrollment?.deviceSessionId ?? null
   const removal = useCloudHostRemoval()
   const focused = useScreenFocused()
   return useQuery({
     queryKey: cloudWorkspacesQueryKey(sessionId),
-    enabled: sessionId !== null,
+    enabled: sessionId !== null && options.enabled !== false,
     queryFn: async ({ signal }) => {
       const plane = await loadCloudControlPlane()
       if (!plane) {
@@ -106,11 +109,13 @@ export function useCloudWorkspaces(enrollment: CloudEnrollment | null | undefine
   })
 }
 
+/** One workspace from the list; a host with no workspace (`null`, or `undefined` while unknown)
+ *  never polls, so desktop hosts cost no control-plane traffic. */
 export function useCloudWorkspace(
   enrollment: CloudEnrollment | null | undefined,
-  sandboxId: string
+  sandboxId: string | null | undefined
 ) {
-  const list = useCloudWorkspaces(enrollment)
+  const list = useCloudWorkspaces(enrollment, { enabled: typeof sandboxId === 'string' })
   return { ...list, workspace: list.data?.find((entry) => entry.id === sandboxId) ?? null }
 }
 

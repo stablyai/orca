@@ -22,3 +22,19 @@ export function CloudChatBannerSlot({ paneKey }: { paneKey: string }): React.JSX
   )
   return <div ref={ref} data-cloud-chat-banners="" className="shrink-0" />
 }
+
+/** A bridge chat with its pane's cloud banners above it, shown while the chat covers the pane. */
+export function CloudChatBannerFrame({
+  paneKey,
+  children
+}: {
+  paneKey: string | undefined
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {paneKey ? <CloudChatBannerSlot paneKey={paneKey} /> : null}
+      <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}

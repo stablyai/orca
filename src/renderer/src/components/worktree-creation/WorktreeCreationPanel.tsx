@@ -9,15 +9,9 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
-import {
-  buildClockElapsedMs,
-  formatElapsedTime,
-  useWorktreeCreationClock
-} from './worktree-creation-clock'
+import { formatElapsedTime } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
-import { VmDeleteConfirmDialog } from './VmDeleteConfirmDialog'
-import { preloadCloudOpenCover } from './CloudOpenCoverLayer'
-import { composerDataFromRefusedCreate } from './vm-build-composer-return'
+import { useVmBuildPanelCloud } from './use-vm-build-panel-cloud'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -30,34 +24,17 @@ export default function WorktreeCreationPanel({
   const t = useTranslate()
   const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
   const progressLabelId = React.useId()
-  const [confirmingDelete, setConfirmingDelete] = React.useState(false)
-  // Depend on primitives so stderr’s fresh entry objects cannot continuously reset the interval;
-  // a build paused on failed checks waits on the user, so its clock stops.
-  const now = useWorktreeCreationClock(
-    entry?.status === 'creating' && entry.waitingSince === undefined
-  )
-  const cloudCreate = entry?.request.ephemeralVmRecipe?.provider === 'orca-cloud'
-  React.useEffect(() => {
-    // The open cover takes over from this panel when the create finishes.
-    if (cloudCreate) {
-      void preloadCloudOpenCover()
-    }
-  }, [cloudCreate])
+  const vm = useVmBuildPanelCloud(creationId, entry)
   if (!entry) {
     return null
   }
 
   const dismiss = (): void => useAppStore.getState().removePendingWorktreeCreation(creationId)
-  // A failed or paused VM build still holds a VM that dismissing deletes, so confirm first.
-  const holdsVm =
-    (entry.environmentCheck?.status === 'failed' && entry.environmentCheck.sandbox !== 'deleted') ||
-    (entry.status === 'error' && Boolean(entry.request.ephemeralVmRuntimeId))
-  const leave = holdsVm ? () => setConfirmingDelete(true) : dismiss
   const isError = entry.status === 'error'
-  // A VM build keeps its sheet through fetch and checkout, so it never drops to the one-line status.
-  const isVmCreation = Boolean(entry.request.ephemeralVmRecipe) || entry.phase === 'provisioning-vm'
+  // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
+  const isVmCreation = vm.isVmBuild
   const title = entry.request.displayName || entry.request.name
-  const elapsedLabel = formatElapsedTime(buildClockElapsedMs(entry, now))
+  const elapsedLabel = formatElapsedTime(vm.elapsedMs)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
 
   return (
@@ -66,19 +43,9 @@ export default function WorktreeCreationPanel({
         title={title}
         isError={isError}
         reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
-        onCancel={leave}
+        onCancel={vm.leave}
       />
-      {holdsVm ? (
-        <VmDeleteConfirmDialog
-          open={confirmingDelete}
-          cloud={entry.request.ephemeralVmRecipe?.provider === 'orca-cloud'}
-          onOpenChange={setConfirmingDelete}
-          onConfirm={() => {
-            setConfirmingDelete(false)
-            dismiss()
-          }}
-        />
-      ) : null}
+      {vm.deleteConfirm}
 
       <div className="min-h-0 flex-1 p-3">
         {isVmCreation ? (
@@ -86,7 +53,7 @@ export default function WorktreeCreationPanel({
           <VmBuildSheet
             creationId={creationId}
             entry={entry}
-            now={now}
+            now={vm.now}
             elapsedLabel={elapsedLabel}
             error={
               isError
@@ -99,16 +66,8 @@ export default function WorktreeCreationPanel({
             }
             onCancel={dismiss}
             onRetry={() => retryBackgroundWorktreeCreation(creationId)}
-            onDismiss={leave}
-            onReturnToComposer={({ local, pickRepo }) => {
-              const data = composerDataFromRefusedCreate(entry, { local, pickRepo })
-              dismiss()
-              const store = useAppStore.getState()
-              // Never replace a dialog the user opened meanwhile.
-              if (store.activeModal === 'none') {
-                store.openModal('new-workspace-composer', data)
-              }
-            }}
+            onDismiss={vm.leave}
+            onReturnToComposer={vm.returnToComposer}
             onEditRecipe={() => {
               const state = useAppStore.getState()
               state.openSettingsTarget({

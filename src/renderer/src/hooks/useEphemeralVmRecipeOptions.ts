@@ -1,20 +1,26 @@
 import { ORCA_CLOUD_RECIPE_ID } from '../../../shared/hosted-sandbox/orca-cloud-recipe-id'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host'
-import type {
-  OrcaCloudAvailability,
-  OrcaVmRecipe
-} from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import { useAppStore } from '@/store'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { takeOrcaCloudSelectionAfterSignIn } from '@/lib/orca-cloud-select-after-sign-in'
-import { useOrcaCloudEnabled } from '@/hooks/useOrcaCloudEnabled'
+import {
+  isRemoteServerRepo,
+  offeredRecipes,
+  orcaCloudDropReasonAfterLoad,
+  showsRecipeDiagnostics,
+  useOrcaCloudRecipeState,
+  useOrcaCloudRecipeView,
+  useReloadOnOrcaCloudAuthChange,
+  type OrcaCloudRecipeOptions
+} from './ephemeral-vm-recipe-options-cloud'
+
+export {
+  withOrcaCloudSetupRecipe,
+  type OrcaCloudDropReason
+} from './ephemeral-vm-recipe-options-cloud'
 
 type EphemeralVmRecipeOptionsArgs = {
   /** Defaults on: Orca Cloud is gated by the account's sandbox capability in main. */
@@ -29,85 +35,26 @@ type EphemeralVmRecipeOptionsArgs = {
   initialRecipeId?: string
 }
 
-/** Orca Cloud is shipped but the account isn't ready yet (signed out, or no plan/capability). */
-function orcaCloudNeedsSetup(availability: OrcaCloudAvailability | undefined): boolean {
-  return availability === 'needs-sign-in' || availability === 'needs-capability'
-}
-
-/**
- * Main lists the Orca Cloud recipe only once the account can use it. Until then the composer still
- * offers it, so a signed-out or not-yet-entitled user can pick Orca Cloud and reach "Set up and
- * start"; the setup panel runs instead of a create, so this entry never starts a VM.
- */
-const ORCA_CLOUD_SETUP_RECIPE: OrcaVmRecipe = {
-  id: ORCA_CLOUD_RECIPE_ID,
-  name: 'Orca Cloud',
-  provider: 'orca-cloud',
-  create: 'orca-cloud create'
-}
-
-function isOrcaCloudOption(recipe: OrcaVmRecipe): boolean {
-  return recipe.id === ORCA_CLOUD_RECIPE_ID || recipe.provider === 'orca-cloud'
-}
-
-export function withOrcaCloudSetupRecipe(
-  recipes: OrcaVmRecipe[],
-  availability: OrcaCloudAvailability | undefined,
-  /** A plain folder: main lists no recipes for it, but Orca Cloud is still offered. */
-  folder = false
-): OrcaVmRecipe[] {
-  const offeredForFolder = folder && availability === 'offered'
-  if (
-    !(orcaCloudNeedsSetup(availability) || offeredForFolder) ||
-    recipes.some((r) => r.id === ORCA_CLOUD_RECIPE_ID)
-  ) {
-    return recipes
-  }
-  return [ORCA_CLOUD_SETUP_RECIPE, ...recipes]
-}
-
-/**
- * Why a picked Orca Cloud didn't carry over to a newly picked project. `elsewhere`:
- * the project lives on another machine (SSH or a remote server's own target) or is a project group;
- * `unreachable`: Orca Cloud didn't answer; `unavailable`: it isn't offered for this project.
- */
-export type OrcaCloudDropReason = 'elsewhere' | 'unreachable' | 'unavailable'
-
 export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs): {
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
   error: string | null
-  /** Recipes may be picked: custom recipes are on, or the list holds Orca Cloud (all a flag-off list can hold). */
-  offered: boolean
-  /** Orca Cloud for this target as main reports it; `unavailable` where recipe VMs can't run. */
-  orcaCloud: OrcaCloudAvailability
-  /** Set when a project change had to drop a picked Orca Cloud; cleared by the next pick. */
-  orcaCloudDropped: OrcaCloudDropReason | null
-} {
+} & OrcaCloudRecipeOptions {
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
-  const [selectedRecipeId, setSelectedRecipeIdState] = useState<string | null>(null)
-  const [orcaCloudDropped, setOrcaCloudDropped] = useState<OrcaCloudDropReason | null>(null)
-  // The pick as of the last render: a project change carries Orca Cloud over.
-  const selectedRef = useRef<string | null>(null)
-  // Declared before the load effect, so a project change's load sees the pick it replaces.
-  useEffect(() => {
-    selectedRef.current = selectedRecipeId
-  }, [selectedRecipeId])
-  const setSelectedRecipeId = useCallback((recipeId: string | null) => {
-    setOrcaCloudDropped(null)
-    setSelectedRecipeIdState(recipeId)
-  }, [])
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
+  const {
+    orcaCloud,
+    setOrcaCloud,
+    orcaCloudDropped,
+    setOrcaCloudDropped,
+    selectedRef,
+    pickRecipe
+  } = useOrcaCloudRecipeState(selectedRecipeId, setSelectedRecipeId)
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
-  const [orcaCloud, setOrcaCloud] = useState<OrcaCloudAvailability>('unavailable')
   const requestGeneration = useRef(0)
-  // A plain folder still loads: it offers Orca Cloud only, and the setup panel then says the
-  // project needs a GitHub repository instead of the option vanishing.
-  // A project cloned only on a remote Orca server (a paired cloud workspace's) still offers
-  // Orca Cloud; like a folder it has no recipes here and starts from GitHub.
-  const remoteServer =
-    !args.repoConnectionId && parseExecutionHostId(args.repoExecutionHostId)?.kind === 'runtime'
+  const remoteServer = isRemoteServerRepo(args.repoConnectionId, args.repoExecutionHostId)
   const canLoad =
     args.enabled !== false &&
     Boolean(args.repoId) &&
@@ -118,6 +65,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   const load = useCallback(
     (resetSelection: boolean): void => {
       const generation = ++requestGeneration.current
+      const scope = {
+        customRecipesEnabled: args.customRecipesEnabled,
+        repoIsGit: args.repoIsGit,
+        remoteServer
+      }
       // Orca Cloud isn't tied to a project, so a project change keeps it picked while
       // the new project's options load, and only drops it (saying why) when that project can't use it.
       const carryCloud = resetSelection && selectedRef.current === ORCA_CLOUD_RECIPE_ID
@@ -126,7 +78,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           carryCloud ? current.filter((r) => r.id === ORCA_CLOUD_RECIPE_ID) : []
         )
         if (!carryCloud) {
-          setSelectedRecipeIdState(null)
+          setSelectedRecipeId(null)
         }
         setOrcaCloudDropped(null)
         setErrors([])
@@ -134,7 +86,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       if (!canLoad || !args.repoId) {
         if (carryCloud && args.repoId) {
           setRecipes([])
-          setSelectedRecipeIdState(null)
+          setSelectedRecipeId(null)
           setOrcaCloudDropped(args.enabled === false ? 'unavailable' : 'elsewhere')
         }
         return
@@ -148,18 +100,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           if (generation !== requestGeneration.current) {
             return
           }
-          // Orca Cloud rides its account capability, not the experimental VM-recipes flag.
-          const nextRecipes = withOrcaCloudSetupRecipe(
-            remoteServer
-              ? []
-              : (result.recipes ?? []).filter(
-                  (recipe) =>
-                    recipe.provider === 'orca-cloud' ||
-                    (args.customRecipesEnabled && args.repoIsGit)
-                ),
-            result.orcaCloud,
-            !args.repoIsGit || remoteServer
-          )
+          const nextRecipes = offeredRecipes(result.recipes, result.orcaCloud, scope)
           setRecipes(nextRecipes)
           setOrcaCloud(result.orcaCloud ?? 'unavailable')
           // Why outside the updater: StrictMode runs updaters twice and keeps the second result, so
@@ -170,15 +111,9 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           const keeps = (recipeId: string): boolean =>
             nextRecipes.some((recipe) => recipe.id === recipeId)
           if (carryCloud && !keeps(ORCA_CLOUD_RECIPE_ID)) {
-            setOrcaCloudDropped(
-              result.orcaCloud === 'unreachable'
-                ? 'unreachable'
-                : remoteServer
-                  ? 'elsewhere'
-                  : 'unavailable'
-            )
+            setOrcaCloudDropped(orcaCloudDropReasonAfterLoad(result.orcaCloud, remoteServer))
           }
-          setSelectedRecipeIdState((current) => {
+          setSelectedRecipeId((current) => {
             if (resetSelection) {
               if (carryCloud && keeps(ORCA_CLOUD_RECIPE_ID)) {
                 return ORCA_CLOUD_RECIPE_ID
@@ -197,7 +132,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
             const fieldLabel = diagnostic.field ? `.${diagnostic.field}` : ''
             return { error: `${recipeLabel}${fieldLabel}: ${diagnostic.message}` }
           })
-          if (!args.customRecipesEnabled || !args.repoIsGit || remoteServer) {
+          if (!showsRecipeDiagnostics(scope)) {
             setErrors([])
             return
           }
@@ -222,7 +157,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           if (carryCloud) {
             setOrcaCloudDropped('unreachable')
           }
-          setSelectedRecipeIdState(null)
+          setSelectedRecipeId(null)
           setErrors(
             args.customRecipesEnabled
               ? [{ error: cause instanceof Error ? cause.message : String(cause) }]
@@ -237,7 +172,10 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       args.repoId,
       args.repoIsGit,
       canLoad,
-      remoteServer
+      remoteServer,
+      selectedRef,
+      setOrcaCloud,
+      setOrcaCloudDropped
     ]
   )
 
@@ -248,19 +186,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
     }
   }, [load])
 
-  // Signing in or out, or a capability change, adds or drops the Orca Cloud recipe in main.
-  const authKey = useAppStore((state) => {
-    const status = state.orcaProfileAuthStatus
-    return `${status?.state ?? 'none'}:${status?.capabilities?.flags.sandbox === true}`
-  })
-  const lastAuthKey = useRef(authKey)
-  useEffect(() => {
-    if (lastAuthKey.current === authKey) {
-      return
-    }
-    lastAuthKey.current = authKey
-    load(false)
-  }, [authKey, load])
+  useReloadOnOrcaCloudAuthChange(load)
 
   useEffect(() => {
     if (!window.api.plugins?.onChanged) {
@@ -274,21 +200,15 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useUiLanguageRevision()
-  // The rollout flag hides "Run on: Orca Cloud" (and its sign-in and setup rows) entirely.
-  const cloudEnabled = useOrcaCloudEnabled()
-  const visibleRecipes = useMemo(
-    () => (cloudEnabled ? recipes : recipes.filter((recipe) => !isOrcaCloudOption(recipe))),
-    [cloudEnabled, recipes]
-  )
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
-  return {
-    recipes: visibleRecipes,
-    selectedRecipeId:
-      !cloudEnabled && selectedRecipeId === ORCA_CLOUD_RECIPE_ID ? null : selectedRecipeId,
-    setSelectedRecipeId,
-    error,
-    offered: (args.customRecipesEnabled && args.repoIsGit) || visibleRecipes.length > 0,
-    orcaCloud: canLoad && cloudEnabled ? orcaCloud : 'unavailable',
-    orcaCloudDropped: cloudEnabled ? orcaCloudDropped : null
-  }
+  const view = useOrcaCloudRecipeView({
+    recipes,
+    selectedRecipeId,
+    orcaCloud,
+    orcaCloudDropped,
+    canLoad,
+    customRecipesEnabled: args.customRecipesEnabled,
+    repoIsGit: args.repoIsGit
+  })
+  return { ...view, setSelectedRecipeId: pickRecipe, error }
 }

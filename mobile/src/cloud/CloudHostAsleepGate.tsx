@@ -38,7 +38,7 @@ export function CloudHostAsleepGate(props: { hostId: string; children: ReactNode
   }, [props.hostId])
   const sandboxId = lookup?.hostId === props.hostId ? lookup.sandboxId : undefined
   const enrollment = useCloudEnrollment()
-  const listed = useCloudWorkspace(enrollment, sandboxId ?? '')
+  const listed = useCloudWorkspace(enrollment, sandboxId)
   const gate = cloudHostGate({
     sandboxId,
     enrollment,

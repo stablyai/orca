@@ -97,6 +97,5 @@ export const orcaProfilesApi = {
   billingTeamPlans: (args) => ipcRenderer.invoke('orcaProfiles:billingTeamPlans', args),
   cloudSetupStart: (args) => ipcRenderer.invoke('orcaProfiles:cloudSetupStart', args),
   cloudSetupGet: (args) => ipcRenderer.invoke('orcaProfiles:cloudSetupGet', args),
-  cloudSetupLink: (args) => ipcRenderer.invoke('orcaProfiles:cloudSetupLink', args),
-  billingClaimTrial: () => ipcRenderer.invoke('orcaProfiles:billingClaimTrial')
+  cloudSetupLink: (args) => ipcRenderer.invoke('orcaProfiles:cloudSetupLink', args)
 } satisfies PreloadApi['orcaProfiles']

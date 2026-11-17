@@ -1,8 +1,6 @@
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
-import { getAgentApiKeysSearchEntries } from '@/components/settings/agent-api-keys/agent-api-keys-search'
-import { getAgentAccountsSearchEntries } from '@/components/settings/agent-accounts/agent-accounts-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
@@ -21,7 +19,6 @@ import {
   Bot,
   BrushCleaning,
   CircleUserRound,
-  KeyRound,
   Mic,
   MousePointerClick,
   Network,
@@ -30,18 +27,18 @@ import {
   UserCog
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import {
+  withOrcaCloudCapabilitySections,
+  withOrcaCloudSetupSections
+} from './settings-navigation-capability-sections-cloud'
 
 export function buildCapabilitySettingsSections(
-  {
-    isLocalWindowsHost,
-    isWebClient,
-    isLinearConnected,
-    isOrcaCloudApiAvailable
-  }: SettingsNavigationBuildOptions,
+  options: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
+  const { isLocalWindowsHost, isWebClient, isLinearConnected } = options
   const showDesktopOnlySettings = !isWebClient
-  return [
+  return withOrcaCloudCapabilitySections(options, t, [
     {
       id: 'agents',
       title: t('auto.hooks.useSettingsNavigationMetadata.b49abbd2f7', 'Agents'),
@@ -67,40 +64,10 @@ export function buildCapabilitySettingsSections(
         'Sign-ins, account switching and usage for Claude, Codex, Gemini, OpenCode Go, MiniMax, and Grok.'
       ),
       icon: UserCog,
-      // Orca Cloud builds add the Hosts and Orca Cloud parts to this page, so it isn't optional there.
-      searchEntries: [
-        ...getAccountsPaneSearchEntries(),
-        ...(showDesktopOnlySettings && isOrcaCloudApiAvailable
-          ? getAgentAccountsSearchEntries()
-          : [])
-      ],
+      searchEntries: getAccountsPaneSearchEntries(),
       group: 'capabilities',
-      ...(showDesktopOnlySettings && isOrcaCloudApiAvailable
-        ? {}
-        : { badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional') })
+      badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
     },
-    // Desktop-owned vault: a web client can neither read nor fill it.
-    ...(showDesktopOnlySettings
-      ? [
-          {
-            id: 'agent-api-keys',
-            title: t('settings.agentApiKeys.title', 'Agent API keys'),
-            description: isOrcaCloudApiAvailable
-              ? t(
-                  'settings.agentApiKeys.descriptionCloudSecrets',
-                  'Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets.'
-                )
-              : t(
-                  'auto.components.settings.agentApiKeys.description',
-                  'Optional. Give an agent an API key on every host, or only some, instead of signing in on each machine.'
-                ),
-            icon: KeyRound,
-            searchEntries: getAgentApiKeysSearchEntries(),
-            group: 'capabilities' as const,
-            badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
-          }
-        ]
-      : []),
     {
       id: 'orchestration',
       title: t('auto.hooks.useSettingsNavigationMetadata.58a868e8e4', 'Orchestration'),
@@ -156,29 +123,25 @@ export function buildCapabilitySettingsSections(
           }
         ]
       : [])
-  ]
+  ])
 }
 
 export function buildSetupSettingsSections(
-  { isLocalWindowsHost, isWebClient, isOrcaCloudApiAvailable }: SettingsNavigationBuildOptions,
+  options: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
+  const { isLocalWindowsHost, isWebClient } = options
   const showDesktopOnlySettings = !isWebClient
-  return [
+  return withOrcaCloudSetupSections(options, t, [
     ...(showDesktopOnlySettings
       ? [
           {
             id: 'orca-account',
             title: t('auto.components.settings.orcaAccount.title', 'Orca account'),
-            description: isOrcaCloudApiAvailable
-              ? t(
-                  'settings.orcaAccount.descriptionIdentity',
-                  'The Orca account you’re signed in with.'
-                )
-              : t(
-                  'auto.components.settings.orcaAccount.description',
-                  'Share work instantly and reach your desktop from Orca Mobile wherever you are.'
-                ),
+            description: t(
+              'auto.components.settings.orcaAccount.description',
+              'Share work instantly and reach your desktop from Orca Mobile wherever you are.'
+            ),
             icon: CircleUserRound,
             searchEntries: getOrcaAccountSettingsSearchEntries(),
             group: 'setup'
@@ -261,5 +224,5 @@ export function buildSetupSettingsSections(
           }
         ]
       : [])
-  ]
+  ])
 }

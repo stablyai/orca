@@ -6,11 +6,11 @@ import type { CloudSetupStep } from '@/components/new-workspace/run-on/cloud-sta
 type CloudSetupPageAction =
   /** Sign in (and whatever the browser trip covers next): one browser hop. */
   | 'sign-in'
-  /** The team's trial, claimed in the app: no browser, no card. */
+  /** The team's trial, started on the console's billing page: no card. */
   | 'start-trial'
   /** Stripe Checkout for a plan: one browser hop. */
   | 'choose-plan'
-  /** Hours, spend cap or payment, fixed in billing settings or the portal. */
+  /** Hours, spend cap or payment, fixed on the console's billing page. */
   | 'fix-billing'
   /** Personal account while a team has the plan: switch in place. */
   | 'switch-team'

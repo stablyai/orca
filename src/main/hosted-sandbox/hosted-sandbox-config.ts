@@ -181,15 +181,24 @@ export function getHostedSandboxConfig(
     // A fresh mint on the next call; one already in flight is fresh anyway.
     cached = null
   }
+  // Every control-plane fetch names the team; re-read the profile index only when it was rewritten.
+  let org: { generation: number; header: string } | null = null
+  const orgHeader = (): string => {
+    const generation = getOrcaProfileIndexGeneration()
+    if (org?.generation !== generation) {
+      const header =
+        ensureActiveOrcaProfile(userDataPath).profile.cloud?.activeOrgId ?? ORCA_ORG_HEADER_PERSONAL
+      org = { generation, header }
+    }
+    return org.header
+  }
   return {
     controlPlaneUrl,
     getAccessToken,
     invalidateAccessToken,
     fetch: createOrgCheckedFetch({
       fetchImpl,
-      orgHeader: () =>
-        ensureActiveOrcaProfile(userDataPath).profile.cloud?.activeOrgId ??
-        ORCA_ORG_HEADER_PERSONAL,
+      orgHeader,
       getAccessToken,
       invalidateAccessToken,
       orgSwitchError: () => orgSwitchError(ensureActiveOrcaProfile(userDataPath))

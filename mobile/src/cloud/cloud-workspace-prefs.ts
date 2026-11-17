@@ -17,6 +17,7 @@ import {
   type CloudControlPlane
 } from './cloud-control-plane-request'
 import { loadCloudControlPlane } from './cloud-session'
+import { useScreenFocused } from './use-cloud-workspaces'
 
 const MAX_ATTEMPTS = 4
 
@@ -86,6 +87,7 @@ const cloudWorkspacePrefsQueryKey = (sessionId: string | null) =>
 /** This member's synced prefs and an edit that saves them (shown at once, rolled back on failure). */
 export function useCloudWorkspacePrefs(sessionId: string | null) {
   const client = useQueryClient()
+  const focused = useScreenFocused()
   const query = useQuery({
     queryKey: cloudWorkspacePrefsQueryKey(sessionId),
     enabled: sessionId !== null,
@@ -95,8 +97,8 @@ export function useCloudWorkspacePrefs(sessionId: string | null) {
         ? (await getCloudWorkspacePrefs(plane, signal)).document
         : EMPTY_CLOUD_WORKSPACE_PREFS
     },
-    // Desktops edit it too; pick their edits up whenever Home is in front.
-    refetchInterval: 15_000,
+    // Desktops edit it too; pick their edits up while this screen is in front.
+    refetchInterval: focused ? 15_000 : false,
     staleTime: 5_000
   })
   const edit = useCallback(

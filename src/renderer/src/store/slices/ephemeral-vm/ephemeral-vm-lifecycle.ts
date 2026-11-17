@@ -7,44 +7,31 @@ import {
   type ExecutionHostVmState
 } from '../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import {
+  projectCloudAccountsByEnvironment,
+  projectCloudEphemeralVmRuntimeFields,
+  withCloudAccountsUpdate,
+  type CloudEphemeralVmLifecycleFields,
+  type CloudEphemeralVmRuntimeFields
+} from './ephemeral-vm-lifecycle-cloud'
 
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
-export type EphemeralVmWorkspaceRuntime = Pick<
+type EphemeralVmWorkspaceRuntimeBase = Pick<
   EphemeralVmRuntimeRecord,
   'id' | 'status' | 'runtimeEnvironmentId'
 > & {
-  /** Last lifecycle change (for a suspended record: when it went to sleep). */
-  updatedAt?: number
   workspaceId: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
   canSuspend: boolean
-  /** Orca Cloud workspace booted from an org environment build (dependencies preinstalled). */
-  environmentBuildId?: string
-  /** The project the workspace was started for; files it there while its runtime is asleep. */
-  projectId?: string
 }
+export type EphemeralVmWorkspaceRuntime = EphemeralVmWorkspaceRuntimeBase &
+  CloudEphemeralVmRuntimeFields
 
-/** The environment build an Orca Cloud recipe result records, if any. */
-function environmentBuildIdOf(record: EphemeralVmRuntimeRecord): string | undefined {
-  const driver = record.recipeResult?.userData?.environmentDriver
-  if (!driver || typeof driver !== 'object' || Array.isArray(driver)) {
-    return undefined
-  }
-  const state = 'driverState' in driver ? driver.driverState : undefined
-  const id =
-    state && typeof state === 'object' && !Array.isArray(state) && 'environmentBuildId' in state
-      ? state.environmentBuildId
-      : undefined
-  return typeof id === 'string' && id ? id : undefined
-}
-
-export type EphemeralVmLifecycleSlice = {
+export type EphemeralVmLifecycleSlice = CloudEphemeralVmLifecycleFields & {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
-  /** Live Orca Cloud runtimes' owning team by runtime environment; unfiled ones are absent. */
-  cloudAccountIdByEnvironmentId: Record<string, string>
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -94,10 +81,8 @@ export function projectEphemeralVmWorkspaceRuntimes(
       id: record.id,
       workspaceId: record.workspaceId,
       status: record.status,
-      updatedAt: record.updatedAt,
+      ...projectCloudEphemeralVmRuntimeFields(record),
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
-      ...(record.projectId ? { projectId: record.projectId } : {}),
-      ...(environmentBuildIdOf(record) ? { environmentBuildId: environmentBuildIdOf(record) } : {}),
       ...(failure ? { failure } : {}),
       // Records without a snapshot resolve the recipe from the repo at suspend time.
       // Main only suspends a VM whose repo it can resolve (findWorkspaceEphemeralVmRuntime).
@@ -105,29 +90,6 @@ export function projectEphemeralVmWorkspaceRuntimes(
     }
   }
   return byWorkspaceId
-}
-
-/** Which team owns each live Orca Cloud server, so lists can scope to the active team. */
-export function projectCloudAccountsByEnvironment(
-  records: readonly EphemeralVmRuntimeRecord[]
-): Record<string, string> {
-  const byEnvironment: Record<string, string> = {}
-  for (const record of records) {
-    if (
-      record.recipe?.provider === 'orca-cloud' &&
-      record.runtimeEnvironmentId &&
-      record.cloudAccountId &&
-      !RETIRED_STATUSES.has(record.status)
-    ) {
-      byEnvironment[record.runtimeEnvironmentId] = record.cloudAccountId
-    }
-  }
-  return byEnvironment
-}
-
-function sameAccounts(a: Record<string, string>, b: Record<string, string>): boolean {
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
 function sameRuntimes(
@@ -178,22 +140,21 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     const refresh = (async (): Promise<void> => {
       const records = await listRuntimes()
       const next = projectEphemeralVmWorkspaceRuntimes(records)
-      const accounts = projectCloudAccountsByEnvironment(records)
+      const accounts = projectCloudAccountsByEnvironment(records, RETIRED_STATUSES)
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) => {
-        const runtimesSame = sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-        const accountsSame = sameAccounts(state.cloudAccountIdByEnvironmentId ?? {}, accounts)
-        return runtimesSame && accountsSame
-          ? state
-          : {
-              ...(runtimesSame ? {} : { ephemeralVmRuntimesByWorkspaceId: next }),
-              ...(accountsSame ? {} : { cloudAccountIdByEnvironmentId: accounts })
-            }
-      })
+      set((state) =>
+        withCloudAccountsUpdate(
+          state,
+          accounts,
+          sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+            ? state
+            : { ephemeralVmRuntimesByWorkspaceId: next }
+        )
+      )
     })()
     latestRefresh = refresh
     return refresh
