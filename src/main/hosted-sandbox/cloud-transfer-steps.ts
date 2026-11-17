@@ -133,9 +133,10 @@ async function runInCloud(
 export async function packInCloud(
   call: RuntimeCall,
   worktree: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  have: readonly string[] = []
 ): Promise<{ manifest: CloudTransferManifest; archiveBytes: number }> {
-  const script = Buffer.from(cloudTransferPackScript(), 'utf8').toString('base64')
+  const script = Buffer.from(cloudTransferPackScript(have), 'utf8').toString('base64')
   await runInCloud(
     call,
     worktree,
@@ -198,9 +199,23 @@ async function branchExists(repoPath: string, name: string): Promise<boolean> {
 }
 
 /** Fetches the bundle's HEAD into a free local branch; reuses the cloud name when it is free or already identical. */
+/** Ref tips this repo already has (newest first): the VM leaves out every commit they reach. */
+export async function localCommitTips(repoPath: string): Promise<string[]> {
+  const out = await git(repoPath, [
+    'for-each-ref',
+    '--sort=-committerdate',
+    '--count=64',
+    '--format=%(objectname)',
+    'refs/remotes',
+    'refs/heads'
+  ]).catch(() => '')
+  return [...new Set(out.split('\n').filter(Boolean))]
+}
+
+/** The cloud branch into the local repo: from the bundle, or at HEAD when this repo has it already. */
 export async function importBundle(
   repoPath: string,
-  bundlePath: string,
+  bundlePath: string | null,
   manifest: CloudTransferManifest
 ): Promise<string> {
   const taken = new Set<string>()
@@ -234,7 +249,11 @@ export async function importBundle(
     (candidate) => taken.has(candidate),
     `cloud-${(manifest.head ?? 'work').slice(0, 8)}`
   )
-  await git(repoPath, ['fetch', '--no-tags', bundlePath, `+HEAD:refs/heads/${name}`])
+  if (bundlePath) {
+    await git(repoPath, ['fetch', '--no-tags', bundlePath, `+HEAD:refs/heads/${name}`])
+  } else if (manifest.head) {
+    await git(repoPath, ['branch', '--no-track', name, `${manifest.head}^{commit}`])
+  }
   if (!(await branchExists(repoPath, name))) {
     throw new Error('The cloud branch did not arrive in the local repository.')
   }
