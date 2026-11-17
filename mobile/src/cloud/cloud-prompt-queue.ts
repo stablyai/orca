@@ -24,6 +24,8 @@ const QueuedPromptSchema = z.object({
 export type QueuedCloudPrompt = z.infer<typeof QueuedPromptSchema>
 
 const listeners = new Set<() => void>()
+/** Error code (not UI text) for a prompt that never reached the host; see cloud-workspace-copy.ts. */
+const NOT_CONNECTED = 'not_connected'
 /** Workspaces with a delivery running in this app process. */
 const inFlight = new Set<string>()
 let mutation: Promise<unknown> = Promise.resolve()
@@ -126,7 +128,7 @@ export function markWaitingCloudPromptsFailed(sandboxId: string, error: string):
       // A send cut off mid-launch: 'not_connected' keeps its operation id (the host dedupes it)
       // and requeues it on the next attach.
       return interrupted(entry)
-        ? { ...entry, status: 'failed' as const, error: 'not_connected' }
+        ? { ...entry, status: 'failed' as const, error: NOT_CONNECTED }
         : entry
     }),
     result: undefined
@@ -137,7 +139,7 @@ export function markWaitingCloudPromptsFailed(sandboxId: string, error: string):
  *  its ledger replays that answer for the same id, so a real retry needs a new one. */
 function retried(entry: QueuedCloudPrompt): QueuedCloudPrompt {
   // Never sent, or the reply was lost: the same id lets the host dedupe instead of launching twice.
-  const neverSent = entry.error === 'not_connected' || entry.error === 'transport_lost'
+  const neverSent = entry.error === NOT_CONNECTED || entry.error === 'transport_lost'
   return {
     ...entry,
     status: 'queued',
@@ -159,7 +161,7 @@ export function retryCloudPrompt(id: string): Promise<void> {
 export function requeueUnsentCloudPrompts(sandboxId: string): Promise<void> {
   return mutate((queue) => ({
     next: queue.map((entry) =>
-      entry.sandboxId === sandboxId && entry.status === 'failed' && entry.error === 'not_connected'
+      entry.sandboxId === sandboxId && entry.status === 'failed' && entry.error === NOT_CONNECTED
         ? retried(entry)
         : entry
     ),
