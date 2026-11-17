@@ -1,12 +1,11 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { useTranslate } from '@/i18n/use-translate'
 import type { CloudMoveState } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { CloudWorkspaceStatusPanel } from './CloudWorkspaceStatusPanel'
-import { CloudMoveToComputerView, type CloudMoveConflicts } from './CloudMoveToComputerView'
+import type { CloudMoveConflicts } from './CloudMoveToComputerView'
+import { CloudMoveConfirmDialog } from './CloudMoveConfirmDialog'
 import { CloudMoveProgressCardView, type CloudMoveCardState } from './CloudMoveProgressCard'
 import { CloudMovingNotice } from './CloudWorkspaceNotice'
-import { cloudMoveTitle } from './cloud-move-copy'
 
 const NOW = Date.now()
 const noop = (): void => {}
@@ -30,7 +29,7 @@ const finished = {
   leftoverPatchDir: null
 }
 
-/** The confirm dialog as it renders: title + body, framed like DialogContent. */
+/** The confirm dialog as it renders (the real dialog, open). */
 function Frame({
   state,
   conflicts = noConflicts,
@@ -40,23 +39,15 @@ function Frame({
   conflicts?: CloudMoveConflicts
   runningAgents?: number
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-6 shadow-lg">
-      <h2 className="text-lg font-semibold leading-none">{cloudMoveTitle(state, t)}</h2>
-      <CloudMoveToComputerView
+    <div className="h-[360px] bg-background">
+      <CloudMoveConfirmDialog
         state={state}
         conflicts={conflicts}
         runningAgents={runningAgents}
-        now={NOW}
         onConfirm={noop}
-        onCancel={noop}
-        onOpenFolder={noop}
-        onArchiveCloud={noop}
-        onOpenLocal={noop}
         onClose={noop}
         onArchiveAfterChange={noop}
-        onCancelMove={noop}
       />
     </div>
   )
@@ -82,7 +73,6 @@ function CardFrame({
         onReapply={reapply ? noop : undefined}
         onOpenLocal={noop}
         onOpenFolder={noop}
-        onArchiveCloud={noop}
       />
     </div>
   )
@@ -91,7 +81,7 @@ function CardFrame({
 const base = { workspaceId: 'ws', name: 'fix-auth-redirect' }
 
 export const moveConfirm = defineFixture({
-  width: 460,
+  width: 640,
   render: () => (
     <Frame
       state={{
@@ -106,7 +96,7 @@ export const moveConfirm = defineFixture({
 
 // Already archived: no "Archive afterwards" choice; it is archived again after the move.
 export const moveConfirmArchived = defineFixture({
-  width: 460,
+  width: 640,
   render: () => (
     <Frame
       state={{
@@ -121,7 +111,7 @@ export const moveConfirmArchived = defineFixture({
 })
 
 export const moveConfirmBranchTaken = defineFixture({
-  width: 460,
+  width: 640,
   render: () => (
     <Frame
       state={{ stage: 'confirm', ...base, known: null, archiveAfter: null }}

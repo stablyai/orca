@@ -4,21 +4,6 @@ import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** Neutral bullets for what will move (not checkmarks: nothing has happened yet). */
-export function BulletList({
-  items
-}: {
-  items: { key: string; node: React.ReactNode }[]
-}): React.JSX.Element {
-  return (
-    <ul className="flex list-disc flex-col gap-1 pl-5 text-sm marker:text-muted-foreground">
-      {items.map((item) => (
-        <li key={item.key}>{item.node}</li>
-      ))}
-    </ul>
-  )
-}
-
 /** Partial result: what didn't apply was saved; open it, or apply it again on the same worktree. */
 export function CloudMovePartialResult({
   folder,

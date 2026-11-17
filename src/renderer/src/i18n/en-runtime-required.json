@@ -2587,10 +2587,6 @@
   },
   "orcaCloudMove": {
     "confirm": {
-      "changesCount_one": "{{count}} uncommitted change, plus untracked files",
-      "changesCount_other": "{{count}} uncommitted changes, plus untracked files",
-      "chatsContinue_one": "{{count}} agent chat, so you can continue it here",
-      "chatsContinue_other": "{{count}} agent chats, so you can continue them here",
       "stopsAgents_one": "Stops {{count}} running agent",
       "stopsAgents_other": "Stops {{count}} running agents"
     },

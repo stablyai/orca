@@ -30,6 +30,7 @@ import {
   CloudMovingNotice,
   CloudWorkspaceNotice
 } from './CloudWorkspaceNotice'
+import { useIsMovingAsleep } from '@/lib/orca-cloud/orca-cloud-move-asleep-hold'
 import { CloudSetupNoticesDock } from './CloudSetupNotices'
 import { useConfirmedRestart } from './use-cloud-panel-actions'
 import { useCloudVersionSkewNotice } from './use-cloud-version-skew-notice'
@@ -118,6 +119,8 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
     view.state === 'sleeping' || view.state === 'failed' || view.state === 'unknown'
   // Just put to sleep from here: stays on screen read-only, never woken by being shown.
   const viewOnly = useIsWorktreeSleepViewHeld(workspaceId) && !archived
+  // Moved while asleep: the move wakes it to pack it, but the page stays on the asleep view.
+  const movingAsleep = useIsMovingAsleep(workspaceId) && !archived
   const goingToSleep = useIsWorktreeGoingToSleep(workspaceId) && viewOnly
   // Past main's last reopen check Keep awake can't work: Wake to continue (an honest wake) instead.
   const suspendCommitted = useIsWorktreeSuspendCommitted(workspaceId)
@@ -127,7 +130,10 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
     archived && !view.optimisticArchive
   )
   const archiveFailure = useCloudArchiveFailure(workspaceId)
-  const offline = useAsleepCopyData(workspaceId, (maybeAsleep || viewOnly) && !archived)
+  const offline = useAsleepCopyData(
+    workspaceId,
+    (maybeAsleep || viewOnly || movingAsleep) && !archived
+  )
   const asleep = (Boolean(offline.snapshot?.asleep) && maybeAsleep) || viewOnly
   const wakeInFlight =
     wakeInput.waking ||
@@ -140,11 +146,13 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
 
   const layer: 'archived' | 'waking' | 'asleep' | null = archived
     ? 'archived'
-    : overlay.wake
-      ? 'waking'
-      : asleep && !wakeInFlight
-        ? 'asleep'
-        : null
+    : movingAsleep
+      ? 'asleep'
+      : overlay.wake
+        ? 'waking'
+        : asleep && !wakeInFlight
+          ? 'asleep'
+          : null
   const typeThrough = layer === 'waking' && overlay.wake?.phase !== 'failed'
 
   // "Copy from 14 min ago" only needs a coarse clock, and only while the asleep view shows.
@@ -239,7 +247,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
           : ''
 
   const notices: React.ReactNode[] = []
-  if (layer === null && view.pending === 'move') {
+  if ((layer === null || movingAsleep) && view.pending === 'move') {
     notices.push(<CloudMovingNotice key="moving" />)
   }
   if (layer === null && view.state === 'unresponsive') {
@@ -336,7 +344,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
                   : () => dismissCloudWake(workspaceId)
               }
             />
-          ) : layer === 'asleep' && (offline.snapshot || viewOnly) ? (
+          ) : layer === 'asleep' && (offline.snapshot || viewOnly || movingAsleep) ? (
             <div className="absolute inset-0 flex justify-center overflow-hidden bg-background">
               <CloudWorkspaceOfflineView
                 // Kept on screen before (or without) a copy: the header and Wake still show.

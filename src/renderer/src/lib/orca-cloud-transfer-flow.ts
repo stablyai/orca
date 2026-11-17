@@ -3,7 +3,6 @@
 // branch), apply the uncommitted work and chats, then open it. The cloud workspace is left as is.
 // Progress, success and failure render in the move's progress card (orca-cloud-move-store).
 // Cancel is honoured while waking, packing and downloading; from the branch import on it isn't.
-import { toast } from 'sonner'
 import { claimMoveRun, releaseMoveRun } from '@/lib/orca-cloud/orca-cloud-move-run'
 import {
   createMovedWorktree,
@@ -11,12 +10,14 @@ import {
   MoveFailed,
   NOT_RETRYABLE,
   releaseMoveHold,
+  showCloudMoveDoneToast,
   STEP_OF_PHASE
 } from '@/lib/orca-cloud/orca-cloud-move-run-parts'
-import { translate } from '@/i18n/i18n'
 import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { archiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
+import { DEFAULT_ARCHIVE_TTL_DAYS } from '@/components/orca-cloud/archive-snapshot-copy'
 import { suspendEphemeralVmWorkspace } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { holdMovingAsleep, releaseMovingAsleep } from '@/lib/orca-cloud/orca-cloud-move-asleep-hold'
 import { setCloudWorkspacePending } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
 import {
   getCloudMoveState,
@@ -70,6 +71,12 @@ export async function runOrcaCloudTransferToLocal(
   let wokeIt = false
   // Set when this move unarchived it: a cancelled move archives it again.
   let unarchivedIt = false
+  // Set once this move archives the cloud workspace (archive-afterwards, or put back as it was).
+  let archivedIt = false
+  const archiveCloud = (): void => {
+    archivedIt = true
+    options.onArchive?.(workspaceId, name)
+  }
   const isMinimized = (): boolean => {
     const current = getCloudMoveState()
     return current.stage !== 'closed' && current.stage !== 'confirm' && current.minimized
@@ -172,6 +179,9 @@ export async function runOrcaCloudTransferToLocal(
       step = 'waking'
       skipped = []
       wokeIt = true
+      // Its page keeps the asleep view, and its lifecycle actions wait, from the wake on.
+      holdMovingAsleep(workspaceId)
+      setCloudWorkspacePending(workspaceId, 'move')
       publish()
       if (prepared.code === 'archived') {
         // Same disk back from the archive snapshot; only a running sandbox can pack it.
@@ -222,23 +232,28 @@ export async function runOrcaCloudTransferToLocal(
       if (stale.stage === 'failed' && stale.workspaceId === workspaceId) {
         setCloudMoveState({ stage: 'closed' })
       }
-      toast.success(
-        translate('orcaCloudMove.notice.lateDone', '{{name}} finished moving to this computer', {
-          name
-        }),
-        {
-          duration: 12_000,
-          action: {
-            label: translate('orcaCloudMove.openHere', 'Open here'),
-            onClick: () => activateAndRevealWorktree(worktree.id)
-          }
-        }
-      )
+      showCloudMoveDoneToast(worktree, name, false, archiveTtlDays() ?? DEFAULT_ARCHIVE_TTL_DAYS)
       return
     }
     noteCloudWorkspaceMoved(workspaceId, Date.now(), worktree.id)
     // Never archive while something is left to apply: the cloud copy is the other place it lives.
     const archiveNow = archiveAfter && !finished.value.leftoverPatchDir
+    if (!finished.value.leftoverPatchDir) {
+      // Landed in full: the background-create toast, not a card.
+      setCloudMoveState({ stage: 'closed' })
+      releaseMoveHold(workspaceId)
+      if (archiveNow) {
+        archiveCloud()
+      }
+      showCloudMoveDoneToast(
+        worktree,
+        name,
+        archiveNow,
+        archiveTtlDays() ?? DEFAULT_ARCHIVE_TTL_DAYS
+      )
+      return
+    }
+    // Partly applied: the card stays, with what was saved and Reapply.
     setCloudMoveState({
       stage: 'done',
       workspaceId,
@@ -254,16 +269,14 @@ export async function runOrcaCloudTransferToLocal(
     })
     releaseMoveHold(workspaceId)
     if (archiveNow) {
-      options.onArchive?.(workspaceId, name)
+      archiveCloud()
     }
   } catch (error) {
     if (error instanceof MoveCancelled || (cancelled && !timedOut)) {
       // Main already removed what the pack and download left here. A workspace this move
       // unarchived is archived again, one it woke goes back to sleep: as it was.
       if (unarchivedIt) {
-        options.onArchive?.(workspaceId, name)
-      } else if (wokeIt) {
-        void suspendEphemeralVmWorkspace(workspaceId)
+        archiveCloud()
       }
       if (live()) {
         setCloudMoveState({ stage: 'closed' })
@@ -276,7 +289,7 @@ export async function runOrcaCloudTransferToLocal(
     // Nothing landed here: a workspace this move unarchived goes back to the archive, as promised.
     const restore = unarchivedIt && localWorktreeId === null && !timedOut
     if (restore) {
-      options.onArchive?.(workspaceId, name)
+      archiveCloud()
     }
     if (live()) {
       setCloudMoveState({
@@ -305,5 +318,10 @@ export async function runOrcaCloudTransferToLocal(
     releaseMoveHold(workspaceId)
     cancelRunning = null
     dispose()
+    // A workspace this move woke goes back to sleep however it ended (unless it is archived now);
+    // its page left the asleep view only once that is done.
+    void (wokeIt && !archivedIt ? suspendEphemeralVmWorkspace(workspaceId) : Promise.resolve())
+      .catch(() => undefined)
+      .finally(() => releaseMovingAsleep(workspaceId))
   }
 }
