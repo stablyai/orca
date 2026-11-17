@@ -26,10 +26,8 @@ export type OptimisticArchive = { startedAt: number } &
 const archives = new Map<string, OptimisticArchive>()
 const failures = new Map<string, string>()
 const listeners = new Set<() => void>()
-let version = 0
 
 function emit(): void {
-  version += 1
   for (const listener of listeners) {
     listener()
   }
@@ -69,14 +67,14 @@ export function getCloudArchiveFailure(workspaceId: string): string | undefined 
   return failures.get(workspaceId)
 }
 
+// The snapshot is the entry itself (a new object on every write): the React Compiler memoizes a
+// read the hook doesn't take from useSyncExternalStore, so a version-only snapshot never re-rendered.
 export function useOptimisticArchive(workspaceId: string): OptimisticArchive | undefined {
-  useSyncExternalStore(subscribe, () => version)
-  return archives.get(workspaceId)
+  return useSyncExternalStore(subscribe, () => archives.get(workspaceId))
 }
 
 export function useCloudArchiveFailure(workspaceId: string): string | undefined {
-  useSyncExternalStore(subscribe, () => version)
-  return failures.get(workspaceId)
+  return useSyncExternalStore(subscribe, () => failures.get(workspaceId))
 }
 
 export function resetOptimisticCloudArchivesForTests(): void {
