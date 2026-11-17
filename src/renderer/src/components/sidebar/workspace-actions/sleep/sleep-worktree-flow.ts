@@ -73,13 +73,33 @@ function describeChatStopFailure(): string {
 export async function runSleepWorktrees(
   worktreeIds: readonly string[]
 ): Promise<WorkspaceSleepResult[]> {
+  return (await runSleepWorktreesWithOutcome(worktreeIds)).results
+}
+
+async function runSleepWorktreesWithOutcome(
+  worktreeIds: readonly string[]
+): Promise<WorktreeSleepOutcome> {
   beginCloudSleep(worktreeIds)
   const outcome = await sleepWorktreesReportingFailures(worktreeIds, { markChatsAsleep: true })
   const vmStillRunning = await finishCloudSleep(worktreeIds, outcome, (ids) => {
     void runSleepWorktrees(ids)
   })
   toastSleepFailures(new Set(worktreeIds).size, outcome.errors, vmStillRunning)
-  return outcome.results
+  return outcome
+}
+
+/**
+ * The user's Sleep, answering whether this workspace really slept. Decided from the outcome, not
+ * from chat receipts: a refused target, a rejected IPC or a host timeout carries no receipts, and
+ * an empty list must never read as "slept" (an archive after it would stop a VM with unsaved work).
+ * A paired sandbox whose host timed out has no outcome on purpose: the control plane sleeps it.
+ */
+export async function runSleepWorktreeVerified(worktreeId: string): Promise<boolean> {
+  const outcome = await runSleepWorktreesWithOutcome([worktreeId])
+  return (
+    !outcome.failedWorktreeIds.includes(worktreeId) &&
+    !outcome.unsleptWorktreeIds.includes(worktreeId)
+  )
 }
 
 /** A phone or CLI's sleep that did not fully succeed: the same toast as the window's own Sleep. */
