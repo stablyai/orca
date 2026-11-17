@@ -87,7 +87,7 @@ const PROBLEM: ReadonlySet<CloudDotState> = new Set(['failed', 'wakeFailed'])
  */
 export function useHostStateWord(
   worktreeId: string
-): { state: CloudDotState | null; going: boolean } | null {
+): { state: CloudDotState | null; going: boolean; moving: boolean } | null {
   const cloud = useCloudWorkspaceView(worktreeId, { pairedRows: true })
   const vmDot = useAppStore((state) =>
     state.ephemeralVmRuntimesByWorkspaceId?.[worktreeId]
@@ -106,11 +106,13 @@ export function useHostStateWord(
     cloud.isCloud &&
     (goingToSleep || (savingCopy && state === 'sleeping')) &&
     !(state && PROBLEM.has(state))
+  // "Move to this computer" is capturing it: changes made there now aren't included.
+  const moving = cloud.isCloud && cloud.pending === 'move'
   // Unknown is not a state to name (the panel shows a placeholder until the first read).
-  if (!going && (!state || state === 'running' || state === 'unknown')) {
+  if (!going && !moving && (!state || state === 'running' || state === 'unknown')) {
     return null
   }
-  return { state, going }
+  return { state, going, moving }
 }
 
 /** Line 2 names a cloud or VM row's state when it is not running ("Asleep · branch"). */
@@ -124,17 +126,25 @@ export function WorktreeCardHostStateWord({
   if (!word) {
     return null
   }
-  const { state, going } = word
+  const { state, going, moving } = word
   return (
     <>
       <span
-        data-host-state-word={going ? 'goingToSleep' : state}
+        data-host-state-word={moving ? 'moving' : going ? 'goingToSleep' : state}
         className={cn(
           'shrink-0 text-[11px] leading-none',
           state && PROBLEM.has(state) ? 'text-destructive' : 'text-muted-foreground'
         )}
       >
-        {going || !state ? (
+        {moving ? (
+          <span className="inline-flex items-center gap-1">
+            <LoaderCircle
+              className="size-2.5 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            {t('orcaCloudWorkspace.state.moving', 'Moving to this computer…')}
+          </span>
+        ) : going || !state ? (
           <span className="inline-flex items-center gap-1">
             <LoaderCircle
               className="size-2.5 animate-spin motion-reduce:animate-none"

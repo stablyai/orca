@@ -37,7 +37,8 @@ export async function reapplyOrcaCloudTransfer(args: {
     startedAt,
     bytes: null,
     totalBytes: null,
-    hidden: false
+    cancel: null,
+    minimized: false
   })
   try {
     const result = await api.reapplyTransferToLocal({
@@ -57,7 +58,7 @@ export async function reapplyOrcaCloudTransfer(args: {
       finished: result.value,
       elapsedMs: Date.now() - startedAt,
       archivedAfter: false,
-      hidden: false
+      minimized: false
     })
   } catch (error) {
     console.error('[orca-cloud] apply changes again failed', error)
@@ -68,7 +69,7 @@ export async function reapplyOrcaCloudTransfer(args: {
       timedOut: false,
       localWorktreeId: args.localWorktreeId,
       retry: { prepared: args.prepared, worktreePath: args.worktreePath },
-      hidden: false
+      minimized: false
     })
   } finally {
     releaseMoveRun(run)

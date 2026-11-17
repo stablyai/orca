@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import {
   CircleArrowUp,
   Gauge,
+  Monitor,
   Loader2,
   MemoryStick,
   Plus,
@@ -165,6 +166,24 @@ export function CloudWorkspaceNotice({
             : t('orcaCloudWorkspace.restart', 'Restart')}
         </Button>
       }
+    />
+  )
+}
+
+/**
+ * "Move to this computer" is capturing this workspace (Packing until the move ends): terminals
+ * and agents keep working, but what changes now isn't in the copy.
+ */
+export function CloudMovingNotice(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <CloudNoticeCard
+      role="status"
+      noticeKind="moving"
+      icon={Monitor}
+      title={t('orcaCloudWorkspace.state.moving', 'Moving to this computer…')}
+      detail={t('orcaCloudWorkspace.moving.detail', 'Changes made now won’t be included.')}
+      action={null}
     />
   )
 }

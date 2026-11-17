@@ -23,6 +23,7 @@ import {
   type CloudTransferManifest
 } from '../../shared/hosted-sandbox/cloud-transfer-pack'
 import type { RuntimeCall } from './hosted-agent-auto-resume'
+import { raceAbort } from './race-abort'
 
 const CHUNK_BYTES = 512 * 1024
 const PACK_TIMEOUT_MS = 10 * 60_000
@@ -103,7 +104,8 @@ async function runInCloud(
   call: RuntimeCall,
   worktree: string,
   commandLine: string,
-  title: string
+  title: string,
+  signal?: AbortSignal
 ): Promise<void> {
   const created = TerminalCreatedSchema.parse(
     await call('terminal.create', {
@@ -120,7 +122,8 @@ async function runInCloud(
     throw new Error('Could not run a command in the cloud workspace.')
   }
   try {
-    await call('terminal.wait', { terminal: handle, for: 'exit', timeoutMs: PACK_TIMEOUT_MS })
+    const exit = { terminal: handle, for: 'exit', timeoutMs: PACK_TIMEOUT_MS }
+    await raceAbort(call('terminal.wait', exit), signal)
   } finally {
     await call('terminal.close', { terminal: handle }).catch(() => undefined)
   }
@@ -129,15 +132,18 @@ async function runInCloud(
 /** Packs the worktree in the VM; returns its manifest and the archive size (checked before any download). */
 export async function packInCloud(
   call: RuntimeCall,
-  worktree: string
+  worktree: string,
+  signal?: AbortSignal
 ): Promise<{ manifest: CloudTransferManifest; archiveBytes: number }> {
   const script = Buffer.from(cloudTransferPackScript(), 'utf8').toString('base64')
   await runInCloud(
     call,
     worktree,
     `mkdir -p ${CLOUD_TRANSFER_DIR} && printf %s ${script} | base64 -d >${CLOUD_TRANSFER_SCRIPT} && exec bash ${CLOUD_TRANSFER_SCRIPT} >${CLOUD_TRANSFER_LOG} 2>&1`,
-    'Moving to this computer'
+    'Moving to this computer',
+    signal
   )
+  signal?.throwIfAborted()
   const raw = await readCloudText(call, worktree, CLOUD_TRANSFER_RESULT).catch(() => '')
   const parsed = raw ? CloudTransferResultSchema.safeParse(JSON.parse(raw)) : null
   if (!parsed?.success) {
@@ -190,12 +196,14 @@ export async function downloadCloudFile(
   worktree: string,
   relativePath: string,
   destination: string,
-  onProgress: (bytes: number) => void
+  onProgress: (bytes: number) => void,
+  signal?: AbortSignal
 ): Promise<number> {
   const out = createWriteStream(destination)
   let offset = 0
   try {
     for (;;) {
+      signal?.throwIfAborted()
       const page = await readChunk(call, { worktree, relativePath, offset, length: CHUNK_BYTES })
       const bytes = Buffer.from(page.contentBase64, 'base64')
       if (!out.write(bytes)) {

@@ -27774,7 +27774,8 @@
       "unknown": "Checking…",
       "starting": "Starting",
       "wakeFailed": "Couldn’t wake",
-      "goingToSleep": "Going to sleep…"
+      "goingToSleep": "Going to sleep…",
+      "moving": "Moving to this computer…"
     },
     "unarchive": "Unarchive",
     "change": {
@@ -28019,6 +28020,9 @@
       "hookRunning": "Running its archive script…",
       "archiving": "Archiving…",
       "hookFailed": "Its archive script failed"
+    },
+    "moving": {
+      "detail": "Changes made now won’t be included."
     }
   },
   "cloudAgentSetup": {
@@ -28343,8 +28347,6 @@
     "bytesOf": "{{done}} of {{total}}",
     "elapsed": "{{elapsed}} elapsed",
     "failedDetail": "Your files are safe in the cloud workspace. Nothing changed on this computer.",
-    "retry": "Try again",
-    "close": "Close",
     "done": {
       "branch": "Branch {{branch}}",
       "branchRenamed": "Branch {{branch}} (renamed from {{cloud}})",
@@ -28353,7 +28355,6 @@
       "untracked_other": "{{count}} untracked files",
       "chats_one": "{{count}} agent chat",
       "chats_other": "{{count}} agent chats",
-      "archive": "Archive cloud workspace",
       "changesPartial": "Uncommitted changes, partly",
       "stillRunning": "The cloud workspace is still running and adding to your usage. Archive it if you’re done.",
       "open": "Open workspace",
@@ -28368,14 +28369,11 @@
       "confirm": "Move to this computer"
     },
     "description": "Copy this cloud workspace to a local workspace.",
-    "hide": "Hide",
-    "show": "Show",
     "stepState": {
       "active": "in progress",
       "done": "done",
       "pending": "not started"
     },
-    "background": "You can keep working; this finishes in the background.",
     "cause": {
       "waking": "The sandbox didn’t wake up.",
       "packing": "The workspace couldn’t be packed in the sandbox.",
@@ -28387,7 +28385,6 @@
       "done": "{{name}} is on this computer",
       "lateDone": "{{name}} finished moving to this computer"
     },
-    "showDetails": "Show details",
     "timeout": {
       "waking": "Waking the sandbox is taking too long, so Orca stopped waiting. Your files are safe; try again.",
       "packing": "Packing the workspace is taking too long, so Orca stopped waiting. Your files are safe; try again.",
@@ -28406,7 +28403,18 @@
       "done": "All changes applied",
       "discard": "Discard"
     },
-    "failedLocalNextV2": "Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace."
+    "failedLocalNextV2": "Use Move to this computer from the sandbox panel to bring them over. Your files are safe in the cloud workspace.",
+    "cancelling": "Cancelling…",
+    "reapplyShort": "Reapply",
+    "open": "Open",
+    "retryShort": "Retry",
+    "archive": "Archive",
+    "segment": {
+      "running": "Moving {{name}} · {{step}}",
+      "doneLabel": "Moved",
+      "failedLabel": "Move failed",
+      "aria": "{{status}}. Click to expand."
+    }
   },
   "orcaCloud": {
     "agentHold": {
@@ -29711,5 +29719,8 @@
     "suggestionUse": "Use",
     "browseOnline": "Browse",
     "browseOnlineLabel": "Browse community translations on orca.dev (opens in your browser)"
+  },
+  "progressCard": {
+    "dismiss": "Dismiss"
   }
 }

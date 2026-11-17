@@ -1,4 +1,5 @@
 // The cloud card's one visible action (Sleep, Wake, Unarchive or Restart), split from the panel.
+import type { CloudPendingAction } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import type React from 'react'
 import { ArchiveRestore, Loader2, Moon, Play, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { cloudCardPrimary } from './cloud-workspace-card-model'
 import type { CloudPanelActions } from './CloudWorkspaceStatusPanel'
 
-type Pending = 'restart' | 'archive' | 'unarchive' | undefined
+type Pending = CloudPendingAction | undefined
 
 /** Pending buttons stay focused and announced: aria-disabled + aria-busy, never `disabled`. */
 function busyProps(isBusy: boolean, anyBusy: boolean, onClick: () => void) {
