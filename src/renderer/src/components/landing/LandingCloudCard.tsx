@@ -9,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaCloudRunTargetAccess } from '@/components/new-workspace/orca-cloud-billing-cache'
 import type { OrcaCloudRunTargetAccess } from '@/components/new-workspace/orca-cloud-run-target-access'
 import { useCloudWorkspacesAvailable } from '@/components/cloud-workspaces/use-cloud-workspaces'
-import { openNewCloudWorkspace } from '@/hooks/ipc-events/new-workspace-command'
+import { openNewCloudWorkspace } from '@/hooks/app-commands/new-workspace-command'
 import { readRunOnMemory } from '@/lib/orca-cloud/run-on-memory'
 
 const DISMISS_KEY_PREFIX = 'orca.landing.cloudCard.dismissed.v1'

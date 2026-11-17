@@ -1,4 +1,4 @@
-import { runOnHonoursParentWorktree } from './new-workspace/run-on/cloud-advanced-options'
+import { runOnHonoursParentWorktree } from '../run-on/cloud-advanced-options'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'

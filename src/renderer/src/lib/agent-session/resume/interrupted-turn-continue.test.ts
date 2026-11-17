@@ -11,7 +11,7 @@ const state: {
 } = { agentStatusByPaneKey: statuses({}), sleepingAgentSessionsByPaneKey: {}, tabsByWorktree: {} }
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => state } }))
-vi.mock('@/hooks/pane-key-pty-id', () => ({ getPtyIdForPaneKey: () => null }))
+vi.mock('@/lib/pane-manager/pane-layout/pane-key-pty-id', () => ({ getPtyIdForPaneKey: () => null }))
 vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection', () => ({
   inspectRuntimeTerminalProcess: vi.fn()
 }))

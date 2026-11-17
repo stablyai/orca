@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {

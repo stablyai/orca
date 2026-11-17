@@ -22,7 +22,6 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
-import { getDefaultCommitMessageAiSettings } from './default-commit-message-ai-settings'
 
 export function buildDefaultSettings(args: {
   workspaceDir: string

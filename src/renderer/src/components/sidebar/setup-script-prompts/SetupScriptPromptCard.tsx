@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useIsCloudRepoHost, useSetupScriptAsleepCloud } from './use-setup-script-asleep-cloud'
+import { useIsCloudRepoHost, useSetupScriptAsleepCloud } from '../use-setup-script-asleep-cloud'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useCloudSetupPageRequest } from '@/lib/orca-cloud/cloud-setup-page-store'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'

@@ -8,7 +8,7 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import {
   useConfirmationDialog,
   type ConfirmationDialogOptions
-} from '@/components/confirmation-dialog-context'
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { GitHubIdentityState } from './github-identity-model'
 import { useGitHubIdentity } from './use-github-identity'

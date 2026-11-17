@@ -3,7 +3,7 @@
 // The source of truth is the Orca account's Agent accounts (credential state and providerState, via
 // the shared coverage selector). While they say not set up, expired or revoked, the sign-in state
 // wins over every idle/done row shape (hook, mirrored or title-derived).
-import type { AgentDotState } from '@/components/AgentStateDot'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { Translate } from '@/i18n/use-translate'
 import {
   HOST_AGENT_SIGN_IN_AGENTS,

@@ -1,7 +1,7 @@
 import React from 'react'
 import { Loader2, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatElapsedTime } from '@/components/worktree-creation/worktree-creation-clock'
 import { wakeCloudWorkspace } from '../cloud-workspace-actions'

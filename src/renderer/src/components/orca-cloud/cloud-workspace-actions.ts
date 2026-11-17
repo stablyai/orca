@@ -4,7 +4,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { runSleepWorktreeVerified } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
-import type { ConfirmationDialogContextValue } from '@/components/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import {
   archiveCloudWorkspace,

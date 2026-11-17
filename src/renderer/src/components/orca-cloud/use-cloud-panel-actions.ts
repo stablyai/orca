@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
-import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { runSleepWorktree } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'

@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { ArrowDown, Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BuildLogBuffer } from './build-log-model'
 import {

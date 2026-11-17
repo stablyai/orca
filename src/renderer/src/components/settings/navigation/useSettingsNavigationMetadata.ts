@@ -33,7 +33,7 @@ import {
   gatherOrcaCloudSettingsGroup,
   hasOrcaBillingAccount,
   labelAccountBilling
-} from './settings-navigation-orca-cloud-sections'
+} from '../../../hooks/settings-navigation-orca-cloud-sections'
 import { buildInterfaceSettingsSections } from './settings-navigation-interface-sections'
 import { buildRemoteSettingsSections } from './settings-navigation-remote-sections'
 import { buildWorkflowSettingsSections } from './settings-navigation-workflow-sections'

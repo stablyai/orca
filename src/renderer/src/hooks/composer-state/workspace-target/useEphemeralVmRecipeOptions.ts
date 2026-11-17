@@ -1,4 +1,4 @@
-import { ORCA_CLOUD_RECIPE_ID } from '../../../shared/hosted-sandbox/orca-cloud-recipe-id'
+import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,12 +18,12 @@ import {
   useOrcaCloudRecipeView,
   useReloadOnOrcaCloudAuthChange,
   type OrcaCloudRecipeOptions
-} from './ephemeral-vm-recipe-options-cloud'
+} from '../../ephemeral-vm-recipe-options-cloud'
 
 export {
   withOrcaCloudSetupRecipe,
   type OrcaCloudDropReason
-} from './ephemeral-vm-recipe-options-cloud'
+} from '../../ephemeral-vm-recipe-options-cloud'
 
 type EphemeralVmRecipeOptionsArgs = {
   /** Defaults on: Orca Cloud is gated by the account's sandbox capability in main. */

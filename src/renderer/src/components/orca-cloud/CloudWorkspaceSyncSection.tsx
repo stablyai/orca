@@ -2,12 +2,12 @@
 // and how current they are. Quiet by design: no toasts; progress is announced politely and at
 // most every ~10 s.
 import React, { useContext, useEffect, useId, useRef, useState } from 'react'
-import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { Copy, FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
 import { Switch } from '@/components/ui/switch'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {

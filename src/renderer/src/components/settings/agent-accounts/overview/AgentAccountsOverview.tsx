@@ -10,7 +10,7 @@ import {
   agentHostKindLabel,
   type AgentHostKind
 } from '../../../agent-host-panel/agent-host-capabilities'
-import { HostGlyph, type HostGlyphKind } from '@/components/host-row-icon'
+import { HostGlyph, type HostGlyphKind } from '@/components/host-picker/host-row-icon'
 import { SettingsSegmentedControl } from '../../form-controls/SettingsSegmentedControl'
 import type { OverviewAction, OverviewRow } from './agent-accounts-overview-model'
 import { apiKeyOverridesDetail, overviewCellText } from './overview-copy'

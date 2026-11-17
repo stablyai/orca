@@ -27,7 +27,7 @@ import AgentSettingsDialog, {
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
-import { useComposerQuickAgent } from './new-workspace/use-composer-quick-agent'
+import { useComposerQuickAgent } from '../use-composer-quick-agent'
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -38,16 +38,16 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { useComposerCloudStart } from './new-workspace/run-on/use-composer-cloud-start'
+import { useComposerCloudStart } from '../run-on/use-composer-cloud-start'
 import {
   activeWorkspaceHostId,
   withActiveWorkspaceRunOn
-} from './new-workspace/run-on/active-workspace-run-on'
+} from '../run-on/active-workspace-run-on'
 import {
   ORCA_CLOUD_PICKER_HOST,
   orcaCloudAgentSelection
 } from '@/lib/orca-cloud/orca-cloud-agent-picker'
-import { HiddenComposer, useCloudAutoStartReveal } from './new-workspace/composer-cloud-auto-start'
+import { HiddenComposer, useCloudAutoStartReveal } from '../composer-cloud-auto-start'
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
 const HostedAddRepoDialog = lazyWithRetry(

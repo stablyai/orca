@@ -8,7 +8,7 @@ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { HostedTerminalQuickCommand } from './use-terminal-quick-command-hosts'
+import type { HostedTerminalQuickCommand } from '../lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 
 /** The scripts worth a one-click run, in menu order. */
 export const SUGGESTED_SCRIPTS = ['test', 'typecheck', 'lint', 'build', 'dev'] as const

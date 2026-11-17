@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ConfirmationDialogOptions } from '@/components/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   agentSessionCheckpointPartialUndoIdOf,
   agentSessionCheckpointRefusalOf,

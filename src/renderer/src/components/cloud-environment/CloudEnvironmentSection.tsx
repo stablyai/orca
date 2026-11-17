@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { InlineError } from '@/components/ui/inline-error'
 import { useTranslate } from '@/i18n/use-translate'
 import {

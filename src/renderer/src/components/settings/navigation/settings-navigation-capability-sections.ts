@@ -30,7 +30,7 @@ import type { SettingsNavigationBuildOptions } from './settings-navigation-build
 import {
   withOrcaCloudCapabilitySections,
   withOrcaCloudSetupSections
-} from './settings-navigation-capability-sections-cloud'
+} from '../../../hooks/settings-navigation-capability-sections-cloud'
 
 export function buildCapabilitySettingsSections(
   options: SettingsNavigationBuildOptions,

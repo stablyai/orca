@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
-} from '@/hooks/terminal-command-finished-event'
+} from '@/lib/terminal/output/terminal-command-finished-event'
 import type { AppState } from '@/store/types'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { pickAutoRunAction } from '../../../../shared/orca-yaml-run-actions'

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { HostGlyph } from '@/components/host-row-icon'
+import { HostGlyph } from '@/components/host-picker/host-row-icon'
 
 describe('cloud status glyph', () => {
   it('shows a cloud workspace state in the cloud itself, with no dot badge', () => {

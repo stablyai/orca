@@ -3,7 +3,7 @@
 import { StrictMode, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useEphemeralVmRecipeOptions } from './useEphemeralVmRecipeOptions'
+import { useEphemeralVmRecipeOptions } from './composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import { ORCA_CLOUD_RECIPE_ID } from '../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import { useAppStore } from '@/store'
 import { requestOrcaCloudSelectionAfterSignIn } from '@/lib/orca-cloud-select-after-sign-in'

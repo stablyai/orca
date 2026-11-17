@@ -3,7 +3,7 @@
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import {
   deriveCloudDotState,

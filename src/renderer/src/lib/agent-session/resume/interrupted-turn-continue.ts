@@ -7,7 +7,7 @@
 // here: it can outlive the wake that resumed the agent.)
 import { useAppStore } from '@/store'
 import { agentOwnsTerminal, offerInterruptedTurnContinue } from './interrupted-turn-continue-offer'
-import { getPtyIdForPaneKey } from '@/hooks/pane-key-pty-id'
+import { getPtyIdForPaneKey } from '@/lib/pane-manager/pane-layout/pane-key-pty-id'
 import { sendFollowupPromptWhenAgentReady } from '@/lib/agent-session/messaging/paste/agent-followup-delivery'
 import { sendBracketedPasteToRunningAgent } from '@/lib/agent-session/messaging/paste/agent-paste-draft'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'

@@ -2,9 +2,9 @@
 // Orca Cloud sign-ins, where the fix lives. The rest of the row still opens the pane.
 import React, { useCallback } from 'react'
 import { cn } from '@/lib/class-names'
-import { AgentStateDot } from '@/components/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/StateIndicatorTooltip'
+import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { openOrcaCloudSignInSheet } from '@/components/settings/agent-accounts/sign-in-sheet/orca-cloud-sign-in-sheet-store'
 
 /** What the status shows: its label, the agent's catalog name, and the tooltip naming the fix. */

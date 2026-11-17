@@ -29,7 +29,7 @@ import {
   Plug,
   SquareTerminal
 } from 'lucide-react'
-import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
 /** One home for everything Orca Cloud; only builds with a control plane show it. */
 export function buildOrcaCloudSettingsSections(

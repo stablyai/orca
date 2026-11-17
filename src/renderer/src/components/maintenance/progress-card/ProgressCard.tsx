@@ -6,7 +6,7 @@ import { Minus, X } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Card } from '../../ui/card'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 
 const EXIT_MS = 150
 

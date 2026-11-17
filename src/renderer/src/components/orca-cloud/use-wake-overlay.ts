@@ -1,6 +1,6 @@
 // The waking overlay's timing, shared by the owned and the PAIRED cloud surfaces.
 import { useEffect, useRef, useState } from 'react'
-import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import {
   WAKE_STALE_MS,
   isWakeActive,

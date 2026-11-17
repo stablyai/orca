@@ -9,7 +9,7 @@ import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { getHostHeaderDetail } from './host-header-detail'
 import { getVmStateLabel } from '../../workspace-card/surface/WorktreeCardVmStateBadge'
-import { HostGlyph, vmStateToDot } from '@/components/host-row-icon'
+import { HostGlyph, vmStateToDot } from '@/components/host-picker/host-row-icon'
 import { cloudStateLabel } from '@/components/orca-cloud/cloud-state-copy'
 import { useIsOrcaCloudHost } from '@/components/orca-cloud/WorkspaceHostGlyph'
 

@@ -1,4 +1,4 @@
-import type { OrcaCloudDropReason } from '@/hooks/useEphemeralVmRecipeOptions'
+import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import type { CloudStartView } from '../run-on/use-cloud-start-composer'
 import type {
   AgentPickerDraft,

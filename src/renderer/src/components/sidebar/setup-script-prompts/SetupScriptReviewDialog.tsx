@@ -1,5 +1,5 @@
-import { UbuntuSetupNote } from './UbuntuSetupNote'
-import type { UbuntuNote } from '../../../../shared/workspace-setup/setup-script-imports'
+import { UbuntuSetupNote } from '../UbuntuSetupNote'
+import type { UbuntuNote } from '../../../../../shared/workspace-setup/setup-script-imports'
 import React from 'react'
 import { Download, LoaderCircle } from 'lucide-react'
 import { Trans } from 'react-i18next'

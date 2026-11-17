@@ -5,7 +5,7 @@ import { getAgentApiKeysSearchEntries } from '@/components/settings/agent-api-ke
 import { getAgentAccountsSearchEntries } from '@/components/settings/agent-accounts/agent-accounts-search'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
 function agentApiKeysSection(
   isOrcaCloudApiAvailable: boolean | undefined,

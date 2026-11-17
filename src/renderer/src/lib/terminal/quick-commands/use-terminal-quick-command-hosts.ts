@@ -17,7 +17,7 @@ import type {
   TerminalQuickCommandHostsSlice
 } from '@/store/terminals/quick-commands/terminal-quick-command-hosts'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isOrcaCloudRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
+import { isOrcaCloudRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import {
   getTranslatedExecutionHostLabel,
   translateHostDisplayLabel
