@@ -9,8 +9,8 @@ import { selectVmBuildSurfaceShown } from '@/lib/workspace/creation/worktree-cre
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import { hasCustomTitleBar } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
-import { RunActionButton } from '../components/run-actions/RunActionButton'
-import { CloudWorkspaceOwnerChangedChip } from '../components/cloud-workspaces/CloudWorkspaceOwnerChangedChip'
+import { RunActionButton } from '../../components/run-actions/RunActionButton'
+import { CloudWorkspaceOwnerChangedChip } from '../../components/cloud-workspaces/CloudWorkspaceOwnerChangedChip'
 
 export function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
