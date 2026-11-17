@@ -3900,6 +3900,9 @@
           "hostChanged": "This workspace is no longer on the host you confirmed. Refresh and review it again.",
           "unfinished": "The delete did not finish. Try again."
         }
+      },
+      "newFile": {
+        "failed": "Couldn't create the file."
       }
     },
     "lib": {
@@ -7210,7 +7213,8 @@
             "1a8af49530": "CMD Prompt",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Scroll tabs left",
-            "232e075b07": "Scroll tabs right"
+            "232e075b07": "Scroll tabs right",
+            "newFile": "New File..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Create file",
@@ -20147,7 +20151,8 @@
           "folderEmpty": "Folder path cannot be empty",
           "folderOutsideWorkspace": "Folder must be inside the current workspace",
           "nameTaken": "A file with that name already exists",
-          "saveFailed": "Failed to save file"
+          "saveFailed": "Failed to save file",
+          "invalidName": "Enter a file name"
         },
         "export": {
           "active": {
@@ -20556,6 +20561,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "External local files are not available for remote workspaces."
+        },
+        "NewFileDialog": {
+          "failed": "Couldn't create the file.",
+          "title": "New File",
+          "description": "Enter a file name including its extension and pick a folder.",
+          "create": "Create"
         }
       },
       "diff": {
@@ -29828,7 +29839,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "tabNewFile": "New file tab"
     },
     "group": {
       "global": "Global",

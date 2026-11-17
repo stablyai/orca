@@ -2830,6 +2830,9 @@
           "hostChanged": "此工作区已不在你确认的主机上。请刷新并重新核对。",
           "unfinished": "删除未完成。请重试。"
         }
+      },
+      "newFile": {
+        "failed": "无法创建文件。"
       }
     },
     "lib": {
@@ -6125,7 +6128,8 @@
             "1a8af49530": "命令提示符",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "向左滚动标签页",
-            "232e075b07": "向右滚动标签页"
+            "232e075b07": "向右滚动标签页",
+            "newFile": "新建文件..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "创建文件",
@@ -19068,7 +19072,8 @@
           "folderEmpty": "文件夹路径不能为空",
           "folderOutsideWorkspace": "文件夹必须位于当前工作区内",
           "nameTaken": "已存在同名文件",
-          "saveFailed": "无法保存文件"
+          "saveFailed": "无法保存文件",
+          "invalidName": "请输入文件名"
         },
         "export": {
           "active": {
@@ -19469,6 +19474,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "远程工作区不支持打开外部本地文件。"
+        },
+        "NewFileDialog": {
+          "failed": "无法创建文件。",
+          "title": "新建文件",
+          "description": "输入包含扩展名的文件名并选择一个文件夹",
+          "create": "创建"
         }
       },
       "diff": {
@@ -29496,7 +29507,8 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "tabNewFile": "新建文件标签页"
     },
     "group": {
       "global": "全局",

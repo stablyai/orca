@@ -5002,6 +5002,9 @@
           "hostChanged": "Este espaço de trabalho não está mais no host que você confirmou. Atualize e revise novamente.",
           "unfinished": "A exclusão não foi concluída. Tente novamente."
         }
+      },
+      "newFile": {
+        "failed": "Não foi possível criar o arquivo."
       }
     },
     "hooks": {
@@ -17039,7 +17042,8 @@
           "folderEmpty": "O caminho da pasta não pode estar vazio",
           "folderOutsideWorkspace": "A pasta deve estar dentro do espaço de trabalho atual",
           "nameTaken": "Já existe um arquivo com esse nome",
-          "saveFailed": "Não foi possível salvar o arquivo"
+          "saveFailed": "Não foi possível salvar o arquivo",
+          "invalidName": "Digite um nome de arquivo"
         },
         "DiffSectionBody": {
           "35d6afb5be": "Arquivo binário alterado",
@@ -17502,6 +17506,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "Arquivos locais externos não estão disponíveis para espaços de trabalho remotos."
+        },
+        "NewFileDialog": {
+          "failed": "Não foi possível criar o arquivo.",
+          "title": "Novo arquivo",
+          "description": "Digite o nome do arquivo com a extensão e escolha uma pasta.",
+          "create": "Criar"
         }
       },
       "skills": {
@@ -21202,7 +21212,8 @@
             "1a8af49530": "Prompt CMD",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Rolar abas para a esquerda",
-            "232e075b07": "Rolar abas para a direita"
+            "232e075b07": "Rolar abas para a direita",
+            "newFile": "Novo arquivo..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Criar arquivo",
@@ -29970,7 +29981,8 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "tabNewFile": "Nova aba de arquivo"
     },
     "group": {
       "global": "Global",

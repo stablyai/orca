@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
+import { NewFileDialog } from '../components/editor/panel/untitled-rename/NewFileDialog'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
 import {
@@ -336,6 +337,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : null}
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
+      </ModalBoundary>
+      <ModalBoundary boundaryId="modal.new-file" resetKey={activeModal}>
+        <NewFileDialog />
       </ModalBoundary>
       <ModalBoundary
         boundaryId="modal.crash-report"

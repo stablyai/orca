@@ -3,6 +3,15 @@ import { platformBindings } from './definitions-support'
 
 export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
   {
+    id: 'browser.showHistory',
+    title: 'Show Browser History',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['shortcut', 'browser', 'history', 'visited', 'clear'],
+    // Why Chrome's split: Ctrl+Y is redo (and readline yank) in pages on Linux/Windows.
+    defaultBindings: { darwin: ['Mod+Y'], linux: ['Mod+H'], win32: ['Mod+H'] }
+  },
+  {
     id: 'browser.reload',
     title: 'Reload Browser Page',
     group: 'Browser',
@@ -297,13 +306,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     scope: 'terminal',
     searchKeywords: ['shortcut', 'pane', 'clear'],
     defaultBindings: platformBindings([])
-  },
-  {
-    id: 'terminal.focusNextPane',
-    title: 'Focus next pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
-    defaultBindings: platformBindings(['Mod+BracketRight'])
   }
 ]

@@ -3516,6 +3516,9 @@
           "hostChanged": "Cet espace de travail n'est plus sur l'hôte que vous avez confirmé. Actualisez et vérifiez-le à nouveau.",
           "unfinished": "La suppression ne s'est pas terminée. Réessayez."
         }
+      },
+      "newFile": {
+        "failed": "Impossible de créer le fichier."
       }
     },
     "lib": {
@@ -6859,7 +6862,8 @@
             "1a8af49530": "Invite CMD",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Faire défiler les onglets vers la gauche",
-            "232e075b07": "Faire défiler les onglets vers la droite"
+            "232e075b07": "Faire défiler les onglets vers la droite",
+            "newFile": "Nouveau fichier..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Créer un fichier",
@@ -19980,7 +19984,8 @@
           "folderEmpty": "Le chemin du dossier ne peut pas être vide",
           "folderOutsideWorkspace": "Le dossier doit se trouver dans l'espace de travail actuel",
           "nameTaken": "Un fichier portant ce nom existe déjà",
-          "saveFailed": "Impossible d'enregistrer le fichier"
+          "saveFailed": "Impossible d'enregistrer le fichier",
+          "invalidName": "Saisissez un nom de fichier"
         },
         "export": {
           "active": {
@@ -20399,6 +20404,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "Les fichiers locaux externes ne sont pas disponibles pour les espaces de travail distants."
+        },
+        "NewFileDialog": {
+          "failed": "Impossible de créer le fichier.",
+          "title": "Nouveau fichier",
+          "description": "Saisissez un nom de fichier avec son extension et choisissez un dossier.",
+          "create": "Créer"
         }
       },
       "diff": {
@@ -29963,7 +29974,8 @@
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
       "editorNavigateForward": "Naviguer en avant",
-      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail",
+      "tabNewFile": "Nouvel onglet de fichier"
     },
     "group": {
       "global": "Global",

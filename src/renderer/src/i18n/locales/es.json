@@ -2887,6 +2887,9 @@
           "hostChanged": "Este espacio de trabajo ya no está en el host que confirmaste. Actualiza y revísalo de nuevo.",
           "unfinished": "La eliminación no se completó. Inténtalo de nuevo."
         }
+      },
+      "newFile": {
+        "failed": "No se pudo crear el archivo."
       }
     },
     "lib": {
@@ -6230,7 +6233,8 @@
             "1a8af49530": "Símbolo del sistema (CMD)",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Desplazar pestañas a la izquierda",
-            "232e075b07": "Desplazar pestañas a la derecha"
+            "232e075b07": "Desplazar pestañas a la derecha",
+            "newFile": "Nuevo archivo..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Crear archivo",
@@ -19370,7 +19374,8 @@
           "folderEmpty": "La ruta de la carpeta no puede estar vacía",
           "folderOutsideWorkspace": "La carpeta debe estar dentro del espacio de trabajo actual",
           "nameTaken": "Ya existe un archivo con ese nombre",
-          "saveFailed": "No se pudo guardar el archivo"
+          "saveFailed": "No se pudo guardar el archivo",
+          "invalidName": "Escriba un nombre de archivo"
         },
         "export": {
           "active": {
@@ -19770,6 +19775,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "Los archivos locales externos no están disponibles para espacios de trabajo remotos."
+        },
+        "NewFileDialog": {
+          "failed": "No se pudo crear el archivo.",
+          "title": "Nuevo archivo",
+          "description": "Escriba el nombre del archivo con su extensión y elija una carpeta.",
+          "create": "Crear"
         }
       },
       "diff": {
@@ -29963,7 +29974,8 @@
       "pageSearch": "Buscar en esta página",
       "editorNavigateBack": "Navegar hacia atrás",
       "editorNavigateForward": "Navegar hacia adelante",
-      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo"
+      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo",
+      "tabNewFile": "Nueva pestaña de archivo"
     },
     "group": {
       "global": "Global",

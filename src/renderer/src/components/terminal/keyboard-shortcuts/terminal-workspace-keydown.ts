@@ -25,6 +25,7 @@ import {
   launchFloatingWorkspaceAgentShortcut
 } from './agent-tab-shortcut-launch'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
+import { handleTerminalWorkspaceFileShortcut } from './terminal-workspace-file-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 
 export function handleTerminalWorkspaceKeyDown(
@@ -38,6 +39,7 @@ export function handleTerminalWorkspaceKeyDown(
     handleNewBrowserTab,
     handleNewBrowserTabSplitRight,
     handleNewFile,
+    handleNewNamedFile,
     handleNewSimulatorTab,
     handleNewTab,
     keybindings,
@@ -171,14 +173,16 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  if (!event.repeat && matchTabShortcut('tab.newMarkdown')) {
-    event.preventDefault()
-    notifyTerminalCapture('tab.newMarkdown')
-    if (floatingWorkspaceFocused) {
-      floatingTerminalCreateActions.createFloatingMarkdownTab()
-      return
-    }
-    void handleNewFile()
+  if (
+    handleTerminalWorkspaceFileShortcut({
+      event,
+      floatingWorkspaceFocused,
+      matchShortcut: matchTabShortcut,
+      notifyTerminalCapture,
+      handleNewFile,
+      handleNewNamedFile
+    })
+  ) {
     return
   }
   const previewOwnsClose = isAgentTerminalPreviewTarget(event.target)
