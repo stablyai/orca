@@ -1,7 +1,6 @@
 // User actions on an Orca Cloud workspace, with their toasts. Archive reuses the ordinary Sleep
 // flow (terminals and chats saved first) after a short undo window; unarchive and Wake reuse the
 // ordinary open-and-wake path, so every wake shows the same "Waking…" overlay.
-import { RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { runSleepWorktreeVerified } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
@@ -46,8 +45,7 @@ export async function runRestartCloudWorkspace(
         'orcaCloudWorkspace.restartConfirm',
         'Running agents stop and resume after the restart. Your files are kept.'
       ),
-      confirmLabel: translate('orcaCloudWorkspace.restart', 'Restart'),
-      icon: RotateCw
+      confirmLabel: translate('orcaCloudWorkspace.restart', 'Restart')
     })
     if (!ok) {
       return

@@ -18,11 +18,10 @@ export function disconnectGitHubConfirmOptions(t: Translate): ConfirmationDialog
     title: t('auto.components.settings.orcaAccount.github.disconnectTitle', 'Disconnect GitHub?'),
     description: t(
       'auto.components.settings.orcaAccount.github.disconnectBody',
-      "Commits, pull requests and comments from cloud workspaces will show as Orca Cloud again."
+      'Commits, pull requests and comments from cloud workspaces will show as Orca Cloud again.'
     ),
     confirmLabel: t('auto.components.settings.orcaAccount.github.disconnectConfirm', 'Disconnect'),
     cancelLabel: t('auto.components.settings.orcaAccount.github.disconnectCancel', 'Cancel'),
-    cancelVariant: 'ghost',
     initialFocus: 'cancel'
   }
 }
@@ -112,7 +111,9 @@ export function GitHubIdentityRowView({
       'GitHub stopped accepting the connection for @{{login}}. Reconnect so commits, pull requests and comments show as you again.',
       { login: state.login }
     )
-    action = connectButton(t('auto.components.settings.orcaAccount.github.reconnect', 'Reconnect GitHub'))
+    action = connectButton(
+      t('auto.components.settings.orcaAccount.github.reconnect', 'Reconnect GitHub')
+    )
   } else if (state.kind === 'connected') {
     detail = t(
       'auto.components.settings.orcaAccount.github.connectedAs',
@@ -139,7 +140,7 @@ export function GitHubIdentityRowView({
   } else {
     detail = t(
       'auto.components.settings.orcaAccount.github.description',
-      "Connect your GitHub so commits, pull requests and comments from cloud workspaces show as you. Until then they show as Orca Cloud."
+      'Connect your GitHub so commits, pull requests and comments from cloud workspaces show as you. Until then they show as Orca Cloud.'
     )
     action = connectButton(
       t('auto.components.settings.orcaAccount.github.connect', 'Connect GitHub')
