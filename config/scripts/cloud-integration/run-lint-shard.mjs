@@ -1,6 +1,6 @@
 // One slice of `pnpm lint` for the premerge gate's parallel lint jobs (PREMERGE_PHASE=lint:<i>/<n>).
 //   node config/scripts/cloud-integration/run-lint-shard.mjs <i> <n>
-// Takes every n-th step of run-lint.mjs's LINT_STEPS (slowest first, so the heavy steps land on different shards) and
+// Takes every n-th unit of run-lint.mjs's LINT_STEPS (slowest first, so the heavy steps land on different shards) and
 // runs them the same way run-lint.mjs does: the package script via pnpm, or oxlint directly. The n shards together run
 // exactly the steps of `pnpm lint`. Steps run one at a time by default (2 cpu / 8 GB hosted runners); set
 // PREMERGE_LINT_CONCURRENCY to run more.
@@ -46,7 +46,8 @@ function typeAwareParts() {
     args: [...prefixArgs, ...flags, ...paths, '--deny-warnings']
   }))
 }
-const steps = LINT_STEPS.filter((_, position) => position % count === index - 1).flatMap((name) => {
+// The type-aware parts count as separate units, so they land on different shards.
+const units = LINT_STEPS.flatMap((name) => {
   if (name === TYPE_AWARE) {
     const parts = typeAwareParts()
     if (parts) {
@@ -55,13 +56,14 @@ const steps = LINT_STEPS.filter((_, position) => position % count === index - 1)
   }
   if (name === 'oxlint') {
     const { command, prefixArgs } = resolveOxlintInvocation(root)
-    return { name, program: command, args: prefixArgs }
+    return [{ name, program: command, args: prefixArgs }]
   }
   if (!scripts[name]) {
     throw new Error(`Lint step ${name} has no package.json script.`)
   }
-  return { name, program: pnpm.command, args: [...pnpm.prefixArgs, 'run', name] }
+  return [{ name, program: pnpm.command, args: [...pnpm.prefixArgs, 'run', name] }]
 })
+const steps = units.filter((_, position) => position % count === index - 1)
 
 function runStep({ name, program, args }) {
   const startedAt = performance.now()
