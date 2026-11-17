@@ -2633,6 +2633,10 @@
     "archivedDetailLocalEdits_other": "Kept for {{days}} days, then deleted. {{count}} changed files on this computer will be removed.",
     "archivedDetail_one": "Kept for {{count}} day, then deleted.",
     "archivedDetail_other": "Kept for {{count}} days, then deleted.",
+    "asleep": {
+      "deletesInShort_one": "deletes in {{count}} day",
+      "deletesInShort_other": "deletes in {{count}} days"
+    },
     "card": {
       "sleepsIn_one": "Sleeps in {{count}} min if idle",
       "sleepsIn_other": "Sleeps in {{count}} min if idle"

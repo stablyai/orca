@@ -27882,7 +27882,10 @@
     "undo": "Undo",
     "unarchiveFailed": "Couldn’t unarchive the workspace",
     "asleep": {
-      "noCopy": "Asleep · no read-only copy"
+      "noCopy": "Asleep · no read-only copy",
+      "deletesInShort_one": "deletes in {{count}} day",
+      "deletesInShort_other": "deletes in {{count}} days",
+      "deletesTodayShort": "deletes today"
     },
     "bytes": {
       "gb": "{{value}} GB",

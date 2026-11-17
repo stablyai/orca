@@ -49,6 +49,13 @@ describe('the asleep view kept on screen after Sleep', () => {
     expect(container.textContent).toContain('Asleep · As of just now')
   })
 
+  it('in its last 7 days asleep, the header says when idle retention deletes it', () => {
+    const { container, rerender, props } = view({ idleDeleteAt: NOW + 3 * 86_400_000 })
+    expect(container.textContent).toContain('Asleep · As of just now · deletes in 3 days')
+    rerender(<CloudWorkspaceOfflineView {...props} idleDeleteAt={null} />)
+    expect(container.textContent).not.toContain('deletes in')
+  })
+
   it('turns the composer off with a "Wake to continue" hint; only the Wake button wakes it', () => {
     const { getByRole, getByPlaceholderText, props } = view({ viewOnly: true })
     const composer = getByPlaceholderText('Wake to continue')

@@ -254,6 +254,9 @@ export const HostedWorkspaceStatusSchema = z
     idleSleepMinutes: z.number().int().positive().max(1440).optional(),
     // Optional: older control planes omit it (MEMGUARD).
     memory: HostedWorkspaceMemorySchema.nullable().optional(),
+    // Asleep and within its last 7 days before idle retention deletes it; null otherwise. Older
+    // control planes omit it.
+    idleDeleteAt: Millis.nullable().optional(),
     // Optional (feature `wake-hints`): predictive wake's inputs. The last sleep someone chose, from
     // any client (not the idle timer), and sandboxes running against the owner's seat and account.
     lastUserSleepAt: Millis.nullable().optional(),

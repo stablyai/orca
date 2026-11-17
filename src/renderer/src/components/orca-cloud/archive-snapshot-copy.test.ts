@@ -4,12 +4,21 @@ import {
   archiveDialogKeptLine,
   archivedCountdownShort,
   archivedSnapshotLine,
-  archiveSnapshotDefinition
+  archiveSnapshotDefinition,
+  asleepCountdownShort
 } from './archive-snapshot-copy'
 import { cloudStateDetail } from './cloud-state-copy'
 
 const NOW = Date.UTC(2026, 10, 11, 12)
 const DAY = 86_400_000
+
+describe('asleep countdown: idle retention in the archived countdown’s words', () => {
+  it('counts whole days up, then says today', () => {
+    expect(asleepCountdownShort(translate, NOW + 3 * DAY - 60_000, NOW)).toBe('deletes in 3 days')
+    expect(asleepCountdownShort(translate, NOW + DAY, NOW)).toBe('deletes in 1 day')
+    expect(asleepCountdownShort(translate, NOW - 1, NOW)).toBe('deletes today')
+  })
+})
 
 describe('archive copy: relative retention, never an unexplained date', () => {
   it('the Archive tooltip is one short sentence with the control plane’s TTL', () => {

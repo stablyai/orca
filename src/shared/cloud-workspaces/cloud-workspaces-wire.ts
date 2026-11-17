@@ -45,6 +45,9 @@ export const CloudWorkspaceSchema = z.object({
   visibility: z.enum(['private', 'team']).optional().catch(undefined),
   section: z.string().nullable(),
   archivedAt: z.number().nullable(),
+  // Asleep and within its last 7 days before idle retention deletes it (ms); null otherwise. Shown
+  // as "Asleep · deletes in N days". Older control planes omit it.
+  idleDeleteAt: z.number().nullable().optional().catch(undefined),
   createdBy: Id,
   ownerUserId: Id,
   lastActivityAt: z.number(),
