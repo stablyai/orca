@@ -66,7 +66,7 @@ export function CloudMoveFailedBody({
               onClose()
             }}
           >
-            {t('orcaCloudMove.open', 'Open')}
+            {t('orcaCloudMove.openHere', 'Open here')}
           </Button>
         ) : state.retryable ? (
           <Button size="sm" onClick={onConfirm}>

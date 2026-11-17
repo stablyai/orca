@@ -191,14 +191,6 @@ async function readCloudText(
   return Buffer.from(page.contentBase64, 'base64').toString('utf8')
 }
 
-async function branchExists(repoPath: string, name: string): Promise<boolean> {
-  return git(repoPath, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]).then(
-    () => true,
-    () => false
-  )
-}
-
-/** Fetches the bundle's HEAD into a free local branch; reuses the cloud name when it is free or already identical. */
 /** Ref tips this repo already has (newest first): the VM leaves out every commit they reach. */
 export async function localCommitTips(repoPath: string): Promise<string[]> {
   const out = await git(repoPath, [
@@ -212,20 +204,21 @@ export async function localCommitTips(repoPath: string): Promise<string[]> {
   return [...new Set(out.split('\n').filter(Boolean))]
 }
 
-/** The cloud branch into the local repo: from the bundle, or at HEAD when this repo has it already. */
+/**
+ * The cloud branch into the local repo (from the bundle, or at HEAD when this repo has it already),
+ * under its own name: reused when the local branch is the same commit or behind it (fast-forward);
+ * a new name only when that branch is checked out here or has diverged.
+ */
 export async function importBundle(
   repoPath: string,
   bundlePath: string | null,
   manifest: CloudTransferManifest
 ): Promise<string> {
-  const taken = new Set<string>()
-  for (const line of (
-    await git(repoPath, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])
-  ).split('\n')) {
-    if (line) {
-      taken.add(line)
-    }
-  }
+  const taken = new Set(
+    (await git(repoPath, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
+      .split('\n')
+      .filter(Boolean)
+  )
   // A branch already checked out in a local worktree (e.g. moved before) can't open a second one.
   const checkedOut = new Set(
     (await git(repoPath, ['worktree', 'list', '--porcelain']))
@@ -233,31 +226,54 @@ export async function importBundle(
       .filter((line) => line.startsWith('branch refs/heads/'))
       .map((line) => line.slice('branch refs/heads/'.length))
   )
-  if (
-    manifest.branch &&
-    manifest.head &&
-    taken.has(manifest.branch) &&
-    !checkedOut.has(manifest.branch)
-  ) {
-    const local = await git(repoPath, ['rev-parse', `refs/heads/${manifest.branch}`])
-    if (local === manifest.head) {
-      return manifest.branch
-    }
-  }
-  const name = pickTransferBranchName(
-    manifest.branch,
-    (candidate) => taken.has(candidate),
-    `cloud-${(manifest.head ?? 'work').slice(0, 8)}`
-  )
+  // The cloud HEAD lands under a scratch ref first, so it can be compared with a local branch.
+  const scratch = `refs/orca-transfer/${(manifest.head ?? 'head').slice(0, 12)}-${Date.now()}`
   if (bundlePath) {
-    await git(repoPath, ['fetch', '--no-tags', bundlePath, `+HEAD:refs/heads/${name}`])
+    await git(repoPath, ['fetch', '--no-tags', bundlePath, `+HEAD:${scratch}`])
   } else if (manifest.head) {
-    await git(repoPath, ['branch', '--no-track', name, `${manifest.head}^{commit}`])
+    await git(repoPath, ['update-ref', scratch, `${manifest.head}^{commit}`])
   }
-  if (!(await branchExists(repoPath, name))) {
-    throw new Error('The cloud branch did not arrive in the local repository.')
+  try {
+    const head = await git(repoPath, ['rev-parse', '--verify', `${scratch}^{commit}`])
+    const fallback = `cloud-${head.slice(0, 8)}`
+    const original = pickTransferBranchName(manifest.branch, () => false, fallback)
+    if (!taken.has(original)) {
+      await git(repoPath, ['branch', '--no-track', original, head])
+      return original
+    }
+    // Same name here: keep it when the local branch is the same commit or behind (fast-forward).
+    // Only a branch checked out elsewhere or truly diverged gets a new name.
+    if (!checkedOut.has(original)) {
+      const local = await git(repoPath, ['rev-parse', `refs/heads/${original}`])
+      if (local === head) {
+        return original
+      }
+      if (await isAncestor(repoPath, local, head)) {
+        await git(repoPath, ['update-ref', `refs/heads/${original}`, head, local])
+        return original
+      }
+    }
+    const name = pickTransferBranchName(
+      manifest.branch,
+      (candidate) => taken.has(candidate),
+      fallback
+    )
+    await git(repoPath, ['branch', '--no-track', name, head])
+    return name
+  } finally {
+    await git(repoPath, ['update-ref', '-d', scratch]).catch(() => undefined)
   }
-  return name
+}
+
+async function isAncestor(
+  repoPath: string,
+  ancestor: string,
+  descendant: string
+): Promise<boolean> {
+  return git(repoPath, ['merge-base', '--is-ancestor', ancestor, descendant]).then(
+    () => true,
+    () => false
+  )
 }
 
 export async function applyPatch(
