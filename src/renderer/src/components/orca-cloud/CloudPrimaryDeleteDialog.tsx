@@ -120,7 +120,12 @@ export function CloudPrimaryDeleteDialogMount(): React.JSX.Element | null {
             onArchive={() => {
               setRequested(null)
               void withSandbox(target, async (sandboxId) => {
-                await archiveSandboxThroughControlPlane(sandboxId, target.displayName ?? '')
+                await archiveSandboxThroughControlPlane(
+                  sandboxId,
+                  target.displayName ?? '',
+                  undefined,
+                  target.id
+                )
               })
             }}
             onDelete={() => {

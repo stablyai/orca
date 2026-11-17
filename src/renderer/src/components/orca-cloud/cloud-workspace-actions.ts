@@ -1,16 +1,10 @@
 // User actions on an Orca Cloud workspace, with their toasts. Archive reuses the ordinary Sleep
 // flow (terminals and chats saved first) after a short undo window; unarchive and Wake reuse the
 // ordinary open-and-wake path, so every wake shows the same "Waking…" overlay.
-import { classifyEntitlementDenial } from '../../../../shared/orca-billing'
-import { getBillingSummary } from '../billing/billing-summary-store'
-import { describeError } from '../cloud-workspaces/cloud-workspace-errors'
 import { RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { runSleepWorktreeVerified } from '@/components/sidebar/workspace-actions/sleep/sleep-worktree-flow'
-import { openPlansDialog } from '@/components/billing/plans/plans-dialog-store'
-import { signInAgainMessage } from '@/lib/orca-cloud/orca-sign-in-again'
-import { signInAgainToastAction } from '@/lib/orca-cloud/orca-sign-in-again-action'
 import type { ConfirmationDialogContextValue } from '@/components/confirmation-dialog-context'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import {
@@ -19,6 +13,7 @@ import {
   unarchiveCloudWorkspace
 } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
 import type { CloudWorkspaceResult } from '../../../../shared/hosted-sandbox/cloud-workspace-api'
+import { describeCloudActionFailure, failureToast } from './cloud-action-failure'
 import {
   isCloudWorkspaceDeleting,
   registerQueuedCloudArchive
@@ -26,57 +21,18 @@ import {
 import { cloudSyncRemovalPreview } from '@/lib/orca-cloud/cloud-sync-store'
 import { useAppStore } from '@/store'
 import { runArchiveNow } from './cloud-archive-now-flow'
+import { getOptimisticArchive } from '@/lib/orca-cloud/optimistic-cloud-archive'
 import { archiveTtlDays } from '@/lib/orca-cloud/archive-ttl'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
-import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
+import {
+  cloudWorkspaceTarget,
+  updateCloudWorkspaceSnapshot
+} from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import {
   askArchiveAnywayAfterHookFailure,
   cloudArchiveHookNeedsWake,
   runCloudArchiveHook
 } from './cloud-archive-hook-flow'
-
-/** Codes map to plain copy; raw control-plane messages never reach a toast. */
-function failureToast(title: string, result: CloudWorkspaceResult<null>): void {
-  if (result.ok) {
-    return
-  }
-  if (result.code === 'entitlement_denied') {
-    // The shared classifier: the actual reason (plan, hours, spend cap, payment, limits), and
-    // "Compare plans" only where buying fixes it and only for people who can (owner or admin).
-    const denial = classifyEntitlementDenial(result.reason)
-    const canFixWithPlans =
-      (denial === 'plan' || denial === 'hours') && getBillingSummary().canManageBilling
-    toast.error(title, {
-      description: describeError('entitlement_denied', result.reason ?? undefined),
-      ...(canFixWithPlans
-        ? {
-            action: {
-              label: translate('auto.components.billing.comparePlans', 'Compare plans'),
-              onClick: () => openPlansDialog()
-            }
-          }
-        : {})
-    })
-    return
-  }
-  if (result.userMessage) {
-    toast.error(title, { description: result.userMessage })
-    return
-  }
-  if (result.code === 'unauthorized') {
-    toast.error(title, { description: signInAgainMessage(), action: signInAgainToastAction() })
-    return
-  }
-  toast.error(title, {
-    description:
-      result.code === 'unavailable'
-        ? translate(
-            'orcaCloudWorkspace.error.unavailable',
-            'Orca Cloud isn’t reachable right now. Try again in a moment.'
-          )
-        : translate('orcaCloudWorkspace.error.generic', 'Something went wrong. Try again.')
-  })
-}
 
 /** Restart asks first when agents are working there; they stop and Orca resumes them after. */
 export async function runRestartCloudWorkspace(
@@ -114,6 +70,12 @@ export async function runRestartCloudWorkspace(
 
 const ARCHIVE_UNDO_MS = 5_000
 
+function archiveFailedTitle(name: string | null | undefined): string {
+  return name
+    ? translate('orcaCloudWorkspace.archiveFailedNamed', 'Couldn’t archive {{name}}', { name })
+    : translate('orcaCloudWorkspace.archiveFailed', 'Couldn’t archive the workspace')
+}
+
 /**
  * Archive with a real undo: nothing happens for 5 s while the toast offers Undo; then `commit`
  * runs. Used by the sidebar (sleep → archive) and the team list (control-plane archive).
@@ -131,6 +93,41 @@ export function runArchiveWithUndo(
     /** It sleeps and will be woken for its archive hook; the toast offers Skip. */
     onSkipHookWake?: () => void
   }
+): Promise<boolean> {
+  // Single-flight per workspace: a second Archive in the window joins the first, so its Undo (and
+  // Delete's cancel) reaches the one timer instead of only the latest of two.
+  const queued = queuedArchives.get(key)
+  if (queued) {
+    return queued
+  }
+  const run = startArchiveWithUndo(key, options).finally(() => {
+    queuedArchives.delete(key)
+    clearQueuedArchivePending(key)
+  })
+  queuedArchives.set(key, run)
+  // Archive greys on every surface while it's queued (`pending` is what they read).
+  if (!key.startsWith('home:')) {
+    updateCloudWorkspaceSnapshot((s) => ({ pending: { ...s.pending, [key]: 'archive' } }))
+  }
+  return run
+}
+
+const queuedArchives = new Map<string, Promise<boolean>>()
+
+function clearQueuedArchivePending(key: string): void {
+  updateCloudWorkspaceSnapshot((s) => {
+    if (s.pending[key] !== 'archive') {
+      return {}
+    }
+    const pending = { ...s.pending }
+    delete pending[key]
+    return { pending }
+  })
+}
+
+function startArchiveWithUndo(
+  key: string,
+  options: Parameters<typeof runArchiveWithUndo>[1]
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let undone = false
@@ -150,15 +147,9 @@ export function runArchiveWithUndo(
         return
       }
       void options.commit().then((result) => {
-        if (options.reportFailure?.() ?? true) {
-          failureToast(
-            options.name
-              ? translate('orcaCloudWorkspace.archiveFailedNamed', 'Couldn’t archive {{name}}', {
-                  name: options.name
-                })
-              : translate('orcaCloudWorkspace.archiveFailed', 'Couldn’t archive the workspace'),
-            result
-          )
+        // A Delete of the same row since Archive was pressed makes this failure expected.
+        if (options.reportFailure?.() ?? !isCloudWorkspaceDeleting(key)) {
+          failureToast(archiveFailedTitle(options.name), result)
         }
         resolve(result.ok)
       })
@@ -274,7 +265,10 @@ export async function runArchiveCloudWorkspace(
         return outcome.kind === 'failed' ? outcome.result : null
       },
       commit: (beforeSleep) => archiveCloudWorkspace(workspaceId, { sleep, beforeSleep }),
-      reportFailure: () => !isCloudWorkspaceDeleting(workspaceId)
+      reportFailure: () => !isCloudWorkspaceDeleting(workspaceId),
+      describeFailure: describeCloudActionFailure,
+      inFront: () => useAppStore.getState().activeWorktreeId === workspaceId,
+      toastFailure: (result) => failureToast(archiveFailedTitle(options.name), result)
     })
     return
   }
@@ -305,6 +299,13 @@ export async function runArchiveCloudWorkspace(
 
 /** Resolves true once unarchived and woken; a failure has already shown its toast. */
 export async function runUnarchiveCloudWorkspace(workspaceId: string): Promise<boolean> {
+  // Archive was just pressed and nothing has run yet: Unarchive anywhere is its Undo, so the
+  // queued archive can't override it when the window ends.
+  const optimistic = getOptimisticArchive(workspaceId)
+  if (optimistic?.phase === 'undo') {
+    optimistic.undo()
+    return true
+  }
   const result = await unarchiveCloudWorkspace(workspaceId, {
     wake: (id) => activateWorktreeFromSidebar(id)
   })

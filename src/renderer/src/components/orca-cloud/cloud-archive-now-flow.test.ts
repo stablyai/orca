@@ -28,6 +28,9 @@ function deps(over: Partial<ArchiveNowDeps> = {}): ArchiveNowDeps {
         : { ok: false as const, code: 'failed' as const, message: 'kept', userMessage: 'kept' }
     ),
     reportFailure: () => true,
+    describeFailure: (result) => result.userMessage ?? result.message,
+    inFront: () => true,
+    toastFailure: vi.fn(),
     ...over
   }
 }

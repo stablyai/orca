@@ -1,7 +1,6 @@
 // ARCHIVE-NOW: Archive on the workspace in front shows the archived page at once (no toast). The
 // page offers Undo for the undo window, shows the archive hook running and asks about its failure
 // inline, and a failed archive reverts the page and leaves an inline notice.
-import { translate } from '@/i18n/i18n'
 import {
   getOptimisticArchive,
   setCloudArchiveFailure,
@@ -21,19 +20,12 @@ export type ArchiveNowDeps = {
   /** Sleep, then the control-plane archive; `beforeSleep` false keeps the workspace. */
   commit: (beforeSleep: () => Promise<boolean>) => Promise<CloudWorkspaceResult<null>>
   reportFailure: () => boolean
+  /** The failure in words (the same mapping as the toasts: sign in again, plan, unreachable). */
+  describeFailure: (result: Extract<CloudWorkspaceResult<null>, { ok: false }>) => string
+  /** Still the workspace in front: false shows the failure as a toast instead of on its page. */
+  inFront: () => boolean
+  toastFailure: (result: Extract<CloudWorkspaceResult<null>, { ok: false }>) => void
   now?: () => number
-}
-
-function failureMessage(result: Extract<CloudWorkspaceResult<null>, { ok: false }>): string {
-  return (
-    result.userMessage ??
-    (result.code === 'unavailable'
-      ? translate(
-          'orcaCloudWorkspace.error.unavailable',
-          'Orca Cloud isn’t reachable right now. Try again in a moment.'
-        )
-      : translate('orcaCloudWorkspace.error.generic', 'Something went wrong. Try again.'))
-  )
 }
 
 /** Resolves true once archived, false when undone, declined or failed (the page has said why). */
@@ -122,8 +114,11 @@ export function runArchiveNow(workspaceId: string, deps: ArchiveNowDeps): Promis
       setOptimisticArchive(workspaceId, null)
       return true
     }
-    if (deps.reportFailure()) {
-      setCloudArchiveFailure(workspaceId, failureMessage(result))
+    if (deps.reportFailure() && !deps.inFront()) {
+      setOptimisticArchive(workspaceId, null)
+      deps.toastFailure(result)
+    } else if (deps.reportFailure()) {
+      setCloudArchiveFailure(workspaceId, deps.describeFailure(result))
     } else {
       setOptimisticArchive(workspaceId, null)
     }

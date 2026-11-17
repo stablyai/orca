@@ -298,7 +298,8 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
       />
     )
   }
-  if (layer === null && archiveFailure) {
+  // A failed archive left it asleep (Sleep runs first): say so over the asleep page too.
+  if ((layer === null || layer === 'asleep') && archiveFailure) {
     notices.push(
       <CloudArchiveFailedNotice
         key="archive-failed"

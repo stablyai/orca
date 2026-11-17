@@ -6,7 +6,8 @@ import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-w
 import {
   cloudLifecycleStateFromServer,
   cloudWorkspaceActions,
-  type CloudLifecycleAction
+  type CloudLifecycleAction,
+  type CloudLifecycleState
 } from '@/lib/orca-cloud/cloud-lifecycle-actions'
 
 /** The lifecycle actions the shared table decides; the rest (open, read, owner) are this list's own. */
@@ -51,6 +52,8 @@ export type CloudWorkspaceActionInput = Pick<CloudWorkspace, 'status' | 'archive
   canRestart: boolean
   /** Teammates to hand it to (the list only). */
   hasMembers?: boolean
+  /** The live state where the surface has one (the sidebar); else the record's server status. */
+  lifecycleState?: CloudLifecycleState
 }
 
 export function cloudWorkspaceActionGroups(
@@ -71,7 +74,7 @@ export function cloudWorkspaceActionGroups(
     if (!archived && input.canRestart) {
       lifecycle.push('restart')
     }
-    if (!archived && input.status === 'running') {
+    if (!archived) {
       lifecycle.push('sleep')
     }
     lifecycle.push(archived ? 'unarchive' : 'archive')
@@ -81,7 +84,7 @@ export function cloudWorkspaceActionGroups(
 
   // LIFECYCLE-MATRIX: what applies in this state, the same table every other surface reads.
   const matrix = cloudWorkspaceActions(
-    cloudLifecycleStateFromServer(input.status, input.archivedAt)
+    input.lifecycleState ?? cloudLifecycleStateFromServer(input.status, input.archivedAt)
   )
   const applies = (action: CloudWorkspaceAction): boolean =>
     !isMatrixAction(action) || matrix.offers(action)

@@ -54,11 +54,17 @@ export async function dispatchWorktreeRemoval(args: {
       throw error
     }
     // Why: the host may still be deleting; its listing answers what the lost reply would have.
-    await settleLostWorktreeRemovalReply(args.get, {
-      worktreeId: args.worktreeId,
-      hostId: args.hostId,
-      replyError: error
-    })
+    try {
+      await settleLostWorktreeRemovalReply(args.get, {
+        worktreeId: args.worktreeId,
+        hostId: args.hostId,
+        replyError: error
+      })
+    } catch (settleError) {
+      // The row is still listed (or unreadable): not deleting any more, so a later Archive works.
+      noteCloudWorkspaceDeleteSettled(args.worktreeId)
+      throw settleError
+    }
     return {}
   }
 }
