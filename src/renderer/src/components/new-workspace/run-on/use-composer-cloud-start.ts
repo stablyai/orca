@@ -6,6 +6,9 @@ import type { ComposerModalData } from '../composer/composer-modal-data'
 import type { NewWorkspaceComposerCardProps } from '../composer/new-workspace-composer-card-props'
 import { useCloudStartComposer } from './use-cloud-start-composer'
 import type { CloudFirstAgentLaunch } from '@/lib/orca-cloud/github-create-source'
+import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { buildComposerSnapshot } from '../composer-cloud-auto-start'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
@@ -25,7 +28,8 @@ export function useComposerCloudStart({
   modalData,
   cardProps,
   quickAgent,
-  firstAgent,
+  launchChoice,
+  pickerDraft,
   handleCreate,
   createDisabled,
   quickAgentPick,
@@ -36,8 +40,9 @@ export function useComposerCloudStart({
   modalData: ComposerModalData
   cardProps: ComposerCardState
   quickAgent: TuiAgent | null
-  /** The agent's chat-or-terminal pick and setup, for a start straight from GitHub. */
-  firstAgent?: CloudFirstAgentLaunch
+  /** The agent's chat-or-terminal pick and its setup: a start straight from GitHub launches it. */
+  launchChoice?: AgentLaunchChoice
+  pickerDraft?: AgentPickerDraft
   handleCreate: () => Promise<void>
   createDisabled: boolean
   /** The agent pick (surface, draft) as the composer keeps it, for the setup page's snapshot. */
@@ -46,6 +51,14 @@ export function useComposerCloudStart({
   recordCreatedRef: MutableRefObject<(() => void) | null>
   onClose?: () => void
 }) {
+  const requestedSurface = launchChoice?.requestedSurface
+  const firstAgent = useMemo<CloudFirstAgentLaunch>(
+    () => ({
+      ...quickWorkspacePickerInputs(pickerDraft, quickAgentPick.entry, undefined).launchInputs,
+      ...(requestedSurface ? { requestedSurface } : {})
+    }),
+    [pickerDraft, quickAgentPick.entry, requestedSurface]
+  )
   // The latest handleCreate, never a ref copied after render: a submit right after an edit must
   // see that edit.
   const runCreate = useCallback(() => void handleCreate(), [handleCreate])
