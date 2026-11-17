@@ -6,7 +6,7 @@ import TabBar from '../tab-bar/TabBar'
 
 import { TabGroupActionChrome } from './TabGroupActionChrome'
 import { useTabGroupWorkspaceModel } from './workspace-model/useTabGroupWorkspaceModel'
-import { closeTerminalTab } from '../terminal/terminal-tab-actions'
+import { closeTerminalTab } from '../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from './workspace-model/tab-group-visible-id'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'

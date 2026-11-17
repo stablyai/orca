@@ -1,4 +1,4 @@
-import { setTerminalPrewarmWorktrees } from '../../../terminal/terminal-worktree-prewarm'
+import { setTerminalPrewarmWorktrees } from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 import {
   notePredictiveRowHoverEnd,
   notePredictiveRowHoverStart,
