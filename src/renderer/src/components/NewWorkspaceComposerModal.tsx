@@ -39,12 +39,14 @@ import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/works
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useComposerCloudStart } from './new-workspace/run-on/use-composer-cloud-start'
-import { composerAgentSelection } from './new-workspace/composer-agent-cli'
 import {
   activeWorkspaceHostId,
   withActiveWorkspaceRunOn
 } from './new-workspace/run-on/active-workspace-run-on'
-import { ORCA_CLOUD_PICKER_HOST } from '@/lib/orca-cloud/orca-cloud-agent-picker'
+import {
+  ORCA_CLOUD_PICKER_HOST,
+  orcaCloudAgentSelection
+} from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from './new-workspace/composer-cloud-auto-start'
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
@@ -204,7 +206,9 @@ function QuickTabBody({
       ? quickAgentPick.draft
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  const launchSelection = orcaCloud
+    ? orcaCloudAgentSelection(quickAgent, quickAgentSurface, settings)
+    : observation.selectionFor(quickAgent, quickAgentSurface)
   const agentMenuModel = orcaCloudModel ?? (cardProps.agentRows ? observation.model : null)
   const createDisabled = formDisabled || !launchSelection.ready
 
@@ -216,16 +220,9 @@ function QuickTabBody({
       entry?: AgentPickerEntry
     ) => {
       setQuickAgentOverride(agent)
-      // Orca Cloud is terminal-only; keeping its surface would pin the agent to a terminal locally.
-      setQuickAgentPick({
-        agent,
-        ...(orcaCloud ? {} : { surface }),
-        draft,
-        entry,
-        contextKey: pickerContextKey
-      })
+      setQuickAgentPick({ agent, surface, draft, entry, contextKey: pickerContextKey })
     },
-    [pickerContextKey, orcaCloud]
+    [pickerContextKey]
   )
 
   const handleCreate = useCallback(async (): Promise<void> => {
@@ -390,7 +387,7 @@ function QuickTabBody({
           agentMenuModel
             ? {
                 model: agentMenuModel,
-                selection: composerAgentSelection(launchSelection, orcaCloud),
+                selection: launchSelection,
                 surface: quickAgentSurface,
                 contextKey: observation.contextKey,
                 onPick: handleQuickAgentChange,

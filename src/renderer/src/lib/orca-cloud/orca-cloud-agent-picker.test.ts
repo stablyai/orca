@@ -5,6 +5,7 @@ import { resolveQuickWorkspaceAgentSelection } from '@/lib/workspace/creation/qu
 import {
   ORCA_CLOUD_AGENT_IDS,
   orcaCloudAgentMenuModel,
+  orcaCloudAgentSelection,
   pickOrcaCloudAgent
 } from './orca-cloud-agent-picker'
 
@@ -40,10 +41,18 @@ describe('orcaCloudAgentMenuModel', () => {
     expect(context?.settings).toBe(settings)
   })
 
-  it('lists exactly the image agents as terminal rows, default first', () => {
+  it('lists exactly the image agents, default first, with a chat where the agent has one', () => {
     const model = orcaCloudAgentMenuModel({ defaultTuiAgent: 'opencode' })
     expect(model.state).toBe('settled')
-    expect(model.rows.every((row) => row.kind === 'terminal')).toBe(true)
+    expect(model.rows.find((row) => row.agent === 'claude')).toEqual({
+      kind: 'cli',
+      agent: 'claude',
+      chat: true
+    })
+    expect(model.rows.find((row) => row.agent === 'gemini')).toEqual({
+      kind: 'cli',
+      agent: 'gemini'
+    })
     expect(model.rows.map((row) => row.agent)).toEqual([
       'opencode',
       'claude',
@@ -66,6 +75,33 @@ describe('orcaCloudAgentMenuModel', () => {
     expect(agents).not.toContain('codex')
     expect(agents).not.toContain('aider')
     expect(agents).toHaveLength(ORCA_CLOUD_IMAGE_AGENTS.length - 1)
+  })
+})
+
+describe('orcaCloudAgentSelection', () => {
+  it('honours a picked chat or terminal, read from the image rather than this computer', () => {
+    expect(orcaCloudAgentSelection('claude', 'chat', {})).toMatchObject({
+      ready: true,
+      cli: false,
+      choice: { agent: 'claude', route: 'structured-native-chat', requestedSurface: 'chat' }
+    })
+    expect(orcaCloudAgentSelection('claude', 'terminal', {})).toMatchObject({
+      cli: true,
+      choice: { route: 'terminal-tui', requestedSurface: 'terminal' }
+    })
+  })
+
+  it('keeps an agent with no chat a plain terminal', () => {
+    expect(orcaCloudAgentSelection('gemini', 'chat', {})).toMatchObject({
+      cli: false,
+      choice: { route: 'terminal-tui' }
+    })
+  })
+
+  it('leaves an unpicked surface to the create, which reads the chat preference', () => {
+    expect(
+      orcaCloudAgentSelection('claude', undefined, {}).choice?.requestedSurface
+    ).toBeUndefined()
   })
 })
 

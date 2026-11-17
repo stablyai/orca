@@ -60,7 +60,7 @@ function renderComposerAgent(props: {
 }
 
 describe('useComposerQuickAgent', () => {
-  it('offers only the image agents and an enabled terminal-only picker for Orca Cloud', () => {
+  it('offers only the image agents for Orca Cloud', () => {
     const { result } = renderComposerAgent({
       recipe: orcaCloudRecipe,
       settings: { defaultTuiAgent: 'aider' }
@@ -69,7 +69,9 @@ describe('useComposerQuickAgent', () => {
     expect(result.current.quickAgent).toBe('claude')
     expect([...(result.current.chipAgentIds ?? [])]).toEqual([...ORCA_CLOUD_IMAGE_AGENTS])
     expect(result.current.orcaCloudModel?.state).toBe('settled')
-    expect(result.current.orcaCloudModel?.rows.every((row) => row.kind === 'terminal')).toBe(true)
+    expect(new Set(result.current.orcaCloudModel?.rows.map((row) => row.agent))).toEqual(
+      new Set(ORCA_CLOUD_IMAGE_AGENTS)
+    )
   })
 
   it('never submits a local-only pick to Orca Cloud, and restores it on the local host', () => {

@@ -47,7 +47,7 @@ const open = async (frame: HTMLElement): Promise<void> => {
   await settle()
 }
 
-/** Claude's setup submenu: the built-in catalog, since the VM doesn't exist yet. Terminal only. */
+/** Claude's setup submenu: the built-in catalog, since the VM doesn't exist yet. */
 const openClaudeSetup = async (frame: HTMLElement): Promise<void> => {
   await open(frame)
   document
