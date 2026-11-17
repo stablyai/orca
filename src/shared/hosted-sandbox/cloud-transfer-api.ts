@@ -71,6 +71,11 @@ export type OrcaCloudTransferApi = {
     workspaceId: string
     destination?: { repoId?: string }
   }) => Promise<CloudTransferResult<CloudTransferPrepared>>
+  /**
+   * Stops a prepare that is still packing or downloading and deletes what it left on this computer
+   * (the VM's scratch copy goes too). False once the branch is being imported: too late to undo.
+   */
+  cancelTransferToLocal: (args: { workspaceId: string }) => Promise<boolean>
   finishTransferToLocal: (args: {
     transferId: string
     worktreePath: string
@@ -89,6 +94,7 @@ export type OrcaCloudTransferApi = {
 
 export const ORCA_CLOUD_TRANSFER_CHANNELS = {
   prepare: 'orcaCloudWorkspace:prepareTransferToLocal',
+  cancel: 'orcaCloudWorkspace:cancelTransferToLocal',
   finish: 'orcaCloudWorkspace:finishTransferToLocal',
   reapply: 'orcaCloudWorkspace:reapplyTransferToLocal',
   listPending: 'orcaCloudWorkspace:listPendingTransfers',

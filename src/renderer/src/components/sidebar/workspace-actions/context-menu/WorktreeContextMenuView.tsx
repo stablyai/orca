@@ -12,6 +12,7 @@ import { cn } from '@/lib/class-names'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { CloudWorkspaceMenuItems } from '@/components/orca-cloud/CloudWorkspaceMenuItems'
+import { useCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { prefetchCloudWorkspaceRecord } from '@/components/orca-cloud/use-cloud-workspace-record'
 import { useIsCloudHostRow, usePrimeCloudRowBindings } from '@/lib/orca-cloud/cloud-host-rows'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -90,11 +91,13 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   // LIFECYCLE-MATRIX: what this cloud workspace offers in its state (null off Orca Cloud).
   const cloudActions = useCloudWorkspaceActions(worktree.id)
   const sleepRefusedHint = usePairedSleepRefusalHint(worktree.id)
+  // "Move to this computer" is capturing this cloud workspace: Sleep waits until it ends.
+  const moving = useCloudWorkspace((s) => s.pending[worktree.id] === 'move')
   const sleepItems = (
     <WorkspaceSleepMenuItems
       isMultiContext={isMultiContext}
       sleepLabel={sleepLabel}
-      sleepDisabled={deletingContext || sleepableWorktrees.length === 0}
+      sleepDisabled={deletingContext || moving || sleepableWorktrees.length === 0}
       descendantCount={lineageDescendantCount}
       subtreeSleepDisabled={deletingSubtree || subtreeSleepableWorktrees.length === 0}
       onSleep={handleCloseTerminals}
@@ -180,6 +183,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               hasSleepableActivity={sleepableWorktrees.length > 0}
               disabled={
                 deletingContext ||
+                moving ||
                 (deletingSubtree &&
                   subtreeSleepableWorktrees.some((target) => target.id !== worktree.id))
               }

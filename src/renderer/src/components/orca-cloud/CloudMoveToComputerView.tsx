@@ -1,6 +1,7 @@
 // "Move to this computer" body: confirm what moves, the steps with elapsed time, then the result.
-// A plain view (fixtures render it inline); CloudMoveToComputerDialog wraps it in the app's Dialog.
-import React, { useRef } from 'react'
+// A plain view (fixtures render it inline): CloudMoveToComputerDialog wraps the confirm step in the
+// app's Dialog; the progress card (CloudMoveProgressCard) wraps the rest.
+import React from 'react'
 import { AlertTriangle, Check, Circle, Loader2, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,7 +17,7 @@ import {
 } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { DEFAULT_ARCHIVE_TTL_DAYS } from './archive-snapshot-copy'
 import { cloudMoveFailureCause, cloudMoveStepLabel, formatMoveSize } from './cloud-move-copy'
-import { BulletList, CloudMovePartialResult, useFocusOnStage } from './cloud-move-parts'
+import { BulletList, CloudMovePartialResult } from './cloud-move-parts'
 
 export type CloudMoveConflicts = {
   /** The cloud branch is already checked out here: the move gets this new name instead. */
@@ -38,7 +39,7 @@ export function CloudMoveToComputerView({
   onOpenLocal,
   onClose,
   onArchiveAfterChange,
-  onHide,
+  onCancelMove,
   onReapply
 }: {
   state: OpenState
@@ -53,14 +54,13 @@ export function CloudMoveToComputerView({
   onOpenLocal: (worktreeId: string) => void
   onClose: () => void
   onArchiveAfterChange: (archiveAfter: boolean) => void
-  onHide: () => void
+  /** Cancel on a running move: stops it and removes what it left here. */
+  onCancelMove: () => void
   /** "Apply changes again" on the same local worktree (failed apply, or partial result). */
   onReapply?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const archiveTtl = useArchiveTtlDays() ?? DEFAULT_ARCHIVE_TTL_DAYS
-  const primary = useRef<HTMLButtonElement | null>(null)
-  useFocusOnStage(state.stage, primary)
 
   if (state.stage === 'confirm') {
     const known = state.known
@@ -163,7 +163,7 @@ export function CloudMoveToComputerView({
           <Button variant="ghost" size="sm" onClick={onCancel}>
             {t('orcaCloudMove.cancel', 'Cancel')}
           </Button>
-          <Button ref={primary} size="sm" onClick={onConfirm}>
+          <Button size="sm" onClick={onConfirm}>
             <Monitor />
             {t('orcaCloudMove.confirm.action', 'Move')}
           </Button>
@@ -231,22 +231,21 @@ export function CloudMoveToComputerView({
           {cloudMoveStepLabel(state.step, t)}
         </p>
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col">
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'orcaCloudMove.background',
-                'You can keep working; this finishes in the background.'
-              )}
-            </p>
-            <p className="text-xs tabular-nums text-muted-foreground" aria-hidden>
-              {t('orcaCloudMove.elapsed', '{{elapsed}} elapsed', {
-                elapsed: formatElapsedTime(now - state.startedAt)
-              })}
-            </p>
-          </div>
-          <Button ref={primary} variant="ghost" size="sm" onClick={onHide}>
-            {t('orcaCloudMove.hide', 'Hide')}
-          </Button>
+          <p className="text-xs tabular-nums text-muted-foreground" aria-hidden>
+            {t('orcaCloudMove.elapsed', '{{elapsed}} elapsed', {
+              elapsed: formatElapsedTime(now - state.startedAt)
+            })}
+          </p>
+          {state.cancel === 'available' ? (
+            <Button variant="ghost" size="xs" onClick={onCancelMove}>
+              {t('orcaCloudMove.cancel', 'Cancel')}
+            </Button>
+          ) : state.cancel === 'cancelling' ? (
+            <Button variant="ghost" size="xs" aria-disabled aria-busy>
+              <Loader2 className="motion-safe:animate-spin" aria-hidden />
+              {t('orcaCloudMove.cancelling', 'Cancelling…')}
+            </Button>
+          ) : null}
         </div>
       </div>
     )
@@ -277,28 +276,24 @@ export function CloudMoveToComputerView({
           }
         />
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('orcaCloudMove.close', 'Close')}
-          </Button>
           {localStarted && state.retry && onReapply ? (
             <Button variant="outline" size="sm" onClick={onReapply}>
-              {t('orcaCloudMove.reapply', 'Apply changes again')}
+              {t('orcaCloudMove.reapplyShort', 'Reapply')}
             </Button>
           ) : null}
           {state.localWorktreeId ? (
             <Button
-              ref={primary}
               size="sm"
               onClick={() => {
                 onOpenLocal(state.localWorktreeId!)
                 onClose()
               }}
             >
-              {t('orcaCloudMove.done.open', 'Open workspace')}
+              {t('orcaCloudMove.open', 'Open')}
             </Button>
           ) : (
-            <Button ref={primary} size="sm" onClick={onConfirm}>
-              {t('orcaCloudMove.retry', 'Try again')}
+            <Button size="sm" onClick={onConfirm}>
+              {t('orcaCloudMove.retryShort', 'Retry')}
             </Button>
           )}
         </div>
@@ -369,7 +364,6 @@ export function CloudMoveToComputerView({
         <CloudMovePartialResult
           folder={partial}
           conflicts={finished.conflicts ?? []}
-          primary={primary}
           onOpenFolder={onOpenFolder}
           onReapply={onReapply}
         />
@@ -393,18 +387,17 @@ export function CloudMoveToComputerView({
       <div className="flex justify-end gap-2">
         {state.archivedAfter ? null : (
           <Button variant="outline" size="sm" onClick={onArchiveCloud}>
-            {t('orcaCloudMove.done.archive', 'Archive cloud workspace')}
+            {t('orcaCloudMove.archive', 'Archive')}
           </Button>
         )}
         <Button
-          ref={partial ? undefined : primary}
           size="sm"
           onClick={() => {
             onOpenLocal(state.localWorktreeId)
             onClose()
           }}
         >
-          {t('orcaCloudMove.done.open', 'Open workspace')}
+          {t('orcaCloudMove.open', 'Open')}
         </Button>
       </div>
     </div>

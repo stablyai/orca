@@ -81,7 +81,7 @@ export function HostGlyph({
 }
 
 function isDotState(state: CloudGlyphState): state is CloudDotState {
-  return state !== 'goingToSleep' && state !== 'restarting'
+  return state !== 'goingToSleep' && state !== 'restarting' && state !== 'moving'
 }
 
 /** A recipe VM's lifecycle on the same dot vocabulary as Orca Cloud (null = running). */

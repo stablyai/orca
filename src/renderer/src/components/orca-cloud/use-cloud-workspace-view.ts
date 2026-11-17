@@ -13,6 +13,7 @@ import {
   refreshCloudWorkspaceStatus,
   refreshCloudWorkspaceStatusIfStale,
   useCloudWorkspace,
+  type CloudPendingAction,
   type CloudStatusEntry
 } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { isCloudStatusRow } from '@/lib/orca-cloud/orca-cloud-workspace-rows'
@@ -31,7 +32,7 @@ type CloudWorkspaceView = {
   entry: CloudStatusEntry | undefined
   wake: CloudWakeProgressEvent | undefined
   oom: CloudOomEvent | null
-  pending: 'restart' | 'archive' | 'unarchive' | undefined
+  pending: CloudPendingAction | undefined
   /** ARCHIVE-NOW: Archive was pressed and is still running; it shows as archived meanwhile. */
   optimisticArchive: OptimisticArchive | undefined
 }

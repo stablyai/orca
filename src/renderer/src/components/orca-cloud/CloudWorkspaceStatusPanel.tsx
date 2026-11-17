@@ -20,6 +20,7 @@ import {
 import {
   refreshCloudWorkspaceStatus,
   useCloudWorkspace,
+  type CloudPendingAction,
   type CloudStatusEntry
 } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useCloudSync } from '@/lib/orca-cloud/cloud-sync-store'
@@ -90,7 +91,7 @@ export function CloudWorkspaceStatusPanel({
   workspaceId: string
   state: CloudDotState
   entry: CloudStatusEntry | undefined
-  pending: 'restart' | 'archive' | 'unarchive' | undefined
+  pending: CloudPendingAction | undefined
   actions: CloudPanelActions
   className?: string
   /** Fixtures: the workspace name and attention row without the app's stores. */
@@ -207,7 +208,15 @@ export function CloudWorkspaceStatusPanel({
         ) : null}
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <CloudStatusGlyph
-            state={unavailable ? 'unknown' : restarting ? 'restarting' : state}
+            state={
+              unavailable
+                ? 'unknown'
+                : restarting
+                  ? 'restarting'
+                  : pending === 'move'
+                    ? 'moving'
+                    : state
+            }
             size={14}
           />
           <span className="min-w-0 truncate">
@@ -216,6 +225,8 @@ export function CloudWorkspaceStatusPanel({
                 t('orcaCloudWorkspace.statusUnavailable', 'Status unavailable')
               ) : restarting ? (
                 t('orcaCloudWorkspace.state.restarting', 'Restarting')
+              ) : pending === 'move' ? (
+                t('orcaCloudWorkspace.state.moving', 'Moving to this computer…')
               ) : state === 'unknown' ? (
                 // Not yet read: a placeholder, not a word that reads like a state.
                 <>

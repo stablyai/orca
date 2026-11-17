@@ -55,7 +55,7 @@ export function CloudWorkspaceMark({
 
 const PROBLEM: ReadonlySet<CloudGlyphState> = new Set(['failed', 'wakeFailed'])
 
-/** The view's state plus the two transitions the cloud shows: going to sleep and restarting. */
+/** The view's state plus the transitions the cloud shows: going to sleep, restarting, moving. */
 function useCloudGlyphState(
   workspaceId: string,
   view: ReturnType<typeof useCloudWorkspaceView>
@@ -66,6 +66,9 @@ function useCloudGlyphState(
   }
   if (goingToSleep) {
     return 'goingToSleep'
+  }
+  if (view.pending === 'move') {
+    return 'moving'
   }
   return view.pending === 'restart' ? 'restarting' : view.state
 }

@@ -3,7 +3,7 @@ import { Monitor } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
-import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
+import { useCloudWorkspace, useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
@@ -20,6 +20,7 @@ export function WorktreeCloudTransferMenuItem({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const isCloud = useIsCloudWorkspace(worktreeId)
+  const moving = useCloudWorkspace((s) => s.pending[worktreeId] === 'move')
   const actions = useCloudWorkspaceActions(worktreeId)
   if (
     !isCloud ||
@@ -30,7 +31,7 @@ export function WorktreeCloudTransferMenuItem({
   }
   return (
     <DropdownMenuItem
-      disabled={!actions.allows('moveToComputer')}
+      disabled={moving || !actions.allows('moveToComputer')}
       onSelect={() =>
         openMoveToThisComputer(
           worktreeId,
