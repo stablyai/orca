@@ -61,7 +61,7 @@ export function AgentPickerAgentTabs({
     node.addEventListener('wheel', onWheel, { passive: false })
     return () => node.removeEventListener('wheel', onWheel)
   }, [])
-  return (
+  const railNode = (
     // Why: once one tab's label shows, the next tab's shows without a second wait.
     <TooltipProvider skipDelayDuration={300}>
       <div
@@ -137,14 +137,23 @@ export function AgentPickerAgentTabs({
             </AgentDefaultContextMenu>
           )
         })}
-        {paneStatus ? (
-          // The tab's label already says it; this keeps the shown agent's status in view.
-          <span aria-hidden className="ml-auto shrink-0 pr-1.5 pl-2 text-xs text-muted-foreground">
-            {paneStatus}
-          </span>
-        ) : null}
       </div>
     </TooltipProvider>
+  )
+  // Beside the rail, never in it: the status must not make upstream's rail scroll.
+  return paneStatus ? (
+    <div className="flex shrink-0 items-stretch">
+      <div className="min-w-0 flex-1">{railNode}</div>
+      {/* The tab's label already says it; this keeps the shown agent's status in view. */}
+      <span
+        aria-hidden
+        className="flex shrink-0 items-center border-b border-border pr-2.5 pl-2 text-xs text-muted-foreground"
+      >
+        {paneStatus}
+      </span>
+    </div>
+  ) : (
+    railNode
   )
 }
 
