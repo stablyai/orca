@@ -55,9 +55,27 @@ async function wakeCloudWorkspaceUntilReady(
   signal?: AbortSignal
 ): Promise<void> {
   const deadline = Date.now() + WAKE_DEADLINE_MS
+  // A dropped connection (Wi-Fi to cellular, a lift) leaves the server-side wake running, and the
+  // wake is idempotent: poll again until the deadline, then report the drop itself.
+  let dropped: CloudRequestError | null = null
   while (Date.now() < deadline && !signal?.aborted) {
     const startedAt = Date.now()
-    const { state } = await wakeCloudWorkspace(plane, sandboxId, signal)
+    let reply: Awaited<ReturnType<typeof wakeCloudWorkspace>>
+    try {
+      reply = await wakeCloudWorkspace(plane, sandboxId, signal)
+      dropped = null
+    } catch (error) {
+      if (
+        !(error instanceof CloudRequestError) ||
+        (error.code !== 'network_error' && error.code !== 'timeout')
+      ) {
+        throw error
+      }
+      dropped = error
+      await pause(WAKE_RETRY_MS, signal)
+      continue
+    }
+    const { state } = reply
     if (state === 'ready') {
       return
     }
@@ -69,7 +87,7 @@ async function wakeCloudWorkspaceUntilReady(
       await pause(WAKE_RETRY_MS, signal)
     }
   }
-  throw new CloudAttachError('wake_timeout')
+  throw dropped ?? new CloudAttachError('wake_timeout')
 }
 
 export async function attachCloudWorkspace(args: {

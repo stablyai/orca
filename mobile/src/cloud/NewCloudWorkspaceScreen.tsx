@@ -79,12 +79,12 @@ export function NewCloudWorkspaceScreen() {
   const creatingRef = useRef(false)
   // One id per form: a retry after a lost reply reuses it, and the server answers with the same sandbox.
   const workspaceIdRef = useRef<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  // Leaving mid-create never aborts it: the control plane keeps creating, so the create finishes in
+  // the background and still records the workspace and queues its first prompt.
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      abortRef.current?.abort()
     }
   }, [])
 
@@ -110,23 +110,17 @@ export function NewCloudWorkspaceScreen() {
     }
     setError(null)
     setStartedAt(Date.now())
-    const controller = new AbortController()
-    abortRef.current = controller
     let created: Awaited<ReturnType<typeof createCloudWorkspace>>
     try {
-      created = await createCloudWorkspace(
-        plane,
-        {
-          workspaceId: (workspaceIdRef.current ??= cloudWorkspaceIdFor(repoUrl)),
-          machineSize: 'standard',
-          ...(repoUrl
-            ? { repo: { url: repoUrl, ...(branch.trim() ? { ref: branch.trim() } : {}) } }
-            : {})
-        },
-        controller.signal
-      )
+      created = await createCloudWorkspace(plane, {
+        workspaceId: (workspaceIdRef.current ??= cloudWorkspaceIdFor(repoUrl)),
+        machineSize: 'standard',
+        ...(repoUrl
+          ? { repo: { url: repoUrl, ...(branch.trim() ? { ref: branch.trim() } : {}) } }
+          : {})
+      })
     } catch (failure) {
-      if (controller.signal.aborted || !mountedRef.current) {
+      if (!mountedRef.current) {
         creatingRef.current = false
         return
       }
