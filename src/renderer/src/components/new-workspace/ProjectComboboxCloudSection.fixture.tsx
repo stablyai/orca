@@ -8,7 +8,7 @@ const noop = (): void => {}
 const repos = [
   { fullName: 'stablyai/orca', private: false },
   { fullName: 'stablyai/noqa', private: true },
-  { fullName: 'nwparker/orca-private', private: true },
+  { fullName: 'acme/orca-app', private: true },
   { fullName: 'octocat/Hello-World', private: false }
 ] as OrcaCloudGitHubRepository[]
 

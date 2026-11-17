@@ -23,8 +23,8 @@ function creation(
     provisioningLog: '[orca-cloud] provisioning\n[orca-cloud] plan-clone',
     provisioningLogStamps: [T0, T0 + 400],
     request: githubCreateRequest({
-      repoUrl: 'https://github.com/nwparker/orca-sandbox-push-test',
-      fullName: 'nwparker/orca-sandbox-push-test',
+      repoUrl: 'https://github.com/acme/orca-sandbox-push-test',
+      fullName: 'acme/orca-sandbox-push-test',
       name: 'Add a push test',
       agent: 'claude',
       composerRepoId: 'repo'
