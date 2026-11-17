@@ -33,6 +33,10 @@ import { runWindowsBreakawayLaunchIfRequested } from './runtime-launch/windows-b
 import { parseArgs } from './serve-startup/orcad-command-arguments'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { prewarmProfileStateWriterThread } from '../persistence/profile-state/writer/profile-state-writer-prewarm'
+import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+
+// A fatal V8 trap must crash, never spin on a JS fault-signal listener.
+installFatalSignalListenerGuard()
 
 function failStartup(error: unknown): void {
   console.error('orcad: failed to start:', error)
