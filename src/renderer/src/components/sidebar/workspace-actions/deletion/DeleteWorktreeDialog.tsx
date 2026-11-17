@@ -1,11 +1,6 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import React, { useCallback, useMemo, useState } from 'react'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { useAppStore } from '@/store'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import './delete-worktree-flow'
@@ -13,13 +8,19 @@ import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { getWorktreeDeleteErrorToShow } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { DeleteWorktreeLineageNotice } from './DeleteWorktreeLineageNotice'
-import { DeleteWorktreeDialogDescription } from './DeleteWorktreeDialogDescription'
-import { DeleteWorktreeWarningPanels } from './DeleteWorktreeWarningPanels'
+import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
+import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
+import {
+  DeleteWorktreeChangesSummary,
+  DeleteWorktreeUnknownChangesWarning
+} from './DeleteWorktreeChangesSummary'
+import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import {
   countFolderWorkspaceDeletes,
   getDeleteWorktreeDialogCopy,
+  getDeleteWorktreeDialogHeading,
   getDeleteWorktreeLineageDialogDescription,
   isFolderWorkspaceDelete as getIsFolderWorkspaceDelete
 } from './delete-worktree-dialog-copy'
@@ -34,10 +35,8 @@ import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { translateHostDisplayLabel } from '../../execution-host-label'
-import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useDeleteWorktreeDialogTargets } from './use-delete-worktree-dialog-targets'
-import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { useDetachWorktreeDeleteChildren } from './use-detach-worktree-delete-children'
 import { useDeleteWorktreeDialogDismissal } from './use-delete-worktree-dialog-dismissal'
 import * as cloudDelete from './DeleteCloudWorkspaceSwitch'
@@ -121,7 +120,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         : { descendants: [], directChildren: [], deleteAllTargets: [] },
     [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
   )
-  const confirmButtonRef = useRef<HTMLButtonElement>(null)
   // One Orca Cloud workspace: its own copy, Archive instead, and no Force step when it's asleep.
   const cloud = cloudDelete.useCloudDeleteTarget(isBatchDelete ? undefined : worktree)
   // Git cannot remove the original clone with worktree remove; block it before the force-delete dead end.
@@ -182,6 +180,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     () => deleteTargets.map(({ id, hostId }) => ({ id, hostId })),
     [deleteTargets]
   )
+  const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
   const deleteError = !isBatchDelete ? getWorktreeDeleteErrorToShow(worktree, deleteState, t) : null
   const canForceDelete = !isBatchDelete && (deleteState?.canForceDelete ?? false)
   const gitStatusByWorktreeIdentity = useDeleteWorktreeStatusHydration({
@@ -295,101 +294,114 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     void detachChildren(() => handleDelete(canForceDelete))
   }
 
+  const { title, deleteLabel } = getDeleteWorktreeDialogHeading(
+    {
+      isBatchDelete,
+      deleteAllLineage,
+      name: worktree?.displayName ?? '',
+      worktreeCount: worktrees.length,
+      childWorkspaceCount
+    },
+    t
+  )
+  const errorToShow = isMainWorktree ? null : (detachError ?? deleteError)
+
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
+        size={isBatchDelete || childWorkspaceCount > 0 ? 'list' : 'confirm'}
         surface="security"
-        className="max-w-md"
-        onOpenAutoFocus={(event) => {
-          // Unsaved edits must not be discarded by Enter; retain Radix’s default focus.
-          if (
-            isMainWorktree ||
-            collectRemovalUnsavedFiles(useAppStore.getState, unsavedTargets).length > 0
-          ) {
-            return
-          }
-          event.preventDefault()
-          // Focus confirmation for the chosen destructive action so Delete, Enter works without landing on Cancel.
-          confirmButtonRef.current?.focus()
-        }}
+        busy={isDeleting || isSavingForcePreference || isDetachingChildren}
+        initialFocus="cancel"
       >
-        <DialogHeader>
-          <cloudDelete.CloudDeleteHeading cloud={cloud} dirtyCounts={dirtyChanges.counts}>
-            <DialogTitle size="compact">{t('common.delete', 'Delete')}</DialogTitle>
-            <DeleteWorktreeDialogDescription
-              showUnknownChangeLossWarning={hasUnknownChangeState}
-              targetClassName={deleteCopy.targetClassName}
-              targetName={isBatchDelete ? undefined : worktree?.displayName}
-              description={deleteAllLineage ? lineageDeleteDescription : deleteCopy.description}
-            />
-          </cloudDelete.CloudDeleteHeading>
-        </DialogHeader>
-
-        <div className="scrollbar-sleek max-h-[50vh] min-w-0 space-y-4 overflow-y-auto">
-          <cloudDelete.LocalDeleteTargetPreview
-            cloud={cloud}
-            isBatchDelete={isBatchDelete}
+        <cloudDelete.CloudDeleteHeading cloud={cloud} dirtyCounts={dirtyChanges.counts}>
+          <DeleteWorktreeDialogHeading
+            title={title}
             worktree={worktree}
-            worktrees={worktrees}
-            collisionWorktrees={allWorktrees}
             hostLabelById={hostLabelById}
-            deleteStateByWorktreeId={deleteStateByWorktreeId}
-            changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
-            dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
-            dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
-            atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
+            mainWorktreeBlocker={isMainWorktree ? deleteCopy.mainWorktreeBlocker : null}
+            targetClassName={deleteCopy.targetClassName}
+            targetName={isBatchDelete ? undefined : worktree?.displayName}
+            description={deleteAllLineage ? lineageDeleteDescription : deleteCopy.description}
           />
+        </cloudDelete.CloudDeleteHeading>
 
-          <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={isOpen} />
+        {isMainWorktree ? null : (
+          <div className="scrollbar-sleek flex max-h-[50vh] min-w-0 flex-col gap-3 overflow-y-auto">
+            {!isBatchDelete && !cloud && hasUnknownChangeState && (
+              <DeleteWorktreeUnknownChangesWarning />
+            )}
+            {isBatchDelete ? (
+              <DeleteWorktreeTargetPreview
+                isBatchDelete
+                unsavedFileCount={unsavedFiles.length}
+                worktree={worktree}
+                worktrees={worktrees}
+                collisionWorktrees={allWorktrees}
+                hostLabelById={hostLabelById}
+                deleteStateByWorktreeId={deleteStateByWorktreeId}
+                changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
+                dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
+                dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
+                atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
+              />
+            ) : worktree && !cloud ? (
+              <DeleteWorktreeChangesSummary
+                worktree={worktree}
+                dirtyChanges={dirtyChanges}
+                unsavedFiles={unsavedFiles}
+                atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
+              />
+            ) : null}
 
-          {(childWorkspaceCount > 0 || preserveChildrenSelected) && (
-            <DeleteWorktreeLineageNotice
-              descendants={lineageDelete.descendants}
-              parent={worktree}
-              repoMap={repoMap}
-              changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
-              dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
-              dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
-              atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
-              preserveChildren={preserveChildrenSelected}
-              canPreserveChildren={canPreserveChildren}
-              disabled={isDeleting}
-              onPreserveChildrenChange={setPreserveChildren}
-            />
-          )}
-        </div>
+            {(childWorkspaceCount > 0 || preserveChildrenSelected) && (
+              <DeleteWorktreeLineageNotice
+                descendants={lineageDelete.descendants}
+                parent={worktree}
+                repoMap={repoMap}
+                changeCheckStatesByWorktreeId={dirtyChanges.checkStates}
+                dirtyChangeCountsByWorktreeId={dirtyChanges.counts}
+                dirtyChangePreviewsByWorktreeId={dirtyChanges.previews}
+                atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
+                preserveChildren={preserveChildrenSelected}
+                canPreserveChildren={canPreserveChildren}
+                disabled={isDeleting || isSavingForcePreference}
+                onPreserveChildrenChange={setPreserveChildren}
+              />
+            )}
+          </div>
+        )}
 
-        <DeleteWorktreeWarningPanels
+        {errorToShow ? (
+          <DeleteWorktreeError
+            message={errorToShow}
+            canForceDelete={canForceDelete && !detachError}
+          />
+        ) : null}
+
+        <cloudDelete.DeleteWorktreeDialogFooter
+          cloud={cloud}
+          onCloudDelete={() => handleDelete(true)}
+          onCloudCancel={() => handleOpenChange(false)}
           isMainWorktree={isMainWorktree}
-          mainWorktreeBlocker={deleteCopy.mainWorktreeBlocker}
-          deleteError={detachError ?? deleteError}
+          isDeleting={isDeleting || isSavingForcePreference}
+          isDetachingChildren={isDetachingChildren}
+          deleteDisabled={preserveChildrenSelected && !canPreserveChildren}
+          canForceDelete={canForceDelete}
+          deleteLabel={deleteLabel}
+          onForceDelete={
+            preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
+          }
+          onSavingChange={setIsSavingForcePreference}
+          onDelete={
+            preserveChildrenSelected
+              ? handleDetachAndDelete
+              : canDeleteAllLineage
+                ? handleDeleteAll
+                : () => handleDelete(false)
+          }
+          onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
         />
-
-        <DialogFooter>
-          <cloudDelete.DeleteWorktreeDialogFooter
-            cloud={cloud}
-            onCloudDelete={() => handleDelete(true)}
-            isMainWorktree={isMainWorktree}
-            isDeleting={isDeleting || isSavingForcePreference}
-            isDetachingChildren={isDetachingChildren}
-            deleteDisabled={preserveChildrenSelected && !canPreserveChildren}
-            canForceDelete={canForceDelete}
-            onCancel={() => handleOpenChange(false)}
-            onForceDelete={
-              preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
-            }
-            onSavingChange={setIsSavingForcePreference}
-            onDelete={
-              preserveChildrenSelected
-                ? handleDetachAndDelete
-                : canDeleteAllLineage
-                  ? handleDeleteAll
-                  : () => handleDelete(false)
-            }
-            onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
-            confirmButtonRef={confirmButtonRef}
-          />
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

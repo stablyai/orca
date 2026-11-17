@@ -14,13 +14,6 @@ import type {
 } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
 import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
-import {
-  nativeChatRewindPrompt,
-  previewNativeChatRewindFiles,
-  restoreNativeChatRewindFiles,
-  type NativeChatCheckpointClient
-} from './native-chat-rewind-files'
-import { restoreNativeChatFilesOnly } from './native-chat-restore-files-only'
 
 export type RewindInput = Omit<
   AgentSessionRewindInput,
@@ -29,8 +22,6 @@ export type RewindInput = Omit<
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** The composer the discarded message returns to, after whatever is typed there. */
   composerScopeKey?: string
-  /** The host's per-turn file checkpoints; absent where the host can't restore files. */
-  checkpoints?: NativeChatCheckpointClient
   send: (fields: {
     itemId: string
     expectedEpoch: string
@@ -44,25 +35,11 @@ const useAgentSessionRewind = createAgentSessionRewindHook(
 const notify = { error: toast.error, message: toast.message }
 
 export function useNativeChatRewind(input: RewindInput) {
-  // The message whose files the user chose to restore, set on confirm and spent by its rewind.
-  const restoreFilesFor = useRef<string | null>(null)
   const rewind = useAgentSessionRewind(
     useMemo(() => {
       const scope = input.composerScopeKey
-      const { checkpoints } = input
       return {
         ...input,
-        // Files follow the chat only once the chat itself went back; a refused rewind keeps both.
-        send: async (fields: Parameters<RewindInput['send']>[0]) => {
-          const outcome = await input.send(fields)
-          const restore = restoreFilesFor.current === fields.itemId
-          restoreFilesFor.current = null
-          if (restore && checkpoints && outcome.kind === 'done') {
-            // Awaited, so the rewind stays pending (sends wait) until the files are back.
-            await restoreNativeChatRewindFiles(checkpoints, fields.itemId)
-          }
-          return outcome
-        },
         notify,
         ...(scope
           ? {
@@ -78,39 +55,26 @@ export function useNativeChatRewind(input: RewindInput) {
     }, [input])
   )
   const sharedRequest = rewind.request
-  const checkpoints = input.checkpoints
   const request = useCallback(
     (itemId: string, confirm: ConfirmationDialogContextValue) =>
-      sharedRequest(itemId, async () => {
-        restoreFilesFor.current = null
-        const preview = await previewNativeChatRewindFiles(checkpoints, itemId)
-        return confirm({
+      sharedRequest(itemId, () =>
+        confirm({
           title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
-          ...nativeChatRewindPrompt(preview, (restoreFiles) => {
-            restoreFilesFor.current = restoreFiles ? itemId : null
-          }),
+          description: translate(
+            'components.native-chat.rewind.confirmation',
+            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+          ),
           confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind'),
           cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
-          confirmVariant: 'destructive',
-          cancelVariant: 'ghost',
-          // Destructive: Enter or Space on open must never rewind or flip the files choice.
-          initialFocus: 'cancel'
+          confirmVariant: 'destructive'
         })
-      }),
-    [checkpoints, sharedRequest]
+      ),
+    [sharedRequest]
   )
   const shared = rewind.surface
-  const restoreFiles = useMemo(
-    () =>
-      checkpoints
-        ? (itemId: string, confirm: ConfirmationDialogContextValue) =>
-            restoreNativeChatFilesOnly(checkpoints, itemId, confirm)
-        : undefined,
-    [checkpoints]
-  )
   const surface = useMemo<NativeChatRewindSurface | undefined>(
-    () => shared && { ...shared, request, ...(restoreFiles ? { restoreFiles } : {}) },
-    [shared, request, restoreFiles]
+    () => shared && { ...shared, request },
+    [shared, request]
   )
   return { ...rewind, request, surface }
 }

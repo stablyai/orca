@@ -161,6 +161,7 @@ export function DeleteCloudWorkspaceFooter({
     <>
       <Button
         ref={cancelButtonRef}
+        data-dialog-cancel=""
         variant="ghost"
         size="sm"
         onClick={onCancel}

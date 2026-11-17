@@ -1,7 +1,8 @@
 import type React from 'react'
+import { useRef } from 'react'
+import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
-import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
 import { DeleteWorktreeDialogFooter as LocalDeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -27,20 +28,12 @@ export function CloudDeleteHeading({
   children: React.ReactNode
 }): React.JSX.Element {
   return cloud ? (
-    <DeleteCloudWorkspaceHeader worktree={cloud} dirtyCounts={dirtyCounts} />
+    <DialogHeader>
+      <DeleteCloudWorkspaceHeader worktree={cloud} dirtyCounts={dirtyCounts} />
+    </DialogHeader>
   ) : (
     <>{children}</>
   )
-}
-
-/** The local file preview has nothing to say about a cloud sandbox, so it is left out. */
-export function LocalDeleteTargetPreview({
-  cloud,
-  ...props
-}: React.ComponentProps<typeof DeleteWorktreeTargetPreview> & {
-  cloud: Worktree | null
-}): React.JSX.Element | null {
-  return cloud ? null : <DeleteWorktreeTargetPreview {...props} />
 }
 
 /** Cloud: Cancel, Archive instead, Delete (the dialog is the consent: an asleep sandbox is
@@ -48,24 +41,28 @@ export function LocalDeleteTargetPreview({
 export function DeleteWorktreeDialogFooter({
   cloud,
   onCloudDelete,
+  onCloudCancel,
   ...props
 }: React.ComponentProps<typeof LocalDeleteWorktreeDialogFooter> & {
   cloud: Worktree | null
   onCloudDelete: () => void
-  confirmButtonRef: React.RefObject<HTMLButtonElement | null>
+  onCloudCancel: () => void
 }): React.JSX.Element {
   const closeModal = useAppStore((s) => s.closeModal)
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
   if (!cloud) {
     return <LocalDeleteWorktreeDialogFooter {...props} />
   }
   return (
-    <DeleteCloudWorkspaceFooter
-      workspaceId={cloud.id}
-      isDeleting={props.isDeleting}
-      onCancel={props.onCancel}
-      onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}
-      onDelete={onCloudDelete}
-      cancelButtonRef={props.confirmButtonRef}
-    />
+    <DialogFooter>
+      <DeleteCloudWorkspaceFooter
+        workspaceId={cloud.id}
+        isDeleting={props.isDeleting}
+        onCancel={onCloudCancel}
+        onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}
+        onDelete={onCloudDelete}
+        cancelButtonRef={cancelButtonRef}
+      />
+    </DialogFooter>
   )
 }
