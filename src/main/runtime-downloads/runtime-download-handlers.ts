@@ -11,14 +11,14 @@ import {
 } from '../../shared/runtime-downloads/runtime-download-contract'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { sanitizeLocalDownloadFilename } from '../ipc/filesystem/local-download-filename'
+import { sanitizeLocalDownloadFilename } from '../ipc/filesystem/downloads/local-download-filename'
 import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
   inspectDownloadDestination,
   promoteDownloadedFile
-} from '../ipc/filesystem/filesystem-download-promotion'
-import { abortWhenRendererGone } from '../ipc/renderer-lifetime-abort'
+} from '../ipc/filesystem/downloads/filesystem-download-promotion'
+import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { markPluginSavedFileAsDownloaded as markFileAsDownloaded } from '../plugins/panels/desktop-actions/plugin-save-as-download-mark'
 import {
   RuntimeDownloadError,

@@ -11,7 +11,7 @@ import { useCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useIsWorktreeGoingToSleep, useSleepCopySave } from '@/lib/worktree-sleep-view'
 import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 import { selectEphemeralVmWorkspaceState } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 /**
  * Local-only users never see a host slot: it appears once any workspace runs elsewhere (SSH,

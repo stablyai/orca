@@ -3,7 +3,7 @@
 // opens a chat; without them (or with Terminal preferred) it stays a terminal, and a decided
 // launch logs a chat preference it could not honour.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/agent-session-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentLaunchRouteArgs, AgentLaunchRouteStore } from './agent-launch-route-input'
 import { resolveAgentSessionLaunchRoute } from './agent-session-launch-plan'
 import { ORCA_CLOUD_PENDING_HOST_CAPABILITIES } from '@/lib/orca-cloud/orca-cloud-pending-host-capabilities'

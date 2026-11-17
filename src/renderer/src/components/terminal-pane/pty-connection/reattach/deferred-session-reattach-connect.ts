@@ -1,6 +1,5 @@
 import {
   NOT_REOPENED,
-  markInterruptedTurnContinued,
   reopenPaneAfterMissingReattach
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
@@ -21,6 +20,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
+import { markReattachInterruptedTurnContinued } from './reattach-interrupted-turn-continue'
 
 import {
   awaitAgentStatusStartupSnapshot,
@@ -135,10 +135,7 @@ function connectDeferredSessionReattach(
   )
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
-  // The command goes to the server now: a `continue` it carries is spent.
-  if (coldRestoreStartup?.command) {
-    markInterruptedTurnContinued(coldRestoreStartup.interruptedTurnKey)
-  }
+  markReattachInterruptedTurnContinued(coldRestoreStartup)
   const reattachPromise = session.transport.connect({
     url: '',
     cols: session.cols,
@@ -202,15 +199,21 @@ function connectDeferredSessionReattach(
       }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => connectDeferredSessionReattach(session, deferredReattachSessionId),
+          coldRestoreStartup
         )
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (!result && paneOwnerUnverified) {
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => connectDeferredSessionReattach(session, deferredReattachSessionId),
+          coldRestoreStartup
         )
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
@@ -282,8 +285,11 @@ function connectDeferredSessionReattach(
         message.includes(PANE_OWNER_CHANGED_ERROR)
       ) {
         outputCallbacks.callbacks.onError(message)
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => connectDeferredSessionReattach(session, deferredReattachSessionId),
+          coldRestoreStartup
         )
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -308,7 +314,7 @@ function connectDeferredSessionReattach(
   })
   // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    holdInPlaceResumeUntilSettled(() => !session.disposed, coldRestoreStartup, outcome)
+    holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
   }
   return outcome
 }

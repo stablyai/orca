@@ -1,7 +1,7 @@
 // Orca Cloud steps of opening and waking a workspace from the sidebar. The upstream activation
 // calls each at one point; local, SSH and per-workspace-VM workspaces pass through untouched.
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   getCloudWorkspaceSnapshot,

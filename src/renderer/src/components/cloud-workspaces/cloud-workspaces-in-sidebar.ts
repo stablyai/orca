@@ -2,7 +2,7 @@
 // and paired ones whose server has projects in the sidebar. "Open cloud workspace…" leaves these
 // out; they open from the sidebar. A pairing whose server is gone is not in the sidebar, so it lists.
 import { useEffect, useState } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { hasLocalSidebarRow } from './cloud-local-row'
 import { firstWorktreeOnHost } from './open-cloud-workspace'
 

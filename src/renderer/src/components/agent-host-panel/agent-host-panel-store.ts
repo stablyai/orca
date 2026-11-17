@@ -1,7 +1,7 @@
 // One "Agent accounts & secrets" panel for the whole app (spec §4 deep link). Callers name the host and,
 // optionally, what to focus; the mounted panel resolves the rest from the store.
 import { useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../../shared/execution-host/execution-host-health'
 
 export type AgentHostPanelFocus = 'claude' | 'codex' | 'keys' | { secret: string }

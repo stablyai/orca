@@ -8,12 +8,12 @@ import type {
   HostAgentSignInReport
 } from '../../../../shared/host-agent-sign-in-status'
 import { parseClaudeAuthStatusReport } from '../../../claude/claude-auth-status-report'
-import { buildLocalPreflightEnv } from '../../../ipc/preflight-local-env'
+import { buildLocalPreflightEnv } from '../../../ipc/preflight/preflight-local-env'
 import {
   execLocalPreflightCommandOrThrow,
   findRunnableLocalCommand,
   type LocalCommandProbe
-} from '../../../ipc/preflight-command-exec'
+} from '../../../ipc/preflight/preflight-command-exec'
 
 // Why: clients ask on open and after a sign-in; one minute keeps reopened views from respawning CLIs.
 const REPORT_TTL_MS = 60_000

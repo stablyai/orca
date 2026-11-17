@@ -24,7 +24,7 @@ vi.mock('@/lib/orca-cloud/orca-cloud-environment-id', () => ({
   isOrcaCloudEnvironmentId: (id: string) => cloud.ids.has(id)
 }))
 import { useAppStore } from '@/store/index'
-import { getDefaultSettings } from '../../../../../shared/constants'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { resetCloudRunningSignoutForTest } from '@/lib/orca-cloud/cloud-running-agent-signout'

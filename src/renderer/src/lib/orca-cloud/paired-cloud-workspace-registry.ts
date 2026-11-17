@@ -4,7 +4,7 @@
 // `orcaCloudPaired` in the runtime catalog; this desktop has no runtime record for it.
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { eachLimited } from './each-limited'
 import {
   pickWorkspaceWorktree,

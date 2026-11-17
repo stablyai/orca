@@ -15,7 +15,7 @@ import {
   type SecretRequestEntry
 } from '@/lib/secret-requests/secret-request-store'
 import { openAgentHostPanel } from '@/components/agent-host-panel/agent-host-panel-store'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   restartableSecretRequestAgent,
   secretRequestAgentName

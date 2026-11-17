@@ -31,7 +31,7 @@ vi.mock('@/store/workspaces/floating/floating-workspace-panel-selector', () => (
   selectFloatingVisibleTabCount: () => 0
 }))
 
-import { captureWorkspaceEmptiedReaction } from './workspace-emptied-reaction'
+import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { holdWorktreeSleepView, resetWorktreeSleepViewForTests } from '@/lib/worktree-sleep-view'
 
 beforeEach(() => {

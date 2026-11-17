@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RuntimeCreateAgentSessionRequest } from '../../../../shared/agent-session/agent-session-host-authority'
+import type { RuntimeCreateAgentSessionRequest } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { PaneLaunchArgsMemory } from './pane-launch-args-memory'
 
 const base: RuntimeCreateAgentSessionRequest = {

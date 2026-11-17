@@ -13,7 +13,7 @@ import {
   getWorktreeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import { cloudSecretRepoKey } from '../settings/cloud-secrets/cloud-secret-repos'
 import { runtimeEnvironmentDisplayName } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import { selectStartableStoppedWslDistro } from '../wsl-host-stopped/use-stopped-wsl-host'

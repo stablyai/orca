@@ -1,7 +1,10 @@
 import React from 'react'
 import { Monitor, Server } from 'lucide-react'
 
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 
 export { HostGlyph, vmStateToDot, type HostGlyphKind } from './host-glyph-cloud'
 

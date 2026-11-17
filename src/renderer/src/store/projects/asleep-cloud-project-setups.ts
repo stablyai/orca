@@ -1,6 +1,6 @@
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { EphemeralVmWorkspaceRuntime } from '../slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 type VmRuntimes = Readonly<Record<string, EphemeralVmWorkspaceRuntime>>

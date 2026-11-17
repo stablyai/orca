@@ -6,7 +6,7 @@ import {
   RUNTIME_OWNED_SSH_TARGET_ID_PREFIX,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import { AgentApiKeysPane } from './AgentApiKeysPane'
 import type { AgentApiKeyHostChoice } from './AgentApiKeyEditor'
 import { useAgentApiKeys } from './use-agent-api-keys'

@@ -12,7 +12,10 @@ import {
 } from '../hosted-sandbox/hosted-sandbox-install'
 import { missingRecipeFailure } from './orca-cloud-missing-recipe'
 import { registerRecipeForwardedEnvHandler } from './ephemeral-vm-forwarded-env'
-import { listRecipes, type EphemeralVmRecipeListResult } from './ephemeral-vm-recipe-context'
+import {
+  listRecipes,
+  type EphemeralVmRecipeListResult
+} from './ephemeral-vm/ephemeral-vm-recipe-context'
 
 export { noteCloudCreatePhase, noteCloudCreateProvisionChunk } from './cloud-create-phase-timing'
 export { refuseOrcaCloudWithoutGithub } from '../hosted-sandbox/hosted-sandbox-recipe'

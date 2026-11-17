@@ -16,7 +16,7 @@ import type { CloudWorkspace } from '../../../../shared/cloud-workspaces/cloud-w
 import {
   getWorktreeExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import { describeError, isUnknownServerFailure } from './cloud-workspace-errors'
 import {
   type OpenFeedbackFailure,

@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { RunActionButton } from '../run-actions/RunActionButton'
-import { TabBarQuickCommandsButton } from '../tab-bar/TabBarQuickCommandsButton'
+import { TabBarQuickCommandsButton } from '../tab-bar/quick-commands/TabBarQuickCommandsButton'
 import { CloudWorkspaceOwnerChangedChip } from '../cloud-workspaces/CloudWorkspaceOwnerChangedChip'
-import { TabGroupPaneActionsMenu } from './TabGroupPaneActionsMenu'
+import { TabGroupPaneActionsMenu } from './panel/TabGroupPaneActionsMenu'
 
 /** The attached tab strip's trailing actions: owner-change chip and Run, quick commands, pane menu. */
 export function TabGroupActionChrome({

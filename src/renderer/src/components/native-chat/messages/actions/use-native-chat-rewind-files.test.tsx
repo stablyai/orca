@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const toast = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../shared/agent-session/structured-agent-session-reducer'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConfirmationDialogOptions } from '@/components/confirmation-dialog-context'
 import { useNativeChatRewind } from './use-native-chat-rewind'
