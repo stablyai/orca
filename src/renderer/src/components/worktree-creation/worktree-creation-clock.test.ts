@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/i18n/i18n', () => ({ getIntlLocale: () => 'en' }))
 
-import { buildClockElapsedMs, formatElapsedTime } from './worktree-creation-clock'
+import { buildClockElapsedMs, formatElapsedTime } from './worktree-creation-clock-cloud'
 
 afterEach(() => {
   vi.unstubAllGlobals()

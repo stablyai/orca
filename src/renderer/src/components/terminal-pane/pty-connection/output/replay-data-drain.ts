@@ -1,4 +1,3 @@
-import { keepDeeperHistoryAfterReplay } from '@/lib/orca-cloud/cloud-replay-depth-guard'
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
@@ -20,14 +19,12 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { keepWakeScrollPlace } from './wake-scroll-place'
 import {
-  beginWakeScrollbackRestore,
-  finishWakeScrollbackRestore,
-  HOLD_RENDER_UNTIL_RESTORED,
-  noteBeforeCloudReplay,
-  type WakeScrollbackRestore
-} from '@/lib/orca-cloud/cloud-wake-scrollback'
+  beginCloudReplayScrollback,
+  cloudReplayHoldRender,
+  finishCloudReplayScrollback,
+  type CloudReplayScrollback
+} from './replay-cloud-scrollback'
 
 export function bindReplayDataDrain(session: ConnectPanePtySession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
@@ -119,30 +116,12 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // Relay replay may overlap painted output; eager replay decides earlier so metadata-only frames preserve saved scrollback.
       // Clear before source-grid resize to avoid reflowing history that replay immediately discards.
       let replayPayload = data
-      let preSleep: WakeScrollbackRestore | null = null
-      let paneCopyKept = false
+      let cloudScrollback: CloudReplayScrollback | null = null
       if (clearBeforeReplay) {
-        // A resubscribe keeps only the host's 1000 rows; keep the fuller copy first
-        // in case a sleep nobody clicked here follows (a teammate, idle auto-sleep).
-        const keptBeforeReplay = noteBeforeCloudReplay(
-          session.pane.leafId,
-          session.pane.terminal,
-          payload.ptyId
-        )
-        if (keptBeforeReplay) {
-          paneCopyKept = true
-          await keptBeforeReplay
-          if (!isCurrentPayload()) {
-            continue
-          }
+        cloudScrollback = await beginCloudReplayScrollback(session, payload.ptyId, isCurrentPayload)
+        if (!cloudScrollback) {
+          continue
         }
-        // A woken cloud pane's pre-sleep output, put back once this snapshot painted.
-        preSleep = beginWakeScrollbackRestore(
-          session.pane.leafId,
-          session.pane.terminal,
-          Date.now(),
-          payload.ptyId
-        )
         if (carriesNormalBuffer) {
           // Wait for queued alt-screen transitions before choosing replay’s target buffer.
           await waitForTerminalOutputParsed(session.pane.terminal)
@@ -156,12 +135,12 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
           )
           replayPayload = image.payload
           await session.writeReplayDataAsync(
-            preSleep ? `${image.preamble}${HOLD_RENDER_UNTIL_RESTORED}` : image.preamble
+            `${image.preamble}${cloudReplayHoldRender(cloudScrollback)}`
           )
         } else {
           // Reconnect can sever DEC 2026 mid-frame; clear-screen does not release its latch, leaving replay invisible until timeout.
           await session.writeReplayDataAsync(
-            `${RELEASE_SYNCHRONIZED_OUTPUT}\x1b[2J\x1b[3J\x1b[H${preSleep ? HOLD_RENDER_UNTIL_RESTORED : ''}`
+            `${RELEASE_SYNCHRONIZED_OUTPUT}\x1b[2J\x1b[3J\x1b[H${cloudReplayHoldRender(cloudScrollback)}`
           )
         }
         if (!isCurrentPayload()) {
@@ -197,29 +176,8 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (!isCurrentPayload()) {
         continue
       }
-      // A shallower replay of the same terminal never shrinks the pane's history.
-      if (!preSleep && paneCopyKept) {
-        await keepDeeperHistoryAfterReplay(
-          session.pane.leafId,
-          session.pane.terminal,
-          payload.ptyId,
-          session.writeReplayDataAsync
-        )
-        if (!isCurrentPayload()) {
-          continue
-        }
-      }
-      if (preSleep) {
-        const terminal = session.pane.terminal
-        await finishWakeScrollbackRestore(
-          preSleep,
-          terminal,
-          session.writeReplayDataAsync,
-          keepWakeScrollPlace(terminal)
-        )
-        if (!isCurrentPayload()) {
-          continue
-        }
+      if (!(await finishCloudReplayScrollback(session, cloudScrollback, isCurrentPayload))) {
+        continue
       }
       if (clearBeforeReplay || data.length > 0) {
         await session.writeReplayEpilogue(

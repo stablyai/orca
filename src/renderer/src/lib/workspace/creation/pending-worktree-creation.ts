@@ -1,5 +1,4 @@
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
-import { orcaCloudCloneProgress } from '@/lib/orca-cloud/orca-cloud-clone-progress'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
@@ -30,8 +29,13 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
-import type { GitHubCreateSource } from '@/lib/orca-cloud/github-create-source'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  orcaCloudCreationProgressLabel,
+  type PendingVmEnvironmentCheckCloudFields,
+  type PendingWorktreeCreationCloudFields,
+  type WorktreeCreationRequestCloudFields
+} from './pending-worktree-creation-cloud'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
@@ -67,11 +71,6 @@ export type WorktreeCreationRequest = {
     /** Set for the built-in hosted provider, whose build sheet speaks in plain language. */
     provider?: 'orca-cloud'
   }
-  /**
-   * Orca Cloud from a GitHub repository with no clone here: the sandbox clones
-   * it and this computer pairs to it. Same build sheet; Retry and Back to draft use this.
-   */
-  githubSource?: GitHubCreateSource
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
   name: string
@@ -151,19 +150,13 @@ export type WorktreeCreationRequest = {
   suppressTerminalFocusOnCompletion?: boolean
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
-}
+} & WorktreeCreationRequestCloudFields
 
 export type PendingVmEnvironmentCheck = {
   /** `skipped`: the VM's server predates the checks. */
   status: 'running' | 'passed' | 'skipped' | 'failed'
   checks?: readonly EnvironmentDoctorCheck[]
-  startedAt?: number
-  finishedAt?: number
-  /** Orca Cloud, failed: when the unused sandbox is put to sleep so it stops spending hours. */
-  sleepsAt?: number
-  /** Orca Cloud, failed: the sandbox after that timer (absent while it still runs). */
-  sandbox?: 'sleeping' | 'asleep' | 'deleted'
-}
+} & PendingVmEnvironmentCheckCloudFields
 
 /** Session-only creation status drives sidebar/panel and vanishes on reload; completed worktrees reconcile normally. request owns display fields and retry intent so they cannot drift. */
 export type PendingWorktreeCreation = {
@@ -178,25 +171,9 @@ export type PendingWorktreeCreation = {
   // Instant folder creates retain the initiating surface; explicit opens and retries reveal progress.
   loaderVisible: boolean
   error?: string
-  /** Machine-readable cause of `error`, e.g. `cloudPlanRequired`, so the sheet can offer the right fix. */
-  errorCode?: string
-  /** Set by the store when `status` turns to error. */
-  errorAt?: number
   provisioningLog?: string
-  /** Arrival time of each line in `provisioningLog`, index-aligned with its lines. */
-  provisioningLogStamps?: readonly number[]
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck
-  /** VM creates: since when failed checks have waited on the user; the build clock stops meanwhile. */
-  waitingSince?: number
-  /** VM creates: time already spent waiting on the user this run, left out of the build clock. */
-  pausedMs?: number
-  /** VM creates: when the user last resumed the build; the clock never reads earlier than this. */
-  resumedAt?: number
-  /** VM creates: the provisioned VM's runtime environment, known once it answers. */
-  vmEnvironmentId?: string
-  /** GitHub-only Orca Cloud create: the server it is pairing to; its rows wait for the hand-off. */
-  pairingHostId?: string
   // Local git checkout meter; absent when git emits none or creation runs over SSH/runtime.
   checkoutProgress?: WorktreeCheckoutProgress
   /** Phases entered so far with their start times, so the chat checklist can time each step. */
@@ -210,7 +187,7 @@ export type PendingWorktreeCreation = {
   /** When the worktree was ready and the chat's agent began starting. */
   chatHandedOffAt?: number
   request: WorktreeCreationRequest
-}
+} & PendingWorktreeCreationCloudFields
 
 export function pendingWorktreeCreationIsVisible(
   entry: PendingWorktreeCreation | undefined
@@ -331,30 +308,13 @@ export function getCreationProgressLabel(
       { percent: checkout.percent }
     )
   }
+  const cloudLabel = orcaCloudCreationProgressLabel(entry, t)
+  if (cloudLabel) {
+    return cloudLabel
+  }
   if (entry.phase === 'provisioning-vm') {
     if (entry.environmentCheck?.status === 'failed') {
-      // Orca Cloud stops only on an unusable sandbox; the row says what the card says.
-      if (entry.request.ephemeralVmRecipe?.provider === 'orca-cloud') {
-        return entry.environmentCheck.sandbox === 'asleep'
-          ? t('auto.lib.pendingWorktreeCreation.cloudBlockedAsleep', 'Asleep')
-          : t('auto.lib.pendingWorktreeCreation.cloudCouldNotOpen', 'Couldn’t open')
-      }
       return t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
-    }
-    // Glossary: an Orca Cloud machine is a sandbox; "VM" stays only for bring-your-own recipes.
-    if (entry.request.ephemeralVmRecipe?.provider === 'orca-cloud') {
-      // Follows the build sheet's active step: sandbox, then the background clone, then checks.
-      const clone = entry.environmentCheck
-        ? null
-        : orcaCloudCloneProgress(entry.provisioningLog ?? '', [])
-      if (clone && !clone.ended) {
-        return clone.mode === 'update'
-          ? t('auto.lib.pendingWorktreeCreation.updatingRepository', 'Updating the repository…')
-          : t('auto.lib.pendingWorktreeCreation.cloningRepository', 'Cloning the repository…')
-      }
-      return entry.environmentCheck || clone
-        ? t('auto.lib.pendingWorktreeCreation.preparingCloudEnvironment', 'Preparing environment…')
-        : t('auto.lib.pendingWorktreeCreation.startingSandbox', 'Starting sandbox…')
     }
     return entry.environmentCheck
       ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
@@ -362,12 +322,6 @@ export function getCreationProgressLabel(
   }
   if (entry.indeterminate) {
     return t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')
-  }
-  // Orca Cloud glossary: the sandbox clones the repository; there is no local worktree to create.
-  if (entry.request.ephemeralVmRecipe?.provider === 'orca-cloud') {
-    return entry.phase === 'fetching'
-      ? t('auto.lib.pendingWorktreeCreation.cloningRepository', 'Cloning the repository…')
-      : t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')
   }
   if (entry.phase === 'preparing') {
     return t('auto.lib.pendingWorktreeCreation.preparingWorkspace', 'Preparing workspace…')

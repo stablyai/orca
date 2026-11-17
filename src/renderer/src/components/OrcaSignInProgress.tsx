@@ -76,10 +76,6 @@ export function OrcaSignInButton({
   )
 }
 
-function cancelSignIn(): void {
-  void window.api.orcaProfiles.cancelSignIn().catch(() => {})
-}
-
 export function OrcaSignInWaitNotice({
   className
 }: {
@@ -125,7 +121,12 @@ export function OrcaSignInWaitNotice({
         </>
       ) : null}
       <span aria-hidden>·</span>
-      <Button type="button" variant="link" size="xs" onClick={cancelSignIn}>
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        onClick={() => void window.api.orcaProfiles.cancelSignIn().catch(() => {})}
+      >
         {t('auto.components.OrcaSignInProgress.cancel', 'Cancel')}
       </Button>
     </div>

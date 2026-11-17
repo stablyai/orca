@@ -1,7 +1,6 @@
 import React from 'react'
 import { AlertTriangle, Loader2, RotateCw, X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
-import { HostGlyph } from '@/components/host-row-icon'
 import { cn } from '@/lib/class-names'
 import {
   getCreationProgressLabel,
@@ -9,27 +8,12 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { vmBuildFailureSummary } from '@/components/worktree-creation/vm-build-failure-toast'
-import {
-  classifyVmBuildFailure,
-  isAccountGate
-} from '@/components/worktree-creation/vm-build-failure'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
+import { usePendingRowCloud } from './pending-worktree-row-cloud'
 
-function statusLabel(
-  entry: PendingWorktreeCreation,
-  repos: readonly Repo[],
-  t: Translate = translate
-): string {
+function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): string {
   if (entry.status === 'error') {
-    // An Orca Cloud refusal reads like its build-sheet card, never the raw provider text.
-    const cloud =
-      entry.request.ephemeralVmRecipe?.provider === 'orca-cloud' && entry.error
-        ? vmBuildFailureSummary(entry, entry.error, repos, t)
-        : null
     return (
-      cloud?.title ??
       entry.error ??
       t('auto.components.sidebar.PendingWorktreeRow.creationFailed', 'Creation failed')
     )
@@ -65,19 +49,12 @@ export function PendingWorktreeRow({
   const t = useTranslate()
   const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
   const active = useAppStore((s) => s.activePendingCreationId === creationId)
-  const repos = useAppStore((s) => s.repos)
+  const cloud = usePendingRowCloud(entry, t)
   if (!entry) {
     return <HostCreationRow repoName={repoName} />
   }
 
   const isError = entry.status === 'error'
-  const isOrcaCloud = entry.request.ephemeralVmRecipe?.provider === 'orca-cloud'
-  // A billing or limit refusal is a precondition you can fix, not an error: muted text and an amber
-  // glyph (glossary: red only for real failures, such as a clone or a sandbox failing to start).
-  const refused =
-    isError &&
-    isOrcaCloud &&
-    isAccountGate(classifyVmBuildFailure({ entry, error: entry.error ?? null, cloud: true }))
   const name = entry.request.displayName || entry.request.name
   const iconButton =
     'mr-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-opacity hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100'
@@ -102,14 +79,8 @@ export function PendingWorktreeRow({
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
       >
         <span className="flex size-4 shrink-0 items-center justify-center">
-          {isOrcaCloud ? (
-            // The row becomes the cloud card: same glyph from the start, state on the badge.
-            <HostGlyph
-              kind="orca-cloud"
-              size={12}
-              // The amber tone the glyph uses for an attention state, not red.
-              state={refused ? 'unresponsive' : isError ? 'failed' : 'starting'}
-            />
+          {cloud.icon ? (
+            cloud.icon
           ) : isError ? (
             <AlertTriangle className="size-3.5 text-destructive" />
           ) : (
@@ -118,15 +89,15 @@ export function PendingWorktreeRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-sidebar-foreground">
-            {name}
+            {entry.request.displayName || entry.request.name}
           </span>
           <span
             className={cn(
               'block truncate text-[11px] tabular-nums',
-              isError && !refused ? 'text-destructive/90' : 'text-muted-foreground'
+              isError && !cloud.refused ? 'text-destructive/90' : 'text-muted-foreground'
             )}
           >
-            {statusLabel(entry, repos, t)}
+            {cloud.errorTitle ?? statusLabel(entry, t)}
           </span>
         </span>
       </button>

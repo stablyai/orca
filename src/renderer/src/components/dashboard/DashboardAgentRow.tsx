@@ -177,7 +177,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const conversationName = useAgentRowConversationName(agent)
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
-  const promptLabel =
+  const displayLabel =
     prompt ||
     agentStateLabel(
       agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode)
@@ -220,7 +220,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   // Orca Cloud only: an agent that started without a sign-in never ran, so it is not "Done".
   const cloudStatus = useCloudAgentRowStatus(agent, reportedDotState, sendTargetStatus)
   const dotState: AgentDotState = cloudStatus?.dotState ?? reportedDotState
-  const displayLabel = cloudStatus?.label ?? promptLabel
+  const rowLabel = cloudStatus?.label ?? displayLabel
   // Send-target mode owns row clicks, so only outside it is the status a link to Settings.
   const signIn = cloudStatus?.tooltip ? cloudStatus : null
   const dotStatusLabel = agentStateProgressLabel(
@@ -344,9 +344,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
               // Why: the selected-row fill washes out muted text — keep it readable.
               highlighted && !isUnvisited && 'text-foreground/90'
             )}
-            title={displayLabel}
+            title={rowLabel}
           >
-            {displayLabel}
+            {rowLabel}
           </span>
         )}
         {showModel && model && (

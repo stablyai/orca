@@ -38,7 +38,8 @@ import {
   resetWorktreeSleepViewForTests,
   sleepCopySave
 } from '@/lib/worktree-sleep-view'
-import { PAIRED_HOST_SLEEP_TIMEOUT_MS, runSleepWorktrees } from './sleep-worktree-flow'
+import { runSleepWorktrees } from './sleep-worktree-flow'
+import { PAIRED_HOST_SLEEP_TIMEOUT_MS } from './sleep-worktree-flow-cloud'
 
 const T0 = 1_800_000_000_000
 const PAIRED = 'repo::/workspace/orca-sandbox-paired'

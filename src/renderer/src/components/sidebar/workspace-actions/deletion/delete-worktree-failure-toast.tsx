@@ -5,12 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
-import {
-  CLOUD_DELETE_NOT_SENT_IN_USE,
-  CLOUD_DELETE_NOT_SENT_NO_DESTROY,
-  isCloudDeleteNotSentError
-} from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import { translate } from '@/i18n/i18n'
+import * as cloudToast from './delete-worktree-failure-toast-cloud'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import {
@@ -89,10 +84,6 @@ function DeleteWorktreeFailureToastBody({
     toast.dismiss(toastId)
     onDeleteAnyway()
   }
-  const retry = (): void => {
-    toast.dismiss(toastId)
-    onRetry?.()
-  }
 
   return (
     <div className="flex w-full flex-col gap-3">
@@ -120,11 +111,7 @@ function DeleteWorktreeFailureToastBody({
             onAlwaysForceDelete={onAlwaysForceDelete}
           />
         ) : null}
-        {onRetry ? (
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
-            {t('auto.components.sidebar.delete.worktree.failure.tryAgain', 'Try again')}
-          </Button>
-        ) : null}
+        <cloudToast.CloudDeleteRetryButton onRetry={onRetry} toastId={toastId} />
         {canWaiveArchiveHook ? (
           <Button type="button" variant="destructive" size="sm" onClick={deleteAnyway}>
             {t('auto.components.sidebar.delete.worktree.failure.archive.waiver', 'Delete Anyway')}
@@ -133,38 +120,6 @@ function DeleteWorktreeFailureToastBody({
       </div>
     </div>
   )
-}
-
-/** An Orca Cloud delete refused before anything was deleted. */
-function cloudDeleteNotSentCopy(
-  worktreeName: string,
-  error: string
-): { title: string; description: string; isDestructive: boolean } {
-  const description = error.includes(CLOUD_DELETE_NOT_SENT_IN_USE)
-    ? translate(
-        'auto.components.sidebar.delete.worktree.failure.cloudInUse',
-        'Other workspaces still run in this sandbox, so nothing was deleted. Delete them first.'
-      )
-    : error.includes(CLOUD_DELETE_NOT_SENT_NO_DESTROY)
-      ? translate(
-          'auto.components.sidebar.delete.worktree.failure.cloudNoDestroy',
-          "The delete didn't go through, so nothing was deleted."
-        )
-      : translate(
-          'auto.components.sidebar.delete.worktree.failure.cloudUnchecked',
-          "Orca couldn't check the sandbox, so nothing was deleted."
-        )
-  return {
-    title: translate(
-      'auto.components.sidebar.delete.worktree.failure.cloudTitle',
-      "Couldn't delete {{name}}",
-      {
-        name: worktreeName
-      }
-    ),
-    description,
-    isDestructive: true
-  }
 }
 
 export function showDeleteWorktreeFailureToast({
@@ -185,17 +140,16 @@ export function showDeleteWorktreeFailureToast({
   nestedRemovalTarget,
   onNestedDeleted
 }: DeleteWorktreeFailureToastOptions): void {
-  const toastCopy = isCloudDeleteNotSentError(error)
-    ? cloudDeleteNotSentCopy(worktreeName, error)
-    : getDeleteWorktreeToastCopy(worktreeName, forceDeleteReason, error, lockReason ?? null)
+  const toastCopy =
+    cloudToast.getCloudDeleteNotSentToastCopy(worktreeName, error) ??
+    getDeleteWorktreeToastCopy(worktreeName, forceDeleteReason, error, lockReason ?? null)
   const showToast = toastCopy.isDestructive ? toast.error : toast.info
   const id = deleteWorktreeFailureToastId({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
   const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
-  // Only where nothing was destroyed yet: then trying again is safe.
-  const retryable = onRetry && isCloudDeleteNotSentError(error) ? onRetry : undefined
+  const retryable = cloudToast.getCloudDeleteRetry(onRetry, error)
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {
@@ -223,10 +177,8 @@ export function showDeleteWorktreeFailureToast({
       />
     ),
     // A toast offering a destructive choice must not expire before the user reads the reason.
-    duration:
-      canForceDelete || canWaiveArchiveHook === true || nestedTarget || retryable
-        ? Infinity
-        : 10000,
+    duration: canForceDelete || canWaiveArchiveHook === true || nestedTarget ? Infinity : 10000,
+    ...(retryable ? { duration: Infinity } : {}),
     dismissible: true
   })
 }

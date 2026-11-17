@@ -1,13 +1,8 @@
 import { AccountsPane } from '../accounts/AccountsPane'
-import { AgentAccountsJumpRow } from '../accounts/AgentAccountsJumpRow'
-import {
-  AgentAccountsSubsection,
-  type AgentAccountsPart
-} from '../accounts/AgentAccountsSubsection'
+import { AgentAccountsSettingsSection } from '../accounts/AgentAccountsSettingsSection'
+import type { AgentAccountsPart } from '../accounts/AgentAccountsSubsection'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { AgentsPane } from '../agents/AgentsPane'
-import { AgentApiKeysSection } from '../agent-api-keys/AgentApiKeysSection'
-import { AgentApiKeysCloudDescription } from '../agent-api-keys/AgentApiKeysCloudDescription'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ComputerUsePane } from '../computer-use/ComputerUsePane'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
@@ -21,8 +16,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
 
-/** The "This computer" / "Selected host" part of Settings → Agent accounts. */
-export const AGENT_ACCOUNTS_HOST_PART_ID = 'accounts-this-host'
+export { renderAgentApiKeysSettingsSection } from './settings-agent-api-keys-section-renderer'
 
 export function renderAgentsSettingsSection(
   context: SettingsRenderContext,
@@ -59,137 +53,67 @@ export function renderAgentsSettingsSection(
   )
 }
 
-/**
- * Settings → Agent accounts: one page for agent sign-ins. "This computer" (or the host picked in the
- * scope picker) holds provider accounts, switching and usage; `additionalParts` lets a build add
- * more parts below it. With more than one part, a jump row under the description links to each.
- * `lead` sits above the parts (Orca Cloud builds: the link to Cloud agent sign-ins).
- */
 export function renderAccountsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate,
   additionalParts: readonly AgentAccountsPart[] = [],
   lead: React.ReactNode = null
 ): React.JSX.Element {
-  const { model, navigation, view } = context
-  const isLocalScope = model.settingsHostScope.target.kind === 'local'
-  const hostPartTitle = isLocalScope
-    ? t('settings.agentAccounts.thisComputer', 'This computer')
-    : t('settings.agentAccounts.selectedHost', 'Selected host')
-  return (
-    <SettingsSection
-      id="accounts"
-      title={t('auto.components.settings.Settings.4198aae333', 'Agent accounts')}
-      description={t(
-        'settings.agentAccounts.pageDescription',
-        'Sign-ins, account switching and usage for your agents.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('accounts')}
-    >
-      {view.isSectionMounted('accounts') ? (
-        <>
-          <AgentAccountsJumpRow
-            links={[
-              { id: AGENT_ACCOUNTS_HOST_PART_ID, title: hostPartTitle },
-              ...additionalParts.map(({ id, title }) => ({ id, title }))
-            ]}
-          />
-          {lead}
-          <AgentAccountsSubsection
-            id={AGENT_ACCOUNTS_HOST_PART_ID}
-            title={hostPartTitle}
-            description={t(
-              'auto.components.settings.Settings.21f09426ea',
-              'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
-            )}
-          >
-            {renderProviderAccountsPane(context)}
-          </AgentAccountsSubsection>
-          {additionalParts.map((part) => (
-            <AgentAccountsSubsection
-              key={part.id}
-              id={part.id}
-              title={part.title}
-              description={part.description}
-            >
-              {part.content}
-            </AgentAccountsSubsection>
-          ))}
-        </>
-      ) : null}
-    </SettingsSection>
-  )
-}
-
-function renderProviderAccountsPane(context: SettingsRenderContext): React.JSX.Element {
-  const { model, terminal } = context
+  const { model, navigation, terminal, view } = context
   const wslHostDistro = wslHostDistroForTarget(
     model.settingsHostScope.target,
     model.runtimeEnvironments
   )
-  return !model.settingsHostScope.available ? (
-    <SettingsHostScopeUnavailableNotice />
-  ) : wslHostDistro ? (
-    // A WSL host's orcad has no account services; this desktop owns its distro's accounts.
-    <AccountsPane
-      key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
-      nativeAccounts={model.nativeAccounts}
-      onAccountLocationChange={model.releaseNativeAccounts}
-      settings={model.settings}
-      updateSettings={model.updateSettings}
-      updateSettingsOrThrow={model.updateSettingsOrThrow}
-      hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-      wslHostDistro={wslHostDistro}
-      wslSupportedPlatform={terminal.localWslSupportedPlatform}
-      wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
-      wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
-      wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
-    />
-  ) : (
-    <AccountsPane
-      key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
-      nativeAccounts={model.nativeAccounts}
-      onAccountLocationChange={model.releaseNativeAccounts}
-      settings={model.settings}
-      updateSettings={model.updateSettings}
-      updateSettingsOrThrow={model.updateSettingsOrThrow}
-      hostScope={model.settingsHostScope}
-      wslSupportedPlatform={terminal.runtimeWslSupportedPlatform}
-      wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-      wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-      wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-      accountOwnerPlatform={terminal.windowsTerminalCapabilities.hostPlatform}
-    />
-  )
-}
-
-export function renderAgentApiKeysSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element | null {
-  const { model, navigation, view, actions } = context
-  return model.showDesktopOnlySettings ? (
-    <SettingsSection
-      id="agent-api-keys"
-      title={t('settings.agentApiKeys.title', 'Agent API keys')}
-      description={
-        model.orcaCloudApiAvailable ? (
-          <AgentApiKeysCloudDescription
-            onOpenCloudSecrets={() => void actions.scrollToSection('cloud-secrets')}
-          />
-        ) : (
-          t(
-            'auto.components.settings.agentApiKeys.description',
-            'Optional. Give an agent an API key on every host, or only some, instead of signing in on each machine.'
-          )
-        )
-      }
-      badge={t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')}
-      searchEntries={navigation.getSectionSearchEntries('agent-api-keys')}
+  return (
+    <AgentAccountsSettingsSection
+      context={context}
+      t={t}
+      additionalParts={additionalParts}
+      lead={lead}
+      id="accounts"
+      title={t('auto.components.settings.Settings.4198aae333', 'Agent accounts')}
+      description={t(
+        'auto.components.settings.Settings.21f09426ea',
+        'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
-      {view.isSectionMounted('agent-api-keys') ? <AgentApiKeysSection /> : null}
-    </SettingsSection>
-  ) : null
+      {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : wslHostDistro ? (
+        // A WSL host's orcad has no account services; this desktop owns its distro's accounts.
+        <AccountsPane
+          key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
+          nativeAccounts={model.nativeAccounts}
+          onAccountLocationChange={model.releaseNativeAccounts}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+          wslHostDistro={wslHostDistro}
+          wslSupportedPlatform={terminal.localWslSupportedPlatform}
+          wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+          wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+          wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
+        />
+      ) : (
+        <AccountsPane
+          key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
+          nativeAccounts={model.nativeAccounts}
+          onAccountLocationChange={model.releaseNativeAccounts}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+          hostScope={model.settingsHostScope}
+          wslSupportedPlatform={terminal.runtimeWslSupportedPlatform}
+          wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
+          wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
+          wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+          accountOwnerPlatform={terminal.windowsTerminalCapabilities.hostPlatform}
+        />
+      )}
+    </AgentAccountsSettingsSection>
+  )
 }
 
 export function renderOrchestrationSettingsSection(

@@ -1,9 +1,4 @@
 import { app, ipcMain } from 'electron'
-import {
-  noteCloudCreatePhase,
-  noteCloudCreateProvisionChunk,
-  registerCloudCreatePhaseNotes
-} from './cloud-create-phase-timing'
 import type { Store } from '../persistence/loading-store/store'
 import {
   getEphemeralVmRecipeResultConnection,
@@ -37,21 +32,22 @@ import {
   getRecipeRepo,
   listRecipeCatalog,
   listRecipes,
-  listPickerRecipes,
-  buildEphemeralEnvironmentName,
   resolveRecipeForRepo,
-  type EphemeralVmRecipeCatalogEntry,
-  type EphemeralVmProvisionArgs
+  type EphemeralVmRecipeCatalogEntry
 } from './ephemeral-vm-recipe-context'
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
 import type { PluginService } from '../plugins/plugin-service'
 import {
-  getOrcaCloudAvailability,
-  installHostedSandbox,
-  withProviderRecipes
-} from '../hosted-sandbox/hosted-sandbox-install'
-import { missingRecipeFailure } from './orca-cloud-missing-recipe'
-import { refuseOrcaCloudWithoutGithub } from '../hosted-sandbox/hosted-sandbox-recipe'
+  buildEphemeralEnvironmentName,
+  listPickerRecipes,
+  noteCloudCreatePhase,
+  noteCloudCreateProvisionChunk,
+  provisionRecipeMissing,
+  refuseOrcaCloudWithoutGithub,
+  registerEphemeralVmCloudHandlers,
+  withProviderRecipes,
+  type EphemeralVmProvisionArgs
+} from './ephemeral-vm-cloud'
 import { resolveProvisionedRootSource } from '../ephemeral-vm/provisioned-root-source'
 import { getRuntimeEnvironmentRegistryRoot } from './runtime-environments/catalog/runtime-environment-registry-root'
 import {
@@ -59,7 +55,6 @@ import {
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { registerRecipeForwardedEnvHandler } from './ephemeral-vm-forwarded-env'
 import { activeProvisionControllers } from './provision-controllers'
 
 export type EphemeralVmProvisionIpcResult =
@@ -89,8 +84,7 @@ export type EphemeralVmProvisionIpcResult =
     } & EphemeralVmFailure)
 
 export function registerEphemeralVmHandlers(store: Store, pluginService?: PluginService): void {
-  registerCloudCreatePhaseNotes()
-  installHostedSandbox(store)
+  registerEphemeralVmCloudHandlers(store)
   ipcMain.removeHandler('ephemeralVm:listRecipes')
   ipcMain.removeHandler('ephemeralVm:listRecipeCatalog')
   ipcMain.removeHandler('ephemeralVm:doctor')
@@ -102,8 +96,6 @@ export function registerEphemeralVmHandlers(store: Store, pluginService?: Plugin
   ipcMain.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
     return listPickerRecipes(store, args.repoId, pluginService)
   })
-
-  registerRecipeForwardedEnvHandler(store)
 
   ipcMain.handle(
     'ephemeralVm:listRecipeCatalog',
@@ -145,7 +137,7 @@ export function registerEphemeralVmHandlers(store: Store, pluginService?: Plugin
         await withProviderRecipes(pluginService)
       )
       if (!recipe) {
-        return provisionFailure(await missingRecipeFailure(args.recipeId, getOrcaCloudAvailability))
+        return provisionFailure(await provisionRecipeMissing(args.recipeId))
       }
       const refused = await refuseOrcaCloudWithoutGithub(recipe, repo.repo.path)
       if (refused) {
