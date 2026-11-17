@@ -2,7 +2,7 @@
 // A plain view (fixtures render it inline): CloudMoveToComputerDialog wraps the confirm step in the
 // app's Dialog; the progress card (CloudMoveProgressCard) wraps the rest.
 import React from 'react'
-import { AlertTriangle, Check, Circle, Loader2, Monitor } from 'lucide-react'
+import { Check, Circle, Loader2, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { InlineError } from '@/components/ui/inline-error'
@@ -267,64 +267,13 @@ export function CloudMoveToComputerView({
   }
 
   const { finished, prepared } = state
-  const chats = finished.claudeSessions + finished.codexSessions
   const partial = finished.leftoverPatchDir
-  const rows: { key: string; text: React.ReactNode; warn?: boolean }[] = [
-    {
-      key: 'branch',
-      text:
-        prepared.branch === prepared.cloudBranch || !prepared.cloudBranch
-          ? t('orcaCloudMove.done.branch', 'Branch {{branch}}', { branch: prepared.branch })
-          : t('orcaCloudMove.done.branchRenamed', 'Branch {{branch}} (renamed from {{cloud}})', {
-              branch: prepared.branch,
-              cloud: prepared.cloudBranch
-            })
-    }
-  ]
-  if (partial || finished.appliedStaged || finished.appliedUnstaged) {
-    rows.push({
-      key: 'changes',
-      text: partial
-        ? t('orcaCloudMove.done.changesPartial', 'Uncommitted changes, partly')
-        : t('orcaCloudMove.done.changes', 'Uncommitted changes'),
-      warn: Boolean(partial)
-    })
-  }
-  if (finished.untrackedFiles > 0) {
-    rows.push({
-      key: 'untracked',
-      text: t('orcaCloudMove.done.untracked', '{{count}} untracked files', {
-        count: finished.untrackedFiles,
-        defaultValue_one: '{{count}} untracked file'
-      })
-    })
-  }
-  if (chats > 0) {
-    rows.push({
-      key: 'chats',
-      text: t('orcaCloudMove.done.chats', '{{count}} agent chats', {
-        count: chats,
-        defaultValue_one: '{{count}} agent chat'
-      })
-    })
-  }
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-1 text-sm">
-        {rows.map((row) => (
-          <li key={row.key} className="flex items-start gap-2">
-            {row.warn ? (
-              <AlertTriangle
-                className="mt-0.5 size-3.5 shrink-0 text-status-warning-text"
-                aria-hidden
-              />
-            ) : (
-              <Check className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            )}
-            <span>{row.text}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="flex items-start gap-2 text-sm">
+        <Check className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        {t('orcaCloudMove.done.branch', 'Branch {{branch}}', { branch: prepared.branch })}
+      </p>
       {partial ? (
         <CloudMovePartialResult
           folder={partial}
@@ -341,22 +290,18 @@ export function CloudMoveToComputerView({
           })}
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        {state.archivedAfter
-          ? t(
-              'orcaCloudMove.done.archived',
-              'Cloud workspace archived. It’s kept for {{count}} days, then deleted.',
-              {
-                count: archiveTtl,
-                defaultValue_one:
-                  'Cloud workspace archived. It’s kept for {{count}} day, then deleted.'
-              }
-            )
-          : t(
-              'orcaCloudMove.done.stillRunning',
-              'The cloud workspace is still running and adding to your usage. Archive it if you’re done.'
-            )}
-      </p>
+      {state.archivedAfter ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'orcaCloudMove.done.archivedShort',
+            'Cloud copy archived; deleted in {{count}} days.',
+            {
+              count: archiveTtl,
+              defaultValue_one: 'Cloud copy archived; deleted in {{count}} day.'
+            }
+          )}
+        </p>
+      ) : null}
       <div className="flex justify-end gap-2">
         {state.archivedAfter ? null : (
           <Button variant="outline" size="sm" onClick={onArchiveCloud}>
@@ -370,7 +315,7 @@ export function CloudMoveToComputerView({
             onClose()
           }}
         >
-          {t('orcaCloudMove.open', 'Open')}
+          {t('orcaCloudMove.openHere', 'Open here')}
         </Button>
       </div>
     </div>

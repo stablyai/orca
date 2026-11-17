@@ -34,7 +34,7 @@ export function cloudMoveTitle(state: CloudMoveState, t: Translate): string {
         name: state.name
       })
     case 'done':
-      return t('orcaCloudMove.title.done', 'Moved to this computer')
+      return t('orcaCloudMove.title.movedHere', 'Moved {{name}} here', { name: state.name })
     case 'failed':
       return t('orcaCloudMove.title.failed', 'Couldn’t move {{name}}', { name: state.name })
     case 'closed':
