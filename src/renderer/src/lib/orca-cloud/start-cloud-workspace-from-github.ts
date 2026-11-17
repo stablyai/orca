@@ -260,15 +260,17 @@ async function runGitHubCloudCreate(creationId: string): Promise<boolean> {
   forgetGitHubCreateKey(creationId)
   // Opened: the workspace replaces the sheet. Nothing to clean up, the sandbox is the workspace.
   useAppStore.getState().removePendingWorktreeCreation(creationId, { cleanupVm: false })
-  // The chosen agent starts even with no prompt, once the workspace
-  // lists its first worktree and is confirmed Orca Cloud (so its launch holds when it can't run).
-  // No prompt; Blank terminal (no agent) starts nothing.
+  // The workspace gets its own branch once the clone is listed; the chosen agent then starts there
+  // even with no prompt, once confirmed Orca Cloud (so its launch holds when it can't run).
+  // Blank terminal (no agent) starts nothing.
   void launchFirstCloudAgent({
     fullName: source.fullName,
     agent: request.agent,
     launch: source.firstAgent,
+    name: request.name,
     worktreeId: opened.worktreeId,
-    hostId: opened.hostId
+    hostId: opened.hostId,
+    sandboxId
   })
   return true
 }

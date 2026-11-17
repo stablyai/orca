@@ -15,6 +15,8 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudEnvironmentForLaunch } from './orca-cloud-environment-id'
 import { readHeldCloudLaunches } from './cloud-held-launch-memory'
+import { createGitHubCloudWorkspaceBranch } from './github-cloud-workspace-branch'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { CloudFirstAgentLaunch } from './github-create-source'
 import {
   beginWebRuntimeInitialTerminalBootstrap,
@@ -32,8 +34,12 @@ type FirstCloudAgentRequest = {
   agent: string | null
   /** The composer's chat-or-terminal pick and setup for it. */
   launch?: CloudFirstAgentLaunch
+  /** The workspace's name, which its own branch is made from. */
+  name: string
+  /** The sandbox's clone (on the default branch), when the open already listed it. */
   worktreeId: string | null
   hostId?: string
+  sandboxId?: string
 }
 
 /** How long a freshly paired host may take to list its first worktree (the repo is cloning). */
@@ -41,15 +47,40 @@ const FIRST_WORKTREE_WAIT_MS = 90_000
 /** How long the "didn't start" notice watches for the workspace becoming ready after all. */
 const NOTICE_DISMISS_WAIT_MS = 10 * 60_000
 
+/**
+ * The workspace's first session: its own branch off the clone's default branch (like an owned
+ * create), opened, and the chosen agent started there.
+ */
 export async function launchFirstCloudAgent(request: FirstCloudAgentRequest): Promise<void> {
   const agent = request.agent
+  const deadline = Date.now() + FIRST_WORKTREE_WAIT_MS
+  const clone =
+    request.worktreeId ?? (request.hostId ? await waitForFirstWorktree(request.hostId) : null)
+  const host = parseExecutionHostId(request.hostId)
+  const worktreeId = clone
+    ? await createGitHubCloudWorkspaceBranch({
+        primaryWorktreeId: clone,
+        name: request.name,
+        hostId: host?.id,
+        ...(request.sandboxId ? { sandboxId: request.sandboxId } : {})
+      })
+    : null
+  if (clone && !worktreeId) {
+    // Never on the default branch: no agent, and the person is told.
+    toast.error(
+      translate(
+        'components.newWorkspace.cloudOnly.branchFailed',
+        'Couldn’t create a branch for this workspace, so no agent was started.'
+      )
+    )
+    return
+  }
+  if (worktreeId) {
+    activateAndRevealWorktree(worktreeId, { executionHostId: host?.id })
+  }
   if (!isTuiAgent(agent)) {
     return
   }
-  const deadline = Date.now() + FIRST_WORKTREE_WAIT_MS
-  const worktreeId =
-    request.worktreeId ?? (request.hostId ? await waitForFirstWorktree(request.hostId) : null)
-  const host = parseExecutionHostId(request.hostId)
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   // The agent's tab (or its held placeholder) is this workspace's first terminal.
   // Without the claim, the mirror's first empty frame seeds a plain shell too, activated, which hides
