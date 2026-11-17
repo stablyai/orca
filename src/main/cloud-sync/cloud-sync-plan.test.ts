@@ -68,6 +68,37 @@ describe('planSync', () => {
     expect(plan.remove).toEqual(['gone.txt'])
   })
 
+  it('a scoped pass counts the files it keeps outside its scope toward the limits', () => {
+    const kept = { 'kept.bin': { rs: 900, rm: 1, ls: 900, lm: 1 } }
+    const remote = new Map([['new.bin', { size: 200, mtime: 1 }]])
+    const plan = planSync({
+      remote,
+      index: kept,
+      local: new Map(),
+      limits: { ...limits, maxBytes: 1_000 },
+      scope: new Set(['new.bin'])
+    })
+    expect(plan.download).toEqual([])
+    expect(plan.overLimit).toBe(1)
+    expect(plan.totalBytes).toBe(900)
+  })
+
+  it('a folder already over the limits admits nothing new and keeps what it has', () => {
+    const index = {
+      'a.bin': { rs: 800, rm: 1, ls: 800, lm: 1 },
+      'b.bin': { rs: 800, rm: 1, ls: 800, lm: 1 }
+    }
+    const plan = planSync({
+      remote: new Map([['c.bin', { size: 10, mtime: 1 }]]),
+      index,
+      local: new Map(),
+      limits: { ...limits, maxBytes: 1_000 },
+      scope: new Set(['c.bin'])
+    })
+    expect(plan.download).toEqual([])
+    expect(plan.remove).toEqual([])
+  })
+
   it('skips files over the per-file limit and stops at the folder limits', () => {
     const plan = planSync({
       remote: new Map([

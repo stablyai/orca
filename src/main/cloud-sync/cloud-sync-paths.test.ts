@@ -17,13 +17,24 @@ afterEach(async () => {
 })
 
 describe('cloud sync paths', () => {
-  it('puts a workspace at ~/orca/cloud/<repository>/<workspace>', () => {
+  it('puts a workspace at ~/orca/cloud/<repository>/<workspace>-<id>', () => {
     const folder = cloudSyncFolder(
       { repoName: 'Hello-World', workspaceName: 'my-ws', workspaceId: 'abc' },
       '/Users/me'
     )
-    expect(folder).toBe('/Users/me/orca/cloud/Hello-World/my-ws')
-    expect(displayPath(folder, '/Users/me')).toBe('~/orca/cloud/Hello-World/my-ws')
+    expect(folder).toBe('/Users/me/orca/cloud/Hello-World/my-ws-ba7816bf8f')
+    expect(displayPath(folder, '/Users/me')).toBe('~/orca/cloud/Hello-World/my-ws-ba7816bf8f')
+  })
+
+  it('never gives two workspaces with the same names (or none) one folder', () => {
+    const named = { repoName: 'Hello-World', workspaceName: 'my-ws' }
+    expect(cloudSyncFolder({ ...named, workspaceId: 'ws-1' }, '/h')).not.toBe(
+      cloudSyncFolder({ ...named, workspaceId: 'ws-2' }, '/h')
+    )
+    const sharedPrefix = 'abcdefghijkl'
+    expect(cloudSyncFolder({ workspaceId: `${sharedPrefix}-1` }, '/h')).not.toBe(
+      cloudSyncFolder({ workspaceId: `${sharedPrefix}-2` }, '/h')
+    )
   })
 
   it('cleans names into single visible folder names', () => {

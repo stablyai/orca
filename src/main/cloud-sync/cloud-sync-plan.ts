@@ -104,6 +104,16 @@ export function planSync(input: {
   let overLimit = 0
   let totalBytes = 0
   let totalFiles = 0
+  // A scoped pass sees only its own paths: every other file this computer keeps still counts
+  // toward the limits (a folder already over them admits nothing new until it shrinks).
+  if (input.scope) {
+    for (const [path, entry] of Object.entries(index)) {
+      if (!input.scope.has(path)) {
+        totalBytes += entry.ls
+        totalFiles++
+      }
+    }
+  }
 
   // Files already here count toward the limits first, so a full folder never evicts what it has.
   const candidates: [string, RemoteEntry][] = []
