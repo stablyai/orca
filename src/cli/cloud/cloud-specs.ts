@@ -1,7 +1,7 @@
 // Private build only: `orca cloud …` command specs.
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
-import { ORCA_CLOUD_SANDBOX_SPEC } from '../../shared/hosted-sandbox/hosted-sandbox-wire'
+import { ORCA_CLOUD_SANDBOX_SPEC } from '../../shared/hosted-sandbox/orca-cloud-sandbox-spec'
 
 const CREDENTIALS_NOTE =
   'Credentials: ORCA_CLOUD_TOKEN (+ ORCA_CLOUD_API_URL), else ~/.config/orca-cloud/credentials.json (written by `orca cloud login`, and at boot inside an Orca Cloud workspace when the team allows in-workspace CLI access). These commands call Orca Cloud over HTTPS and do not need the Orca app running.'

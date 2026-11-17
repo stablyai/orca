@@ -1,7 +1,7 @@
 // Private build only: text output for `orca cloud …`. JSON output is the API view wrapped as
 // { ok, schemaVersion, result } (see printCloudResult). Human output follows the product glossary:
 // states and problems in words; raw API statuses and codes appear only under --json.
-import { ORCA_CLOUD_SANDBOX_SPEC } from '../../shared/hosted-sandbox/hosted-sandbox-wire'
+import { ORCA_CLOUD_SANDBOX_SPEC } from '../../shared/hosted-sandbox/orca-cloud-sandbox-spec'
 
 const CLOUD_CLI_SCHEMA_VERSION = 1
 
