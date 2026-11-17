@@ -59,6 +59,18 @@ async function hostSupportsKeyEnv(call: AgentApiKeyRuntimeCall): Promise<Capabil
   }
 }
 
+/** The only calls that start an agent process, so the only ones Agent API Keys can ride. */
+const AGENT_LAUNCH_METHODS = new Set([
+  'terminal.create',
+  'session.tabs.createTerminal',
+  'terminal.createAgentSession',
+  'terminal.ensureAgentSession'
+])
+
+export function mayCarryAgentApiKeys(method: string): boolean {
+  return AGENT_LAUNCH_METHODS.has(method)
+}
+
 export function forgetAgentApiKeyHostCapabilities(environmentId: string): void {
   capabilityCache.delete(environmentId)
 }
