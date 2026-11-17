@@ -15,7 +15,7 @@ const UpdateCard = lazy(() =>
   import('../../components/UpdateCard').then((module) => ({ default: module.UpdateCard }))
 )
 const CloudMoveProgressCard = lazy(() =>
-  import('../components/orca-cloud/CloudMoveProgressCard').then((module) => ({
+  import('../../components/orca-cloud/CloudMoveProgressCard').then((module) => ({
     default: module.CloudMoveProgressCard
   }))
 )
