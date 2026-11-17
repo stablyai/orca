@@ -12,13 +12,15 @@ const state = vi.hoisted(() => {
   } = { tabsByWorktree: {}, unifiedTabsByWorktree: {}, owner: 'runtime:env-vm' }
   return value
 })
-vi.mock('../../store', () => ({ useAppStore: { getState: () => state } }))
+vi.mock('../../../store', () => ({ useAppStore: { getState: () => state } }))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => state } }))
 vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
   getExecutionHostIdForWorktree: () => state.owner
 }))
-vi.mock('./frame-drawn-server-workspace-set', () => ({ isFrameDrawnServerWorkspace: () => false }))
-vi.mock('./initial-terminal/web-runtime-initial-terminal-bootstrap-dispatch', () => ({
+vi.mock('../frame-drawn/frame-drawn-server-workspace-set', () => ({
+  isFrameDrawnServerWorkspace: () => false
+}))
+vi.mock('./web-runtime-initial-terminal-bootstrap-dispatch', () => ({
   dispatchWebRuntimeInitialTerminalBootstrap: async () => true
 }))
 
@@ -26,7 +28,7 @@ const { createInitialTerminalSeeder } = await import('./initial-terminal-seeder'
 const { claimFirstSurfaceForStructuredCreate } =
   await import('@/lib/workspace/creation/structured-create-first-surface-claim')
 const { resetWebRuntimeInitialTerminalBootstrapForTests } =
-  await import('./initial-terminal/web-runtime-initial-terminal-bootstrap')
+  await import('./web-runtime-initial-terminal-bootstrap')
 
 const WT = 'wt-cloud'
 // The host's first published answer: the workspace has no tabs yet.
