@@ -1,39 +1,9 @@
 import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import {
-  selectWorkspaceRuntimeEnvironmentId,
-  useWorkspaceRuntimeEnvironmentId
-} from '@/lib/workspace/ownership/workspace-runtime-environment'
-import { isCloudRemoteDesktopUrl } from '../../../../shared/hosted-sandbox/cloud-remote-desktop'
+import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { refreshCloudEnvironmentIds, useIsCloudEnvironment } from './cloud-environment-ids'
-import { openCloudRemoteDesktop } from './open-cloud-remote-desktop'
-
-/** The workspace's remote desktop tab (there is at most one), or null. */
-function selectRemoteDesktopTabId(state: AppState, worktreeId: string): string | null {
-  const tab = (state.browserTabsByWorktree[worktreeId] ?? []).find((candidate) =>
-    isCloudRemoteDesktopUrl(candidate.url)
-  )
-  return tab?.id ?? null
-}
-
-/**
- * The + menu's "Open Remote Desktop": goes to the workspace's desktop tab when there is one (its
- * chrome reconnects it if needed), else starts the desktop and opens the tab.
- */
-export function openOrGoToRemoteDesktop(worktreeId: string): void {
-  const state = useAppStore.getState()
-  const existing = selectRemoteDesktopTabId(state, worktreeId)
-  if (existing) {
-    state.setActiveBrowserTab(existing, worktreeId)
-    return
-  }
-  const environmentId = selectWorkspaceRuntimeEnvironmentId(state, worktreeId)
-  if (environmentId) {
-    void openCloudRemoteDesktop(worktreeId, environmentId)
-  }
-}
+import { selectRemoteDesktopTabId } from './open-cloud-remote-desktop'
 
 type RemoteDesktopTabEntry = {
   /** Orca Cloud workspaces only. */

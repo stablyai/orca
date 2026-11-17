@@ -13,6 +13,7 @@ import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'
 import { buildTabCreateMenuOptions, type TabCreateMenuOption } from './tab-create-menu-options'
 import * as remoteDesktopTab from '@/lib/cloud-remote-desktop/remote-desktop-tab'
+import { openCloudRemoteDesktop } from '@/lib/cloud-remote-desktop/open-cloud-remote-desktop'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import { buildWindowsShellMenuEntries } from './tab-bar-windows-shell-options'
 import type {
@@ -208,7 +209,7 @@ export function useTabBarCreateMenuController({
         onNewBrowserTab()
         break
       case 'open-remote-desktop':
-        remoteDesktopTab.openOrGoToRemoteDesktop(worktreeId)
+        openCloudRemoteDesktop(worktreeId)
         break
       case 'new-markdown':
         onNewFileTab?.()

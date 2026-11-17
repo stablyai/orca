@@ -14,10 +14,8 @@ import {
 } from '../model/use-tab-bar-runtime-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
-import {
-  openOrGoToRemoteDesktop,
-  useRemoteDesktopTabEntry
-} from '@/lib/cloud-remote-desktop/remote-desktop-tab'
+import { useRemoteDesktopTabEntry } from '@/lib/cloud-remote-desktop/remote-desktop-tab'
+import { openCloudRemoteDesktop } from '@/lib/cloud-remote-desktop/open-cloud-remote-desktop'
 import { TabBarCreateRow } from './TabBarCreateRow'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
@@ -126,7 +124,7 @@ export function TabBarStaticCreateMenu({
               ? t('components.cloudRemoteDesktop.goToTabMenuItem', 'Go to Remote Desktop')
               : t('components.cloudRemoteDesktop.openTabMenuItem', 'Open Remote Desktop'),
             icon: <Monitor className={ICON_CLASS} />,
-            run: () => openOrGoToRemoteDesktop(props.worktreeId)
+            run: () => openCloudRemoteDesktop(props.worktreeId)
           }
         ]
       : []

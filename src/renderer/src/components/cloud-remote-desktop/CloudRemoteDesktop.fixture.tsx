@@ -7,21 +7,34 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
-import {
-  CloudRemoteDesktopToast,
-  type CloudRemoteDesktopToastState
-} from './CloudRemoteDesktopToast'
+import { createRef } from 'react'
+import type { CloudDesktopPhase } from '@/lib/cloud-remote-desktop/use-cloud-desktop-connection'
+import { CloudDesktopTabCover, CloudDesktopTabToolbar } from './CloudDesktopTabChrome'
 import { RemoteDesktopMenuEntry } from './RemoteDesktopMenuEntry'
 import { RemoteDesktopKeyboardHintView } from './RemoteDesktopKeyboardHint'
 
 const noop = (): void => {}
 
-function toastFixture(state: CloudRemoteDesktopToastState) {
+/** A remote desktop tab's page area: its toolbar, and the cover while there is no desktop to show. */
+function tabFixture(phase: CloudDesktopPhase, pending = true) {
   return defineFixture({
-    width: 380,
+    width: 640,
     render: () => (
-      <div className="bg-background p-3">
-        <CloudRemoteDesktopToast state={state} onAction={noop} onDismiss={noop} />
+      <div className="flex h-[320px] flex-col overflow-hidden bg-background">
+        <CloudDesktopTabToolbar
+          chromeHeaderRef={createRef()}
+          phase={phase}
+          pending={pending}
+          onReconnect={noop}
+        />
+        <div className="relative flex-1">
+          <CloudDesktopTabCover
+            worktreeId="wt-demo"
+            phase={phase}
+            pending={pending}
+            onReconnect={noop}
+          />
+        </div>
       </div>
     )
   })
@@ -46,20 +59,16 @@ export const menuEntry = defineFixture({
   )
 })
 
-export const starting = toastFixture({ kind: 'starting', slow: false })
-export const stillStarting = toastFixture({ kind: 'starting', slow: true })
-export const asleep = toastFixture({ kind: 'failed', code: 'not_running' })
-export const notInstalled = toastFixture({ kind: 'failed', code: 'not_installed' })
-export const unavailable = toastFixture({ kind: 'failed', code: 'unavailable' })
-export const connectFailed = toastFixture({ kind: 'failed', code: 'forward_failed' })
-export const signedOut = toastFixture({ kind: 'failed', code: 'signed_out' })
-export const notCloud = toastFixture({ kind: 'failed', code: 'not_cloud' })
-export const sandboxStarting = toastFixture({ kind: 'failed', code: 'starting' })
-export const archived = toastFixture({ kind: 'failed', code: 'archived' })
-/** After Wake sandbox or Unarchive: the desktop opens by itself once the sandbox is awake. */
-export const waking = toastFixture({ kind: 'waking', via: 'wake' })
-export const unarchiving = toastFixture({ kind: 'waking', via: 'unarchive' })
-export const wakeFailed = toastFixture({ kind: 'failed', code: 'wake_failed' })
+/** Right after "Open remote desktop": the tab is open and focused while the desktop starts. */
+export const starting = tabFixture({ kind: 'starting' })
+export const asleep = tabFixture({ kind: 'asleep' })
+export const waking = tabFixture({ kind: 'waking' })
+export const archived = tabFixture({ kind: 'archived' })
+export const notInstalled = tabFixture({ kind: 'failed', code: 'not_installed' })
+export const unavailable = tabFixture({ kind: 'failed', code: 'unavailable' })
+export const signedOut = tabFixture({ kind: 'failed', code: 'signed_out' })
+/** A tab that was connected before: the same cover says Reconnect. */
+export const reconnectFailed = tabFixture({ kind: 'failed', code: 'forward_failed' }, false)
 
 function keyboardHintFixture(kind: 'captured' | 'released', chord: string, width = 520) {
   return defineFixture({

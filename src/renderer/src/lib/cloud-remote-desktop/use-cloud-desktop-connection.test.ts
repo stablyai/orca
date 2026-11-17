@@ -83,4 +83,21 @@ describe('remote desktop tab phase', () => {
       deriveCloudDesktopPhase({ isCloud: true, sandbox: 'running', page: null, attempt: idle })
     ).toEqual({ kind: 'connecting' })
   })
+
+  it('a tab opened before its desktop says Starting until it has a page, then names a failure', () => {
+    const pending = { isCloud: true, sandbox: 'running', pending: true, page: null }
+    expect(deriveCloudDesktopPhase({ ...pending, attempt: idle })).toEqual({ kind: 'starting' })
+    expect(
+      deriveCloudDesktopPhase({ ...pending, attempt: { status: 'running', tries: 1 } })
+    ).toEqual({ kind: 'starting' })
+    expect(
+      deriveCloudDesktopPhase({
+        ...pending,
+        attempt: { status: 'failed', tries: 1, code: 'unavailable' }
+      })
+    ).toEqual({ kind: 'failed', code: 'unavailable' })
+    expect(deriveCloudDesktopPhase({ ...pending, sandbox: 'sleeping', attempt: idle }).kind).toBe(
+      'asleep'
+    )
+  })
 })
