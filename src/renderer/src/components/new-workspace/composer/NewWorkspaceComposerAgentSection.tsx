@@ -85,7 +85,7 @@ export function NewWorkspaceComposerAgentSection({
           cli={agentSurfaceRows?.selection.cli === true}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}
-          emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank terminal')}
+          emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
           defaultAgent={defaultTuiAgent}
           onSetDefault={handleSetDefaultAgent}
           statusLabels={agentSurfaceRows?.statusLabels}

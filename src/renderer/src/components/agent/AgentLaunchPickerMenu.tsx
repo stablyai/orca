@@ -226,7 +226,7 @@ export function AgentLaunchPickerMenu({
                 onSelect={onSelectBlankTerminal}
               >
                 <Terminal className="size-4" />
-                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank terminal')}
+                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
