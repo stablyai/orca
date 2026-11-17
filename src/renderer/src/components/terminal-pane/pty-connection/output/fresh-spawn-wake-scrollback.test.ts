@@ -13,7 +13,12 @@ afterEach(() => resetWakeScrollbackForTests())
 function session(leafId: string): { session: ConnectPanePtySession; writes: string[] } {
   const writes: string[] = []
   const stub = {
-    pane: { id: 1, leafId, terminal: { rows: 4 } },
+    // A pane with output scrolled up: upstream skips blanking only a pane that is already blank.
+    pane: {
+      id: 1,
+      leafId,
+      terminal: { rows: 4, buffer: { active: { baseY: 1, cursorX: 0, cursorY: 0 } } }
+    },
     deps: { restoredViewportBlankingPanesRef: { current: new Set<number>() } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stub with only the fields the binder's viewport-prepare path reads; writeReplayData is replaced below.
