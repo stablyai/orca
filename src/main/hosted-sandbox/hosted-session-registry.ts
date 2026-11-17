@@ -86,7 +86,8 @@ export function createHostedSessionRegistry(deps: {
       ? environmentHandleFromRecipeResult(runtime.recipeResult, HOSTED_SANDBOX_DRIVER_ID)
       : null
     const runtimeEnvironmentId = runtime.runtimeEnvironmentId
-    if (!handle || !runtimeEnvironmentId) {
+    // Checked before the status GET too: every beat re-syncs workspaces that are already scheduled.
+    if (!handle || !runtimeEnvironmentId || running.has(environmentId)) {
       return
     }
     const status = await deps.driver.status(handle)
