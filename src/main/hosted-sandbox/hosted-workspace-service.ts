@@ -1,6 +1,7 @@
 // Orca Cloud workspace surfaces for the window: status panel, Restart, archive/unarchive, wake
 // progress and OOM notices. Maps the renderer's workspace id to its Orca Cloud runtime record.
 import { requestCloudGonePrune } from './cloud-gone-prune-request'
+import { notePairedCloudStatusRead } from '../cloud-workspaces/cloud-paired-dormant'
 import { isEnvironmentProviderError } from '../environment-providers/environment-provider-driver'
 import { failQueuedCloudPrompts } from './cloud-offline-seam'
 import { ipcMain, type BrowserWindow } from 'electron'
@@ -203,6 +204,7 @@ export function installHostedWorkspaceService(deps: {
     try {
       const { sandbox, status } = await deps.client.workspaceStatus(found.sandboxId)
       oom.observe(args.workspaceId, found.sandboxId, status)
+      notePairedCloudStatusRead(found, status)
       return { ok: true, value: withSandboxFacts(status, sandbox) }
     } catch (error) {
       // Gone server-side: prune it now rather than show "Couldn't start" until the next relist.
