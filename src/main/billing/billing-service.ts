@@ -4,19 +4,13 @@ import { withCloudBuildDefaults } from '../cloud-build-defaults'
 // user out; only Orca Cloud auth rejecting the session does (via runWithFreshOrcaCloudSession).
 import { join } from 'node:path'
 import { app } from 'electron'
-import type {
-  OrcaBillingStatusResult,
-  OrcaBillingTeamPlansResult,
-  OrcaBillingTrialClaimResult
-} from '../../shared/orca-billing'
+import type { OrcaBillingStatusResult, OrcaBillingTeamPlansResult } from '../../shared/orca-billing'
 import type { OrcaPlanCatalogResult } from '../../shared/orca-billing-plans'
 import { loadPlanCatalog } from './plan-catalog-client'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { runWithFreshOrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import {
-  BillingServiceError,
-  claimTrial,
   fetchEntitlement,
   fetchTeamPlans,
   mintBillingToken,
@@ -194,30 +188,6 @@ export async function getOrcaBillingTeamPlans(
     const teams = await ready.run((token, endpoints) => fetchTeamPlans(endpoints, token, orgIds))
     return teams === 'signed-out' ? { status: 'signed-out' } : { status: 'ok', teams }
   } catch (error) {
-    return { status: 'failed', error: message(error) }
-  }
-}
-
-/** Starts the team's one-time trial (the first time someone on it picks Orca Cloud). Idempotent. */
-export async function claimOrcaBillingTrial(
-  userDataPath: string
-): Promise<OrcaBillingTrialClaimResult> {
-  const ready = prepare(userDataPath)
-  if (!ready.ok) {
-    return { status: ready.status }
-  }
-  try {
-    const entitlement = await ready.run((token, endpoints) => claimTrial(endpoints, token))
-    return entitlement === 'signed-out' ? { status: 'signed-out' } : { status: 'ok', entitlement }
-  } catch (error) {
-    if (error instanceof BillingServiceError) {
-      if (error.errorCode === 'trial_unavailable') {
-        return { status: 'unavailable' }
-      }
-      if (error.errorCode === 'team_required') {
-        return { status: 'team-required' }
-      }
-    }
     return { status: 'failed', error: message(error) }
   }
 }

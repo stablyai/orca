@@ -132,12 +132,13 @@ function derivePlanStep(
       return { id: 'plan', state: 'pending' }
     case 'no-plan':
       if (access.trialOfferSeconds) {
-        // Anyone on the team can start its trial; no card, so members aren't blocked.
+        // The trial starts on the console's billing page, which is an owner's or admin's; a
+        // member is asked to get one of them to start it.
         return {
           id: 'plan',
           state: 'needed',
           need: 'trial',
-          canFix: true,
+          canFix: access.canManageBilling,
           trialSeconds: access.trialOfferSeconds
         }
       }

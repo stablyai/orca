@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import {
-  claimTrial,
   BillingOrgMismatchError,
   fetchEntitlement,
   resetBillingExplicitOrgForTests,
@@ -233,7 +232,7 @@ describe('billing client', () => {
     ).toBeNull()
   })
 
-  it('reads the trial and the trial offer, and claims the trial with a POST', async () => {
+  it('reads the trial and the trial offer', async () => {
     const trial = {
       includedSeconds: 7200,
       usedSeconds: 2160,
@@ -252,13 +251,11 @@ describe('billing client', () => {
       reason: 'trial_used_up',
       canManageBilling: true
     }
-    const seen: Seen[] = []
-    const entitlement = await claimTrial(
+    const entitlement = await fetchEntitlement(
       endpoints,
       'bt',
-      fakeFetch({ 'https://billing.example.test/v1/billing/trial': Response.json(body) }, seen)
+      fakeFetch({ 'https://billing.example.test/v1/billing/entitlements': Response.json(body) })
     )
-    expect(seen[0]?.init?.method).toBe('POST')
     expect(entitlement).toMatchObject({ status: 'trial', trial, reason: 'trial_used_up' })
     // Older services: no trial fields at all.
     const older = await fetchEntitlement(
@@ -274,18 +271,6 @@ describe('billing client', () => {
     )
     expect(older.trial).toBeNull()
     expect(older.reason).toBe('trial_unavailable')
-    await expect(
-      claimTrial(
-        endpoints,
-        'bt',
-        fakeFetch({
-          'https://billing.example.test/v1/billing/trial': Response.json(
-            { error: 'trial_unavailable' },
-            { status: 403 }
-          )
-        })
-      )
-    ).rejects.toMatchObject({ statusCode: 403, errorCode: 'trial_unavailable' })
   })
 })
 

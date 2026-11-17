@@ -8,7 +8,7 @@ import { cloudContactUrl } from './cloud-contact-url'
 import { recheckCloudCapability } from './cloud-capability-recheck'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { claimOrcaCloudTrial } from '@/components/billing/claim-trial'
+import { openCloudConsole } from '@/lib/orca-cloud/open-cloud-console'
 import {
   invalidateOrcaCloudBilling,
   prefetchOrcaCloudBilling,
@@ -82,7 +82,7 @@ function useLiveAvailability(
 }
 
 export type CloudSetupFlow = CloudSetupPageModel & {
-  /** True from the click until the browser opens or the trial answers. */
+  /** True from the click until the browser opens. */
   busy: boolean
   /** This page's browser sign-in is pending: the page offers Cancel and keeps Reopen browser live. */
   signingIn: boolean
@@ -269,16 +269,17 @@ export function useCloudSetupFlow(
   }, [busy, cancelSignIn, startedSignIn])
 
   const startTrial = useCallback(() => {
-    setBusy(true)
-    void claimOrcaCloudTrial()
-      .then((result) => {
-        if (result.status !== 'ok') {
-          // A personal account needs a team first, or the trial is gone: the browser covers it.
-          continueInBrowser()
-        }
-      })
-      .finally(() => setBusy(false))
-  }, [continueInBrowser])
+    // The trial starts on the console's billing page for the active team ("Start free trial");
+    // the billing poll moves the page on once it's granted. A personal account has no team yet:
+    // the setup trip creates one and starts the trial there.
+    if (!useAppStore.getState().orcaProfileAuthStatus?.cloud?.activeOrgId) {
+      continueInBrowser()
+      return
+    }
+    markInBrowser()
+    invalidateOrcaCloudBilling({ refetchNow: false })
+    void openCloudConsole('billing')
+  }, [continueInBrowser, markInBrowser])
 
   const fixBilling = useCallback(() => {
     markInBrowser()

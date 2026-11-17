@@ -181,6 +181,7 @@ function StepActions({
     flow.action === 'sign-in' ||
     flow.action === 'choose-plan' ||
     flow.action === 'fix-billing' ||
+    flow.action === 'start-trial' ||
     flow.action === 'github-install'
   if (flow.signingIn || (flow.inBrowser && inBrowserAction && !flow.error)) {
     return <BrowserWaiting flow={flow} />
@@ -202,23 +203,12 @@ function StepActions({
       // Copy link is for sign-in only: a plan is chosen in the browser that opens.
       return browser(continueLabel, flow.continueInBrowser)
     case 'fix-billing':
-      // A failed payment is fixed in the billing portal (browser); hours and the cap in Settings.
-      return flow.current?.need === 'payment' ? (
-        browser(continueLabel, flow.fixBilling)
-      ) : (
-        <Button type="button" onClick={flow.fixBilling}>
-          {t('cloudSetupPage.billing.openSettings', 'Open billing settings')}
-        </Button>
-      )
+      // Payment, hours and the spend cap are all changed on the console's billing page.
+      return browser(continueLabel, flow.fixBilling)
     case 'github-install':
       return browser(continueLabel, flow.installGitHub)
     case 'start-trial':
-      return (
-        <Button type="button" onClick={flow.startTrial} disabled={flow.busy}>
-          {flow.busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
-          {t('cloudSetupPage.trial.start', 'Start free trial')}
-        </Button>
-      )
+      return browser(t('cloudSetupPage.trial.startInBrowser', 'Start in browser'), flow.startTrial)
     case 'switch-team':
       return <div>{flow.teamAction}</div>
     case 'needs-repository':

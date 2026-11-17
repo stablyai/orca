@@ -114,25 +114,25 @@ describe('setup rows and the setup page', () => {
     ).toBe('github-install')
   })
 
-  it('a team that can still get its trial claims it in the app', () => {
-    const steps = deriveCloudSetupSteps({
-      availability: 'offered',
-      access: {
-        state: 'no-plan',
-        lapsed: false,
-        canManageBilling: false,
-        trialOfferSeconds: 7200
-      }
-    })
-    const plan = steps.find((s) => s.id === 'plan')
-    expect(plan).toMatchObject({
+  it('a team that can still get its trial: an owner starts it in the browser, a member asks one', () => {
+    const steps = (canManageBilling: boolean) =>
+      deriveCloudSetupSteps({
+        availability: 'offered',
+        access: { state: 'no-plan', lapsed: false, canManageBilling, trialOfferSeconds: 7200 }
+      })
+    expect(steps(true).find((s) => s.id === 'plan')).toMatchObject({
       need: 'trial',
       trialSeconds: 7200,
       canFix: true
     })
-    // Members aren't blocked from the trial: the agent row stays.
-    expect(steps.some((s) => s.id === 'agent')).toBe(true)
-    expect(page(steps)).toBe('start-trial')
+    expect(page(steps(true))).toBe('start-trial')
+    // The console's billing page is an owner's or admin's: a member is asked to get one of them.
+    expect(steps(false).find((s) => s.id === 'plan')).toMatchObject({
+      need: 'trial',
+      canFix: false
+    })
+    expect(page(steps(false))).toBe('ask-owner')
+    expect(steps(true).some((s) => s.id === 'agent')).toBe(true)
   })
 
   it('signed out: the trial row is included and GitHub is checked up front', () => {

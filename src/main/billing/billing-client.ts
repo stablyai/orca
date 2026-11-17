@@ -184,14 +184,3 @@ export async function fetchTeamPlans(
   }
   return body.data.teams
 }
-
-/** POST /v1/billing/trial: starts the team's one-time trial (idempotent) and returns the entitlement. */
-export async function claimTrial(
-  endpoints: BillingEndpoints,
-  token: string,
-  fetchImpl: typeof fetch = fetch
-): Promise<OrcaBillingEntitlement> {
-  return normalizeEntitlement(
-    await billingRequest(endpoints, token, 'POST', 'v1/billing/trial', {}, fetchImpl)
-  )
-}
