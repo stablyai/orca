@@ -13,6 +13,7 @@ import {
   endWorkspaceWake
 } from '@/components/terminal-pane/input/wake-input-buffer'
 import { useSyncExternalStore } from 'react'
+import { holdArchivedPanes, isArchivedEntry } from './archived-pane-hold'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type {
   CloudOomEvent,
@@ -80,7 +81,11 @@ export function updateCloudWorkspaceSnapshot(
   if (Object.entries(next).every(([key, value]) => current[key] === value)) {
     return
   }
+  const previous = snapshot
   snapshot = { ...snapshot, ...next }
+  if (next.status) {
+    holdArchivedPanes(previous, snapshot)
+  }
   for (const listener of listeners) {
     listener()
   }
@@ -119,8 +124,7 @@ export function cloudWorkspaceTarget(workspaceId: string): CloudWorkspaceTarget 
 }
 
 export function isCloudWorkspaceArchived(workspaceId: string): boolean {
-  const entry = snapshot.status[workspaceId]?.status
-  return entry?.state === 'archived' || Boolean(entry?.archive)
+  return isArchivedEntry(snapshot.status[workspaceId])
 }
 
 const statusReads = createFollowUpCoalescer()
