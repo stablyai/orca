@@ -3,7 +3,7 @@
 // stdout keeps only the result. No spinners: stderr is often not a TTY.
 import { RuntimeClientError } from '../runtime/connection/types'
 
-type CloudProgressMode = 'text' | 'json' | 'none'
+export type CloudProgressMode = 'text' | 'json' | 'none'
 
 /** Long waits get one reassurance line at this point. */
 const CLOUD_SLOW_NOTICE_MS = 10_000
