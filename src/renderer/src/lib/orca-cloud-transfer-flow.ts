@@ -35,8 +35,6 @@ export async function runOrcaCloudTransferToLocal(
   name: string,
   options: {
     archiveAfter?: boolean
-    /** Archived: unarchive it (same disk) before the wake that copies it. */
-    unarchiveFirst?: boolean
     onArchive?: (workspaceId: string, name: string) => void
   } = {}
 ): Promise<void> {
@@ -49,7 +47,8 @@ export async function runOrcaCloudTransferToLocal(
   if (run === null) {
     return
   }
-  const archiveAfter = options.archiveAfter ?? false
+  // An archived workspace is unarchived to copy it and archived again after (main says so).
+  let archiveAfter = options.archiveAfter ?? false
   const startedAt = Date.now()
   let step: CloudMoveStep = 'packing'
   let skipped: CloudMoveStep[] = ['waking']
@@ -110,15 +109,17 @@ export async function runOrcaCloudTransferToLocal(
   try {
     publish()
     let prepared = await api.prepareTransferToLocal({ workspaceId })
-    if (!prepared.ok && prepared.code === 'asleep') {
+    if (!prepared.ok && (prepared.code === 'asleep' || prepared.code === 'archived')) {
       step = 'waking'
       skipped = []
       publish()
-      if (options.unarchiveFirst) {
+      if (prepared.code === 'archived') {
+        // Same disk back from the archive snapshot; only a running sandbox can pack it.
         const unarchived = await api.unarchive(cloudWorkspaceTarget(workspaceId))
         if (!unarchived.ok) {
           throw new Error(unarchived.userMessage ?? unarchived.message)
         }
+        archiveAfter = true
       }
       await window.api.ephemeralVm.resumeWorkspace({ workspaceId })
       step = 'packing'
