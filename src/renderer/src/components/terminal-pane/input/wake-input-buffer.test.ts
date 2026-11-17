@@ -131,11 +131,15 @@ describe('wake input buffer', () => {
     expect(getWakeInputCount('ws')).toBe(0)
   })
 
-  it('caps held typing, and × clears it', () => {
+  it('refuses typing past the cap whole and says so, keeps what was held, and × clears it', () => {
     const p = pane(false)
+    const dropped: string[] = []
+    subscribeWakeInputDropped((d) => void dropped.push(d.workspaceId))
     beginWorkspaceWake('ws', T)
-    captureWakeInput('ws', 'leaf-1', 'a'.repeat(WAKE_INPUT_CAP + 100), p.deliver, p.isReady)
-    expect(getWakeInputCount('ws')).toBe(WAKE_INPUT_CAP)
+    captureWakeInput('ws', 'leaf-1', 'ls', p.deliver, p.isReady)
+    captureWakeInput('ws', 'leaf-1', 'a'.repeat(WAKE_INPUT_CAP), p.deliver, p.isReady)
+    expect(getWakeInputCount('ws')).toBe(2)
+    expect(dropped).toEqual(['ws'])
     clearWakeInput('ws')
     expect(getWakeInputCount('ws')).toBe(0)
   })
@@ -190,6 +194,12 @@ describe('applyWakeInput', () => {
     expect(apply('\x03', 'rm -rf /')).toBe('')
     expect(apply('\x7f\x7fx', 'cd a\r')).toBe('cd a\rx')
     expect(apply('\x03', 'cd a\rgit pu')).toBe('cd a\r')
+  })
+
+  it('keeps a bracketed paste as one paste, so its lines are not entered one by one', () => {
+    expect(apply('\x1b[200~ls\r\necho hi\n\x1b[201~')).toBe('\x1b[200~ls\recho hi\r\x1b[201~')
+    expect(apply('\x7f', '\x1b[200~ab\x1b[201~')).toBe('\x1b[200~a\x1b[201~')
+    expect(apply('\x03', 'cd a\r\x1b[200~x\ry\x1b[201~')).toBe('cd a\r')
   })
 
   it('drops escape sequences (arrows, OSC, alt keys) and other controls', () => {

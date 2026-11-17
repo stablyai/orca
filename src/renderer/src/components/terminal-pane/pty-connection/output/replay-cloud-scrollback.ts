@@ -1,9 +1,12 @@
 import { keepDeeperHistoryAfterReplay } from '@/lib/orca-cloud/cloud-replay-depth-guard'
 import {
+  abandonWakeScrollbackRestore,
   beginWakeScrollbackRestore,
   finishWakeScrollbackRestore,
   HOLD_RENDER_UNTIL_RESTORED,
   noteBeforeCloudReplay,
+  RELEASE_RENDER,
+  settleWakeScrollbackRestore,
   type WakeScrollbackRestore
 } from '@/lib/orca-cloud/cloud-wake-scrollback'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -85,4 +88,26 @@ export async function finishCloudReplayScrollback(
     }
   }
   return true
+}
+
+/** The payload painted completely: its pre-sleep restore is done for good. */
+export function settleCloudReplayScrollback(scrollback: CloudReplayScrollback | null): void {
+  if (scrollback?.preSleep) {
+    settleWakeScrollbackRestore(scrollback.preSleep)
+  }
+}
+
+/**
+ * The payload went stale after it took the pre-sleep restore: put the capture back for the next
+ * snapshot and release the render hold its preamble may have set, so the pane never sits blank.
+ */
+export function abandonCloudReplayScrollback(
+  session: ConnectPanePtySession,
+  scrollback: CloudReplayScrollback | null
+): void {
+  if (!scrollback?.preSleep) {
+    return
+  }
+  abandonWakeScrollbackRestore(scrollback.preSleep)
+  void session.writeReplayDataAsync(RELEASE_RENDER).catch(() => undefined)
 }

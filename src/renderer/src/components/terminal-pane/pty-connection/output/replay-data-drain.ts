@@ -20,9 +20,11 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import {
+  abandonCloudReplayScrollback,
   beginCloudReplayScrollback,
   cloudReplayHoldRender,
   finishCloudReplayScrollback,
+  settleCloudReplayScrollback,
   type CloudReplayScrollback
 } from './replay-cloud-scrollback'
 
@@ -122,10 +124,12 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
         if (!cloudScrollback) {
           continue
         }
+        // From here every stale exit puts the pre-sleep restore back and releases its render hold.
         if (carriesNormalBuffer) {
           // Wait for queued alt-screen transitions before choosing replay’s target buffer.
           await waitForTerminalOutputParsed(session.pane.terminal)
           if (!isCurrentPayload()) {
+            abandonCloudReplayScrollback(session, cloudScrollback)
             continue
           }
           const image = buildFoldedImageReplayWrites(
@@ -144,6 +148,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
           )
         }
         if (!isCurrentPayload()) {
+          abandonCloudReplayScrollback(session, cloudScrollback)
           continue
         }
       }
@@ -174,11 +179,15 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       session.applySnapshotKittyKeyboardModes(data, payload)
       await session.writeReplayDataAsync(replayPayload)
       if (!isCurrentPayload()) {
+        abandonCloudReplayScrollback(session, cloudScrollback)
         continue
       }
       if (!(await finishCloudReplayScrollback(session, cloudScrollback, isCurrentPayload))) {
+        // The next clearing replay wipes what this one restored: it restores the capture again.
+        abandonCloudReplayScrollback(session, cloudScrollback)
         continue
       }
+      settleCloudReplayScrollback(cloudScrollback)
       if (clearBeforeReplay || data.length > 0) {
         await session.writeReplayEpilogue(
           session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner, lastTitle),

@@ -3,16 +3,17 @@
 // output the pane showed before the sleep is written back above a "Slept 14:02–14:31 · processes
 // stopped" divider, client-side only (nothing reaches the PTY), as rendered text + SGR.
 import { wakeAnchoredRow, wakeAnchorText } from './cloud-wake-scroll-anchor'
-import { translate } from '@/i18n/i18n'
 import { parseRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isOrcaCloudEnvironmentId } from './orca-cloud-environment-id'
+import { wakeDividerLine } from './cloud-wake-divider'
 import {
-  formatSleptRange,
   renderBufferRows,
   renderBufferRowsAsync,
   sanitizeRestoredText,
   type RestoreBuffer
 } from './cloud-wake-scrollback-render'
+
+export { displayWidth, wakeDividerLine } from './cloud-wake-divider'
 
 type PendingHistory = {
   /** Which sleep this is from (its start); one capture per sleep. */
@@ -62,6 +63,8 @@ function keepPreReplay(leafId: string, copy: Omit<PreReplaySnapshot, 'expiry'>):
 // Keyed by the pane's durable leaf id; cleared once restored, or when the pane goes away.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
 const pending = new Map<string, PendingHistory>()
+/** Restores a payload took and has not painted for good yet (see abandonWakeScrollbackRestore). */
+const taken = new Map<string, PendingHistory>()
 
 type ScrollbackSource = {
   rows: number
@@ -159,34 +162,6 @@ export function captureWakeScrollback(
     .catch(() => undefined)
 }
 
-/**
- * The divider, dim, between the restored output and the woken terminal. It
- * never wraps: the longest form that fits the pane's columns when it is written, decided once —
- * "── Slept 2:02–2:31 PM · processes stopped ──", then "── Slept 2:02–2:31 PM ──", then
- * "── Slept ──", then a bare rule the pane's width. No ellipsis; the time range is never split.
- */
-export function wakeDividerLine(sleptAt: number, wokeAt: number, cols = Infinity): string {
-  const range = formatSleptRange(sleptAt, wokeAt)
-  const labels = [
-    translate(
-      'orcaCloudWorkspace.terminal.sleptRangeDivider',
-      'Slept {{range}} · processes stopped',
-      {
-        range
-      }
-    ),
-    translate('orcaCloudWorkspace.terminal.sleptRangeShortDivider', 'Slept {{range}}', { range }),
-    translate('orcaCloudWorkspace.terminal.sleptBareDivider', 'Slept')
-  ]
-  const fitting = labels.map((label) => `── ${label} ──`).find((form) => displayWidth(form) <= cols)
-  return `\x1b[0;2m${fitting ?? '─'.repeat(Math.max(1, Math.floor(cols)))}\x1b[0m`
-}
-
-/** Columns a divider takes: one per code point (its text has no wide characters). */
-export function displayWidth(text: string): number {
-  return [...text].length
-}
-
 /** The workspace is waking or live: these panes' next clearing replay restores their output. */
 export function armWakeScrollback(leafIds: Iterable<string>): void {
   for (const id of leafIds) {
@@ -215,6 +190,7 @@ export function hasPendingWakeScrollback(leafId: string): boolean {
 export function forgetWakeScrollback(leafIds: Iterable<string>): void {
   for (const id of leafIds) {
     pending.delete(id)
+    taken.delete(id)
     dropPreReplay(id)
   }
 }
@@ -298,6 +274,8 @@ type WokenTerminal = {
 
 /** A restore started on the woken terminal's snapshot, finished once that snapshot painted. */
 export type WakeScrollbackRestore = {
+  /** The pane's leaf, so an abandoned restore can be put back for the next snapshot. */
+  leafId: string
   /** The restored output (text + SGR only) and its divider. */
   block: string
   /** Where a person who had scrolled up was, or null when pinned to the bottom. */
@@ -328,9 +306,12 @@ export function beginWakeScrollbackRestore(
   if (entry.text === null) {
     return null
   }
+  // Kept until the restore is written for good: a snapshot superseded mid-paint puts it back.
+  taken.set(leafId, entry)
   const active = terminal.buffer.active
   const scrolledHere = active.viewportY < active.baseY
   return {
+    leafId,
     // A remount on wake starts at the bottom: the person's scroll is the one noted before it.
     scrolledTo: scrolledHere ? active.viewportY : entry.scrolledTo,
     anchor: scrolledHere ? wakeAnchorText(active, active.viewportY) : entry.scrolledText,
@@ -354,7 +335,25 @@ function rowHasText(buffer: RestoreBuffer, y: number): boolean {
  * clear until the rewrite, so no frame shows a blank pane or the woken prompt without its history.
  */
 export const HOLD_RENDER_UNTIL_RESTORED = '\x1b[?2026h'
-const RELEASE_RENDER = '\x1b[?2026l'
+export const RELEASE_RENDER = '\x1b[?2026l'
+
+/** The payload that took this restore painted it for good: nothing to put back any more. */
+export function settleWakeScrollbackRestore(restore: WakeScrollbackRestore): void {
+  taken.delete(restore.leafId)
+}
+
+/**
+ * The payload that took this restore went stale before it finished (a newer snapshot or a
+ * resubscribe while the wake reconnects): put the pre-sleep capture back, armed, so the next
+ * clearing replay restores it. A newer capture for the pane wins.
+ */
+export function abandonWakeScrollbackRestore(restore: WakeScrollbackRestore): void {
+  const entry = taken.get(restore.leafId)
+  taken.delete(restore.leafId)
+  if (entry && !pending.has(restore.leafId)) {
+    pending.set(restore.leafId, { ...entry, armed: true })
+  }
+}
 
 /**
  * The client-side rewrite once the snapshot painted: the restored output, the divider, then the
@@ -409,6 +408,7 @@ export async function finishWakeScrollbackRestore(
 /** Tests only. */
 export function resetWakeScrollbackForTests(): void {
   pending.clear()
+  taken.clear()
   for (const id of preReplay.keys()) {
     dropPreReplay(id)
   }
