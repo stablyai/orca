@@ -1,6 +1,4 @@
 import type React from 'react'
-import { useRef } from 'react'
-import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import { DeleteWorktreeDialogFooter as LocalDeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
@@ -28,41 +26,32 @@ export function CloudDeleteHeading({
   children: React.ReactNode
 }): React.JSX.Element {
   return cloud ? (
-    <DialogHeader>
-      <DeleteCloudWorkspaceHeader worktree={cloud} dirtyCounts={dirtyCounts} />
-    </DialogHeader>
+    <DeleteCloudWorkspaceHeader worktree={cloud} dirtyCounts={dirtyCounts} />
   ) : (
     <>{children}</>
   )
 }
 
-/** Cloud: Cancel, Archive instead, Delete (the dialog is the consent: an asleep sandbox is
- *  deleted without waking it). Everything else keeps the dialog's own footer. */
+/** Cloud: Archive on the left, then Cancel and Delete (the dialog is the consent: an asleep
+ *  sandbox is deleted without waking it). Everything else keeps the dialog's own footer. */
 export function DeleteWorktreeDialogFooter({
   cloud,
   onCloudDelete,
-  onCloudCancel,
   ...props
 }: React.ComponentProps<typeof LocalDeleteWorktreeDialogFooter> & {
   cloud: Worktree | null
   onCloudDelete: () => void
-  onCloudCancel: () => void
 }): React.JSX.Element {
   const closeModal = useAppStore((s) => s.closeModal)
-  const cancelButtonRef = useRef<HTMLButtonElement>(null)
   if (!cloud) {
     return <LocalDeleteWorktreeDialogFooter {...props} />
   }
   return (
-    <DialogFooter>
-      <DeleteCloudWorkspaceFooter
-        workspaceId={cloud.id}
-        isDeleting={props.isDeleting}
-        onCancel={onCloudCancel}
-        onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}
-        onDelete={onCloudDelete}
-        cancelButtonRef={cancelButtonRef}
-      />
-    </DialogFooter>
+    <DeleteCloudWorkspaceFooter
+      workspaceId={cloud.id}
+      isDeleting={props.isDeleting}
+      onArchive={() => archiveInsteadOfDelete(cloud, closeModal)}
+      onDelete={onCloudDelete}
+    />
   )
 }

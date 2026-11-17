@@ -362,7 +362,12 @@ export function CloudAgentSetupView({
           <div className="flex shrink-0 gap-2">
             {/* Settings' Subscription tab has nothing to cancel: Got it is the only way out. */}
             {option === 'sign-in' && !onSignIn ? null : (
-              <Button type="button" variant="ghost" size="sm" onClick={() => !saving && onCancel()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => !saving && onCancel()}
+              >
                 {t('cloudSecrets.cancel', 'Cancel')}
               </Button>
             )}

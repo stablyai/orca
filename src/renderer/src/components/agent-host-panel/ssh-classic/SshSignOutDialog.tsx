@@ -8,8 +8,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { signOutSshAgent } from '@/lib/ssh-agent-sign-in/ssh-agent-sign-in-store'
 import {
@@ -33,7 +33,7 @@ export function SshSignOutDialog({
   const name = agent ? HOST_AGENT_SIGN_IN_AGENT_NAME[agent] : ''
   return (
     <Dialog open={agent !== null} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="confirm" busy={busy}>
         <DialogHeader>
           <DialogTitle>
             {t('agentSignIn.signOutTitle', 'Sign out of {{agent}} on {{host}}?', {
@@ -50,10 +50,9 @@ export function SshSignOutDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
-            {t('agentSignIn.cancel', 'Cancel')}
-          </Button>
+          <DialogCancel>{t('agentSignIn.cancel', 'Cancel')}</DialogCancel>
           <Button
+            size="sm"
             autoFocus
             disabled={busy}
             onClick={() => {
@@ -67,8 +66,9 @@ export function SshSignOutDialog({
               })
             }}
           >
-            {busy ? <LoadingSpinner className="size-4" /> : null}
-            {t('agentSignIn.signOut', 'Sign out')}
+            {busy
+              ? t('agentSignIn.signingOut', 'Signing out…')
+              : t('agentSignIn.signOut', 'Sign out')}
           </Button>
         </DialogFooter>
       </DialogContent>

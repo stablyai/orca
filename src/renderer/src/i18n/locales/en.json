@@ -16761,7 +16761,8 @@
             "wakeLabel": "Let visitors wake the workspace",
             "tryAgain": "Try again",
             "sharePortLabel": "Share port {{port}}…",
-            "portInvalidReserved": "Enter a port from 1 to 65535. Ports {{ports}} are used by Orca."
+            "portInvalidReserved": "Enter a port from 1 to 65535. Ports {{ports}} are used by Orca.",
+            "creating": "Creating…"
           }
         }
       },
@@ -20370,7 +20371,8 @@
               "title": "Sign out of Orca?",
               "cancel": "Cancel",
               "action": "Sign out",
-              "description2": "You'll lose access to your cloud workspaces until you sign in again. Local workspaces aren't affected."
+              "description2": "You'll lose access to your cloud workspaces until you sign in again. Local workspaces aren't affected.",
+              "signingOut": "Signing out…"
             }
           }
         }
@@ -27554,7 +27556,8 @@
     "otherAccountDetail": "This computer uses {{email}} for {{agent}}.",
     "switchAccount": "Switch account",
     "switchAccountDetail": "Switch accounts in your browser, then start {{agent}} there again to sign in.",
-    "otherAccountToast": "{{agent}} on {{host}} is signed in as {{email}}"
+    "otherAccountToast": "{{agent}} on {{host}} is signed in as {{email}}",
+    "signingOut": "Signing out…"
   },
   "vmBuildAgentSignIn": {
     "optional": "optional",

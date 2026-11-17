@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -79,7 +80,7 @@ const CloudSshIncludeDialog = React.memo(function CloudSshIncludeDialog() {
   }
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-md sm:max-w-md" showCloseButton={false}>
+      <DialogContent size="confirm" surface="security" initialFocus="cancel">
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -96,14 +97,14 @@ const CloudSshIncludeDialog = React.memo(function CloudSshIncludeDialog() {
             )}
           </DialogDescription>
         </DialogHeader>
-        <pre className="rounded-md border border-border bg-muted/50 px-3 py-2 font-mono text-2xs leading-5 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+        <pre className="rounded-lg border border-input px-2.5 py-2 font-mono text-[11px] leading-normal whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
           {includeLine}
         </pre>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => handleOpenChange(false)}>
+          <DialogCancel>
             {t('auto.components.sidebar.CloudSshIncludeDialog.cancel', 'Cancel')}
-          </Button>
-          <Button onClick={handleConfirm}>
+          </DialogCancel>
+          <Button size="sm" onClick={handleConfirm}>
             {t('auto.components.sidebar.CloudSshIncludeDialog.addLineAndOpen', 'Add line and open')}
           </Button>
         </DialogFooter>

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Leaving a build that still holds a VM deletes it; ask first, wherever the leave came from. */
@@ -25,7 +26,7 @@ export function VmDeleteConfirmDialog({
   const t = useTranslate()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent size="confirm" surface="security" initialFocus="cancel">
         <DialogHeader>
           <DialogTitle>
             {cloud
@@ -51,10 +52,10 @@ export function VmDeleteConfirmDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogCancel>
             {t('auto.components.worktree.creation.VmDeleteConfirmDialog.keep', 'Keep')}
-          </Button>
-          <Button type="button" variant="destructive" onClick={onConfirm}>
+          </DialogCancel>
+          <Button type="button" variant="destructive" size="sm" onClick={onConfirm}>
             {/* The title names the sandbox or VM; the button is the verb. */}
             {t('auto.components.worktree.creation.VmDeleteConfirmDialog.delete', 'Delete')}
           </Button>
