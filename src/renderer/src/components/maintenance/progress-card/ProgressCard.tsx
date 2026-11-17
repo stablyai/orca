@@ -88,7 +88,7 @@ export function ProgressCard({
             onEscape()
           }
         }}
-        className="py-0 gap-0"
+        size="flush"
       >
         {children}
       </Card>

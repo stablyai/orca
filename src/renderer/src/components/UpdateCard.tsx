@@ -245,7 +245,7 @@ export function UpdateCard(): React.JSX.Element | null {
     <div ref={cardRootRef} className="flex flex-col gap-2">
       {showReassurance && (
         <div className={animationClass}>
-          <Card className="py-0 gap-0">
+          <Card size="flush">
             <div className="flex items-center gap-3 p-3">
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-muted-foreground">

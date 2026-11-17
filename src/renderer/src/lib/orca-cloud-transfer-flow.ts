@@ -6,11 +6,13 @@
 import { toast } from 'sonner'
 import { claimMoveRun, releaseMoveRun } from '@/lib/orca-cloud/orca-cloud-move-run'
 import { translate } from '@/i18n/i18n'
-import { cloudWorkspaceTarget } from '@/lib/orca-cloud/orca-cloud-workspace-store'
+import {
+  cloudWorkspaceTarget,
+  getCloudWorkspaceSnapshot
+} from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { suspendEphemeralVmWorkspace } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import { getCloudWorkspaceSnapshot } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { setCloudWorkspacePending } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
 import {
   getCloudMoveState,
