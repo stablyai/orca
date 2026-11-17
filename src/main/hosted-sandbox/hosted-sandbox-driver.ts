@@ -285,7 +285,17 @@ export async function waitForClone(
     }
   } catch (error) {
     // Its own signal may be the reason we stopped: the delete must still go out.
-    await client.destroy(sandboxId).catch(() => undefined)
+    const gone = await client
+      .destroy(sandboxId)
+      .then((sandbox) => sandbox.status === 'destroyed')
+      .catch(() => false)
+    if (!gone) {
+      console.warn(`[hosted-sandbox] clone cleanup: sandbox ${sandboxId} not confirmed deleted`)
+      // A cancel may say "deleted" only when it was: unconfirmed, the window offers Try again.
+      if (ctx?.signal?.aborted) {
+        throw new EnvironmentProviderError('aborted', 'Cancelled.', CANCEL_CLEANUP_UNCONFIRMED)
+      }
+    }
     throw error
   }
 }

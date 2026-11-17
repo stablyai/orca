@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   getEphemeralVmRecipeResultConnection,
   parseEphemeralVmRecipeResult
@@ -16,6 +16,7 @@ import {
   createHostedSandboxDriver,
   HOSTED_SANDBOX_DELETE_NOT_CONFIRMED,
   HOSTED_SANDBOX_DRIVER_ID,
+  CANCEL_CLEANUP_UNCONFIRMED,
   waitForClone
 } from './hosted-sandbox-driver'
 import type { HostedSandboxControlPlaneClient } from './hosted-sandbox-control-plane-client'
@@ -250,7 +251,49 @@ describe('waitForClone', () => {
       waitForClone(client, 'sbx_1', { signal: abort.signal }, { pollMs: 5 })
     )
     abort.abort()
-    expect(isEnvironmentProviderError(await waiting, 'aborted')).toBe(true)
+    const error = await waiting
+    expect(isEnvironmentProviderError(error, 'aborted')).toBe(true)
+    // Confirmed deleted: the window may say "Sandbox deleted".
+    expect(isEnvironmentProviderError(error) && error.reason).not.toBe(CANCEL_CLEANUP_UNCONFIRMED)
     expect(destroyed).toEqual(['sbx_1'])
+  })
+
+  // Regression: a delete that failed (or wasn't confirmed) was swallowed, so the window said
+  // "Sandbox deleted" while the sandbox kept running and billing, with no Try again.
+  it('a cancel whose delete is not confirmed says so, so the window offers Try again', async () => {
+    for (const destroy of [
+      async () => {
+        throw new Error('offline')
+      },
+      async (id: string) => ({ id, status: 'running' as const })
+    ]) {
+      const { client } = fakeClient([{ state: 'running', percent: 5, stage: 'download' }])
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const abort = new AbortController()
+      const waiting = rejection(
+        waitForClone({ ...client, destroy }, 'sbx_1', { signal: abort.signal }, { pollMs: 5 })
+      )
+      abort.abort()
+      const error = await waiting
+      expect(isEnvironmentProviderError(error, 'aborted')).toBe(true)
+      expect(isEnvironmentProviderError(error) && error.reason).toBe(CANCEL_CLEANUP_UNCONFIRMED)
+      warn.mockRestore()
+    }
+  })
+
+  it('a failed clone whose delete is not confirmed keeps its own reason, and logs the leftover', async () => {
+    const { client } = fakeClient([{ state: 'failed', reason: 'repo_unreachable' }])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = await rejection(
+      waitForClone(
+        { ...client, destroy: async () => Promise.reject(new Error('offline')) },
+        'sbx_1',
+        {},
+        { pollMs: 0 }
+      )
+    )
+    expect(isEnvironmentProviderError(error) && error.reason).toBe('clone:repo_unreachable')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('sbx_1 not confirmed deleted'))
+    warn.mockRestore()
   })
 })
