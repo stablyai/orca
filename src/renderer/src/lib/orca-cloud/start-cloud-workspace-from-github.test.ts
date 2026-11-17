@@ -24,6 +24,14 @@ vi.mock('@/components/cloud-workspaces/open-cloud-workspace', () => ({
 vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
   launchAgentInNewTabWithOutcome: mocks.launch
 }))
+// The workspace's own branch off the clone (its creation is covered in github-cloud-first-agent.test).
+vi.mock('./github-cloud-workspace-branch', () => ({
+  createGitHubCloudWorkspaceBranch: async (args: { primaryWorktreeId: string }) =>
+    `${args.primaryWorktreeId}+ws`
+}))
+vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
+  activateAndRevealWorktree: () => undefined
+}))
 vi.mock('@/components/agent-tab-launch-context', () => ({
   captureAgentTabLaunchContext: () => ({})
 }))
@@ -198,7 +206,7 @@ describe('the name field is only the workspace name', () => {
     )
     await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledTimes(1))
     const args = mocks.launch.mock.calls[0]![0]
-    expect(args).toMatchObject({ agent: 'claude', worktreeId: 'wt-1' })
+    expect(args).toMatchObject({ agent: 'claude', worktreeId: 'wt-1+ws' })
     expect(args).not.toHaveProperty('prompt')
     expect(args).not.toHaveProperty('promptDelivery')
   })
