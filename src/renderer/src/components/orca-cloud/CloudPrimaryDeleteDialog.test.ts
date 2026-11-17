@@ -5,12 +5,17 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 
 import { toast } from 'sonner'
 import { destroyCloudPrimary } from './CloudPrimaryDeleteDialog'
+import { useAppStore } from '@/store'
+import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import type { CloudPrimaryDeleteTarget } from '@/lib/orca-cloud/cloud-primary-delete-request'
 import { resetCloudWorkspaceIdentityForTests } from '@/components/cloud-workspaces/cloud-workspace-identity'
 import {
   isCloudWorkspaceDeleting,
   registerQueuedCloudArchive
 } from '@/lib/orca-cloud/pending-cloud-archive'
+
+const deleteState = () =>
+  getDeleteStateForWorktreeHost(row, useAppStore.getState().deleteStateByWorktreeId)
 
 function stub(
   destroy: () => Promise<unknown>,
@@ -44,13 +49,13 @@ afterEach(() => {
 })
 
 describe('destroyCloudPrimary', () => {
-  it('destroys the paired sandbox behind the row and says so', async () => {
+  it('destroys the paired sandbox behind the row, which stays "removing" until the refresh drops it', async () => {
     const destroy = stub(async () => ({ ok: true, value: null }), {
       sbx_paired: { environmentId: 'env-cloud' }
     })
     await destroyCloudPrimary(row)
     expect(destroy).toHaveBeenCalledWith('sbx_paired')
-    expect(toast.success).toHaveBeenCalledWith('Deleted ik-main')
+    expect(deleteState()?.isDeleting).toBe(true)
   })
 
   it('a failed destroy is an error, never "Deleted"', async () => {
@@ -60,6 +65,8 @@ describe('destroyCloudPrimary', () => {
     await destroyCloudPrimary(row)
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith('Couldn’t delete ik-main', expect.anything())
+    // Like a failed local delete: the row is back as it was.
+    expect(deleteState()?.isDeleting).not.toBe(true)
   })
 
   it('no sandbox found: an error naming where to delete it, nothing destroyed', async () => {
