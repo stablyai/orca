@@ -4,8 +4,11 @@
 // runs them the same way run-lint.mjs does: the package script via pnpm, or oxlint directly. The n shards together run
 // exactly the steps of `pnpm lint`. Steps run one at a time by default (2 cpu / 8 GB hosted runners); set
 // PREMERGE_LINT_CONCURRENCY to run more.
+// audit:code-quality:type-aware (`oxlint --type-aware ... src config tests`) alone went past 8 GB + 4 GB swap, so it runs
+// as three oxlint calls with the same config over src/main, src/renderer and the rest: same files, same rules, but each
+// call loads one TypeScript project instead of all of them.
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { LINT_STEPS } from '../preflight/changed-checks/run-lint.mjs'
@@ -20,7 +23,36 @@ if (!Number.isInteger(index) || !Number.isInteger(count) || count < 1 || index <
 }
 const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const pnpm = resolvePnpmCliInvocation()
-const steps = LINT_STEPS.filter((_, position) => position % count === index - 1).map((name) => {
+const TYPE_AWARE = 'audit:code-quality:type-aware'
+const TYPE_AWARE_PREFIX = 'oxlint --type-aware --config config/oxlint-code-quality-type-aware.json '
+const TYPE_AWARE_SUFFIX = ' --deny-warnings'
+function typeAwareParts() {
+  const script = scripts[TYPE_AWARE]
+  const pathsPart = script.startsWith(TYPE_AWARE_PREFIX) && script.endsWith(TYPE_AWARE_SUFFIX)
+    ? script.slice(TYPE_AWARE_PREFIX.length, -TYPE_AWARE_SUFFIX.length).trim().split(/\s+/)
+    : null
+  // Only split the exact command this was written for; anything else runs unsplit.
+  if (!pathsPart || pathsPart.join(' ') !== 'src config tests') {
+    return null
+  }
+  const { command, prefixArgs } = resolveOxlintInvocation(root)
+  const flags = ['--type-aware', '--config', 'config/oxlint-code-quality-type-aware.json']
+  const rest = readdirSync(path.join(root, 'src'))
+    .filter((entry) => entry !== 'main' && entry !== 'renderer')
+    .map((entry) => `src/${entry}`)
+  return [['src/main'], ['src/renderer'], [...rest, 'config', 'tests']].map((paths, part) => ({
+    name: `${TYPE_AWARE} (${part + 1}/3: ${paths.length > 2 ? 'rest' : paths.join(' ')})`,
+    program: command,
+    args: [...prefixArgs, ...flags, ...paths, '--deny-warnings']
+  }))
+}
+const steps = LINT_STEPS.filter((_, position) => position % count === index - 1).flatMap((name) => {
+  if (name === TYPE_AWARE) {
+    const parts = typeAwareParts()
+    if (parts) {
+      return parts
+    }
+  }
   if (name === 'oxlint') {
     const { command, prefixArgs } = resolveOxlintInvocation(root)
     return { name, program: command, args: prefixArgs }
