@@ -4,6 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { CloudMoveState } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { CloudWorkspaceStatusPanel } from './CloudWorkspaceStatusPanel'
 import { CloudMoveToComputerView, type CloudMoveConflicts } from './CloudMoveToComputerView'
+import { CloudMoveProgressCardView, type CloudMoveCardState } from './CloudMoveProgressCard'
+import { CloudMovingNotice } from './CloudWorkspaceNotice'
 import { cloudMoveTitle } from './cloud-move-copy'
 
 const NOW = Date.now()
@@ -28,13 +30,13 @@ const finished = {
   leftoverPatchDir: null
 }
 
-/** The dialog as it renders: title + body, framed like DialogContent. */
+/** The confirm dialog as it renders: title + body, framed like DialogContent. */
 function Frame({
   state,
   conflicts = noConflicts,
   runningAgents = 0
 }: {
-  state: Exclude<CloudMoveState, { stage: 'closed' }>
+  state: Extract<CloudMoveState, { stage: 'confirm' }>
   conflicts?: CloudMoveConflicts
   runningAgents?: number
 }): React.JSX.Element {
@@ -54,7 +56,33 @@ function Frame({
         onOpenLocal={noop}
         onClose={noop}
         onArchiveAfterChange={noop}
-        onHide={noop}
+        onCancelMove={noop}
+      />
+    </div>
+  )
+}
+
+/** The progress card as it renders in the notification stack (360px wide). */
+function CardFrame({
+  state,
+  reapply = false
+}: {
+  state: CloudMoveCardState
+  reapply?: boolean
+}): React.JSX.Element {
+  return (
+    <div className="w-[360px] [&_[data-slot=card]]:border-(--notice-border) [&_[data-slot=card]]:shadow-notice">
+      <CloudMoveProgressCardView
+        state={state}
+        now={NOW}
+        onMinimize={noop}
+        onDismiss={noop}
+        onCancelMove={noop}
+        onRetry={noop}
+        onReapply={reapply ? noop : undefined}
+        onOpenLocal={noop}
+        onOpenFolder={noop}
+        onArchiveCloud={noop}
       />
     </div>
   )
@@ -107,9 +135,9 @@ export const moveConfirmBranchTaken = defineFixture({
 })
 
 export const moveRunningFromSleep = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'running',
         ...base,
@@ -119,16 +147,17 @@ export const moveRunningFromSleep = defineFixture({
         bytes: 18 * 1024 * 1024,
         totalBytes: 41 * 1024 * 1024,
         archiveAfter: false,
-        hidden: false
+        cancel: 'available',
+        minimized: false
       }}
     />
   )
 })
 
 export const moveRunningAwake = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'running',
         ...base,
@@ -138,16 +167,17 @@ export const moveRunningAwake = defineFixture({
         bytes: null,
         totalBytes: null,
         archiveAfter: true,
-        hidden: false
+        cancel: null,
+        minimized: false
       }}
     />
   )
 })
 
 export const moveDone = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'done',
         ...base,
@@ -156,16 +186,16 @@ export const moveDone = defineFixture({
         finished,
         elapsedMs: 8_300,
         archivedAfter: true,
-        hidden: false
+        minimized: false
       }}
     />
   )
 })
 
 export const moveDonePartial = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'done',
         ...base,
@@ -174,16 +204,17 @@ export const moveDonePartial = defineFixture({
         finished: { ...finished, leftoverPatchDir: '/Users/me/Library/Orca/cloud-transfers/t1' },
         elapsedMs: 9_100,
         archivedAfter: false,
-        hidden: false
+        minimized: false
       }}
+      reapply
     />
   )
 })
 
 export const moveFailed = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'failed',
         ...base,
@@ -191,16 +222,16 @@ export const moveFailed = defineFixture({
         timedOut: false,
         archiveAfter: true,
         localWorktreeId: null,
-        hidden: false
+        minimized: false
       }}
     />
   )
 })
 
 export const moveFailedAfterLocal = defineFixture({
-  width: 460,
+  width: 400,
   render: () => (
-    <Frame
+    <CardFrame
       state={{
         stage: 'failed',
         ...base,
@@ -208,10 +239,36 @@ export const moveFailedAfterLocal = defineFixture({
         timedOut: false,
         archiveAfter: true,
         localWorktreeId: 'l1',
-        hidden: false
+        minimized: false
       }}
     />
   )
+})
+
+export const moveRunningCancelling = defineFixture({
+  width: 400,
+  render: () => (
+    <CardFrame
+      state={{
+        stage: 'running',
+        ...base,
+        step: 'packing',
+        skipped: ['waking'],
+        startedAt: NOW - 6_000,
+        bytes: null,
+        totalBytes: null,
+        archiveAfter: false,
+        cancel: 'cancelling',
+        minimized: false
+      }}
+    />
+  )
+})
+
+/** The cloud workspace's page while a move captures it: panes stay usable, with this note. */
+export const movingNotice = defineFixture({
+  width: 400,
+  render: () => <CloudMovingNotice />
 })
 
 /** After the move: the cloud workspace stays usable, with a quiet "Copied to this computer" line. */

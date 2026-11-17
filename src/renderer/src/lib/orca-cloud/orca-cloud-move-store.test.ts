@@ -35,7 +35,8 @@ describe('move to this computer store', () => {
       bytes: null,
       totalBytes: null,
       archiveAfter: false,
-      hidden: false
+      cancel: 'available',
+      minimized: false
     })
     openMoveToThisComputer('other', 'b')
     closeMoveToThisComputer()

@@ -25,7 +25,11 @@ import { CloudArchivedWorkspaceView, type ArchiveLoad } from './CloudArchivedWor
 import { CloudWakingOverlay } from './CloudWakingOverlay'
 import { useWakeOverlay } from './use-wake-overlay'
 import { PairedCloudWorkspaceSurface, useIsPairedCloudRow } from './PairedCloudWorkspaceSurface'
-import { CloudArchiveFailedNotice, CloudWorkspaceNotice } from './CloudWorkspaceNotice'
+import {
+  CloudArchiveFailedNotice,
+  CloudMovingNotice,
+  CloudWorkspaceNotice
+} from './CloudWorkspaceNotice'
 import { CloudSetupNoticesDock } from './CloudSetupNotices'
 import { useConfirmedRestart } from './use-cloud-panel-actions'
 import { useCloudVersionSkewNotice } from './use-cloud-version-skew-notice'
@@ -281,6 +285,9 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
           : ''
 
   const notices: React.ReactNode[] = []
+  if (layer === null && view.pending === 'move') {
+    notices.push(<CloudMovingNotice key="moving" />)
+  }
   if (layer === null && view.state === 'unresponsive') {
     notices.push(
       <CloudWorkspaceNotice

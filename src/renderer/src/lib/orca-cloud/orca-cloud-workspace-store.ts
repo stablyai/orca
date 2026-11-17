@@ -53,9 +53,14 @@ export type CloudWorkspaceSnapshot = {
   oom: Readonly<Record<string, CloudOomEvent>>
   /** OOM kill count the user dismissed, per workspace. */
   oomDismissed: Readonly<Record<string, number>>
-  /** Restart/archive/unarchive in flight, per workspace. */
-  pending: Readonly<Record<string, 'restart' | 'archive' | 'unarchive'>>
+  /**
+   * Restart/archive/unarchive in flight, per workspace; 'move' while "Move to this computer" is
+   * capturing it (Packing until the move ends). Any of them holds the other lifecycle actions.
+   */
+  pending: Readonly<Record<string, CloudPendingAction>>
 }
+
+export type CloudPendingAction = 'restart' | 'archive' | 'unarchive' | 'move'
 
 const EMPTY: CloudWorkspaceSnapshot = {
   ids: new Set(),

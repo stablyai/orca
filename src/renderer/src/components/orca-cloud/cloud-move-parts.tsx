@@ -1,9 +1,8 @@
 // Small pieces of the "Move to this computer" view.
-import React, { useEffect } from 'react'
+import React from 'react'
 import { FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { CloudMoveState } from '@/lib/orca-cloud/orca-cloud-move-store'
 
 /** Neutral bullets for what will move (not checkmarks: nothing has happened yet). */
 export function BulletList({
@@ -20,27 +19,15 @@ export function BulletList({
   )
 }
 
-/** Moves focus to the stage's main control whenever the stage changes. */
-export function useFocusOnStage(
-  stage: Exclude<CloudMoveState, { stage: 'closed' }>['stage'],
-  ref: React.RefObject<HTMLElement | null>
-): void {
-  useEffect(() => {
-    ref.current?.focus()
-  }, [stage, ref])
-}
-
 /** Partial result: what didn't apply was saved; open it, or apply it again on the same worktree. */
 export function CloudMovePartialResult({
   folder,
   conflicts,
-  primary,
   onOpenFolder,
   onReapply
 }: {
   folder: string
   conflicts: string[]
-  primary: React.RefObject<HTMLButtonElement | null>
   onOpenFolder: (dir: string) => void
   onReapply?: () => void
 }): React.JSX.Element {
@@ -55,7 +42,6 @@ export function CloudMovePartialResult({
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
-          ref={primary}
           size="xs"
           variant="outline"
           className="max-w-full justify-start"
@@ -66,7 +52,7 @@ export function CloudMovePartialResult({
         </Button>
         {onReapply ? (
           <Button size="xs" variant="ghost" onClick={onReapply}>
-            {t('orcaCloudMove.reapply', 'Apply changes again')}
+            {t('orcaCloudMove.reapplyShort', 'Reapply')}
           </Button>
         ) : null}
       </div>

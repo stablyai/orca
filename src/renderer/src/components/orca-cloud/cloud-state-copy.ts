@@ -35,6 +35,9 @@ export function cloudGlyphStateLabel(state: CloudGlyphState, t: Translate = tran
   if (state === 'restarting') {
     return t('orcaCloudWorkspace.state.restarting', 'Restarting')
   }
+  if (state === 'moving') {
+    return t('orcaCloudWorkspace.state.moving', 'Moving to this computer…')
+  }
   return cloudStateLabel(state, t)
 }
 

@@ -45,6 +45,7 @@ export const orcaCloudWorkspaceApi = {
     return () => ipcRenderer.removeListener(CH.oom, listener)
   },
   prepareTransferToLocal: (args) => ipcRenderer.invoke(TRANSFER.prepare, args),
+  cancelTransferToLocal: (args) => ipcRenderer.invoke(TRANSFER.cancel, args),
   reapplyTransferToLocal: (args) => ipcRenderer.invoke(TRANSFER.reapply, args),
   listPendingTransfers: () => ipcRenderer.invoke(TRANSFER.listPending),
   discardPendingTransfer: (args) => ipcRenderer.invoke(TRANSFER.discardPending, args),

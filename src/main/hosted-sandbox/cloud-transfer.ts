@@ -42,6 +42,7 @@ import {
   type Prepared,
   WorktreeListingSchema
 } from './cloud-transfer-steps'
+import { busy, createCloudTransferCancels } from './cloud-transfer-cancel'
 import { createHostedRuntimeEnvironmentCall } from './hosted-runtime-environment-call'
 import { findCloudRuntime } from './hosted-workspace-service'
 import { isCloudWorkspaceArchivedOnControlPlane } from './hosted-workspace-runtime'
@@ -58,13 +59,9 @@ export function installCloudTransferHandlers(deps: {
   codexHome?: string
 }): () => void {
   const prepared = new Map<string, Prepared>()
+  const cancels = createCloudTransferCancels()
   // One apply at a time per transfer (finish and "Apply changes again" share it).
   const applying = new Set<string>()
-  const busy = <T>(): CloudTransferResult<T> => ({
-    ok: false,
-    code: 'busy',
-    message: 'Changes from this move are already being applied.'
-  })
   const claudeHome = deps.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
   const codexHome = deps.codexHome ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
   const emit = (event: Omit<CloudTransferProgressEvent, 'at'>): void => {
@@ -91,10 +88,14 @@ export function installCloudTransferHandlers(deps: {
     () => undefined
   )
   ipcMain.removeHandler(CH.prepare)
+  ipcMain.removeHandler(CH.cancel)
   ipcMain.removeHandler(CH.finish)
   ipcMain.removeHandler(CH.reapply)
   ipcMain.removeHandler(CH.listPending)
   ipcMain.removeHandler(CH.discardPending)
+  ipcMain.handle(CH.cancel, async (_event, args: { workspaceId: string }) =>
+    cancels.cancel(args.workspaceId)
+  )
   ipcMain.handle(
     CH.prepare,
     async (
@@ -140,6 +141,7 @@ export function installCloudTransferHandlers(deps: {
         runtime.runtimeEnvironmentId
       )
       let selector: string | null = null
+      const signal = cancels.begin(args.workspaceId)
       try {
         step('packing')
         const listing = WorktreeListingSchema.parse(await call('worktree.list', {}))
@@ -152,7 +154,7 @@ export function installCloudTransferHandlers(deps: {
           throw new Error('Could not find the workspace on the cloud host.')
         }
         selector = `id:${worktree.id}`
-        const { manifest, archiveBytes } = await packInCloud(call, selector)
+        const { manifest, archiveBytes } = await packInCloud(call, selector, signal)
         step('downloading', { bytes: 0, totalBytes: archiveBytes })
         await mkdir(dir, { recursive: true })
         const tarPath = join(dir, 'transfer.tar')
@@ -161,8 +163,10 @@ export function installCloudTransferHandlers(deps: {
           selector,
           CLOUD_TRANSFER_ARCHIVE,
           tarPath,
-          (bytes) => step('downloading', { bytes, totalBytes: archiveBytes })
+          (bytes) => step('downloading', { bytes, totalBytes: archiveBytes }),
+          signal
         )
+        cancels.commit(args.workspaceId, signal) // The branch lands here next: too late to cancel.
         step('importing', { bytes: total, totalBytes: total })
         // The VM's archive is untrusted: regular files and dirs only, no escapes, capped.
         await safeExtractTar(tarPath, dir, { maxBytes: CLOUD_TRANSFER_MAX_BYTES })
@@ -196,8 +200,12 @@ export function installCloudTransferHandlers(deps: {
         }
       } catch (error) {
         await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+        if (signal.aborted) {
+          return { ok: false, code: 'cancelled', message: 'Move cancelled.' }
+        }
         return fail(args.workspaceId, transferId, error)
       } finally {
+        cancels.end(args.workspaceId, signal)
         // The VM's scratch copy goes whether the move succeeded or not.
         if (selector) {
           await cleanUpCloud(call, selector)
@@ -299,6 +307,7 @@ export function installCloudTransferHandlers(deps: {
   )
   return () => {
     ipcMain.removeHandler(CH.prepare)
+    ipcMain.removeHandler(CH.cancel)
     ipcMain.removeHandler(CH.finish)
     ipcMain.removeHandler(CH.reapply)
     ipcMain.removeHandler(CH.listPending)

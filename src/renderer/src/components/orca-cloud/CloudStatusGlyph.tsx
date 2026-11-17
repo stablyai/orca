@@ -2,8 +2,8 @@ import React, { useId } from 'react'
 import { cn } from '@/lib/class-names'
 import type { CloudDotState } from '@/lib/orca-cloud/orca-cloud-workspace-state'
 
-/** A cloud workspace's state as the glyph shows it: the dot's vocabulary plus two transitions. */
-export type CloudGlyphState = CloudDotState | 'goingToSleep' | 'restarting'
+/** A cloud workspace's state as the glyph shows it: the dot's vocabulary plus three transitions. */
+export type CloudGlyphState = CloudDotState | 'goingToSleep' | 'restarting' | 'moving'
 
 /**
  * Status is the colour of the whole cloud: every state fills the cloud
@@ -34,6 +34,7 @@ export const CLOUD_GLYPH_SHAPE: Record<CloudGlyphState, GlyphShape> = {
   waking: { fill: 'full', outline: 'solid', tone: ACCENT },
   starting: { fill: 'full', outline: 'solid', tone: ACCENT },
   restarting: { fill: 'full', outline: 'solid', tone: ACCENT },
+  moving: { fill: 'full', outline: 'solid', tone: ACCENT },
   goingToSleep: { fill: 'full', outline: 'solid', tone: MUTED },
   sleeping: { fill: 'full', outline: 'solid', tone: MUTED },
   archived: { fill: 'none', outline: 'dashed', tone: MUTED },

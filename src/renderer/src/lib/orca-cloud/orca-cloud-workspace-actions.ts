@@ -10,7 +10,8 @@ import {
   getCloudWorkspaceSnapshot,
   noteCloudWakeProgress,
   refreshCloudWorkspaceStatus,
-  updateCloudWorkspaceSnapshot
+  updateCloudWorkspaceSnapshot,
+  type CloudPendingAction
 } from './orca-cloud-workspace-store'
 
 /**
@@ -33,6 +34,25 @@ async function settleUnarchiveWakeIfRunning(workspaceId: string): Promise<void> 
   if (still?.startedAt === wake.startedAt && !entry?.error && entry?.status?.state === 'ready') {
     noteCloudWakeProgress({ ...still, phase: 'ready', at: Date.now() })
   }
+}
+
+/** Sets or clears a workspace's in-flight lifecycle action. */
+export function setCloudWorkspacePending(
+  workspaceId: string,
+  kind: CloudPendingAction | null
+): void {
+  updateCloudWorkspaceSnapshot((s) => {
+    if ((s.pending[workspaceId] ?? null) === kind) {
+      return {}
+    }
+    const pending = { ...s.pending }
+    if (kind) {
+      pending[workspaceId] = kind
+    } else {
+      delete pending[workspaceId]
+    }
+    return { pending }
+  })
 }
 
 function withPending<T>(

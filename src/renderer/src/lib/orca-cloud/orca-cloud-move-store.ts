@@ -1,5 +1,6 @@
-// "Move to this computer" dialog state: confirm → running (steps) → done / partial / failed. Any
-// entry point (context menu, status panel) opens it; CloudMoveToComputerDialogHost renders it.
+// "Move to this computer" state: confirm (a dialog) → running (steps) → done / partial / failed (a
+// progress card in the notification stack, minimizable to the status bar like the update card).
+// Any entry point (context menu, status panel) opens it; CloudMoveToComputerDialogHost renders it.
 import { useSyncExternalStore } from 'react'
 import { isCloudWorkspaceArchived } from './orca-cloud-workspace-store'
 import type {
@@ -40,8 +41,13 @@ export type CloudMoveState =
       bytes: number | null
       totalBytes: number | null
       archiveAfter: boolean
-      /** Hidden behind a toast; progress keeps going and the dialog returns when it settles. */
-      hidden: boolean
+      /**
+       * Cancel: offered while waking, packing and downloading ('available'), then 'cancelling'
+       * until the move has stopped and cleaned up; null where it can no longer be honoured.
+       */
+      cancel: 'available' | 'cancelling' | null
+      /** Minimized to the status bar; progress keeps going. */
+      minimized: boolean
     }
   | {
       stage: 'done'
@@ -53,8 +59,8 @@ export type CloudMoveState =
       elapsedMs: number
       /** "Archive the cloud workspace afterwards" was ticked: it is being archived (with undo). */
       archivedAfter: boolean
-      /** Settled while hidden: stays a notice until Show (never steals focus). */
-      hidden: boolean
+      /** Minimized to the status bar. */
+      minimized: boolean
     }
   | {
       stage: 'failed'
@@ -69,8 +75,8 @@ export type CloudMoveState =
       retry?: { prepared: CloudTransferPrepared; worktreePath: string } | null
       /** The user's archive-afterwards choice, so Try again keeps it. */
       archiveAfter: boolean
-      /** Settled while hidden: stays a notice until Show (never steals focus). */
-      hidden: boolean
+      /** Minimized to the status bar. */
+      minimized: boolean
     }
 
 type CloudMoveKnownCounts = {
@@ -101,19 +107,19 @@ export function useCloudMoveState(): CloudMoveState {
 }
 
 export function openMoveToThisComputer(workspaceId: string, name: string): void {
-  // A move in flight keeps its dialog; opening another one would orphan its progress.
+  // A move in flight keeps its card; opening another one would orphan its progress.
   if (state.stage === 'running') {
-    if (state.hidden) {
-      setCloudMoveState({ ...state, hidden: false })
+    if (state.minimized) {
+      setCloudMoveState({ ...state, minimized: false })
     }
     return
   }
   if (
     (state.stage === 'done' || state.stage === 'failed') &&
-    state.hidden &&
+    state.minimized &&
     state.workspaceId === workspaceId
   ) {
-    setCloudMoveState({ ...state, hidden: false })
+    setCloudMoveState({ ...state, minimized: false })
     return
   }
   setCloudMoveState({
@@ -150,10 +156,13 @@ export function setMoveArchiveAfter(archiveAfter: boolean): void {
   }
 }
 
-/** "Hide": the move keeps going behind a notice; only Show brings the dialog back. */
-export function hideRunningMove(hidden: boolean): void {
-  if (state.stage === 'running' || state.stage === 'done' || state.stage === 'failed') {
-    setCloudMoveState({ ...state, hidden })
+/** Minimize to the status bar (the move keeps going) or expand the card again. */
+export function setMoveMinimized(minimized: boolean): void {
+  if (
+    (state.stage === 'running' || state.stage === 'done' || state.stage === 'failed') &&
+    state.minimized !== minimized
+  ) {
+    setCloudMoveState({ ...state, minimized })
   }
 }
 
