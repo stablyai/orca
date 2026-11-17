@@ -161,7 +161,8 @@ export function CloudSecretsAskDialogHost(): React.JSX.Element | null {
   }
   return (
     <Dialog open onOpenChange={(open) => !open && setOpenFor(null)}>
-      <DialogContent className="sm:max-w-2xl">
+      {/* The secret rows need more width than the unified list size. */}
+      <DialogContent size="list" className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t('cloudSecretsAsk.dialogTitle', 'Add missing secrets')}</DialogTitle>
           <DialogDescription>

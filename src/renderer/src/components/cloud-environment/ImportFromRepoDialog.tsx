@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RepoSetupImports } from './cloud-environment-types'
@@ -47,7 +48,6 @@ export function ImportFromRepoDialog({
           currentScript={currentScript}
           currentEnvVarNames={currentEnvVarNames}
           onApply={onApply}
-          onClose={onClose}
         />
       ) : null}
     </Dialog>
@@ -58,14 +58,12 @@ function ImportReviewContent({
   review,
   currentScript,
   currentEnvVarNames,
-  onApply,
-  onClose
+  onApply
 }: {
   review: ImportReview
   currentScript: string
   currentEnvVarNames: readonly string[]
   onApply: (result: { envVarNames: string[]; installScript: string | null }) => void
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newNames = review.imports.envVarNames.filter((name) => !currentEnvVarNames.includes(name))
@@ -78,7 +76,8 @@ function ImportReviewContent({
   const diff = scriptDiffers && suggested !== null ? lineDiff(currentScript, suggested) : []
 
   return (
-    <DialogContent className="sm:max-w-2xl" scrollable>
+    // The diff needs more width than the unified list size; everything else is the unified layout.
+    <DialogContent size="list" className="sm:max-w-2xl" scrollable>
       <DialogHeader>
         <DialogTitle>
           {t('cloudEnvironment.import.title', 'Import from {{project}}', {
@@ -95,14 +94,14 @@ function ImportReviewContent({
       </DialogHeader>
 
       {nothing ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {t(
             'cloudEnvironment.import.nothing',
             'Nothing new to import: the environment already has these settings.'
           )}
         </p>
       ) : (
-        <div className="space-y-4">
+        <div className="flex min-w-0 flex-col gap-3">
           {newNames.length > 0 ? (
             <label className="flex items-start gap-2.5">
               <Checkbox
@@ -111,7 +110,7 @@ function ImportReviewContent({
                 className="mt-0.5"
               />
               <span className="min-w-0 space-y-1.5">
-                <span className="block text-sm font-medium">
+                <span className="block text-[13px] font-medium">
                   {t('cloudEnvironment.import.addNames', 'Add these variable names ({{total}})', {
                     total: String(newNames.length)
                   })}
@@ -137,7 +136,7 @@ function ImportReviewContent({
                   onCheckedChange={(value) => setTakeScript(value === true)}
                   className="mt-0.5"
                 />
-                <span className="text-sm font-medium">
+                <span className="text-[13px] font-medium">
                   {currentScript.trim() === ''
                     ? t('cloudEnvironment.import.useScript', 'Use the suggested install script')
                     : t(
@@ -183,11 +182,10 @@ function ImportReviewContent({
       )}
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          {t('cloudEnvironment.import.cancel', 'Cancel')}
-        </Button>
+        <DialogCancel>{t('cloudEnvironment.import.cancel', 'Cancel')}</DialogCancel>
         <Button
           type="button"
+          size="sm"
           disabled={nothing || (!takeNames && !takeScript)}
           onClick={() =>
             onApply({

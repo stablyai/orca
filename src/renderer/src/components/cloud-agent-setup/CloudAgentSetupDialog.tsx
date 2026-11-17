@@ -84,7 +84,9 @@ export function CloudAgentSetupDialog({
         onOpenChange(next)
       }}
     >
+      {/* The unified form layout, wide enough for the option tabs. */}
       <DialogContent
+        size="form"
         className="sm:max-w-xl"
         onEscapeKeyDown={(event) => {
           // Asks before discarding a typed key; a second Escape (or Discard) closes.

@@ -53,25 +53,26 @@ export function RemoveConfirmRow({
       )}
       actions={
         <>
+          {/* The dialogs' order and focus: Cancel first and focused, then the destructive action. */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            autoFocus
+            onClick={() => setConfirmRemove(false)}
+          >
+            {t('orcaCloudAccounts.cancel', 'Cancel')}
+          </Button>
           <Button
             type="button"
             variant="destructive"
             size="sm"
             disabled={busy}
             aria-busy={busy || undefined}
-            autoFocus
             onClick={() => void remove()}
           >
             {t('orcaCloudAccounts.remove', 'Remove')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => setConfirmRemove(false)}
-          >
-            {t('orcaCloudAccounts.cancel', 'Cancel')}
           </Button>
         </>
       }

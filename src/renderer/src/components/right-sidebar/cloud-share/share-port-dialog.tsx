@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { Loader2, LogIn } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { InlineError } from '@/components/ui/inline-error'
 import { OrcaSignInButton } from '@/components/OrcaSignInProgress'
 import { signInAgainActionLabel } from '@/lib/orca-cloud/orca-sign-in-again'
@@ -161,7 +162,8 @@ export function SharePortDialog({
       }}
     >
       <DialogContent
-        className="sm:max-w-md"
+        size="form"
+        busy={creating}
         onEscapeKeyDown={(event) => {
           if (
             event.target instanceof Element &&
@@ -187,7 +189,7 @@ export function SharePortDialog({
         ) : (
           <form
             id={formId}
-            className="space-y-4"
+            className="flex min-w-0 flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault()
               void submit()
@@ -203,8 +205,8 @@ export function SharePortDialog({
                 onChange={setPortText}
               />
             )}
-            <div className="space-y-2">
-              <p id={`${formId}-audience`} className="text-xs text-muted-foreground">
+            <div className="grid gap-1.5">
+              <p id={`${formId}-audience`} className="text-[13px]">
                 {t('auto.components.right.sidebar.CloudShare.audienceLabel', 'Who can open it')}
               </p>
               <SettingsSegmentedControl
@@ -239,8 +241,8 @@ export function SharePortDialog({
                     )}
               </p>
             </div>
-            <div className="space-y-2">
-              <p id={`${formId}-expiry`} className="text-xs text-muted-foreground">
+            <div className="grid gap-1.5">
+              <p id={`${formId}-expiry`} className="text-[13px]">
                 {t('auto.components.right.sidebar.CloudShare.expiryLabel', 'Expires')}
               </p>
               <SettingsSegmentedControl
@@ -266,7 +268,7 @@ export function SharePortDialog({
             </div>
             <div className="flex items-start justify-between gap-4">
               <span className="space-y-0.5">
-                <span id={`${formId}-wake`} className="block text-sm">
+                <span id={`${formId}-wake`} className="block text-[13px]">
                   {t(
                     'auto.components.right.sidebar.CloudShare.wakeLabel',
                     'Let visitors wake the workspace'
@@ -300,13 +302,13 @@ export function SharePortDialog({
                 }
               />
             ) : error ? (
-              <InlineError
-                title={t(
+              <DialogError>
+                {t(
                   'auto.components.right.sidebar.CloudShare.createFailed',
                   'Couldn’t create the link.'
-                )}
-                detail={error.text}
-              />
+                )}{' '}
+                {error.text}
+              </DialogError>
             ) : null}
             {alreadyShared.length > 0 && (
               <div className="space-y-1">
@@ -335,29 +337,26 @@ export function SharePortDialog({
 
         <DialogFooter>
           {created ? (
-            <Button type="button" autoFocus onClick={() => onOpenChange(false)}>
+            <Button type="button" size="sm" autoFocus onClick={() => onOpenChange(false)}>
               {t('auto.components.right.sidebar.CloudShare.done', 'Done')}
             </Button>
           ) : (
             <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={creating}
-                onClick={() => onOpenChange(false)}
-              >
+              <DialogCancel>
                 {t('auto.components.right.sidebar.CloudShare.cancel', 'Cancel')}
-              </Button>
+              </DialogCancel>
               <Button
                 ref={submitRef}
                 type="submit"
+                size="sm"
                 form={formId}
                 disabled={chosenPort === null || creating}
               >
-                {creating && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />}
-                {audience === 'public'
-                  ? t('auto.components.right.sidebar.CloudShare.createPublic', 'Create')
-                  : t('auto.components.right.sidebar.CloudShare.create', 'Create')}
+                {creating
+                  ? t('auto.components.right.sidebar.CloudShare.creating', 'Creating…')
+                  : audience === 'public'
+                    ? t('auto.components.right.sidebar.CloudShare.createPublic', 'Create')
+                    : t('auto.components.right.sidebar.CloudShare.create', 'Create')}
               </Button>
             </>
           )}

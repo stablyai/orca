@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -76,20 +76,17 @@ export function LocalCommandApprovalDialogView({
   return (
     <DialogContent
       role="alertdialog"
+      size="form"
       surface="security"
-      className="max-w-lg sm:max-w-lg"
-      showCloseButton={false}
+      busy={busy}
       // Default focus is Deny: a stray Enter must never run a command.
-      onOpenAutoFocus={(event) => {
-        event.preventDefault()
-        document.getElementById('local-command-deny')?.focus()
-      }}
+      initialFocus="cancel"
     >
       <DialogHeader>
-        <DialogTitle className="text-sm">
+        <DialogTitle>
           {t('localCommands.prompt.title', 'Run a command on this computer?')}
         </DialogTitle>
-        <DialogDescription className="text-xs">
+        <DialogDescription>
           {t(
             'localCommands.prompt.body',
             'An agent in the cloud workspace {{workspace}} asks to run this command here. Allow it only if you understand what it does.',
@@ -147,22 +144,20 @@ export function LocalCommandApprovalDialogView({
       </div>
 
       {prompt.pipesToShell ? (
-        <p className="flex items-start gap-2 text-xs text-foreground">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <DialogWarning>
           {t(
             'localCommands.prompt.pipeToShell',
             "This downloads a script and runs it. You won't see what it does before it runs."
           )}
-        </p>
+        </DialogWarning>
       ) : null}
       {prompt.hasNonAscii ? (
-        <p className="flex items-start gap-2 text-xs text-foreground">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <DialogWarning>
           {t(
             'localCommands.prompt.nonAscii',
             'This command has characters outside plain ASCII, which can look like other letters. Check it carefully.'
           )}
-        </p>
+        </DialogWarning>
       ) : null}
 
       {prompt.alwaysAllowBlocked ? (
@@ -206,35 +201,41 @@ export function LocalCommandApprovalDialogView({
         </button>
       </p>
 
-      <DialogFooter>
-        <Button
+      <DialogFooter
+        start={
+          prompt.alwaysAllowBlocked ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => onDecide('always-allow')}
+                >
+                  {t('localCommands.prompt.alwaysAllow', 'Always allow')}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {t(
+                  'localCommands.prompt.alwaysAllowScope',
+                  'Runs without asking again, only this exact command in this workspace and folder. What it runs can still change, such as a script the agent edits.'
+                )}
+              </TooltipContent>
+            </Tooltip>
+          )
+        }
+      >
+        <DialogCancel
           id="local-command-deny"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => onDecide('deny')}
+          onClick={(event) => {
+            // Deny is a decision, not just a close: record it once, here.
+            event.preventDefault()
+            onDecide('deny')
+          }}
         >
           {t('localCommands.prompt.deny', 'Deny')}
-        </Button>
-        {prompt.alwaysAllowBlocked ? null : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                disabled={disabled}
-                onClick={() => onDecide('always-allow')}
-              >
-                {t('localCommands.prompt.alwaysAllow', 'Always allow')}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t(
-                'localCommands.prompt.alwaysAllowScope',
-                'Runs without asking again, only this exact command in this workspace and folder. What it runs can still change, such as a script the agent edits.'
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <Button disabled={disabled} onClick={() => onDecide('allow-once')}>
+        </DialogCancel>
+        <Button size="sm" disabled={disabled} onClick={() => onDecide('allow-once')}>
           {t('localCommands.prompt.allowOnce', 'Allow once')}
         </Button>
       </DialogFooter>
