@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_CLOUD_IMAGE_AGENTS } from '../../../../shared/hosted-sandbox/orca-cloud-image-agents'
 import { resolveQuickWorkspaceAgentSelection } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import {

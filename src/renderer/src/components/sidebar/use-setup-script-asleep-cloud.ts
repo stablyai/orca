@@ -1,7 +1,10 @@
 import { useCloudRecoveryContext } from '@/lib/orca-cloud/use-cloud-recovery-context'
 import { useIsWorktreeGoingToSleep, useIsWorktreeSleepViewHeld } from '@/lib/worktree-sleep-view'
 import { useAppStore } from '@/store/index'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isOrcaCloudRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import type { Repo } from '../../../../shared/repository/repo-types'
 

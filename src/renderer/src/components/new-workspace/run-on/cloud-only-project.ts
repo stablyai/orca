@@ -3,7 +3,10 @@
 // A sandbox clones from GitHub, so it starts like a GitHub-only repository, with the project's
 // own GitHub repository picked for the person.
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { orcaCloudGitHubRepoUrl } from '@/lib/orca-cloud/use-orca-cloud-repo-access'
 import {
   githubFullNameKey,

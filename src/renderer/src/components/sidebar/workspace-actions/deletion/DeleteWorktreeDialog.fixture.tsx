@@ -187,8 +187,8 @@ export const cloudWorkspaceArchiveTooltip = defineFixture({
   },
   interact: () =>
     focusWhenShown(() =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) =>
-        button.textContent?.trim() === 'Archive'
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === 'Archive'
       )
     )
 })
