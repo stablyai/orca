@@ -5,7 +5,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatComposerFieldProps } from '../native-chat/composer/editor/NativeChatComposerField'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 
 const captured = vi.hoisted(() => {
   const state: { props: NativeChatComposerFieldProps | null } = { props: null }

@@ -9,7 +9,7 @@ import {
   AGENT_RELAUNCH_WATCH_MS
 } from '@/lib/orca-cloud/cloud-woke-agent-strip'
 import { CloudWokeAgentNotice } from './CloudWokeAgentNotice'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string, params?: Record<string, unknown>) =>

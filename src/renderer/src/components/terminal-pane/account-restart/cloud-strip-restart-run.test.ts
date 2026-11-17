@@ -40,7 +40,7 @@ import {
 import { selectReadyAccountRestartPtyIds } from './pane-account-restart-readiness'
 import { runReadyPaneAccountRestarts } from './run-ready-pane-account-restarts-cloud'
 import { resolveTuiAgentLaunchRawArgs } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/accepted-agent-statuses'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 
 const TAB = 'tab-1'
 const LEAF = '11111111-1111-4111-8111-111111111111'
