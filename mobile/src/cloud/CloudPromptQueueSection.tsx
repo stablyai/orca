@@ -4,7 +4,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { cloudAgentLabel } from './CloudAgentPicker'
-import { removeCloudPrompt, retryCloudPrompt, type QueuedCloudPrompt } from './cloud-prompt-queue'
+import {
+  isCloudPromptSending,
+  removeCloudPrompt,
+  retryCloudPrompt,
+  type QueuedCloudPrompt
+} from './cloud-prompt-queue'
 import { cloudPromptErrorMessage } from './cloud-workspace-copy'
 import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
 
@@ -28,11 +33,13 @@ export function CloudPromptQueueSection(props: {
       <View style={styles.card}>
         {props.queue.map((prompt, index) => {
           const failed = prompt.status === 'failed'
+          // A send cut off by the app being killed waits like a queued prompt and can be removed.
+          const sending = isCloudPromptSending(prompt)
           const state = failed
             ? t('cloud.prompt.notSent', 'Not sent: {{reason}}', {
                 reason: cloudPromptErrorMessage(prompt.error, t)
               })
-            : prompt.status === 'delivering'
+            : sending
               ? t('cloud.prompt.delivering', 'Sending…')
               : props.awake
                 ? t('cloud.prompt.waitingConnect', 'Waiting to connect')
@@ -61,7 +68,7 @@ export function CloudPromptQueueSection(props: {
                   {`${cloudAgentLabel(prompt.agent)} · ${state}`}
                 </Text>
               </View>
-              {prompt.status === 'delivering' ? (
+              {sending ? (
                 <ActivityIndicator size="small" color={colors.textMuted} />
               ) : (
                 <View style={styles.queueButtons} importantForAccessibility="no-hide-descendants">

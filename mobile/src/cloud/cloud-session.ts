@@ -6,6 +6,7 @@ import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle
 import { CloudRequestError, type CloudControlPlane } from './cloud-control-plane-request'
 import { clearCloudEnrollment, loadCloudDeviceIdentity } from './cloud-device-identity'
 import { signCloudDeviceToken } from './cloud-device-token'
+import { clearCloudPromptQueue } from './cloud-prompt-queue'
 import { clearCloudWorkspaceLinks, cloudWorkspaceHostIds } from './cloud-workspace-links'
 
 /** The control plane as this enrolled phone, or null before enrollment. */
@@ -52,6 +53,8 @@ export async function forgetAllCloudAccess(removal: CloudHostRemoval): Promise<v
     )
   }
   await clearCloudWorkspaceLinks()
+  // Prompt text is plaintext on the phone and keyed only by workspace.
+  await clearCloudPromptQueue().catch(() => undefined)
   await clearCloudEnrollment()
 }
 

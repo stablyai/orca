@@ -24,6 +24,8 @@ const QueuedPromptSchema = z.object({
 export type QueuedCloudPrompt = z.infer<typeof QueuedPromptSchema>
 
 const listeners = new Set<() => void>()
+/** Workspaces with a delivery running in this app process. */
+const inFlight = new Set<string>()
 let mutation: Promise<unknown> = Promise.resolve()
 
 async function read(): Promise<QueuedCloudPrompt[]> {
@@ -103,13 +105,30 @@ function markCloudPrompt(
   }))
 }
 
+/** A `delivering` prompt with no delivery running was cut off (app killed or suspended mid-send). */
+function interrupted(entry: QueuedCloudPrompt): boolean {
+  return entry.status === 'delivering' && !inFlight.has(entry.sandboxId)
+}
+
+export function isCloudPromptSending(entry: QueuedCloudPrompt): boolean {
+  return entry.status === 'delivering' && inFlight.has(entry.sandboxId)
+}
+
 export function markWaitingCloudPromptsFailed(sandboxId: string, error: string): Promise<void> {
   return mutate((queue) => ({
-    next: queue.map((entry) =>
-      entry.sandboxId === sandboxId && entry.status === 'queued'
-        ? { ...entry, status: 'failed' as const, error }
+    next: queue.map((entry) => {
+      if (entry.sandboxId !== sandboxId) {
+        return entry
+      }
+      if (entry.status === 'queued') {
+        return { ...entry, status: 'failed' as const, error }
+      }
+      // A send cut off mid-launch: 'not_connected' keeps its operation id (the host dedupes it)
+      // and requeues it on the next attach.
+      return interrupted(entry)
+        ? { ...entry, status: 'failed' as const, error: 'not_connected' }
         : entry
-    ),
+    }),
     result: undefined
   }))
 }
@@ -152,6 +171,11 @@ export function removeCloudPrompt(id: string): Promise<void> {
   return mutate((queue) => ({ next: queue.filter((entry) => entry.id !== id), result: undefined }))
 }
 
+/** Signed out: nothing typed under the old session may be shown or sent under the next one. */
+export function clearCloudPromptQueue(): Promise<void> {
+  return mutate(() => ({ next: [], result: undefined }))
+}
+
 /** The workspaces are gone: nothing queued for them can ever be delivered. */
 export function removeCloudPromptsFor(sandboxIds: ReadonlySet<string>): Promise<void> {
   return mutate((queue) => ({
@@ -164,8 +188,6 @@ export function subscribeCloudPromptQueue(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
-
-const inFlight = new Set<string>()
 
 /** Waiting prompts go out in order; failed ones wait for the user's Retry so one bad prompt never
  *  blocks the rest. `delivering` ones (app killed mid-send) are resent with the same operation id,
