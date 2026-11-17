@@ -4,6 +4,43 @@
 // placeholder so a restart can put the hold back. Per Orca profile, on this device; never the
 // launch's env, command or secrets, only what re-planning the launch needs.
 import { useAppStore } from '@/store'
+import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
+
+/**
+ * The composer's non-secret launch choices (model, effort, permission mode, chat or terminal), so a
+ * launch restored after a restart starts the way it was asked for. Plain JSON; never env or command.
+ */
+export type HeldCloudLaunchOptions = Pick<
+  CreateWebRuntimeSessionTerminalOnHostArgs,
+  | 'launchAgent'
+  | 'agentArgs'
+  | 'launchPreferences'
+  | 'sessionOptions'
+  | 'extraAgentArgs'
+  | 'promptDelivery'
+  | 'viewMode'
+>
+
+/** The launch options worth keeping across a restart, from a create's args. */
+export function heldLaunchOptions({
+  launchAgent,
+  agentArgs,
+  launchPreferences,
+  sessionOptions,
+  extraAgentArgs,
+  promptDelivery,
+  viewMode
+}: CreateWebRuntimeSessionTerminalOnHostArgs): HeldCloudLaunchOptions {
+  return {
+    ...(launchAgent !== undefined ? { launchAgent } : {}),
+    ...(agentArgs !== undefined ? { agentArgs } : {}),
+    ...(launchPreferences !== undefined ? { launchPreferences } : {}),
+    ...(sessionOptions !== undefined ? { sessionOptions } : {}),
+    ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}),
+    ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+    ...(viewMode !== undefined ? { viewMode } : {})
+  }
+}
 
 export type HeldCloudLaunchRecord = {
   environmentId: string
@@ -14,6 +51,8 @@ export type HeldCloudLaunchRecord = {
   prompt: string | null
   cwd: string | null
   targetGroupId: string | null
+  /** Absent on records written before the options were kept: those start with host defaults. */
+  options?: HeldCloudLaunchOptions
   createdAt: number
 }
 
@@ -51,6 +90,8 @@ function isRecord(value: unknown): value is HeldCloudLaunchRecord {
     (record.prompt === null || typeof record.prompt === 'string') &&
     (record.cwd === null || typeof record.cwd === 'string') &&
     (record.targetGroupId === null || typeof record.targetGroupId === 'string') &&
+    (record.options === undefined ||
+      (typeof record.options === 'object' && record.options !== null && !Array.isArray(record.options))) &&
     typeof record.createdAt === 'number'
   )
 }

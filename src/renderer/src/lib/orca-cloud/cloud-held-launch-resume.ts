@@ -124,6 +124,8 @@ async function resumeOne(
   }
   await settleHeldPlaceholder({
     args: {
+      // The composer's choices first, so the record's own identity fields always win.
+      ...record.options,
       worktreeId: record.worktreeId,
       environmentId: record.environmentId,
       agent: record.agent,
