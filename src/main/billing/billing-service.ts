@@ -10,7 +10,9 @@ import { loadPlanCatalog } from './plan-catalog-client'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { runWithFreshOrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { cachedBillingToken, forgetBillingToken } from './billing-token-cache'
 import {
+  BillingServiceError,
   fetchEntitlement,
   fetchTeamPlans,
   mintBillingToken,
@@ -93,18 +95,27 @@ function prepare(userDataPath: string): Ready {
         auth.config,
         active,
         userDataPath,
-        async (session) =>
-          call(
-            // The team this device shows, from the same profile whose session this is (a local
-            // profile switch mid-call must not pair one profile's session with another's team);
-            // never auth's shared "active team".
-            await mintBillingToken(
-              endpoints,
-              session.accessToken,
-              active.profile.cloud?.activeOrgId ?? null
-            ),
-            endpoints
+        async (session) => {
+          // The team this device shows, from the same profile whose session this is (a local
+          // profile switch mid-call must not pair one profile's session with another's team);
+          // never auth's shared "active team".
+          const orgId = active.profile.cloud?.activeOrgId ?? null
+          const key = `${active.profile.id}:${active.profile.cloud?.userId ?? ''}:${orgId ?? ''}`
+          const token = await cachedBillingToken(key, () =>
+            mintBillingToken(endpoints, session.accessToken, orgId)
           )
+          try {
+            return await call(token, endpoints)
+          } catch (error) {
+            if (
+              error instanceof BillingServiceError &&
+              (error.statusCode === 401 || error.statusCode === 403)
+            ) {
+              forgetBillingToken(key, token)
+            }
+            throw error
+          }
+        }
       )
       return result.status === 'ok' ? result.value : 'signed-out'
     }

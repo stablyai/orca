@@ -2123,7 +2123,6 @@
             "2f6c78a039": "Failed to refresh profile auth",
             "a37b5e6d37": "Signed out of Orca",
             "83600521e7": "Failed to sign out",
-            "76deec8f58": "Failed to switch organization",
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
@@ -8690,7 +8689,8 @@
           "personal": "Personal account",
           "switched": "Switched to {{value0}}",
           "triggerLabel": "Team: {{value0}}, switch teams",
-          "triggerPersonal": "Personal account, switch teams"
+          "triggerPersonal": "Personal account, switch teams",
+          "signInAgain": "Sign in to Orca again to switch teams."
         },
         "DeleteCloudWorkspace": {
           "title": "Delete {{name}}?",
@@ -29280,7 +29280,8 @@
       "title": "Orca Cloud isn’t turned on for your team yet",
       "lead": "Your team has a plan, but Orca Cloud isn’t turned on for it yet. Try again in a few minutes, or contact us and we’ll turn it on.",
       "leadNoContact": "Your team has a plan, but Orca Cloud isn’t turned on for it yet. Try again in a few minutes."
-    }
+    },
+    "startFailed": "Couldn’t start setup. Try again."
   },
   "orcaCloudSignInSheet": {
     "title": "Agents in Orca Cloud",

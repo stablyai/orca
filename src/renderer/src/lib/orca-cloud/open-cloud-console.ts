@@ -10,14 +10,18 @@ import type {
 
 let opening: OrcaCloudConsoleSection | null = null
 
-/** `billingHint`: the plan and period picked in the plans dialog, for the billing page to preselect. */
+/**
+ * `billingHint`: the plan and period picked in the plans dialog, for the billing page to preselect.
+ * Resolves true once the browser opened (signed in or not), false when it didn't (or a click
+ * already in flight is opening it).
+ */
 export async function openCloudConsole(
   section: OrcaCloudConsoleSection,
   billingHint?: OrcaCloudConsoleBillingHint
-): Promise<void> {
+): Promise<boolean> {
   // A double click mints one code, not two.
   if (opening === section) {
-    return
+    return false
   }
   opening = section
   try {
@@ -28,7 +32,9 @@ export async function openCloudConsole(
       toast.error(
         translate('settings.cloudConsole.openFailed', 'Couldn’t open the browser. Try again.')
       )
-    } else if (result.ticketError) {
+      return false
+    }
+    if (result.ticketError) {
       // The page opened, but not signed in: say why the browser asks for a sign-in.
       toast.warning(
         translate('settings.cloudConsole.signInFailed', 'Couldn’t sign you in to the console'),
@@ -40,10 +46,12 @@ export async function openCloudConsole(
         }
       )
     }
+    return true
   } catch {
     toast.error(
       translate('settings.cloudConsole.openFailed', 'Couldn’t open the browser. Try again.')
     )
+    return false
   } finally {
     opening = null
   }

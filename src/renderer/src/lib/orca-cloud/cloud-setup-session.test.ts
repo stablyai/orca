@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const selectOrcaProfileOrg = vi.hoisted(() => vi.fn(async () => undefined))
+const selectOrcaProfileOrg = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ status: string } | null> => ({ status: 'selected' }))
+)
 const storeState = vi.hoisted(() => ({
   orcaProfileAuthStatus: { cloud: { activeOrgId: undefined as string | undefined } },
   selectOrcaProfileOrg
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => storeState } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 import type { CloudSetupSession } from '../../../../shared/orca-cloud-setup'
 import {
@@ -119,6 +122,30 @@ describe('cloud setup session (renderer)', () => {
     expect(activeCloudSetupSessionId()).toBeNull()
 
     // Finished: no more polls.
+    await vi.advanceTimersByTimeAsync(SETUP_FAST_POLL_MS * 3)
+    expect(cloudSetupGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('a failed switch to the setup team holds the team row and retries on the next poll', async () => {
+    const finished = session({
+      steps: [
+        { id: 'account', state: 'done' },
+        { id: 'team', state: 'done' },
+        { id: 'github', state: 'done' }
+      ],
+      team: { orgId: 'org_new', name: 'acme', created: true },
+      finished: true
+    })
+    cloudSetupGet.mockResolvedValue({ status: 'ok', session: finished })
+    selectOrcaProfileOrg.mockResolvedValueOnce({ status: 'failed' })
+    await refreshCloudSetupSession(ID)
+    // Not "All set" under the old account: the team row still reads as checking.
+    expect(getCloudSetupSnapshot(ID)?.steps[1]).toMatchObject({ id: 'team', state: 'loading' })
+
+    await vi.advanceTimersByTimeAsync(SETUP_FAST_POLL_MS)
+    expect(selectOrcaProfileOrg).toHaveBeenCalledTimes(2)
+    expect(getCloudSetupSnapshot(ID)?.steps[1]).toMatchObject({ id: 'team', state: 'done' })
+    // Switched: the finished session stops polling.
     await vi.advanceTimersByTimeAsync(SETUP_FAST_POLL_MS * 3)
     expect(cloudSetupGet).toHaveBeenCalledTimes(2)
   })

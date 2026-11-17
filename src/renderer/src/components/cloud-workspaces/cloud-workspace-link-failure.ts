@@ -9,6 +9,7 @@ import {
   type CloudWorkspaceLinkTarget
 } from '../../../../shared/cloud-workspaces/cloud-workspaces-wire'
 import { describeError } from './cloud-workspace-errors'
+import { teamSwitchFailedCopy } from '@/components/sidebar/account-menu/switch-active-team'
 
 type Failure = { error: string; reason?: string; orgId?: string }
 
@@ -61,7 +62,14 @@ function offerTeamSwitch(orgId: string | undefined, label: string, retry: () => 
       action: {
         label: translate('auto.components.cloudWorkspaces.linkSwitchTeam', 'Switch and open'),
         onClick: () => {
-          void state.selectOrcaProfileOrg(org.orgId).then(retry)
+          void state.selectOrcaProfileOrg(org.orgId).then((result) => {
+            const failed = teamSwitchFailedCopy(result)
+            if (failed) {
+              toast.error(failed)
+              return
+            }
+            retry()
+          })
         }
       }
     }

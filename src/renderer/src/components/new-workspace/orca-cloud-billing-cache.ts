@@ -33,6 +33,14 @@ export function prefetchOrcaCloudBilling(force = false): Promise<void> {
 }
 
 /**
+ * A polling tick: joins a read that is still running (never supersedes it, so a read slower than
+ * the poll interval still lands), otherwise starts a new one.
+ */
+export function pollOrcaCloudBilling(): Promise<void> {
+  return refreshBillingStatus()
+}
+
+/**
  * After billing changes in-app (overage, cap) the cached read is wrong: refetch now if anyone is
  * looking. `refetchNow: false` only marks it stale, for fixes that finish elsewhere (plans,
  * portal), so the next mount or focus reads again instead of trusting a 30s-fresh answer.

@@ -25,6 +25,7 @@ function flow(rows: CloudSetupStep[], teamSwitch = false): CloudSetupFlow {
     cancelSignIn: noop,
     abandon: noop,
     inBrowser: false,
+    startFailed: false,
     error: null,
     canManageBilling: true,
     teamAction: teamSwitch ? switchTeamAction : null,
