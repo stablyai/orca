@@ -18,6 +18,10 @@ import {
 } from './profile-cloud-refresh-replay-guard'
 import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import {
+  isOrcaCloudTeamRefreshPending,
+  settleOrcaCloudTeamRefresh
+} from './profile-cloud-team-refresh-pending'
+import {
   reconnectReasonFromRefusal,
   rememberReconnectReason
 } from './profile-cloud-reconnect-reason'
@@ -224,14 +228,16 @@ export async function readFreshOrcaCloudSession(
   ) {
     return { status: 'reconnect-required' }
   }
-  if (!shouldRefreshCloudSession(session.session)) {
+  if (
+    !shouldRefreshCloudSession(session.session) &&
+    !isOrcaCloudTeamRefreshPending(active.profile.id)
+  ) {
     return { status: 'found', session: session.session }
   }
   try {
-    return {
-      status: 'found',
-      session: await refreshStoredCloudSession(config, active, userDataPath, session.session)
-    }
+    const refreshed = await refreshStoredCloudSession(config, active, userDataPath, session.session)
+    settleOrcaCloudTeamRefresh(active.profile.id)
+    return { status: 'found', session: refreshed }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
       rememberRefusalReason(active.profile.id, error)
