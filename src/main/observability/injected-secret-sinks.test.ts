@@ -83,7 +83,8 @@ describe('daemon file log', () => {
 describe('relayed worker spans', () => {
   it('are redacted again in main, where stored-key values are known', async () => {
     const { recordRelayedSpan, setActiveSink } = await import('./tracer')
-    const { registerRedactedSecretValue: register } = await import('./redactor')
+    const { registerRedactedSecretValue: register } =
+      await import('../../shared/observability/redactor')
     register(STORED_KEY)
     const pushed: unknown[] = []
     setActiveSink({ push: (record) => pushed.push(record), flush() {}, close() {} })
@@ -107,7 +108,8 @@ describe('emulator probe', () => {
   it('redacts RPC params (launch env, pairing codes) before logging them', async () => {
     vi.stubEnv('ORCA_EMULATOR_PROBE', '1')
     const { emulatorProbe } = await import('../emulator/emulator-probe')
-    const { registerRedactedSecretValue: register } = await import('./redactor')
+    const { registerRedactedSecretValue: register } =
+      await import('../../shared/observability/redactor')
     register(STORED_KEY)
     const lines: string[] = []
     const spy = vi.spyOn(console, 'log').mockImplementation((line: string) => {

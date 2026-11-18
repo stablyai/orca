@@ -59,11 +59,11 @@ describe('the chat composer under a held cloud launch', () => {
         paneKey="tab-1:leaf-1"
         targetPtyId={null}
         agent="claude"
-        unavailableHint="Set up Claude above to start"
+        placeholderHint="Set up Claude above to start"
       />
     )
     expect(captured.props?.disabled).toBe(true)
-    expect(captured.props?.unavailableHint).toBe('Set up Claude above to start')
+    expect(captured.props?.placeholderHint).toBe('Set up Claude above to start')
   })
 
   it('without a hold it takes input as before', () => {
@@ -76,6 +76,6 @@ describe('the chat composer under a held cloud launch', () => {
       />
     )
     expect(captured.props?.disabled).toBe(false)
-    expect(captured.props?.unavailableHint).toBeUndefined()
+    expect(captured.props?.placeholderHint).toBeUndefined()
   })
 })

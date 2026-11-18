@@ -8,6 +8,7 @@ import type {
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
 import { getProfileUserDataPath } from './profile-storage-paths'
+import type { OrcaCloudSetupSignIn } from './cloud-auth/profile-cloud-sign-in-session-data'
 import {
   connectCurrentOrcaProfile,
   createCloudLinkedOrcaProfile,
@@ -96,11 +97,15 @@ export class OrcaAccountService {
     return { previous, links: links && links.ownerUserIds.length > 0 ? links : null }
   }
 
-  async connect(): Promise<ConnectCurrentOrcaProfileResult> {
+  /** `setup`: cloud setup's sign-in (which carries on into setup), or a plain one that may skip the browser. */
+  async connect(
+    setup?: OrcaCloudSetupSignIn | { openBrowser?: boolean }
+  ): Promise<ConnectCurrentOrcaProfileResult> {
     const result = await connectCurrentOrcaProfile(
       this.userDataPath(),
       this.openBrowser,
-      this.mayCommit
+      this.mayCommit,
+      setup
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
@@ -148,7 +153,7 @@ export class OrcaAccountService {
     return result
   }
 
-  async selectOrg(orgId: string): Promise<SelectOrcaProfileOrgResult> {
+  async selectOrg(orgId: string | null): Promise<SelectOrcaProfileOrgResult> {
     const result = await selectCurrentOrcaProfileOrg(this.userDataPath(), orgId)
     if (result.status === 'selected') {
       this.hooks.onAuthMutation?.()

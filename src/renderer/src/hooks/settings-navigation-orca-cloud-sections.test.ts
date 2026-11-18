@@ -22,6 +22,8 @@ function options(patch: Partial<SettingsNavigationBuildOptions>): SettingsNaviga
     isLocalWindowsHost: false,
     isWindowsTerminalHost: false,
     isWebClient: false,
+    botsEnabled: false,
+    bots: [],
     hostQueuesMessages: false,
     managedBrowserCreationEnabled: true,
     mobileEmulatorCreationEnabled: true,

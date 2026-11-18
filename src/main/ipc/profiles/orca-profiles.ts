@@ -286,5 +286,5 @@ export function registerOrcaProfileHandlers(
   )
 
   registerOrcaProfileOrgMemberHandlers()
-  registerOrcaProfileBillingHandlers(store)
+  registerOrcaProfileBillingHandlers(store, (setup) => orcaAccount.connect(setup))
 }

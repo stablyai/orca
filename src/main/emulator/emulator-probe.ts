@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { redactValue } from '../observability/redactor'
+import { redactValue } from '../../shared/observability/redactor'
 
 // Opt in because probe data can include typed text and local paths. RPC params can carry launch env
 // (agent API keys) and pairing material, so payloads pass the observability redactor first.

@@ -28,6 +28,8 @@ export type NativeChatComposerFieldProps = {
   canSend: boolean
   /** Replaces the default placeholder and any suggestion: why input is unavailable. */
   placeholderHint?: string | undefined
+  /** Why a held cloud launch is waiting (sign in, set up), shown as the placeholder. */
+  heldHint?: string | undefined
   /** A room's hint, shown only while there is no prompt suggestion to show (and take with Tab). */
   idleHint?: string | undefined
   /** The agent's suggested next prompt, shown in the placeholder's place; Tab takes it. */

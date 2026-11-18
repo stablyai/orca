@@ -1,3 +1,4 @@
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   Copy,
   ExternalLink,

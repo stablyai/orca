@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { redactString, redactValue, registerRedactedSecretValue } from './redactor'
+import {
+  redactString,
+  redactValue,
+  registerRedactedSecretValue
+} from '../../shared/observability/redactor'
 
 // Credentials Orca injects into agent processes (cloud secrets, stored agent keys, GitHub tokens,
 // pairing codes) must not survive any redaction pass, whatever shape the provider gives them.

@@ -7,9 +7,12 @@ import { worktreeListRowStyles as styles } from './worktree-list-row-styles'
 export function HostContextPill({
   hostId,
   label,
-  healthLabel
+  healthLabel,
+  cloud
 }: {
   hostId: ExecutionHostId | undefined
+  /** An Orca Cloud workspace's host shows the cloud glyph. */
+  cloud?: boolean
   label: string | undefined
   healthLabel: string | undefined
 }) {
@@ -18,7 +21,7 @@ export function HostContextPill({
       style={[styles.childBadge, styles.hostBadge]}
       accessibilityLabel={[label, healthLabel].filter(Boolean).join(', ')}
     >
-      <HostKindIcon hostId={hostId} size={10} />
+      <HostKindIcon hostId={hostId} size={10} cloud={cloud} />
       {label ? (
         <Text style={[styles.childBadgeText, styles.hostBadgeText]} numberOfLines={1}>
           {label}

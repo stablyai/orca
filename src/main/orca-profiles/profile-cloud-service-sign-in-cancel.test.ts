@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { OrcaCloudSignInEnd, OrcaProfileCloudSummary } from '../../shared/orca-profiles/orca-profiles'
+import type {
+  OrcaCloudSignInEnd,
+  OrcaProfileCloudSummary
+} from '../../shared/orca-profiles/orca-profiles'
 
 const { beginOrcaCloudPkceFlowMock, exchangeOrcaCloudAuthCodeMock, safeStorageMock } = vi.hoisted(
   () => ({
@@ -114,7 +117,7 @@ describe('Orca Cloud sign-in cancel, supersede and timeout', () => {
 
   it('Cancel while the browser is open ends the sign-in and clears progress', async () => {
     pendingBrowser()
-    const connect = connectCurrentOrcaProfile(userDataPath)
+    const connect = connectCurrentOrcaProfile(userDataPath, async () => undefined)
     await vi.waitFor(() => expect(getOrcaCloudSignInProgress()).not.toBeNull())
     cancelOrcaCloudSignIn()
     expect(getOrcaCloudSignInProgress()).toBeNull()
@@ -136,7 +139,7 @@ describe('Orca Cloud sign-in cancel, supersede and timeout', () => {
         capabilities: { flags: {}, refreshedAt: 1 }
       }
     })
-    const connect = connectCurrentOrcaProfile(userDataPath)
+    const connect = connectCurrentOrcaProfile(userDataPath, async () => undefined)
     await vi.waitFor(() => expect(beginOrcaCloudPkceFlowMock).toHaveBeenCalled())
     browser.answer(code)
     await vi.waitFor(() => expect(exchangeOrcaCloudAuthCodeMock).toHaveBeenCalled())
@@ -149,8 +152,8 @@ describe('Orca Cloud sign-in cancel, supersede and timeout', () => {
   it('a second sign-in replaces the first: the first closes, the second signs in', async () => {
     pendingBrowser()
     const second = pendingBrowser()
-    const first = connectCurrentOrcaProfile(userDataPath)
-    const later = connectCurrentOrcaProfile(userDataPath)
+    const first = connectCurrentOrcaProfile(userDataPath, async () => undefined)
+    const later = connectCurrentOrcaProfile(userDataPath, async () => undefined)
     await expect(first).resolves.toMatchObject({ status: 'cancelled' })
     expect(getOrcaCloudSignInProgress()).not.toBeNull()
     second.answer(code)
@@ -167,7 +170,7 @@ describe('Orca Cloud sign-in cancel, supersede and timeout', () => {
       }
     })
     const browser = pendingBrowser()
-    const connect = connectCurrentOrcaProfile(userDataPath)
+    const connect = connectCurrentOrcaProfile(userDataPath, async () => undefined)
     await vi.waitFor(() => expect(beginOrcaCloudPkceFlowMock).toHaveBeenCalled())
     browser.fail(new Error('orca_cloud_auth_timeout'))
     await expect(connect).resolves.toMatchObject({ status: 'timed-out' })

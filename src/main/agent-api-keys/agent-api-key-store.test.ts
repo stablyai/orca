@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { redactString } from '../observability/redactor'
+import { redactString } from '../../shared/observability/redactor'
 import { AgentApiKeyStore } from './agent-api-key-store'
 
 const ANTHROPIC = 'sk-ant-api03-store-test-value-0001'
