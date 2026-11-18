@@ -70,11 +70,13 @@ export function getCloudArchiveFailure(workspaceId: string): string | undefined 
 // The snapshot is the entry itself (a new object on every write): the React Compiler memoizes a
 // read the hook doesn't take from useSyncExternalStore, so a version-only snapshot never re-rendered.
 export function useOptimisticArchive(workspaceId: string): OptimisticArchive | undefined {
-  return useSyncExternalStore(subscribe, () => archives.get(workspaceId))
+  const readSnapshot = () => archives.get(workspaceId)
+  return useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
 }
 
 export function useCloudArchiveFailure(workspaceId: string): string | undefined {
-  return useSyncExternalStore(subscribe, () => failures.get(workspaceId))
+  const readSnapshot = () => failures.get(workspaceId)
+  return useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
 }
 
 export function resetOptimisticCloudArchivesForTests(): void {

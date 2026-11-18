@@ -54,7 +54,7 @@ export async function activateBackendRuntime(
     registerCleanup
   )
   // The imports below hold the event loop ~100 ms; let the daemon fork first and boot alongside.
-  const { daemonLaunchHeadStart } = await import('../orcad/daemon/orcad-daemon-supervision')
+  const { daemonLaunchHeadStart } = await import('../orcad/daemon/orcad-daemon-launch-head-start')
   await daemonLaunchHeadStart(daemonStartup)
   const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
   const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
