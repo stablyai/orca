@@ -5,8 +5,8 @@ import type {
 
 type ProgressListener = (progress: OrcaCloudSignInProgress | null, end?: OrcaCloudSignInEnd) => void
 
-// One sign-in at a time: a newer attempt cancels the older one (its loopback listener closes), and
-// Cancel clears the pending state at once, so nothing can leave the app stuck on "Signing in…".
+// Only the newest attempt owns progress; late updates from older attempts are ignored. Cancel
+// aborts the pending attempt and clears the state at once, so nothing is stuck on "Signing in…".
 let current: { attempt: number; link: string | null; cancel: () => void } | null = null
 const listeners = new Set<ProgressListener>()
 
@@ -45,13 +45,12 @@ export function onOrcaCloudSignInProgressChanged(listener: ProgressListener): ()
   }
 }
 
-/** Starts tracking `attempt`; an older pending attempt is cancelled (a second click supersedes it). */
+/**
+ * Starts tracking `attempt`, which now owns progress. An older attempt is left to finish: its
+ * exchange is discarded as superseded, and its tab still says how the sign-in ended.
+ */
 export function startOrcaCloudSignInProgress(attempt: number, cancel: () => void): void {
-  const previous = current
   update({ attempt, link: null, cancel })
-  if (previous && previous.attempt !== attempt) {
-    cancelQuietly(previous.cancel)
-  }
 }
 
 export function setOrcaCloudSignInLink(attempt: number, link: string | null): void {

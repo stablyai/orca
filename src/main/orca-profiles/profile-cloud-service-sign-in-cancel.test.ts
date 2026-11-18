@@ -149,19 +149,6 @@ describe('Orca Cloud sign-in cancel, supersede and timeout', () => {
     expect(getCurrentOrcaProfileAuthStatus(userDataPath).state).not.toBe('connected')
   })
 
-  it('a second sign-in replaces the first: the first closes, the second signs in', async () => {
-    pendingBrowser()
-    const second = pendingBrowser()
-    const first = connectCurrentOrcaProfile(userDataPath, async () => undefined)
-    const later = connectCurrentOrcaProfile(userDataPath, async () => undefined)
-    await expect(first).resolves.toMatchObject({ status: 'cancelled' })
-    expect(getOrcaCloudSignInProgress()).not.toBeNull()
-    second.answer(code)
-    await expect(later).resolves.toMatchObject({ status: 'connected' })
-    expect(getOrcaCloudSignInProgress()).toBeNull()
-    expect(getCurrentOrcaProfileAuthStatus(userDataPath).cloud?.email).toBe('nina@example.com')
-  })
-
   it('a timed-out sign-in clears progress and says it did not finish', async () => {
     const ends: (OrcaCloudSignInEnd | undefined)[] = []
     onOrcaCloudSignInProgressChanged((progress, end) => {

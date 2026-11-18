@@ -61,11 +61,9 @@ describe('PKCE loopback for cloud setup', () => {
     expect(code.code).toBe('the-code')
     expect(code.redirect).toBeTypeOf('function')
     code.redirect('https://auth.test/cloud/setup/start?session=cs_x&ticket=t')
-    const response = await browser
-    expect(response.status).toBe(302)
-    expect(response.headers.get('location')).toBe(
-      'https://auth.test/cloud/setup/start?session=cs_x&ticket=t'
-    )
+    // The held tab already answered 200, so it continues with a refresh and a link, not a 302.
+    const page = await (await browser).text()
+    expect(page).toContain('https://auth.test/cloud/setup/start?session=cs_x&#38;ticket=t')
   })
 
   it('shows the signed-in page when setup has nowhere to go (or an unsafe URL)', async () => {
@@ -181,7 +179,7 @@ describe('openBrowser connect options', () => {
     expect(pkceSignInOptions(undefined)).toEqual({ openBrowser: true })
     expect(pkceSignInOptions({ openBrowser: false })).toEqual({ openBrowser: false })
     expect(pkceSignInOptions({ authorizeParams: { setup: '1' }, openBrowser: false })).toEqual({
-      openBrowser: async () => undefined,
+      openBrowser: false,
       authorizeParams: { setup: '1' }
     })
   })

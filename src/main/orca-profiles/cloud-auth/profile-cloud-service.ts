@@ -42,7 +42,6 @@ import {
 } from './profile-cloud-dev-service'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
 import {
-  cancelOrcaCloudSignIn,
   endOrcaCloudSignInProgress,
   setOrcaCloudSignInLink,
   startOrcaCloudSignInProgress
@@ -61,8 +60,7 @@ export { selectCurrentOrcaProfileOrg } from '../cloud-org/profile-cloud-org-sele
 
 function invalidateOutstandingCloudConnectAttempts(): number {
   const epoch = connectAttempts.supersedeCloudConnectAttempts()
-  // Also closes the pending loopback listener, so a late browser callback has nowhere to land.
-  cancelOrcaCloudSignIn()
+  endOrcaCloudSignInProgress()
   return epoch
 }
 

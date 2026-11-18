@@ -34,8 +34,7 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('./profile-cloud-pkce', () => ({
-  beginOrcaCloudPkceFlow: beginOrcaCloudPkceFlowMock,
-  pkceSignInOptions: () => ({})
+  beginOrcaCloudPkceFlow: beginOrcaCloudPkceFlowMock
 }))
 
 vi.mock('./profile-cloud-client', () => ({
@@ -105,8 +104,6 @@ describe('Orca cloud overlapping connect', () => {
       nonce: string
       redirectUri: string
       state: string
-      respond: (outcome: unknown) => void
-      redirect: (location: string) => void
     }) => void
     beginOrcaCloudPkceFlowMock
       .mockReturnValueOnce(
@@ -119,9 +116,7 @@ describe('Orca cloud overlapping connect', () => {
         codeVerifier: 'later-verifier',
         nonce: 'later-nonce',
         redirectUri: 'http://127.0.0.1:4101/auth/callback',
-        state: 'later-state',
-        respond: vi.fn(),
-        redirect: vi.fn()
+        state: 'later-state'
       })
     exchangeOrcaCloudAuthCodeMock.mockImplementation(async (_config, args) => ({
       accessToken: 'access-token',
@@ -142,9 +137,7 @@ describe('Orca cloud overlapping connect', () => {
       codeVerifier: 'earlier-verifier',
       nonce: 'earlier-nonce',
       redirectUri: 'http://127.0.0.1:4100/auth/callback',
-      state: 'earlier-state',
-      respond: vi.fn(),
-      redirect: vi.fn()
+      state: 'earlier-state'
     })
     await expect(first).resolves.toMatchObject({ status: 'cancelled' })
     expect(exchangeOrcaCloudAuthCodeMock).toHaveBeenCalledTimes(1)
@@ -251,8 +244,6 @@ describe('Orca cloud overlapping connect', () => {
       nonce: string
       redirectUri: string
       state: string
-      respond: (outcome: unknown) => void
-      redirect: (location: string) => void
     }
     let finishEarlierPkce!: (value: PkceCode) => void
     let finishLaterPkce!: (value: PkceCode) => void
@@ -283,12 +274,9 @@ describe('Orca cloud overlapping connect', () => {
       codeVerifier: 'earlier-verifier',
       nonce: 'earlier-nonce',
       redirectUri: 'http://127.0.0.1:4100/auth/callback',
-      state: 'earlier-state',
-      respond: vi.fn(),
-      redirect: vi.fn()
+      state: 'earlier-state'
     })
-    // The later sign-in replaced the earlier one, so the earlier callback can't link anything.
-    await expect(earlier).resolves.toMatchObject({ status: 'cancelled' })
+    await expect(earlier).resolves.toMatchObject({ status: 'connected' })
     await expect(signOutCurrentOrcaProfile(userDataPath)).resolves.toMatchObject({
       status: 'signed-out'
     })
@@ -297,12 +285,10 @@ describe('Orca cloud overlapping connect', () => {
       codeVerifier: 'later-verifier',
       nonce: 'later-nonce',
       redirectUri: 'http://127.0.0.1:4101/auth/callback',
-      state: 'later-state',
-      respond: vi.fn(),
-      redirect: vi.fn()
+      state: 'later-state'
     })
     await expect(later).resolves.toMatchObject({ status: 'cancelled' })
-    expect(exchangeOrcaCloudAuthCodeMock).not.toHaveBeenCalled()
+    expect(exchangeOrcaCloudAuthCodeMock).toHaveBeenCalledTimes(1)
     expect(getCurrentOrcaProfileAuthStatus(userDataPath)).toMatchObject({ state: 'local' })
   })
 })
