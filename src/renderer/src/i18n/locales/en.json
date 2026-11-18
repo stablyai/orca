@@ -32843,5 +32843,8 @@
   },
   "progressCard": {
     "dismiss": "Dismiss"
+  },
+  "orcaProfiles": {
+    "teamSwitchRefreshPending": "Switched team. Couldn't refresh your access yet; retrying."
   }
 }
