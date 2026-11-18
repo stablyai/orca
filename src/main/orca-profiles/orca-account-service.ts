@@ -101,9 +101,13 @@ export class OrcaAccountService {
   async connect(
     setup?: OrcaCloudSetupSignIn | { openBrowser?: boolean }
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await (setup
-      ? connectCurrentOrcaProfile(this.userDataPath(), this.openBrowser, this.mayCommit, setup)
-      : connectCurrentOrcaProfile(this.userDataPath(), this.openBrowser, this.mayCommit))
+    // `setup` is passed only when given, so a plain sign-in calls the flow exactly as before.
+    const result = await connectCurrentOrcaProfile(
+      this.userDataPath(),
+      this.openBrowser,
+      this.mayCommit,
+      ...(setup ? ([setup] as const) : ([] as const))
+    )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
     }
