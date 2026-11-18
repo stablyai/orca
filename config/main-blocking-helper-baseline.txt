@@ -668,7 +668,7 @@
 7 src/main/ipc/ephemeral-vm-cloud.ts
 3 src/main/ipc/ephemeral-vm-forwarded-env.ts
 6 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
-12 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
+7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 12 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 15 src/main/ipc/filesystem/access/filesystem-auth.ts
 20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
@@ -1052,7 +1052,7 @@
 3 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
 5 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 3 src/main/orcad/host-runtime/orcad-entry.ts
-6 src/main/orcad/host-runtime/orcad-host-adapters.ts
+5 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
 1 src/main/orcad/host-runtime/orcad-session-search.ts
@@ -1069,7 +1069,7 @@
 14 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
-10 src/main/orcad/main.ts
+9 src/main/orcad/main.ts
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
 2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
@@ -1170,7 +1170,6 @@
 3 src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts
 2 src/main/persistence/profile-state/startup/profile-state-store-factory.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-connection.ts
-1 src/main/persistence/profile-state/writer/profile-state-writer-prewarm.ts
 1 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 1 src/main/persistence/window-save-divergence.ts
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
@@ -1293,7 +1292,7 @@
 1 src/main/runtime/construction/runtime-identity-state.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts
 4 src/main/runtime/files/file-mutations.ts
-5 src/main/runtime/files/file-reads.ts
+4 src/main/runtime/files/file-reads.ts
 1 src/main/runtime/files/file-target.ts
 1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
 1 src/main/runtime/files/staged-file-save-commands.ts
@@ -1618,7 +1617,7 @@
 3 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
-6 src/main/workspace-hooks/hooks.ts
+5 src/main/workspace-hooks/hooks.ts
 5 src/main/workspace-hooks/issue-command-file.ts
 5 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts

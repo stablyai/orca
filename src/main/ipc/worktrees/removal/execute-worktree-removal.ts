@@ -23,6 +23,7 @@ import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import { getWorkspacePortBlockForPath } from '../../../workspace-ports/workspace-port-block-registry'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
@@ -171,6 +172,8 @@ export async function executeWorktreeRemoval(
     !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
+      // The hook sees the workspace's own port block, which may not exist yet if no terminal opened.
+      await getWorkspacePortBlockForPath(canonicalWorktreePath).catch(() => null)
       const result = await runHook(
         'archive',
         canonicalWorktreePath,
