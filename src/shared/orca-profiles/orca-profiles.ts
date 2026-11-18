@@ -228,6 +228,8 @@ export type SelectOrcaProfileOrgResult =
       auth: OrcaProfileAuthStatus
       activeProfileId: string
       profiles: OrcaProfileSummary[]
+      /** The switch is saved, but access for the new team couldn't refresh yet; it retries on the next cloud call. */
+      refreshPending?: boolean
     }
   | {
       status: 'unconfigured' | 'reconnect-required'

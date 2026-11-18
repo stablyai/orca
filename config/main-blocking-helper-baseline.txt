@@ -998,7 +998,7 @@
 1 src/main/orca-profiles/cloud-mfa/profile-cloud-mfa-service.ts
 2 src/main/orca-profiles/cloud-mfa/profile-cloud-team-mfa-service.ts
 1 src/main/orca-profiles/cloud-org/profile-cloud-org-members-service.ts
-9 src/main/orca-profiles/cloud-org/profile-cloud-org-select-current.ts
+8 src/main/orca-profiles/cloud-org/profile-cloud-org-select-current.ts
 2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts

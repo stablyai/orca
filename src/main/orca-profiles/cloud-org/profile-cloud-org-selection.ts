@@ -10,9 +10,6 @@ import {
   readCloudSession
 } from '../cloud-session/profile-cloud-session-owner'
 
-export const ORG_SWITCH_REFRESH_FAILED =
-  "Couldn't refresh your Orca sign-in for the new team. Try again, or sign out and back in."
-
 export async function selectCloudOrg(input: {
   config: OrcaCloudAuthConfig
   active: ActiveOrcaProfileState

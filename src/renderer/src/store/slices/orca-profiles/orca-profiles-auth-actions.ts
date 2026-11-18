@@ -252,6 +252,15 @@ export const createOrcaProfilesAuthActions: StateCreator<
               }
             : {})
         })
+        if (result.status === 'selected' && result.refreshPending) {
+          // Not a failure: the new team is selected, and its access refreshes on the next cloud call.
+          toast.message(
+            translate(
+              'orcaProfiles.teamSwitchRefreshPending',
+              "Switched team. Couldn't refresh your access yet; retrying."
+            )
+          )
+        }
         // Quiet: each caller says what failed in its own words (teamSwitchFailedCopy), so one
         // failure is one toast.
         return result

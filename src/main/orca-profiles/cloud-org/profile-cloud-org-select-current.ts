@@ -9,7 +9,8 @@ import {
 } from '../cloud-auth/profile-cloud-auth-config'
 import { selectDevOrcaCloudOrg } from '../cloud-auth/profile-cloud-dev-service'
 import { getOrcaProfileAuthStatusFromProfile } from '../cloud-auth/profile-cloud-auth-status'
-import { ORG_SWITCH_REFRESH_FAILED, selectCloudOrg } from './profile-cloud-org-selection'
+import { selectCloudOrg } from './profile-cloud-org-selection'
+import { markOrcaCloudTeamRefreshPending } from '../cloud-session/profile-cloud-team-refresh-pending'
 import { forceRefreshOrcaCloudSession } from '../cloud-session/profile-cloud-session-refresh'
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { bumpOrcaCloudTokenEpoch } from '../cloud-token-epoch'
@@ -18,25 +19,30 @@ import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-confi
 /**
  * /auth/org moves the stored selection but not the access token, and auth (sandbox tokens
  * included) reads the team from that token. So the session refreshes at once to speak for the new
- * team, and every sandbox token cached in between is dropped. A failed refresh fails the switch.
+ * team, and every sandbox token cached in between is dropped. The switch is saved either way: a
+ * refresh that fails here is retried on the next cloud call (and the result says so).
  */
 async function refreshForNewTeam(
   config: OrcaCloudAuthConfig,
   userDataPath: string
 ): Promise<boolean> {
   const active = ensureActiveOrcaProfile(userDataPath)
-  const current = readCloudSession(active.profile.id, userDataPath)
-  if (current.status !== 'found') {
-    return false
+  try {
+    const current = readCloudSession(active.profile.id, userDataPath)
+    const refreshed =
+      current.status === 'found'
+        ? await forceRefreshOrcaCloudSession(config, active, userDataPath, current.session)
+        : null
+    if (refreshed?.status === 'found') {
+      return true
+    }
+  } catch {
+    // A network or server error: retried lazily below.
+  } finally {
+    bumpOrcaCloudTokenEpoch()
   }
-  const refreshed = await forceRefreshOrcaCloudSession(
-    config,
-    active,
-    userDataPath,
-    current.session
-  )
-  bumpOrcaCloudTokenEpoch()
-  return refreshed.status === 'found'
+  markOrcaCloudTeamRefreshPending(active.profile.id)
+  return false
 }
 
 function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfileAuthStatus {
@@ -84,18 +90,13 @@ export async function selectCurrentOrcaProfileOrg(
         auth: getOrcaProfileAuthStatusFromProfile(active, userDataPath)
       }
     }
-    if (!(await refreshForNewTeam(configState.config, userDataPath))) {
-      return {
-        status: 'failed',
-        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-        error: ORG_SWITCH_REFRESH_FAILED
-      }
-    }
+    const refreshed = await refreshForNewTeam(configState.config, userDataPath)
     return {
       status: 'selected',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),
       activeProfileId: list.activeProfileId,
-      profiles: list.profiles
+      profiles: list.profiles,
+      ...(refreshed ? {} : { refreshPending: true })
     }
   } catch (error) {
     return {
