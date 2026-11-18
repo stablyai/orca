@@ -21,7 +21,6 @@ import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-
 import { attachEphemeralVmRuntimeToWorkspace } from '../../ephemeral-vm/runtime-attachment'
 import { forgetInterruptedEphemeralVmProvision } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import { pendingVmCheckouts } from '../../ephemeral-vm/pending-vm-checkouts'
-import { registerEphemeralVmCloudRuntimeHandlers } from '../../hosted-sandbox/ephemeral-vm-cloud-runtime-handlers'
 import {
   parsePendingVmCheckouts,
   PENDING_VM_CHECKOUTS_CHANGED_CHANNEL
@@ -108,8 +107,6 @@ function registerPendingVmCheckoutHandlers(): void {
 }
 
 export function registerEphemeralVmRuntimeHandlers(store: Store): void {
-  // Orca Cloud: SSH on the same runtime records, delete preflight, and sleeping an unclaimed sandbox.
-  registerEphemeralVmCloudRuntimeHandlers(store)
   registerPendingVmCheckoutHandlers()
   ipcMain.removeHandler('ephemeralVm:attachWorkspace')
   ipcMain.removeHandler('ephemeralVm:listRuntimes')

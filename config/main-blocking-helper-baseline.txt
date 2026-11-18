@@ -628,6 +628,7 @@
 2 src/main/hosted-sandbox/cloud-workspace-ps-status.ts
 1 src/main/hosted-sandbox/cloud-workspace-target.ts
 1 src/main/hosted-sandbox/environments/hosted-environment-install.ts
+5 src/main/hosted-sandbox/ephemeral-vm-cloud-runtime-handlers.ts
 2 src/main/hosted-sandbox/hosted-git-access-ipc.ts
 3 src/main/hosted-sandbox/hosted-remote-desktop.ts
 5 src/main/hosted-sandbox/hosted-remote-sleep.ts
@@ -665,7 +666,7 @@
 2 src/main/ipc/custom-app-icon.ts
 22 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
-7 src/main/ipc/ephemeral-vm-cloud.ts
+8 src/main/ipc/ephemeral-vm-cloud.ts
 3 src/main/ipc/ephemeral-vm-forwarded-env.ts
 6 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
@@ -1291,6 +1292,7 @@
 3 src/main/runtime/construction/desktop-workspace-services.ts
 1 src/main/runtime/construction/runtime-identity-state.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts
+1 src/main/runtime/files/file-explorer-archive-path.ts
 4 src/main/runtime/files/file-mutations.ts
 4 src/main/runtime/files/file-reads.ts
 1 src/main/runtime/files/file-target.ts
