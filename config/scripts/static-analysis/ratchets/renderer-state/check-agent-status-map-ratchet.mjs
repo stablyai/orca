@@ -191,7 +191,8 @@ export function collect(root = process.cwd()) {
       'src/renderer/src',
       'tests'
     ],
-    { cwd: root, encoding: 'utf8' }
+    // The renderer and test file list outgrew the 1 MB default buffer (ENOBUFS).
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
     .split('\0')
     .filter((file) => /\.[jt]sx?$/.test(file) && fs.existsSync(path.join(root, file)))

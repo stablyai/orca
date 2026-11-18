@@ -196,7 +196,7 @@ function settle(attempt: Attempt): HostAccountSignInStatus {
 }
 
 /** Starts a sign-in on `owner`, or joins the same one this client already runs there. */
-function runHostAccountSignIn(
+export function runHostAccountSignIn(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
   accountId: string | undefined,
@@ -307,24 +307,11 @@ export async function signInCodexAccountOnHost(
   return status.codex
 }
 
-/** Signs `provider` in on `owner` for an agent about to start there; `callback` uses the browser
- *  sign-in whose localhost redirect this client forwards (hosts with the callback capability only). */
-export function signInAgentOnHost(
+/** This client's run for `provider` on `owner` while one runs, to wait for its end. */
+export const hostAccountSignInRun = (
   owner: EnvironmentTarget,
-  provider: HostAccountSignInProvider,
-  options: { callback: boolean }
-): Promise<HostAccountSignInStatus> {
-  return runHostAccountSignIn(owner, provider, undefined, options)
-}
-
-/** Resolves once this client's run for `provider` on `owner` has ended, however it ended. */
-export async function hostAccountSignInEnded(
-  owner: RuntimeClientTarget,
   provider: HostAccountSignInProvider
-): Promise<void> {
-  const attempt = owner.kind === 'environment' ? attempts.get(keyOf(owner, provider)) : undefined
-  await attempt?.done?.catch(() => {})
-}
+) => attempts.get(keyOf(owner, provider))?.done ?? null
 
 export async function submitHostAccountSignInCode(
   owner: RuntimeClientTarget,

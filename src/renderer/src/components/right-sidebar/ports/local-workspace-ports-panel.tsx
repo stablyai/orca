@@ -32,6 +32,7 @@ import { useRuntimePortRowForwarding } from '../use-runtime-port-row-forwarding'
 import { RuntimeForwardedPortsSection } from '../runtime-forwarded-ports-section'
 import { RuntimePortsEmptyText } from '../runtime-ports-empty-text'
 import { remotePortsPanelLayout } from './local-workspace-ports-panel-cloud'
+import { PortsCenteredEmpty } from './ports-centered-empty'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -408,18 +409,7 @@ export function LocalWorkspacePortsPanel({
       )}
       {runtimeForwarding && <RuntimeForwardedPortsSection forwards={remoteOnlyForwards} />}
 
-      {showCenteredEmpty && (
-        <div className="flex flex-col items-center justify-center flex-1 px-4 text-center text-muted-foreground">
-          <Server size={32} className="mb-3 opacity-50" />
-          <p className="text-sm">
-            {runtimeForwarding ? (
-              <RuntimePortsEmptyText />
-            ) : (
-              t('auto.components.right.sidebar.PortsPanel.a2a9fc6899', 'No local ports detected')
-            )}
-          </p>
-        </div>
-      )}
+      {showCenteredEmpty && <PortsCenteredEmpty runtime={Boolean(runtimeForwarding)} />}
 
       {footer?.(activePorts)}
 

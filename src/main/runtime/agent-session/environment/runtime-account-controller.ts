@@ -295,9 +295,7 @@ export class RuntimeAccountController {
       : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
   }
 
-  hostCodexLaunchHome(): string | null {
-    return hostCodexLaunchHome(this.services)
-  }
+  readonly hostCodexLaunchHome = (): string | null => hostCodexLaunchHome(this.services)
 
   removeCodex(accountId: string): Promise<CodexRateLimitAccountsState> {
     return this.requireServices().codexAccounts.removeAccount(accountId)

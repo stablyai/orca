@@ -59,7 +59,7 @@ describe('the chat composer under a held cloud launch', () => {
         paneKey="tab-1:leaf-1"
         targetPtyId={null}
         agent="claude"
-        placeholderHint="Set up Claude above to start"
+        unavailableHint="Set up Claude above to start"
       />
     )
     expect(captured.props?.disabled).toBe(true)

@@ -66,6 +66,7 @@ import {
 } from '../shared/app-lifecycle/launch/background-open-argv'
 import { setBackgroundWindowOpener } from './window/activation/background-window-open'
 import { captureCloudShareDeepLinks } from './hosted-sandbox/cloud-share-deep-link'
+import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 
@@ -74,6 +75,8 @@ dropE2eSpawnLogOutsideE2e()
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 installWorkerThreadDiagnostics()
+// Sign-out clears the signed-out account's sleeping-workspace reader key (desktop keychain).
+installCloudAccountReadState()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)

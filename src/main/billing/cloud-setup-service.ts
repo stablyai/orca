@@ -137,7 +137,7 @@ async function openInBrowser(url: string): Promise<void> {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 type CloudSetupConnect = (
-  setup: OrcaCloudSetupSignIn
+  setup: OrcaCloudSetupSignIn & { openBrowser?: boolean }
 ) => Promise<Awaited<ReturnType<typeof connectCurrentOrcaProfile>>>
 
 /** `connect` signs in through the account service (so its auth hooks run); the default is direct. */

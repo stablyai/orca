@@ -392,7 +392,7 @@
     },
     "claude": {
       "usageSignInLabel": "Sign in again",
-      "usageSignInMessage": "The selected Claude account needs you to sign in again. Open Settings > AI Provider Accounts, or choose System default."
+      "usageSignInMessage": "The selected Claude account needs you to sign in again. Open Settings > Agent accounts, or choose System default."
     },
     "usage": {
       "percentLeft": "{{value}}% left"

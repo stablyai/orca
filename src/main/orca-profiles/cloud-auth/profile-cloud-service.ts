@@ -114,11 +114,7 @@ export async function connectCurrentOrcaProfile(
       // Cloud setup may start without the browser (the person copies the link); dev automation may
       // hand the link to a test driver instead (ORCA_CLOUD_DEV_OPEN_URL_FILE, unpackaged only).
       openBrowser: (url) =>
-        !signIn.openBrowser
-          ? Promise.resolve()
-          : process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE?.trim()
-            ? openOrcaCloudAuthorizeUrl(url, true)
-            : openBrowser(url),
+        signIn.openBrowser ? openOrcaCloudAuthorizeUrl(url, openBrowser) : Promise.resolve(),
       signal: browserWait.signal,
       onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link),
       ...(signIn.authorizeParams ? { authorizeParams: signIn.authorizeParams } : {})
