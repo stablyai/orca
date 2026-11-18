@@ -34,6 +34,7 @@ import {
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { resolveFileExplorerArchivePath } from './file-explorer-archive-path'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
@@ -207,9 +208,7 @@ export class RuntimeFileReads {
     worktreeSelector: string,
     relativePath: string
   ): Promise<string> {
-    const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
-    requireLocalRuntimeFileRoute(target)
-    return resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+    return resolveFileExplorerArchivePath(this.host, worktreeSelector, relativePath)
   }
 
   /** A host image a chat names, under desktop's chat-image rule; the path must be on this machine. */

@@ -1,5 +1,6 @@
 // Orca Cloud's part of the recipe VM IPC (ephemeral-vm.ts): its handlers, the provider recipes
 // it adds to every recipe list, and its refusals before a provision starts.
+import { registerEphemeralVmCloudRuntimeHandlers } from '../hosted-sandbox/ephemeral-vm-cloud-runtime-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import type { PluginService } from '../plugins/plugin-service'
 import type { EphemeralVmFailure } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -41,6 +42,8 @@ export function registerEphemeralVmCloudHandlers(store: Store): void {
   registerCloudCreatePhaseNotes()
   installHostedSandbox(store)
   registerRecipeForwardedEnvHandler(store)
+  // SSH install, delete preflight and held-create suspend for Orca Cloud runtimes.
+  registerEphemeralVmCloudRuntimeHandlers(store)
 }
 
 /** The Run-on picker's list, plus Orca Cloud availability so it can offer sign-in or an upsell. */

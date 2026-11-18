@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, realpath } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { ORCAD_CLI_PACKAGE_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { setRuntimeBuildCommit } from '../runtime/hosts/runtime-build-commit'
 
 /** Written beside the server by the Orca Cloud golden build (sandbox-control image/source-build.sh). */
 export const ORCAD_SOURCE_COMMIT_FILENAME = 'SOURCE_COMMIT'
@@ -38,4 +39,23 @@ export async function readOrcadBuildCommit(installRoot: string): Promise<string 
   } catch {
     return null
   }
+}
+
+/**
+ * Publishes this build's commit for status.get (desktops tell which build a cloud sandbox runs).
+ * Async read: a status.get answered in the first milliseconds simply omits it.
+ */
+export function publishOrcadBuildCommit(): void {
+  void orcadInstallRootAsync()
+    .then((root) => (root ? readOrcadBuildCommit(root) : null))
+    .then(setRuntimeBuildCommit, () => {})
+}
+
+/** The bundle root beside the real entry script, as resolveOrcadInstallRoot finds it, without sync fs. */
+async function orcadInstallRootAsync(scriptPath = process.argv[1]): Promise<string | null> {
+  if (!scriptPath) {
+    return null
+  }
+  const absolute = resolve(scriptPath)
+  return dirname(await realpath(absolute).catch(() => absolute))
 }
