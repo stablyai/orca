@@ -2,19 +2,20 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import { translate } from '@/i18n/i18n'
 import {
-  HOST_ACCOUNT_SIGN_IN_FAILURE_COPY as FAILURE_EN,
   HOST_ACCOUNT_SIGN_IN_SETTLED_PHASES,
-  type HostAccountSignInFailureCode,
   type HostAccountSignInProvider,
   type HostAccountSignInStatus
 } from '../../../../../shared/agent-accounts/host-account-sign-in-types'
-import { HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { hostAccountSignInFailureText } from './host-account-sign-in-failure-text'
+import {
+  HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
+  HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { assertRuntimeEnvironmentCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 
@@ -36,6 +37,8 @@ const CANCELLED_MESSAGE: Record<HostAccountSignInProvider, string> = {
 type Attempt = {
   owner: EnvironmentTarget
   provider: HostAccountSignInProvider
+  /** The saved account to re-authenticate; undefined adds a new one. */
+  accountId: string | undefined
   pairingRevision: number | undefined
   stage: 'checking' | 'starting' | 'following'
   /** Browser sign-in whose localhost callback this client forwards to the host. */
@@ -64,11 +67,13 @@ function call(
   attempt: Attempt,
   method: string,
   params: unknown,
-  timeoutMs = CALL_TIMEOUT_MS
+  timeoutMs = CALL_TIMEOUT_MS,
+  expectedEnvironmentRuntimeId?: string
 ): Promise<HostAccountSignInStatus> {
   return callRuntimeRpc<HostAccountSignInStatus>(attempt.owner, method, params, {
     timeoutMs,
-    expectedEnvironmentPairingRevision: attempt.pairingRevision
+    expectedEnvironmentPairingRevision: attempt.pairingRevision,
+    expectedEnvironmentRuntimeId
   })
 }
 
@@ -116,11 +121,19 @@ async function deliverCancel(attempt: Attempt): Promise<void> {
 }
 
 async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
-  await assertRuntimeEnvironmentCapability(
+  const proof = await runtimeEnvironmentCapabilityProof(
     attempt.owner.environmentId,
-    HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
-    'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+    attempt.accountId
+      ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
+      : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
+  if (!proof.supported) {
+    throw new Error(
+      attempt.accountId
+        ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
+        : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+    )
+  }
   if (attempt.cancelRequested) {
     throw new Error(CANCELLED_MESSAGE[attempt.provider])
   }
@@ -129,10 +142,18 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   advance(
     attempt,
     await retryLostAnswers(() =>
-      call(attempt, 'accounts.hostSignInStart', {
-        provider: attempt.provider,
-        ...(attempt.callback ? { callback: true } : {})
-      })
+      call(
+        attempt,
+        'accounts.hostSignInStart',
+        {
+          provider: attempt.provider,
+          ...(attempt.callback ? { callback: true } : {}),
+          ...(attempt.accountId ? { accountId: attempt.accountId } : {})
+        },
+        CALL_TIMEOUT_MS,
+        // Why pinned: a replacement runtime may predate re-auth and would add a second account.
+        attempt.accountId ? proof.runtimeId : undefined
+      )
     )
   )
   attempt.stage = 'following'
@@ -162,25 +183,6 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   }
 }
 
-const FAILURE_COPY: Record<HostAccountSignInFailureCode, () => string> = {
-  ownerSilent: () => translate('accounts.hostSignIn.errors.ownerSilent', FAILURE_EN.ownerSilent),
-  superseded: () => translate('accounts.hostSignIn.errors.superseded', FAILURE_EN.superseded)
-}
-
-function isHostAccountSignInFailureCode(code: unknown): code is HostAccountSignInFailureCode {
-  return typeof code === 'string' && Object.hasOwn(FAILURE_COPY, code)
-}
-
-/** The host's failure in the UI language; the login's own (uncoded) errors stay verbatim. */
-export function hostAccountSignInFailureText(status: HostAccountSignInStatus): string {
-  if (isHostAccountSignInFailureCode(status.errorCode)) {
-    return FAILURE_COPY[status.errorCode]()
-  }
-  return (
-    status.error ?? translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
-  )
-}
-
 function settle(attempt: Attempt): HostAccountSignInStatus {
   const status = attempt.status
   // Why signedIn wins over a cancel: the host already saved the account, so say so.
@@ -193,14 +195,20 @@ function settle(attempt: Attempt): HostAccountSignInStatus {
   throw new Error(hostAccountSignInFailureText(status))
 }
 
-/** Starts a sign-in on `owner`, or joins the one this client already runs there. */
-function runHostAccountSignIn(
+/** Starts a sign-in on `owner`, or joins the same one this client already runs there. */
+export function runHostAccountSignIn(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
+  accountId: string | undefined,
   options: { callback?: boolean } = {}
 ): Promise<HostAccountSignInStatus> {
   const key = keyOf(owner, provider)
   const running = attempts.get(key)
+  if (running && running.accountId !== accountId) {
+    return Promise.reject(
+      new Error('Another sign-in is already running on this server. Finish or cancel it first.')
+    )
+  }
   if (running?.done) {
     return running.done
   }
@@ -215,6 +223,7 @@ function runHostAccountSignIn(
   const attempt: Attempt = {
     owner,
     provider,
+    accountId,
     pairingRevision: captureRuntimeEnvironmentRequestRevision(owner.environmentId),
     stage: 'checking',
     callback: options.callback === true,
@@ -274,46 +283,35 @@ export function readHostAccountSignIn(
     : null
 }
 
-/** Adds a Claude account on `owner`: its login runs there, and this client relays the code. */
-export async function addClaudeAccountOnHost(
-  owner: EnvironmentTarget
+/** Adds a Claude account on `owner`, or re-authenticates `accountId`: its login runs there, and this client relays the code. */
+export async function signInClaudeAccountOnHost(
+  owner: EnvironmentTarget,
+  accountId?: string
 ): Promise<ClaudeRateLimitAccountsState> {
-  const status = await runHostAccountSignIn(owner, 'claude')
+  const status = await runHostAccountSignIn(owner, 'claude', accountId)
   if (!status.claude) {
     throw new Error('Claude signed in, but the server sent no account list.')
   }
   return status.claude
 }
 
-/** Adds a Codex account on `owner` through codex's device code, opened on this device. */
-export async function addCodexAccountOnHost(
-  owner: EnvironmentTarget
+/** Adds a Codex account on `owner`, or re-authenticates `accountId`, through codex's device code opened on this device. */
+export async function signInCodexAccountOnHost(
+  owner: EnvironmentTarget,
+  accountId?: string
 ): Promise<CodexRateLimitAccountsState> {
-  const status = await runHostAccountSignIn(owner, 'codex')
+  const status = await runHostAccountSignIn(owner, 'codex', accountId)
   if (!status.codex) {
     throw new Error('Codex signed in, but the server sent no account list.')
   }
   return status.codex
 }
 
-/** Signs `provider` in on `owner` for an agent about to start there; `callback` uses the browser
- *  sign-in whose localhost redirect this client forwards (hosts with the callback capability only). */
-export function signInAgentOnHost(
+/** This client's run for `provider` on `owner` while one runs, to wait for its end. */
+export const hostAccountSignInRun = (
   owner: EnvironmentTarget,
-  provider: HostAccountSignInProvider,
-  options: { callback: boolean }
-): Promise<HostAccountSignInStatus> {
-  return runHostAccountSignIn(owner, provider, options)
-}
-
-/** Resolves once this client's run for `provider` on `owner` has ended, however it ended. */
-export async function hostAccountSignInEnded(
-  owner: RuntimeClientTarget,
   provider: HostAccountSignInProvider
-): Promise<void> {
-  const attempt = owner.kind === 'environment' ? attempts.get(keyOf(owner, provider)) : undefined
-  await attempt?.done?.catch(() => {})
-}
+) => attempts.get(keyOf(owner, provider))?.done ?? null
 
 export async function submitHostAccountSignInCode(
   owner: RuntimeClientTarget,

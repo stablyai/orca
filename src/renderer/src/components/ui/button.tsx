@@ -17,6 +17,9 @@ const pressClasses = 'motion-safe:active:scale-[0.98]'
 const disabledSolidClasses =
   'disabled:bg-muted disabled:text-muted-foreground aria-disabled:not-aria-busy:bg-muted aria-disabled:not-aria-busy:text-muted-foreground aria-disabled:not-aria-busy:hover:bg-muted'
 
+const disabledOnAccentButtonClasses =
+  'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
+
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md cursor-pointer text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:not-aria-busy:cursor-not-allowed aria-disabled:not-aria-busy:opacity-50 aria-busy:cursor-progress aria-disabled:active:scale-100 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -35,6 +38,12 @@ const buttonVariants = cva(
         // Secondary text action that only takes the foreground colour on hover.
         quiet:
           'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
+        // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
+        'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
+        // `ghost-on-accent`'s outlined partner: outline's accent hover would not show on the accent fill.
+        'outline-on-accent': `${outlineButtonClasses} hover:bg-foreground/5 ${disabledOnAccentButtonClasses} disabled:border-border disabled:shadow-none disabled:hover:border-border dark:disabled:border-border dark:disabled:bg-accent dark:disabled:hover:bg-accent`,
+        disclosure:
+          'text-xs focus-visible:ring-inset hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // Keep icon states visible on muted fields, which share accent's light-theme fill.
         'muted-field-icon':
           'text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:bg-foreground/[0.08] focus-visible:text-foreground aria-expanded:bg-foreground/[0.08] aria-expanded:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground',
@@ -50,6 +59,11 @@ const buttonVariants = cva(
         'menu-segment': 'rounded-l-none border-l border-border',
         'pane-title': 'pane-title-split-trigger',
         'pane-title-close': 'pane-title-close',
+        // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
+        'ghost-destructive':
+          'text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15',
+        // A status that is also its fix, e.g. "Update in Slack": loud colour, link weight.
+        'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills like a toggle.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-foreground/10 aria-pressed:text-primary aria-pressed:hover:text-primary dark:aria-pressed:bg-accent',
@@ -63,6 +77,9 @@ const buttonVariants = cva(
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        // A `link` inside a sentence: no box of its own, so it wraps with the text and lines up with its edge.
+        inlineText:
+          "h-auto gap-1 rounded-sm p-0 align-baseline text-xs [&_svg:not([class*='size-'])]:size-3",
         inline: 'h-6 gap-1 px-0 has-[>svg]:px-0',
         // A text action inside a dense status line: shorter than xs, body-weight text.
         // 20px tall to sit in a status line; the ::after pads the hit area to 24px (WCAG 2.5.8).
@@ -80,6 +97,9 @@ const buttonVariants = cva(
         // The dictation pill's round finish button.
         'icon-xs-round': "size-6 rounded-full [&_svg:not([class*='size-'])]:size-3",
         'icon-sm': 'size-8',
+        // The chat composer's round Send/Stop/Steer, and its compact form for one-line boxes.
+        'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
+        'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
         'icon-lg': 'size-10',
         chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5"
       }

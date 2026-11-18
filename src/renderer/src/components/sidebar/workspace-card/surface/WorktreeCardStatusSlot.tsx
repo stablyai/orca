@@ -35,6 +35,8 @@ import {
 
 type WorktreeCardStatusSlotProps = {
   worktreeId: string
+  /** Replaces the live activity status, for rows that fold it (bots). */
+  status?: WorktreeStatus
   showStatus: boolean
   showUnreadAction: boolean
   isUnread: boolean
@@ -70,6 +72,12 @@ const sleepingStatusIconClassName = 'size-[13px] text-muted-foreground'
 // Blue, not amber: the lane already spends yellow and orange on working, pending checks and needs-you.
 const newCardUnreadAlertClassName =
   'pointer-events-none absolute right-0 bottom-0 size-[6px] rounded-full bg-unread ring-2 ring-worktree-sidebar'
+
+export function getUnreadToggleTooltip(isUnread: boolean): string {
+  return isUnread
+    ? translate('auto.components.sidebar.useWorktreeCardWorkspaceActions.markRead', 'Mark read')
+    : translate('auto.components.sidebar.useWorktreeCardWorkspaceActions.markUnread', 'Mark unread')
+}
 
 export function overlayNewCardUnreadStatus(
   status: React.JSX.Element,
@@ -125,6 +133,7 @@ function getReviewStatusLabel(review: WorktreeCardPrDisplay, t: Translate = tran
 
 export function WorktreeCardStatusSlot({
   worktreeId,
+  status: statusOverride,
   showStatus,
   showUnreadAction,
   isUnread,
@@ -164,10 +173,12 @@ export function WorktreeCardStatusSlot({
   const goingToSleep = useIsWorktreeGoingToSleep(worktreeId)
   const asleepCloud = isCloud && (cloudAsleep || goingToSleep || vmRuntime?.status === 'suspended')
   // A collapsed descendant's louder state still shows; only this card's own activity is quieted.
-  const status: WorktreeStatus = laneStatusWithLineage(
-    asleepCloud && (liveStatus === 'active' || liveStatus === 'working') ? 'inactive' : liveStatus,
-    lineageStatus
-  )
+  const status: WorktreeStatus =
+    statusOverride ??
+    laneStatusWithLineage(
+      asleepCloud && (liveStatus === 'active' || liveStatus === 'working') ? 'inactive' : liveStatus,
+      lineageStatus
+    )
   const vmHostState =
     vmRuntime && !isCloud ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   // The host glyph's badge carries suspended, waking and provisioning; the lane keeps only the

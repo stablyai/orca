@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
-import { RightSidebarToggle } from './TitlebarMainStrip'
+import { RightSidebarToggle } from './RightSidebarToggle'
 
 afterEach(cleanup)
 

@@ -13,7 +13,7 @@ import {
   getIndexedWorktreeById,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { compareWorktreeDisplayName } from '@/lib/workspace/display/worktree-display-name-order'
+import { compareWorktreeDisplayName } from '../../../../../shared/worktree/display-name-order'
 import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
 import { getCyclicProjectedWorktreeLineageIds } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -27,9 +27,9 @@ import {
   PICKER_ROW_OVERSCAN
 } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-placement'
 import {
-  getLineageChildrenByParentId,
+  getLineageChildrenByParentIdentity,
   getLineageChildWorktree
-} from '@/components/right-sidebar/folder-workspaces/folder-workspace-attached-worktrees'
+} from '../../../../../shared/folder-workspace-child-worktrees'
 import {
   COMBOBOX_FIELD_SHELL,
   COMBOBOX_POPOVER_SURFACE
@@ -192,7 +192,7 @@ function getFolderWorkspaceSubtreeIds(
   }
 
   const subtreeIds = new Set(rootIds)
-  for (const children of getLineageChildrenByParentId(
+  for (const children of getLineageChildrenByParentIdentity(
     worktreeLineageById,
     worktreeById,
     rootIds

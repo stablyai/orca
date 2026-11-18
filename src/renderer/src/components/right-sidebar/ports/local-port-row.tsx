@@ -6,6 +6,7 @@ import {
   Ellipsis,
   ExternalLink,
   Info,
+  Plug,
   Server,
   Trash2
 } from 'lucide-react'
@@ -39,7 +40,8 @@ export function LocalPortRow({
   forwardStatus,
   forwardMenuItems,
   shareAction,
-  copyAddress
+  copyAddress,
+  onForward
 }: {
   port: WorkspacePort
   onStop: (port: WorkspacePort) => void
@@ -53,6 +55,8 @@ export function LocalPortRow({
   shareAction?: React.ReactNode
   /** Overrides the copied address, e.g. with the forwarded localhost one. */
   copyAddress?: string
+  /** Present only when this client can forward the port over SSH and it isn't forwarded yet. */
+  onForward?: (port: WorkspacePort) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const menuTriggerRef = useRef<HTMLDivElement>(null)
@@ -82,6 +86,16 @@ export function LocalPortRow({
     openPortRowMenuBelow(menuTriggerRef.current, event)
   }, [])
 
+  const handleForwardButtonClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onForward?.(port)
+      if (event.detail > 0) {
+        event.currentTarget.blur()
+      }
+    },
+    [onForward, port]
+  )
+
   const processLabel =
     port.processName ??
     (port.pid
@@ -106,6 +120,7 @@ export function LocalPortRow({
     'More actions for port {{port}}',
     { port: port.port }
   )
+  const forwardLabel = t('auto.components.right.sidebar.PortsPanel.c9d106547a', 'Forward')
   const canStopProcess =
     port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
 
@@ -169,6 +184,25 @@ export function LocalPortRow({
               </Tooltip>
             )}
             {shareAction}
+            {onForward && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={handleForwardButtonClick}
+                    aria-label={forwardLabel}
+                  >
+                    <Plug size={13} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {forwardLabel}
+                </TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -201,6 +235,12 @@ export function LocalPortRow({
           >
             <ExternalLink size={13} />
             {openBrowserLabel}
+          </ContextMenuItem>
+        )}
+        {onForward && (
+          <ContextMenuItem className={LOCAL_PORT_MENU_ITEM_CLASS} onSelect={() => onForward(port)}>
+            <Plug size={13} />
+            {forwardLabel}
           </ContextMenuItem>
         )}
         <ContextMenuItem className={LOCAL_PORT_MENU_ITEM_CLASS} onSelect={handleCopy}>

@@ -8,6 +8,7 @@ import {
 import { forcedOrcaCloudAvailability } from './orca-cloud-forced'
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { getReconnectReason } from '../cloud-session/profile-cloud-reconnect-reason'
+import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 
 export function getOrcaProfileAuthStatusFromProfile(
   active: ActiveOrcaProfileState,
@@ -49,6 +50,16 @@ function readAuthStatus(
           ? session.error
           : undefined,
       setupMessage: configState.setupMessage
+    }
+  }
+  if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {
+    return {
+      activeProfileId: active.profile.id,
+      configured,
+      state: 'reconnect-required',
+      persistence: 'none',
+      cloud,
+      credentialError: 'The saved sign-in belongs to a different Orca account. Sign in again.'
     }
   }
   if (session.status === 'found') {

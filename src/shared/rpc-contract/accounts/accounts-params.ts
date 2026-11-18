@@ -120,7 +120,9 @@ export const FinishClaudeSignInParams = z
 export const HostAccountSignInStartParams = z.object({
   provider: z.enum(['claude', 'codex']),
   // Clients send it only to hosts advertising accounts.host-sign-in-callback.v1.
-  callback: z.boolean().optional()
+  callback: z.boolean().optional(),
+  /** Re-authenticates this saved account instead of adding one; send only to hosts with the reauth capability. */
+  accountId: z.string().min(1).max(128).optional()
 })
 
 export const HostAgentSignInStatusParams = z.object({ force: z.boolean().optional() })

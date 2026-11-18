@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Settings } from 'lucide-react-native'
 import { ScrollView } from 'react-native'
 import type { CloudWorkspace } from '../../cloud/cloud-control-plane-client'
 import { cloudDeviceLabel } from '../../cloud/cloud-device-label'
@@ -17,16 +18,20 @@ import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { MobileHomeActiveAgents } from '../MobileHomeActiveAgents'
+import { MobileHomeBots } from '../MobileHomeBots'
+import type { HomeBotRow } from '../bots/home-bot-rows'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { MobileHomeTabHeader } from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
 
-/** Home's first tab: agents that need you or are working, the desktops, and Tasks. */
+/** Home's first tab: bots, agents that need you or are working, the desktops, and Tasks. */
 export function MobileHomeFeedTab(props: {
   data: MobileHomeData
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onSeeAllAgents: () => void
+  onOpenBot: (row: HomeBotRow) => void
+  onSeeAllBots: () => void
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
@@ -34,6 +39,7 @@ export function MobileHomeFeedTab(props: {
   onOpenCloudWorkspace: (workspace: CloudWorkspace) => void
   onNewCloudWorkspace: () => void
   onManageCloudAccess: () => void
+  onOpenSettings: () => void
 }) {
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
@@ -52,7 +58,19 @@ export function MobileHomeFeedTab(props: {
       : undefined
     return host && client ? { name: host.personalName ?? host.name, client } : null
   }, [data.connectedHosts, data.allClients, cloudHostIds])
-  const title = <MobileHomeTabHeader title={t('home.tabs.feed', 'Feed')} />
+  // Settings lives here only, so it shows on every Feed state, pairing and loading included.
+  const title = (
+    <MobileHomeTabHeader
+      title={t('home.tabs.feed', 'Feed')}
+      trailing={
+        <MobileHomeTabHeaderButton
+          icon={Settings}
+          accessibilityLabel={t('common.settings', 'Settings')}
+          onPress={props.onOpenSettings}
+        />
+      }
+    />
+  )
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
   const layout = homeFeedLayout({
     hostCatalogLoaded: data.hostCatalogLoaded,
@@ -64,14 +82,18 @@ export function MobileHomeFeedTab(props: {
   }
   if (layout === 'pair-desktop') {
     return (
-      <MobileHomeEmptyState
-        contentMaxWidth={contentMaxWidth}
-        isWideLayout={isWideLayout}
-        bottomInset={props.bottomInset}
-        onPairDesktop={props.onPairDesktop}
-      />
+      <>
+        {title}
+        <MobileHomeEmptyState
+          contentMaxWidth={contentMaxWidth}
+          isWideLayout={isWideLayout}
+          bottomInset={props.bottomInset}
+          onPairDesktop={props.onPairDesktop}
+        />
+      </>
     )
   }
+  const hasBots = data.bots.rows.length > 0
   const hasActiveAgents = data.activeAgents.length > 0
   return (
     <>
@@ -84,16 +106,22 @@ export function MobileHomeFeedTab(props: {
         ]}
       >
         <MobileHomeAppMoveBanner />
+        <MobileHomeBots
+          rows={data.bots.rows}
+          onOpen={props.onOpenBot}
+          onSeeAll={props.onSeeAllBots}
+        />
         <MobileHomeActiveAgents
           rows={data.activeAgents}
           hosts={data.sortedHosts}
           now={data.agentList.now}
           handlers={props.agentHandlers}
+          first={!hasBots}
           onSeeAll={props.onSeeAllAgents}
         />
         <MobileHomeHostList
           autoConnectHostIds={data.autoConnectHostIds}
-          first={!hasActiveAgents}
+          first={!hasBots && !hasActiveAgents}
           hostAttempts={data.hostAttempts}
           hostLastConnected={data.hostLastConnected}
           hostConnections={data.hostConnections}

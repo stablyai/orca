@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createBoundedLogFileWriter } from '../../observability/bounded-log-file-writer'
-import { redactValue } from '../../observability/redactor'
+import { redactValue } from '../../../shared/observability/redactor'
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 const DEFAULT_MAX_ROTATED_FILES = 2

@@ -28,6 +28,7 @@ import { usePrimeCloudEnvironmentIds } from '@/lib/cloud-remote-desktop/cloud-en
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
+import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import { useCloudWorkspaceActions } from '@/components/orca-cloud/use-cloud-workspace-actions'
 import {
@@ -42,6 +43,7 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
   const {
@@ -53,6 +55,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     deletingSubtree,
     developerMenuRevealed,
     effectiveSelectedWorktrees,
+    folderWorkspaceId,
     handleAssignWorkspaceStatus,
     handleCloseAutoFocus,
     handleCloseTerminals,
@@ -240,6 +243,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             workspaceStatuses={workspaceStatuses}
           />
           {!isMultiContext && (
+            <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
             <>
               <DropdownMenuSeparator />
               {cloudActions && !cloudActions.offers('openIn') ? null : (
@@ -253,6 +259,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               {/* Nesting and project groups are this computer's arrangement; not for cloud. */}
               {isCloud ? null : <WorktreeLineageSubMenu model={model} />}
               {isCloud ? null : <WorktreeProjectGroupSubMenu model={model} />}
+              {folderWorkspaceId ? (
+                <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+              ) : null}
               <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
             </>
           )}

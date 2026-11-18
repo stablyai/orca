@@ -14,8 +14,8 @@ const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
   let flows = hostSignIns.get(runtime)
   if (!flows) {
-    flows = new HostAccountSignInFlows((provider, channel) =>
-      runtime.runHostAccountSignIn(provider, channel)
+    flows = new HostAccountSignInFlows((provider, channel, accountId) =>
+      runtime.runHostAccountSignIn(provider, channel, accountId)
     )
     hostSignIns.set(runtime, flows)
   }
@@ -36,8 +36,8 @@ export const HOST_SIGN_IN_METHODS = [
     name: 'accounts.hostSignInStart',
     permission: 'accounts-admin',
     params: HostAccountSignInStartParams,
-    handler: async ({ provider, callback }, ctx) =>
-      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, { callback })
+    handler: async ({ provider, callback, accountId }, ctx) =>
+      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, { callback, accountId })
   }),
   ...agentSignInMethods(hostSignInFlows, signInOwner),
   defineMethod({

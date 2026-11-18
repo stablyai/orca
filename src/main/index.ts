@@ -29,6 +29,7 @@ import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-boots
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
+import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
 import {
   formatProfileStateStartupFailure,
@@ -65,6 +66,7 @@ import {
 } from '../shared/app-lifecycle/launch/background-open-argv'
 import { setBackgroundWindowOpener } from './window/activation/background-window-open'
 import { captureCloudShareDeepLinks } from './hosted-sandbox/cloud-share-deep-link'
+import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 
@@ -73,6 +75,8 @@ dropE2eSpawnLogOutsideE2e()
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 installWorkerThreadDiagnostics()
+// Sign-out clears the signed-out account's sleeping-workspace reader key (desktop keychain).
+installCloudAccountReadState()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)
@@ -89,14 +93,25 @@ const requestDesktopHandoff = createDesktopHandoff({
   drainArguments: () => desktopHandoffArguments(state)
 })
 
+function publishDeepLink(link: DeepLink): void {
+  const window = state.mainWindow
+  if (!window || window.isDestroyed()) {
+    return
+  }
+  if (link.kind === 'skill-share') {
+    window.webContents.send('ui:openSkillShare', link.shareId)
+  } else {
+    // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
+    window.webContents.send('ui:botLinkPending')
+  }
+}
+
 function requestDesktopActivation(argv: readonly string[] = []): void {
   // A team share link opens in the browser; bouncing through the Orca window first is noise.
   if (captureCloudShareDeepLinks(argv)) {
     return
   }
-  state.skillShareDeepLinks.capture(argv, (shareId) => {
-    state.mainWindow?.webContents.send('ui:openSkillShare', shareId)
-  })
+  state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
   })
@@ -189,7 +204,7 @@ if (preflightReady) {
     void readWslInstallation()
   }
   app.on('open-url', (event, url) => {
-    if (!isRoutedOrcaDeepLink(url)) {
+    if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
       return
     }
     event.preventDefault()
@@ -210,7 +225,7 @@ if (preflightReady) {
     platform: process.platform,
     desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
   })
-  state.skillShareDeepLinks.capture(process.argv)
+  state.deepLinks.capture(process.argv)
   captureCloudShareDeepLinks(process.argv)
   state.pluginInstallLinks.capture(process.argv)
   state.cloudWorkspaceLinks.capture(process.argv)

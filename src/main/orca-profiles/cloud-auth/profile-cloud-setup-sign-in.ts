@@ -1,5 +1,5 @@
 import { appendFile } from 'node:fs/promises'
-import { app, shell } from 'electron'
+import { isPackagedOrcaBuild } from './profile-cloud-auth-config'
 import type { OrcaCloudSetupSignIn } from './profile-cloud-sign-in-session-data'
 
 // Orca Cloud additions to the browser (PKCE) sign-in: cloud setup's authorize parameters and
@@ -11,7 +11,7 @@ export const ORCA_CLOUD_SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000
 /** Dev automation only (unpackaged): ORCA_CLOUD_SIGN_IN_TIMEOUT_MS shortens the wait for a test run. */
 export function orcaCloudSignInTimeoutMs(
   env: NodeJS.ProcessEnv = process.env,
-  packaged: boolean = app.isPackaged
+  packaged: boolean = isPackagedOrcaBuild()
 ): number {
   const override = packaged ? Number.NaN : Number(env.ORCA_CLOUD_SIGN_IN_TIMEOUT_MS)
   return Number.isFinite(override) && override >= 1_000 ? override : ORCA_CLOUD_SIGN_IN_TIMEOUT_MS
@@ -39,19 +39,23 @@ export function applySignInAuthorizeParams(
   }
 }
 
+/** Dev automation only (unpackaged): the file a test driver reads sign-in URLs from, or ''. */
+export function orcaCloudDevOpenUrlFile(): string {
+  return isPackagedOrcaBuild() ? '' : (process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE?.trim() ?? '')
+}
+
+/**
+ * Opens the sign-in page with `openBrowser`, or (dev automation, unpackaged) hands the URL to a
+ * test driver instead of the developer's own browser, as ORCA_BILLING_DEV_OPEN_URL_FILE does.
+ */
 export function openOrcaCloudAuthorizeUrl(
   authorizeUrl: string,
-  openBrowser: boolean | undefined
+  openBrowser: (url: string) => Promise<void>
 ): Promise<void> {
-  if (openBrowser === false) {
-    return Promise.resolve()
-  }
-  // Dev automation only (unpackaged): hand the sign-in URL to a test driver instead of
-  // opening the developer's own browser. Same pattern as ORCA_BILLING_DEV_OPEN_URL_FILE.
-  const devUrlFile = app.isPackaged ? '' : (process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE?.trim() ?? '')
+  const devUrlFile = orcaCloudDevOpenUrlFile()
   return devUrlFile
     ? appendFile(devUrlFile, `${authorizeUrl}\n`, { mode: 0o600 })
-    : shell.openExternal(authorizeUrl)
+    : openBrowser(authorizeUrl)
 }
 
 /** `openBrowser: false` starts sign-in without opening the browser. */

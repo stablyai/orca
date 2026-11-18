@@ -42,6 +42,7 @@ describe('PKCE loopback for cloud setup', () => {
     process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE = join(mkdtempSync(join(tmpdir(), 'pkce-')), 'urls')
     let authorize = ''
     const flow = beginOrcaCloudPkceFlow(config, 'profile-1', {
+      openBrowser: async () => undefined,
       onAuthorizeUrl: (url) => (authorize = url),
       authorizeParams: { setup: '1', device: 'MacBook Pro', setup_steps: 'github' }
     })
@@ -71,6 +72,7 @@ describe('PKCE loopback for cloud setup', () => {
     process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE = join(mkdtempSync(join(tmpdir(), 'pkce-')), 'urls')
     let authorize = ''
     const flow = beginOrcaCloudPkceFlow(config, 'profile-1', {
+      openBrowser: async () => undefined,
       onAuthorizeUrl: (url) => (authorize = url)
     })
     await vi.waitFor(() => expect(authorize).not.toBe(''))
@@ -93,6 +95,7 @@ describe('PKCE loopback cancel and timeout', () => {
     process.env.ORCA_CLOUD_DEV_OPEN_URL_FILE = join(mkdtempSync(join(tmpdir(), 'pkce-')), 'urls')
     let authorize = ''
     const flow = beginOrcaCloudPkceFlow(config, 'profile-1', {
+      openBrowser: async () => undefined,
       onAuthorizeUrl: (url) => (authorize = url),
       ...(signal ? { signal } : {})
     })
@@ -124,7 +127,11 @@ describe('PKCE loopback cancel and timeout', () => {
     abort.abort()
     const onAuthorizeUrl = vi.fn()
     await expect(
-      beginOrcaCloudPkceFlow(config, 'profile-1', { signal: abort.signal, onAuthorizeUrl })
+      beginOrcaCloudPkceFlow(config, 'profile-1', {
+        openBrowser: async () => undefined,
+        signal: abort.signal,
+        onAuthorizeUrl
+      })
     ).rejects.toThrow('orca_cloud_auth_cancelled')
     expect(onAuthorizeUrl).not.toHaveBeenCalled()
   })
@@ -136,7 +143,7 @@ describe('PKCE loopback cancel and timeout', () => {
     let authorize = ''
     const flow = beginOrcaCloudPkceFlow(config, 'profile-1', {
       signal: abort.signal,
-      openBrowser: false,
+      openBrowser: async () => undefined,
       onAuthorizeUrl: (url) => (authorize = url)
     })
     flow.catch(() => undefined)
@@ -174,7 +181,7 @@ describe('openBrowser connect options', () => {
     expect(pkceSignInOptions(undefined)).toEqual({ openBrowser: true })
     expect(pkceSignInOptions({ openBrowser: false })).toEqual({ openBrowser: false })
     expect(pkceSignInOptions({ authorizeParams: { setup: '1' }, openBrowser: false })).toEqual({
-      openBrowser: false,
+      openBrowser: async () => undefined,
       authorizeParams: { setup: '1' }
     })
   })

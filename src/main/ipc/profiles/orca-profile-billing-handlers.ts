@@ -77,7 +77,10 @@ function billingAccountKey(userDataPath: string): string | null {
   return cloud ? `${cloud.userId}:${cloud.activeOrgId ?? ''}` : null
 }
 
-export function registerOrcaProfileBillingHandlers(store: Store): void {
+export function registerOrcaProfileBillingHandlers(
+  store: Store,
+  connect?: Parameters<typeof startCloudSetup>[2]
+): void {
   ipcMain.handle('orcaProfiles:billingStatus', async (): Promise<OrcaBillingStatusResult> => {
     const userDataPath = getProfileUserDataPath()
     const account = billingAccountKey(userDataPath)
@@ -105,7 +108,7 @@ export function registerOrcaProfileBillingHandlers(store: Store): void {
   ipcMain.handle(
     'orcaProfiles:cloudSetupStart',
     async (_event, rawArgs: unknown): Promise<CloudSetupStartResult> =>
-      startCloudSetup(getProfileUserDataPath(), cloudSetupStartArgsFromUnknown(rawArgs))
+      startCloudSetup(getProfileUserDataPath(), cloudSetupStartArgsFromUnknown(rawArgs), connect)
   )
   ipcMain.handle(
     'orcaProfiles:cloudSetupGet',

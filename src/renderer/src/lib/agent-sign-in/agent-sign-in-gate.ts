@@ -6,13 +6,15 @@ import type { HostAccountSignInStatus } from '../../../../shared/agent-accounts/
 import { refreshHostAgentSignInReport } from '@/runtime/provider-accounts/sign-in/host-agent-sign-in-status-client'
 import {
   cancelHostAccountSignIn,
-  hostAccountSignInEnded,
   isLostHostAnswer,
   readHostAccountSignIn,
-  signInAgentOnHost,
   submitHostAccountSignInCode,
   subscribeHostAccountSignIns
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import {
+  hostAccountSignInEnded,
+  signInAgentOnHost
+} from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-cloud'
 import {
   selectClaudeProviderAccount,
   selectCodexProviderAccount

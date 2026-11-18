@@ -13,7 +13,7 @@ import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { resolveUpdateInstallMode } from '../../updater/updater-service'
-import { desktopConnectorCloud } from '../cloud-startup/main-process-connector-startup'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
 import { prepareCodexAiVaultSessionResume } from '../../codex/history/resume/codex-ai-vault-session-resume'
 import { resolveHostCodexSessionSourceHome } from '../../codex/history/rollouts/codex-session-source-home'
@@ -31,8 +31,6 @@ import {
   prepareCodexSessionResumeForLaunch
 } from '../agent-accounts/codex-session-resume-launch'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
-import { RELAY_HOST_CLOSE_REASON } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { syncHostedSessions } from '../../hosted-sandbox/hosted-session-sync'
 
 let attachmentTail: Promise<void> = Promise.resolve()
 
@@ -70,6 +68,7 @@ async function installMainWindowCoreServices(
   const keybindings = state.keybindings
   const codexRuntimeHome = state.codexRuntimeHome
   const claudeRuntimeAuth = state.claudeRuntimeAuth
+  const orcaAccount = state.orcaAccount
   if (
     !store ||
     !runtime ||
@@ -80,7 +79,8 @@ async function installMainWindowCoreServices(
     !automations ||
     !keybindings ||
     !codexRuntimeHome ||
-    !claudeRuntimeAuth
+    !claudeRuntimeAuth ||
+    !orcaAccount
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
@@ -122,25 +122,10 @@ async function installMainWindowCoreServices(
         }),
       onBeforeRelaunch: async () => {
         state.isQuitting = true
-        state.desktopRelayService?.fenceAndCloseNow()
-        desktopConnectorCloud()?.fence()
+        fenceMainProcessCloudOnQuit()
         await preserveAgentAuthBeforeRestart({ codexRuntimeHome, store })
       },
-      onOrcaProfileAuthMutation: () => {
-        // An auth change retries relay installation after launch-time failure.
-        void state.desktopRelayInstaller?.authChanged()
-        state.desktopRelayService?.authMutated()
-        desktopConnectorCloud()?.accountChanged()
-        // A team switch moves Orca Cloud to another account: stop keeping the old team's sandboxes alive.
-        syncHostedSessions()
-      },
-      // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
-      onBeforeOrcaProfileSignOut: () => {
-        state.desktopRelayInstaller?.suspend()
-        state.desktopRelayService?.fenceAndCloseNow(RELAY_HOST_CLOSE_REASON.SIGNED_OUT)
-        desktopConnectorCloud()?.signOutStarted()
-      },
-      onAfterOrcaProfileSignOut: () => desktopConnectorCloud()?.signOutFinished()
+      orcaAccount
     },
     state.pluginService ?? undefined,
     state.pluginMarketplaceService && state.pluginMarketplaceInstaller

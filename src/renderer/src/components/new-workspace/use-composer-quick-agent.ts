@@ -3,11 +3,11 @@ import { useOrcaCloudAgentPickerStatusLabels } from '@/lib/orca-cloud/orca-cloud
 import { useAppStore } from '@/store/index'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
+import { composerLaunchWorkspace } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import {
-  composerLaunchWorkspace,
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
-} from '@/lib/workspace/creation/quick-workspace-agent-selection'
+} from '../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
 import {
   ORCA_CLOUD_AGENT_IDS,
   orcaCloudAgentMenuModel,

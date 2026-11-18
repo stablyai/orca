@@ -22,7 +22,7 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel,
   isClaudeUsageWaitingForClaude
-} from './usage-error-copy'
+} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { translate } from '@/i18n/i18n'

@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -34,11 +34,14 @@ import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
+import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
+import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
+import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
+import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { useCloudHostIds } from '../cloud/use-cloud-host-ids'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeSettingsTab } from './tabs/MobileHomeSettingsTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
@@ -65,6 +68,8 @@ export function MobileHomeScreen() {
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
+  const [newBotOpen, setNewBotOpen] = useState(false)
+  const openBotHome = useOpenBotHome()
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const agentActions = useAgentListRowActions(
     tabBarHeight,
@@ -94,6 +99,7 @@ export function MobileHomeScreen() {
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog } = data
   const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
+  const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
 
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
@@ -145,6 +151,34 @@ export function MobileHomeScreen() {
   }
 
   const pairDesktop = useCallback(() => router.push('/pair-scan'), [router])
+  const openSettings = useCallback(() => router.push('/settings'), [router])
+  const openBot = useCallback(
+    (row: HomeBotRow) =>
+      row.offline
+        ? Alert.alert(
+            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+              host: row.hostLabel
+            })
+          )
+        : row.kind === 'bot'
+          ? openBotHome(row, row.bot)
+          : router.push(
+              `/h/${encodeURIComponent(row.pairedHostId)}/group/${encodeURIComponent(row.group.id)}`
+            ),
+    [openBotHome, router, t]
+  )
+  const { bots, allClients } = data
+  // + shows only when a connected computer takes a new bot; the tab's lines say why not.
+  const canCreateBot = useMemo(
+    () => homeNewBotComputers(bots).some((computer) => computer.refusal === undefined),
+    [bots]
+  )
+  const openNewBot = useCallback(() => setNewBotOpen(true), [])
+  const clientOf = useCallback(
+    (pairedHostId: string) =>
+      allClients.find((entry) => entry.hostId === pairedHostId)?.client ?? null,
+    [allClients]
+  )
   const actionTargetPath = actionTarget ? data.hostConnections[actionTarget.id]?.path : undefined
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
@@ -193,6 +227,8 @@ export function MobileHomeScreen() {
                     bottomInset={contentBottom}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={seeAllAgents}
+                    onOpenBot={openBot}
+                    onSeeAllBots={seeAllBots}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
                     onPairDesktop={pairDesktop}
@@ -205,6 +241,14 @@ export function MobileHomeScreen() {
                     }
                     onNewCloudWorkspace={() => data.router.push('/cloud/new')}
                     onManageCloudAccess={() => data.router.push('/cloud/access')}
+                    onOpenSettings={openSettings}
+                  />
+                ) : id === 'bots' ? (
+                  <MobileHomeBotsTab
+                    data={data}
+                    bottomInset={contentBottom}
+                    onNewBot={canCreateBot ? openNewBot : undefined}
+                    onOpenBot={openBot}
                   />
                 ) : id === 'agents' ? (
                   <MobileHomeAgentsTab
@@ -222,7 +266,7 @@ export function MobileHomeScreen() {
                     bottomInset={contentBottom}
                     onOpenAccounts={openMobileAccounts}
                   />
-                ) : id === 'automations' ? (
+                ) : (
                   <MobileHomeAutomationsTab
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
@@ -231,8 +275,6 @@ export function MobileHomeScreen() {
                     onOpenAutomations={(hostId) => openMobileAutomations(hostId)}
                     onHostChange={setAutomationsHostId}
                   />
-                ) : (
-                  <MobileHomeSettingsTab bottomInset={contentBottom} />
                 )}
               </View>
             ) : null
@@ -252,10 +294,17 @@ export function MobileHomeScreen() {
             active={tab}
             bottomInset={insets.bottom}
             agentsBadge={data.agentsNeedingYou.length}
+            botsBadge={data.bots.needsYou}
             onSelect={selectTab}
           />
         </View>
         {agentActions.sheet}
+        <HomeNewBotSheet
+          visible={newBotOpen}
+          bots={bots}
+          clientOf={clientOf}
+          onClose={() => setNewBotOpen(false)}
+        />
         <ActionSheetModal
           visible={actionTarget != null}
           title={actionTarget?.name}

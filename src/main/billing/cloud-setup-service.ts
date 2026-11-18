@@ -19,6 +19,7 @@ import {
   type CloudSetupStartResult
 } from '../../shared/orca-cloud-setup'
 import { connectCurrentOrcaProfile } from '../orca-profiles/cloud-auth/profile-cloud-service'
+import type { OrcaCloudSetupSignIn } from '../orca-profiles/cloud-auth/profile-cloud-sign-in-session-data'
 import { billingRequest, BillingServiceError, type BillingEndpoints } from './billing-client'
 import { withBillingToken } from './billing-service'
 
@@ -135,9 +136,16 @@ async function openInBrowser(url: string): Promise<void> {
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+type CloudSetupConnect = (
+  setup: OrcaCloudSetupSignIn & { openBrowser?: boolean }
+) => Promise<Awaited<ReturnType<typeof connectCurrentOrcaProfile>>>
+
+/** `connect` signs in through the account service (so its auth hooks run); the default is direct. */
 export async function startCloudSetup(
   userDataPath: string,
-  args: CloudSetupStartArgs
+  args: CloudSetupStartArgs,
+  connect: CloudSetupConnect = (setup) =>
+    connectCurrentOrcaProfile(userDataPath, openInBrowser, undefined, setup)
 ): Promise<CloudSetupStartResult> {
   const device = await cloudSetupDeviceLabel()
   const body = {
@@ -175,7 +183,7 @@ export async function startCloudSetup(
       created: null,
       error: null
     }
-    const connected = await connectCurrentOrcaProfile(userDataPath, {
+    const connected = await connect({
       authorizeParams: {
         setup: '1',
         device,

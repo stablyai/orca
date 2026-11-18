@@ -19,6 +19,8 @@ export const HOST_AGENT_SIGN_IN_STATUS_RUNTIME_CAPABILITY =
 // Why: browser sign-in whose localhost callback the client forwards here, plus agent sign-out.
 export const HOST_ACCOUNT_SIGN_IN_CALLBACK_RUNTIME_CAPABILITY =
   'accounts.host-sign-in-callback.v1' as const
+// Why: older hosts drop an unknown accountId and would add a second account instead of re-authenticating.
+export const HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY = 'accounts.host-sign-in-reauth.v1' as const
 
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -31,5 +33,6 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_AGENT_SIGN_IN_STATUS_RUNTIME_CAPABILITY,
-  HOST_ACCOUNT_SIGN_IN_CALLBACK_RUNTIME_CAPABILITY
+  HOST_ACCOUNT_SIGN_IN_CALLBACK_RUNTIME_CAPABILITY,
+  HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
 ] as const

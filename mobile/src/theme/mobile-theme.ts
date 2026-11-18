@@ -58,6 +58,8 @@ const darkColors = {
   statusAmber: '#eab308',
   // Text on a statusAmber fill (count pills, badges).
   onStatusAmber: '#000000',
+  // Desktop's --agent-question: something waits on the owner (an item that needs you).
+  agentQuestion: '#f97316',
   statusRed: '#ff6568',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
@@ -144,6 +146,7 @@ const lightColors: MobilePalette = {
   statusAmber: '#b45309',
   // White on amber 700 reads at 5:1; black would drop to 4.2:1.
   onStatusAmber: '#ffffff',
+  agentQuestion: '#ea580c',
   statusRed: '#e40014',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
@@ -213,6 +216,8 @@ export function subscribeMobileColorScheme(listener: () => void): () => void {
 }
 
 export const spacing = {
+  /** Between quiet lines that read as one list (item lines in a chat). */
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,

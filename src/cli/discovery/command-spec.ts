@@ -12,6 +12,10 @@ export type CommandSpec = {
   repeatableFlags?: string[]
   // Globally boolean flags that this command also accepts with a number (`--wait 300`).
   optionalNumberFlags?: string[]
+  // Per-command overrides of CLI_BOOLEAN_FLAGS, which stays the default: switches here, and flags
+  // that take a value here though they are switches elsewhere (sheets --tab <name>).
+  booleanFlags?: string[]
+  valueFlags?: string[]
   positionalArgs?: string[]
   variadicPositional?: boolean
   examples?: string[]

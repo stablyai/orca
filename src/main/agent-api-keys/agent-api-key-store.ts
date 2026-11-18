@@ -15,7 +15,7 @@ import {
   type AgentApiKeySaveRequest,
   type AgentApiKeySummary
 } from '../../shared/agent-api-keys/agent-api-key-catalog'
-import { registerRedactedSecretValue } from '../observability/redactor'
+import { registerRedactedSecretValue } from '../../shared/observability/redactor'
 
 type StoredAgentApiKey = AgentApiKeySummary & { ciphertext: string }
 
