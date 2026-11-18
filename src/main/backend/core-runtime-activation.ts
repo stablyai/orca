@@ -36,6 +36,7 @@ import {
   startOrcadWorkVerdictBeacon
 } from '../orcad/orcad-work-verdict-beacon'
 import { orcadPostReadyDeps, startOrcadPostReadyWork } from '../orcad/orcad-post-ready-work'
+import { installOrcadConnectorHost, installOrcadRelayAndAccount } from '../orcad/orcad-orca-account'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -76,7 +77,7 @@ export async function activateBackendRuntime(
   const { agentHookRuntimeDeps } = await import('../agent-hooks/runtime/agent-hook-runtime-deps')
   const { installHookStatusSessionTabsRepublish } =
     await import('../agent-hooks/runtime/hook-status-session-tabs-republish')
-  const { startOrcadAgentHookServer, startOrcadManagedAgentHooks } =
+  const { startOrcadAgentHookServer, startOrcadManagedAgentHooks, stopOrcadAgentListeners } =
     await import('../orcad/host-runtime/orcad-managed-agent-hooks')
   const { AgentStatusObservedPaneIdentities, AgentStatusObservedPaneIdentityCapture } =
     await import('../runtime/terminal/identity/agent-status-observed-pane-identity')
@@ -88,7 +89,7 @@ export async function activateBackendRuntime(
   let uninstallObservedStatusIdentity = (): void => {}
   // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
   // disconnect, registered above, runs last.
-  registerCleanup(() => agentHookServer.stop())
+  registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
@@ -112,6 +113,8 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
+  const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
+  const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -216,6 +219,7 @@ export async function activateBackendRuntime(
   registerCleanup(wireGitHubIssueLinkTitleFill(profileStore, runtime))
   const { installOrcadEmulatorBridge } = await import('../orcad/host-runtime/orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
+  const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
 
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
@@ -288,6 +292,8 @@ export async function activateBackendRuntime(
     console.error('[orcad-migration] installing pending shell history failed:', error)
   })
 
+  const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
+
   const bindHost = resolveOrcadBindHost(options.bind)
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
@@ -297,7 +303,9 @@ export async function activateBackendRuntime(
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
-  startOrcadSchedulers(runtime, profileStore, registerCleanup)
+  startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  connector.connect()
+  relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
   console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
 
@@ -317,9 +325,10 @@ export async function activateBackendRuntime(
   // Background chat-journal maintenance, CI-line watches and runtime release reclaim start once this host is serving.
   chatJournal.serving()
   runtime.startPullRequestWatches({ admit: true })
-  const { reclaimManagedRuntimeReleasesAtLaunch } =
+  const { reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates } =
     await import('../runtime/rpc/methods/host-management/managed-runtime-install')
   reclaimManagedRuntimeReleasesAtLaunch(runtime)
+  startManagedRuntimeAutoUpdates()
   reportStartupTiming()
   managedAgentHooks.readinessPublished()
   void startOrcadPostReadyWork(orcadPostReadyDeps(runtime, profileStore, rpc))

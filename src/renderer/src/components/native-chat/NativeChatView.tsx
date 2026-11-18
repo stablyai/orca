@@ -1,37 +1,36 @@
+import { BotChatRoom } from '../bots/use-bot-chat-composer-room'
 import { NativeChatSessionGate } from './host-access/NativeChatSessionGate'
 import { NativeChatStructuredSession } from './NativeChatStructuredSession'
 import { NativeChatResolvedView } from './NativeChatResolvedView'
 import { useNativeChatStatusEntry } from './session/status/use-native-chat-status-entry'
 import type { NativeChatViewProps } from './native-chat-view-types'
 import { NativeChatPaneFileDropSurface } from './attachments/intake/NativeChatPaneFileDropSurface'
-import { NativeChatVisualOwnerProvider } from './media/visuals/native-chat-visual-owner'
-import { NativeChatFileLinkExistenceProvider } from './links/actions/use-native-chat-file-link-existence'
-import { NativeChatMarkdownImageOwnerProvider } from './media/images/native-chat-markdown-image-owner'
 import { CloudChatBannerFrame } from '../agent-sign-in-strip/CloudChatBannerSlot'
 import { CloudChatHostProvider } from '../agent-sign-in-strip/cloud-chat-sign-in-notice'
+import { NativeChatTabTranscriptScope } from './native-chat-transcript-scope'
+import { NativeChatWorkersProvider } from './native-chat-workers-context'
+
+export type { NativeChatViewProps } from './native-chat-view-types'
 
 export default function NativeChatView(props: NativeChatViewProps): React.JSX.Element {
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       {props.mode === 'structured' ? (
-        <NativeChatVisualOwnerProvider
+        <NativeChatTabTranscriptScope
           key={props.sessionId}
-          target={props.target}
-          sessionId={props.sessionId}
           tabId={props.tabId}
+          isVisible={props.isVisible}
+          sessionId={props.sessionId}
+          target={props.target}
         >
-          <NativeChatFileLinkExistenceProvider tabId={props.tabId}>
-            <NativeChatMarkdownImageOwnerProvider
-              tabId={props.tabId}
-              isVisible={props.isVisible}
-              sessionId={props.sessionId}
-            >
+          <NativeChatWorkersProvider target={props.target} sessionId={props.sessionId}>
+            <BotChatRoom tabId={props.tabId} sessionId={props.sessionId}>
               <CloudChatHostProvider target={props.target}>
                 <NativeChatStructuredSession {...props} />
               </CloudChatHostProvider>
-            </NativeChatMarkdownImageOwnerProvider>
-          </NativeChatFileLinkExistenceProvider>
-        </NativeChatVisualOwnerProvider>
+            </BotChatRoom>
+          </NativeChatWorkersProvider>
+        </NativeChatTabTranscriptScope>
       ) : (
         <CloudChatBannerFrame paneKey={props.paneKey}>
           <NativeChatBridgeView {...props} />
@@ -68,29 +67,27 @@ function NativeChatBridgeView({
       ptyId={targetPtyId}
     >
       {(resolution) => (
-        <NativeChatFileLinkExistenceProvider tabId={terminalTabId}>
-          <NativeChatMarkdownImageOwnerProvider
+        <NativeChatTabTranscriptScope
+          sessionId={resolution.sessionId}
+          tabId={terminalTabId}
+          isVisible={isVisible}
+        >
+          <NativeChatResolvedView
+            paneKey={resolution.paneKey}
+            agent={resolution.agent}
             sessionId={resolution.sessionId}
-            tabId={terminalTabId}
+            transcriptPath={resolution.transcriptPath}
             isVisible={isVisible}
-          >
-            <NativeChatResolvedView
-              paneKey={resolution.paneKey}
-              agent={resolution.agent}
-              sessionId={resolution.sessionId}
-              transcriptPath={resolution.transcriptPath}
-              isVisible={isVisible}
-              isFocusedGroup={isFocusedGroup}
-              targetPtyId={targetPtyId}
-              terminalTabId={terminalTabId}
-              ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
-              onSwitchToTerminal={onSwitchToTerminal}
-              readTerminalScreen={readTerminalScreen}
-              readTerminalDraft={readTerminalDraft}
-              contextMenuActions={contextMenuActions}
-            />
-          </NativeChatMarkdownImageOwnerProvider>
-        </NativeChatFileLinkExistenceProvider>
+            isFocusedGroup={isFocusedGroup}
+            targetPtyId={targetPtyId}
+            terminalTabId={terminalTabId}
+            ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
+            onSwitchToTerminal={onSwitchToTerminal}
+            readTerminalScreen={readTerminalScreen}
+            readTerminalDraft={readTerminalDraft}
+            contextMenuActions={contextMenuActions}
+          />
+        </NativeChatTabTranscriptScope>
       )}
     </NativeChatSessionGate>
   )

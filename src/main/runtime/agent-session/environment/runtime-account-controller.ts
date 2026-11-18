@@ -15,7 +15,8 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
   HostAccountSignInChannel,
-  HostAccountSignInProvider
+  HostAccountSignInProvider,
+  HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
@@ -34,7 +35,7 @@ import {
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
-import { hostCodexLaunchHome, runHostAccountSignIn } from './host-account-sign-in-runner'
+import { hostCodexLaunchHome } from './host-account-sign-in-runner'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -282,9 +283,16 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 
-  /** Adds a host account whose login a client on another device finishes. */
-  runHostSignIn(provider: HostAccountSignInProvider, channel: HostAccountSignInChannel) {
-    return runHostAccountSignIn(this.requireServices(), provider, channel)
+  /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
+  async runHostSignIn(
+    provider: HostAccountSignInProvider,
+    channel: HostAccountSignInChannel,
+    accountId?: string
+  ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
+    const { claudeAccounts, codexAccounts } = this.requireServices()
+    return provider === 'claude'
+      ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
+      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
   }
 
   hostCodexLaunchHome(): string | null {

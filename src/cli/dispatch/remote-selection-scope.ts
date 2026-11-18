@@ -2,6 +2,7 @@
 export function ignoresRemoteSelection(commandPath: readonly string[]): boolean {
   return (
     commandPath[0] === 'account' ||
+    commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     // Orca Cloud API commands call the cloud API directly; `cloud env` still goes through the runtime.
     (commandPath[0] === 'cloud' && commandPath[1] !== 'env') ||

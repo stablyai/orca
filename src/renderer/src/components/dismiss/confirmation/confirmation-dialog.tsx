@@ -206,6 +206,7 @@ export function ConfirmationDialogProvider({
               list={options.itemList}
             />
           ) : null}
+          {options?.details}
           {options?.fields ? (
             <div className="space-y-3">
               {options.fields.inputs.map((field, index) => (

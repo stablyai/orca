@@ -26,6 +26,7 @@ import {
   renderOrcaAccountSettingsSection,
   renderSetupGuideSettingsSection,
   renderShareSkillsSettingsSection,
+  renderSharedLinksSettingsSection,
   renderWorkspaceCleanupSettingsSection
 } from './settings-setup-workflow-section-renderers'
 import {
@@ -66,6 +67,8 @@ import {
   orcaCloudAgentAccountsLead,
   orcaCloudAgentAccountsParts
 } from './settings-orca-cloud-agent-accounts-sections'
+import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
+import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
@@ -114,8 +117,11 @@ export function renderSettingsPage(
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
           title={
-            navigation.navSections.find((section) => section.id === model.activeSectionId)?.title ??
-            t('settings.breadcrumb.settings', 'Settings')
+            // A bot's page is under Bots; its view draws its own crumb below.
+            (botIdFromSettingsSectionId(model.activeSectionId) !== null
+              ? t('settings.bots.title', 'Bots')
+              : navigation.navSections.find((section) => section.id === model.activeSectionId)
+                  ?.title) ?? t('settings.breadcrumb.settings', 'Settings')
           }
           subPageTitle={
             model.activeSectionId === 'general' &&
@@ -128,6 +134,7 @@ export function renderSettingsPage(
           onClose={interactions.closeSettingsPageWithPromptGuard}
           hostPicker={
             !model.isWebClient &&
+            !isBotsSettingsSection(model.activeSectionId) &&
             shouldShowSettingsHostScopePicker(
               model.settingsHostScope,
               model.runtimeEnvironments
@@ -184,11 +191,13 @@ export function renderSettingsPage(
                   {renderGeneralSettingsSection(context, t)}
                   {renderWorkspaceCleanupSettingsSection(context, t)}
                   {renderIntegrationsSettingsSection(context, t)}
+                  {renderBotsSettingsSections(context)}
                   {renderMobileSettingsSection(context, t)}
                   {renderOrcaCloudSettingsSections(context, t)}
                   {renderAutomationsSettingsSection(context, t)}
                   {renderArtifactsSettingsSection(context, t)}
                   {renderShareSkillsSettingsSection(context, t)}
+                  {renderSharedLinksSettingsSection(context, t)}
                   {renderSessionHistorySettingsSection(context, t)}
                   {renderGitSettingsSection(context, t)}
                   {renderTasksSettingsSection(context, t)}

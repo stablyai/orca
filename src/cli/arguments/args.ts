@@ -87,13 +87,13 @@ export function parseArgs(
     }
 
     const flag = assignment
-    if (BOOLEAN_FLAGS.has(flag)) {
+    const spec = specForPathPrefix(specs, commandPath)
+    const isBoolean = spec?.valueFlags?.includes(flag)
+      ? false
+      : BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true
+    if (isBoolean) {
       const next = argv[i + 1]
-      if (
-        next !== undefined &&
-        /^\d+$/.test(next) &&
-        specForPathPrefix(specs, commandPath)?.optionalNumberFlags?.includes(flag)
-      ) {
+      if (next !== undefined && /^\d+$/.test(next) && spec?.optionalNumberFlags?.includes(flag)) {
         flagEntries.push([flag, next])
         i += 1
         continue

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -24,6 +24,7 @@ import {
   getLocalWorkspacePortSections,
   shouldShowLocalWorkspacePortSections
 } from './local-workspace-port-sections'
+import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
@@ -31,6 +32,11 @@ import { useRuntimePortRowForwarding } from '../use-runtime-port-row-forwarding'
 import { RuntimeForwardedPortsSection } from '../runtime-forwarded-ports-section'
 import { RuntimePortsEmptyText } from '../runtime-ports-empty-text'
 import { remotePortsPanelLayout } from './local-workspace-ports-panel-cloud'
+import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
+import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+
+const NO_FORWARDS: readonly PortForwardEntry[] = []
 
 export function LocalWorkspacePortsPanel({
   isVisible,
@@ -67,6 +73,21 @@ export function LocalWorkspacePortsPanel({
   const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
   const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
+  const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
+  const forwards = useAppStore((s) =>
+    sshForwardTargetId
+      ? (s.portForwardsByConnection[sshForwardTargetId] ?? NO_FORWARDS)
+      : NO_FORWARDS
+  )
+  const canForward = useAppStore(
+    (s) =>
+      sshForwardTargetId !== null &&
+      s.sshConnectionStates.get(sshForwardTargetId)?.status === 'connected'
+  )
+  const forwardedKeys = useMemo(
+    () => new Set(forwards.map((entry) => portForwardKey(entry.remoteHost, entry.remotePort))),
+    [forwards]
+  )
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     other: true,
     external: true
@@ -125,6 +146,24 @@ export function LocalWorkspacePortsPanel({
 
   // Scope WorkspacePortScanner's shared 30s results instead of starting another poll loop.
   const displayScan = isVisible && scanKey ? (scansByKey[scanKey] ?? null) : null
+  const hasDisplayScan = displayScan !== null
+  const firstScanRequestedKeyRef = useRef<string | null>(null)
+  const { pending: firstScanPending, scan: scanFirstView } = useQuietPortScan()
+
+  // Background scans publish silently, so opening the panel before any result scans once in view.
+  useEffect(() => {
+    if (
+      !isVisible ||
+      !runtimeTarget ||
+      !scanKey ||
+      hasDisplayScan ||
+      firstScanRequestedKeyRef.current === scanKey
+    ) {
+      return
+    }
+    firstScanRequestedKeyRef.current = scanKey
+    scanFirstView(runtimeTarget)
+  }, [isVisible, runtimeTarget, scanKey, hasDisplayScan, scanFirstView])
 
   const toggleSection = useCallback((sectionId: string) => {
     setCollapsedSections((current) => ({ ...current, [sectionId]: !current[sectionId] }))
@@ -213,6 +252,29 @@ export function LocalWorkspacePortsPanel({
     ]
   )
 
+  const handleForwardPort = useCallback(
+    (port: WorkspacePort) => {
+      if (!sshForwardTargetId) {
+        return
+      }
+      setForwardDialog({
+        mode: 'add',
+        defaults: {
+          remotePort: port.port,
+          remoteHost: portForwardRemoteHost(port.connectHost),
+          label: port.processName,
+          targetId: sshForwardTargetId
+        }
+      })
+    },
+    [sshForwardTargetId]
+  )
+  const isPortForwarded = useCallback(
+    (port: WorkspacePort) => forwardedKeys.has(portForwardKey(port.connectHost, port.port)),
+    [forwardedKeys]
+  )
+  const onForwardPort = canForward ? handleForwardPort : undefined
+
   const { activePorts, otherWorkspacePorts, externalPorts } = useMemo(
     () => getLocalWorkspacePortSections(displayScan, activeRepoId, activeWorktree?.id, isSandbox),
     [activeRepoId, activeWorktree?.id, displayScan, isSandbox]
@@ -267,7 +329,12 @@ export function LocalWorkspacePortsPanel({
         </Tooltip>
       </div>
 
-      {sshForwardTargetId && <SshForwardedPortsSection connectionId={sshForwardTargetId} />}
+      {sshForwardTargetId && (
+        <SshForwardedPortsSection
+          connectionId={sshForwardTargetId}
+          onOpenDialog={setForwardDialog}
+        />
+      )}
       {runtimeForwarding && (
         <div aria-live="polite" className="sr-only">
           {runtimeForwarding.announcement}
@@ -294,7 +361,7 @@ export function LocalWorkspacePortsPanel({
             title={t('auto.components.right.sidebar.PortsPanel.935dda7718', 'Active Workspace')}
             ports={activePorts}
             emptyText={
-              refreshing && !displayScan ? (
+              (refreshing || firstScanPending) && !displayScan ? (
                 t('auto.components.right.sidebar.PortsPanel.0d63d94db3', 'Scanning...')
               ) : runtimeForwarding ? (
                 <RuntimePortsEmptyText />
@@ -308,6 +375,8 @@ export function LocalWorkspacePortsPanel({
             onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             forwarding={runtimeForwarding?.forwarding}
+            onForwardPort={onForwardPort}
+            isPortForwarded={isPortForwarded}
           />
           <LocalPortSection
             id="other"
@@ -319,6 +388,8 @@ export function LocalWorkspacePortsPanel({
             onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             forwarding={runtimeForwarding?.forwarding}
+            onForwardPort={onForwardPort}
+            isPortForwarded={isPortForwarded}
           />
           <LocalPortSection
             id="external"
@@ -330,6 +401,8 @@ export function LocalWorkspacePortsPanel({
             onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             forwarding={runtimeForwarding?.forwarding}
+            onForwardPort={onForwardPort}
+            isPortForwarded={isPortForwarded}
           />
         </>
       )}
@@ -351,6 +424,12 @@ export function LocalWorkspacePortsPanel({
       {footer?.(activePorts)}
 
       <LocalPortDetailsDialog port={detailsPort} onClose={() => setDetailsPort(null)} />
+      {/* Stays mounted across workspace switches; the open dialog keeps its pinned target. */}
+      <SshPortForwardDialog
+        state={forwardDialog}
+        activeConnectionId={sshForwardTargetId}
+        onClose={() => setForwardDialog({ mode: 'closed' })}
+      />
     </div>
   )
 }

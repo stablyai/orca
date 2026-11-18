@@ -22,7 +22,9 @@ export function LocalPortSection({
   onStopPort,
   onShowDetails,
   onOpenInBrowser,
-  forwarding
+  forwarding,
+  onForwardPort,
+  isPortForwarded
 }: {
   id: string
   title: string
@@ -35,6 +37,9 @@ export function LocalPortSection({
   onOpenInBrowser?: (port: WorkspacePort, event?: React.MouseEvent<HTMLButtonElement>) => void
   /** Per-row forwarding UI for a remote host's ports. */
   forwarding?: PortRowForwarding
+  /** Absent when this client has no SSH forward route to the port's host. */
+  onForwardPort?: (port: WorkspacePort) => void
+  isPortForwarded?: (port: WorkspacePort) => boolean
 }): React.JSX.Element | null {
   if (ports.length === 0 && !emptyText) {
     return null
@@ -74,6 +79,7 @@ export function LocalPortSection({
                   forwardMenuItems={forwarding?.menuItems(port)}
                   shareAction={forwarding?.hostActions?.(port)}
                   copyAddress={forwarding?.copyAddress(port)}
+                  onForward={isPortForwarded?.(port) ? undefined : onForwardPort}
                 />
               ))
             : emptyText && <div className="py-1 text-xs text-muted-foreground">{emptyText}</div>}

@@ -2,11 +2,13 @@ const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const PRODUCTION_HOSTS = new Set(['app.orca.dev', 'share.orca.dev', 'share.onorca.dev'])
 
 /**
+ * A link's share id: a bare id, `orca://<kind>/share/<id>`, or an Orca share page's https URL.
  * `configuredOrigins` are the artifacts API origins this build is set up for (for example a staging
  * build's share host). They are compared as exact origins, so production behaviour is unchanged.
  */
-export function parseSkillShareId(
+function parseShareId(
   value: string,
+  kind: 'skills' | 'bots',
   configuredOrigins: readonly string[] = []
 ): string | null {
   const trimmed = value.trim()
@@ -19,9 +21,9 @@ export function parseSkillShareId(
   } catch {
     return null
   }
+  const path = new RegExp(`^/?${kind}/share/([A-Za-z0-9_-]{1,128})/?$`)
   if (url.protocol === 'orca:') {
-    const match = `${url.host}${url.pathname}`.match(/^skills\/share\/([A-Za-z0-9_-]{1,128})\/?$/)
-    return match?.[1] ?? null
+    return `${url.host}${url.pathname}`.match(path)?.[1] ?? null
   }
   const developmentHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
   if (url.protocol !== 'https:' && !(developmentHost && url.protocol === 'http:')) {
@@ -34,16 +36,29 @@ export function parseSkillShareId(
   ) {
     return null
   }
-  const match = url.pathname.match(/^\/skills\/share\/([A-Za-z0-9_-]{1,128})\/?$/)
-  return match?.[1] ?? null
+  return url.pathname.match(path)?.[1] ?? null
 }
 
-export function skillShareIdFromArguments(argv: readonly string[]): string | null {
+export const parseSkillShareId = (
+  value: string,
+  configuredOrigins: readonly string[] = []
+): string | null => parseShareId(value, 'skills', configuredOrigins)
+
+export const parseBotShareId = (value: string): string | null => parseShareId(value, 'bots')
+
+/** The share id of a launch argument that is a link, never a bare id. */
+function shareIdFromArguments(argv: readonly string[], kind: 'skills' | 'bots'): string | null {
   for (const value of argv) {
-    const id = parseSkillShareId(value)
-    if (id && (value.includes('/skills/share/') || value.startsWith('orca:'))) {
+    const id = parseShareId(value, kind)
+    if (id && (value.includes(`/${kind}/share/`) || value.startsWith('orca:'))) {
       return id
     }
   }
   return null
 }
+
+export const skillShareIdFromArguments = (argv: readonly string[]): string | null =>
+  shareIdFromArguments(argv, 'skills')
+
+export const botShareIdFromArguments = (argv: readonly string[]): string | null =>
+  shareIdFromArguments(argv, 'bots')

@@ -87,7 +87,7 @@ export default function PendingNativeChatCreation({
   const held = heldMessage !== null
   // Glossary: cloud copy says workspace, never worktree.
   const cloud = entry ? isOrcaCloudBuild(entry) : false
-  // Like t3code, progress shows only in the steps card after a send, never above the composer.
+  // Progress shows only in the steps card after a send, never above the composer.
   const now = useWorktreeCreationClock(status === 'creating' && held)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
 

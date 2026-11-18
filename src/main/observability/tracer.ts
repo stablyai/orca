@@ -8,7 +8,7 @@ import {
   type RedactableSpan,
   type SpanEvent,
   type SpanExit
-} from './redactor'
+} from '../../shared/observability/redactor'
 
 export type TracerSink = {
   push(record: unknown): void
