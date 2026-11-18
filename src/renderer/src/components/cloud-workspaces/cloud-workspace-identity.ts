@@ -129,17 +129,22 @@ function subscribe(listener: () => void): () => void {
 
 /** The whole cache; changes identity only when something in it changed (memo dependency). */
 export function useCloudWorkspaceIdentities(): State {
-  return useSyncExternalStore(subscribe, () => state)
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => state
+  )
 }
 
 /** The cloud workspace behind a worktree has had more than one owner. */
 export function useCloudWorktreeOwnerChanged(
   worktree: { id: string; hostId?: string | null } | null | undefined
 ): boolean {
-  return useSyncExternalStore(subscribe, () => {
+  const readSnapshot = () => {
     const sandboxId = worktree ? sandboxIdForWorktree(worktree) : null
     return sandboxId ? state.bySandbox.get(sandboxId)?.ownershipTransferredAt != null : false
-  })
+  }
+  return useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
 }
 
 /** Test-only. */

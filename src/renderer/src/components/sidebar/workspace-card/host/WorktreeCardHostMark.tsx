@@ -21,7 +21,7 @@ export function useSidebarShowsHostSlot(): boolean {
   const anyCloud = useCloudWorkspace((state) => state.ids.size > 0)
   const anyRemote = useAppStore(
     (state) =>
-      state.repos.some(
+      (state.repos ?? []).some(
         (repo) =>
           Boolean(repo.connectionId) ||
           parseExecutionHostId(repo.executionHostId)?.kind === 'runtime'

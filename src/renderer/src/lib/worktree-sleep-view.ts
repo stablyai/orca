@@ -155,15 +155,13 @@ export function sleepCopySave(worktreeId: string): SleepCopySave | null {
 }
 
 export function useSleepCopySave(worktreeId: string | null): SleepCopySave | null {
-  return useSyncExternalStore(subscribeWorktreeSleepView, () =>
-    worktreeId === null ? null : (copySave.get(worktreeId) ?? null)
-  )
+  const readSnapshot = () => (worktreeId === null ? null : (copySave.get(worktreeId) ?? null))
+  return useSyncExternalStore(subscribeWorktreeSleepView, readSnapshot, readSnapshot)
 }
 
 export function useIsWorktreeGoingToSleep(worktreeId: string | null): boolean {
-  return useSyncExternalStore(subscribeWorktreeSleepView, () =>
-    worktreeId === null ? false : goingToSleep.has(worktreeId)
-  )
+  const readSnapshot = () => (worktreeId === null ? false : goingToSleep.has(worktreeId))
+  return useSyncExternalStore(subscribeWorktreeSleepView, readSnapshot, readSnapshot)
 }
 
 /**

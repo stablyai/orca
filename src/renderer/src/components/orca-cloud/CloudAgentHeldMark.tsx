@@ -14,9 +14,9 @@ import {
 /** The hold waiting in one of this workspace's tabs, if any. */
 export function useWorktreeCloudAgentHold(worktreeId: string): CloudAgentHold | null {
   const holds = useCloudAgentHolds()
-  const tabIds = useAppStore((state) => state.tabsByWorktree[worktreeId])
+  const tabIds = useAppStore((state) => state.tabsByWorktree?.[worktreeId])
   // A structured chat's hold is keyed by its own tab.
-  const chatTabs = useAppStore((state) => state.unifiedTabsByWorktree[worktreeId])
+  const chatTabs = useAppStore((state) => state.unifiedTabsByWorktree?.[worktreeId])
   if (holds.length === 0 || (!tabIds?.length && !chatTabs?.length)) {
     return null
   }

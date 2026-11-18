@@ -101,12 +101,9 @@ export class OrcaAccountService {
   async connect(
     setup?: OrcaCloudSetupSignIn | { openBrowser?: boolean }
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await connectCurrentOrcaProfile(
-      this.userDataPath(),
-      this.openBrowser,
-      this.mayCommit,
-      setup
-    )
+    const result = await (setup
+      ? connectCurrentOrcaProfile(this.userDataPath(), this.openBrowser, this.mayCommit, setup)
+      : connectCurrentOrcaProfile(this.userDataPath(), this.openBrowser, this.mayCommit))
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
     }

@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 
 import { resolveArtifactCloudApiUrl } from './artifacts/artifact-cloud-config'
-import { resolveConnectorOrigin } from './connector-cloud/connector-origin'
+import {
+  DEFAULT_CONNECTOR_ORIGIN,
+  resolveConnectorOrigin
+} from './connector-cloud/connector-origin'
 import { getOrcaCloudAuthConfig } from './orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { resolvePushGatewayOrigin } from './runtime/push/push-gateway-origin'
 
@@ -44,7 +47,7 @@ const cases = [
     key: 'connectorUrl',
     envName: 'ORCA_CONNECTOR_URL',
     resolve: resolveConnectorOrigin,
-    literal: 'https://connector.onorca.dev'
+    literal: DEFAULT_CONNECTOR_ORIGIN
   },
   {
     key: 'artifactsApiUrl',
