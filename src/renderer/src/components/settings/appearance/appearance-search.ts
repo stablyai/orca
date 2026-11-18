@@ -14,6 +14,7 @@ import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-form
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
+import { getFileExplorerSortModeEntry } from './appearance-file-explorer-sort-search'
 import {
   getPluginIconThemeSearchEntry,
   getThemeEntries,
@@ -164,7 +165,8 @@ export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[]
       ['auto.components.settings.appearance.search.648eeada79', 'hide']
     ])
   },
-  getFollowSymlinkedDirectoriesEntry()
+  getFollowSymlinkedDirectoriesEntry(),
+  getFileExplorerSortModeEntry()
 ])
 
 export const getTitlebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [

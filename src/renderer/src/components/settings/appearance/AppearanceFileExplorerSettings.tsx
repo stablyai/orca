@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
+import { FileExplorerSortModeSetting } from './FileExplorerSortModeSetting'
 import { getFollowSymlinkedDirectoriesEntry, getLayoutEntries } from './appearance-search'
 
 export function AppearanceFileExplorerSettings({
@@ -54,6 +55,7 @@ export function AppearanceFileExplorerSettings({
           }
         />
       </SearchableSetting>
+      <FileExplorerSortModeSetting settings={settings} updateSettings={updateSettings} />
     </SettingsGroupSubsection>
   )
 }
