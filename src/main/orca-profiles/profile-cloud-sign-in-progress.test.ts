@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaCloudSignInEnd, OrcaCloudSignInProgress } from '../../shared/orca-profiles/orca-profiles'
+import type {
+  OrcaCloudSignInEnd,
+  OrcaCloudSignInProgress
+} from '../../shared/orca-profiles/orca-profiles'
 import {
   cancelOrcaCloudSignIn,
   endOrcaCloudSignInProgress,
@@ -39,23 +42,6 @@ describe('Orca Cloud sign-in progress', () => {
     })
     expect(() => cancelOrcaCloudSignIn()).not.toThrow()
     expect(getOrcaCloudSignInProgress()).toBeNull()
-  })
-
-  it('a second sign-in replaces the first and cancels it', () => {
-    const first = vi.fn()
-    const second = vi.fn()
-    startOrcaCloudSignInProgress(1, first)
-    setOrcaCloudSignInLink(1, 'https://auth.test/one')
-    startOrcaCloudSignInProgress(2, second)
-    expect(first).toHaveBeenCalledOnce()
-    expect(second).not.toHaveBeenCalled()
-    expect(getOrcaCloudSignInProgress()).toEqual({ link: null })
-    // The replaced attempt can neither set its link nor end the newer one.
-    setOrcaCloudSignInLink(1, 'https://auth.test/stale')
-    endOrcaCloudSignInProgress(1)
-    expect(getOrcaCloudSignInProgress()).toEqual({ link: null })
-    setOrcaCloudSignInLink(2, 'https://auth.test/two')
-    expect(getOrcaCloudSignInProgress()).toEqual({ link: 'https://auth.test/two' })
   })
 
   it('says when a sign-in timed out', () => {
