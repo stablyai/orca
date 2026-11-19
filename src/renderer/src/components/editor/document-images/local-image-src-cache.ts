@@ -268,8 +268,11 @@ export function invalidateLocalImageCache(targetPath?: string): void {
       blobUrlCacheBytes.delete(key)
     }
   }
+  // The generation bump below rejects every non-immutable in-flight load, not just
+  // matching keys. Drop them so listener re-runs start fresh reads instead of
+  // reusing promises that are doomed to resolve null (blank unrelated images).
   for (const key of inFlightBlobUrlLoads.keys()) {
-    if (shouldInvalidate(key)) {
+    if (!isImmutableLocalImageCacheKey(key)) {
       inFlightBlobUrlLoads.delete(key)
     }
   }
