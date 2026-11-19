@@ -52,7 +52,7 @@ export function WorktreeCopySubMenu({ model }: { model: WorktreeContextMenuModel
             {t('auto.components.sidebar.WorktreeContextMenu.copyAutoNameError', 'Auto-Name Error')}
           </DropdownMenuItem>
         ) : null}
-        {singleAgentTab ? (
+        {agentSessionTabs.length === 1 && singleAgentTab ? (
           <>
             <DropdownMenuItem
               onSelect={() => model.handleCopyAgentTabId(singleAgentTab)}
