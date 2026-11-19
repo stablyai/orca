@@ -91,7 +91,12 @@ export function createOpenUnstagedDiff(
           ...contentOwner
         }
         if (isPreview) {
-          const replaceablePreviewId = getReplaceablePreviewFileId(s, placementId, targetGroupId)
+          const replaceablePreviewId = getReplaceablePreviewFileId(
+            s,
+            placementId,
+            targetGroupId,
+            'diff'
+          )
           const replaceablePreviewIndex = s.openFiles.findIndex(
             (file) => file.id === replaceablePreviewId
           )
