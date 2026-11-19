@@ -23993,7 +23993,11 @@
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder"
+        "composerDetailsSearchFolder": "folder",
+        "wrapCodeBlocksTitle": "Wrap long lines in code blocks",
+        "wrapCodeBlocksCopy": "Code blocks in chats start with their lines wrapped instead of a horizontal scrollbar. Each block’s wrap button still overrides this for that block.",
+        "wrapCodeBlocksSearchWrap": "wrap",
+        "wrapCodeBlocksSearchScroll": "horizontal scroll"
       },
       "voice": {
         "dictationLanguage": {

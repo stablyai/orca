@@ -7,6 +7,7 @@ import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatCodeWrapDefaultContext } from './native-chat-code-wrap-default'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
@@ -32,12 +33,13 @@ export function NativeChatCodeBlock({
   const t = useTranslate()
   const code = extractCodeText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
+  const wrapsByDefault = useContext(NativeChatCodeWrapDefaultContext)
   // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
   const blockKey =
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
   const { open: wrapped, setOpen: setWrapped } = useNativeChatDisclosure(
     blockKey && `code-wrap:${blockKey}`,
-    false
+    wrapsByDefault
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(

@@ -41,6 +41,8 @@ export type NativeChatGlobalSettings = {
   nativeChatPromptSuggestions?: boolean
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
+  /** Code fences start wrapped; the per-block toggle stays the override. Absent means off. */
+  nativeChatWrapCodeBlocks?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */
@@ -172,4 +174,11 @@ export function nativeChatShowsPromptSuggestions(
   settings: { readonly nativeChatPromptSuggestions?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatPromptSuggestions !== false
+}
+
+/** Only explicit ON starts code fences wrapped; the per-block toggle stays the override. */
+export function nativeChatWrapsCodeBlocks(
+  settings: { readonly nativeChatWrapCodeBlocks?: unknown } | null | undefined
+): boolean {
+  return settings?.nativeChatWrapCodeBlocks === true
 }
