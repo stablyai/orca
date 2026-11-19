@@ -243,6 +243,17 @@ function FileExplorerFiles(): React.JSX.Element {
     startNew: inlineInputState.startNew
   })
 
+  const { inlineInput, startNew } = inlineInputState
+  const handleToolbarStartNew = useCallback(
+    (type: 'file' | 'folder') => {
+      if (readOnly || searchActive || !displayRootPath || inlineInput) {
+        return
+      }
+      startNew(type, displayRootPath, displayDepth)
+    },
+    [displayDepth, displayRootPath, inlineInput, readOnly, searchActive, startNew]
+  )
+
   useFileExplorerScopeTransition({
     displayRootPath,
     activeWorktreeId,
@@ -300,6 +311,8 @@ function FileExplorerFiles(): React.JSX.Element {
           hostOnly={readOnly}
           refresh={manualRefresh}
           canRefresh={!searchActive}
+          canCreate={!readOnly && !searchActive && displayRootPath !== null}
+          onStartNew={handleToolbarStartNew}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
           showGitIgnoredFilesToggle={activeRepoSupportsGit}
