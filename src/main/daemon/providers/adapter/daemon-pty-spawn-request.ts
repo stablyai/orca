@@ -177,6 +177,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
+        ...(!context.attachOnly && opts.workspaceRoot ? { workspaceRoot: opts.workspaceRoot } : {}),
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }

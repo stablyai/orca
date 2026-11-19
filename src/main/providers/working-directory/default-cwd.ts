@@ -1,5 +1,7 @@
 import { homedir } from 'node:os'
 
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isRootLikePath } from './path-safety'
 
 function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
@@ -31,8 +33,26 @@ export function resolveSafePtyDefaultCwd(env: NodeJS.ProcessEnv = process.env): 
   return selected
 }
 
-export function assertSafeAgentStartupCwd(cwd: string | undefined, command: string): void {
-  if (isSafeImplicitPtyCwd(cwd)) {
+function isPlainUncPath(path: string): boolean {
+  return /^[\\/]{2}/.test(path) && parseWslUncPath(path) === null
+}
+
+function isWorkspaceRootCwd(cwd: string, workspacePath: string | null | undefined): boolean {
+  // A wsl.exe shell cannot address a plain share and would start the agent at /mnt/c instead.
+  return Boolean(
+    workspacePath?.trim() &&
+    !isPlainUncPath(cwd) &&
+    normalizeRuntimePathForComparison(cwd) === normalizeRuntimePathForComparison(workspacePath)
+  )
+}
+
+export function assertSafeAgentStartupCwd(
+  cwd: string | undefined,
+  command: string,
+  workspacePath?: string | null
+): void {
+  // A root the user added as the workspace is a chosen cwd, not a fallback.
+  if (isSafeImplicitPtyCwd(cwd) || (cwd && isWorkspaceRootCwd(cwd, workspacePath))) {
     return
   }
   throw new Error(
