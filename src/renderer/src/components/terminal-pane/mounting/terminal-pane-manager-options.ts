@@ -15,6 +15,7 @@ import { normalizeTerminalTuiMouseWheelMultiplier } from '@/lib/pane-manager/ter
 import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
+  normalizeTerminalScrollbarWidth,
   resolveTerminalCursorInactiveStyle,
   resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
@@ -188,6 +189,9 @@ export function createTerminalPaneManagerOptions(
         drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
           currentSettings?.terminalBoldBrightColors
         ),
+        scrollbar: {
+          width: normalizeTerminalScrollbarWidth(currentSettings?.terminalScrollbarWidth)
+        },
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),
         wordSeparator: currentSettings?.terminalWordSeparator

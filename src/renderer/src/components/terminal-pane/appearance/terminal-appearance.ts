@@ -22,6 +22,7 @@ import {
 import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
+  normalizeTerminalScrollbarWidth,
   resolveTerminalCursorInactiveStyle,
   resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
@@ -246,6 +247,18 @@ export function applyTerminalAppearance(
     )
     pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
       settings.terminalBoldBrightColors
+    )
+    const scrollbarWidth = normalizeTerminalScrollbarWidth(settings.terminalScrollbarWidth)
+    if (pane.terminal.options.scrollbar?.width !== scrollbarWidth) {
+      pane.terminal.options.scrollbar = {
+        ...pane.terminal.options.scrollbar,
+        width: scrollbarWidth
+      }
+    }
+    // xterm has no always-visible option, so terminal.css overrides its fade-out under this attribute.
+    pane.container.toggleAttribute(
+      'data-terminal-scrollbar-always-visible',
+      settings.terminalScrollbarAlwaysVisible === true
     )
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: one flat defaults literal; splitting it would scatter the GlobalSettings shape across files. */
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -132,6 +133,8 @@ export function buildDefaultSettings(args: {
     terminalFocusFollowsMouse: false,
     // Why: xterm's default; turning it off keeps a scrolled-up reading position while typing.
     terminalScrollOnUserInput: true,
+    terminalScrollbarWidth: 7,
+    terminalScrollbarAlwaysVisible: false,
     windowBackgroundBlur: false,
     reduceVisualEffects: false,
     minimizeToTrayOnClose: false,
