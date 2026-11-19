@@ -4,6 +4,7 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/l
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
+import { resolveTerminalWorkspacePath } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -204,6 +205,16 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   if (input.sessionId !== undefined) {
     spawnOptions.sessionId = input.sessionId
+  }
+  if (!connectionId && command !== undefined) {
+    // From main's own records, so a root cwd passes the agent guard only when it is the workspace itself.
+    const workspaceRoot = resolveTerminalWorkspacePath(
+      args.worktreeId,
+      (folderWorkspaceId) => input.store?.getFolderWorkspace(folderWorkspaceId)?.folderPath
+    )
+    if (workspaceRoot) {
+      spawnOptions.workspaceRoot = workspaceRoot
+    }
   }
   if (!connectionId) {
     // Daemon spawns must honor saved Windows shell preference too.
