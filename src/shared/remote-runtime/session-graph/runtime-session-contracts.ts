@@ -194,6 +194,8 @@ export type RuntimeSyncWindowGraph = {
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
   /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
   viewByWorkspace?: Record<string, WindowWorkspaceView>
+  /** Complete native-chat focus map from this desktop renderer; missing entries are unknown. */
+  activeSessionIdsByWorkspace?: Record<string, string | null>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
   /** The orchestration revision this window last applied; main omits an unchanged projection. */

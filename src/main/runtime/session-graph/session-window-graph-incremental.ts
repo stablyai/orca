@@ -72,6 +72,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       args.isAuthoritativeGraphPublisher,
       args.rendererGeneration
     )
+    if (args.isAuthoritativeGraphPublisher) {
+      this.commitRendererFocus(args.windowId, args.rendererGeneration, args.rendererGraph)
+    }
     if (typeof statusEpoch === 'string') {
       this.reconcileRendererStatusMembership(
         args.windowId,
