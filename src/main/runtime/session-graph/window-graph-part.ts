@@ -3,6 +3,7 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeSyncWindowGraphResult
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { DesktopSessionFocusRuntime } from './desktop-session-focus-runtime'
 import type { WindowGraph, WindowGraphDeps } from './window-graph-contract'
 import { WindowGraphInstaller } from './window-graph-installer'
 import { WindowGraphLifecycle } from './window-graph-lifecycle'
@@ -12,10 +13,12 @@ import { connectedPtyIdsIn } from './windowless-terminal-handoff'
 
 export class WindowGraphPart implements WindowGraph {
   readonly graphLifecycle: WindowGraphLifecycle
+  private readonly desktopSessionFocus: DesktopSessionFocusRuntime
   private readonly graphSyncReplies: WindowGraphSyncReplies
   private readonly installer: WindowGraphInstaller
 
   constructor(private readonly deps: WindowGraphDeps) {
+    this.desktopSessionFocus = new DesktopSessionFocusRuntime(deps.window.graphAuthority)
     this.graphLifecycle = new WindowGraphLifecycle(windowGraphLifecycleHost(deps))
     this.graphSyncReplies = new WindowGraphSyncReplies({
       authority: deps.window.graphAuthority,
@@ -25,11 +28,24 @@ export class WindowGraphPart implements WindowGraph {
         deps.startupPrompts.getNativeChatLaunchDraftResolutionClientEventSnapshot(),
       senderReply: (base) => deps.tabs.agentSenderFrames.graphReply(base)
     })
-    this.installer = new WindowGraphInstaller(deps, this.graphLifecycle, this.graphSyncReplies)
+    this.installer = new WindowGraphInstaller(
+      deps,
+      this.graphLifecycle,
+      this.graphSyncReplies,
+      this.desktopSessionFocus
+    )
   }
 
   attachWindow(windowId: number): void {
     this.graphLifecycle.attachWindow(windowId)
+  }
+
+  readActiveSessionId(worktreeId: string): string | null | undefined {
+    return this.desktopSessionFocus.readActiveSessionId(worktreeId)
+  }
+
+  onActiveSessionChanged(listener: () => void): () => void {
+    return this.desktopSessionFocus.onActiveSessionChanged(listener)
   }
 
   async syncWindowGraph(

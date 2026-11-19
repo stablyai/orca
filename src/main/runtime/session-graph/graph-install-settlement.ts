@@ -1,5 +1,6 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
+import type { DesktopSessionFocusRuntime } from './desktop-session-focus-runtime'
 import type { IncomingWindowGraph } from './incoming-window-graph'
 import type { WindowGraphDeps } from './window-graph-contract'
 import type { WindowGraphLifecycle } from './window-graph-lifecycle'
@@ -27,13 +28,26 @@ export class GraphInstallSettlement {
       WindowGraphDeps,
       'window' | 'orchestration' | 'records' | 'agents' | 'mail' | 'tabs'
     >,
-    private readonly lifecycle: WindowGraphLifecycle
+    private readonly lifecycle: WindowGraphLifecycle,
+    private readonly desktopSessionFocus: DesktopSessionFocusRuntime
   ) {}
 
   finish(incoming: IncomingWindowGraph, outcome: GraphInstallOutcome): void {
     this.lifecycle.markGraphReady(incoming.windowId)
     this.publishInventory(incoming, outcome)
-    this.reconcileRendererStatus(incoming, outcome)
+    const statusEpoch = this.deps.window.graphAuthority.recordGeneration(
+      incoming.windowId,
+      incoming.isAuthoritative,
+      incoming.rendererGeneration
+    )
+    if (incoming.isAuthoritative) {
+      this.desktopSessionFocus.commitRendererFocus(
+        incoming.windowId,
+        incoming.rendererGeneration,
+        incoming.rendererGraph
+      )
+    }
+    this.reconcileRendererStatus(incoming, outcome, statusEpoch)
     this.republishTitles(incoming, outcome)
     this.publishTabLists(outcome)
     this.settleLeaves(outcome)
@@ -62,14 +76,10 @@ export class GraphInstallSettlement {
   }
 
   private reconcileRendererStatus(
-    { windowId, isAuthoritative, rendererGraph, rendererGeneration }: IncomingWindowGraph,
-    outcome: GraphInstallOutcome
+    { windowId, isAuthoritative, rendererGraph }: IncomingWindowGraph,
+    outcome: GraphInstallOutcome,
+    statusEpoch: string | null
   ): void {
-    const statusEpoch = this.deps.window.graphAuthority.recordGeneration(
-      windowId,
-      isAuthoritative,
-      rendererGeneration
-    )
     if (typeof statusEpoch !== 'string') {
       return
     }
