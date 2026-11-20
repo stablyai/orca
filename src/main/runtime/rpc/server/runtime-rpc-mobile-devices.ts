@@ -25,6 +25,7 @@ import type {
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
 import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
+import { scopeCloudRelayPairings } from './pairing/cloud-relay-pairing-scope'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
@@ -97,6 +98,16 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         this.mobileDesktopRelay?.phonesChanged()
       })
     }
+  }
+
+  async revokeCloudRelayPairings(director: string | null): Promise<void> {
+    this.mobilePairingOfferGeneration += 1
+    await this.mobileRelayPairingOfferQueue
+    const phones = scopeCloudRelayPairings(this.deviceRegistry, this.relayRevokeOutbox, director)
+    if (!this.revokeDevicesNow(phones)) {
+      throw new Error('relay_pairing_cleanup_failed')
+    }
+    this.mobileDesktopRelay?.phonesChanged()
   }
 
   revokeRuntimeAccess(deviceId: string): boolean {
