@@ -57,6 +57,7 @@ export function renderClaudeAccountsSection(
     settings,
     accountOwner,
     systemClaudeActive,
+    systemClaudeNeedsSignIn,
     updateSettings,
     visibleClaudeAccounts,
     wslCapabilitiesLoading
@@ -228,6 +229,10 @@ export function renderClaudeAccountsSection(
                     wslDistro: accountRuntime.wslDistro
                   })
                 )
+              }
+              attention={
+                systemClaudeNeedsSignIn &&
+                t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
               }
               selectDisabled={
                 claudeAction !== 'idle' || accountRuntimeUnavailable || shownLaneBlocked

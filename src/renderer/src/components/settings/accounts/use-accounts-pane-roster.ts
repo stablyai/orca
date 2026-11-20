@@ -20,6 +20,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [codexAccountsLoaded, setCodexAccountsLoaded] = useState(false)
   const [ownerClaudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
+  const [claudeAccountsLoaded, setClaudeAccountsLoaded] = useState(false)
   // A remote host's usage comes only from its own stream; this desktop's polls describe other logins.
   const [ownerUsage, setOwnerUsage] = useState<{
     environmentId: string
@@ -40,6 +41,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
         }
         if (!snapshot.failedProviders?.includes('claude')) {
           setClaudeAccounts(snapshot.claude)
+          setClaudeAccountsLoaded(true)
         }
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
@@ -68,6 +70,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     setCodexAccountsLoaded,
     ownerClaudeAccounts,
     setClaudeAccounts,
+    claudeAccountsLoaded,
     ownerUsage,
     reloadRoster
   }
