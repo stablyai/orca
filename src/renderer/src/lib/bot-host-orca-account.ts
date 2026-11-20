@@ -37,6 +37,7 @@ type HostEntry = {
   status: OrcaAccountServerStatus | null
   // A read has finished, so a null status means unknown rather than not read yet.
   settled: boolean
+  readFailed: boolean
   reading: Promise<boolean> | null
   signIn: BotHostSignInView
   // The flow this window started; a newer start or a cancel replaces it.
@@ -51,6 +52,23 @@ const hosts = new Map<ExecutionHostId, HostEntry>()
 const listeners = new Set<() => void>()
 // Bumped on every change, so a view over several hosts re-reads them together.
 let version = 0
+let stopFollowingHostChanges: (() => void) | null = null
+
+// Keep cached statuses current even while no account card is mounted.
+function followHostChanges(): void {
+  if (stopFollowingHostChanges) {
+    return
+  }
+  stopFollowingHostChanges = onBotsChanged(
+    (changedHostId) => {
+      if (hosts.has(changedHostId)) {
+        void refreshBotHostOrcaAccount(changedHostId)
+      }
+    },
+    undefined,
+    { kinds: ['settings', 'bot'] }
+  )
+}
 
 function entryOf(hostId: ExecutionHostId): HostEntry {
   let entry = hosts.get(hostId)
@@ -58,6 +76,7 @@ function entryOf(hostId: ExecutionHostId): HostEntry {
     entry = {
       status: null,
       settled: false,
+      readFailed: false,
       reading: null,
       signIn: IDLE,
       flowId: null,
@@ -65,6 +84,7 @@ function entryOf(hostId: ExecutionHostId): HostEntry {
     }
     hosts.set(hostId, entry)
   }
+  followHostChanges()
   return entry
 }
 
@@ -106,6 +126,7 @@ export function refreshBotHostOrcaAccount(
         if (current()) {
           entry.status = status
           entry.settled = true
+          entry.readFailed = false
         }
         return true
       },
@@ -116,6 +137,7 @@ export function refreshBotHostOrcaAccount(
         if (current()) {
           entry.status = null
           entry.settled = true
+          entry.readFailed = true
         }
         return true
       }
@@ -146,7 +168,7 @@ onBotHostCameBack((hostId) => {
 
 const noSubscribe = (): (() => void) => () => {}
 
-/** The host's Orca sign-in, read when shown and again when its bots change (a sign-in change re-lists them).
+/** The host's Orca sign-in, refreshed on bot and settings changes even without a mounted card.
  *  `read` false: none is read or followed, and it is null. */
 export function useBotHostOrcaAccount(
   hostId: ExecutionHostId,
@@ -159,10 +181,10 @@ export function useBotHostOrcaAccount(
     if (!read) {
       return
     }
-    void refreshBotHostOrcaAccount(hostId)
-    return onBotsChanged(() => void refreshBotHostOrcaAccount(hostId), hostId, {
-      kinds: ['settings', 'bot']
-    })
+    const entry = hosts.get(hostId)
+    if (!entry?.settled || entry.readFailed) {
+      void refreshBotHostOrcaAccount(hostId)
+    }
   }, [hostId, read])
   return status
 }
