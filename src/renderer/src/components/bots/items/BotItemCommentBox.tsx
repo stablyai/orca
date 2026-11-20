@@ -1,7 +1,7 @@
-// The item view's comment box: chat's prompt editor and attachment pieces in a small box. Like the chat
-// composer, Enter sends and Shift+Enter adds a line; images paste, drop or attach as thumbnails with an
-// "Image #N" pill at the caret, other files as `@path` pills. Uploads go to the item's chat on the bot's
-// host, which then holds them as its own.
+// The item view's comment box: chat's prompt editor and attachment pieces in one growing row (attach,
+// text, mic, send); while the agent's question waits, "Replying to" names it. Enter sends, Shift+Enter adds a line;
+// images paste, drop or attach as thumbnails with an "Image #N" pill at the caret, other files as `@path`
+// pills. Uploads go to the item's chat on the bot's host, which then holds them as its own.
 import {
   useCallback,
   useImperativeHandle,
@@ -49,7 +49,14 @@ import { imageReferencesToPromptMarkers } from '../../../../../shared/native-cha
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botRefKey } from '@/lib/bot-hosts'
-import { useClearOfFloatingTrigger } from './use-clear-of-floating-trigger'
+import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
+import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'
+import {
+  BotItemReplyingTo,
+  useBotItemReplyMark,
+  type BotItemWaitingQuestion
+} from './BotItemReplyingTo'
+import { cn } from '@/lib/class-names'
 import {
   useBotItemCommentAttachments,
   type BotItemCommentAttachTarget
@@ -57,8 +64,14 @@ import {
 
 export type BotItemCommentBoxHandle = {
   focus: () => void
+  /** Focus the box with the caret after its text, as when coming back to a draft. */
+  focusEnd: () => void
   /** Focus the box and type `text` at its caret. */
   type: (text: string) => void
+  /** Put `text` in the box in place of its words, to add to before sending. */
+  fill: (text: string) => void
+  /** Focus the box to answer the waiting question in your own words: it glows once, naming it. */
+  answer: () => void
 }
 
 const NO_TARGET = () => null
@@ -72,6 +85,8 @@ export function BotItemCommentBox({
   attachTo,
   onSend,
   hidden = false,
+  nav,
+  question,
   ref
 }: {
   bot: Bot
@@ -80,8 +95,12 @@ export function BotItemCommentBox({
   attachTo: BotItemCommentAttachTarget | null
   /** Takes the comment as the box empties: it shows and goes to the host from there. */
   onSend: (text: string, paths: readonly string[]) => void
-  /** Behind the open question's card: files dropped on the pane are not taken into its hidden draft. */
+  /** Not on screen: files dropped on the pane are not taken into its hidden draft. */
   hidden?: boolean
+  /** The agent's question the item waits on: its first line, and whether it gave quick replies. */
+  question?: BotItemWaitingQuestion | null
+  /** The item pane's previous / next arrows, between the attach and mic buttons. */
+  nav?: React.ReactNode
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -93,7 +112,7 @@ export function BotItemCommentBox({
   const box = useRef<HTMLDivElement | null>(null)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
-  const lift = useClearOfFloatingTrigger(box)
+  useKeepFloatingTerminalTriggerClear(box)
   const dictation = useNativeChatDictation(input, false)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
@@ -204,11 +223,28 @@ export function BotItemCommentBox({
     shown.current = draft
   }, [draft, ime])
 
+  const reply = useBotItemReplyMark(box, question ?? null, scopeKey)
+  const caretToEnd = (): void => {
+    const node = input.current
+    node?.focus()
+    node?.setSelectionRange(node.value.length, node.value.length)
+  }
   useImperativeHandle(ref, () => ({
     focus: () => input.current?.focus(),
-    type: (typed) => void composer.current?.insertTypedText(typed)
+    focusEnd: caretToEnd,
+    type: (typed) => void composer.current?.insertTypedText(typed),
+    answer: () => {
+      reply.show()
+      composer.current?.focus({ caretAtEnd: true, glow: true })
+    },
+    fill: (text) => {
+      setDraft(`${text} `)
+      if (input.current) {
+        input.current.value = `${text} `
+      }
+      caretToEnd()
+    }
   }))
-
   const images = attachments.imageAttachments
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
@@ -310,12 +346,15 @@ export function BotItemCommentBox({
   }
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
+    // The chat composer's surface, in one row: attach, the text, then mic and send at its foot.
     <div
       ref={box}
       data-native-chat-composer-scope={scopeKey}
       onClick={focusAtEnd}
-      className="mx-3 mb-3 mt-2 shrink-0 cursor-text rounded-[10px] border border-border bg-background p-1.5 focus-within:border-foreground/20"
-      style={lift > 0 ? { marginBottom: 12 + lift } : undefined}
+      className={cn(
+        'mx-3 mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs',
+        reply.glowing && 'native-chat-composer-glow'
+      )}
     >
       {mentions.autocomplete.mode === 'mention' ? (
         <NativeChatMentionMenu
@@ -325,10 +364,11 @@ export function BotItemCommentBox({
           onChoose={mentions.chooseMention}
         />
       ) : null}
-      <NativeChatComposerNotices notices={notices} className="mb-1.5 px-1" />
+      <NativeChatComposerNotices notices={notices} className="mb-1.5" />
+      {reply.quote ? <BotItemReplyingTo question={reply.quote.line} onHide={reply.hide} /> : null}
       {images.length > 0 ? (
-        // Two rows of chips, then they scroll, so the text and send button stay reachable.
-        <div className="scrollbar-sleek mb-1 flex max-h-[128px] flex-wrap gap-2 overflow-y-auto px-1 pt-1">
+        // Two rows of chips (fewer in a short pane), then they scroll; the padding keeps rings and × in view.
+        <div className="scrollbar-sleek mb-1.5 flex max-h-[min(128px,14cqh)] flex-wrap gap-2 overflow-y-auto px-1 pb-0.5 pr-2 pt-2">
           {images.map((attachment, index) => (
             <NativeChatImageAttachmentPreview
               key={attachment.id}
@@ -340,13 +380,8 @@ export function BotItemCommentBox({
           ))}
         </div>
       ) : null}
-      <div className="flex items-end gap-1">
-        {access.session ? (
-          <NativeChatAttachButton onAttach={fileDrops.pickAttachments} />
-        ) : (
-          <span className="w-1" />
-        )}
-        {/* The editor styles its own element; this wrapper takes the row's width. */}
+      <div className={cn('flex items-end gap-0.5', nav ? BOT_ITEM_TOOL_ROW_TOUCH_FIT : null)}>
+        {access.session ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
         <div className="min-w-0 flex-1">
           <NativeChatPromptEditor
             key={scopeKey}
@@ -359,7 +394,7 @@ export function BotItemCommentBox({
             aria-label={t('bots.items.comment.label', 'Comment')}
             aria-expanded={mentions.autocomplete.mode !== 'none'}
             aria-controls={mentions.autocomplete.mode !== 'none' ? picker.listboxId : undefined}
-            placeholder={t('bots.items.comment.add', 'Add a comment…')}
+            placeholder={reply.placeholder}
             onChange={editorChange}
             onSelect={editorSelect}
             onPasteCapture={editorPaste}
@@ -367,12 +402,12 @@ export function BotItemCommentBox({
             onCompositionStart={editorCompositionStart}
             onCompositionEnd={editorCompositionEnd}
             onBlur={editorBlur}
-            // 8 lines of 19 px, then it scrolls.
-            className="scrollbar-sleek my-1.5 block max-h-[152px] min-h-[19px] w-full overflow-y-auto bg-transparent text-[13px] leading-[19px] text-foreground outline-none"
+            // One row, growing to six lines (less in a short pane: `cqh`), then it scrolls.
+            className="scrollbar-sleek block max-h-[min(132px,25cqh)] min-h-8 overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate"
           />
         </div>
-        {/* Centred in the + button's row height, so it sits level with the + and the last line. */}
-        <div className="flex h-8 shrink-0 items-center gap-1 pointer-coarse:h-11">
+        {nav}
+        <span className="flex shrink-0">
           <NativeChatDictationButton
             disabled={dictation.dictationDisabled}
             isDictating={dictation.isDictating}
@@ -381,15 +416,14 @@ export function BotItemCommentBox({
             onHoldStart={dictation.startHoldDictation}
             onHoldEnd={dictation.stopHoldDictation}
           />
-          <NativeChatComposerPrimaryButton
-            size="compact"
-            aria-label={t('bots.items.comment.submit', 'Comment')}
-            disabled={empty || pending}
-            onClick={send}
-          >
-            <ArrowUp className="size-3.5" />
-          </NativeChatComposerPrimaryButton>
-        </div>
+        </span>
+        <NativeChatComposerPrimaryButton
+          aria-label={t('bots.items.comment.submit', 'Comment')}
+          disabled={empty || pending}
+          onClick={send}
+        >
+          <ArrowUp className="size-4" />
+        </NativeChatComposerPrimaryButton>
       </div>
     </div>
   )
