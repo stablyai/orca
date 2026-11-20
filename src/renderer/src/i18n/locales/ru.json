@@ -26367,7 +26367,8 @@
           "moveToSplit": "Переместить в разделённую панель"
         },
         "EditorFileTabContextMenu": {
-          "closeOthers": "Закрыть остальные"
+          "closeOthers": "Закрыть остальные",
+          "revealInOrcaExplorer": "Показать в проводнике Orca"
         },
         "CopyTabIdMenuItem": {
           "copied": "ID вкладки скопирован",

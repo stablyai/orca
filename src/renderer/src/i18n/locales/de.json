@@ -25459,7 +25459,8 @@
           "moveToSplit": "In geteilten Bereich verschieben"
         },
         "EditorFileTabContextMenu": {
-          "closeOthers": "Andere schließen"
+          "closeOthers": "Andere schließen",
+          "revealInOrcaExplorer": "Im Orca-Dateiexplorer anzeigen"
         },
         "CopyTabIdMenuItem": {
           "copied": "Tab-ID kopiert",

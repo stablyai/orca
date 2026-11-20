@@ -25462,7 +25462,8 @@
           "moveToSplit": "移至分割窗格"
         },
         "EditorFileTabContextMenu": {
-          "closeOthers": "關閉其他"
+          "closeOthers": "關閉其他",
+          "revealInOrcaExplorer": "在 Orca 檔案總管中顯示"
         },
         "CopyTabIdMenuItem": {
           "copied": "已複製分頁 ID",
