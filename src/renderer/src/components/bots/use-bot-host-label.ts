@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -42,7 +43,6 @@ export function useBotHostLabel(hostId: ExecutionHostId): string | null {
       : recomputeOn([relayed], () => selectExecutionHostDisplayLabel(state, hostId, { t }))
   )
 }
-
 /**
  * The computer a bot runs on, by name; null only when that is this computer. A paired web window's
  * own bots run on its one server, so they take its name.
@@ -113,4 +113,19 @@ export function useBotHostLabels(
         : new Map(remote.map((hostId, index) => [hostId, labels[index] ?? ''])),
     [remote, labels]
   )
+}
+
+/** The one server a paired web window is signed into. Null on the desktop, where host labels stay as they are. */
+export function usePairedWebServerLabel(): string | null {
+  return useAppStore((state) => {
+    const environmentId = getPairedWebClientEnvironmentId(state)
+    if (!environmentId) {
+      return null
+    }
+    const label = selectExecutionHostDisplayLabel(
+      state,
+      toRuntimeExecutionHostId(environmentId)
+    ).trim()
+    return label || null
+  })
 }
