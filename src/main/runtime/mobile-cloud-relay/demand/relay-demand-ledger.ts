@@ -7,6 +7,7 @@ type RelayDemandLedgerOptions = {
   // Teammates reach a shared bot through Relay alone, so their devices keep it up like phones.
   botShareDevices?: () => readonly { relayBinding?: RelayDeviceBinding }[]
   revokeOutbox: RelayRevokeOutbox
+  relayDirectorUrl?: string
   relayHostId: string
   now?: () => number
 }
@@ -40,13 +41,22 @@ export class RelayDemandLedger {
     if (this.transientRefs.size > 0) {
       return true
     }
-    if (this.options.revokeOutbox.pendingFor(ownerIdentityKey, this.options.relayHostId).length) {
+    if (
+      this.options.revokeOutbox.pendingFor(
+        ownerIdentityKey,
+        this.options.relayHostId,
+        this.options.relayDirectorUrl
+      ).length
+    ) {
       return true
     }
     const now = (this.options.now ?? Date.now)()
     return this.relayClients().some(({ relayBinding: binding }) => {
       if (
         !binding ||
+        (binding.relayDirectorUrl !== undefined &&
+          this.options.relayDirectorUrl !== undefined &&
+          binding.relayDirectorUrl !== this.options.relayDirectorUrl) ||
         binding.ownerIdentityKey !== ownerIdentityKey ||
         binding.relayHostId !== this.options.relayHostId
       ) {
