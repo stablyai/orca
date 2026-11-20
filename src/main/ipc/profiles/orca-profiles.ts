@@ -1,3 +1,4 @@
+import { registerCloudServerHandlers } from './cloud-server-handlers'
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
@@ -53,6 +54,7 @@ export function registerOrcaProfileHandlers(
   orcaAccount: OrcaAccountService,
   options: RegisterOrcaProfileHandlersOptions = {}
 ): void {
+  registerCloudServerHandlers(store, orcaAccount)
   ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
     ...getOrcaProfileListState(),
     multiProfileUi: isMultiProfileUiEnabled()
