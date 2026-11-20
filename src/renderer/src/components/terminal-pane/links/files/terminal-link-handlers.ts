@@ -21,6 +21,7 @@ import {
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
+import { rangeForParsedLinkOnRow } from '../../../../../../shared/terminal/links/terminal-link-row-range'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -185,7 +186,14 @@ export function createFilePathLinkProvider(
           ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
           ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
         ].flatMap(({ parsed, fromRepoRoot }) => {
-          const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
+          const range = logicalLine.rowScopedLinks
+            ? rangeForParsedLinkOnRow(
+                logicalLine,
+                parsed.startIndex,
+                parsed.endIndex,
+                bufferLineNumber
+              )
+            : rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
             ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
