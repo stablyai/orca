@@ -23,6 +23,11 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
+const BotCliqSetupDialog = lazy(() =>
+  import('./cliq/BotCliqSetupDialog').then((module) => ({
+    default: module.BotCliqSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -106,6 +111,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'google-accounts' : null)}
+        />
+      ) : null}
+      {setupOpen === 'cliq' ? (
+        <BotCliqSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'cliq' : null)}
         />
       ) : null}
       {setupOpen === 'google' ? (

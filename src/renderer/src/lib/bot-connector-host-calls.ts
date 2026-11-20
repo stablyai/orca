@@ -1,4 +1,4 @@
-// A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
+// A host's Slack, Linear, GitHub and Zoho Cliq setup (`bots.slack/linear/github/cliq/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -31,6 +31,11 @@ import type {
   ConnectorLinksResponse
 } from '../../../shared/connectors/connector-links-contract'
 import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
+import type {
+  ConnectorBotCliqMembersResponse,
+  ConnectorBotCliqStateResponse,
+  ConnectorCliqState
+} from '../../../shared/connector-bot-cliq-contract'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
@@ -151,6 +156,24 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call<ConnectorLinksResponse>(hostId, 'bots.links.list'),
     unlink: (link: ConnectorLinkKey) => call<undefined>(hostId, 'bots.links.unlink', link)
+  }
+}
+
+export function botCliqCalls(hostId: ExecutionHostId) {
+  return {
+    /** The Cliq organizations the host's Orca account signed in to. */
+    orgs: () => call<ConnectorCliqState>(hostId, 'bots.cliq.orgs'),
+    forgetOrg: (args: { orgId: string }) => call<undefined>(hostId, 'bots.cliq.forgetOrg', args),
+    state: (args: { botId: string; orgId?: string }) =>
+      call<ConnectorBotCliqStateResponse>(hostId, 'bots.cliq.state', args),
+    /** Creates the bot's Cliq bot there, or repairs it; the host records it on the bot. */
+    setUp: (args: { botId: string; orgId: string }) =>
+      call<ConnectorBotCliqStateResponse>(hostId, 'bots.cliq.setUp', args),
+    /** Deletes the bot's Cliq bot there; the host takes it off the bot with its people. */
+    remove: (args: { botId: string; orgId: string }) =>
+      call<undefined>(hostId, 'bots.cliq.remove', args),
+    members: (args: { botId: string; orgId: string; query: string }) =>
+      call<ConnectorBotCliqMembersResponse>(hostId, 'bots.cliq.members', args)
   }
 }
 
