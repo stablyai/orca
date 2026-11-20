@@ -1,3 +1,4 @@
+import type { DaemonClaudeAccountEnvironment } from '../../../daemon/protocol/daemon-hello-protocol'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
@@ -8,6 +9,8 @@ import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/code
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 
 export type BuildPtyHostEnvOptions = {
+  inheritedClaudeAccountEnv?: DaemonClaudeAccountEnvironment | null
+  envToDelete?: readonly string[]
   isPackaged: boolean
   resourcesPath?: string
   userDataPath: string

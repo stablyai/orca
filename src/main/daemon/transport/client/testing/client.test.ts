@@ -70,6 +70,7 @@ describe('DaemonClient', () => {
     rejectVersion?: boolean
     suppressHelloResponse?: boolean
     omitHelloIdentity?: boolean
+    claudeAccountEnv?: unknown
     helloIdentity?: (role: 'control' | 'stream') => {
       pid: number
       startedAtMs: number
@@ -117,6 +118,7 @@ describe('DaemonClient', () => {
                 encodeNdjson({
                   type: 'hello',
                   ok: true,
+                  claudeAccountEnv: opts?.claudeAccountEnv,
                   ...(!opts?.omitHelloIdentity
                     ? {
                         daemonIdentity: opts?.helloIdentity
@@ -141,6 +143,36 @@ describe('DaemonClient', () => {
   }
 
   describe('connect', () => {
+    it('publishes authenticated account inheritance and clears it on disconnect', async () => {
+      await startMockDaemon({
+        claudeAccountEnv: {
+          CLAUDE_CONFIG_DIR: '/daemon/account',
+          WSLENV: 'CLAUDE_CONFIG_DIR/p',
+          HOME: '/daemon/home'
+        }
+      })
+      client = new DaemonClient({ socketPath, tokenPath })
+      expect(client.getClaudeAccountEnvironment()).toBeNull()
+      await client.ensureConnected()
+      expect(client.getClaudeAccountEnvironment()).toEqual({
+        CLAUDE_CONFIG_DIR: '/daemon/account',
+        WSLENV: 'CLAUDE_CONFIG_DIR/p',
+        HOME: '/daemon/home'
+      })
+      client.disconnect()
+      expect(client.getClaudeAccountEnvironment()).toBeNull()
+    })
+
+    it.each([undefined, { CLAUDE_CONFIG_DIR: 42 }])(
+      'does not authorize an absent or invalid account snapshot %j',
+      async (claudeAccountEnv) => {
+        await startMockDaemon({ claudeAccountEnv })
+        client = new DaemonClient({ socketPath, tokenPath })
+        await client.ensureConnected()
+        expect(client.getClaudeAccountEnvironment()).toBeNull()
+      }
+    )
+
     it('rejects a v24 daemon that omits endpoint identity', async () => {
       await startMockDaemon({ omitHelloIdentity: true })
       client = new DaemonClient({ socketPath, tokenPath })

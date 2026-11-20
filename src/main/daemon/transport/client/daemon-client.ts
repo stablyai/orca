@@ -5,7 +5,10 @@ import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import { DaemonConnectionLostError, DaemonProtocolError } from '../../protocol/daemon-errors'
-import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type {
+  DaemonEndpointIdentity,
+  DaemonClaudeAccountEnvironment
+} from '../../protocol/daemon-hello-protocol'
 import {
   writeRefused,
   type WriteSettlement
@@ -26,7 +29,6 @@ import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
 import { requestDaemonRpc } from './daemon-client-rpc-request'
 
 const CONNECT_TIMEOUT_MS = 5000
-const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
 const REQUEST_TIMEOUT_MS = 30000
 const NOTIFY_SETTLEMENT_TIMEOUT_MS = 5000
 
@@ -53,6 +55,7 @@ export class DaemonClient {
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
   private daemonResizeModel: string | null | undefined
+  private daemonClaudeAccountEnv: DaemonClaudeAccountEnvironment | null = null
   private observedAuthenticatedDisconnect = false
 
   private pendingRequests = new DaemonPendingRequests()
@@ -73,6 +76,10 @@ export class DaemonClient {
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
+  }
+
+  getClaudeAccountEnvironment(): DaemonClaudeAccountEnvironment | null {
+    return this.connected && this.daemonClaudeAccountEnv ? { ...this.daemonClaudeAccountEnv } : null
   }
 
   /**
@@ -104,7 +111,7 @@ export class DaemonClient {
     }
     if (this.connectingPromise) {
       // Teardown shares one deadline; normal connects allow separate socket and handshake budgets.
-      const waiterTimeoutMs = sharedBudget ? timeoutMs : CONNECTION_ATTEMPT_WAIT_MS
+      const waiterTimeoutMs = sharedBudget ? timeoutMs : CONNECT_TIMEOUT_MS * 4
       return waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
     }
 
@@ -134,11 +141,20 @@ export class DaemonClient {
       }
     }
 
+    const hello = (socket: Socket, role: 'control' | 'stream') =>
+      sendDaemonHello({
+        socket,
+        role,
+        token,
+        timeoutMs: remainingMs(),
+        protocolVersion: this.protocolVersion,
+        clientId: this.clientId
+      })
     try {
       const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingControlSocket)
       this.controlSocket = pendingControlSocket
-      const controlHello = await this.sendHello(this.controlSocket, token, 'control', remainingMs())
+      const controlHello = await hello(this.controlSocket, 'control')
       const controlIdentity = controlHello.identity
       this.assertConnectionAttemptCurrent(attemptGeneration, this.controlSocket)
       pendingListenerCleanups.push(
@@ -152,7 +168,7 @@ export class DaemonClient {
       const pendingStreamSocket = await connectDaemonSocket(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingStreamSocket)
       this.streamSocket = pendingStreamSocket
-      const streamHello = await this.sendHello(this.streamSocket, token, 'stream', remainingMs())
+      const streamHello = await hello(this.streamSocket, 'stream')
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
       if (!sameDaemonIdentity(controlIdentity, streamHello.identity)) {
         throw new DaemonProtocolError('Daemon identity changed during connection')
@@ -167,6 +183,7 @@ export class DaemonClient {
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlIdentity
       this.daemonResizeModel = controlHello.resizeModel
+      this.daemonClaudeAccountEnv = controlHello.claudeAccountEnv
       this.disconnectArmed = true
       this.connectionGeneration++
 
@@ -188,6 +205,7 @@ export class DaemonClient {
       this.streamSocket = null
       this.connected = false
       this.daemonIdentity = null
+      this.daemonClaudeAccountEnv = null
       this.disconnectArmed = false
       throw error
     }
@@ -277,6 +295,7 @@ export class DaemonClient {
     this.connectionAttemptGeneration++
     this.connected = false
     this.daemonIdentity = null
+    this.daemonClaudeAccountEnv = null
     this.disconnectArmed = false
     this.cleanupActiveSocketListeners()
 
@@ -296,22 +315,6 @@ export class DaemonClient {
     throw new DaemonProtocolError('Disconnected')
   }
 
-  private sendHello(
-    socket: Socket,
-    token: string,
-    role: 'control' | 'stream',
-    timeoutMs: number
-  ): ReturnType<typeof sendDaemonHello> {
-    return sendDaemonHello({
-      socket,
-      token,
-      role,
-      timeoutMs,
-      protocolVersion: this.protocolVersion,
-      clientId: this.clientId
-    })
-  }
-
   private handleDisconnect(generation: number): void {
     if (!this.disconnectArmed || generation !== this.connectionGeneration) {
       return
@@ -324,6 +327,7 @@ export class DaemonClient {
     this.connected = false
     this.daemonIdentity = null
     this.daemonResizeModel = null
+    this.daemonClaudeAccountEnv = null
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Connection lost')

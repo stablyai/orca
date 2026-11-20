@@ -14,6 +14,7 @@ import type {
   HelloMessage,
   HelloResponse
 } from '../../protocol/daemon-hello-protocol'
+import type { DaemonClaudeAccountEnvironment } from '../../protocol/daemon-hello-protocol'
 import { addNodePtyRecoveryHint } from '../../pty-subprocess/node-pty-error-hints'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
@@ -37,6 +38,7 @@ export type DaemonHelloOutcome = {
   resizeModel: string | null
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
+  claudeAccountEnv: DaemonClaudeAccountEnvironment | null
 }
 
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
@@ -114,7 +116,13 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             typeof response.resizeModel === 'string' && response.resizeModel.length > 0
               ? response.resizeModel
               : null
-          finish(undefined, { identity, streamFraming, resizeModel, remainder })
+          finish(undefined, {
+            identity,
+            streamFraming,
+            resizeModel,
+            remainder,
+            claudeAccountEnv: parseClaudeAccountEnvironment(response.claudeAccountEnv)
+          })
         } else {
           finish(
             new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))
@@ -138,6 +146,23 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
     socket.on('close', onClose)
     socket.write(encodeNdjson(hello))
   })
+}
+
+function parseClaudeAccountEnvironment(value: unknown): DaemonClaudeAccountEnvironment | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+  const env: DaemonClaudeAccountEnvironment = {}
+  for (const key of ['CLAUDE_CONFIG_DIR', 'WSLENV', 'HOME', 'USERPROFILE'] as const) {
+    if (key in value) {
+      const item: unknown = Reflect.get(value, key)
+      if (typeof item !== 'string' || item.length > 32768 || item.includes('\0')) {
+        return null
+      }
+      env[key] = item
+    }
+  }
+  return env
 }
 
 function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | null {

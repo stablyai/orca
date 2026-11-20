@@ -167,6 +167,11 @@ export class DaemonClientConnections {
         // Negotiate on the last NDJSON line before the client switches to binary frames.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),
+        claudeAccountEnv: Object.fromEntries(
+          ['CLAUDE_CONFIG_DIR', 'WSLENV', 'HOME', 'USERPROFILE'].flatMap((key) =>
+            process.env[key] === undefined ? [] : [[key, process.env[key]]]
+          )
+        ),
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {

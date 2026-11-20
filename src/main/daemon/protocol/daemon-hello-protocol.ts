@@ -28,4 +28,9 @@ export type HelloResponse = {
   streamFraming?: string
   /** How this daemon's live emulators resize (daemon-history-replay-pty.ts); absent means xterm's. */
   resizeModel?: string
+  claudeAccountEnv?: DaemonClaudeAccountEnvironment
 }
+
+export type DaemonClaudeAccountEnvironment = Partial<
+  Record<'CLAUDE_CONFIG_DIR' | 'WSLENV' | 'HOME' | 'USERPROFILE', string>
+>

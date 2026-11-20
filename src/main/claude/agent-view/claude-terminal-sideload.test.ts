@@ -386,3 +386,42 @@ it('uses the known account when only a non-identity assignment needs shell expan
   prepareClaudeTerminalSideload(launch, support)
   expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
 })
+
+it('uses the authenticated daemon account rather than the app or installation marker', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = {
+    ...input('/account/open'),
+    inheritedAccountEnv: { CLAUDE_CONFIG_DIR: '/account/open' }
+  }
+  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  launch.env.ORCA_CLAUDE_CONFIG_DIR = '/account/locked'
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '/account/locked')
+  try {
+    prepareClaudeTerminalSideload(launch, support)
+    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+    launch.inheritedAccountEnv.CLAUDE_CONFIG_DIR = '/account/locked'
+    prepareClaudeTerminalSideload(launch, support)
+    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('does not use another process account when an older daemon has no snapshot', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = { ...input(), inheritedAccountEnv: null }
+  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+  launch.command = 'CLAUDE_CONFIG_DIR=/account/locked claude'
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+})
