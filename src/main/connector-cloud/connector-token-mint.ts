@@ -152,6 +152,26 @@ export function desktopConnectorCredentials(
   }
 }
 
+/** The same credentials for whichever cloud server is in use at each call; null reads as signed out. */
+export function switchableConnectorCredentials(
+  currentConfig: () => OrcaCloudAuthConfig | null,
+  userDataPath: string
+): Pick<ConnectorCloudOptions, 'mintFor' | 'signIn'> {
+  const current = (): ReturnType<typeof desktopConnectorCredentials> | null => {
+    const config = currentConfig()
+    return config ? desktopConnectorCredentials(config, userDataPath) : null
+  }
+  return {
+    mintFor: (account) => async () => (await current()?.mintFor(account)()) ?? SIGNED_OUT,
+    signIn: {
+      call: async (operation) =>
+        (await current()?.signIn?.call(operation)) ?? { status: 'reconnect-required' },
+      machineId: () => loadOrCreateHostInstallationId(userDataPath),
+      freshWakeToken: async () => (await current()?.signIn?.freshWakeToken()) ?? null
+    }
+  }
+}
+
 /** The account the connector serves, read like the relay's: the active profile's cloud user. */
 export function connectorAccount(userDataPath: string): string | null {
   return ensureActiveOrcaProfile(userDataPath).profile.cloud?.userId ?? null

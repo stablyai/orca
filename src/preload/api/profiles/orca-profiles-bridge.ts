@@ -13,6 +13,9 @@ import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
 export const orcaProfilesApi = {
   initialManagedDevice: process.argv.includes('--orca-managed-device'),
+  cloudServerSettings: () => ipcRenderer.invoke('orcaProfiles:cloudServerSettings'),
+  testCloudServer: (settings) => ipcRenderer.invoke('orcaProfiles:testCloudServer', settings),
+  switchCloudServer: (settings) => ipcRenderer.invoke('orcaProfiles:switchCloudServer', settings),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {
