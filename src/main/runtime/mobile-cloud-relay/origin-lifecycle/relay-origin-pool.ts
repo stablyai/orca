@@ -206,7 +206,7 @@ export class RelayOriginPool {
     if (!this.retirement.adopt(origin, message)) {
       return
     }
-    this.options.onStatus('draining')
+    this.options.onStatus(origin.hasLiveControl() ? 'draining' : 'offline')
     // Also while a replacement is being seated: the coordinator must not rebuild over it.
     this.recovery.begin()
     if (!this.rotationPromise && !this.pacing.retry.pending) {
