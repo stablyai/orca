@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  getWorktreeCreationLayout,
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchName,
   sanitizeWorktreeName
@@ -103,5 +104,43 @@ describe('isWorktreePathDescendant', () => {
     ['/home/dev/wt/main', 'C:\\home\\dev\\wt', 'win32', false]
   ] as const)('%s inside %s on %s: %s', (child, parent, platform, expected) => {
     expect(isWorktreePathDescendant(child, parent, platform)).toBe(expected)
+  })
+})
+
+describe('host workspace directory', () => {
+  const clientDefault = '/home/dev/orca/workspaces'
+
+  it('uses the host override instead of the client default', () => {
+    expect(
+      getWorktreeCreationLayout(
+        { path: '/srv/app', executionHostId: 'runtime:docker' },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:docker': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('/workspaces')
+  })
+
+  it('keeps a repo-specific base ahead of the host override', () => {
+    expect(
+      getWorktreeCreationLayout(
+        {
+          path: '/srv/app',
+          executionHostId: 'runtime:docker',
+          worktreeBasePath: '/repo-base'
+        },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:docker': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('/repo-base')
   })
 })
