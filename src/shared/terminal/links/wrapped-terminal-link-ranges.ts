@@ -15,7 +15,7 @@ import type {
   TerminalLinkBufferRange
 } from './terminal-link-buffer'
 
-type WrappedLogicalRow = HardWrappedPathFragmentRow & {
+export type WrappedLogicalRow = HardWrappedPathFragmentRow & {
   y: number
   startIndex: number
 }
@@ -118,7 +118,7 @@ function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
     .join('\n')
 }
 
-function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
+export function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
   return { text, rows: [...rows], fingerprint: getWrappedRowsFingerprint(rows) }
 }
 
