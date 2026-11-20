@@ -863,10 +863,12 @@
 1 src/main/orcad/artifact-slots/orcad-artifact-materializer.ts
 3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
 2 src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
+1 src/main/orcad/browser-providers/electron/electron-serve-browser-screencast.ts # same one-shot trusted-dir check the sidecar client rows carry; charged once per sidecar RPC connect
 1 src/main/orcad/browser-providers/electron/electron-sidecar-profile.ts
 3 src/main/orcad/browser-providers/orcad-browser-provider.ts
 1 src/main/orcad/browser-providers/orcad-browser-startup.ts
 1 src/main/orcad/browser-providers/orcad-sidecar-runtime-client.ts
+1 src/main/orcad/browser-providers/orcad-sidecar-stream-client.ts # daemonSocketDirIsTrusted runs once per stream connect; the socket then streams asynchronously
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts
 10 src/main/orcad/credentials/orcad-secret-key-resolution.ts
@@ -1208,7 +1210,8 @@
 2 src/main/runtime/repositories/runtime-repository-issue-command.ts
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
-2 src/main/runtime/rpc/dispatcher.ts
+2 src/main/runtime/rpc/dispatch/dispatcher-emulator-probe.ts # the streaming-unary probe moved here from dispatcher.ts; same opt-in ORCA_EMULATOR_PROBE=1 appendFileSync logging
+2 src/main/runtime/rpc/dispatcher.ts # calls the probe helper for both dispatch paths
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
 7 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState

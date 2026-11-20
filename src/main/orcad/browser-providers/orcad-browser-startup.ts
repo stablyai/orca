@@ -95,6 +95,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       supportsEngineCapability: (capability) =>
         provider?.supportsEngineCapability?.(capability) === true,
       identity: () => provider?.identity?.() ?? null,
+      supportsScreencast: () => provider?.supportsScreencast?.() === true,
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: engineAvailable
