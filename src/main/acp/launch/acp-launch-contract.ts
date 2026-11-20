@@ -361,7 +361,7 @@ export type AcpOwnMcpServersLoader = (input: {
 }) => Promise<acpProtocol.McpServer[]>
 
 export type ManagedCopySettings = Partial<
-  Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>
+  Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled' | 'disabledTuiAgents'>
 >
 
 /** What the host backend weighs: the host program a launch would run, and this host's facts. */

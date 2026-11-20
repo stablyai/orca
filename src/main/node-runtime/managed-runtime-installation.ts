@@ -20,6 +20,7 @@ import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
+const AUTOMATIC_UPDATE_DISABLED = new Error('Automatic update disabled')
 
 export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
@@ -79,7 +80,14 @@ export class ManagedRuntimeInstallation {
     this.autoUpdater = new ManagedRuntimeAutoUpdater(runtime, this.root, {
       enabled: () => this.deps.updatesEnabled?.() !== false,
       busy: () => this.running !== null,
-      status: () => this.status(),
+      status: async () => {
+        const status = await this.status()
+        // Why: an automatic check may wait while the agent is disabled in Settings.
+        if (this.deps.updatesEnabled?.() === false) {
+          throw AUTOMATIC_UPDATE_DISABLED
+        }
+        return status
+      },
       install: (options) => this.install(options),
       ...(deps.watchUpdatesEnabled && { watchEnabled: deps.watchUpdatesEnabled }),
       changed: () => {
@@ -97,10 +105,14 @@ export class ManagedRuntimeInstallation {
     let facts = this.facts
     // Why: a status read must not contact the release server for an agent nobody installed;
     // Install looks the release up itself.
-    if (fresh && this.runtime.refreshPin && (await runtimeReleaseMayBePublished(this.root))) {
-      await this.runtime.refreshPin().catch((error: unknown) => {
-        console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
-      })
+    const refreshPin = this.runtime.refreshPin
+    if (fresh && refreshPin && this.deps.updatesEnabled?.() !== false) {
+      const mayBePublished = await runtimeReleaseMayBePublished(this.root)
+      if (mayBePublished && this.deps.updatesEnabled?.() !== false) {
+        await refreshPin().catch((error: unknown) => {
+          console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
+        })
+      }
     }
     if (fresh || facts?.phase !== phase) {
       const read = this.readInstalledFacts()
@@ -157,7 +169,14 @@ export class ManagedRuntimeInstallation {
   }
 
   updateIfBehind(): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+    return this.autoUpdater
+      .updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+      .catch((error: unknown) => {
+        if (error === AUTOMATIC_UPDATE_DISABLED) {
+          return
+        }
+        throw error
+      })
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */

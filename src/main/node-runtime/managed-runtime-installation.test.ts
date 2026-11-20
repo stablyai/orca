@@ -430,6 +430,36 @@ describe('the managed CLI, which follows its latest release', () => {
     expect(state).toMatchObject({ available: true, version: null, installedVersion: null })
   })
 
+  it('keeps Install available without looking up a disabled, uninstalled latest runtime', async () => {
+    const refreshPin = vi.fn(async () => undefined)
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin, pin: () => null }),
+      updatesEnabled: () => false
+    })
+
+    const state = await subject.status()
+
+    expect(refreshPin).not.toHaveBeenCalled()
+    expect(state).toMatchObject({ available: true, version: null, installedVersion: null })
+  })
+
+  it('keeps explicit Install available while latest-runtime updates are disabled', async () => {
+    let pin: ManagedRuntimePin | null = null
+    const refreshPin = vi.fn(async () => {
+      pin = PINNED.pin
+    })
+    const fetcher = serve()
+    const subject = installation(fetcher, {
+      runtime: runtime({ updatesToPin: undefined, pin: () => pin, refreshPin }),
+      updatesEnabled: () => false
+    })
+
+    subject.install()
+    expect((await settled(subject)).operation?.phase).toBe('succeeded')
+    expect(refreshPin).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('looks up the latest release once Orca has a copy installed', async () => {
     await seedRelease(OLD)
     const refreshPin = vi.fn(async () => undefined)
@@ -438,6 +468,26 @@ describe('the managed CLI, which follows its latest release', () => {
     })
     await subject.status()
     expect(refreshPin).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not start a latest-release install if the agent is disabled during its status read', async () => {
+    await seedRelease(OLD)
+    let enabled = true
+    const refreshPin = vi.fn(async () => {
+      enabled = false
+    })
+    const fetcher = serve()
+    const subject = installation(fetcher, {
+      runtime: runtime({ updatesToPin: undefined, refreshPin }),
+      updatesEnabled: () => enabled
+    })
+
+    await subject.updateIfBehind()
+
+    expect(refreshPin).toHaveBeenCalledTimes(1)
+    expect(fetcher).not.toHaveBeenCalled()
+    expect((await subject.status(false)).operation).toBeNull()
+    expect(launches()).toMatchObject({ version: '1.5.0' })
   })
 
   it('offers no Install where the host has no build', async () => {

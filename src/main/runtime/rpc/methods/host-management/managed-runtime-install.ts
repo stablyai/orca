@@ -33,7 +33,11 @@ import {
 } from '../../../../managed-agent-cli/managed-agent-cli-registry'
 import { createRevisionClock, type RevisionClock } from '../../../events/revisioned-state'
 import { streamManagedRuntimeInstall } from './managed-runtime-install-stream'
-import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
+import {
+  managedCopyMayRun,
+  noteManagedReleasesRead,
+  provideManagedAgentDetection
+} from './managed-copy-detection'
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
@@ -189,6 +193,7 @@ function agentCliInstallation(
     dataDirectory,
     program: 'cli',
     findExternal,
+    updatesEnabled: () => managedCopyMayRun(agent, runtime),
     hostHasBuild: () => managedAgentCli(agent).available(),
     onRelease: (folder) => rememberManagedAgentRelease(agent, folder),
     // No launch gate tracks these processes; stopping the agent's chats first is the closest fence.
@@ -199,7 +204,7 @@ function agentCliInstallation(
 
 /** Each installation reclaims stale releases when created, so create them every launch, not only when a client asks. */
 export function reclaimManagedRuntimeReleasesAtLaunch(runtime: OrcaRuntimeService): void {
-  provideManagedAgentDetection()
+  provideManagedAgentDetection(runtime)
   void removeRetiredAgyCopies(getProfileUserDataPath())
   const agents = new Set([
     ...ACP_LAUNCH_SPECS.filter((spec) => spec.managedRuntime).map((spec) => spec.agent),
