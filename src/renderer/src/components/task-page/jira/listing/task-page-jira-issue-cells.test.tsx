@@ -27,14 +27,7 @@ function jiraIssueType(name: string, iconUrl?: string): JiraIssue {
 }
 
 function renderTypeCell(issue: JiraIssue) {
-  return render(
-    <JiraIssueCell
-      column="type"
-      issue={issue}
-      formatUpdatedAt={() => 'today'}
-      getStatusTone={() => ''}
-    />
-  )
+  return render(<JiraIssueCell column="type" issue={issue} getStatusTone={() => ''} />)
 }
 
 describe('Jira issue type cell', () => {
