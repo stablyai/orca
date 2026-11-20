@@ -361,3 +361,28 @@ it.each(['~/.locked', '$HOME/.locked'])(
     expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
   }
 )
+
+it('keeps a quoted operator inside a Claude executable path while resolving its account', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = {
+    ...input('/account/open'),
+    command: "CLAUDE_CONFIG_DIR=/account/locked '/tools/a>b/claude'"
+  }
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
+})
+
+it('uses the known account when only a non-identity assignment needs shell expansion', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = { ...input(), command: 'PATH=$HOME/.local/bin:$PATH claude' }
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
+})

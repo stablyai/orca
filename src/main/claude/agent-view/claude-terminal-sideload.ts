@@ -1,3 +1,4 @@
+import { claudeTerminalCommandExecutable } from './claude-terminal-command-executable'
 import { extractLeadingEnvAssignments } from '../../../shared/shell/launch/command-environment'
 import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
@@ -103,26 +104,27 @@ function launchContext(input: TerminalLaunch, requireDirectCommand = true): Clau
         const prefixCount = parsed.tokens.length - rest.length
         const span = parsed.spans[prefixCount]
         const raw = span && startupCommand.slice(span.start, span.end)
-        const boundary = raw?.search(/[;&|<>]/) ?? -1
-        const beforeBoundary =
-          boundary >= 0 ? tokenizeStartupCommand(raw!.slice(0, boundary), input.shell) : undefined
-        const executable = beforeBoundary
-          ? beforeBoundary.ok &&
-            beforeBoundary.tokens.length === 1 &&
-            !beforeBoundary.spans.some((part) => part.divergesFromShell)
-            ? beforeBoundary.tokens[0]
-            : undefined
-          : rest[0]
+        const executable = claudeTerminalCommandExecutable(raw, input.shell)
         if (
           executable &&
           findClaudeExecutableIndex([executable], input.shell) === 0 &&
           !parsed.spans.slice(0, prefixCount).some((span) => span.divergesFromShell)
         ) {
           const assignments = { ...outer.env, ...inner?.env }
-          if (Object.values(assignments).some((value) => /[$`]|(?:^|:)~/.test(value))) {
+          const expands = (value: string): boolean => /[$`]|(?:^|:)~/.test(value)
+          const identity = ['CLAUDE_CONFIG_DIR', 'HOME', ...(input.wsl ? ['WSLENV'] : [])]
+          if (
+            identity.some(
+              (key) =>
+                assignments[key] !== undefined && (key === 'HOME' || expands(assignments[key]))
+            )
+          ) {
             return null
           }
-          Object.assign(env, assignments)
+          const knownAssignments = Object.fromEntries(
+            Object.entries(assignments).filter(([, value]) => !expands(value))
+          )
+          Object.assign(env, knownAssignments)
           if (input.wsl) {
             env.WSLENV =
               env.WSLENV?.split(':')
