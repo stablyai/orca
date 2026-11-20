@@ -327,3 +327,48 @@ function usageLimitFixture(auto: boolean) {
 
 export const usageLimitWaiting = usageLimitFixture(false)
 export const usageLimitContinues = usageLimitFixture(true)
+
+// One chat with a worker asking, one running and one stopped on its limit; one with only a stopped worker.
+const MIXED_CHATS = [
+  chat('home', 'Home Chat', { origin: 'home', tab: true, lastActiveAt: now - 4 * min }),
+  chat('mixed', 'Ship the relay fix', {
+    tab: true,
+    running: [
+      run('ask', 'Relay auth retry', 'relay-auth-retry', 9 * min, { state: 'needs-you' }),
+      run('build', 'Relay reconnect tests', 'relay-reconnect-tests', 6 * min),
+      run('limit', 'Relay docs pass', 'relay-docs-pass', 12 * min, { worktreeId: 'wt-relay-docs' })
+    ]
+  }),
+  chat('stopped', 'Tidy the bot templates', {
+    tab: true,
+    running: [
+      run('limit-only', 'Template cleanup', 'template-cleanup', 15 * min, {
+        worktreeId: 'wt-template-cleanup'
+      })
+    ]
+  })
+]
+
+function limitMixedFixture(width: number) {
+  return defineFixture({
+    width,
+    store: chatsTab('working'),
+    setup: () => {
+      stubBotPanel(ACTIVITY, bot, MIXED_CHATS)()
+      stubUsageLimitFeed([
+        { sessionId: 'relay-docs', workspaceId: 'wt-relay-docs', resetsAt: RESET, auto: false },
+        {
+          sessionId: 'template-cleanup',
+          workspaceId: 'wt-template-cleanup',
+          resetsAt: RESET,
+          auto: false
+        }
+      ])
+    },
+    render: () => <BotPanelFrame />
+  })
+}
+
+/** Open rows' counts with a worker stopped on its limit, beside one asking and one running. */
+export const limitMixed = limitMixedFixture(350)
+export const limitMixedNarrow = limitMixedFixture(220)
