@@ -262,6 +262,12 @@ export class MobilePairingOffers {
     })
   }
 
+  /** Supersedes pending offers and waits out the one minting, before a cloud server switch. */
+  async settle(): Promise<void> {
+    this.generation += 1
+    await this.queue
+  }
+
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
   discardPending(deviceId: string): void {
     const device = this.host.getDeviceRegistry()?.getDevice(deviceId)

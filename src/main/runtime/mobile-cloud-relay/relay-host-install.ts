@@ -97,7 +97,8 @@ export function installRelayHost(options: RelayHostOptions): RelayHost {
       stopWatchingWake()
       options.runtimeRpc.setMobileRelayPairingProviderInstaller(null)
       options.runtimeRpc.setMobileRelayPairingProvider(null)
-      service?.stop()
+      installer.stop()
+      service = null
     }
   }
 }
