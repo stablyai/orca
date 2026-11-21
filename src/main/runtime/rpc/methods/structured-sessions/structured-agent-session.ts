@@ -67,8 +67,25 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
+import { StructuredNativeChatFind } from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
+  defineMethod({
+    name: 'agentSession.find',
+    permission: 'workspace',
+    params: StructuredNativeChatFind,
+    handler: async ({ sessionId, input }, ctx) => {
+      const host = await requireInstalledHost(ctx, sessionId)
+      const { findInStructuredAgentSession } =
+        await import('../../../../native-chat/agent-session-wire/publication/history/structured-agent-session-find')
+      return findInStructuredAgentSession(
+        await host.journalReads(sessionId),
+        sessionId,
+        input,
+        ctx.signal
+      )
+    }
+  }),
   defineMethod({
     name: 'agentSession.rewind',
     permission: 'workspace',

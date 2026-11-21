@@ -78,7 +78,7 @@ export function insertSearchMessage(
   if (!stmts) {
     stmts = {
       insertMessage: db.prepare(
-        'INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)'
+        'INSERT INTO messages(session_row_id, role, ts, text_truncated, message_anchor) VALUES (?, ?, ?, ?, ?)'
       ),
       insertFts: db.prepare(
         'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
@@ -91,7 +91,8 @@ export function insertSearchMessage(
     sessionId,
     message.role,
     message.timestamp,
-    message.textTruncated ? 1 : 0
+    message.textTruncated ? 1 : 0,
+    message.messageAnchor ?? null
   ).lastInsertRowid
   const user = message.role === 'user' ? text : ''
   const assistant = message.role === 'assistant' ? text : ''

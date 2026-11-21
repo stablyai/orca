@@ -23,6 +23,7 @@ import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
 } from './session-transcript-record-budget'
+import { isSessionSearchJumpAgent } from '../../../shared/ai-vault/search/ai-vault-search-jump'
 
 type TranscriptSessionEnrichment = {
   /** Complete consumer metadata before committing; the returned fold stays unmodified. */
@@ -109,6 +110,8 @@ export async function readResumableTranscript(
     prefixOffsets
   })
   try {
+    const trackRecords = isSessionSearchJumpAgent(args.candidate.agent)
+    const consumeLineBytes = state.consumeLineBytes?.bind(state)
     // Archives are covered through their compressed size, which search cursors compare to stat size.
     const coveredThrough = archived ? (file.sizeBytes ?? 0) : null
     const readResult = await consumeCompleteJsonlLines({
@@ -119,10 +122,21 @@ export async function readResumableTranscript(
         offsets: prefixOffsets,
         reached: (offset, digest) => channel.prefixReached(offset, digest)
       },
-      onLine: (line) => state.consumeLine(line),
+      onLine: (line, offset) => {
+        if (trackRecords && channel.active) {
+          channel.atRecord(offset)
+        }
+        state.consumeLine(line)
+      },
       drain: () => channel.drain(),
-      // Preserve `this` for parsers that implement these hooks as methods.
-      onLineBytes: state.consumeLineBytes?.bind(state),
+      onLineBytes:
+        consumeLineBytes &&
+        ((line, offset) => {
+          if (trackRecords && channel.active) {
+            channel.atRecord(offset)
+          }
+          consumeLineBytes(line)
+        }),
       shouldStop: state.shouldStop?.bind(state),
       signal: args.signal
     })

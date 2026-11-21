@@ -16,11 +16,14 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import type { NativeChatFindSearch } from './use-native-chat-host-find'
+import type { NativeChatOpenFind } from './native-chat-open-find'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
   isOpen: boolean
   query: string
+  result: NativeChatOpenFind | null
   setQuery: (query: string) => void
   close: () => void
   /** Opens the bar, or refocuses it when open; absent where the chat's find does not run. */
@@ -36,6 +39,10 @@ export type NativeChatFind = {
   isOpenedHere: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
+  /** Draws a host match's message, reading older history when it is not loaded. */
+  revealEntry: (entryId: string) => void
+  /** Searches the whole chat on its host; absent where only drawn rows can be searched. */
+  search: NativeChatFindSearch | undefined
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -55,11 +62,27 @@ export function useNativeChatFind(
   enabled: boolean,
   rootRef: RefObject<HTMLDivElement | null>,
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
-  messageListRef: RefObject<Pick<NativeChatMessageListHandle, 'revealFindMatch'> | null>
+  messageListRef: RefObject<
+    | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindEntry'>>)
+    | null
+  >,
+  search?: NativeChatFindSearch
 ): NativeChatFind {
   // Kept with the chat tab: a released view returns with Find open on the same query.
   const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
-  const [query, setQuery] = useNativeChatViewState('find-query', '')
+  const [query, setKeptQuery] = useNativeChatViewState('find-query', '')
+  const [result, setResult] = useNativeChatViewState<NativeChatOpenFind | null>(
+    'find-search-result',
+    null
+  )
+  const setQuery = useCallback(
+    (value: string) => {
+      setResult(null)
+      setKeptQuery(value)
+    },
+    [setKeptQuery, setResult]
+  )
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
@@ -78,6 +101,7 @@ export function useNativeChatFind(
     const focusInBar =
       active === null || active === root?.ownerDocument.body || barRef.current?.contains(active)
     setIsOpen(false)
+    setResult(null)
     if (!focusInBar || !root) {
       return
     }
@@ -98,7 +122,7 @@ export function useNativeChatFind(
     if (!composerRef.current?.focus()) {
       root.focus({ preventScroll: true })
     }
-  }, [composerRef, rootRef, setIsOpen])
+  }, [composerRef, rootRef, setIsOpen, setResult])
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
@@ -170,9 +194,15 @@ export function useNativeChatFind(
     [messageListRef]
   )
 
+  const revealEntry = useCallback(
+    (entryId: string) => messageListRef.current?.revealFindEntry?.(entryId),
+    [messageListRef]
+  )
+
   return {
     isOpen,
     query,
+    result,
     setQuery,
     close,
     open: isWebClientLocation() ? undefined : open,
@@ -182,6 +212,8 @@ export function useNativeChatFind(
     inputRef,
     takeOpenFocus,
     isOpenedHere,
-    revealMatch
+    revealMatch,
+    revealEntry,
+    search
   }
 }

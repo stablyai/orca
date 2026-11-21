@@ -175,7 +175,20 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
+        if (operation.request.operation.kind === 'find-page') {
+          const { readJournalFindPage } = await import('./journal-domain-find')
+          reply({
+            type: 'point',
+            id,
+            result: readJournalFindPage(
+              db,
+              operation.request.sessionId,
+              operation.request.operation
+            )
+          })
+        } else {
+          reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
+        }
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })

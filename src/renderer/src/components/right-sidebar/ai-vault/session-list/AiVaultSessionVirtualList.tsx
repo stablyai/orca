@@ -42,6 +42,10 @@ import {
   useAiVaultSessionSelection,
   type AiVaultSessionListKeyboard
 } from './use-ai-vault-session-keyboard-navigation'
+import {
+  aiVaultSearchFindRequest,
+  openAiVaultSearchMatch
+} from '../search/open-ai-vault-search-match'
 
 const VAULT_ROW_OVERSCAN = 8
 const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
@@ -221,6 +225,24 @@ export function AiVaultSessionVirtualList({
 
   // Keep a synchronous single-flight latch while resume opens its destination so repeated picks cannot start duplicate resumes.
   const pickInFlight = useRef(false)
+  const pickMatch = (session: AiVaultSession): boolean => {
+    if (stale || resumeHere) {
+      return false
+    }
+    const hit = searchHits?.get(session.id)
+    const request = hit?.structuredSession ? aiVaultSearchFindRequest(hit, query) : null
+    if (!hit || !request) {
+      return false
+    }
+    if (!pickInFlight.current) {
+      pickInFlight.current = true
+      const release = () => {
+        pickInFlight.current = false
+      }
+      void openAiVaultSearchMatch(hit, request).then(release, release)
+    }
+    return true
+  }
   const pickHere = (session: AiVaultSession): boolean => {
     if (!resumeHere) {
       return false
@@ -280,14 +302,17 @@ export function AiVaultSessionVirtualList({
     if (stale) {
       return
     }
-    if (!pickHere(session)) {
+    if (!pickMatch(session) && !pickHere(session)) {
       setExpandedSessionIds((current) => new Set(current).add(session.id))
       virtualizer.scrollToIndex(index)
     }
   }
   const selectRow = useLatestHandler(selection.select)
   const pickSession = useLatestHandler((session: AiVaultSession) => {
-    if (!pickHere(session)) {
+    if (stale) {
+      return
+    }
+    if (!pickMatch(session) && !pickHere(session)) {
       toggleSessionDetails(session.id)
     }
   })
@@ -350,6 +375,7 @@ export function AiVaultSessionVirtualList({
           >
             {virtualItems.map((virtualRow) => {
               const row = vaultRows[virtualRow.index]
+              const hit = row?.type === 'session' ? searchHits?.get(row.session.id) : undefined
               return (
                 <AiVaultVirtualRow
                   key={virtualRow.key}
@@ -365,7 +391,7 @@ export function AiVaultSessionVirtualList({
                     row?.type === 'session' && expandedSessionIds.has(row.session.id)
                   }
                   vaultScope={vaultScope}
-                  searchHit={row?.type === 'session' ? searchHits?.get(row.session.id) : undefined}
+                  searchHit={hit}
                   sourceHostLabel={
                     row?.type === 'session'
                       ? searchHitHostLabels?.get(row.session.executionHostId)
@@ -397,7 +423,7 @@ export function AiVaultSessionVirtualList({
                   onRequestDelete={onRequestDelete}
                   selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
                   onSelect={keyboardRef ? selectRow : undefined}
-                  onPickSession={resumeHere ? pickSession : undefined}
+                  onPickSession={resumeHere || hit?.structuredSession ? pickSession : undefined}
                 />
               )
             })}

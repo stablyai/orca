@@ -16,6 +16,7 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import type { NativeChatFindArgs } from '../../shared/native-chat/find/native-chat-session-find'
 
 export type NativeChatReadSessionArgs = {
   agent: AgentType
@@ -309,6 +310,10 @@ export function clearNativeChatSubscriptions(): void {
 }
 
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('nativeChat:find', async (event, args: NativeChatFindArgs) => {
+    const { findInNativeChatForSender } = await import('./native-chat-find')
+    return findInNativeChatForSender(event.sender, args)
+  })
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
   )

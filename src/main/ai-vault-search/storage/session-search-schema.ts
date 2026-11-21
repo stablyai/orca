@@ -8,6 +8,7 @@ import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
+import { SESSION_SEARCH_JUMP_AGENTS } from '../../../shared/ai-vault/search/ai-vault-search-jump'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
@@ -153,8 +154,30 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
             AND files.session_row_id = sessions.id)
       `)
       addSessionSearchPrefixHashColumn(db)
+      addSessionSearchMessageAnchor(db)
     }
   })
+}
+
+function addSessionSearchMessageAnchor(db: SyncDatabase): void {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const columns = db.prepare('PRAGMA table_info(messages)').all()
+    if (!columns.some((column) => column.name === 'message_anchor')) {
+      db.exec('ALTER TABLE messages ADD COLUMN message_anchor BLOB')
+    }
+    // Leave existing hits searchable while the regular index pass revisits their source files.
+    db.exec(
+      sessionFilesRepairSql(
+        'native_chat_find_files_version',
+        `sessions.agent IN (${SESSION_SEARCH_JUMP_AGENTS.map((agent) => `'${agent}'`).join(', ')})`
+      )
+    )
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 /** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */

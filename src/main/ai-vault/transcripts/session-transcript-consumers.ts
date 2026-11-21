@@ -12,12 +12,15 @@ export type TranscriptMessage = {
   /** A size limit omitted some decoded text. */
   textTruncated?: true
   timestamp: string | null
+  /** Provider message ID, or its record start when the provider does not write an ID. */
+  messageAnchor?: string | number
 }
 
 export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
   push(message: TranscriptMessage): void
+  atRecord?(byteOffset: number): void
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>
   reset?: () => void

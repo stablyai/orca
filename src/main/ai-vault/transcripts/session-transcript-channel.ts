@@ -19,6 +19,7 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
   private emitted = false
 
   private muted = false
+  private recordOffset: number | undefined
 
   get active(): boolean {
     return this.readers.length > 0
@@ -28,6 +29,7 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     this.start = start
     this.emitted = false
     this.muted = false
+    this.recordOffset = undefined
     this.readers = []
     if (!hasTranscriptConsumers()) {
       return
@@ -54,16 +56,24 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     }
   }
 
+  atRecord(byteOffset: number): void {
+    this.recordOffset = byteOffset
+  }
+
   push(message: TranscriptMessage): void {
     if (this.muted || this.readers.length === 0) {
       return
     }
     this.emitted = true
+    const indexed =
+      this.recordOffset === undefined || message.messageAnchor !== undefined
+        ? message
+        : { ...message, messageAnchor: this.recordOffset }
     // Drop failed consumers without finish(), preventing a cursor commit for a partial stream.
     let index = 0
     while (index < this.readers.length) {
       try {
-        this.readers[index].message(message)
+        this.readers[index].message(indexed)
         index++
       } catch {
         this.readers.splice(index, 1)

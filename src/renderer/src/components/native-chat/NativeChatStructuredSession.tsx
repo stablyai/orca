@@ -37,6 +37,7 @@ import { useNativeChatImageRuntimeContext } from './media/images/native-chat-ima
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface'
+import { useStructuredNativeChatFind } from './viewport/find/use-structured-native-chat-find'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { useNativeChatInterruptedContinuation } from './usage/NativeChatInterruptedContinue'
 import { NativeChatPromptSlotNotices } from './composer/controls/NativeChatComposerNotices'
@@ -194,6 +195,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     canMention
   })
   const cancelPrompt = () => cancelStructuredPrompt(controller, prompt)
+  const findSearch = useStructuredNativeChatFind(props.target, props.sessionId, controller.messages)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -206,6 +208,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && install.slot.kind !== 'install',
     surfaceReady: !composerShown || install.slot.kind === 'install',
     conversationShown: viewState.kind === 'ready',
+    findSearch,
     ...paneCommands
   })
   const forks = useNativeChatPaneFork(props, controller, ownerWorktreeId)

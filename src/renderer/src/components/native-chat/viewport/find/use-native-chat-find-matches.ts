@@ -8,6 +8,8 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
+import type { NativeChatFindTarget } from './use-native-chat-host-find'
+import { nativeChatFindTargetRange } from './native-chat-find-target'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -17,6 +19,7 @@ const chatFindHighlights = createDomTextSearchHighlights({
 
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
+
 /** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
 const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
@@ -122,7 +125,9 @@ export function useNativeChatFindMatches({
   query,
   isVisible,
   revealMatch,
-  restoredQuery = null
+  restoredQuery = null,
+  target,
+  revealEntry
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
   barRef: React.RefObject<HTMLElement | null>
@@ -131,6 +136,10 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** Set when the host counts and selects matches: highlight its match, drawing its row first.
+   *  Undefined when matches are what the page draws. */
+  target?: NativeChatFindTarget | null
+  revealEntry?: (entryId: string) => void
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
@@ -145,6 +154,8 @@ export function useNativeChatFindMatches({
   const keptRef = useNativeChatViewRef<KeptMatch | null>('find-active', null)
   // Until its row draws, a remount shows what's on screen without replacing the kept match; a step or new query ends it.
   const resumingRef = useRef(true)
+  // The host navigation already scrolled to, and the one whose row was asked to draw.
+  const revealedRef = useRef<{ shown: number; drawn: number }>({ shown: -1, drawn: -1 })
 
   const activate = useCallback(
     (matches: readonly Range[], index: number) => {
@@ -157,6 +168,32 @@ export function useNativeChatFindMatches({
       setActiveIndex(index)
     },
     [instance, keptRef]
+  )
+
+  const showTarget = useCallback(
+    (column: Element | null, matches: readonly Range[]) => {
+      if (!target) {
+        activate(matches, -1)
+        return
+      }
+      const range = nativeChatFindTargetRange(column, matches, target)
+      const revealed = revealedRef.current
+      if (range) {
+        activate(matches, matches.indexOf(range))
+        if (!target.restoreOnly && revealed.shown !== target.navigationId) {
+          revealed.shown = target.navigationId
+          revealMatch(range)
+        }
+        return
+      }
+      activate(matches, -1)
+      // Not drawn yet: draw its row (reading older history if needed); its mount searches again.
+      if (!target.restoreOnly && revealed.drawn !== target.navigationId) {
+        revealed.drawn = target.navigationId
+        revealEntry?.(target.entryId)
+      }
+    },
+    [activate, revealEntry, revealMatch, target]
   )
 
   const search = useCallback(() => {
@@ -176,6 +213,10 @@ export function useNativeChatFindMatches({
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
+    if (target !== undefined) {
+      showTarget(column ?? null, matches)
+      return
+    }
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
     const keptIndex = resumingRef.current && kept ? keptMatchIndex(matches, kept) : -1
@@ -196,7 +237,7 @@ export function useNativeChatFindMatches({
     if (newQuery && first.index !== -1 && !first.inView) {
       revealMatch(matches[first.index])
     }
-  }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
+  }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef, target, showTarget])
 
   useEffect(() => {
     const root = rootRef.current

@@ -55,3 +55,35 @@ export const NativeChatUnsubscribe = lazyZodSchema(() =>
 )
 
 export const MOBILE_NATIVE_CHAT_MAX_WINDOW = 2000
+
+const NativeChatFindPositionParams = z.object({
+  entryId: z.string().min(1),
+  occurrence: z.number().int().nonnegative()
+})
+
+/** Finds a query in a chat's whole transcript on the host that runs its agent. */
+export const NativeChatFindInputParams = z.object({
+  query: z.string().trim().min(1).max(2048),
+  start: NativeChatFindPositionParams.optional(),
+  messageAnchor: z
+    .union([
+      z.string().min(1).max(512),
+      z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+    ])
+    .optional(),
+  sourceSessionId: z.string().min(1).max(512).optional(),
+  offset: z.number().int().optional(),
+  index: z.number().int().nonnegative().optional()
+})
+
+export const StructuredNativeChatFind = z.object({
+  sessionId: z.string().min(1).max(512),
+  input: NativeChatFindInputParams
+})
+
+export const NativeChatFind = z.object({
+  agent: NativeChatSession.shape.agent,
+  sessionId: NativeChatSession.shape.sessionId,
+  transcriptPath: z.string().min(1).optional(),
+  input: NativeChatFindInputParams
+})
