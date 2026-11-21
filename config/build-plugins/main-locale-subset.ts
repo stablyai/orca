@@ -8,6 +8,11 @@ const LOCALES_DIR = resolve('src/renderer/src/i18n/locales')
 const KEY_SOURCE_ROOTS = ['src/main', 'src/shared']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
+// Why a separate module: every locales/*.json import in this bundle is cut down to keys
+// main names. Language-pack coverage needs all English paths and values, but can use a
+// flat list instead of evaluating and walking the full nested catalog at startup.
+const ENGLISH_CATALOG_ENTRIES_ID = '\0orca-english-catalog-entries'
+const ENGLISH_CATALOG_ENTRIES_SUFFIX = 'locales/en.json?entries'
 
 type KeyEvidence = { literals: Set<string>; dynamicPrefixes: Set<string> }
 type Catalog = { [key: string]: string | Catalog }
@@ -20,9 +25,33 @@ function scriptUrl(name: string): string {
   return pathToFileURL(resolve('config/scripts', name)).href
 }
 
+function isEnglishCatalogEntries(id: string): boolean {
+  return id === ENGLISH_CATALOG_ENTRIES_ID || id.endsWith(ENGLISH_CATALOG_ENTRIES_SUFFIX)
+}
+
 function isLocaleCatalog(id: string): boolean {
+  if (isEnglishCatalogEntries(id)) {
+    return false
+  }
   const relativePath = relative(LOCALES_DIR, id)
   return !relativePath.startsWith('..') && !relativePath.includes(sep) && id.endsWith('.json')
+}
+
+function flattenEnglishCatalog(catalog: Catalog): [string, string][] {
+  const entries: [string, string][] = []
+  const pending: [string, Catalog][] = [['', catalog]]
+  while (pending.length > 0) {
+    const [prefix, node] = pending.pop()!
+    for (const [name, value] of Object.entries(node)) {
+      const path = prefix ? `${prefix}.${name}` : name
+      if (typeof value === 'string') {
+        entries.push([path, value])
+      } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        pending.push([path, value as Catalog])
+      }
+    }
+  }
+  return entries
 }
 
 function isNamed(key: string, evidence: KeyEvidence): boolean {
@@ -89,7 +118,17 @@ export function createMainLocaleSubsetPlugin(): Plugin {
       }
       evidence = stripPluralLiterals(collected)
     },
+    resolveId(source) {
+      if (source.endsWith(ENGLISH_CATALOG_ENTRIES_SUFFIX)) {
+        return ENGLISH_CATALOG_ENTRIES_ID
+      }
+      return null
+    },
     async load(id) {
+      if (isEnglishCatalogEntries(id)) {
+        const english: Catalog = JSON.parse(await readFile(join(LOCALES_DIR, 'en.json'), 'utf8'))
+        return `export default ${JSON.stringify(flattenEnglishCatalog(english))}`
+      }
       if (!evidence || !isLocaleCatalog(id)) {
         return null
       }
