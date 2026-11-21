@@ -5,6 +5,7 @@ import {
 import { FEATURE_INTERACTION_IDS } from '../../../../src/shared/feature-education/interactions/feature-interaction-catalog'
 import { FEATURE_TIP_IDS } from '../../../../src/shared/feature-education/feature-tips'
 import { agentCliUpdateSettingsForMode } from '../../../../src/shared/updater/agent-cli-update-mode'
+import { UI_LANGUAGE_ENGLISH } from '../../../../src/shared/i18n/ui-language'
 
 const SEEN_FIRST_RUN_CONTEXTUAL_TOUR_IDS = [
   'workspace-board',
@@ -21,6 +22,8 @@ export function getE2ECompletedOnboardingProfile() {
     settings: {
       // Keep update checks from unpacking installed CLIs into each disposable test home.
       ...agentCliUpdateSettingsForMode('off'),
+      // Specs assert English copy; the default follows the OS locale.
+      uiLanguage: UI_LANGUAGE_ENGLISH,
       telemetry: {
         optedIn: true,
         installId: '00000000-0000-4000-8000-000000000000',
