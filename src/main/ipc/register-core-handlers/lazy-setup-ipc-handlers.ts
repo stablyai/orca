@@ -55,7 +55,8 @@ export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboard:requestSnapshot',
   'dashboard:getPopoutOpen',
   'dashboardPopout:revealAgent',
-  'dashboardPopout:ackAgent'
+  'dashboardPopout:ackAgent',
+  'dashboardPopout:openBotItem'
 ] as const
 
 export function registerLazySetupIpcHandlers(
