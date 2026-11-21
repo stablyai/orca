@@ -27297,6 +27297,7 @@
       "fileExplorerCopyRelativePath": "Copier le chemin relatif du fichier",
       "fileExplorerDelete": "Supprimer le fichier",
       "fileExplorerToggleDotfiles": "Afficher/masquer les dotfiles",
+      "fileExplorerRename": "Renommer le fichier",
       "terminalCopySelection": "Copier la sélection du terminal",
       "terminalSelectAll": "Sélectionner tout le texte du terminal",
       "terminalPaste": "Coller dans le terminal",

@@ -28262,6 +28262,7 @@
       "fileExplorerCopyRelativePath": "Copy relative file path",
       "fileExplorerDelete": "Delete file",
       "fileExplorerToggleDotfiles": "Toggle dotfiles",
+      "fileExplorerRename": "Rename file",
       "terminalCopySelection": "Copy terminal selection",
       "terminalSelectAll": "Select all terminal text",
       "terminalPaste": "Paste into terminal",

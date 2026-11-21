@@ -28506,6 +28506,7 @@
       "fileExplorerCopyRelativePath": "Скопировать относительный путь к файлу",
       "fileExplorerDelete": "Удалить файл",
       "fileExplorerToggleDotfiles": "Переключить показ скрытых файлов",
+      "fileExplorerRename": "Переименовать файл",
       "fileExplorerRedo": "Повторить операцию с файлом",
       "fileExplorerUndo": "Отменить операцию с файлом",
       "newAgentTab": "Создать вкладку {{agent}}",

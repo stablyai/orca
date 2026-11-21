@@ -27310,6 +27310,7 @@
       "fileExplorerCopyRelativePath": "Copiar caminho relativo do arquivo",
       "fileExplorerDelete": "Excluir arquivo",
       "fileExplorerToggleDotfiles": "Mostrar ou ocultar dotfiles",
+      "fileExplorerRename": "Renomear arquivo",
       "terminalCopySelection": "Copiar seleção do terminal",
       "terminalSelectAll": "Selecionar todo o texto do terminal",
       "terminalPaste": "Colar no terminal",
