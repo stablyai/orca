@@ -30,6 +30,7 @@ import {
   readCodexModelsCacheStat,
   type CodexAccountReadKind
 } from './codex-models-cache-freshness'
+import { codexModelProfileFiles } from './codex-configured-provider-models'
 import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
@@ -123,13 +124,14 @@ export function createCodexModelCatalogProbe(
       resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
         ? getSystemCodexHomePath()
         : accountHomePath
+    const modelProfileFiles = await codexModelProfileFiles(sourceHome)
     return {
       inputStamp: await agentModelCatalogInputStamp({
         command,
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(sourceHome, 'config.toml')],
+        configFiles: [join(sourceHome, 'config.toml'), ...modelProfileFiles],
         // Codex resolves the catalog file against config.toml's folder and reads it at launch.
         // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
         referencedFileFor: (bytes) => {
@@ -233,6 +235,7 @@ export function createCodexModelCatalogProbe(
             const listing = await fetchCodexModelCatalogListing({
               connection: rpc,
               cwd,
+              modelProfileFiles,
               operation: runOperation,
               timeoutMs: null,
               publish: observe

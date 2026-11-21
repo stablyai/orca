@@ -8,12 +8,12 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
 import { closeProcessRegistry } from '@orca/process-host/close-process-registry'
-import {
-  cancelCodexAcquisitionAttempt,
-  type CodexAcquisitionRegistry,
-  type CodexSession,
-  type CodexStructuredSessionEvent
+import type {
+  CodexAcquisitionRegistry,
+  CodexSession,
+  CodexStructuredSessionEvent
 } from './codex-structured-session-state'
+import { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import type { StructuredAgentSessionEndedEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
