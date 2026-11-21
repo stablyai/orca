@@ -8,6 +8,7 @@ import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-ins
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
+import { pairingPublicationsSettled, trackPairingPublication } from './pairing-publication-fence'
 import {
   deleteHostDeviceKey,
   evictHostDeviceKeyCache
@@ -52,17 +53,28 @@ export const peekHosts = (): HostProfile[] | null =>
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
 
+// A write that completes mid-read (a pairing save lands metadata, token and relay routing in turn) makes the snapshot stale.
+const MAX_STALE_HOST_LOAD_RETRIES = 4
+
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
-  // Wait for full serialized mutations so loads cannot read half-written state.
-  await hostListMutationsSettled()
-  return hostListLoads.shareHostListLoad(() =>
-    loadHostListSnapshotData({
-      tokenCache,
-      getRevision: hostListLoads.getHostListLoadRevision,
-      deleteUnpairedHostCredentials,
-      removeOrphanOverlayIfUnpaired
-    })
-  )
+  for (let retries = 0; ; retries++) {
+    // Wait for full serialized mutations so loads cannot read half-written state.
+    await pairingPublicationsSettled()
+    await hostListMutationsSettled()
+    const startedRevision = hostListLoads.getHostListLoadRevision()
+    const snapshot = await hostListLoads.shareHostListLoad(() =>
+      loadHostListSnapshotData({
+        tokenCache,
+        getRevision: hostListLoads.getHostListLoadRevision,
+        deleteUnpairedHostCredentials,
+        removeOrphanOverlayIfUnpaired
+      })
+    )
+    const stale = startedRevision !== hostListLoads.getHostListLoadRevision()
+    if (!stale || retries >= MAX_STALE_HOST_LOAD_RETRIES) {
+      return snapshot
+    }
+  }
 }
 
 export async function resolvePairingHostIdentity(
@@ -144,7 +156,12 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 }
 
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
-export async function savePairedHost(
+export const savePairedHost = (
+  host: HostProfile,
+  options?: { preserveDeviceKey?: boolean }
+): Promise<void> => trackPairingPublication(() => publishPairedHost(host, options))
+
+async function publishPairedHost(
   host: HostProfile,
   options?: { preserveDeviceKey?: boolean }
 ): Promise<void> {

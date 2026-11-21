@@ -112,6 +112,7 @@ export async function executeRelayRecoveryDial(args: {
   readBundle: () => Promise<MobileRelayCredentialBundle | null>
   adoptBundle: (bundle: MobileRelayCredentialBundle | null) => void
   isActive: () => boolean
+  recoveryDue: () => boolean
   logRelay: RelayRecoveryLog
 }): Promise<RelayRecoveryDialOutcome> {
   const initialBundle = args.getBundle()
@@ -140,8 +141,7 @@ export async function executeRelayRecoveryDial(args: {
       withdrewWithoutDial: false
     }
   }
-  const recoveryNeeded =
-    args.forceReplacement || args.relayReconnect.needsRecovery(args.logical.getState())
+  const recoveryNeeded = args.forceReplacement || args.recoveryDue()
   if (!args.isActive() || !recoveryNeeded || args.extraAbort?.()) {
     return {
       clearPendingReplace: false,
