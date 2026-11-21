@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getRelativePathInsideRoot } from '@/lib/path'
@@ -103,7 +104,8 @@ export function EditorFileTabContextMenu({
     })
   )
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
-  const worktreePath = useWorktreeById(file.worktreeId)?.path ?? null
+  const worktreePath =
+    useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))?.path ?? null
   const canRevealInOrcaExplorer =
     Boolean(getRelativePathInsideRoot(file.filePath, worktreePath)) &&
     (file.mode === 'edit' || file.mode === 'markdown-preview') &&
