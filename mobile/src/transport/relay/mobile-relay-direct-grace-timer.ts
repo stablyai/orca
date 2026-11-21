@@ -18,6 +18,7 @@ export class MobileRelayDirectGraceTimer {
   private pathReadGeneration = 0
   // Serializes path-memory writes so a refresh reads after the newest connection persists.
   private pendingRecord: Promise<void> | null = null
+  private headStartSpent = false
 
   constructor(
     private readonly dependencies: DirectGraceTimerDependencies,
@@ -41,6 +42,15 @@ export class MobileRelayDirectGraceTimer {
   // Re-read path memory on network moves even while a half-open socket still reports connected.
   async refreshLastGoodPath(): Promise<void> {
     await this.readLastGoodPath()
+  }
+
+  // Once direct has had its head start this outage, relay retries run on their own backoff instead of waiting out each direct redial.
+  raceUnderway(): boolean {
+    return (
+      this.headStartSpent &&
+      this.logical.getActivePath() !== 'relay' &&
+      this.logical.getState() !== 'connected'
+    )
   }
 
   onConnected(): void {
@@ -84,6 +94,7 @@ export class MobileRelayDirectGraceTimer {
       () => {
         this.timer = null
         if (!this.stopped && this.logical.getState() !== 'connected') {
+          this.headStartSpent = true
           this.dialRelay()
         }
       },
@@ -92,6 +103,7 @@ export class MobileRelayDirectGraceTimer {
   }
 
   clear(): void {
+    this.headStartSpent = false
     if (this.timer) {
       this.dependencies.clearTimer(this.timer)
       this.timer = null
@@ -126,6 +138,10 @@ export class MobileRelayDirectGraceTimer {
     }
     const wasImmediate = this.directHeadStart === false
     this.directHeadStart = directHere
+    // Back on the direct network, direct earns a fresh head start before relay races it again.
+    if (directHere) {
+      this.headStartSpent = false
+    }
     if (this.timer && wasImmediate !== !directHere) {
       this.clear()
       this.arm()
