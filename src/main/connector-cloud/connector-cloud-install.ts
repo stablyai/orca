@@ -6,8 +6,6 @@ import {
   leaveThreadCloudFeature
 } from '../../shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
-import { requiresExplicitCloudServiceUrl } from '../orca-profiles/cloud-auth/profile-cloud-server-preferences'
-import { cleanCloudServiceOrigin } from '../../shared/network/cloud-service-url'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { takesSharePhones } from './connector-share-phones'
@@ -19,7 +17,7 @@ import { resolveConnectorOrigin } from './connector-origin'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, switchableConnectorCredentials } from './connector-token-mint'
+import { connectorCloudAccount } from './connector-cloud-account'
 import * as shares from '../bots/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
@@ -91,11 +89,6 @@ export function createConnectorCloud({
       runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
       true
   )
-  const explicitOrigin = cleanCloudServiceOrigin(
-    process.env.ORCA_CONNECTOR_URL,
-    !environment.isPackaged()
-  )
-  const canUseCloudAccount = () => !requiresExplicitCloudServiceUrl(explicitOrigin)
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -173,11 +166,7 @@ export function createConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
-    account: () => (canUseCloudAccount() ? connectorAccount(userDataPath) : null),
-    ...switchableConnectorCredentials(() => {
-      const current = getOrcaCloudAuthConfig()
-      return current.configured && canUseCloudAccount() ? current.config : null
-    }, userDataPath),
+    ...connectorCloudAccount(userDataPath, environment.isPackaged()),
     onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()

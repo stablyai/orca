@@ -338,7 +338,7 @@
 6 src/main/computer/macos-permissions/macos-computer-use-permission-status.ts
 5 src/main/computer/macos-permissions/macos-computer-use-permissions.ts
 7 src/main/computer/sidecar-transport/sidecar-client.ts
-2 src/main/connector-cloud/connector-cloud-install.ts
+2 src/main/connector-cloud/connector-cloud-account.ts # moved with the connector account wiring from connector-cloud-install.ts; same two references, read once per call
 1 src/main/connector-cloud/connector-cloud.ts
 3 src/main/connector-cloud/connector-host-install.ts
 7 src/main/connector-cloud/connector-token-mint.ts
