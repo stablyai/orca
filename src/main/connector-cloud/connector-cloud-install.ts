@@ -18,7 +18,7 @@ import { resolveConnectorOrigin } from './connector-origin'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, switchableConnectorCredentials } from './connector-token-mint'
+import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
 import {
   acceptBotShare,
   answerBotShare,
@@ -94,7 +94,8 @@ export function createConnectorCloud({
     process.env.ORCA_CONNECTOR_URL,
     !environment.isPackaged()
   )
-  const canUseCloudAccount = () => !requiresExplicitCloudServiceUrl(explicitOrigin)
+  const canUseCloudAccount = (current = getOrcaCloudAuthConfig()) =>
+    current.configured && !requiresExplicitCloudServiceUrl(current.config, explicitOrigin)
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -144,9 +145,9 @@ export function createConnectorCloud({
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
     account: () => (canUseCloudAccount() ? connectorAccount(userDataPath) : null),
-    ...switchableConnectorCredentials(() => {
+    ...desktopConnectorCredentials(() => {
       const current = getOrcaCloudAuthConfig()
-      return current.configured && canUseCloudAccount() ? current.config : null
+      return current.configured && canUseCloudAccount(current) ? current.config : null
     }, userDataPath),
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
