@@ -50,7 +50,13 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
   },
-  ORCHESTRATION_SEND_COMMAND_SPEC,
+  {
+    ...ORCHESTRATION_SEND_COMMAND_SPEC,
+    notes: [
+      ...(ORCHESTRATION_SEND_COMMAND_SPEC.notes ?? []),
+      'A JSON object --payload may be combined with structured flags: the flags override matching keys and the remaining payload keys are kept.'
+    ]
+  },
   {
     path: ['orchestration', 'check'],
     summary: "Check this agent's messages",
