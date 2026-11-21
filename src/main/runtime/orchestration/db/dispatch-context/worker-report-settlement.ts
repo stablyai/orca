@@ -3,10 +3,13 @@ import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestrati
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
 import { getActiveDispatchForTask } from './task-dispatch-reconciliation'
+import { currentRemoteAttempt } from '../remote-owned/remote-placements'
 import {
   findConflictingActiveAttempt,
+  inactiveDispatchAlreadySettledReason,
   settleTaskForAttemptResult,
-  settleRemoteAttemptResult
+  settleRemoteAttemptResult,
+  staleDispatchReason
 } from './attempt-task-settlement'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
@@ -21,6 +24,12 @@ type WorkerReportObservation = {
   id: string
   authorityId: string
   homeReceivedAt: number
+}
+
+function currentDispatchIdForTask(db: OrchestrationDb, taskId: string): string | undefined {
+  return (
+    getActiveDispatchForTask(db, taskId)?.id ?? currentRemoteAttempt(db, taskId)?.dispatch_id
+  )
 }
 
 type WorkerReportSettlementParams = {
@@ -132,7 +141,11 @@ export function settleWorkerReportInTransaction(
     return {
       action: 'rejected',
       code: 'inactive_dispatch',
-      reason: `inactive dispatch ${params.dispatchId}: it or task ${params.taskId} is already settled.`
+      reason: inactiveDispatchAlreadySettledReason(
+        params.dispatchId,
+        params.taskId,
+        currentDispatchIdForTask(this, params.taskId)
+      )
     }
   }
   const conflictingWorker = findConflictingActiveAttempt(this, params.taskId, params.dispatchId)
@@ -148,7 +161,11 @@ export function settleWorkerReportInTransaction(
     return {
       action: 'rejected',
       code: 'stale_dispatch',
-      reason: `Dispatch ${params.dispatchId} is not the current dispatch for task ${params.taskId}.`
+      reason: staleDispatchReason(
+        params.dispatchId,
+        params.taskId,
+        currentDispatchIdForTask(this, params.taskId)
+      )
     }
   }
   const siblingDispatchIds = this.db
