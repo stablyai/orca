@@ -4,13 +4,13 @@ import {
   validateCustomCloudServer,
   type CloudServerConnectionTest,
   type CustomCloudServerSettings
-} from '../../../shared/settings/custom-cloud-server'
+} from '#shared/settings/custom-cloud-server'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaAccountService } from '../orca-account-service'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 
 export function requireCustomCloudServer(
   value: unknown,
@@ -70,9 +70,9 @@ export async function switchCloudServer(
 ): Promise<CustomCloudServerSettings> {
   const settings = requireCustomCloudServer(value, ports.packaged)
   const previous = ports.store.getSettings().customCloudServer ?? DEFAULT_CLOUD_SERVER
-  return ports.account.withCloudServerSwitch(async () => {
-    const oldConfig = getOrcaCloudAuthConfig(process.env, ports.packaged, previous)
-    const nextConfig = getOrcaCloudAuthConfig(process.env, ports.packaged, settings)
+  return ports.account.withCloudServerSwitch(async (serverChanging) => {
+    const oldConfig = getOrcaCloudAuthConfig(process.env, ports.packaged, undefined, previous)
+    const nextConfig = getOrcaCloudAuthConfig(process.env, ports.packaged, undefined, settings)
     const unchanged =
       oldConfig.configured && nextConfig.configured
         ? oldConfig.config.apiBaseUrl === nextConfig.config.apiBaseUrl &&
@@ -85,6 +85,7 @@ export async function switchCloudServer(
       await persist()
       return settings
     }
+    serverChanging()
     // Stop the installer as well as the broker before awaiting any network or disk work.
     ports.stopRelay()
     try {
