@@ -245,11 +245,7 @@ export function useFileExplorerKeys(opts: {
       if (node && !node.outsideProject) {
         if (
           !inToolbar &&
-          e.key === 'Enter' &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.shiftKey
+          keybindingMatchesAction('fileExplorer.rename', e, platform, keybindings)
         ) {
           e.preventDefault()
           startRenameRef.current(node)
