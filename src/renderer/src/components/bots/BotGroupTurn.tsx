@@ -91,7 +91,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
   const canonical = items.find((item) => item.body.kind === 'turn')
-  const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
+  const offPageLifecycle =
+    turn.frozenItems || !session
+      ? null
+      : session.groupTurnItems.offPageRunningTurn(turn.operationId)
+  const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : offPageLifecycle
   const submission = submissions.find(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )

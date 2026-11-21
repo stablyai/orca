@@ -3,14 +3,14 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupJournalReader,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupJournalReader
 }
 
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
@@ -42,9 +42,17 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
         turn.operationIds,
-        turnAnchors
+        turnAnchors,
+        controller.latestTurn
       ),
-    [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
+    [
+      indexJournal,
+      controller.journalItems,
+      controller.submissions,
+      turn.operationIds,
+      turnAnchors,
+      controller.latestTurn
+    ]
   )
   useBotGroupSessionHistoryPaging({
     target,
