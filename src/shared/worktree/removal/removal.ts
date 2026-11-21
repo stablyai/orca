@@ -29,6 +29,14 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
 
 export const PARTIAL_WORKTREE_REMOVAL_WARNING =
   'Orca moved this checkout aside and may already have deleted some files.'
+
+// Folder projects are removed with setup-delete; worktree rm cannot delete their root (#20539).
+export function projectRootWorkspaceRemovalError(hostId: ExecutionHostId): Error {
+  return new Error(
+    `Cannot delete the project root workspace. Remove the folder project with orca project setup-delete --setup <setup-id> --host ${hostId}. List setups with orca project setups --host ${hostId}.`
+  )
+}
+
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 

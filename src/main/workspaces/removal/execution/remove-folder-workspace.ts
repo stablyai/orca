@@ -14,6 +14,7 @@ import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { getFolderWorkspaceRootId } from '../../catalog/folder-workspace-model'
+import { projectRootWorkspaceRemovalError } from '../../../../shared/worktree/removal/removal'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
@@ -43,7 +44,7 @@ export async function removeFolderWorkspace(
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
-    throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
+    throw projectRootWorkspaceRemovalError(removalHostId)
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
