@@ -43,6 +43,7 @@ import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-gro
 import { NewBotDialog } from './NewBotDialog'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { CloudBotsSidebarButton } from '../cloud-bots/CloudBotsSidebarButton'
 import { useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { ImportBotDialog } from './ImportBotDialog'
 import { botErrorMessage } from './bot-presentation'
@@ -227,6 +228,7 @@ export function SidebarBotsSection({
                 />
               ) : null}
               {hasEntries ? <BotSidebarOptionsMenu /> : null}
+              <CloudBotsSidebarButton />
               <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
                 <Tooltip>
                   <TooltipTrigger asChild>

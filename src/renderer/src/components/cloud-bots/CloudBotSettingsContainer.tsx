@@ -1,0 +1,103 @@
+// A cloud bot's Settings tab, live: its policy and login from the server, setup checks re-read
+// until they settle, and saves bound to the policy revision they were made against.
+import React, { useState } from 'react'
+import { InlineError } from '@/components/ui/inline-error'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useTranslate } from '@/i18n/use-translate'
+import type * as z from 'zod'
+import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
+import { cloudBotsFailureCopy } from './cloud-bots-call'
+import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
+import { publishPolicyInput } from './cloud-bot-publish-policy'
+import { policyInputFrom } from './cloud-bot-policy-edit'
+import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
+import { useCloudBotsQuery, type CloudBotsQuery } from './use-cloud-bots-query'
+
+const CHECKS_POLL_MS = 2_000
+
+export function CloudBotSettingsContainer({
+  bot,
+  meUserId,
+  initialCheckId
+}: {
+  bot: CloudBotsQuery<z.infer<typeof GetBotResponse>>
+  meUserId: string | null
+  initialCheckId?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [checkId, setCheckId] = useState(initialCheckId ?? null)
+  const botId = bot.state === 'ready' ? bot.value.bot.botId : null
+  const checks = useCloudBotsQuery(
+    'getSetupChecks',
+    botId && checkId ? { botId, checkId } : null,
+    (value) => (value.state === 'running' ? CHECKS_POLL_MS : undefined)
+  )
+  const runner = useCloudBotActionRunner(bot.reload)
+  const v = 1 as const
+  if (bot.state === 'loading') {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    )
+  }
+  if (bot.state === 'error') {
+    return (
+      <InlineError
+        title={t('cloudBots.settings.loadFailed', 'Couldn’t load this bot.')}
+        detail={cloudBotsFailureCopy(bot.failure, t)}
+        retryLabel={t('cloudBots.retry', 'Retry')}
+        onRetry={bot.reload}
+      />
+    )
+  }
+  const value = bot.value
+  const id = value.bot.botId
+  const rerun = (steps?: string[]): void => {
+    void runner
+      .run('checks', 'startSetupChecks', (requestId) => ({
+        botId: id,
+        body: { v, requestId, ...(steps?.length ? { steps: steps as never } : {}) }
+      }))
+      .then((result) => (result.ok ? setCheckId(result.value.checkId) : undefined))
+  }
+  return (
+    <CloudBotSettingsPanel
+      bot={value}
+      meUserId={meUserId}
+      checks={checks.state === 'ready' ? checks.value : null}
+      rerunning={runner.pending.has('checks')}
+      onRerunChecks={rerun}
+      onSavePublish={async (draft) => {
+        const result = await runner.run('publish', 'patchBot', (requestId) => ({
+          botId: id,
+          body: {
+            v,
+            requestId,
+            expectedPolicyRev: value.bot.activePolicyRev,
+            policy: policyInputFrom(value.policy, publishPolicyInput(draft))
+          }
+        }))
+        // Merge on needs the base branch's rules checked again (`merge_policy`).
+        if (result.ok && draft.merge) {
+          rerun(['merge_policy'])
+        }
+        return result.ok
+      }}
+      login={{
+        busy: runner.pending.has('login'),
+        useMine: () =>
+          void runner.run('login', 'putAgentLogin', (requestId) => ({
+            botId: id,
+            body: { v, requestId, agent: 'claude' }
+          })),
+        withdraw: () =>
+          void runner.run('login', 'withdrawAgentLogin', (requestId) => ({
+            botId: id,
+            body: { v, requestId }
+          }))
+      }}
+    />
+  )
+}

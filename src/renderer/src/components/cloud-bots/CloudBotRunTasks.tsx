@@ -1,0 +1,203 @@
+// A run's tasks: each one's state, its accepted commit, its pull request and the actions the
+// caller holds for it (retry, inspect, review, publish, take over).
+import React from 'react'
+import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitPullRequest } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import type { RunDetail, TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import { cloudBotPublicationCopy, cloudBotTaskStateLabel } from './cloud-bot-run-copy'
+import {
+  isTerminalPhase,
+  runCapabilities,
+  shortSha,
+  taskPublication,
+  taskWorkspace,
+  type CloudBotRunActions
+} from './cloud-bot-run-actions'
+
+function TaskIcon({ state }: { state: TaskView['state'] }): React.JSX.Element {
+  if (state === 'succeeded' || state === 'no_code') {
+    return <CircleCheck className="size-3.5 text-status-success" />
+  }
+  if (state === 'failed' || state === 'blocked') {
+    return <CircleX className="size-3.5 text-destructive" />
+  }
+  return <CircleDashed className="size-3.5 text-muted-foreground" />
+}
+
+function TaskRow({
+  run,
+  task,
+  actions
+}: {
+  run: RunDetail
+  task: TaskView
+  actions: CloudBotRunActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  const can = runCapabilities(run)
+  const pending = actions.pending ?? new Set<string>()
+  const workspace = taskWorkspace(run, task.taskKey)
+  const publication = taskPublication(run, task.taskKey)
+  const head = task.acceptedCommitSha ?? workspace?.workHeadSha ?? null
+  const live = !isTerminalPhase(run.phase)
+  const canRetry =
+    can.operate && live && (task.state === 'failed' || task.state === 'blocked') && actions.retry
+  const canTakeover =
+    can.operate &&
+    live &&
+    workspace?.writer.holder === 'bot' &&
+    workspace.takeoverState === 'none' &&
+    actions.takeover
+  const canPublish =
+    task.state === 'succeeded' &&
+    task.kind !== 'readonly' &&
+    (!publication || publication.state === 'uncertain' || publication.state === 'fenced') &&
+    (can.operate || can.approve) &&
+    actions.publish
+  const canCancelMerge =
+    can.operate && publication?.merge?.state === 'merge_armed' && actions.cancelMerge
+  return (
+    <li className="space-y-1.5 py-2.5">
+      <div className="flex items-start gap-2.5">
+        <span aria-hidden className="mt-0.5 shrink-0">
+          <TaskIcon state={task.state} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{task.title}</span>
+          <span className="block text-xs text-muted-foreground">
+            {cloudBotTaskStateLabel(task.state, t)}
+            {head ? (
+              <>
+                {' · '}
+                <span className="font-mono">{shortSha(head)}</span>
+              </>
+            ) : null}
+            {task.result?.tests
+              ? ` · ${
+                  task.result.tests.passed
+                    ? t('cloudBots.task.testsPassed', 'Checks passed')
+                    : t('cloudBots.task.testsFailed', 'Checks failed')
+                }`
+              : null}
+          </span>
+          {task.result?.summary ? (
+            <span className="mt-1 block text-xs text-foreground/80">{task.result.summary}</span>
+          ) : null}
+        </span>
+      </div>
+      {publication ? (
+        <div className="flex items-center gap-2 pl-6 text-xs">
+          <GitPullRequest aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{cloudBotPublicationCopy(publication, t)}</span>
+          {publication.prUrl ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => void window.api.shell.openUrl(publication.prUrl!)}
+            >
+              <ExternalLink aria-hidden />
+              {t('cloudBots.pub.open', 'GitHub')}
+            </Button>
+          ) : null}
+          {canCancelMerge ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending.has(`merge:${task.taskKey}`)}
+              onClick={() => actions.cancelMerge!(publication)}
+            >
+              {t('cloudBots.merge.cancel', 'Don’t merge')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className={cn('flex flex-wrap gap-1.5 pl-6', 'empty:hidden')}>
+        {can.inspect && head && actions.inspect ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => actions.inspect!(task, head)}
+          >
+            {t('cloudBots.task.files', 'Files')}
+          </Button>
+        ) : null}
+        {can.inspect && head && task.kind !== 'readonly' && actions.reviewDiff ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => actions.reviewDiff!(task)}
+          >
+            {t('cloudBots.task.changes', 'Changes')}
+          </Button>
+        ) : null}
+        {canPublish ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={pending.has(`publish:${task.taskKey}`)}
+            onClick={() => actions.publish!(task)}
+          >
+            {publication?.state === 'uncertain'
+              ? t('cloudBots.pub.checkAgain', 'Check again')
+              : t('cloudBots.pub.publishNow', 'Open PR')}
+          </Button>
+        ) : null}
+        {canRetry ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={pending.has(`retry:${task.taskKey}`)}
+            onClick={() => actions.retry!(task)}
+          >
+            {t('cloudBots.task.retry', 'Retry')}
+          </Button>
+        ) : null}
+        {canTakeover ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={pending.has(`takeover:${task.taskKey}`)}
+            onClick={() => actions.takeover!(task)}
+          >
+            {t('cloudBots.task.takeover', 'Take over')}
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
+export function CloudBotRunTasks({
+  run,
+  actions
+}: {
+  run: RunDetail
+  actions: CloudBotRunActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (run.tasks.length === 0) {
+    return (
+      <p className="py-2 text-xs text-muted-foreground">
+        {isTerminalPhase(run.phase)
+          ? t('cloudBots.run.noTasks', 'This run made no tasks.')
+          : t('cloudBots.run.planning', 'The bot is planning the work.')}
+      </p>
+    )
+  }
+  return (
+    <ul className="divide-y divide-border">
+      {run.tasks.map((task) => (
+        <TaskRow key={task.taskKey} run={run} task={task} actions={actions} />
+      ))}
+    </ul>
+  )
+}
