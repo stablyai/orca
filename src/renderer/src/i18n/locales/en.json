@@ -35146,6 +35146,38 @@
     "handback": {
       "title": "Hand “{{task}}” back to the bot?",
       "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed."
+    },
+    "slack": {
+      "waitingInstall": "Waiting for you to install it in Slack",
+      "notInstalled": "Not installed yet",
+      "notListening": "Installed, not listening in any channel",
+      "listening_one": "Listening in {{count}} channel",
+      "listening_other": "Listening in {{count}} channels",
+      "openInstall": "Open Slack again",
+      "install": "Install in Slack",
+      "stop": "Stop listening",
+      "channels": "Channels",
+      "workspace": "Slack workspace {{teamId}}",
+      "reconnectTitle": "Connect Slack again",
+      "connectTitle": "Connect a Slack workspace",
+      "reconnectBody": "Orca Cloud needs a new configuration token from you to make this bot’s app in workspace {{teamId}}.",
+      "connectBody": "Orca Cloud makes this bot its own Slack app with a configuration token from you, then Slack asks you to install it.",
+      "connect": "Connect",
+      "title": "Slack",
+      "loadFailed": "Couldn’t load this bot’s Slack apps.",
+      "none": "Not in Slack yet",
+      "another": "Another workspace",
+      "noneDetail": "Connect a workspace so people can ask this bot in Slack",
+      "connectButton": "Connect Slack",
+      "channelsFailed": "Couldn’t load the Slack channels.",
+      "noChannels": "The bot isn’t in any channel yet. In Slack, add it to a channel, then reload.",
+      "shared": "Shared with another company",
+      "gone": "The bot isn’t in this channel now",
+      "more": "Load more",
+      "reload": "Reload",
+      "cancel": "Cancel",
+      "save": "Save channels",
+      "tokenRefused": "Slack refused that token. Generate a new one and paste it."
     }
   }
 }
