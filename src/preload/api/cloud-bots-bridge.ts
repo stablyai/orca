@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import {
   CLOUD_BOTS_IPC_CHANNELS,
-  type CloudBotsOp,
+  type RendererCloudBotsOp,
   type CloudBotsParams,
   type CloudBotsResult,
   type CloudBotsValue,
@@ -11,7 +11,7 @@ import {
 
 /** Desktop only. Orca Cloud Bots through main, which holds the bots token. */
 export type CloudBotsApi = {
-  call: <K extends CloudBotsOp>(
+  call: <K extends RendererCloudBotsOp>(
     op: K,
     params: CloudBotsParams<K>
   ) => Promise<CloudBotsResult<CloudBotsValue<K>>>

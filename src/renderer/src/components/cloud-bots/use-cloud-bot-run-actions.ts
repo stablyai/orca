@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type {
-  CloudBotsOp,
+  RendererCloudBotsOp,
   CloudBotsResult,
   CloudBotsParams,
   CloudBotsValue
@@ -23,7 +23,7 @@ export type CloudBotRunActionsDeps = {
 
 export function useCloudBotActionRunner(reload: () => void): {
   pending: ReadonlySet<string>
-  run: <K extends CloudBotsOp>(
+  run: <K extends RendererCloudBotsOp>(
     key: string,
     op: K,
     params: (requestId: string) => CloudBotsParams<K>,
@@ -34,7 +34,7 @@ export function useCloudBotActionRunner(reload: () => void): {
   // A key's id survives a failed attempt, so pressing again retries the same request.
   const ids = useRef(new Map<string, string>())
   const run = useCallback(
-    async <K extends CloudBotsOp>(
+    async <K extends RendererCloudBotsOp>(
       key: string,
       op: K,
       params: (requestId: string) => CloudBotsParams<K>,

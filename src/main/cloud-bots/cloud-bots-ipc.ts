@@ -3,6 +3,7 @@
 import { app, ipcMain } from 'electron'
 import {
   CLOUD_BOTS_IPC_CHANNELS,
+  type CloudBotsOp,
   type CloudBotsResult
 } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import { withCloudBuildDefaults } from '../cloud-build-defaults'
@@ -33,6 +34,12 @@ const NOT_CONFIGURED: CloudBotsResult<never> = {
   error: { code: 'not_available', status: null }
 }
 
+/**
+ * Ops the renderer never calls: workspace access answers a 60 s assertion that only main's opener
+ * spends (wake, grant, lease), so it never crosses into the renderer.
+ */
+const MAIN_ONLY_OPS: ReadonlySet<CloudBotsOp> = new Set(['workspaceAccess'])
+
 /** Handles one `call`: an unknown op or a malformed envelope is a renderer bug, answered as such. */
 export async function handleCloudBotsCall(
   client: CloudBotsClient | null,
@@ -43,7 +50,12 @@ export async function handleCloudBotsCall(
   }
   const op = 'op' in raw ? raw.op : undefined
   const params = 'params' in raw ? raw.params : undefined
-  if (!isCloudBotsOp(op) || typeof params !== 'object' || params === null) {
+  if (
+    !isCloudBotsOp(op) ||
+    MAIN_ONLY_OPS.has(op) ||
+    typeof params !== 'object' ||
+    params === null
+  ) {
     return INVALID
   }
   if (!client) {

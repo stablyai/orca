@@ -209,6 +209,8 @@ export type CloudBotsOps = {
 }
 
 export type CloudBotsOp = keyof CloudBotsOps
+/** What the renderer may call; workspace access stays in main (its assertion is main's to spend). */
+export type RendererCloudBotsOp = Exclude<CloudBotsOp, 'workspaceAccess'>
 export type CloudBotsParams<K extends CloudBotsOp> = CloudBotsOps[K]['params']
 export type CloudBotsValue<K extends CloudBotsOp> = CloudBotsOps[K]['result']
 

@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   CloudBotsFailure,
-  CloudBotsOp,
+  RendererCloudBotsOp,
   CloudBotsParams,
   CloudBotsValue
 } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import { useAppStore } from '@/store'
 import { cloudBotsCall } from './cloud-bots-call'
 
 export type CloudBotsQuery<T> =
@@ -25,15 +26,20 @@ type Answer<T> = {
 
 const FAILED_RETRY_MS = 15_000
 
-export function useCloudBotsQuery<K extends CloudBotsOp>(
+export function useCloudBotsQuery<K extends RendererCloudBotsOp>(
   op: K,
   params: CloudBotsParams<K> | null,
   /** Re-read on this period while mounted; omitted, only on `reload`. */
   intervalMs?: number | ((value: CloudBotsValue<K>) => number | undefined)
 ): CloudBotsQuery<CloudBotsValue<K>> {
   type T = CloudBotsValue<K>
+  // The account and team are part of the key: after a switch, the last team's answers never show.
+  const identity = useAppStore((state) => {
+    const cloud = state.orcaProfileAuthStatus?.cloud
+    return `${cloud?.userId ?? ''}/${cloud?.activeOrgId ?? ''}`
+  })
   const paramsJson = params === null ? null : JSON.stringify(params)
-  const key = paramsJson === null ? '' : `${op}:${paramsJson}`
+  const key = paramsJson === null ? '' : `${identity}|${op}:${paramsJson}`
   const [answer, setAnswer] = useState<Answer<T> | null>(null)
   const [loading, setLoading] = useState(false)
   const [tick, setTick] = useState(0)

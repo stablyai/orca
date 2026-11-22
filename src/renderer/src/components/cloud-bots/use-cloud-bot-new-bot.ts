@@ -13,8 +13,15 @@ export type CloudBotNewBot = {
   /** Orca Cloud is picked: its fields replace the computer's. */
   active: boolean
   form: CloudBotNewBotForm
-  /** Creates the bot and opens its page; false when nothing was created. */
-  submit: (name: string, instructions: string) => Promise<boolean>
+  /** Whether Create can run, given the dialog's own name and picture state. */
+  canCreate: (args: { busy: boolean; name: string; readingPicture: boolean }) => boolean
+  /** Creates the bot and opens its page, holding the dialog busy; `close` once it exists. */
+  create: (
+    name: string,
+    instructions: string,
+    setBusy: (busy: boolean) => void,
+    close: () => void
+  ) => Promise<void>
   reset: () => void
 }
 
@@ -26,18 +33,22 @@ export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNew
     placement: eligible && placement.offered ? placement : undefined,
     active,
     form,
-    submit: async (name, instructions) => {
+    canCreate: ({ busy, name, readingPicture }) =>
+      !busy && name.length > 0 && form.ready && !readingPicture,
+    create: async (name, instructions, setBusy, close) => {
+      setBusy(true)
       const result = await createCloudBot({ name, instructions, form })
+      setBusy(false)
       if (!result.ok) {
         toast.error(cloudBotsFailureCopy(result.error, translate))
-        return false
+        return
       }
       openCloudBotPage({
         botId: result.value.botId,
         view: 'settings',
         checkId: result.value.checkId
       })
-      return true
+      close()
     },
     reset: () => {
       placement.setSelected(false)

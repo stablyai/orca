@@ -1,7 +1,7 @@
 // The renderer's one door to Orca Cloud Bots: main holds the bots token and speaks C1.
 import type {
   CloudBotsFailure,
-  CloudBotsOp,
+  RendererCloudBotsOp,
   CloudBotsParams,
   CloudBotsResult,
   CloudBotsValue
@@ -11,7 +11,7 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 
 const NO_BRIDGE: CloudBotsFailure = { code: 'not_available', status: null }
 
-export function cloudBotsCall<K extends CloudBotsOp>(
+export function cloudBotsCall<K extends RendererCloudBotsOp>(
   op: K,
   params: CloudBotsParams<K>
 ): Promise<CloudBotsResult<CloudBotsValue<K>>> {

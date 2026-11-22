@@ -27,7 +27,7 @@ import {
 import { ReviewDiffResponse } from '../../../../shared/cloud-bots/cloud-bots-inspect-wire'
 import { ListRepoOptionsResponse } from '../../../../shared/cloud-bots/cloud-bots-board-wire'
 import type {
-  CloudBotsOp,
+  RendererCloudBotsOp,
   CloudBotsParams,
   CloudBotsResult,
   CloudBotsValue
@@ -221,10 +221,10 @@ export const REPO_OPTIONS = ListRepoOptionsResponse.parse({
   installUrl: 'https://github.com/apps/orca/installations/new'
 })
 
-type Handler<K extends CloudBotsOp> = (
+type Handler<K extends RendererCloudBotsOp> = (
   params: CloudBotsParams<K>
 ) => CloudBotsResult<CloudBotsValue<K>> | Promise<CloudBotsResult<CloudBotsValue<K>>>
-export type CloudBotsFixtureHandlers = { [K in CloudBotsOp]?: Handler<K> }
+export type CloudBotsFixtureHandlers = { [K in RendererCloudBotsOp]?: Handler<K> }
 
 /** Never answers: the loading state. */
 export const PENDING = (): Promise<never> => new Promise(() => {})
