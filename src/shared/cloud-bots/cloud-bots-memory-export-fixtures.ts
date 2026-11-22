@@ -47,6 +47,29 @@ export const CLOUD_BOTS_MEMORY_EXPORT_FIXTURES: Readonly<Record<string, readonly
   // cloud-bots-handback-wire.ts
   DismissHandbackSavedRequest: [req(), req({ sandboxId: 'sbx_old' })],
   DismissHandbackSavedResponse: [{ dismissed: true }],
+  // cloud-bots-slack-wire.ts
+  ListSlackChannelsQuery: [{ teamId: 'T0123' }, { teamId: 'T0123', cursor: 'dGVhbTpD', limit: 50 }],
+  ListSlackChannelsResponse: [
+    {
+      channels: [
+        { id: 'C0123', name: 'eng', isPrivate: false, isShared: false },
+        { id: 'C0456', name: 'partner-x', isPrivate: true, isShared: true }
+      ],
+      nextCursor: 'dGVhbTpD'
+    },
+    { channels: [], nextCursor: null }
+  ],
+  ListSlackAppsResponse: [
+    {
+      apps: [
+        { teamId: 'T0123', appId: 'A0123', installed: true, expiresAt: null },
+        { teamId: 'T0456', appId: null, installed: false, expiresAt: T0 + 600_000 }
+      ]
+    },
+    { apps: [] }
+  ],
+  CreateSlackGrantRequest: [req({ teamId: 'T0123' })],
+  CreateSlackGrantResponse: [{ installUrl: 'https://slack.com/oauth/v2/authorize?state=abc' }],
   // cloud-bots-export-wire.ts
   ExportBotQuery: [{}, { before: T0 }],
   ExportBotResponse: [

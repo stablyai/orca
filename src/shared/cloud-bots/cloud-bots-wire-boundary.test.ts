@@ -25,6 +25,7 @@ describe('cloud-bots wire import boundary', () => {
         'cloud-bots-export-wire.ts',
         'cloud-bots-artifact-wire.ts',
         'cloud-bots-handback-wire.ts',
+        'cloud-bots-slack-wire.ts',
         'cloud-bots-conversation-wire.ts',
         'cloud-bots-run-wire.ts',
         'cloud-bots-errors.ts',

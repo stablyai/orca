@@ -9,6 +9,7 @@ import * as memory from './cloud-bots-memory-wire'
 import * as exportWire from './cloud-bots-export-wire'
 import * as artifactWire from './cloud-bots-artifact-wire'
 import * as handback from './cloud-bots-handback-wire'
+import * as slack from './cloud-bots-slack-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
 import * as conversation from './cloud-bots-conversation-wire'
@@ -27,6 +28,7 @@ const modules = {
   exportWire,
   artifactWire,
   handback,
+  slack,
   conversation,
   runWire,
   errors,
