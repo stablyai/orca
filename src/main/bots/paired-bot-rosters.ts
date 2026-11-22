@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import { BotAgentReadSchema } from '../../shared/bot-types'
+import { withoutCloudBotHosts } from '../cloud-workspaces/cloud-bot-host-exclusion'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
@@ -27,6 +28,13 @@ export type PairedBotServers = {
   ): Promise<unknown>
 }
 
+/** The paired servers that can host bots; Orca Cloud workspaces never do. */
+async function botServers(
+  runtime: PairedBotServers
+): Promise<readonly { environmentId: string; name: string }[]> {
+  return withoutCloudBotHosts(await runtime.listOrchestrationWorkerServers().catch(() => []))
+}
+
 export type PairedBotRoster =
   | { environmentId: string; server: BotRosterServer; bots: BotRosterEntry[] }
   | { environmentId: string; server: BotRosterServer; unreachable: true }
@@ -37,7 +45,7 @@ export async function readPairedBotRosters(
   runtime: PairedBotServers,
   only?: ReadonlySet<string>
 ): Promise<PairedBotRoster[]> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await botServers(runtime)
   const read = servers.filter((server) => !only || only.has(server.environmentId))
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
@@ -129,7 +137,7 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
   }
   return {
     read: async (servers) => {
-      const all = await runtime.listOrchestrationWorkerServers().catch(() => [])
+      const all = await botServers(runtime)
       const asked = all.filter((server) => servers.has(server.environmentId))
       refresh(asked.map((server) => server.environmentId))
       return asked.map(({ environmentId, name }) => ({

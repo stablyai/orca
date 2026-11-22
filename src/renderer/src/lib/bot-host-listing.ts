@@ -11,6 +11,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { isExcludedFromBotHosts } from '../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
@@ -65,6 +66,9 @@ export function computeBotHostListing(
   const updateNeeded: ExecutionHostId[] = []
   // Test stores and early startup may not have the server catalog yet.
   for (const environment of input.runtimeEnvironments ?? []) {
+    if (isExcludedFromBotHosts(environment)) {
+      continue
+    }
     const hostId = toRuntimeExecutionHostId(environment.id)
     const entry = input.runtimeStatusByEnvironmentId?.get(environment.id)
     const connection = runtimeHostConnectionStateForEntry(entry)

@@ -20,6 +20,7 @@ import {
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
+import { isExcludedFromBotHosts } from '../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useBotWslSetup, type BotWslSetup } from './use-bot-wsl-setup'
 import { useBotWslWakes } from './use-bot-wsl-wakes'
@@ -64,7 +65,9 @@ export function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
     hostLabelOverrides: getHostDisplayLabelOverrides(input.settings)
   })
   const labels = new Map(registry.map((host) => [host.id, host.label]))
-  const runtimes = (input.runtimeEnvironments ?? []).map((environment): BotCreateHost => {
+  // Orca Cloud workspaces and recipe VMs never host bots.
+  const servers = (input.runtimeEnvironments ?? []).filter((env) => !isExcludedFromBotHosts(env))
+  const runtimes = servers.map((environment): BotCreateHost => {
     const hostId = toRuntimeExecutionHostId(environment.id)
     const base = {
       hostId,
