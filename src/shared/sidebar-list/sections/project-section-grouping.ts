@@ -36,6 +36,8 @@ export type ProjectGroupingIndex = {
   projectById: Map<string, ProjectSectionProject>
   setupByRepoId: Map<string, ProjectSectionSetup>
   surfaceKeysRequiringSetupGroups: Set<string>
+  /** For each repo under its project's shared header: every registration under that header, visible or not. */
+  sharedHeaderRepoIdsByRepoId: Map<string, readonly string[]>
 }
 
 /** The repo fields section grouping, labelling and ordering read. */
@@ -55,6 +57,8 @@ export type ProjectSectionEntry<Item, R extends ProjectSectionRepo = Repo> = {
   /** Owning-project activity, when display placement files rows under another project. */
   activityItems?: readonly Item[]
   repo?: R
+  /** The registration whose icon the header draws, chosen from every registration so filters cannot change it. */
+  iconRepo?: R
   repoIds: Set<string>
 }
 
@@ -129,10 +133,27 @@ export function buildProjectGroupingIndex(
       surfaceKeysRequiringSetupGroups.add(surfaceKey)
     }
   }
-  const index = {
+  const index: ProjectGroupingIndex = {
     projectById: new Map(projects.map((project) => [project.id, project])),
     setupByRepoId: new Map(projectHostSetups.map((setup) => [setup.repoId, setup])),
-    surfaceKeysRequiringSetupGroups
+    surfaceKeysRequiringSetupGroups,
+    sharedHeaderRepoIdsByRepoId: new Map()
+  }
+  const sharedHeaderRepoIdsByProjectId = new Map<string, string[]>()
+  for (const setup of index.setupByRepoId.values()) {
+    if (
+      !index.projectById.has(setup.projectId) ||
+      (surfaceKeysRequiringSetupGroups.size > 0 && isCheckoutScopedProjectSetup(setup, index))
+    ) {
+      continue
+    }
+    let repoIds = sharedHeaderRepoIdsByProjectId.get(setup.projectId)
+    if (!repoIds) {
+      repoIds = []
+      sharedHeaderRepoIdsByProjectId.set(setup.projectId, repoIds)
+    }
+    repoIds.push(setup.repoId)
+    index.sharedHeaderRepoIdsByRepoId.set(setup.repoId, repoIds)
   }
   projectGroupingIndexCache.set(model, index)
   return index

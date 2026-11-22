@@ -317,7 +317,7 @@ export function renderWorktreeSectionHeaderRow(
             >
               {row.repo ? (
                 <RepoIconGlyph
-                  repoIcon={row.repo.repoIcon}
+                  repoIcon={(row.iconRepo ?? row.repo).repoIcon}
                   color={repoHeaderColor}
                   className="size-4"
                   iconClassName="size-3.5"

@@ -15,6 +15,7 @@ import './group-keys'
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
+import { getProjectHeaderIconRepo } from './project-header-icon'
 import { orderProjectSections } from './project-section-order'
 import type {
   ImportedWorktreesCardCandidate,
@@ -59,7 +60,7 @@ export function buildOrderedGroups(args: {
 
   if (groupBy === 'repo') {
     // Shared with paired-phone Project sections.
-    return buildProjectSections({
+    const sections = buildProjectSections({
       items: naturalWorktrees,
       repoIdOf: (worktree) => worktree.repoId,
       displayRepoIdOf: (worktree) =>
@@ -79,6 +80,10 @@ export function buildOrderedGroups(args: {
       repoOrder,
       projectOrderBy
     })
+    for (const [, section] of sections) {
+      section.iconRepo = getProjectHeaderIconRepo(section, repoMap, projectIndex, repoOrder)
+    }
+    return sections
   }
 
   // Section emitters/clients supply status and PR labels.

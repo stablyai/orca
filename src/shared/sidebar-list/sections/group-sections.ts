@@ -114,6 +114,7 @@ export function appendOrderedGroups(
             count: group.items.length,
             icon: { kind: 'project' as const },
             repo,
+            iconRepo: group.iconRepo,
             projectGroupDepth,
             ...getProjectHeaderHostScope(ctx, group)
           }
