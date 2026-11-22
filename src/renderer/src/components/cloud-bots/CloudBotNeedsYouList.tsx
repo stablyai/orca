@@ -33,6 +33,8 @@ function actionLabel(action: string, t: Translate): string | null {
       return t('cloudBots.needs.askMember', 'Ask a member')
     case 'publish':
       return t('cloudBots.needs.publish', 'Open PR')
+    case 'dismiss':
+      return t('cloudBots.needs.dismiss', 'Dismiss')
     case 'continue_in_own_workspace':
       return t('cloudBots.run.continue', 'Continue in my own workspace')
     case 'reverify':
@@ -149,7 +151,7 @@ function Item({
                 <Button
                   key={action}
                   type="button"
-                  variant="outline"
+                  variant={action === 'dismiss' ? 'ghost' : 'outline'}
                   size="xs"
                   disabled={pending.has(`${key}:${action}`)}
                   onClick={() => handlers.act(item, action)}

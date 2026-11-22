@@ -4,12 +4,17 @@ import React from 'react'
 import { ArrowLeft, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
 import { cloudBotWaitCopy } from './cloud-bot-run-copy'
+import {
+  cloudBotHandbackSavedLine,
+  cloudBotReviewLine,
+  myHandbackSaved
+} from './cloud-bot-run-workspace-copy'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
 
 function sourceLabel(source: RunDetail['source'], t: Translate): string {
@@ -61,9 +66,12 @@ export function CloudBotRunView({
   now?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const can = runCapabilities(run)
   const terminal = isTerminalPhase(run.phase)
   const wait = cloudBotWaitCopy(run.waitReason, t)
+  const review = cloudBotReviewLine(run, t, locale)
+  const saved = myHandbackSaved(run, meUserId)
   const payer = payerLine(run, meUserId, t)
   const minutes = Math.round(run.usage.computeMs / 60_000)
   const continuable = run.workspaces.find((workspace) => workspace.workHeadSha)
@@ -109,7 +117,10 @@ export function CloudBotRunView({
             </>
           ) : null}
         </p>
-        {wait && !terminal ? <p className="text-sm">{wait}</p> : null}
+        {wait && !terminal && run.phase !== 'waiting_review' ? (
+          <p className="text-sm">{wait}</p>
+        ) : null}
+        {review ? <p className="text-sm">{review}</p> : null}
         {run.outcomeSummary ? <p className="text-sm">{run.outcomeSummary}</p> : null}
       </div>
       {run.phase === 'delivery_failed' ? (
@@ -138,6 +149,11 @@ export function CloudBotRunView({
           meUserId={meUserId}
           actions={actions}
         />
+      ))}
+      {saved.map((entry) => (
+        <p key={entry.sandboxId} className="text-sm">
+          {cloudBotHandbackSavedLine(entry, t)}
+        </p>
       ))}
       {children}
       <section className="space-y-1">

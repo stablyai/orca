@@ -67,6 +67,17 @@ export const uncertain = defineFixture({ width: 640, render: () => view(RUNS.unc
 
 export const finished = defineFixture({ width: 640, render: () => view(RUNS.finished) })
 
+export const waitingReview = defineFixture({ width: 640, render: () => view(RUNS.waitingReview) })
+
+export const reviewEnded = defineFixture({ width: 640, render: () => view(RUNS.reviewEnded) })
+
+export const rebuiltAfterHandback = defineFixture({
+  width: 640,
+  render: () => view(RUNS.rebuiltAfterHandback)
+})
+
+export const originalKept = defineFixture({ width: 640, render: () => view(RUNS.originalKept) })
+
 export const prOpenMergeable = defineFixture({ width: 640, render: () => view(RUNS.prOpen) })
 
 export const waitingMerge = defineFixture({ width: 640, render: () => view(RUNS.waitingMerge) })

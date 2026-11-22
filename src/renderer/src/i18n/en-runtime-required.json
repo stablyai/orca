@@ -1918,6 +1918,12 @@
       "summary_one": "{{count}} file changed",
       "summary_other": "{{count}} files changed"
     },
+    "handback": {
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commits",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files"
+    },
     "run": {
       "minutes_one": "{{count}} min of cloud time",
       "minutes_other": "{{count}} min of cloud time"

@@ -61,6 +61,10 @@ import type {
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
 import type { RunLinkResponse } from './cloud-bots-run-link'
+import type {
+  DismissHandbackSavedRequest,
+  DismissHandbackSavedResponse
+} from '../cloud-bots/cloud-bots-handback-wire'
 import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
 import type { ListRepoOptionsResponse, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
 import type {
@@ -191,6 +195,11 @@ export type CloudBotsOps = {
     result: Out<typeof WorkspaceAccessResponse>
   }
   needsYou: { params: Record<string, never>; result: Out<typeof NeedsYouResponse> }
+  /** Forget a takeover's kept old disk (only the person whose takeover it was). */
+  dismissHandbackSaved: {
+    params: { workspaceId: string; body: In<typeof DismissHandbackSavedRequest> }
+    result: Out<typeof DismissHandbackSavedResponse>
+  }
   /** The run a Slack link opens (`inspect` on its bot). */
   resolveRunLink: { params: { token: string }; result: Out<typeof RunLinkResponse> }
   getOrgSettings: { params: Record<string, never>; result: Out<typeof GetOrgSettingsResponse> }

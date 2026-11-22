@@ -41,6 +41,51 @@ export const RUNS = {
     publications: [{ ...publication, state: 'writing', prNumber: null, prUrl: null }]
   }),
   needsYou: fixtureRun({ phase: 'needs_you', waitReason: 'question', publications: [] }),
+  /** The PR is open and Orca watches it for follow-ups until the window ends. */
+  waitingReview: fixtureRun({
+    phase: 'waiting_review',
+    waitReason: 'review',
+    reviewWindowEndsAt: T0 + 14 * 86_400_000,
+    publications: [{ ...publication, trigger: 'auto', prState: 'ready', mergeIntents: [] }]
+  }),
+  /** Fourteen quiet days: Orca stopped watching, the PR stays open. */
+  reviewEnded: fixtureRun({
+    phase: 'finished',
+    waitReason: null,
+    outcome: 'review_window_ended',
+    finishedAt: T0 + 15 * 86_400_000
+  }),
+  /** After a forced handback: the bot rebuilt from the branch; the taker's old disk is kept. */
+  rebuiltAfterHandback: fixtureRun({
+    phase: 'working',
+    waitReason: null,
+    publications: [],
+    tasks: [{ ...task, state: 'running', acceptedCommitSha: null, result: null }],
+    workspaces: [
+      {
+        ...workspace,
+        lastStart: { attemptNo: 2, allocation: 'rebuilt', startSha: SHA_HEAD },
+        handbackSaved: [
+          {
+            sandboxId: 'sbx_old',
+            retainUntil: T0 + 7 * 86_400_000,
+            writerGeneration: 2,
+            dirtyFiles: 3,
+            unpushedCommits: 1,
+            at: T0,
+            userId: USER_A,
+            dismissedAt: null
+          }
+        ]
+      }
+    ]
+  }),
+  /** The original disk, kept asleep between follow-ups. */
+  originalKept: fixtureRun({
+    phase: 'finished',
+    waitReason: null,
+    workspaces: [{ ...workspace, allocation: 'original', diskUntil: T0 + 7 * 86_400_000 }]
+  }),
   /** A ready PR with no merge asked for, seen by someone holding `merge`. */
   prOpen: fixtureRun({
     phase: 'finished',
