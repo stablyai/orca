@@ -218,7 +218,8 @@ export const ProvenanceView = z.looseObject({
   policyRev: z.number().int().positive(),
   repoFullName: z.string(),
   baseRef: z.string(),
-  baseSha: GitSha
+  /** null until the dispatcher pins it. */
+  baseSha: GitSha.nullable()
 })
 
 // GET /v1/cloud-bots/runs?botId&phase&needsMe&before&limit
