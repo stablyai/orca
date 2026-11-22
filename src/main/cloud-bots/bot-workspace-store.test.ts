@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createBotWorkspaceStore } from './bot-workspace-store'
 
 const TARGET = {
-  runId: 'cbr_0123456789abcdef01234567',
-  workspaceId: 'cbw_0123456789abcdef01234567'
+  target: {
+    runId: 'cbr_0123456789abcdef01234567',
+    workspaceId: 'cbw_0123456789abcdef01234567'
+  },
+  owner: 'user_1/org_a'
 }
 let dir = ''
 afterEach(async () => {
@@ -26,7 +29,11 @@ describe('bot workspace store', () => {
     dir = await mkdtemp(join(tmpdir(), 'bot-ws-'))
     await writeFile(
       join(dir, 'cloud-bot-workspaces.json'),
-      JSON.stringify({ sbx_1: TARGET, '../x': TARGET, sbx_2: { runId: 'nope' } })
+      JSON.stringify({
+        sbx_1: TARGET,
+        '../x': TARGET,
+        sbx_2: { target: { runId: 'nope' }, owner: 'x' }
+      })
     )
     expect([...(await createBotWorkspaceStore(dir).load()).keys()]).toEqual(['sbx_1'])
     expect(await readFile(join(dir, 'cloud-bot-workspaces.json'), 'utf8')).toContain('../x')

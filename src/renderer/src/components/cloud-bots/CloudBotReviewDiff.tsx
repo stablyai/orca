@@ -1,6 +1,6 @@
 // The broker-computed review diff (DESIGN 7.2): built from GitHub objects, never from anything the
 // worker uploaded. Read-only: files, line counts and patches, folded per file.
-import React from 'react'
+import React, { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,8 +25,14 @@ function lineClass(line: string): string | undefined {
 
 function FileSection({ file, open }: { file: DiffFile; open: boolean }): React.JSX.Element {
   const t = useTranslate()
+  // A folded file keeps no patch in the DOM, so long diffs stay light.
+  const [shown, setShown] = useState(open)
   return (
-    <details open={open} className="group border-b border-border last:border-b-0">
+    <details
+      open={open}
+      onToggle={(event) => setShown(event.currentTarget.open)}
+      className="group border-b border-border last:border-b-0"
+    >
       <summary className="flex w-full cursor-pointer list-none items-center gap-1.5 px-2 py-1.5 text-left text-xs outline-none hover:bg-accent/60 focus-visible:bg-accent/60 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden
@@ -42,7 +48,7 @@ function FileSection({ file, open }: { file: DiffFile; open: boolean }): React.J
           −{file.deletions}
         </span>
       </summary>
-      {file.patch ? (
+      {!shown ? null : file.patch ? (
         <pre className="overflow-x-auto py-1 font-mono text-2xs leading-4 scrollbar-sleek">
           {file.patch.split('\n').map((line, index) => (
             <div key={index} className={cn('px-3 whitespace-pre', lineClass(line))}>

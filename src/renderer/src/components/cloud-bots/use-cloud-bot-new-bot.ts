@@ -27,10 +27,12 @@ export type CloudBotNewBot = {
 
 export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNewBot {
   const placement = useCloudBotPlacement()
-  const active = eligible && placement.selected
+  // Offered and picked together: if the account loses cloud.bots while picked, the computer comes back.
+  const offered = eligible && placement.offered
+  const active = offered && placement.selected
   const form = useCloudBotNewBotForm(open && active)
   return {
-    placement: eligible && placement.offered ? placement : undefined,
+    placement: offered ? placement : undefined,
     active,
     form,
     canCreate: ({ busy, name, readingPicture }) =>
@@ -38,7 +40,8 @@ export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNew
     create: async (name, instructions, setBusy, close) => {
       setBusy(true)
       const result = await createCloudBot({ name, instructions, form })
-      setBusy(false)
+        .catch(() => ({ ok: false as const, error: { code: 'unknown' as const, status: null } }))
+        .finally(() => setBusy(false))
       if (!result.ok) {
         toast.error(cloudBotsFailureCopy(result.error, translate))
         return

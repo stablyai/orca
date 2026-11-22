@@ -129,7 +129,11 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
                   : result
               ),
           openGrant: async (target) => recoveryGrantOf(await opener.open(target)),
-          store: createBotWorkspaceStore(userDataPath)
+          store: createBotWorkspaceStore(userDataPath),
+          owner: () => {
+            const current = identity()
+            return current ? `${current.userId}/${current.orgId}` : null
+          }
         })
       : null
   setBotWorkspaceSessions(sessions)

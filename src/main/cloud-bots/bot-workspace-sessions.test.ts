@@ -6,14 +6,17 @@ const TARGET = {
   workspaceId: 'cbw_0123456789abcdef01234567'
 }
 
-function memoryStore(saved: Record<string, typeof TARGET> = {}) {
+const OWNER = 'user_1/org_a'
+type Entry = { target: typeof TARGET; owner: string }
+
+function memoryStore(saved: Record<string, Entry> = {}) {
   const entries = new Map(Object.entries(saved))
   return {
     entries,
     load: async () => new Map(entries),
-    set: async (sandboxId: string, target: typeof TARGET | null) => {
-      if (target) {
-        entries.set(sandboxId, target)
+    set: async (sandboxId: string, entry: Entry | null) => {
+      if (entry) {
+        entries.set(sandboxId, entry)
       } else {
         entries.delete(sandboxId)
       }
@@ -23,6 +26,7 @@ function memoryStore(saved: Record<string, typeof TARGET> = {}) {
 
 function setup(access: 'ok' | 'ended' | 'fencing', store = memoryStore()) {
   let clock = 1_795_000_000_000
+  let owner: string | null = OWNER
   const checkAccess = vi.fn(async () =>
     access === 'ok'
       ? { ok: true as const, value: {} }
@@ -48,9 +52,17 @@ function setup(access: 'ok' | 'ended' | 'fencing', store = memoryStore()) {
     checkAccess,
     openGrant: vi.fn(),
     store,
+    owner: () => owner,
     now: () => clock
   })
-  return { sessions, checkAccess, hooks, store, advance: (ms: number) => (clock += ms) }
+  return {
+    sessions,
+    checkAccess,
+    hooks,
+    store,
+    advance: (ms: number) => (clock += ms),
+    switchTo: (next: string | null) => (owner = next)
+  }
 }
 
 describe('bot workspace sessions on a dropped connection', () => {
@@ -68,7 +80,10 @@ describe('bot workspace sessions on a dropped connection', () => {
   })
 
   it('still checks access for a workspace opened before a restart', async () => {
-    const { sessions, hooks } = setup('ended', memoryStore({ sbx_1: TARGET }))
+    const { sessions, hooks } = setup(
+      'ended',
+      memoryStore({ sbx_1: { target: TARGET, owner: OWNER } })
+    )
     await sessions.ready()
     // Known from the saved bindings: handled here, not by the ordinary recovery.
     const handled = sessions.noteFailure('env_bot')
@@ -109,6 +124,16 @@ describe('bot workspace sessions on a dropped connection', () => {
     await sessions.idle()
     expect(sessions.noteFailure('env_other')).toBeNull()
     expect(hooks.environmentsBySandbox).toHaveBeenCalledTimes(reads + 1)
+    expect(checkAccess).not.toHaveBeenCalled()
+  })
+
+  it('ignores a workspace another account or team opened', async () => {
+    const { sessions, checkAccess, switchTo } = setup('ended')
+    await sessions.remember('sbx_1', TARGET)
+    switchTo('user_1/org_b')
+    expect(sessions.noteFailure('env_bot')).toBeNull()
+    expect(await sessions.grantFor('sbx_1')).toBeNull()
+    await sessions.idle()
     expect(checkAccess).not.toHaveBeenCalled()
   })
 })
