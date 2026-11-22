@@ -187,6 +187,9 @@ export const PutOrgSettingsResponse = z.looseObject({
     setAt: EpochMs.nullable()
   })
 })
+// GET /v1/cloud-bots/org-settings: the team settings, for any member of the team (the switch is
+// shown to all, editable by admins only).
+export const GetOrgSettingsResponse = PutOrgSettingsResponse
 
 // DELETE /v1/cloud-bots/:botId
 export const MutationOnlyRequest = z.strictObject({ v: WireVersion, requestId: RequestId })

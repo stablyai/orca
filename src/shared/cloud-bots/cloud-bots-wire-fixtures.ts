@@ -94,6 +94,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ],
   WithdrawAgentLoginResponse: [{ withdrawn: true }],
   PutOrgSettingsRequest: [req({ blockBotMerges: true })],
+  GetOrgSettingsResponse: [{ settings: { blockBotMerges: false, setByUserId: null, setAt: null } }],
   PutOrgSettingsResponse: [{ settings: { blockBotMerges: true, setByUserId: USER_A, setAt: T0 } }],
   MutationOnlyRequest: [req()],
   DeleteBotResponse: [{ deleted: true }],
