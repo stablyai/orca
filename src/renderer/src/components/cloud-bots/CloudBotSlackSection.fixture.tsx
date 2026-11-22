@@ -101,7 +101,6 @@ export const channels = defineFixture({
 
 export const connectDialog = defineFixture({
   width: 560,
-  height: 560,
   render: () => (
     <CloudBotSlackConnectDialog
       slack={{ connect: { ...CLOSED, open: true }, closeConnect: noop, submitToken: noop }}
@@ -111,7 +110,6 @@ export const connectDialog = defineFixture({
 
 export const reconnectDialog = defineFixture({
   width: 560,
-  height: 560,
   render: () => (
     <CloudBotSlackConnectDialog
       slack={{
