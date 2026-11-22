@@ -22,6 +22,8 @@ import type {
   OrchestrationEnvironmentTransport,
   OrchestrationWorkerServer
 } from '../environment-transport'
+import { setCloudWorkerServerPrep } from '../../../../cloud-workspaces/cloud-worker-server-prep'
+import { OrchestrationError } from '../../orchestration-error'
 
 const COORDINATOR_PANE = 'tab_coord:11111111-1111-4111-8111-111111111111'
 const OTHER_PANE = 'tab_other:22222222-2222-4222-8222-222222222222'
@@ -228,6 +230,53 @@ describe('commands about a worker a paired server owns', () => {
       repo: 'id:repo_b',
       crossStoreParent: parent
     })
+  })
+
+  it('asks an Orca Cloud workspace nothing when its prep refuses the start', async () => {
+    const prep = vi.fn(async () => {
+      throw new OrchestrationError('cloud_agent_signed_out', 'Claude is not signed in there.', {
+        effectsApplied: false
+      })
+    })
+    setCloudWorkerServerPrep(prep)
+    try {
+      const response = await call('orchestration.workerStart', {
+        from: 'term_coord',
+        on: 'devB',
+        spec: 'build it',
+        agent: 'claude',
+        worktree: 'new-child',
+        repo: 'id:repo_b'
+      })
+      expect(response.ok).toBe(false)
+      expect(prep).toHaveBeenCalledWith({
+        environmentId: 'env_b',
+        serverName: 'devB',
+        agent: 'claude'
+      })
+      expect(sent).toEqual([])
+    } finally {
+      setCloudWorkerServerPrep(null)
+    }
+  })
+
+  it("wakes a worker's Orca Cloud workspace before sending it a follow-up", async () => {
+    await startOnB()
+    const prep = vi.fn(async () => {})
+    setCloudWorkerServerPrep(prep)
+    try {
+      answers['orchestration.send'] = [{ result: { messageId: 'msg_fix' } }]
+      const sentFix = await call('orchestration.send', {
+        to: 'dispatch:ctx_b1',
+        subject: 'Fix the failing check',
+        body: 'CI failed on lint.',
+        from: 'term_coord'
+      })
+      expect(sentFix.ok).toBe(true)
+      expect(prep).toHaveBeenCalledWith({ environmentId: 'env_b', serverName: 'devB' })
+    } finally {
+      setCloudWorkerServerPrep(null)
+    }
   })
 
   it('fails the Task when the server refuses the start, and keeps it fenced when the answer is lost', async () => {
