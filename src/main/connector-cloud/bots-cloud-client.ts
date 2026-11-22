@@ -10,7 +10,6 @@ import {
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
-  slackCloudFailure,
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
@@ -42,6 +41,7 @@ import {
   ConnectorConnectStartSchema
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import type { ConnectorCloud } from './connector-cloud'
+import { answer } from './connector-cloud-answer'
 import type { ConnectorResult } from './connector-cloud-request'
 
 // Creating an app makes several Slack calls in a row.
@@ -53,10 +53,6 @@ const SLACK_HAND_OFF_REDEEM = '/v1/connector/slack/handoffs/redeem'
 // A Slack call's workspace; an older cloud ignores it and means its only one.
 const teamQuery = (teamId: string | undefined, separator: '?' | '&'): string =>
   teamId === undefined ? '' : `${separator}team=${encodeURIComponent(teamId)}`
-
-export function answer<T>(result: ConnectorResult<T>): BotSlackResult<T> {
-  return result.ok ? result : slackCloudFailure(result)
-}
 
 /** A bare 404 is a cloud without that source's routes; a 404 with a code is that code. */
 const offAnswer =
