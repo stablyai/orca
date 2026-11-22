@@ -270,6 +270,7 @@ vi.mock('../runtime/rpc/server/runtime-rpc', () => ({
       return new PushUnregisterOutbox(state.root)
     }
     setOnPushUnregisterQueued() {}
+    async preloadRpcMethods() {}
   }
 }))
 vi.mock('../runtime/push/push-gateway-client', () => ({
@@ -300,6 +301,10 @@ afterEach(() => {
   codexStart.settledAtPublish = null
   vi.clearAllMocks()
 })
+
+// The first host start in this file loads most of the runtime (about 15 s for upstream alone, more with
+// Orca Cloud); on a loaded machine that passes the default 30 s, so starts here get a larger budget.
+vi.setConfig({ testTimeout: 120_000 })
 
 it('refuses recovery overlap before initializing the browser provider or runtime', async () => {
   state.root = mkdtempSync(join(tmpdir(), 'orca-headless-recovery-'))
