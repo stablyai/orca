@@ -48,7 +48,15 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         {
           ...workspace,
           lastStart: { attemptNo: 1, allocation: 'original', startSha: SHA_BASE },
-          diskUntil: T0 + 7 * 86_400_000
+          diskUntil: T0 + 7 * 86_400_000,
+          handbackSaved: {
+            ref: 'refs/orca/handback/2',
+            sha: SHA_HEAD,
+            writerGeneration: 2,
+            dirtyFiles: 3,
+            unpushedCommits: 1,
+            at: T0
+          }
         }
       ],
       approvals: [{ approvalId: APPROVAL, kind: 'publish', state: 'pending' }],

@@ -181,7 +181,22 @@ export const WorkspaceView = z.looseObject({
   /** The latest attempt's start: original disk, rebuilt from the work ref, or fresh. */
   lastStart: WorkspaceLastStart.nullable().optional(),
   /** When the kept disk is deleted; null when none is kept. */
-  diskUntil: EpochMs.nullable().optional()
+  diskUntil: EpochMs.nullable().optional(),
+  /**
+   * A person's unpushed work saved to the disk's local ref before a forced checkout after a
+   * handback; recoverable by taking over again (WS-14).
+   */
+  handbackSaved: z
+    .looseObject({
+      ref: z.string(),
+      sha: GitSha,
+      writerGeneration: z.number().int().positive(),
+      dirtyFiles: z.number().int().nonnegative(),
+      unpushedCommits: z.number().int().nonnegative(),
+      at: EpochMs
+    })
+    .nullable()
+    .optional()
 })
 export type WorkspaceView = z.infer<typeof WorkspaceView>
 
