@@ -113,6 +113,10 @@ if [[ $phase == wire && ( -z "$wire_diff" || -z "${ORCA_CLOUD_REPO:-}" ) ]]; the
   exit 0
 fi
 pnpm install --frozen-lockfile >/dev/null
+# The changed-file checks (check:code-quality:changed and the other changed-checks) compare against origin/main,
+# which is upstream: every cloud file (~2.7k) counts as changed and gets its own git diff, 15-20 min per run.
+# A PR's change is its delta against cloud/integration, already merged into this checkout above.
+ORCA_CODE_QUALITY_BASE=$(git rev-parse "$base"); export ORCA_CODE_QUALITY_BASE
 if want typecheck; then pnpm typecheck; fi
 if [[ $phase == lint:* ]]; then
   shard=${phase#lint:}
