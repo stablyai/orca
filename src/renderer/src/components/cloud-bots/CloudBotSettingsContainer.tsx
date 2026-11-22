@@ -6,13 +6,19 @@ import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
-import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
+import type {
+  GetBotResponse,
+  GetSetupChecksResponse
+} from '../../../../shared/cloud-bots/cloud-bots-wire'
+
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
 import { useCloudBotsQuery, type CloudBotsQuery } from './use-cloud-bots-query'
+
+type SetupChecks = z.infer<typeof GetSetupChecksResponse>
 
 const CHECKS_POLL_MS = 2_000
 
@@ -55,11 +61,11 @@ export function CloudBotSettingsContainer({
   }
   const value = bot.value
   const id = value.bot.botId
-  const rerun = (steps?: string[]): void => {
+  const rerun = (steps?: Exclude<SetupChecks['steps'][number]['id'], 'unknown'>[]): void => {
     void runner
       .run('checks', 'startSetupChecks', (requestId) => ({
         botId: id,
-        body: { v, requestId, ...(steps?.length ? { steps: steps as never } : {}) }
+        body: { v, requestId, ...(steps?.length ? { steps } : {}) }
       }))
       .then((result) => (result.ok ? setCheckId(result.value.checkId) : undefined))
   }

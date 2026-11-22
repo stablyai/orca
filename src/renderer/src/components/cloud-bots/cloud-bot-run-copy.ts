@@ -175,7 +175,7 @@ export function cloudBotMergeIntentCopy(
       return t('cloudBots.merge.merged', '{{pr}} merged', { pr })
     case 'blocked':
       // The blockers are listed under the PR line.
-      return t('cloudBots.merge.blocked', '{{pr}} can’t merge yet', { pr })
+      return t('cloudBots.merge.blockedYet', '{{pr}} can’t merge yet', { pr })
     case 'head_changed':
       return t('cloudBots.merge.headChanged', '{{pr}} changed after the merge was asked for', {
         pr
@@ -184,8 +184,8 @@ export function cloudBotMergeIntentCopy(
       return t('cloudBots.merge.disarming', 'Cancelling the merge of {{pr}}', { pr })
     case 'disarmed':
       return intent.disarmedBy === 'github_user'
-        ? t('cloudBots.merge.disarmedGithub', '{{pr}}: merge cancelled on GitHub', { pr })
-        : t('cloudBots.merge.disarmed', '{{pr}}: merge cancelled', { pr })
+        ? t('cloudBots.merge.cancelledGithub', '{{pr}}: merge cancelled on GitHub', { pr })
+        : t('cloudBots.merge.cancelled', '{{pr}}: merge cancelled', { pr })
     case 'expired':
       return t('cloudBots.merge.expired', '{{pr}} is open; the merge request expired', { pr })
     case 'uncertain':

@@ -3,7 +3,6 @@
 import React from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -78,9 +77,9 @@ export function CloudBotAgentLoginConsent({
             checked={consented}
             onCheckedChange={(checked) => onConsentedChange(checked === true)}
           />
-          <Label htmlFor="cloud-bot-login-consent" className="text-sm font-normal">
+          <label htmlFor="cloud-bot-login-consent" className="text-sm">
             {t('cloudBots.login.consent', 'Use my Claude login for this bot')}
-          </Label>
+          </label>
         </div>
       ) : null}
     </div>

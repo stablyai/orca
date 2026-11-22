@@ -80,9 +80,11 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-2xl"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Cloud aria-hidden className="size-4 text-muted-foreground" />
-            <span className="min-w-0 truncate">{name}</span>
+          <DialogTitle>
+            <span className="flex items-center gap-2">
+              <Cloud aria-hidden className="size-4 text-muted-foreground" />
+              <span className="min-w-0 truncate">{name}</span>
+            </span>
           </DialogTitle>
           <DialogDescription>
             {bot.state === 'ready'
@@ -99,7 +101,9 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
           <Tabs
             value={view}
             onValueChange={(next) => {
-              setView(next as CloudBotPageView)
+              if (next === 'runs' || next === 'needs-you' || next === 'settings') {
+                setView(next)
+              }
               setRunId(null)
             }}
             className="flex min-h-0 flex-1 flex-col"
@@ -116,58 +120,60 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
               <TabsTrigger value="settings">{t('cloudBots.page.settings', 'Settings')}</TabsTrigger>
             </TabsList>
             <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pt-3 scrollbar-sleek">
-              <TabsContent value="runs" className="space-y-4">
-                {runId ? (
-                  <CloudBotRunContainer
-                    runId={runId}
-                    meUserId={meUserId}
-                    needsYou={items}
-                    onBack={() => setRunId(null)}
-                    onNeedsYouChanged={needsYou.reload}
-                  />
-                ) : (
-                  <>
-                    <CloudBotAskComposer
-                      botName={name}
-                      disabled={paused}
-                      onSend={async (text, { noPr }) => {
-                        const result = await cloudBotsCall('startConversation', {
-                          botId,
-                          body: {
-                            ...mutation(),
-                            text,
-                            ...(noPr ? { publish: 'off' as const } : {})
-                          }
-                        })
-                        if (!result.ok) {
-                          toast.error(cloudBotsFailureCopy(result.error, t))
-                          return false
-                        }
-                        setRunId(result.value.runId)
-                        runs.reload()
-                        return true
-                      }}
+              <TabsContent value="runs">
+                <div className="space-y-4">
+                  {runId ? (
+                    <CloudBotRunContainer
+                      runId={runId}
+                      meUserId={meUserId}
+                      needsYou={items}
+                      onBack={() => setRunId(null)}
+                      onNeedsYouChanged={needsYou.reload}
                     />
-                    {runs.state === 'ready' ? (
-                      <CloudBotRunsList
-                        runs={runs.value.runs}
-                        onOpen={(run) => setRunId(run.runId)}
+                  ) : (
+                    <>
+                      <CloudBotAskComposer
+                        botName={name}
+                        disabled={paused}
+                        onSend={async (text, { noPr }) => {
+                          const result = await cloudBotsCall('startConversation', {
+                            botId,
+                            body: {
+                              ...mutation(),
+                              text,
+                              ...(noPr ? { publish: 'off' as const } : {})
+                            }
+                          })
+                          if (!result.ok) {
+                            toast.error(cloudBotsFailureCopy(result.error, t))
+                            return false
+                          }
+                          setRunId(result.value.runId)
+                          runs.reload()
+                          return true
+                        }}
                       />
-                    ) : runs.state === 'error' ? (
-                      <InlineError
-                        title={t('cloudBots.runs.loadFailed', 'Couldn’t load runs.')}
-                        detail={cloudBotsFailureCopy(runs.failure, t)}
-                        retryLabel={t('cloudBots.retry', 'Retry')}
-                        onRetry={runs.reload}
-                      />
-                    ) : (
-                      <div className="space-y-2">
-                        <Skeleton className="h-10 w-full" />
-                        <Skeleton className="h-10 w-full" />
-                      </div>
-                    )}
-                  </>
-                )}
+                      {runs.state === 'ready' ? (
+                        <CloudBotRunsList
+                          runs={runs.value.runs}
+                          onOpen={(run) => setRunId(run.runId)}
+                        />
+                      ) : runs.state === 'error' ? (
+                        <InlineError
+                          title={t('cloudBots.runs.loadFailed', 'Couldn’t load runs.')}
+                          detail={cloudBotsFailureCopy(runs.failure, t)}
+                          retryLabel={t('cloudBots.retry', 'Retry')}
+                          onRetry={runs.reload}
+                        />
+                      ) : (
+                        <div className="space-y-2">
+                          <Skeleton className="h-10 w-full" />
+                          <Skeleton className="h-10 w-full" />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </TabsContent>
               <TabsContent value="needs-you">
                 <CloudBotNeedsYouList

@@ -12,7 +12,7 @@ import {
   ok
 } from './cloud-bots-api-fixtures'
 import { BOT, bot, me } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import type { BotSummary } from '../../../../shared/cloud-bots/cloud-bots-wire'
+import { BotSummary } from '../../../../shared/cloud-bots/cloud-bots-wire'
 
 const page = (request: Omit<CloudBotPageRequest, 'key'>) => () => (
   <div className="h-[720px]">
@@ -27,7 +27,7 @@ const live = () =>
     needsYou: () => ok({ items: NEEDS_YOU }),
     getRun: () => ok(RUNS.needsYou),
     getSetupChecks: () => ok(CHECKS.running),
-    listBots: () => ok({ bots: [{ ...bot, me } as BotSummary] }),
+    listBots: () => ok({ bots: [BotSummary.parse({ ...bot, me })] }),
     getOrgSettings: () =>
       ok({ settings: { blockBotMerges: false, setByUserId: null, setAt: null } })
   })

@@ -1918,46 +1918,9 @@
       "summary_one": "{{count}} file changed",
       "summary_other": "{{count}} files changed"
     },
-    "merge": {
-      "armed": "{{pr}} merges when checks pass",
-      "ask": "Merge when ready",
-      "blocked": "{{pr}} can’t merge: {{reason}}",
-      "blockedBy": "{{pr}} can’t merge yet: {{blocker}}",
-      "cancel": "Don’t merge",
-      "disarmed": "{{pr}}: auto-merge turned off",
-      "disarmedGithub": "{{pr}}: auto-merge turned off on GitHub",
-      "unavailable": "{{pr}} is open; the repo doesn’t allow auto-merge"
-    },
-    "mergeBlocked": {
-      "checks": "checks failed",
-      "conflict": "merge conflict",
-      "headMoved": "the branch moved",
-      "other": "GitHub refused",
-      "protectedPaths": "it changes workflow or policy files",
-      "protection": "branch protection",
-      "review": "a review is required"
-    },
-    "open": {
-      "takeOverFirst": "Take over this task first.",
-      "takeoverEnded": "Your takeover ended."
-    },
-    "publish": {
-      "differentApprover": "Require a different approver",
-      "differentApproverDetail": "Someone other than the requester approves the PR on GitHub before it can merge.",
-      "mergeDetail": "Uses GitHub auto-merge. Needs a required check on {{branch}}; changes to workflow or policy files always wait for a person."
-    },
     "run": {
       "minutes_one": "{{count}} min of cloud time",
       "minutes_other": "{{count}} min of cloud time"
-    },
-    "settings": {
-      "approvers": "Who can approve",
-      "noApprovers": "No one yet",
-      "noReviewer": "Give a teammate who doesn’t ask this bot for work the Approve permission.",
-      "optout": "Self-reviewed (team setting): {{reason}}"
-    },
-    "setup": {
-      "reviewer": "Who can approve"
     }
   },
   "cloudEnvironment": {

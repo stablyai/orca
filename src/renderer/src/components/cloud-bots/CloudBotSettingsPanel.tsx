@@ -40,7 +40,7 @@ export function CloudBotSettingsPanel({
   bot: Bot
   meUserId: string | null
   checks: SetupChecks | null
-  onRerunChecks?: (steps: SetupChecks['steps'][number]['id'][]) => void
+  onRerunChecks?: (steps: Exclude<SetupChecks['steps'][number]['id'], 'unknown'>[]) => void
   rerunning?: boolean
   /** Resolves true once saved; the panel then shows the saved policy. */
   onSavePublish?: (draft: CloudBotPublishDraft) => Promise<boolean>

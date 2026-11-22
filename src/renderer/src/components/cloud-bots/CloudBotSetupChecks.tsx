@@ -9,6 +9,11 @@ import type { GetSetupChecksResponse } from '../../../../shared/cloud-bots/cloud
 
 type SetupChecks = z.infer<typeof GetSetupChecksResponse>
 type Step = SetupChecks['steps'][number]
+type SetupStepId = Exclude<Step['id'], 'unknown'>
+
+function isKnownStep(id: Step['id']): id is SetupStepId {
+  return id !== 'unknown'
+}
 
 export function cloudBotSetupStepLabel(id: Step['id'], t: Translate): string {
   switch (id) {
@@ -62,7 +67,7 @@ export function CloudBotSetupChecks({
 }: {
   checks: SetupChecks
   /** Runs the failed, retryable steps again. */
-  onRerun?: (steps: Step['id'][]) => void
+  onRerun?: (steps: SetupStepId[]) => void
   rerunning?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -109,9 +114,7 @@ export function CloudBotSetupChecks({
             variant="outline"
             size="xs"
             disabled={rerunning}
-            onClick={() =>
-              onRerun(retryable.map((step) => step.id).filter((id) => id !== 'unknown'))
-            }
+            onClick={() => onRerun(retryable.map((step) => step.id).filter(isKnownStep))}
           >
             {t('cloudBots.setup.rerun', 'Check again')}
           </Button>

@@ -10,7 +10,8 @@ import {
   approval as sampleApproval,
   bot as sampleBot
 } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import { c1FakeRoutes, type Json } from './cloud-bots-c1-fake-routes.test-fixture'
+import { c1FakeRoutes } from './cloud-bots-c1-fake-routes.test-fixture'
+import { isJson, type Json } from './cloud-bots-c1-fake-types.test-fixture'
 
 export type CloudBotsC1Fake = {
   fetch: typeof globalThis.fetch
@@ -75,7 +76,8 @@ export function createCloudBotsC1Fake(
     if (headers.get('x-orca-org') !== orgId) {
       return error(403, 'forbidden', 'Wrong team.')
     }
-    const body = (typeof init?.body === 'string' ? JSON.parse(init.body) : {}) as Json
+    const parsed: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    const body: Json = isJson(parsed) ? parsed : {}
     for (const [routeMethod, pattern, handler] of routes) {
       const match = routeMethod === method ? url.pathname.match(pattern) : null
       if (match) {

@@ -106,13 +106,18 @@ export function createCloudBotsClient(deps: {
 
   return {
     async call(op, params) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ROUTES is typed per op ({[K in CloudBotsOp]: Route<K>}); TypeScript can't index that mapped type with a generic K.
       const route = ROUTES[op] as Route<typeof op>
       let url: URL
       let body: unknown
       try {
         url = new URL(route.path(params), deps.baseUrl)
         if (route.body) {
-          const parsed = route.body.safeParse((params as { body?: unknown }).body)
+          const parsed = route.body.safeParse(
+            typeof params === 'object' && params !== null && 'body' in params
+              ? params.body
+              : undefined
+          )
           if (!parsed.success) {
             return INVALID
           }

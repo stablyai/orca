@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { CloudBotPublishDraft } from './cloud-bot-publish-policy'
+import { MergeMethod } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
 
 /** Why "Merge when checks pass" can't be turned on, as setup's `merge_policy` step said. */
 export type CloudBotMergeBlock = { reason: string } | null
@@ -45,9 +46,7 @@ function ToggleRow({
   return (
     <div className="flex items-start gap-3">
       <span className="min-w-0 flex-1 space-y-0.5">
-        <Label htmlFor={id} className={disabled ? 'text-muted-foreground' : undefined}>
-          {title}
-        </Label>
+        <Label htmlFor={id}>{title}</Label>
         {detail ? <span className="block text-xs text-muted-foreground">{detail}</span> : null}
       </span>
       <Switch
@@ -126,9 +125,12 @@ export function CloudBotPublishPolicyFields({
           </Label>
           <Select
             value={value.mergeMethod}
-            onValueChange={(mergeMethod) =>
-              set({ mergeMethod: mergeMethod as CloudBotPublishDraft['mergeMethod'] })
-            }
+            onValueChange={(next) => {
+              const mergeMethod = MergeMethod.safeParse(next)
+              if (mergeMethod.success) {
+                set({ mergeMethod: mergeMethod.data })
+              }
+            }}
           >
             <SelectTrigger id="cloud-bot-merge-method" size="sm" className="w-36">
               <SelectValue />

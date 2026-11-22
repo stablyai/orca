@@ -38,7 +38,7 @@ export function CloudBotDesignateMenuView({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+        <DropdownMenuLabel variant="hint">
           {t('cloudBots.login.askMemberHint', 'They’re asked to run it on their Claude login')}
         </DropdownMenuLabel>
         <div className="scrollbar-sleek max-h-72 overflow-y-auto">

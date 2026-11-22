@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import { ListRunsResponse, RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 
-const baseRun = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+const baseRun = RunDetail.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0])
 
 export function fixtureRun(patch: Record<string, unknown> = {}): RunDetail {
   return RunDetail.parse({

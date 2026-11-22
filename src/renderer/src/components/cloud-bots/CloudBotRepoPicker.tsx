@@ -41,7 +41,7 @@ export function CloudBotRepoPicker({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between"
         >
           <span className={cn('min-w-0 truncate', chosen ? null : 'text-muted-foreground')}>
             {chosen?.fullName ?? t('cloudBots.new.pickRepo', 'Pick a repository')}
@@ -51,7 +51,7 @@ export function CloudBotRepoPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))] p-0"
+        className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))]"
       >
         <Command label={search}>
           <CommandInput placeholder={search} aria-label={search} />
@@ -65,7 +65,6 @@ export function CloudBotRepoPicker({
                   onChange(repo)
                   setOpen(false)
                 }}
-                className="gap-2"
               >
                 <Check
                   className={cn(

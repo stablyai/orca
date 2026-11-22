@@ -33506,7 +33506,8 @@
       "failed": "Couldn’t read these files.",
       "truncated": "Showing the first part of this folder.",
       "binary": "Binary file, {{size}} bytes.",
-      "blobTruncated": "Showing the start of this file."
+      "blobTruncated": "Showing the start of this file.",
+      "up": "Parent folder"
     },
     "new": {
       "repo": "Repository",
@@ -33550,7 +33551,6 @@
       "summaryMerge": "Opens a PR and merges when checks pass",
       "summaryDraft": "Opens a draft PR",
       "summaryReady": "Opens a PR ready for review",
-      "mergeDetail": "Uses GitHub auto-merge. Needs a required check on {{branch}}; changes to workflow or policy files always wait for a person.",
       "approval": "Ask for approval before opening a PR",
       "approvalDetail": "Off: the bot opens the PR itself when its work is done.",
       "draft": "Open as a draft",
@@ -33560,8 +33560,6 @@
       "squash": "Squash",
       "mergeCommit": "Merge commit",
       "rebase": "Rebase",
-      "differentApprover": "Require a different approver",
-      "differentApproverDetail": "Someone other than the requester approves the PR on GitHub before it can merge.",
       "mergeDetail2": "Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.",
       "chatMerges": "Teammates can ask it to merge",
       "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread."
@@ -33620,20 +33618,12 @@
       "uncertain": "Unknown whether the PR opened"
     },
     "merge": {
-      "cancel": "Don’t merge",
-      "armed": "{{pr}} merges when checks pass",
       "merged": "{{pr}} merged",
-      "blocked": "{{pr}} can’t merge: {{reason}}",
-      "disarmedGithub": "{{pr}}: auto-merge turned off on GitHub",
-      "disarmed": "{{pr}}: auto-merge turned off",
-      "unavailable": "{{pr}} is open; the repo doesn’t allow auto-merge",
       "uncertain": "{{pr}}: merge state unknown",
       "reverify": "Merge the new head",
-      "ask": "Merge when ready",
       "pending": "{{pr}} merges when checks pass",
       "submitting": "Merging {{pr}}",
       "queued": "{{pr}} is in the merge queue",
-      "blockedBy": "{{pr}} can’t merge yet: {{blocker}}",
       "headChanged": "{{pr}} changed after the merge was asked for",
       "disarming": "Cancelling the merge of {{pr}}",
       "expired": "{{pr}} is open; the merge request expired",
@@ -33646,7 +33636,10 @@
       "whenChecksPass": "Merge when checks pass",
       "now": "Merge now",
       "reverify2": "Re-verify and merge",
-      "cancel2": "Cancel merge"
+      "cancel2": "Cancel merge",
+      "blockedYet": "{{pr}} can’t merge yet",
+      "cancelledGithub": "{{pr}}: merge cancelled on GitHub",
+      "cancelled": "{{pr}}: merge cancelled"
     },
     "source": {
       "schedule": "a schedule"
@@ -33664,11 +33657,7 @@
       "login": "Agent login",
       "discard": "Discard",
       "save": "Save",
-      "checks": "Setup checks",
-      "approvers": "Who can approve",
-      "noApprovers": "No one yet",
-      "noReviewer": "Give a teammate who doesn’t ask this bot for work the Approve permission.",
-      "optout": "Self-reviewed (team setting): {{reason}}"
+      "checks": "Setup checks"
     },
     "setup": {
       "repoAccess": "Repository access",
@@ -33678,7 +33667,6 @@
       "spendCap": "Spend limit",
       "connector": "Orca Cloud connection",
       "capacity": "Cloud machines",
-      "reviewer": "Who can approve",
       "mergePolicy": "Merge when checks pass",
       "other": "Other check",
       "rerun": "Check again",
@@ -33732,15 +33720,6 @@
       "host": "Waiting for your computer",
       "checks": "Waiting for GitHub checks"
     },
-    "mergeBlocked": {
-      "checks": "checks failed",
-      "conflict": "merge conflict",
-      "review": "a review is required",
-      "protection": "branch protection",
-      "headMoved": "the branch moved",
-      "protectedPaths": "it changes workflow or policy files",
-      "other": "GitHub refused"
-    },
     "error": {
       "signedOut": "Sign in to Orca to use Orca Cloud bots.",
       "notAvailable": "Orca Cloud bots aren’t on for this team.",
@@ -33758,8 +33737,6 @@
       "protection": "branch protection"
     },
     "open": {
-      "takeOverFirst": "Take over this task first.",
-      "takeoverEnded": "Your takeover ended.",
       "fencing": "Still stopping the bot’s writes. Try again in a moment.",
       "takeoverEnded2": "Your takeover ended. Take over this task again to open it.",
       "unavailable": "This workspace can’t be opened."

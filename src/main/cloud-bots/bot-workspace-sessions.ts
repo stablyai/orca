@@ -24,8 +24,8 @@ export type BotWorkspaceSessionsDeps = {
 
 /** What the cloud pairing recovery lends: it owns the saved servers and their re-pairing. */
 export type BotWorkspaceRecoveryHooks = {
-  /** The sandbox behind a saved server, or null when it isn't a cloud workspace. */
-  sandboxIdFor: (environmentId: string) => string | null
+  /** Saved server per paired cloud sandbox (the cloud workspace bindings), read asynchronously. */
+  environmentsBySandbox: () => Promise<ReadonlyMap<string, string>>
   /** Re-pairs the server through the cloud pairing recovery (which calls `grantFor`). */
   recover: (environmentId: string) => Promise<unknown>
   /** Drops the server's live transport so nothing keeps retrying the revoked pairing. */
@@ -40,19 +40,33 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
   // Read once at startup, well before any reconnect; entries remembered since then win.
   const loaded = deps.store
     .load()
-    .then((saved) => {
+    .then(async (saved) => {
       for (const [sandboxId, target] of saved) {
         if (!targets.has(sandboxId)) {
           targets.set(sandboxId, target)
         }
       }
+      await refreshEnvironments()
     })
     .catch(() => undefined)
   const checkedAt = new Map<string, number>()
   const checking = new Map<string, Promise<void>>()
 
+  // Saved server → bot sandbox, from the bindings the renderer writes right after pairing.
+  const sandboxByEnvironment = new Map<string, string>()
+  // Servers looked up and found not ours, until another workspace is opened.
+  const notOurs = new Set<string>()
+  const lookups = new Set<Promise<void>>()
+  const refreshEnvironments = async (): Promise<void> => {
+    const bindings = await recoveryHooks?.environmentsBySandbox().catch(() => null)
+    for (const [sandboxId, environmentId] of bindings ?? []) {
+      if (targets.has(sandboxId)) {
+        sandboxByEnvironment.set(environmentId, sandboxId)
+      }
+    }
+  }
   const targetFor = (environmentId: string): BotWorkspaceTarget | null => {
-    const sandboxId = recoveryHooks?.sandboxIdFor(environmentId)
+    const sandboxId = sandboxByEnvironment.get(environmentId)
     return sandboxId ? (targets.get(sandboxId) ?? null) : null
   }
 
@@ -61,6 +75,11 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
       if (entry.workspaceId === target.workspaceId) {
         targets.delete(sandboxId)
         void deps.store.set(sandboxId, null).catch(() => undefined)
+        for (const [environment, sandbox] of sandboxByEnvironment) {
+          if (sandbox === sandboxId) {
+            sandboxByEnvironment.delete(environment)
+          }
+        }
       }
     }
     await recoveryHooks?.closeSession(environmentId)
@@ -80,20 +99,38 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
     }
   }
 
+  const startCheck = (environmentId: string): Promise<void> | null => {
+    const target = targetFor(environmentId)
+    if (!target) {
+      return null
+    }
+    const running = checking.get(environmentId)
+    if (running) {
+      return running
+    }
+    const last = checkedAt.get(environmentId)
+    if (last !== undefined && now() - last < CHECK_SPACING_MS) {
+      return null
+    }
+    checkedAt.set(environmentId, now())
+    const run = check(environmentId, target)
+      .catch(() => undefined)
+      .finally(() => checking.delete(environmentId))
+    checking.set(environmentId, run)
+    return run
+  }
+
   return {
     /** A takeover's workspace was opened on this computer. */
     remember(sandboxId: string, target: BotWorkspaceTarget): Promise<void> {
       targets.set(sandboxId, target)
+      notOurs.clear()
       return deps.store.set(sandboxId, target).catch(() => undefined)
     },
 
     /** Resolves once the workspaces remembered before this start are known. */
     ready(): Promise<void> {
       return loaded
-    },
-
-    isBotSandbox(sandboxId: string): boolean {
-      return targets.has(sandboxId)
     },
 
     /**
@@ -110,22 +147,28 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
     noteFailure(environmentId: string): Promise<void> | null {
       const target = targetFor(environmentId)
       if (!target) {
+        // Not known yet (paired since the last read): look it up, then check if it is ours. The
+        // ordinary recovery still handles this one failure, and routes bot sandboxes back here.
+        if (targets.size > 0 && !notOurs.has(environmentId)) {
+          notOurs.add(environmentId)
+          const lookup = refreshEnvironments()
+            .then(async () => {
+              if (targetFor(environmentId)) {
+                notOurs.delete(environmentId)
+                await startCheck(environmentId)
+              }
+            })
+            .finally(() => lookups.delete(lookup))
+          lookups.add(lookup)
+        }
         return null
       }
-      const running = checking.get(environmentId)
-      if (running) {
-        return running
-      }
-      const last = checkedAt.get(environmentId)
-      if (last !== undefined && now() - last < CHECK_SPACING_MS) {
-        return null
-      }
-      checkedAt.set(environmentId, now())
-      const run = check(environmentId, target)
-        .catch(() => undefined)
-        .finally(() => checking.delete(environmentId))
-      checking.set(environmentId, run)
-      return run
+      return startCheck(environmentId)
+    },
+
+    /** Tests: resolves once every lookup and access check started so far has finished. */
+    async idle(): Promise<void> {
+      await Promise.all([...lookups, ...checking.values()])
     },
 
     /** The recovery found access lost for this sandbox: the takeover is over. */

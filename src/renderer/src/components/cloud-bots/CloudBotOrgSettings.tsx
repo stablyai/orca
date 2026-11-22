@@ -40,7 +40,7 @@ export function CloudBotOrgSettingsView({
         }
         end={
           blocked === null ? (
-            <Skeleton className="h-5 w-9 rounded-full" />
+            <Skeleton className="h-5 w-9" />
           ) : (
             <Switch
               aria-label={label}

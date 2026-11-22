@@ -41,13 +41,15 @@ export async function handleCloudBotsCall(
   if (typeof raw !== 'object' || raw === null) {
     return INVALID
   }
-  const { op, params } = raw as { op?: unknown; params?: unknown }
+  const op = 'op' in raw ? raw.op : undefined
+  const params = 'params' in raw ? raw.params : undefined
   if (!isCloudBotsOp(op) || typeof params !== 'object' || params === null) {
     return INVALID
   }
   if (!client) {
     return NOT_CONFIGURED
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
   const result = await client.call(op, params as never)
   if (!result.ok && result.error.code === 'unreachable') {
     // Codes only: a body could quote what the user typed.

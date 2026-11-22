@@ -89,7 +89,13 @@ export function installCloudPairingRecovery(
     }
   })
   setBotWorkspaceRecoveryHooks({
-    sandboxIdFor: (environmentId) => cloudSandboxIdForEnvironment(userDataPath(), environmentId),
+    environmentsBySandbox: async () =>
+      new Map(
+        Object.entries(await readActiveAccountBindings()).map(([sandboxId, binding]) => [
+          sandboxId,
+          binding.environmentId
+        ])
+      ),
     recover: (environmentId) => recovery.recover(environmentId),
     closeSession: (environmentId) => invalidateRuntimeEnvironmentTransport(environmentId),
     notifyEnded: (environmentId, target) => {

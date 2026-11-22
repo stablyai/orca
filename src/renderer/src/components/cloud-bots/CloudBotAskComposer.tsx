@@ -3,7 +3,6 @@ import React, { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -43,7 +42,7 @@ export function CloudBotAskComposer({
         void send()
       }}
     >
-      <div className="relative">
+      <div className="flex items-end gap-2">
         <Textarea
           data-cloud-bot-autofocus
           rows={2}
@@ -51,7 +50,6 @@ export function CloudBotAskComposer({
           disabled={Boolean(disabled) || sending}
           aria-label={t('cloudBots.ask.label', 'Ask {{name}}', { name: botName })}
           placeholder={t('cloudBots.ask.placeholder', 'Ask {{name}} to…', { name: botName })}
-          className="resize-none pr-10"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (isScreenSubmitShortcut(event)) {
@@ -63,7 +61,6 @@ export function CloudBotAskComposer({
         <Button
           type="submit"
           size="icon-sm"
-          className="absolute right-1.5 bottom-1.5"
           disabled={!text.trim() || sending || Boolean(disabled)}
           aria-label={t('cloudBots.ask.send', 'Send')}
         >
@@ -79,12 +76,9 @@ export function CloudBotAskComposer({
             checked={noPr}
             onCheckedChange={(checked) => setNoPr(checked === true)}
           />
-          <Label
-            htmlFor="cloud-bot-ask-no-pr"
-            className="text-xs font-normal text-muted-foreground"
-          >
+          <label htmlFor="cloud-bot-ask-no-pr" className="text-xs text-muted-foreground">
             {t('cloudBots.ask.noPr', 'Don’t open a PR; leave the work on its branch')}
-          </Label>
+          </label>
         </div>
       )}
     </form>

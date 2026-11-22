@@ -2,9 +2,9 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotApprovalDialog } from './CloudBotApprovalDialog'
 import { REVIEW_DIFF, STALE_DIFF } from './cloud-bots-api-fixtures'
 import { approval } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import type { ApprovalView } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
+import { ApprovalView } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 
-const APPROVAL = approval as ApprovalView
+const APPROVAL = ApprovalView.parse(approval)
 const noop = (): void => {}
 
 export const ready = defineFixture({

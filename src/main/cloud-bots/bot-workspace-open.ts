@@ -17,9 +17,15 @@ export type BotWorkspaceTarget = { runId: string; workspaceId: string }
 
 export type BotWorkspaceOpened = { sandboxId: string; grantId: string; pairingCode: string }
 
+/** The paired-workspace calls a bot workspace needs, each taking the assertion header. */
+export type BotWorkspaceService = Pick<
+  CloudWorkspacesService,
+  'wake' | 'openGrant' | 'setLeaseHeaders'
+>
+
 export type BotWorkspaceOpenerDeps = {
   access: (target: BotWorkspaceTarget, action: AccessAction) => Promise<CloudBotsResult<Assertion>>
-  service: () => Promise<CloudWorkspacesService | null>
+  service: () => Promise<BotWorkspaceService | null>
 }
 
 /** Sandbox Control's 403 reasons (WS-5): a fresh assertion fixes the last two, once. */
@@ -70,7 +76,7 @@ export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
     target: BotWorkspaceTarget,
     action: AccessAction,
     run: (
-      service: CloudWorkspacesService,
+      service: BotWorkspaceService,
       sandboxId: string,
       headers: Record<string, string>
     ) => Promise<

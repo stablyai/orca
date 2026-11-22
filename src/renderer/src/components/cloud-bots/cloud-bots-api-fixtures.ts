@@ -21,8 +21,8 @@ import {
   GetSetupChecksResponse
 } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import {
-  NeedsYouItem,
-  type ApprovalView
+  ApprovalView,
+  NeedsYouItem
 } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { ReviewDiffResponse } from '../../../../shared/cloud-bots/cloud-bots-inspect-wire'
 import { ListRepoOptionsResponse } from '../../../../shared/cloud-bots/cloud-bots-board-wire'
@@ -37,13 +37,13 @@ import type { CloudBotsApi } from '../../../../preload/api/cloud-bots-bridge'
 export const FIXTURE_NOW = T0 + 30 * 60_000
 export const FIXTURE_ME = USER_A
 
-const question: ApprovalView = {
+const question = ApprovalView.parse({
   ...approval,
   approvalId: 'cbp_1123456789abcdef01234567',
   kind: 'question',
   prompt: 'Should the retry test keep the 5 s timeout, or use the new 2 s default?',
   binding: null
-} as ApprovalView
+})
 
 export const NEEDS_YOU = [
   NeedsYouItem.parse({
@@ -235,6 +235,7 @@ export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): 
     onTakeoverEnded: () => () => {},
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
     call: async (op, params) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers is keyed by op, so handlers[op] is that op's handler; TS can't index a mapped type with a generic key.
       const handler = handlers[op] as Handler<typeof op> | undefined
       return handler ? handler(params) : { ok: false, error: { code: 'unreachable', status: null } }
     }
@@ -247,15 +248,17 @@ export { me }
 
 /** This member's Claude login for Orca Cloud, as Cloud agent sign-ins reads it. */
 export function installCloudAgentLoginFixture(state: 'active' | 'none' | 'expired'): void {
-  const credential = { state }
-  const api = window.api as unknown as Record<string, unknown>
-  api.orcaCloudAgents = {
-    ...(api.orcaCloudAgents as object | undefined),
+  const current = window.api.orcaCloudAgents
+  if (!current) {
+    return
+  }
+  window.api.orcaCloudAgents = {
+    ...current,
     status: async () => ({
       ok: true,
       value: {
         credentials: {
-          claude: credential,
+          claude: { state },
           codex: { state: 'none' },
           providerEnabled: { claude: true, codex: true }
         },

@@ -184,7 +184,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
             </Label>
             <Input
               id="cloud-bot-base-branch"
-              className="font-mono text-xs"
+              variant="code"
               autoComplete="off"
               spellCheck={false}
               value={values.baseBranch}

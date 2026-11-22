@@ -10,8 +10,13 @@ import {
   task as sampleTask,
   workspace
 } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import type { C1FakeContext, C1FakeRoute, Json } from './cloud-bots-c1-fake-routes.test-fixture'
-import { sample } from './cloud-bots-c1-fake-routes.test-fixture'
+import {
+  isJson,
+  sample,
+  type C1FakeContext,
+  type C1FakeRoute,
+  type Json
+} from './cloud-bots-c1-fake-types.test-fixture'
 
 export function c1FakeRunRoutes(ctx: C1FakeContext): C1FakeRoute[] {
   const { answer, error, idempotent, approval } = ctx
@@ -105,7 +110,7 @@ export function c1FakeRunRoutes(ctx: C1FakeContext): C1FakeRoute[] {
         if (m[1] !== APPROVAL) {
           return error(404, 'not_found', 'No such approval.')
         }
-        const binding = approval.binding as Json
+        const binding: Json = isJson(approval.binding) ? approval.binding : {}
         if (
           body.expectedHeadSha !== binding.headSha ||
           body.expectedDiffSha256 !== binding.diffSha256

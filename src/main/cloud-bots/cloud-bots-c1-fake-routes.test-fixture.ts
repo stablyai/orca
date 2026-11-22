@@ -1,5 +1,4 @@
 // The C1 fake's routes (DESIGN 5.1), answered from the wire's example payloads.
-import { CLOUD_BOTS_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-wire-fixtures'
 import {
   BOT,
   CONV,
@@ -15,28 +14,12 @@ import {
 } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 import { c1FakeRunRoutes } from './cloud-bots-c1-fake-run-routes.test-fixture'
-
-export type Json = Record<string, unknown>
-
-type Handler = (match: RegExpMatchArray, body: Json, url: URL) => Response
-export type C1FakeRoute = [string, RegExp, Handler]
-
-export type C1FakeContext = {
-  answer: (status: number, body: unknown) => Response
-  error: (status: number, code: string, message: string) => Response
-  /** A mutation answered once per requestId. */
-  idempotent: (key: string, body: Json, run: () => { status: number; body: unknown }) => Response
-  bots: Map<string, Json>
-  approval: Json
-}
-
-export const sample = (name: string): Json => {
-  const value = CLOUD_BOTS_WIRE_FIXTURES[name]?.[0]
-  if (!value) {
-    throw new Error(`no wire fixture for ${name}`)
-  }
-  return structuredClone(value) as Json
-}
+import {
+  sample,
+  type C1FakeContext,
+  type C1FakeRoute,
+  type Json
+} from './cloud-bots-c1-fake-types.test-fixture'
 
 export function c1FakeRoutes(ctx: C1FakeContext): C1FakeRoute[] {
   const { answer, error, idempotent, bots, approval } = ctx

@@ -2,24 +2,23 @@
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RunSummary } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { cloudBotPhaseLabel, cloudBotPhaseTone } from './cloud-bot-run-copy'
 
-const TONE_CLASS = {
-  neutral: 'text-muted-foreground',
-  working: 'text-foreground',
-  attention: 'text-status-warning-text',
-  done: 'text-status-success',
-  failed: 'text-destructive'
+const TONE_VARIANT = {
+  neutral: 'outline',
+  working: 'outline',
+  attention: 'statusWarning',
+  done: 'statusSuccess',
+  failed: 'statusFailed'
 } as const
 
 export function CloudBotPhaseBadge({ phase }: { phase: RunSummary['phase'] }): React.JSX.Element {
   const t = useTranslate()
   const tone = cloudBotPhaseTone(phase)
   return (
-    <Badge variant="outline" className={cn('gap-1 font-medium', TONE_CLASS[tone])}>
+    <Badge variant={TONE_VARIANT[tone]}>
       {tone === 'working' ? (
         <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
       ) : (

@@ -58,10 +58,11 @@ export function CloudBotInspectPanel({
           type="button"
           variant="ghost"
           size="xs"
-          className="self-start font-mono"
+          className="self-start"
+          aria-label={t('cloudBots.inspect.up', 'Parent folder')}
           onClick={() => onOpen(parentOf(path), 'tree')}
         >
-          ..
+          <span className="font-mono">..</span>
         </Button>
       ) : null}
       {!query || query.state === 'loading' ? (
