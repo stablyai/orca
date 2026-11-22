@@ -8,6 +8,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
+import { CloudBotRunArtifacts } from './CloudBotRunArtifacts'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
 import { cloudBotWaitCopy } from './cloud-bot-run-copy'
 import {
@@ -162,6 +163,7 @@ export function CloudBotRunView({
         </h4>
         <CloudBotRunTasks run={run} actions={actions} now={now} />
       </section>
+      <CloudBotRunArtifacts run={run} />
       {(can.operate && !terminal && actions.stop) ||
       (continuable && actions.continueInOwnWorkspace) ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">

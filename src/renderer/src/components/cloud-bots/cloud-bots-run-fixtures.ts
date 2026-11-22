@@ -80,10 +80,26 @@ export const RUNS = {
       }
     ]
   }),
-  /** The original disk, kept asleep between follow-ups. */
+  /** The original disk, kept asleep between follow-ups; one artifact already expired. */
   originalKept: fixtureRun({
     phase: 'finished',
     waitReason: null,
+    artifacts: [
+      {
+        artifactId: 'cbx_0123456789abcdef01234567',
+        kind: 'transcript',
+        attemptId: null,
+        state: 'available',
+        retainUntil: T0 + 30 * 86_400_000
+      },
+      {
+        artifactId: 'cbx_1123456789abcdef01234567',
+        kind: 'test_log',
+        attemptId: null,
+        state: 'expired',
+        retainUntil: T0 - 86_400_000
+      }
+    ],
     workspaces: [{ ...workspace, allocation: 'original', diskUntil: T0 + 7 * 86_400_000 }]
   }),
   /** A ready PR with no merge asked for, seen by someone holding `merge`. */

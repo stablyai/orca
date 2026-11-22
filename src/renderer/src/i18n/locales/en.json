@@ -33776,6 +33776,16 @@
       "ended": "Orca stopped watching this PR; it’s still open.",
       "waitingUntil": "Follow-ups update this PR. Orca watches it until {{date}}.",
       "waiting": "Follow-ups update this PR."
+    },
+    "artifacts": {
+      "transcript": "Transcript",
+      "reviewDiff": "Review diff",
+      "testLog": "Test log",
+      "summary": "Summary",
+      "other": "Artifact",
+      "title": "Artifacts",
+      "expired": "Expired on {{date}}",
+      "keptUntil": "Kept until {{date}}"
     }
   }
 }
