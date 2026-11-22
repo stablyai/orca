@@ -30240,7 +30240,8 @@
         "avatarRefused": "Orca Cloud refused the bot's picture. Pick another picture, then try again.",
         "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
       },
-      "duplicateSkill": "Same name, in {{folder}} · not shared"
+      "duplicateSkill": "Same name, in {{folder}} · not shared",
+      "copyOnlyFoot": "A copy doesn’t give access to this bot. To let people use it, change Who can ask."
     },
     "apps": {
       "title": "Add to {{bot}}",
@@ -30662,7 +30663,12 @@
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others",
       "shareAction": "Share",
-      "sharingOn": "On"
+      "sharingOn": "On",
+      "shareCopy": "Share a copy",
+      "shareCopyFoot": "A copy is a new bot for whoever opens the link. To let people use this bot, change Who can ask.",
+      "botRunsOn": "Bot runs on",
+      "workersRunOn": "Workers run on",
+      "workersRunOnCloud": "{{computer}}, or {{cloud}} when a task asks for it"
     },
     "items": {
       "activity": {
@@ -33475,7 +33481,8 @@
       "questions": "Questions",
       "reviews": "Approvals",
       "fixes": "Needs a fix",
-      "empty": "Nothing needs you right now."
+      "empty": "Nothing needs you right now.",
+      "waitingOn": "Waiting on {{blockers}}"
     },
     "approval": {
       "title": "Approve this pull request?",
@@ -33642,7 +33649,8 @@
       "cancelled": "{{pr}}: merge cancelled"
     },
     "source": {
-      "schedule": "a schedule"
+      "schedule": "a schedule",
+      "scheduleTitle": "Schedule"
     },
     "payer": {
       "teamKey": "Uses the team’s API key",
@@ -33651,9 +33659,6 @@
     },
     "settings": {
       "loadFailed": "Couldn’t load this bot.",
-      "runsOn": "Runs on",
-      "runsOnDetail": "Its own machine, while your computer is off",
-      "repoDetail": "PRs into {{branch}}",
       "login": "Agent login",
       "discard": "Discard",
       "save": "Save",
@@ -33759,6 +33764,118 @@
     "handback": {
       "title": "Hand “{{task}}” back to the bot?",
       "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed."
+    },
+    "board": {
+      "fromBase": "Starts from the base commit",
+      "fromTaskAt": "Starts from {{task}} at {{sha}}",
+      "fromTask": "Starts from {{task}} once it’s done",
+      "after": "after {{tasks}}",
+      "kind": {
+        "integration": "Integration",
+        "readonly": "Read-only"
+      },
+      "integration": "{{task}}: {{state}}",
+      "integrationStep": "Combine results",
+      "prLater": "PR after integration",
+      "pipeline": "Integration, PR and merge",
+      "title": "Progress",
+      "workers": "{{active}} of {{max}} workers busy",
+      "queued": "{{count}} waiting for a worker",
+      "stale": "Not updating: {{reason}}",
+      "stepParallel": "Step {{n}} · {{count}} side by side",
+      "step": "Step {{n}}",
+      "loadFailed": "Couldn’t load the run’s progress.",
+      "attempt": {
+        "waiting": "waiting for a machine",
+        "starting": "starting its machine",
+        "running": "working",
+        "reporting": "reporting back",
+        "succeeded": "done",
+        "failed": "failed",
+        "timedOut": "ran out of time",
+        "cancelled": "cancelled",
+        "lost": "lost its machine"
+      },
+      "sandbox": {
+        "asleep": "machine asleep",
+        "gone": "machine removed"
+      },
+      "underMinute": "under a minute",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} days",
+      "attemptNo": "attempt {{no}}",
+      "unavailable": "This run’s progress isn’t available to you."
+    },
+    "access": {
+      "placeUnknown": "Elsewhere",
+      "placement": "Where it runs",
+      "botRunsOn": "Bot runs on",
+      "botRunsOnDetail": "It reads requests and plans the work there, while your computer is off.",
+      "workersRunOn": "Workers run on",
+      "workersRunOnDetail": "Each task gets its own machine and branch, up to {{count}} at once.",
+      "mode": {
+        "thread": "Replies in the thread",
+        "single": "One ongoing conversation",
+        "new": "A new conversation each time"
+      },
+      "routeReacts": "{{mode}} · starts work on {{events}}",
+      "reach": "Where people can ask",
+      "reachEmpty": "Connect Slack or Linear in setup to ask from there.",
+      "reachOrca": "Ask from this bot’s page in Orca",
+      "routeOff": "Off",
+      "resources": "What it works with",
+      "repoDetail": "Branches from and opens PRs into {{branch}}",
+      "environment": "Environment",
+      "machineLarge": "Large machine",
+      "machineStandard": "Standard machine",
+      "buildPinned": "Pinned to one environment build",
+      "buildLatest": "Uses the environment’s latest build",
+      "model": "Model",
+      "payerTeamKey": "The team’s API key",
+      "payerTeamKeyDetail": "Stored as {{name}}; the bot never sees it.",
+      "network": "Network",
+      "networkExtra": "Orca’s default list, plus {{hosts}}",
+      "networkDefault": "Orca’s default list of package and Git hosts",
+      "limits": "Limits",
+      "limitsDetail": "Up to {{tasks}} tasks a run, {{workers}} at once, {{minutes}} min of machine time",
+      "can": {
+        "ask": "Ask for work",
+        "configure": "Change settings and access",
+        "inspect": "See runs, transcripts and code",
+        "operate": "Stop, retry and take over runs",
+        "approve": "Approve PRs",
+        "merge": "Merge PRs"
+      },
+      "holder": {
+        "team": "Everyone on the team",
+        "admins": "Team owners and admins",
+        "requester": "The member who asked, on their own runs",
+        "member": "A team member",
+        "onlyYou": "No one else",
+        "none": "No one yet"
+      },
+      "whoCan": "Who can",
+      "whoCanFoot": "Only current team members. Orca checks again on every action.",
+      "you": "You can",
+      "holdersAlso": "{{named}} · also {{implied}}",
+      "teamSwitch": "Everyone on the team: {{what}}"
+    },
+    "share": {
+      "dialogTitle": "Share a copy of {{name}}",
+      "dialogDescription": "The copy gets these instructions word for word, with its model, limits and PR settings. Remove anything others shouldn’t see, such as repo names, internal hosts or people.",
+      "instructions": "Instructions",
+      "leftOut": "Never included: the repo, environment, login, secrets, network hosts, routes and access.",
+      "cancel": "Cancel",
+      "exported": "Exported",
+      "exportFailed": "Couldn’t save the file.",
+      "exportFile": "Export to file…",
+      "newBotFrom": "New bot from this",
+      "copyOnlyFoot": "A copy is a new bot with its own repo, login and access. It doesn’t give access to this bot; Who can does.",
+      "copyTitle": "A new bot from this one",
+      "copyDetail": "Its instructions, model, limits and PR settings, as a file or in New bot",
+      "review": "Share a copy…",
+      "copyName": "{{name}} copy"
     }
   }
 }

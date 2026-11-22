@@ -95,6 +95,13 @@ export function CloudBotSettingsContainer({
         }
         return result.ok
       }}
+      grantsPending={runner.pending}
+      onPutGrants={(grants, key) =>
+        void runner.run(key, 'putGrants', (requestId) => ({
+          botId: id,
+          body: { v, requestId, expectedEtag: value.grantsEtag, grants }
+        }))
+      }
       login={{
         busy: runner.pending.has('login'),
         useMine: () =>

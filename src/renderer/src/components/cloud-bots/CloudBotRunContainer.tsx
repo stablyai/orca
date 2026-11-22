@@ -12,6 +12,7 @@ import { cloudBotsCall, cloudBotsFailureCopy, newCloudBotsRequestId } from './cl
 import { CloudBotRunView } from './CloudBotRunView'
 import { CloudBotInspectPanel } from './CloudBotInspectPanel'
 import { CloudBotNeedsYouList } from './CloudBotNeedsYouList'
+import { CloudBotRunSwarmBoard } from './CloudBotSwarmBoardContainer'
 import { CloudBotReviewDiff } from './CloudBotReviewDiff'
 import { CloudBotTakeoverDialog } from './CloudBotTakeoverDialog'
 import { CloudBotHandbackDialog } from './CloudBotHandbackDialog'
@@ -143,6 +144,7 @@ export function CloudBotRunContainer({
             />
           </section>
         ) : null}
+        <CloudBotRunSwarmBoard run={run.value} meUserId={meUserId} actions={actions} />
       </CloudBotRunView>
       {needs.dialog}
       {handingBack ? (

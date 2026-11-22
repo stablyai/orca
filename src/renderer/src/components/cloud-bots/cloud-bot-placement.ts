@@ -23,8 +23,9 @@ export type CloudBotPlacement = {
   setSelected: (selected: boolean) => void
 }
 
-export function useCloudBotPlacement(): CloudBotPlacement {
+/** `initiallySelected`: New bot from a cloud bot's copy starts on Orca Cloud. */
+export function useCloudBotPlacement(initiallySelected = false): CloudBotPlacement {
   const offered = useCloudBotsAccess() === 'create'
-  const [selected, setSelected] = useState(false)
+  const [selected, setSelected] = useState(initiallySelected)
   return { offered, selected: offered && selected, setSelected }
 }

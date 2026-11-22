@@ -1,19 +1,25 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
 // and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useState } from 'react'
-import { Cloud, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
 import type {
   GetBotResponse,
-  GetSetupChecksResponse
+  GetSetupChecksResponse,
+  GrantInput
 } from '../../../../shared/cloud-bots/cloud-bots-wire'
-import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
+import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
+import {
+  CloudBotPlacementGroup,
+  CloudBotReachGroup,
+  CloudBotResourcesGroup
+} from './CloudBotTeamAccess'
+import { CloudBotWhoCanGroup } from './CloudBotWhoCanGroup'
+import { CloudBotShareCopyGroup } from './CloudBotShareCopyGroup'
 import {
   publishDraftOf,
   samePublishDraft,
@@ -35,7 +41,9 @@ export function CloudBotSettingsPanel({
   onRerunChecks,
   rerunning,
   onSavePublish,
-  login
+  login,
+  onPutGrants,
+  grantsPending
 }: {
   bot: Bot
   meUserId: string | null
@@ -45,6 +53,9 @@ export function CloudBotSettingsPanel({
   /** Resolves true once saved; the panel then shows the saved policy. */
   onSavePublish?: (draft: CloudBotPublishDraft) => Promise<boolean>
   login: CloudBotAgentLoginHandlers
+  /** Replaces the bot's grants (`configure`), keyed for its pending state. */
+  onPutGrants?: (grants: GrantInput[], key: string) => void
+  grantsPending?: ReadonlySet<string>
 }): React.JSX.Element {
   const t = useTranslate()
   const configure = bot.me.capabilities.includes('configure')
@@ -55,28 +66,16 @@ export function CloudBotSettingsPanel({
   const { policy } = bot
   return (
     <div className="space-y-5">
-      <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
-        <SettingsInsetRow
-          icon={<Cloud />}
-          title={ORCA_CLOUD_LABEL}
-          detail={t(
-            'cloudBots.settings.runsOnDetail',
-            'Its own machine, while your computer is off'
-          )}
-        />
-        <SettingsInsetRow
-          icon={<GitBranch />}
-          title={policy.repo.fullName}
-          detail={t('cloudBots.settings.repoDetail', 'PRs into {{branch}}', {
-            branch: policy.repo.baseBranch
-          })}
-        />
-      </SettingsInsetGroup>
+      <CloudBotPlacementGroup bot={bot} />
       {bot.agentLogin ? (
         <SettingsInsetGroup title={t('cloudBots.settings.login', 'Agent login')}>
           <CloudBotAgentLoginRow agentLogin={bot.agentLogin} meUserId={meUserId} handlers={login} />
         </SettingsInsetGroup>
       ) : null}
+      <CloudBotResourcesGroup bot={bot} />
+      <CloudBotReachGroup bot={bot} />
+      <CloudBotWhoCanGroup bot={bot} onPutGrants={onPutGrants} pending={grantsPending} />
+      <CloudBotShareCopyGroup bot={bot} />
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>
         <div className="space-y-3 px-3 py-3">
           <CloudBotPublishPolicyFields

@@ -6,6 +6,8 @@ import { createCloudBot } from './cloud-bot-create'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import { useCloudBotPlacement, type CloudBotPlacement } from './cloud-bot-placement'
 import { useCloudBotNewBotForm, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { useContext } from 'react'
+import { CloudBotTemplateContext } from './cloud-bot-template'
 
 export type CloudBotNewBot = {
   /** Undefined where Orca Cloud isn't offered: a bot from a link, Hand to bot, a fixed computer list. */
@@ -26,11 +28,13 @@ export type CloudBotNewBot = {
 }
 
 export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNewBot {
-  const placement = useCloudBotPlacement()
+  // New bot from a cloud bot's copy: starts on Orca Cloud with its settings.
+  const template = useContext(CloudBotTemplateContext) ?? undefined
+  const placement = useCloudBotPlacement(Boolean(template))
   // Offered and picked together: if the account loses cloud.bots while picked, the computer comes back.
   const offered = eligible && placement.offered
   const active = offered && placement.selected
-  const form = useCloudBotNewBotForm(open && active)
+  const form = useCloudBotNewBotForm(open && active, template)
   return {
     placement: offered ? placement : undefined,
     active,
@@ -39,7 +43,7 @@ export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNew
       !busy && name.length > 0 && form.ready && !readingPicture,
     create: async (name, instructions, setBusy, close) => {
       setBusy(true)
-      const result = await createCloudBot({ name, instructions, form })
+      const result = await createCloudBot({ name, instructions, form, template })
         .catch(() => ({ ok: false as const, error: { code: 'unknown' as const, status: null } }))
         .finally(() => setBusy(false))
       if (!result.ok) {

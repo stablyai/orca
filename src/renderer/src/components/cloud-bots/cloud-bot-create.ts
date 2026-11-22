@@ -4,19 +4,22 @@
 import type { CloudBotsFailure } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import { cloudBotsCall, mutation } from './cloud-bots-call'
 import { cloudBotPolicyInput, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import type { CloudBotTemplate } from './cloud-bot-template'
 
 export type CloudBotCreated = { botId: string; name: string; checkId?: string }
 
 export async function createCloudBot({
   name,
   instructions,
-  form
+  form,
+  template
 }: {
   name: string
   instructions: string
   form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'>
+  template?: CloudBotTemplate
 }): Promise<{ ok: true; value: CloudBotCreated } | { ok: false; error: CloudBotsFailure }> {
-  const policy = cloudBotPolicyInput(form, instructions)
+  const policy = cloudBotPolicyInput(form, instructions, template)
   if (!policy) {
     return { ok: false, error: { code: 'invalid_params', status: null } }
   }

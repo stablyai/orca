@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { useCloudBotsAccess } from '../../cloud-bots/use-cloud-bots-access'
 import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDialog'
 import { BotSharePreview } from '../sharing/BotShareFlow'
 import { useBotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
@@ -23,6 +24,7 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloudBots = useCloudBotsAccess() !== 'off'
   const { read } = useBotShareLink(bot.id, undefined, useOrcaCloudSignedOut())
   const link = read.kind === 'read' ? read.link : undefined
   const value =
@@ -32,10 +34,23 @@ export function BotSharingGroup({
         ? t('bots.settingsView.sharingOn', 'On')
         : null
   return (
-    <SettingsInsetGroup>
+    <SettingsInsetGroup
+      foot={
+        cloudBots
+          ? t(
+              'bots.settingsView.shareCopyFoot',
+              'A copy is a new bot for whoever opens the link. To let people use this bot, change Who can ask.'
+            )
+          : undefined
+      }
+    >
       <SettingsInsetRow
         icon={link ? <Link2 /> : <Share2 />}
-        title={t('bots.settingsView.sharing', 'Sharing')}
+        title={
+          cloudBots
+            ? t('bots.settingsView.shareCopy', 'Share a copy')
+            : t('bots.settingsView.sharing', 'Sharing')
+        }
         value={value}
         page="sharing"
         onOpen={() => open('sharing')}
@@ -70,6 +85,7 @@ function BotShareLinkView({
   onShare: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloudBots = useCloudBotsAccess() !== 'off'
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const manageLinks = (
@@ -90,10 +106,16 @@ function BotShareLinkView({
     </Button>
   )
   const link = read.kind === 'read' ? read.link : null
+  const copyOnly = cloudBots
+    ? t(
+        'bots.share.copyOnlyFoot',
+        'A copy doesn’t give access to this bot. To let people use it, change Who can ask.'
+      )
+    : undefined
   if (!link) {
     return (
       <>
-        <SettingsInsetGroup>
+        <SettingsInsetGroup foot={copyOnly}>
           <SettingsInsetRow
             icon={<Share2 />}
             title={
@@ -129,7 +151,7 @@ function BotShareLinkView({
   }
   return (
     <>
-      <SettingsInsetGroup>
+      <SettingsInsetGroup foot={copyOnly}>
         <div
           data-row-icon=""
           className="flex min-w-0 flex-wrap items-start gap-2.5 py-2 pr-2.5 pl-3 text-[13px]"

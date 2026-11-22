@@ -54,6 +54,8 @@ import { useDeleteBot } from '../use-delete-bot'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
+import { BotWorkersRunOnRow } from './BotWorkersRunOnRow'
+import { useCloudBotsAccess } from '../../cloud-bots/use-cloud-bots-access'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
@@ -274,7 +276,11 @@ export function BotSettingsRoot({
   const computer = useBotComputerName(bot)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
-  const shareLabel = t('bots.settingsView.shareAction', 'Share')
+  // With Orca Cloud bots on, sharing names what it does: a copy, never access.
+  const cloudBots = useCloudBotsAccess() !== 'off'
+  const shareLabel = cloudBots
+    ? t('bots.settingsView.shareCopy', 'Share a copy')
+    : t('bots.settingsView.shareAction', 'Share')
   const [sharing, setSharing] = useState(false)
   const picture = useBotPictureSetting(bot, update)
   return (
@@ -339,11 +345,16 @@ export function BotSettingsRoot({
         />
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
-          title={t('bots.settingsView.computer', 'Computer')}
+          title={
+            cloudBots
+              ? t('bots.settingsView.botRunsOn', 'Bot runs on')
+              : t('bots.settingsView.computer', 'Computer')
+          }
           value={computer}
           page="computer"
           onOpen={() => open('computer')}
         />
+        {cloudBots ? <BotWorkersRunOnRow bot={bot} computer={computer} /> : null}
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}

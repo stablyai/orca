@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotNeedsYouList, type CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
-import { NEEDS_YOU } from './cloud-bots-api-fixtures'
+import { FIXTURE_NOW, NEEDS_YOU } from './cloud-bots-api-fixtures'
 import { BOT } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 const handlers: CloudBotNeedsYouHandlers = {
@@ -19,6 +19,7 @@ export const needsYou = defineFixture({
         items={NEEDS_YOU}
         handlers={handlers}
         botNames={new Map([[BOT, 'Payments bot']])}
+        now={FIXTURE_NOW}
       />
     </div>
   )
