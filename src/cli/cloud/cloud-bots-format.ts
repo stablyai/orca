@@ -18,6 +18,7 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
   waiting_host: 'Waiting for your computer',
   needs_you: 'Needs you',
   publishing: 'Opening PR',
+  waiting_review: 'Waiting for review',
   waiting_merge: 'Waiting to merge',
   finished: 'Finished',
   failed: 'Failed',
@@ -212,4 +213,69 @@ export function formatReplies(events: readonly TranscriptEvent[]): string[] {
   return events
     .filter((event) => event.kind === 'reply' || event.kind === 'question')
     .map((event) => (event.kind === 'question' ? `Question: ${event.body}` : event.body))
+}
+
+/** What a run waits on a person for, or null while it can move on its own (or has ended). */
+export type HumanWait =
+  | 'review'
+  | 'merge'
+  | 'answer'
+  | 'blocked'
+  | 'agent_login'
+  | 'computer'
+  | 'you'
+
+const HUMAN_WAIT_REASONS: Readonly<Record<string, HumanWait>> = {
+  question: 'answer',
+  review: 'review',
+  no_reviewer: 'review',
+  blocker: 'blocked',
+  agent_login_needed: 'agent_login',
+  host: 'computer'
+}
+
+export function humanWaitOf(run: Pick<RunSummary, 'phase' | 'waitReason'>): HumanWait | null {
+  if (run.phase === 'waiting_review') {
+    return 'review'
+  }
+  if (run.phase === 'waiting_merge') {
+    return 'merge'
+  }
+  if (run.phase === 'waiting_host') {
+    return 'computer'
+  }
+  const byReason = run.waitReason ? HUMAN_WAIT_REASONS[run.waitReason] : undefined
+  if (byReason) {
+    return byReason
+  }
+  return run.phase === 'needs_you' ? 'you' : null
+}
+
+/** The next step for a run that waits on a person (`ask --wait` stops there, DESIGN 4.5). */
+export function humanWaitHint(
+  run: Pick<RunDetail, 'runId' | 'phase' | 'waitReason' | 'publications'>
+): string[] {
+  const pr = run.publications.find((publication) => publication.prUrl)?.prUrl
+  switch (humanWaitOf(run)) {
+    case 'review':
+      return [
+        pr ? `The pull request waits for review: ${pr}` : 'It waits for review in the Orca app.'
+      ]
+    case 'merge':
+      return [
+        'It merges once the required checks pass. Cancel the merge in the Orca app or on your phone.'
+      ]
+    case 'answer':
+      return ['The bot has a question. Answer it in the Orca app or on your phone.']
+    case 'blocked':
+      return [`The bot is blocked. See why: orca cloud bots inspect ${run.runId}`]
+    case 'agent_login':
+      return ['The bot needs a new agent login. Its holder renews it in the Orca app.']
+    case 'computer':
+      return ['It waits for your computer to come online.']
+    case 'you':
+      return ['It waits on you. Open it in the Orca app or on your phone.']
+    case null:
+      return []
+  }
 }

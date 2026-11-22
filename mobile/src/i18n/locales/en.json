@@ -9040,7 +9040,8 @@
       "failed": "Failed",
       "stopped": "Stopped",
       "deliveryFailed": "Reply not delivered",
-      "unknown": "Updating"
+      "unknown": "Updating",
+      "waitingReview": "Waiting for review"
     },
     "wait": {
       "task": "Waiting on {{task}}",

@@ -5,7 +5,8 @@ import type { CloudEnrollment } from '../cloud/cloud-device-identity'
 import { forgetAllCloudAccess, useCloudHostRemoval } from '../cloud/cloud-session'
 import { useScreenFocused } from '../cloud/use-cloud-workspaces'
 import { cloudBotsFailureOf, loadCloudBotsCaller, type CloudBotsCall } from './cloud-bots-gateway'
-import { boardPollMs, isTerminalPhase } from './cloud-bots-display'
+import { isTerminalPhase } from './cloud-bots-display'
+import { boardPollMs } from './cloud-bots-poll'
 
 // React Query reads of cloud bots. Every read polls only while its screen is on top, and a 401
 // (this phone's session was revoked or expired) drops all cloud access, as cloud workspaces do.

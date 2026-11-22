@@ -3,8 +3,8 @@ import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../../src/shared/cloud-bots/clo
 import { RunBoard } from '../../../src/shared/cloud-bots/cloud-bots-board-wire'
 import { RunDetail } from '../../../src/shared/cloud-bots/cloud-bots-run-wire'
 import type { Translate } from '../i18n/mobile-i18n'
+import { boardPollMs } from './cloud-bots-poll'
 import {
-  boardPollMs,
   canCancelMerge,
   canFollowUp,
   canStop,
@@ -32,6 +32,7 @@ describe('cloud bots display', () => {
   it('names phases, waits and task states in the desktop’s words', () => {
     expect(runPhaseLabel('waiting_host', t)).toBe('Waiting for your computer')
     expect(runPhaseLabel('delivery_failed', t)).toBe('Reply not delivered')
+    expect(runPhaseLabel('waiting_review', t)).toBe('Waiting for review')
     expect(runPhaseLabel('unknown', t)).toBe('Updating')
     expect(waitReasonLabel('task:api', t)).toBe('Waiting on api')
     expect(waitReasonLabel('unknown', t)).toBeNull()
@@ -67,10 +68,17 @@ describe('cloud bots display', () => {
     expect(capabilityLine([], t)).toBe('View only')
   })
 
-  it('links only an https pull request as the review surface', () => {
+  it('links only a GitHub pull request as the review surface', () => {
     expect(reviewLink(run)).toBe('https://github.com/acme/payments/pull/12')
     expect(reviewLink({ publications: [] })).toBeNull()
+    expect(safeReviewUrl('https://github.com/acme/payments/pull/12')).toBe(
+      'https://github.com/acme/payments/pull/12'
+    )
     expect(safeReviewUrl('javascript:alert(1)')).toBeNull()
+    expect(safeReviewUrl('https://evil.example/acme/pull/12')).toBeNull()
+    expect(safeReviewUrl('https://github.com.evil.example/pull/12')).toBeNull()
+    expect(safeReviewUrl('https://user:pw@github.com/acme/pull/12')).toBeNull()
+    expect(safeReviewUrl('http://github.com/acme/pull/12')).toBeNull()
   })
 
   it('says the same thing for a denied run and a missing one', () => {

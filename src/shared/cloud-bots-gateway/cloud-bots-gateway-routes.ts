@@ -4,30 +4,32 @@
 import * as z from 'zod'
 import { GetBotResponse, ListBotsResponse } from '../cloud-bots/cloud-bots-wire'
 import {
+  AnswerQuestionRequest,
   AnswerQuestionResponse,
   CONVERSATION_EVENTS_MAX_WAIT_MS,
   ConversationEventsResponse,
   NeedsYouResponse,
+  PostMessageRequest,
   PostMessageResponse,
+  StartConversationRequest,
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
 import {
   ListRunsResponse,
   RUN_PHASES,
   RunDetail,
+  StopRunRequest,
   StopRunResponse
 } from '../cloud-bots/cloud-bots-run-wire'
 import { RUN_BOARD_MAX_WAIT_MS, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
-import { CancelMergeResponse } from '../cloud-bots/cloud-bots-merge-wire'
-import { WorkspaceAccessResponse } from '../cloud-bots/cloud-bots-inspect-wire'
+import { CancelMergeRequest, CancelMergeResponse } from '../cloud-bots/cloud-bots-merge-wire'
 import {
   ApprovalId,
   BotId,
   ConversationId,
   RunId,
   TaskKey,
-  WIRE_VERSION,
-  WorkspaceId
+  WIRE_VERSION
 } from '../cloud-bots/cloud-bots-wire-primitives'
 
 export const CLOUD_BOTS_GATEWAY_BASE = '/v1/team/cloud-bots'
@@ -80,6 +82,19 @@ const run = (runId: string) => `${CLOUD_BOTS_GATEWAY_BASE}/runs/${seg(RunId, run
 
 function textOf(text: unknown): string {
   const parsed = Text.safeParse(text)
+  if (!parsed.success) {
+    throw new InvalidParams()
+  }
+  return parsed.data
+}
+
+/**
+ * A mutation body read through its strict C1 request schema, so a body that drifts from the wire
+ * (a renamed or extra field) fails here and in tests, never on the server. A requestId the wire
+ * refuses is a bad parameter.
+ */
+function wire<T>(schema: z.ZodType<T>, body: unknown): T {
+  const parsed = schema.safeParse(body)
   if (!parsed.success) {
     throw new InvalidParams()
   }
@@ -154,55 +169,43 @@ export const ROUTES = {
   startConversation: route({
     method: 'POST',
     path: (p: { botId: string; text: string; publish?: 'off' }) => `${bot(p.botId)}/conversations`,
-    body: (p, requestId) => ({
-      v: WIRE_VERSION,
-      requestId,
-      text: textOf(p.text),
-      ...(p.publish === 'off' ? { publish: 'off' } : {})
-    }),
+    body: (p, requestId) =>
+      wire(StartConversationRequest, {
+        v: WIRE_VERSION,
+        requestId,
+        text: textOf(p.text),
+        ...(p.publish === 'off' ? { publish: 'off' } : {})
+      }),
     response: StartConversationResponse
   }),
   postMessage: route({
     method: 'POST',
     path: (p: { conversationId: string; text: string }) =>
       `${CLOUD_BOTS_GATEWAY_BASE}/conversations/${seg(ConversationId, p.conversationId)}/messages`,
-    body: (p, requestId) => ({ v: WIRE_VERSION, requestId, text: textOf(p.text) }),
+    body: (p, requestId) =>
+      wire(PostMessageRequest, { v: WIRE_VERSION, requestId, text: textOf(p.text) }),
     response: PostMessageResponse
   }),
   stopRun: route({
     method: 'POST',
     path: (p: { runId: string }) => `${run(p.runId)}/stop`,
-    body: (_p, requestId) => ({ v: WIRE_VERSION, requestId }),
+    body: (_p, requestId) => wire(StopRunRequest, { v: WIRE_VERSION, requestId }),
     response: StopRunResponse
   }),
   cancelMerge: route({
     method: 'POST',
     path: (p: { runId: string; taskKey: string }) =>
       `${run(p.runId)}/tasks/${seg(TaskKey, p.taskKey)}/merge/cancel`,
-    body: (_p, requestId) => ({ v: WIRE_VERSION, requestId }),
+    body: (_p, requestId) => wire(CancelMergeRequest, { v: WIRE_VERSION, requestId }),
     response: CancelMergeResponse
   }),
   answerQuestion: route({
     method: 'POST',
     path: (p: { approvalId: string; answer: string }) =>
       `${CLOUD_BOTS_GATEWAY_BASE}/approvals/${seg(ApprovalId, p.approvalId)}/answer`,
-    body: (p, requestId) => ({ v: WIRE_VERSION, requestId, answer: textOf(p.answer) }),
+    body: (p, requestId) =>
+      wire(AnswerQuestionRequest, { v: WIRE_VERSION, requestId, answer: textOf(p.answer) }),
     response: AnswerQuestionResponse
-  }),
-  workspaceAccess: route({
-    method: 'POST',
-    path: (p: {
-      runId: string
-      workspaceId: string
-      action: 'open' | 'grant' | 'wake' | 'lease'
-    }) => `${run(p.runId)}/workspaces/${seg(WorkspaceId, p.workspaceId)}/access`,
-    body: (p) => {
-      if (!['open', 'grant', 'wake', 'lease'].includes(p.action)) {
-        throw new InvalidParams()
-      }
-      return { v: WIRE_VERSION, action: p.action }
-    },
-    response: WorkspaceAccessResponse
   })
 } as const
 

@@ -47,11 +47,6 @@ function fixtureFor(method: string, path: string): unknown {
       () => run('CancelMergeResponse')
     ],
     [
-      'POST',
-      /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/workspaces\/cbw_[0-9a-f]{24}\/access$/,
-      () => run('WorkspaceAccessResponse')
-    ],
-    [
       'GET',
       /^\/v1\/team\/cloud-bots\/conversations\/cbc_[0-9a-f]{24}\/events$/,
       () => c1('ConversationEventsResponse')
@@ -74,6 +69,14 @@ function fixtureFor(method: string, path: string): unknown {
     ]
   ]
   return routes.find(([m, pattern]) => m === method && pattern.test(path))?.[2]()
+}
+
+/** A transcript page after `after`, as the connector pages it: `next` is the last seq returned. */
+function eventsAfter(fixture: unknown, after: string | null): unknown {
+  const page = fixture as { events: { seq: number }[]; next: number }
+  const from = Number(after ?? 0)
+  const events = page.events.filter((event) => event.seq > from)
+  return { ...page, events, next: events.at(-1)?.seq ?? from }
 }
 
 const error = (
@@ -120,7 +123,10 @@ export function createFakeCloudBotsGateway(options: FakeGatewayOptions = {}) {
     if (options.denied && url.pathname !== '/v1/team/cloud-bots') {
       return error(404, 'not_found', 'Not found.')
     }
-    const answer = fixtureFor(method, url.pathname)
+    const fixture = fixtureFor(method, url.pathname)
+    const answer = url.pathname.endsWith('/events')
+      ? eventsAfter(fixture, url.searchParams.get('after'))
+      : fixture
     if (answer === undefined) {
       return method === 'GET'
         ? error(404, 'not_found', 'Not found.')

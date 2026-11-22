@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCloudBotsGateway } from '../../shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
 import { BOT, CONV, RUN } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
+import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-run-wire-fixtures'
+import { createCloudBotsHandlers } from './cloud-bots'
+import type { CloudHandlerDeps } from './cloud-operations'
+import { nodeCloudCredentialFs } from './cloud-credentials'
 
 const { callMock, runtimeClientConstructorMock, serveOrcaAppMock, getDefaultUserDataPathMock } =
   vi.hoisted(() => ({
@@ -181,6 +185,101 @@ describe('orca cloud bots via main()', () => {
     await main(['cloud', 'bots', 'ask', '--text', 'hi', '--json'], home)
     expect(lastJson()).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
     expect(gateway.calls).toEqual([])
+  })
+
+  it('ask --wait stops at waiting_review with the PR to review, never polling through it', async () => {
+    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    const gateway = useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/runs/${RUN}`]: {
+          body: { ...detail, phase: 'waiting_review', waitReason: 'review' }
+        }
+      }
+    })
+    await main(
+      ['cloud', 'bots', 'ask', BOT, '--text', 'Fix it', '--wait', '--progress', 'none'],
+      home
+    )
+    expect(process.exitCode).toBeUndefined()
+    const text = out.join('\n')
+    expect(text).toContain('Waiting for review')
+    expect(text).toContain('The pull request waits for review: https://github.com/')
+    expect(
+      gateway.calls.filter((call) => call.path === `/v1/team/cloud-bots/runs/${RUN}`)
+    ).toHaveLength(1)
+  })
+
+  it('ask --wait --json says what the run waits on: a question, a merge, a blocker', async () => {
+    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    for (const [phase, waitReason, waitingOn] of [
+      ['needs_you', 'question', 'answer'],
+      ['waiting_merge', 'checks', 'merge'],
+      ['needs_you', 'blocker', 'blocked']
+    ] as const) {
+      useGateway({
+        answers: {
+          [`GET /v1/team/cloud-bots/runs/${RUN}`]: { body: { ...detail, phase, waitReason } }
+        }
+      })
+      out = []
+      await main(['cloud', 'bots', 'ask', BOT, '--text', 'Fix it', '--wait', '--json'], home)
+      expect(lastJson()).toMatchObject({ ok: true, result: { waitingOn, run: { phase } } })
+    }
+  })
+
+  it('ask --wait follows a working run until it waits for review, and reads every events page', async () => {
+    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    const phases = ['working', 'publishing', 'waiting_review']
+    const gateway = createFakeCloudBotsGateway()
+    const calls: string[] = []
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      calls.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
+      if (url.pathname === `/v1/team/cloud-bots/runs/${RUN}`) {
+        return Response.json({
+          ...detail,
+          phase: phases.shift() ?? 'waiting_review',
+          waitReason: null
+        })
+      }
+      return gateway.fetch(input, init)
+    }) as typeof fetch
+    let clock = 0
+    const deps: CloudHandlerDeps = {
+      env: { ORCA_CLOUD_TOKEN: 'orca_sk_test', ORCA_CLOUD_API_URL: 'https://cloud.test' },
+      fetch: (input, init) => fetchImpl(input, init),
+      fs: nodeCloudCredentialFs,
+      home,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms
+      },
+      readStdin: async () => null
+    }
+    await createCloudBotsHandlers(() => deps)['cloud bots ask']!({
+      flags: new Map<string, string | boolean>([
+        ['bot', BOT],
+        ['text', 'Fix it'],
+        ['wait', true],
+        ['progress', 'none']
+      ]),
+      json: true,
+      cwd: home,
+      get client(): never {
+        throw new Error('no runtime client')
+      }
+    })
+    expect(lastJson()).toMatchObject({
+      ok: true,
+      result: { waitingOn: 'review', run: { phase: 'waiting_review' } }
+    })
+    expect(calls.filter((call) => call === `GET /v1/team/cloud-bots/runs/${RUN}`)).toHaveLength(3)
+    expect(clock).toBe(10_000)
+    // Pages through the transcript: the first page, then one that comes back empty.
+    expect(calls.filter((call) => call.includes('/events'))).toEqual([
+      `GET /v1/team/cloud-bots/conversations/${CONV}/events?after=0`,
+      expect.stringMatching(new RegExp(`/conversations/${CONV}/events\\?after=[1-9]`))
+    ])
   })
 
   it('offers a retry key when the request may have gone through', async () => {

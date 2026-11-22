@@ -16,6 +16,7 @@ import {
   TERMINAL_RUN_PHASES,
   type RunDetail
 } from '../../shared/cloud-bots/cloud-bots-run-wire'
+import type { TranscriptEvent } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { gatewayFor, type Gateway } from './cloud-bots-gateway'
 import { formatElapsed, printCloudResult } from './cloud-format'
 import type { CloudHandlerDeps } from './cloud-operations'
@@ -24,6 +25,8 @@ import {
   formatBot,
   formatBotList,
   formatReplies,
+  humanWaitHint,
+  humanWaitOf,
   formatRun,
   formatRunList,
   runPhaseLine
@@ -34,8 +37,11 @@ const RUN_ID = /^cbr_[0-9a-f]{24}$/
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
 const RUN_POLL_MS = 5000
 const DEFAULT_WAIT_MS = 60 * 60_000
-/** A run stops being followed once it finishes or waits on a person. */
-const SETTLED: ReadonlySet<string> = new Set([...TERMINAL_RUN_PHASES, 'needs_you', 'waiting_merge'])
+/** A run stops being followed once it ends or waits on a person (review, merge, an answer, a blocker). */
+const settled = (run: RunDetail) => TERMINAL.has(run.phase) || humanWaitOf(run) !== null
+const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_PHASES)
+/** Events pages read for `ask --wait` replies; a conversation longer than this is cut, never looped. */
+const MAX_EVENT_PAGES = 20
 
 async function resolveBotId(api: Gateway, selector: string): Promise<string> {
   if (BOT_ID.test(selector)) {
@@ -100,7 +106,7 @@ async function followRun(
   const deadline = deps.now() + options.timeoutMs
   let run = await api.call('getRun', { runId })
   options.progress.phase(run.phase, runPhaseLine(run), { runId })
-  while (!SETTLED.has(run.phase)) {
+  while (!settled(run)) {
     if (deps.now() >= deadline) {
       throw new RuntimeClientError(
         'cloud_bots_wait_timeout',
@@ -116,6 +122,21 @@ async function followRun(
     }
   }
   return run
+}
+
+/** The run's transcript events, every page (`next` until no more), within MAX_EVENT_PAGES. */
+async function runEvents(api: Gateway, conversationId: string, runId: string) {
+  const events: TranscriptEvent[] = []
+  let after = 0
+  for (let page = 0; page < MAX_EVENT_PAGES; page++) {
+    const answer = await api.call('conversationEvents', { conversationId, after })
+    events.push(...answer.events)
+    if (answer.events.length === 0 || answer.next <= after) {
+      break
+    }
+    after = answer.next
+  }
+  return events.filter((event) => event.runId === runId)
 }
 
 export function createCloudBotsHandlers(
@@ -235,8 +256,7 @@ export function createCloudBotsHandlers(
         timeoutMs: timeoutSeconds !== undefined ? timeoutSeconds * 1000 : DEFAULT_WAIT_MS,
         progress
       })
-      const { events } = await api.call('conversationEvents', { conversationId })
-      const replies = formatReplies(events.filter((event) => event.runId === runId))
+      const replies = formatReplies(await runEvents(api, conversationId, runId))
       if (run.phase === 'failed' || run.phase === 'stopped' || run.phase === 'delivery_failed') {
         throw new RuntimeClientError(
           `cloud_bots_run_${run.phase}`,
@@ -248,10 +268,12 @@ export function createCloudBotsHandlers(
           }
         )
       }
-      printCloudResult({ runId, conversationId, turnId, run, replies }, json, (value) =>
+      const waitingOn = humanWaitOf(run)
+      printCloudResult({ runId, conversationId, turnId, run, replies, waitingOn }, json, (value) =>
         [
           formatRun(value.run, deps.now()),
-          ...(value.replies.length > 0 ? ['', ...value.replies] : [])
+          ...(value.replies.length > 0 ? ['', ...value.replies] : []),
+          ...(value.waitingOn ? ['', ...humanWaitHint(value.run)] : [])
         ].join('\n')
       )
     }

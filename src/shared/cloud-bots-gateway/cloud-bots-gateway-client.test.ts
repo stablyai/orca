@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APPROVAL, BOT, CONV, RUN, WORKSPACE } from '../cloud-bots/cloud-bots-wire-fixture-samples'
+import { APPROVAL, BOT, CONV, RUN } from '../cloud-bots/cloud-bots-wire-fixture-samples'
 import { createCloudBotsGatewayClient } from './cloud-bots-gateway-client'
 import { createFakeCloudBotsGateway } from './cloud-bots-gateway-fake.test-fixture'
 
@@ -56,16 +56,12 @@ describe('cloud-bots gateway client', () => {
     expect((await api.call('answerQuestion', { approvalId: APPROVAL, answer: 'Yes' })).ok).toBe(
       true
     )
-    expect(
-      (await api.call('workspaceAccess', { runId: RUN, workspaceId: WORKSPACE, action: 'open' })).ok
-    ).toBe(true)
     expect(gateway.calls.map((call) => call.body)).toEqual([
       { v: 1, requestId: 'req-000001', text: 'Fix the flaky test' },
       { v: 1, requestId: 'req-000002', text: 'And the docs' },
       { v: 1, requestId: 'req-000003' },
       { v: 1, requestId: 'req-000004' },
-      { v: 1, requestId: 'req-000005', answer: 'Yes' },
-      { v: 1, action: 'open' }
+      { v: 1, requestId: 'req-000005', answer: 'Yes' }
     ])
   })
 
@@ -77,6 +73,11 @@ describe('cloud-bots gateway client', () => {
     })
     expect((await api.call('startConversation', { botId: BOT, text: '   ' })).ok).toBe(false)
     expect((await api.call('listRuns', { phase: 'bogus' })).ok).toBe(false)
+    // Bodies go through the strict C1 request schemas: a requestId the wire refuses never leaves.
+    expect(await api.call('stopRun', { runId: RUN }, { requestId: 'short' })).toEqual({
+      ok: false,
+      error: { code: 'invalid_params', status: null }
+    })
     expect(gateway.calls).toEqual([])
   })
 

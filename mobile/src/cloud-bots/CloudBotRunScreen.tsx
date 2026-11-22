@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -16,6 +16,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { CloudBotBoardSummary } from './CloudBotBoardSummary'
 import { CloudBotComposer } from './CloudBotComposer'
+import { retryableRequestIds } from './cloud-bots-request-id'
 import { cloudBotsFailureOf } from './cloud-bots-gateway'
 import {
   canFollowUp,
@@ -59,6 +60,8 @@ export function CloudBotRunScreen(props: { runId: string }) {
   )
   const needsYou = useCloudBotsNeedsYou(enrollment)
   const [confirmStop, setConfirmStop] = useState(false)
+  // One stop per screen: a retried tap replays the first stop instead of sending another.
+  const stopIds = useRef(retryableRequestIds())
   const [actionError, setActionError] = useState<string | null>(null)
   const refresh = () =>
     queryClient.invalidateQueries({
@@ -85,7 +88,10 @@ export function CloudBotRunScreen(props: { runId: string }) {
     setConfirmStop(false)
     setActionError(null)
     try {
-      await request((call) => call('stopRun', { runId: run.runId }))
+      await request((call) =>
+        call('stopRun', { runId: run.runId }, { requestId: stopIds.current.idFor(run.runId) })
+      )
+      stopIds.current.settled()
       void refresh()
     } catch (failure) {
       setActionError(failureMessage(failureState(cloudBotsFailureOf(failure)), t))

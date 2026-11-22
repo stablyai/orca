@@ -306,6 +306,33 @@ describe('cloud bots on the phone', () => {
     expect(rows(root).some((row) => row.props.subtitle === 'the checks failed')).toBe(true)
   })
 
+  it('reuses one request id when a failed stop is tried again', async () => {
+    const gateway = useGateway({
+      answers: {
+        [`POST /v1/team/cloud-bots/runs/${RUN}/stop`]: {
+          status: 503,
+          body: { error: { code: 'unavailable', message: 'Down.' } }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    const confirm = () =>
+      root.find((node) => String(node.type) === 'ConfirmModal').props.onConfirm()
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        confirm()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
+    const stops = gateway.calls.filter(
+      (call) => call.path === `/v1/team/cloud-bots/runs/${RUN}/stop`
+    )
+    expect(stops).toHaveLength(2)
+    expect((stops[0]!.body as { requestId: string }).requestId).toBe(
+      (stops[1]!.body as { requestId: string }).requestId
+    )
+  })
+
   it('asks a bot from its screen and opens the new run', async () => {
     const gateway = useGateway()
     const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))

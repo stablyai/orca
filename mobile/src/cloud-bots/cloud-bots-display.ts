@@ -29,6 +29,8 @@ export function runPhaseLabel(phase: string, t: Translate): string {
       return t('cloudBots.phase.needsYou', 'Needs you')
     case 'publishing':
       return t('cloudBots.phase.publishing', 'Opening PR')
+    case 'waiting_review':
+      return t('cloudBots.phase.waitingReview', 'Waiting for review')
     case 'waiting_merge':
       return t('cloudBots.phase.waitingMerge', 'Waiting to merge')
     case 'finished':
@@ -312,20 +314,19 @@ export function capabilityLine(capabilities: readonly string[], t: Translate): s
 
 /** Only an https pull request link leaves the app; anything else is not a review surface. */
 export function safeReviewUrl(url: string | null): string | null {
-  return url?.startsWith('https://') ? url : null
-}
-
-/**
- * The gap between board polls, or false to stop: only while the screen is on top and the run is
- * live, and never after a 403 or 404 (a DM or private-channel run's board is its creator's alone,
- * DESIGN 13.19; a lost grant reads the same).
- */
-export function boardPollMs(state: {
-  focused: boolean
-  live: boolean
-  /** The last poll's failure status, if it failed. */
-  status?: number | null
-}): number | false {
-  const refused = state.status === 403 || state.status === 404
-  return state.focused && state.live && !refused ? 1_000 : false
+  // Only a GitHub page: the PR link opens outside Orca, so nothing else may ride on it.
+  if (!url) {
+    return null
+  }
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' &&
+      parsed.hostname === 'github.com' &&
+      !parsed.username &&
+      !parsed.password
+      ? url
+      : null
+  } catch {
+    return null
+  }
 }
