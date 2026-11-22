@@ -5,7 +5,7 @@ import type { CloudEnrollment } from '../cloud/cloud-device-identity'
 import { forgetAllCloudAccess, useCloudHostRemoval } from '../cloud/cloud-session'
 import { useScreenFocused } from '../cloud/use-cloud-workspaces'
 import { cloudBotsFailureOf, loadCloudBotsCaller, type CloudBotsCall } from './cloud-bots-gateway'
-import { isTerminalPhase } from './cloud-bots-display'
+import { boardPollMs, isTerminalPhase } from './cloud-bots-display'
 
 // React Query reads of cloud bots. Every read polls only while its screen is on top, and a 401
 // (this phone's session was revoked or expired) drops all cloud access, as cloud workspaces do.
@@ -57,7 +57,8 @@ type Enrollment = CloudEnrollment | null | undefined
 
 const sessionOf = (enrollment: Enrollment) => enrollment?.deviceSessionId ?? null
 
-const isRefusal = (error: unknown) => {
+/** A 403 or 404: the caller may not see this (a private run, a lost grant) or it no longer exists. */
+export const isRefusal = (error: unknown) => {
   const status = cloudBotsFailureOf(error)?.status
   return status === 403 || status === 404
 }
@@ -143,7 +144,12 @@ export function useCloudBotRun(enrollment: Enrollment, runId: string) {
     enabled: sessionOf(enrollment) !== null,
     queryFn: ({ signal }) => request((call) => call('getRun', { runId }, { signal })),
     refetchInterval: (query) =>
-      focused && query.state.data && !isTerminalPhase(query.state.data.phase) ? 10_000 : false,
+      focused &&
+      query.state.data &&
+      !isRefusal(query.state.error) &&
+      !isTerminalPhase(query.state.data.phase)
+        ? 10_000
+        : false,
     retry: retryUnlessRefused
   })
 }
@@ -173,7 +179,8 @@ export function useCloudBotBoard(enrollment: Enrollment, runId: string, live: bo
       return board
     },
     // A tick while a poll is in flight joins it (React Query dedupes), so this is the gap between polls.
-    refetchInterval: focused && live ? 1_000 : false,
+    refetchInterval: (query) =>
+      boardPollMs({ focused, live, status: cloudBotsFailureOf(query.state.error)?.status }),
     retry: retryUnlessRefused
   })
 }

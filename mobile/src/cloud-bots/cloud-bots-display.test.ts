@@ -4,6 +4,7 @@ import { RunBoard } from '../../../src/shared/cloud-bots/cloud-bots-board-wire'
 import { RunDetail } from '../../../src/shared/cloud-bots/cloud-bots-run-wire'
 import type { Translate } from '../i18n/mobile-i18n'
 import {
+  boardPollMs,
   canCancelMerge,
   canFollowUp,
   canStop,
@@ -92,5 +93,13 @@ describe('cloud bots display', () => {
     expect(ids.idFor('hello again')).toBe('id-2')
     ids.settled()
     expect(ids.idFor('hello again')).toBe('id-3')
+  })
+  it('polls the board only while focused and live, and never after a 403 or 404', () => {
+    expect(boardPollMs({ focused: true, live: true })).toBe(1_000)
+    expect(boardPollMs({ focused: true, live: true, status: 503 })).toBe(1_000)
+    expect(boardPollMs({ focused: false, live: true })).toBe(false)
+    expect(boardPollMs({ focused: true, live: false })).toBe(false)
+    expect(boardPollMs({ focused: true, live: true, status: 404 })).toBe(false)
+    expect(boardPollMs({ focused: true, live: true, status: 403 })).toBe(false)
   })
 })

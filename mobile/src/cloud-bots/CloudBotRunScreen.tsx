@@ -31,6 +31,7 @@ import {
 } from './cloud-bots-display'
 import {
   cloudBotsKeys,
+  isRefusal,
   useCloudBotBoard,
   useCloudBotRun,
   useCloudBotsNeedsYou,
@@ -65,7 +66,8 @@ export function CloudBotRunScreen(props: { runId: string }) {
     })
 
   const title = run?.title ?? run?.repoFullName ?? t('cloudBots.run.title', 'Run')
-  if (!run) {
+  // A refusal after an earlier answer (a lost grant, a run that became private) hides the stale copy.
+  if (!run || isRefusal(runQuery.error)) {
     return (
       <SettingsScreen title={title} onBack={() => router.back()}>
         <SettingsSection first>
@@ -127,7 +129,14 @@ export function CloudBotRunScreen(props: { runId: string }) {
         <ListRow key="repo" title={run.repoFullName} value={run.baseRef} />
         {run.outcomeSummary ? <ListRow key="outcome" title={run.outcomeSummary} wrapTitle /> : null}
       </SettingsSection>
-      {board.data ? <CloudBotBoardSummary board={board.data} /> : null}
+      {board.data && !isRefusal(board.error) ? <CloudBotBoardSummary board={board.data} /> : null}
+      {isRefusal(board.error) ? (
+        <SettingsSection title={t('cloudBots.board.title', 'Progress')}>
+          <SettingsEmptyRow>
+            {failureMessage(failureState(cloudBotsFailureOf(board.error)), t)}
+          </SettingsEmptyRow>
+        </SettingsSection>
+      ) : null}
       {run.tasks.length > 0 ? (
         <SettingsSection title={t('cloudBots.run.tasks', 'Tasks')}>
           {run.tasks.map((task) => (

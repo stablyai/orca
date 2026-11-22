@@ -271,6 +271,41 @@ describe('cloud bots on the phone', () => {
     expect(titles(root)).toEqual([])
   })
 
+  it('says a run’s board is unavailable when it answers 404, and keeps the run', async () => {
+    // A DM or private-channel run's board is its creator's alone (DESIGN 13.19); a lost grant reads the same.
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/runs/${RUN}/board`]: {
+          status: 404,
+          body: { error: { code: 'not_found', message: 'Not found.' } }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(titles(root)).toContain('Needs you')
+    expect(titles(root)).not.toContain('Workers')
+    expect(text(root)).toContain('You don’t have access to this run, or it no longer exists.')
+  })
+
+  it('shows a failed task’s fixed reason verbatim', async () => {
+    const board = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunBoard[0] as { tasks: Record<string, unknown>[] }
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/runs/${RUN}/board`]: {
+          body: {
+            ...board,
+            tasks: [
+              { ...board.tasks[0], state: 'failed', blockedReason: 'the checks failed' },
+              ...board.tasks.slice(1)
+            ]
+          }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(rows(root).some((row) => row.props.subtitle === 'the checks failed')).toBe(true)
+  })
+
   it('asks a bot from its screen and opens the new run', async () => {
     const gateway = useGateway()
     const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))
