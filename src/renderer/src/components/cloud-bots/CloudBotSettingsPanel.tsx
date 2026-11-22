@@ -3,6 +3,7 @@
 import React, { useState } from 'react'
 import { Cloud, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
 import type {
@@ -57,7 +58,7 @@ export function CloudBotSettingsPanel({
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
         <SettingsInsetRow
           icon={<Cloud />}
-          title="Orca Cloud"
+          title={ORCA_CLOUD_LABEL}
           detail={t(
             'cloudBots.settings.runsOnDetail',
             'Its own machine, while your computer is off'

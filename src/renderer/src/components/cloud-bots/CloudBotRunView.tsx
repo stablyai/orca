@@ -22,7 +22,8 @@ function sourceLabel(source: RunDetail['source'], t: Translate): string {
       return 'GitHub'
     case 'schedule':
       return t('cloudBots.source.schedule', 'a schedule')
-    default:
+    case 'orca':
+    case 'unknown':
       return 'Orca'
   }
 }

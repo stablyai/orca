@@ -10,7 +10,7 @@ import {
   RUN_LIST,
   installCloudBotsFixtureApi,
   ok
-} from './cloud-bots-fixture-data'
+} from './cloud-bots-api-fixtures'
 import { BOT, bot, me } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import type { BotSummary } from '../../../../shared/cloud-bots/cloud-bots-wire'
 

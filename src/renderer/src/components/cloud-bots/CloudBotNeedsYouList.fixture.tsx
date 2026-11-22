@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotNeedsYouList, type CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
-import { NEEDS_YOU } from './cloud-bots-fixture-data'
+import { NEEDS_YOU } from './cloud-bots-api-fixtures'
 import { BOT } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 const handlers: CloudBotNeedsYouHandlers = {

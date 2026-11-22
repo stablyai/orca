@@ -264,4 +264,4 @@ export function installCloudAgentLoginFixture(state: 'active' | 'none' | 'expire
   }
 }
 
-export { RUNS, RUN_LIST, fixtureRun } from './cloud-bots-fixture-runs'
+export { RUNS, RUN_LIST, fixtureRun } from './cloud-bots-run-fixtures'

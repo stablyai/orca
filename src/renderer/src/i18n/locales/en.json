@@ -33683,7 +33683,8 @@
       "rerun": "Check again",
       "approvalCheck": "Different-approver check",
       "ciIsolation": "CI on bot PRs",
-      "baseline": "Checked at {{sha}}"
+      "baseline": "Checked at {{sha}}",
+      "claudeVersion": "Claude Code {{version}}"
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",

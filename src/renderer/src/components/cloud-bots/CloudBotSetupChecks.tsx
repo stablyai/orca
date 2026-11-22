@@ -49,7 +49,8 @@ function StepIcon({ state }: { state: Step['state'] }): React.JSX.Element {
       )
     case 'skipped':
       return <CircleMinus className="size-3.5 text-muted-foreground" />
-    default:
+    case 'pending':
+    case 'unknown':
       return <CircleDashed className="size-3.5 text-muted-foreground" />
   }
 }
@@ -94,7 +95,9 @@ export function CloudBotSetupChecks({
             sha: checks.baseline.pinnedSha.slice(0, 7)
           })}
           {checks.baseline.toolVersions.claude
-            ? ` · Claude Code ${checks.baseline.toolVersions.claude}`
+            ? ` · ${t('cloudBots.setup.claudeVersion', 'Claude Code {{version}}', {
+                version: checks.baseline.toolVersions.claude
+              })}`
             : ''}
           {checks.baseline.imageRevision ? ` · ${checks.baseline.imageRevision}` : ''}
         </p>

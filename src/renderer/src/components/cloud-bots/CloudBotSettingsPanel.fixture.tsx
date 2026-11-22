@@ -2,7 +2,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { CloudBotOrgSettingsView } from './CloudBotOrgSettings'
 import { CloudBotDesignateMenuView } from './CloudBotDesignateMenu'
-import { BOT_DETAIL, CHECKS, FIXTURE_ME } from './cloud-bots-fixture-data'
+import { BOT_DETAIL, CHECKS, FIXTURE_ME } from './cloud-bots-api-fixtures'
 import { USER_B } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
 

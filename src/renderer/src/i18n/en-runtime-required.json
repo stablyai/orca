@@ -23,12 +23,23 @@
     "statusCount_one": "{{count}} CLI update",
     "statusCount_other": "{{count}} CLI updates"
   },
+  "agentHostPanel": {
+    "recipeEnvDetailNoKeys_one": "{{count}} variable, none that look like keys. The recipe decides what reaches the VM.",
+    "recipeEnvDetailNoKeys_other": "{{count}} variables, none that look like keys. The recipe decides what reaches the VM.",
+    "recipeEnvDetailOneKey_one": "{{count}} variable, including 1 that looks like a key ({{names}}). The recipe decides what reaches the VM.",
+    "recipeEnvDetailOneKey_other": "{{count}} variables, including 1 that looks like a key ({{names}}). The recipe decides what reaches the VM.",
+    "recipeEnvDetail_one": "{{count}} variable, including {{keys}} that look like keys ({{names}}). The recipe decides what reaches the VM.",
+    "recipeEnvDetail_other": "{{count}} variables, including {{keys}} that look like keys ({{names}}). The recipe decides what reaches the VM."
+  },
   "agentLaunch": {
     "opencode": {
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice."
     }
+  },
+  "agentSources": {
+    "shared": "Personal accounts aren’t used in shared workspaces."
   },
   "aiVault": {
     "scanIssues": {
@@ -227,12 +238,45 @@
           "tokensAndCost_other": "{{tokens}} tokens · {{cost}}"
         }
       },
+      "billing": {
+        "plans": {
+          "sandboxHoursLeftResets_one": "{{count}} sandbox hour left · resets {{date}}",
+          "sandboxHoursLeftResets_other": "{{count}} sandbox hours left · resets {{date}}",
+          "seatsBilled_one": "{{count}} seat · {{billed}}",
+          "seatsBilled_other": "{{count}} seats · {{billed}}"
+        },
+        "sandboxHoursLeftCount_one": "{{count}} sandbox hour left",
+        "sandboxHoursLeftCount_other": "{{count}} sandbox hours left",
+        "sandboxHoursOverIncluded_one": "{{count}} sandbox hour over the included amount this month",
+        "sandboxHoursOverIncluded_other": "{{count}} sandbox hours over the included amount this month",
+        "teamUsedAllOverageOff": "Your team has used all of this month’s sandbox hours. Running sandboxes go to sleep and new ones can’t start. Turn on overage to keep going.",
+        "teamUsedAllOverageOn": "Your team has used all of this month’s sandbox hours. Overage is on, up to your {{cap}} spend cap.",
+        "teamUsedPercent": "Your team has used {{percent}}% of this month’s sandbox hours.",
+        "trialHoursLeft_one": "Trial · {{count}} sandbox hour left",
+        "trialHoursLeft_other": "Trial · {{count}} sandbox hours left",
+        "trialHoursUsed_one": "{{used}} of {{count}} sandbox hour used",
+        "trialHoursUsed_other": "{{used}} of {{count}} sandbox hours used"
+      },
       "browser-pane": {
         "markup": {
           "errorAttach": "Could not attach the markup screenshot.",
           "errorCapture": "Could not capture the page to draw on.",
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
+      },
+      "cloudWorkspaces": {
+        "errorSeatSandboxLimitOwner_one": "{{name}} already has {{count}} sandbox running. This workspace runs on their seat, so ask them to put it to sleep, then try again.",
+        "errorSeatSandboxLimitOwner_other": "{{name}} already has {{count}} sandboxes running. This workspace runs on their seat, so ask them to put one to sleep, then try again.",
+        "errorSeatSandboxLimitSelf_one": "You already have {{count}} sandbox running, the most one seat can run. Put it to sleep or delete it, then try again.",
+        "errorSeatSandboxLimitSelf_other": "You already have {{count}} sandboxes running, the most one seat can run. Put one to sleep or delete it, then try again.",
+        "errorTeamSandboxLimitNoSeat_one": "Your team can run {{count}} sandbox at once. Put it to sleep or delete it, then try again.",
+        "errorTeamSandboxLimitNoSeat_other": "Your team can run {{count}} sandboxes at once. Put one to sleep or delete it, then try again.",
+        "errorTeamSandboxLimit_one": "Your team can run {{count}} sandbox at once ({{perSeat}} per seat). Put it to sleep or delete it, then try again.",
+        "errorTeamSandboxLimit_other": "Your team can run {{count}} sandboxes at once ({{perSeat}} per seat). Put one to sleep or delete it, then try again.",
+        "errorTrialSandboxLimit_one": "Your trial can run {{count}} sandbox at once. Put it to sleep or delete it, then try again.",
+        "errorTrialSandboxLimit_other": "Your trial can run {{count}} sandboxes at once. Put one to sleep or delete it, then try again.",
+        "rowSandboxHours_one": "{{hours}} sandbox hour",
+        "rowSandboxHours_other": "{{hours}} sandbox hours"
       },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
@@ -367,6 +411,14 @@
           "selector": {
             "teamCount_one": "{{count}} team",
             "teamCount_other": "{{count}} teams"
+          }
+        }
+      },
+      "new": {
+        "workspace": {
+          "RunTargetCombobox": {
+            "orcaCloudSandboxHoursLeft_one": "{{hours}} sandbox hour left",
+            "orcaCloudSandboxHoursLeft_other": "{{hours}} sandbox hours left"
           }
         }
       },
@@ -833,6 +885,11 @@
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
           "permissionsRequired_other": "{{value0}} permissions required before agents can operate app windows."
         },
+        "orcaCloudPredictiveWake": {
+          "description": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Early wakes add to your usage.",
+          "description_one": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minute. Early wakes add to your usage.",
+          "description_other": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minutes. Early wakes add to your usage."
+        },
         "repository": {
           "search": {
             "keepForkUpToDate": "Keep Fork Up to Date"
@@ -881,11 +938,6 @@
           "imported_other": "Imported {{value0}} themes",
           "over_limit_one": "Importing these themes would exceed the {{value0}} custom terminal theme limit. Deselect {{value1}} new theme and try again.",
           "over_limit_other": "Importing these themes would exceed the {{value0}} custom terminal theme limit. Deselect {{value1}} new themes and try again."
-        },
-        "orcaCloudPredictiveWake": {
-          "description": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Early wakes add to your usage.",
-          "description_one": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minute. Early wakes add to your usage.",
-          "description_other": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minutes. Early wakes add to your usage."
         }
       },
       "sidebar": {
@@ -1275,6 +1327,10 @@
         "unavailableCount_one": "{{count}} unavailable",
         "unavailableCount_other": "{{count}} unavailable"
       },
+      "teamMfa": {
+        "soonTitle_one": "{{value0}} requires two-factor authentication in {{count}} day",
+        "soonTitle_other": "{{value0}} requires two-factor authentication in {{count}} days"
+      },
       "terminal": {
         "pane": {
           "TerminalErrorToast": {
@@ -1299,51 +1355,6 @@
             }
           }
         }
-      },
-      "billing": {
-        "plans": {
-          "sandboxHoursLeftResets_one": "{{count}} sandbox hour left · resets {{date}}",
-          "sandboxHoursLeftResets_other": "{{count}} sandbox hours left · resets {{date}}",
-          "seatsBilled_one": "{{count}} seat · {{billed}}",
-          "seatsBilled_other": "{{count}} seats · {{billed}}"
-        },
-        "sandboxHoursLeftCount_one": "{{count}} sandbox hour left",
-        "sandboxHoursLeftCount_other": "{{count}} sandbox hours left",
-        "sandboxHoursOverIncluded_one": "{{count}} sandbox hour over the included amount this month",
-        "sandboxHoursOverIncluded_other": "{{count}} sandbox hours over the included amount this month",
-        "teamUsedAllOverageOff": "Your team has used all of this month’s sandbox hours. Running sandboxes go to sleep and new ones can’t start. Turn on overage to keep going.",
-        "teamUsedAllOverageOn": "Your team has used all of this month’s sandbox hours. Overage is on, up to your {{cap}} spend cap.",
-        "teamUsedPercent": "Your team has used {{percent}}% of this month’s sandbox hours.",
-        "trialHoursLeft_one": "Trial · {{count}} sandbox hour left",
-        "trialHoursLeft_other": "Trial · {{count}} sandbox hours left",
-        "trialHoursUsed_one": "{{used}} of {{count}} sandbox hour used",
-        "trialHoursUsed_other": "{{used}} of {{count}} sandbox hours used"
-      },
-      "cloudWorkspaces": {
-        "errorSeatSandboxLimitOwner_one": "{{name}} already has {{count}} sandbox running. This workspace runs on their seat, so ask them to put it to sleep, then try again.",
-        "errorSeatSandboxLimitOwner_other": "{{name}} already has {{count}} sandboxes running. This workspace runs on their seat, so ask them to put one to sleep, then try again.",
-        "errorSeatSandboxLimitSelf_one": "You already have {{count}} sandbox running, the most one seat can run. Put it to sleep or delete it, then try again.",
-        "errorSeatSandboxLimitSelf_other": "You already have {{count}} sandboxes running, the most one seat can run. Put one to sleep or delete it, then try again.",
-        "errorTeamSandboxLimitNoSeat_one": "Your team can run {{count}} sandbox at once. Put it to sleep or delete it, then try again.",
-        "errorTeamSandboxLimitNoSeat_other": "Your team can run {{count}} sandboxes at once. Put one to sleep or delete it, then try again.",
-        "errorTeamSandboxLimit_one": "Your team can run {{count}} sandbox at once ({{perSeat}} per seat). Put it to sleep or delete it, then try again.",
-        "errorTeamSandboxLimit_other": "Your team can run {{count}} sandboxes at once ({{perSeat}} per seat). Put one to sleep or delete it, then try again.",
-        "errorTrialSandboxLimit_one": "Your trial can run {{count}} sandbox at once. Put it to sleep or delete it, then try again.",
-        "errorTrialSandboxLimit_other": "Your trial can run {{count}} sandboxes at once. Put one to sleep or delete it, then try again.",
-        "rowSandboxHours_one": "{{hours}} sandbox hour",
-        "rowSandboxHours_other": "{{hours}} sandbox hours"
-      },
-      "new": {
-        "workspace": {
-          "RunTargetCombobox": {
-            "orcaCloudSandboxHoursLeft_one": "{{hours}} sandbox hour left",
-            "orcaCloudSandboxHoursLeft_other": "{{hours}} sandbox hours left"
-          }
-        }
-      },
-      "teamMfa": {
-        "soonTitle_one": "{{value0}} requires two-factor authentication in {{count}} day",
-        "soonTitle_other": "{{value0}} requires two-factor authentication in {{count}} days"
       },
       "worktree": {
         "creation": {
@@ -1902,6 +1913,130 @@
       "manyOtherSites_other": "Read and change your data on {{hosts}} and {{count}} other sites"
     }
   },
+  "cloudBots": {
+    "diff": {
+      "summary_one": "{{count}} file changed",
+      "summary_other": "{{count}} files changed"
+    },
+    "merge": {
+      "armed": "{{pr}} merges when checks pass",
+      "ask": "Merge when ready",
+      "blocked": "{{pr}} can’t merge: {{reason}}",
+      "blockedBy": "{{pr}} can’t merge yet: {{blocker}}",
+      "cancel": "Don’t merge",
+      "disarmed": "{{pr}}: auto-merge turned off",
+      "disarmedGithub": "{{pr}}: auto-merge turned off on GitHub",
+      "unavailable": "{{pr}} is open; the repo doesn’t allow auto-merge"
+    },
+    "mergeBlocked": {
+      "checks": "checks failed",
+      "conflict": "merge conflict",
+      "headMoved": "the branch moved",
+      "other": "GitHub refused",
+      "protectedPaths": "it changes workflow or policy files",
+      "protection": "branch protection",
+      "review": "a review is required"
+    },
+    "open": {
+      "takeOverFirst": "Take over this task first.",
+      "takeoverEnded": "Your takeover ended."
+    },
+    "publish": {
+      "differentApprover": "Require a different approver",
+      "differentApproverDetail": "Someone other than the requester approves the PR on GitHub before it can merge.",
+      "mergeDetail": "Uses GitHub auto-merge. Needs a required check on {{branch}}; changes to workflow or policy files always wait for a person."
+    },
+    "run": {
+      "minutes_one": "{{count}} min of cloud time",
+      "minutes_other": "{{count}} min of cloud time"
+    },
+    "settings": {
+      "approvers": "Who can approve",
+      "noApprovers": "No one yet",
+      "noReviewer": "Give a teammate who doesn’t ask this bot for work the Approve permission.",
+      "optout": "Self-reviewed (team setting): {{reason}}"
+    },
+    "setup": {
+      "reviewer": "Who can approve"
+    }
+  },
+  "cloudEnvironment": {
+    "staleness": {
+      "branchMovedInRepo_one": "{{branch}} in {{repo}} is {{count}} commit ahead of build #{{number}}",
+      "branchMovedInRepo_other": "{{branch}} in {{repo}} is {{count}} commits ahead of build #{{number}}",
+      "branchMoved_one": "{{branch}} is {{count}} commit ahead of build #{{number}}",
+      "branchMoved_other": "{{branch}} is {{count}} commits ahead of build #{{number}}"
+    }
+  },
+  "cloudMcpSync": {
+    "summary": {
+      "found": "{{count}} found",
+      "found_one": "{{count}} found",
+      "found_other": "{{count}} found",
+      "notSynced": "{{count}} found, not synced yet",
+      "notSynced_one": "{{count}} found, not synced yet",
+      "notSynced_other": "{{count}} found, not synced yet",
+      "skipped": "{{count}} skipped",
+      "skipped_one": "{{count}} skipped",
+      "skipped_other": "{{count}} skipped",
+      "synced": "{{count}} synced",
+      "synced_one": "{{count}} synced",
+      "synced_other": "{{count}} synced"
+    }
+  },
+  "cloudSecrets": {
+    "paste": {
+      "blocked": "{{count}} need a fix and will be skipped",
+      "blocked_one": "{{count}} needs a fix and will be skipped",
+      "blocked_other": "{{count}} need a fix and will be skipped",
+      "duplicates": "{{count}} duplicates ignored",
+      "duplicates_one": "{{count}} duplicate ignored",
+      "duplicates_other": "{{count}} duplicates ignored",
+      "save": "Save {{count}} secrets",
+      "save_one": "Save {{count}} secret",
+      "save_other": "Save {{count}} secrets",
+      "unreadable_one": "{{count}} unreadable line skipped",
+      "unreadable_other": "{{count}} unreadable lines skipped"
+    },
+    "value": {
+      "lines": "Multi-line value · {{count}} lines",
+      "lines_one": "Multi-line value · {{count}} line",
+      "lines_other": "Multi-line value · {{count}} lines"
+    }
+  },
+  "cloudSecretsAsk": {
+    "buildTeamOnly_one": "The environment build only uses team values. Ask an owner or admin to add {{name}} as a team secret.",
+    "buildTeamOnly_other": "The environment build only uses team values. Ask an owner or admin to add {{name}} as team secrets.",
+    "missing_one": "{{count}} secret missing",
+    "missing_other": "{{count}} secrets missing",
+    "save_one": "Save secret",
+    "save_other": "Save {{count}} secrets"
+  },
+  "cloudSetupPage": {
+    "trial": {
+      "lead": "{{hours}} sandbox hours to try Orca Cloud. No card needed.",
+      "lead_one": "{{hours}} sandbox hour to try Orca Cloud. No card needed.",
+      "lead_other": "{{hours}} sandbox hours to try Orca Cloud. No card needed."
+    }
+  },
+  "cloudSkillsSync": {
+    "row": {
+      "localRefs_one": "Imports 1 file from elsewhere on this computer; it isn’t copied",
+      "localRefs_other": "Imports {{count}} files from elsewhere on this computer; those aren’t copied",
+      "settingsLocalRefs_one": "Permissions, model and output style only. 1 rule mentions a path on this computer and stays here. Changes made in a workspace stay there.",
+      "settingsLocalRefs_other": "Permissions, model and output style only. {{count}} rules mention paths on this computer and stay here. Changes made in a workspace stay there.",
+      "withheld_one": "Synced without 1 file that looks like a key or credential",
+      "withheld_other": "Synced without {{count}} files that look like keys or credentials"
+    },
+    "summary": {
+      "notSynced_one": "{{count}} found, not synced yet",
+      "notSynced_other": "{{count}} found, not synced yet",
+      "skipped_one": "{{count}} not synced",
+      "skipped_other": "{{count}} not synced",
+      "synced_one": "{{count}} synced",
+      "synced_other": "{{count}} synced"
+    }
+  },
   "codeHost": {
     "bitbucketConnect": {
       "accessTokenRequired": "Enter an access token.",
@@ -1980,6 +2115,18 @@
       "keywordCookies": "cookies",
       "keywordProfile": "browser profile",
       "keywordSignIn": "sign in"
+    },
+    "cloudWorkspaces": {
+      "picker": {
+        "inSidebarNote_one": "{{count}} more is already in your sidebar.",
+        "inSidebarNote_other": "{{count}} more are already in your sidebar."
+      }
+    },
+    "confirmation": {
+      "itemList": {
+        "showMore_one": "Show {{count}} more",
+        "showMore_other": "Show {{count}} more"
+      }
     },
     "native-chat": {
       "approval": {
@@ -2468,6 +2615,12 @@
         "resolver": "Answered on {{device}}",
         "unavailable": "Selected answer unavailable"
       },
+      "rewind": {
+        "restoreChangedFiles_one": "Also restore {{count}} changed file",
+        "restoreChangedFiles_other": "Also restore {{count}} changed files",
+        "restoredFiles_one": "Restored {{count}} file",
+        "restoredFiles_other": "Restored {{count}} files"
+      },
       "sessionOptionErrors": {
         "afterStartOnly": "This option is only available after the session starts.",
         "agentPickerOnly": "This option must be changed in the agent picker.",
@@ -2721,12 +2874,20 @@
         "waitForStart": "Wait for the agent to finish starting.",
         "waitForTurn": "Wait for the agent to finish responding, or stop it.",
         "waitMoment": "Wait a moment."
+      }
+    },
+    "newWorkspace": {
+      "cloudHours": {
+        "planChip_one": "{{hours}} sandbox hour left",
+        "planChip_other": "{{hours}} sandbox hours left",
+        "trialChip_one": "Trial · {{hours}} sandbox hour left",
+        "trialChip_other": "Trial · {{hours}} sandbox hours left",
+        "trialOffered_one": "Trial · {{hours}} sandbox hour left · No card needed",
+        "trialOffered_other": "Trial · {{hours}} sandbox hours left · No card needed"
       },
-      "rewind": {
-        "restoreChangedFiles_one": "Also restore {{count}} changed file",
-        "restoreChangedFiles_other": "Also restore {{count}} changed files",
-        "restoredFiles_one": "Restored {{count}} file",
-        "restoredFiles_other": "Restored {{count}} files"
+      "cloudSetup": {
+        "trialOffer_one": "{{hours}} sandbox hour to try Orca Cloud",
+        "trialOffer_other": "{{hours}} sandbox hours to try Orca Cloud"
       }
     },
     "onboarding": {
@@ -2739,11 +2900,25 @@
         }
       }
     },
+    "orcaCloud": {
+      "read": {
+        "showMore_one": "Show {{count}} earlier message",
+        "showMore_other": "Show {{count}} earlier messages"
+      }
+    },
     "orchestrationCrew": {
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers"
+    },
+    "runtimeDownload": {
+      "fileCount_one": "{{files}} file",
+      "fileCount_other": "{{files}} files",
+      "folderFilesProgress_one": "{{files}} file",
+      "folderFilesProgress_other": "{{files}} files",
+      "skipped_one": "{{count}} item couldn’t be read and was left out.",
+      "skipped_other": "{{count}} items couldn’t be read and were left out."
     },
     "settings": {
       "workspaceCleanup": {
@@ -2844,46 +3019,6 @@
           "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
         }
       }
-    },
-    "cloudWorkspaces": {
-      "picker": {
-        "inSidebarNote_one": "{{count}} more is already in your sidebar.",
-        "inSidebarNote_other": "{{count}} more are already in your sidebar."
-      }
-    },
-    "confirmation": {
-      "itemList": {
-        "showMore_one": "Show {{count}} more",
-        "showMore_other": "Show {{count}} more"
-      }
-    },
-    "newWorkspace": {
-      "cloudHours": {
-        "planChip_one": "{{hours}} sandbox hour left",
-        "planChip_other": "{{hours}} sandbox hours left",
-        "trialChip_one": "Trial · {{hours}} sandbox hour left",
-        "trialChip_other": "Trial · {{hours}} sandbox hours left",
-        "trialOffered_one": "Trial · {{hours}} sandbox hour left · No card needed",
-        "trialOffered_other": "Trial · {{hours}} sandbox hours left · No card needed"
-      },
-      "cloudSetup": {
-        "trialOffer_one": "{{hours}} sandbox hour to try Orca Cloud",
-        "trialOffer_other": "{{hours}} sandbox hours to try Orca Cloud"
-      }
-    },
-    "orcaCloud": {
-      "read": {
-        "showMore_one": "Show {{count}} earlier message",
-        "showMore_other": "Show {{count}} earlier messages"
-      }
-    },
-    "runtimeDownload": {
-      "fileCount_one": "{{files}} file",
-      "fileCount_other": "{{files}} files",
-      "folderFilesProgress_one": "{{files}} file",
-      "folderFilesProgress_other": "{{files}} files",
-      "skipped_one": "{{count}} item couldn’t be read and was left out.",
-      "skipped_other": "{{count}} items couldn’t be read and were left out."
     }
   },
   "dashboard": {
@@ -2988,6 +3123,14 @@
     "liveTerminals_one": "{{count}} live terminal will reconnect after restart.",
     "liveTerminals_other": "{{count}} live terminals will reconnect after restart."
   },
+  "localCommands": {
+    "prompt": {
+      "timeoutMinutes_one": "Stops after {{count}} minute",
+      "timeoutMinutes_other": "Stops after {{count}} minutes",
+      "timeoutSeconds_one": "Stops after {{count}} second",
+      "timeoutSeconds_other": "Stops after {{count}} seconds"
+    }
+  },
   "menu": {
     "about": "About Orca",
     "hide": "Hide Orca",
@@ -2998,6 +3141,63 @@
     "toggleFullScreen": "Toggle Full Screen",
     "unhide": "Show All",
     "zoom": "Zoom"
+  },
+  "orcaCloudMove": {
+    "confirm": {
+      "stopsAgents_one": "Stops {{count}} running agent",
+      "stopsAgents_other": "Stops {{count}} running agents"
+    },
+    "done": {
+      "archivedShort_one": "Cloud copy archived; deleted in {{count}} day.",
+      "archivedShort_other": "Cloud copy archived; deleted in {{count}} days."
+    }
+  },
+  "orcaCloudSync": {
+    "editedHere_one": "{{count}} file changed on this computer. Edits here don’t sync back. The cloud copy replaces it when it changes.",
+    "editedHere_other": "{{count}} files changed on this computer. Edits here don’t sync back. The cloud copy replaces them when it changes.",
+    "fileCount_one": "{{n}} file",
+    "fileCount_other": "{{n}} files",
+    "removalEdited_one": "{{count}} changed file on this computer will be removed.",
+    "removalEdited_other": "{{count}} changed files on this computer will be removed."
+  },
+  "orcaCloudWorkspace": {
+    "archiveSnapshot": {
+      "definition_one": "Stops the workspace and keeps it for {{count}} day, then deletes it.",
+      "definition_other": "Stops the workspace and keeps it for {{count}} days, then deletes it.",
+      "deletesIn_one": "Read-only. Deletes in {{count}} day unless you unarchive it.",
+      "deletesIn_other": "Read-only. Deletes in {{count}} days unless you unarchive it.",
+      "dialogKept_one": "It’s kept for {{count}} day, then deleted. You can unarchive it until then.",
+      "dialogKept_other": "It’s kept for {{count}} days, then deleted. You can unarchive it until then."
+    },
+    "archived": {
+      "deletesInShort_one": "deletes in {{count}} day",
+      "deletesInShort_other": "deletes in {{count}} days",
+      "files": "{{count}} files",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "moreFiles_one": "{{count}} more file not shown",
+      "moreFiles_other": "{{count}} more files not shown"
+    },
+    "archivedDetailLocalCopy_one": "Kept for {{count}} day, then deleted. The copy on this computer will be removed.",
+    "archivedDetailLocalCopy_other": "Kept for {{count}} days, then deleted. The copy on this computer will be removed.",
+    "archivedDetailLocalEdits_one": "Kept for {{days}} days, then deleted. {{count}} changed file on this computer will be removed.",
+    "archivedDetailLocalEdits_other": "Kept for {{days}} days, then deleted. {{count}} changed files on this computer will be removed.",
+    "archivedDetail_one": "Kept for {{count}} day, then deleted.",
+    "archivedDetail_other": "Kept for {{count}} days, then deleted.",
+    "asleep": {
+      "deletesInShort_one": "deletes in {{count}} day",
+      "deletesInShort_other": "deletes in {{count}} days"
+    },
+    "card": {
+      "sleepsIn_one": "Sleeps in {{count}} min if idle",
+      "sleepsIn_other": "Sleeps in {{count}} min if idle"
+    },
+    "idleSleptMinutes_one": "{{name}} slept after {{count}} minute idle",
+    "idleSleptMinutes_other": "{{name}} slept after {{count}} minutes idle",
+    "overlay": {
+      "pendingKeys_one": "{{count}} key waiting · it goes to the terminal when it’s up",
+      "pendingKeys_other": "{{count}} keys waiting · they go to the terminal when it’s up"
+    }
   },
   "perfNotices": {
     "hiddenTabs": {
@@ -3086,6 +3286,10 @@
       }
     }
   },
+  "secretRequest": {
+    "more_one": "{{count}} more request",
+    "more_other": "{{count}} more requests"
+  },
   "sessionSearch": {
     "panel": {
       "resultCount_one": "{{count}} result",
@@ -3149,6 +3353,9 @@
         "sendingDisabled": "sending diagnostics is disabled",
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
       }
+    },
+    "groups": {
+      "orcaCloud": "Orca Cloud"
     },
     "mcp": {
       "serverCount_one": "{{count}} server",
@@ -3228,6 +3435,10 @@
         "permissionDeniedPublickey": "Permission denied (publickey)"
       }
     },
+    "teamWorkspaces": {
+      "shownOf_one": "{{shown}} of {{count}} workspace",
+      "shownOf_other": "{{shown}} of {{count}} workspaces"
+    },
     "uninstall": {
       "hookTargets": {
         "agents_one": "1 agent",
@@ -3239,13 +3450,6 @@
         "problems_one": "1 item needs you before you delete the app.",
         "problems_other": "{{count}} items need you before you delete the app."
       }
-    },
-    "groups": {
-      "orcaCloud": "Orca Cloud"
-    },
-    "teamWorkspaces": {
-      "shownOf_one": "{{shown}} of {{count}} workspace",
-      "shownOf_other": "{{shown}} of {{count}} workspaces"
     }
   },
   "sidebar": {
@@ -3579,162 +3783,5 @@
       "ariaActiveCount_one": "Filter: {{count}} active.",
       "ariaActiveCount_other": "Filter: {{count}} active."
     }
-  },
-  "agentHostPanel": {
-    "recipeEnvDetailNoKeys_one": "{{count}} variable, none that look like keys. The recipe decides what reaches the VM.",
-    "recipeEnvDetailNoKeys_other": "{{count}} variables, none that look like keys. The recipe decides what reaches the VM.",
-    "recipeEnvDetailOneKey_one": "{{count}} variable, including 1 that looks like a key ({{names}}). The recipe decides what reaches the VM.",
-    "recipeEnvDetailOneKey_other": "{{count}} variables, including 1 that looks like a key ({{names}}). The recipe decides what reaches the VM.",
-    "recipeEnvDetail_one": "{{count}} variable, including {{keys}} that look like keys ({{names}}). The recipe decides what reaches the VM.",
-    "recipeEnvDetail_other": "{{count}} variables, including {{keys}} that look like keys ({{names}}). The recipe decides what reaches the VM."
-  },
-  "agentSources": {
-    "shared": "Personal accounts aren’t used in shared workspaces."
-  },
-  "cloudEnvironment": {
-    "staleness": {
-      "branchMovedInRepo_one": "{{branch}} in {{repo}} is {{count}} commit ahead of build #{{number}}",
-      "branchMovedInRepo_other": "{{branch}} in {{repo}} is {{count}} commits ahead of build #{{number}}",
-      "branchMoved_one": "{{branch}} is {{count}} commit ahead of build #{{number}}",
-      "branchMoved_other": "{{branch}} is {{count}} commits ahead of build #{{number}}"
-    }
-  },
-  "cloudMcpSync": {
-    "summary": {
-      "found": "{{count}} found",
-      "found_one": "{{count}} found",
-      "found_other": "{{count}} found",
-      "notSynced": "{{count}} found, not synced yet",
-      "notSynced_one": "{{count}} found, not synced yet",
-      "notSynced_other": "{{count}} found, not synced yet",
-      "skipped": "{{count}} skipped",
-      "skipped_one": "{{count}} skipped",
-      "skipped_other": "{{count}} skipped",
-      "synced": "{{count}} synced",
-      "synced_one": "{{count}} synced",
-      "synced_other": "{{count}} synced"
-    }
-  },
-  "cloudSecrets": {
-    "paste": {
-      "blocked": "{{count}} need a fix and will be skipped",
-      "blocked_one": "{{count}} needs a fix and will be skipped",
-      "blocked_other": "{{count}} need a fix and will be skipped",
-      "duplicates": "{{count}} duplicates ignored",
-      "duplicates_one": "{{count}} duplicate ignored",
-      "duplicates_other": "{{count}} duplicates ignored",
-      "save": "Save {{count}} secrets",
-      "save_one": "Save {{count}} secret",
-      "save_other": "Save {{count}} secrets",
-      "unreadable_one": "{{count}} unreadable line skipped",
-      "unreadable_other": "{{count}} unreadable lines skipped"
-    },
-    "value": {
-      "lines": "Multi-line value · {{count}} lines",
-      "lines_one": "Multi-line value · {{count}} line",
-      "lines_other": "Multi-line value · {{count}} lines"
-    }
-  },
-  "cloudSecretsAsk": {
-    "buildTeamOnly_one": "The environment build only uses team values. Ask an owner or admin to add {{name}} as a team secret.",
-    "buildTeamOnly_other": "The environment build only uses team values. Ask an owner or admin to add {{name}} as team secrets.",
-    "missing_one": "{{count}} secret missing",
-    "missing_other": "{{count}} secrets missing",
-    "save_one": "Save secret",
-    "save_other": "Save {{count}} secrets"
-  },
-  "cloudSetupPage": {
-    "trial": {
-      "lead": "{{hours}} sandbox hours to try Orca Cloud. No card needed.",
-      "lead_one": "{{hours}} sandbox hour to try Orca Cloud. No card needed.",
-      "lead_other": "{{hours}} sandbox hours to try Orca Cloud. No card needed."
-    }
-  },
-  "cloudSkillsSync": {
-    "row": {
-      "localRefs_one": "Imports 1 file from elsewhere on this computer; it isn’t copied",
-      "localRefs_other": "Imports {{count}} files from elsewhere on this computer; those aren’t copied",
-      "settingsLocalRefs_one": "Permissions, model and output style only. 1 rule mentions a path on this computer and stays here. Changes made in a workspace stay there.",
-      "settingsLocalRefs_other": "Permissions, model and output style only. {{count}} rules mention paths on this computer and stay here. Changes made in a workspace stay there.",
-      "withheld_one": "Synced without 1 file that looks like a key or credential",
-      "withheld_other": "Synced without {{count}} files that look like keys or credentials"
-    },
-    "summary": {
-      "notSynced_one": "{{count}} found, not synced yet",
-      "notSynced_other": "{{count}} found, not synced yet",
-      "skipped_one": "{{count}} not synced",
-      "skipped_other": "{{count}} not synced",
-      "synced_one": "{{count}} synced",
-      "synced_other": "{{count}} synced"
-    }
-  },
-  "localCommands": {
-    "prompt": {
-      "timeoutMinutes_one": "Stops after {{count}} minute",
-      "timeoutMinutes_other": "Stops after {{count}} minutes",
-      "timeoutSeconds_one": "Stops after {{count}} second",
-      "timeoutSeconds_other": "Stops after {{count}} seconds"
-    }
-  },
-  "orcaCloudMove": {
-    "confirm": {
-      "stopsAgents_one": "Stops {{count}} running agent",
-      "stopsAgents_other": "Stops {{count}} running agents"
-    },
-    "done": {
-      "archivedShort_one": "Cloud copy archived; deleted in {{count}} day.",
-      "archivedShort_other": "Cloud copy archived; deleted in {{count}} days."
-    }
-  },
-  "orcaCloudSync": {
-    "editedHere_one": "{{count}} file changed on this computer. Edits here don’t sync back. The cloud copy replaces it when it changes.",
-    "editedHere_other": "{{count}} files changed on this computer. Edits here don’t sync back. The cloud copy replaces them when it changes.",
-    "fileCount_one": "{{n}} file",
-    "fileCount_other": "{{n}} files",
-    "removalEdited_one": "{{count}} changed file on this computer will be removed.",
-    "removalEdited_other": "{{count}} changed files on this computer will be removed."
-  },
-  "orcaCloudWorkspace": {
-    "archiveSnapshot": {
-      "definition_one": "Stops the workspace and keeps it for {{count}} day, then deletes it.",
-      "definition_other": "Stops the workspace and keeps it for {{count}} days, then deletes it.",
-      "deletesIn_one": "Read-only. Deletes in {{count}} day unless you unarchive it.",
-      "deletesIn_other": "Read-only. Deletes in {{count}} days unless you unarchive it.",
-      "dialogKept_one": "It’s kept for {{count}} day, then deleted. You can unarchive it until then.",
-      "dialogKept_other": "It’s kept for {{count}} days, then deleted. You can unarchive it until then."
-    },
-    "archived": {
-      "deletesInShort_one": "deletes in {{count}} day",
-      "deletesInShort_other": "deletes in {{count}} days",
-      "files": "{{count}} files",
-      "files_one": "{{count}} file",
-      "files_other": "{{count}} files",
-      "moreFiles_one": "{{count}} more file not shown",
-      "moreFiles_other": "{{count}} more files not shown"
-    },
-    "archivedDetailLocalCopy_one": "Kept for {{count}} day, then deleted. The copy on this computer will be removed.",
-    "archivedDetailLocalCopy_other": "Kept for {{count}} days, then deleted. The copy on this computer will be removed.",
-    "archivedDetailLocalEdits_one": "Kept for {{days}} days, then deleted. {{count}} changed file on this computer will be removed.",
-    "archivedDetailLocalEdits_other": "Kept for {{days}} days, then deleted. {{count}} changed files on this computer will be removed.",
-    "archivedDetail_one": "Kept for {{count}} day, then deleted.",
-    "archivedDetail_other": "Kept for {{count}} days, then deleted.",
-    "asleep": {
-      "deletesInShort_one": "deletes in {{count}} day",
-      "deletesInShort_other": "deletes in {{count}} days"
-    },
-    "card": {
-      "sleepsIn_one": "Sleeps in {{count}} min if idle",
-      "sleepsIn_other": "Sleeps in {{count}} min if idle"
-    },
-    "idleSleptMinutes_one": "{{name}} slept after {{count}} minute idle",
-    "idleSleptMinutes_other": "{{name}} slept after {{count}} minutes idle",
-    "overlay": {
-      "pendingKeys_one": "{{count}} key waiting · it goes to the terminal when it’s up",
-      "pendingKeys_other": "{{count}} keys waiting · they go to the terminal when it’s up"
-    }
-  },
-  "secretRequest": {
-    "more_one": "{{count}} more request",
-    "more_other": "{{count}} more requests"
   }
 }

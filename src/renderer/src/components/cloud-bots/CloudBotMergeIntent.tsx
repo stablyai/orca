@@ -15,7 +15,7 @@ function sourceCopy(intent: MergeIntentView, t: Translate): string | null {
       return t('cloudBots.merge.sourceChat', 'Asked for in the thread')
     case 'now':
       return t('cloudBots.merge.sourceNow', 'Merge asked for now')
-    default:
+    case 'unknown':
       return null
   }
 }

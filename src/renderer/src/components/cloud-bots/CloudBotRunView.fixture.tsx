@@ -11,7 +11,7 @@ import {
   PENDING,
   RUNS,
   installCloudBotsFixtureApi
-} from './cloud-bots-fixture-data'
+} from './cloud-bots-api-fixtures'
 import { RUN } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 const noop = (): void => {}

@@ -8,7 +8,7 @@ import {
   installCloudAgentLoginFixture,
   installCloudBotsFixtureApi,
   ok
-} from './cloud-bots-fixture-data'
+} from './cloud-bots-api-fixtures'
 
 const pickOrcaCloud = async (): Promise<void> => {
   document.querySelector<HTMLElement>('[role="dialog"] [role="combobox"]')?.click()

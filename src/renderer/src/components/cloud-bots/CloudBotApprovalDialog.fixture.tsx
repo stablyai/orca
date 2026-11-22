@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotApprovalDialog } from './CloudBotApprovalDialog'
-import { REVIEW_DIFF, STALE_DIFF } from './cloud-bots-fixture-data'
+import { REVIEW_DIFF, STALE_DIFF } from './cloud-bots-api-fixtures'
 import { approval } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import type { ApprovalView } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 

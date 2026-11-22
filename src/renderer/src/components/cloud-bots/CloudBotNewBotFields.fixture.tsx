@@ -2,7 +2,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotNewBotFields } from './CloudBotNewBotFields'
 import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
 import { DEFAULT_PUBLISH_DRAFT } from './cloud-bot-publish-policy'
-import { REPO_OPTIONS } from './cloud-bots-fixture-data'
+import { REPO_OPTIONS } from './cloud-bots-api-fixtures'
 
 const noop = (): void => {}
 const [payments, web] = REPO_OPTIONS.repos

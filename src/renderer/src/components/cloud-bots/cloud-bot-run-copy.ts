@@ -55,7 +55,12 @@ export function cloudBotPhaseTone(phase: RunSummary['phase']): CloudBotTone {
       return 'done'
     case 'failed':
       return 'failed'
-    default:
+    case 'queued':
+    case 'waiting_capacity':
+    case 'waiting_host':
+    case 'waiting_merge':
+    case 'stopped':
+    case 'unknown':
       return 'neutral'
   }
 }
@@ -224,12 +229,6 @@ export function isActiveMergeIntent(intent: MergeIntentView | undefined): boolea
 export type CloudBotNeedsYouGroup = 'questions' | 'reviews' | 'fixes'
 
 export function cloudBotNeedsYouGroup(kind: NeedsYouItem['kind']): CloudBotNeedsYouGroup {
-  switch (kind) {
-    case 'question':
-      return 'questions'
-    case 'review':
-      return 'reviews'
-    default:
-      return 'fixes'
-  }
+  // Every other kind (logins, merges, uncertain or closed PRs, new ones) needs a fix.
+  return kind === 'question' ? 'questions' : kind === 'review' ? 'reviews' : 'fixes'
 }

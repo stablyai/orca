@@ -34,24 +34,27 @@ export function mutation(requestId: string = newCloudBotsRequestId()): {
 
 /** What an inline error says. The server's own words win for server codes; local codes get ours. */
 export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): string {
-  switch (failure.code) {
-    case 'signed_out':
-    case 'unauthenticated':
-      return t('cloudBots.error.signedOut', 'Sign in to Orca to use Orca Cloud bots.')
-    case 'not_available':
-      return t('cloudBots.error.notAvailable', 'Orca Cloud bots aren’t on for this team.')
-    case 'unreachable':
-      return t('cloudBots.error.unreachable', 'Can’t reach Orca Cloud. Check your connection.')
-    case 'team_required':
-      return t('cloudBots.error.teamRequired', 'Switch to a team to use Orca Cloud bots.')
-    case 'mfa_required':
-      return t(
-        'cloudBots.error.mfa',
-        'Your team requires two-step sign-in. Set it up in your Orca account first.'
-      )
-    case 'invalid_params':
-      return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
-    default:
-      return failure.message ?? t('cloudBots.error.unknown', 'Orca Cloud refused the request.')
+  const { code } = failure
+  if (code === 'signed_out' || code === 'unauthenticated') {
+    return t('cloudBots.error.signedOut', 'Sign in to Orca to use Orca Cloud bots.')
   }
+  if (code === 'not_available') {
+    return t('cloudBots.error.notAvailable', 'Orca Cloud bots aren’t on for this team.')
+  }
+  if (code === 'unreachable') {
+    return t('cloudBots.error.unreachable', 'Can’t reach Orca Cloud. Check your connection.')
+  }
+  if (code === 'team_required') {
+    return t('cloudBots.error.teamRequired', 'Switch to a team to use Orca Cloud bots.')
+  }
+  if (code === 'mfa_required') {
+    return t(
+      'cloudBots.error.mfa',
+      'Your team requires two-step sign-in. Set it up in your Orca account first.'
+    )
+  }
+  if (code === 'invalid_params') {
+    return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
+  }
+  return failure.message ?? t('cloudBots.error.unknown', 'Orca Cloud refused the request.')
 }
