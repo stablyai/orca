@@ -57,13 +57,11 @@ describe('kept old disks after a handback', () => {
   it('count files and commits when known, and fall back to plain words when not', () => {
     const entry = workspace.handbackSaved![0]
     expect(cloudBotHandbackSavedLine({ ...entry, dirtyFiles: 1, unpushedCommits: 2 }, t)).toBe(
-      'Your unpushed changes (1 file, 2 commits) were saved on the old workspace. Open it from Needs you to copy them.'
+      'Your unpushed changes (1 file, 2 commits) were saved on the old workspace.'
     )
     expect(
       cloudBotHandbackSavedLine({ ...entry, dirtyFiles: null, unpushedCommits: null }, t)
-    ).toBe(
-      'Your unpushed changes were saved on the old workspace. Open it from Needs you to copy them.'
-    )
+    ).toBe('Your unpushed changes were saved on the old workspace.')
   })
 })
 

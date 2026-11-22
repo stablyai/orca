@@ -229,9 +229,16 @@ export function isActiveMergeIntent(intent: MergeIntentView | undefined): boolea
 }
 
 /** Needs-you groups: questions unblock work, reviews decide publication, the rest need a fix. */
-export type CloudBotNeedsYouGroup = 'questions' | 'reviews' | 'fixes'
+export type CloudBotNeedsYouGroup = 'questions' | 'reviews' | 'fixes' | 'info'
 
 export function cloudBotNeedsYouGroup(kind: NeedsYouItem['kind']): CloudBotNeedsYouGroup {
   // Every other kind (logins, merges, uncertain or closed PRs, new ones) needs a fix.
-  return kind === 'question' ? 'questions' : kind === 'review' ? 'reviews' : 'fixes'
+  if (kind === 'question') {
+    return 'questions'
+  }
+  if (kind === 'review') {
+    return 'reviews'
+  }
+  // Nothing to do: a teammate's takeover ended and the bot carried on.
+  return kind === 'takeover_ended' ? 'info' : 'fixes'
 }

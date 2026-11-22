@@ -56,8 +56,8 @@ export function cloudBotHandbackSavedLine(entry: HandbackSaved, t: Translate): s
   const commits = entry.unpushedCommits
   if (files != null && commits != null) {
     return t(
-      'cloudBots.handback.savedCounts',
-      'Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace. Open it from Needs you to copy them.',
+      'cloudBots.handback.savedCounts2',
+      'Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.',
       {
         files: t('cloudBots.handback.files', '{{count}} files', {
           count: files,
@@ -70,10 +70,7 @@ export function cloudBotHandbackSavedLine(entry: HandbackSaved, t: Translate): s
       }
     )
   }
-  return t(
-    'cloudBots.handback.saved',
-    'Your unpushed changes were saved on the old workspace. Open it from Needs you to copy them.'
-  )
+  return t('cloudBots.handback.saved2', 'Your unpushed changes were saved on the old workspace.')
 }
 
 /** waiting_review and its end (DESIGN 13.17, 13.19). */

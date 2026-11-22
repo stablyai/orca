@@ -42,3 +42,11 @@ describe('Needs-you: a kept old disk', () => {
     })
   })
 })
+
+describe('Needs-you keys', () => {
+  it('tell apart two kept disks in one run', async () => {
+    const { needsYouItemKey } = await import('./CloudBotNeedsYouList')
+    const second = { ...KEPT, saved: { sandboxId: 'sbx_older', retainUntil: 1_795_600_000_000 } }
+    expect(needsYouItemKey(KEPT)).not.toBe(needsYouItemKey(second))
+  })
+})

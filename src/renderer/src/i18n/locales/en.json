@@ -33476,7 +33476,8 @@
       "reviews": "Approvals",
       "fixes": "Needs a fix",
       "empty": "Nothing needs you right now.",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "info": "Updates"
     },
     "approval": {
       "title": "Approve this pull request?",
@@ -33765,7 +33766,9 @@
       "files_other": "{{count}} files",
       "commits_one": "{{count}} commit",
       "commits_other": "{{count}} commits",
-      "saved": "Your unpushed changes were saved on the old workspace. Open it from Needs you to copy them."
+      "saved": "Your unpushed changes were saved on the old workspace. Open it from Needs you to copy them.",
+      "savedCounts2": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.",
+      "saved2": "Your unpushed changes were saved on the old workspace."
     },
     "workspace": {
       "rebuilt": "Rebuilt from commit {{sha}}. Uncommitted files and running processes from the original are gone.",
@@ -33785,7 +33788,8 @@
       "other": "Artifact",
       "title": "Artifacts",
       "expired": "Expired on {{date}}",
-      "keptUntil": "Kept until {{date}}"
+      "keptUntil": "Kept until {{date}}",
+      "deleted": "Deleted"
     }
   }
 }

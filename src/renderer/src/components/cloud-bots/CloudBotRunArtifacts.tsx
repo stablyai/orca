@@ -37,14 +37,17 @@ export function CloudBotRunArtifacts({ run }: { run: RunDetail }): React.JSX.Ele
       <ul className="space-y-0.5">
         {artifacts.map((artifact) => {
           const date = formatCloudBotDate(artifact.retainUntil, locale)
-          const gone = artifact.state === 'expired' || artifact.state === 'deleted'
+          const deleted = artifact.state === 'deleted'
+          const expired = artifact.state === 'expired'
           return (
             <li key={artifact.artifactId} className="flex items-baseline gap-2 text-xs">
               <span className="min-w-0 flex-1 truncate">{kindLabel(artifact.kind, t)}</span>
               <span className="shrink-0 text-muted-foreground">
-                {gone
-                  ? t('cloudBots.artifacts.expired', 'Expired on {{date}}', { date })
-                  : t('cloudBots.artifacts.keptUntil', 'Kept until {{date}}', { date })}
+                {deleted
+                  ? t('cloudBots.artifacts.deleted', 'Deleted')
+                  : expired
+                    ? t('cloudBots.artifacts.expired', 'Expired on {{date}}', { date })
+                    : t('cloudBots.artifacts.keptUntil', 'Kept until {{date}}', { date })}
               </span>
             </li>
           )

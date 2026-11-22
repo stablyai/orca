@@ -19,7 +19,10 @@ export type CloudBotNeedsYouHandlers = {
 }
 
 export function needsYouItemKey(item: NeedsYouItem): string {
-  return `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId ?? item.botId}`
+  const subject =
+    item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId ?? item.botId
+  // One run can hold several kept disks or ended takeovers: their workspace and disk tell them apart.
+  return [item.kind, subject, item.workspaceId, item.saved?.sandboxId].filter(Boolean).join(':')
 }
 
 function actionLabel(action: string, t: Translate): string | null {
@@ -172,7 +175,7 @@ function Item({
   )
 }
 
-const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes']
+const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes', 'info']
 
 export function CloudBotNeedsYouList({
   items,
@@ -187,7 +190,8 @@ export function CloudBotNeedsYouList({
   const heading: Record<CloudBotNeedsYouGroup, string> = {
     questions: t('cloudBots.needs.questions', 'Questions'),
     reviews: t('cloudBots.needs.reviews', 'Approvals'),
-    fixes: t('cloudBots.needs.fixes', 'Needs a fix')
+    fixes: t('cloudBots.needs.fixes', 'Needs a fix'),
+    info: t('cloudBots.needs.info', 'Updates')
   }
   if (items.length === 0) {
     return (
