@@ -1,7 +1,8 @@
 import type { Repo } from '../../repository/repo-types'
+import { isRepoHidden } from '../../project/catalog/hidden-projects'
 import type { ProjectGroupingIndex, ProjectSectionEntry } from './project-section-grouping'
 
-// Why: an icon the user picked outranks the auto-detected GitHub avatar, which outranks none.
+// Why: any other icon outranks the GitHub avatar, which every checkout gets by default, which outranks none.
 function getRepoIconPreference(icon: Repo['repoIcon']): number {
   if (!icon) {
     return 0
@@ -29,7 +30,7 @@ export function getProjectHeaderIconRepo(
   let bestRank = Number.POSITIVE_INFINITY
   for (const repoId of repoIds) {
     const repo = repoMap.get(repoId)
-    if (!repo) {
+    if (!repo || isRepoHidden(repo)) {
       continue
     }
     const preference = getRepoIconPreference(repo.repoIcon)

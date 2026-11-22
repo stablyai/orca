@@ -141,10 +141,12 @@ export function renderWorktreeSectionHeaderRow(
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+  // The icon's registration also tints it, so the glyph and its color come from one checkout.
+  const iconRepo = row.repo && (row.iconRepo ?? row.repo)
   const repoHeaderColor = resolveProjectGroupHeaderColor({
     groupBy: ctx.groupBy,
     headerKey: row.key,
-    badgeColor: row.repo?.badgeColor
+    badgeColor: iconRepo?.badgeColor
   })
   const folderBackedProjectGroup =
     isProjectGroupHeader &&
@@ -315,9 +317,9 @@ export function renderWorktreeSectionHeaderRow(
                 repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
               )}
             >
-              {row.repo ? (
+              {iconRepo ? (
                 <RepoIconGlyph
-                  repoIcon={(row.iconRepo ?? row.repo).repoIcon}
+                  repoIcon={iconRepo.repoIcon}
                   color={repoHeaderColor}
                   className="size-4"
                   iconClassName="size-3.5"
@@ -382,6 +384,7 @@ export function renderWorktreeSectionHeaderRow(
             {row.repo && ctx.groupBy === 'repo' ? (
               <RepoHeaderProjectActionsMenu
                 repo={row.repo}
+                iconRepo={row.iconRepo}
                 hostRepos={row.hostRepos}
                 label={label}
                 projectGroups={ctx.projectGroups}

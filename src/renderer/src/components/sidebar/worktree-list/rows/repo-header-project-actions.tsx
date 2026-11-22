@@ -87,12 +87,15 @@ export type RepoHeaderProjectActions = {
 // Memoized: the sidebar re-renders every header row when the active workspace changes.
 export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
+  iconRepo = repo,
   hostRepos,
   label,
   projectGroups,
   actions
 }: {
   repo: Repo
+  /** The registration the header draws its icon from, which Change Project Icon edits. */
+  iconRepo?: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
@@ -147,7 +150,9 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
           {t('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() => actions.onOpenRepoSettings(repo.id, getRepositoryIconSectionId(repo.id))}
+          onSelect={() =>
+            actions.onOpenRepoSettings(iconRepo.id, getRepositoryIconSectionId(iconRepo.id))
+          }
         >
           <Shapes className="size-3.5" />
           {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
