@@ -28,6 +28,7 @@ const grant = (
 
 const TEAM_BOT = GetBotResponse.parse({
   ...BOT_DETAIL,
+  policy: { ...BOT_DETAIL.policy, checkCommand: 'pnpm test --filter payments' },
   grants: [
     grant(1, 'ask', { kind: 'org_role', ref: 'member' }),
     grant(2, 'inspect', { kind: 'org_role', ref: 'member' }),

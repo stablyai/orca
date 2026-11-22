@@ -33863,7 +33863,7 @@
     },
     "share": {
       "dialogTitle": "Share a copy of {{name}}",
-      "dialogDescription": "The copy gets these instructions word for word, with its model, limits and PR settings. Remove anything others shouldn’t see, such as repo names, internal hosts or people.",
+      "dialogDescription": "The copy gets these instructions and check command word for word, with its model, limits and PR settings. Remove anything others shouldn’t see, such as repo names, internal hosts, paths or people.",
       "instructions": "Instructions",
       "leftOut": "Never included: the repo, environment, login, secrets, network hosts, routes and access.",
       "cancel": "Cancel",
@@ -33875,7 +33875,9 @@
       "copyTitle": "A new bot from this one",
       "copyDetail": "Its instructions, model, limits and PR settings, as a file or in New bot",
       "review": "Share a copy…",
-      "copyName": "{{name}} copy"
+      "copyName": "{{name}} copy",
+      "checkCommand": "Check command",
+      "tooLong": "Too long for a bot. Shorten it to share a copy."
     }
   }
 }

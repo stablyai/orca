@@ -13,7 +13,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { PolicyInput } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
@@ -46,8 +48,24 @@ function ShareCopyDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [instructions, setInstructions] = useState(bot.policy.instructions)
+  const [checkCommand, setCheckCommand] = useState(bot.policy.checkCommand ?? '')
   const [exporting, setExporting] = useState(false)
-  const template = (): CloudBotTemplate => ({ ...cloudBotTemplate(bot), instructions })
+  // The same limits a policy has, so an edited copy is one New bot or the server accepts.
+  const valid =
+    PolicyInput.shape.instructions.safeParse(instructions).success &&
+    PolicyInput.shape.checkCommand.safeParse(checkCommand).success
+  const template = (): CloudBotTemplate => {
+    const { name, harness, budgets, publish } = cloudBotTemplate(bot)
+    const command = checkCommand.trim()
+    return {
+      name,
+      harness,
+      budgets,
+      publish,
+      instructions,
+      ...(command ? { checkCommand: command } : {})
+    }
+  }
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent className="sm:max-w-lg">
@@ -58,7 +76,7 @@ function ShareCopyDialog({
           <DialogDescription>
             {t(
               'cloudBots.share.dialogDescription',
-              'The copy gets these instructions word for word, with its model, limits and PR settings. Remove anything others shouldn’t see, such as repo names, internal hosts or people.'
+              'The copy gets these instructions and check command word for word, with its model, limits and PR settings. Remove anything others shouldn’t see, such as repo names, internal hosts, paths or people.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -68,8 +86,23 @@ function ShareCopyDialog({
           aria-label={t('cloudBots.share.instructions', 'Instructions')}
           variant="code"
           className="max-h-[50vh]"
+          aria-invalid={!PolicyInput.shape.instructions.safeParse(instructions).success}
           onChange={(event) => setInstructions(event.target.value)}
         />
+        {bot.policy.checkCommand ? (
+          <Input
+            value={checkCommand}
+            aria-label={t('cloudBots.share.checkCommand', 'Check command')}
+            aria-invalid={!PolicyInput.shape.checkCommand.safeParse(checkCommand).success}
+            variant="code"
+            onChange={(event) => setCheckCommand(event.target.value)}
+          />
+        ) : null}
+        {valid ? null : (
+          <p role="alert" className="text-xs text-destructive">
+            {t('cloudBots.share.tooLong', 'Too long for a bot. Shorten it to share a copy.')}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           {t(
             'cloudBots.share.leftOut',
@@ -83,7 +116,7 @@ function ShareCopyDialog({
           <Button
             type="button"
             variant="outline"
-            disabled={exporting}
+            disabled={exporting || !valid}
             onClick={() => {
               setExporting(true)
               void exportTemplate(template())
@@ -101,7 +134,7 @@ function ShareCopyDialog({
           >
             {t('cloudBots.share.exportFile', 'Export to file…')}
           </Button>
-          <Button type="button" onClick={() => onNewBot(template())}>
+          <Button type="button" disabled={!valid} onClick={() => onNewBot(template())}>
             {t('cloudBots.share.newBotFrom', 'New bot from this')}
           </Button>
         </DialogFooter>

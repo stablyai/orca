@@ -79,7 +79,19 @@ const bot = GetBotResponse.parse({
       updatedAt: 1
     }
   ],
-  agentLogin: { holder: null, invitation: null },
+  agentLogin: {
+    holder: {
+      userId: 'user_holder_secret',
+      name: 'Holder Person',
+      agent: 'claude',
+      state: 'active',
+      consentedAt: 1,
+      consentRev: 1,
+      designatedByUserId: 'user_owner',
+      stateAt: 1
+    },
+    invitation: null
+  },
   effective: {
     botRunsOn: 'orca_cloud',
     workersRunOn: 'orca_cloud',
@@ -124,7 +136,10 @@ describe('cloudBotTemplateFile', () => {
       'env_private_1',
       'build_9',
       'internal.acme.dev',
-      'cb_0123456789abcdef01234567'
+      'cb_0123456789abcdef01234567',
+      'user_holder_secret',
+      'Holder Person',
+      'user_owner'
     ]) {
       expect(text).not.toContain(leak)
     }
