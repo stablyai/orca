@@ -45,7 +45,7 @@ export const OWE_CLOUD_DELEGATION_CANCELS_SQL = `
 
 const ensured = new WeakSet<Database.Database>()
 
-/** Created on first use, so a build that never delegates never writes the table. */
+/** createTables creates the table on open; this covers a handle opened before it ran (cheap, idempotent). */
 export function ensureCloudDelegationSchema(db: Database.Database): void {
   if (ensured.has(db)) {
     return
