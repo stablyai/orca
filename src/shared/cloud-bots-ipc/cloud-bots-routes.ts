@@ -1,5 +1,6 @@
 // Every C1 op as one connector route (DESIGN 5.1): method, path, the strict wire request its body
 // must satisfy and the wire answer it is read with. Path ids are checked before any request.
+// Pure (zod and the wire): the desktop's bots-token client and the CLI and mobile gateway clients share it.
 import { z } from 'zod'
 import {
   CreateBotRequest,
@@ -15,14 +16,14 @@ import {
   PutOrgSettingsResponse,
   StartSetupChecksRequest,
   StartSetupChecksResponse
-} from '../../shared/cloud-bots/cloud-bots-wire'
+} from '../cloud-bots/cloud-bots-wire'
 import {
   DesignateAgentLoginRequest,
   DesignateAgentLoginResponse,
   PutAgentLoginRequest,
   PutAgentLoginResponse,
   WithdrawAgentLoginResponse
-} from '../../shared/cloud-bots/cloud-bots-agent-login-wire'
+} from '../cloud-bots/cloud-bots-agent-login-wire'
 import {
   AnswerQuestionRequest,
   AnswerQuestionResponse,
@@ -35,25 +36,21 @@ import {
   PostMessageResponse,
   StartConversationRequest,
   StartConversationResponse
-} from '../../shared/cloud-bots/cloud-bots-conversation-wire'
+} from '../cloud-bots/cloud-bots-conversation-wire'
 import {
   ListRunsResponse,
   RunDetail,
   StopRunRequest,
   StopRunResponse
-} from '../../shared/cloud-bots/cloud-bots-run-wire'
-import {
-  ApprovalId,
-  BotId,
-  ConversationId
-} from '../../shared/cloud-bots/cloud-bots-wire-primitives'
+} from '../cloud-bots/cloud-bots-run-wire'
+import { ApprovalId, BotId, ConversationId } from '../cloud-bots/cloud-bots-wire-primitives'
 import {
   ListRepoOptionsResponse,
   RUN_BOARD_MAX_WAIT_MS,
   RunBoard
-} from '../../shared/cloud-bots/cloud-bots-board-wire'
-import type { CloudBotsOp } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
-import { RunLinkResponse, RunLinkToken } from '../../shared/cloud-bots-ipc/cloud-bots-run-link'
+} from '../cloud-bots/cloud-bots-board-wire'
+import type { CloudBotsOp } from './cloud-bots-ipc-contract'
+import { RunLinkResponse, RunLinkToken } from './cloud-bots-run-link'
 import {
   BASE,
   CheckId,

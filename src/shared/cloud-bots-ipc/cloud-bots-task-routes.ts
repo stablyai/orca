@@ -9,14 +9,14 @@ import {
   RetryTaskResponse,
   TakeoverRequest,
   TakeoverResponse
-} from '../../shared/cloud-bots/cloud-bots-run-wire'
+} from '../cloud-bots/cloud-bots-run-wire'
 import {
   InspectBlobResponse,
   InspectTreeResponse,
   ReviewDiffResponse,
   WorkspaceAccessRequest,
   WorkspaceAccessResponse
-} from '../../shared/cloud-bots/cloud-bots-inspect-wire'
+} from '../cloud-bots/cloud-bots-inspect-wire'
 import {
   CancelMergeRequest,
   CancelMergeResponse,
@@ -24,8 +24,8 @@ import {
   MergeTaskResponse,
   ReverifyMergeRequest,
   ReverifyMergeResponse
-} from '../../shared/cloud-bots/cloud-bots-merge-wire'
-import { WorkspaceId } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
+} from '../cloud-bots/cloud-bots-merge-wire'
+import { WorkspaceId } from '../cloud-bots/cloud-bots-wire-primitives'
 import { inspect, run, seg, task, type Route } from './cloud-bots-route-paths'
 
 type TaskOp =

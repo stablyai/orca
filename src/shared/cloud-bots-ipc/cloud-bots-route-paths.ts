@@ -1,12 +1,8 @@
 // Path builders and the route shape for cloud-bots-routes.ts: every id is checked against the
 // wire before it becomes part of a URL.
 import { z } from 'zod'
-import { BotId, GitSha, RunId, TaskKey } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
-import type {
-  CloudBotsOp,
-  CloudBotsParams,
-  CloudBotsValue
-} from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import { BotId, GitSha, RunId, TaskKey } from '../cloud-bots/cloud-bots-wire-primitives'
+import type { CloudBotsOp, CloudBotsParams, CloudBotsValue } from './cloud-bots-ipc-contract'
 
 export const DEFAULT_TIMEOUT_MS = 15_000
 /** Beyond the server's long-poll wait, so the poll ends on the server's answer, not ours. */

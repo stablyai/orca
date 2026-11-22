@@ -15,11 +15,11 @@ import {
   InvalidParams,
   type Method,
   type Route
-} from './cloud-bots-route-paths'
-import { ROUTES } from './cloud-bots-routes'
+} from '../../shared/cloud-bots-ipc/cloud-bots-route-paths'
+import { ROUTES } from '../../shared/cloud-bots-ipc/cloud-bots-routes'
 import type { BotsIdentity, BotsTokenCache } from './cloud-bots-token-mint'
 
-export { isCloudBotsOp } from './cloud-bots-routes'
+export { isCloudBotsOp } from '../../shared/cloud-bots-ipc/cloud-bots-routes'
 
 const fail = (error: CloudBotsFailure): { ok: false; error: CloudBotsFailure } => ({
   ok: false,
