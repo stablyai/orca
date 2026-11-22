@@ -24,4 +24,15 @@ describe('cloudBotsFailureCopy', () => {
       cloudBotsFailureCopy({ code: 'invalid_request', message: 'bad body', status: 400 }, t)
     ).toBe('bad body')
   })
+
+  it('says the worktree is taken over for both the C1 code and the older reason', () => {
+    for (const failure of [
+      { code: 'taken_over', status: 409 },
+      { code: 'takeover_conflict', reason: 'taken_over', status: 409 }
+    ] as const) {
+      expect(cloudBotsFailureCopy({ ...failure, message: 'server words' }, t)).toBe(
+        'Someone has taken over this worktree.'
+      )
+    }
+  })
 })
