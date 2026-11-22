@@ -27,6 +27,7 @@ import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller
 import { inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { OrchestrationError } from '../../orchestration-error'
+import { prepareCloudWorkerServer } from '../../../../cloud-workspaces/cloud-worker-server-prep'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
@@ -131,6 +132,12 @@ async function routeServerCall(
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
   if (request.method === 'orchestration.workerStart') {
+    // An Orca Cloud workspace is woken, and its agent's sign-in checked, before it is asked anything.
+    await prepareCloudWorkerServer({
+      environmentId: server.environmentId,
+      serverName: server.name,
+      agent: stringField(values, 'agent')
+    })
     if (
       holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
       !(await serverOwnsPlacedWorkers(runtime, server))
@@ -261,6 +268,10 @@ async function forwardToLink(
   const db = runtime.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
+  if (isOrchestrationMutation(method, params)) {
+    // A worker's Orca Cloud workspace may have slept since it started: wake it for a send or stop.
+    await prepareCloudWorkerServer({ environmentId: link.environment_id, serverName: server })
+  }
   try {
     const answer = await callRemoteOwnedServer(runtime, link, {
       method,

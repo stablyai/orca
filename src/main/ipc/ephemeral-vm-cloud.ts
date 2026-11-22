@@ -7,10 +7,13 @@ import type { EphemeralVmFailure } from '../../shared/remote-runtime/ephemeral-v
 import type { OrcaCloudAvailability } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import { registerCloudCreatePhaseNotes } from './cloud-create-phase-timing'
 import {
+  getHostedSandboxControlPlaneClient,
   getOrcaCloudAvailability,
   installHostedSandbox,
   withProviderRecipes
 } from '../hosted-sandbox/hosted-sandbox-install'
+import { installCloudBotWork } from '../hosted-sandbox/cloud-worker-server-prep-install'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { missingRecipeFailure } from './orca-cloud-missing-recipe'
 import { registerRecipeForwardedEnvHandler } from './ephemeral-vm-forwarded-env'
 import {
@@ -41,6 +44,9 @@ export type EphemeralVmProvisionArgs = {
 export function registerEphemeralVmCloudHandlers(store: Store): void {
   registerCloudCreatePhaseNotes()
   installHostedSandbox(store)
+  if (getHostedSandboxControlPlaneClient()) {
+    installCloudBotWork(getAppEnvironment().getPath('userData'))
+  }
   registerRecipeForwardedEnvHandler(store)
   // SSH install, delete preflight and held-create suspend for Orca Cloud runtimes.
   registerEphemeralVmCloudRuntimeHandlers(store)
