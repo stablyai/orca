@@ -1,0 +1,191 @@
+// C1: conversations, Needs-you and approvals (DESIGN 5.1). Rules: see cloud-bots-wire.ts.
+import * as z from 'zod'
+import { PublicationView, RunSummary } from './cloud-bots-run-wire'
+import {
+  ApprovalId,
+  BotId,
+  ConversationId,
+  EpochMs,
+  EventId,
+  GitSha,
+  RequestId,
+  RunId,
+  Sha256Hex,
+  TaskKey,
+  TurnId,
+  UserId,
+  WireVersion,
+  openEnum
+} from './cloud-bots-wire-primitives'
+
+// ---------------------------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------------------------
+
+/** The durable receipt of an accepted message (DESIGN 4.2 step 8). */
+export const IntakeReceipt = z.looseObject({
+  eventId: EventId,
+  receivedAt: EpochMs,
+  disposition: openEnum(['accepted', 'duplicate'])
+})
+
+export const MessageText = z.string().trim().min(1).max(32_000)
+
+// POST /v1/cloud-bots/:botId/conversations (202)
+export const StartConversationRequest = z.strictObject({
+  v: WireVersion,
+  requestId: RequestId,
+  text: MessageText
+})
+export const StartConversationResponse = z.looseObject({
+  conversationId: ConversationId,
+  runId: RunId,
+  turnId: TurnId,
+  receipt: IntakeReceipt
+})
+
+// POST /v1/cloud-bots/conversations/:cid/messages (202)
+export const PostMessageRequest = StartConversationRequest
+export const PostMessageResponse = z.looseObject({
+  /** null when the message joined a turn that is already queued. */
+  turnId: TurnId.nullable(),
+  receipt: IntakeReceipt
+})
+
+export const TRANSCRIPT_EVENT_KINDS = [
+  'message',
+  'reply',
+  'status',
+  'plan',
+  'task',
+  'question',
+  'answer',
+  'decision',
+  'publication',
+  'notice'
+] as const
+
+export const TranscriptEvent = z.looseObject({
+  seq: z.number().int().positive(),
+  kind: openEnum(TRANSCRIPT_EVENT_KINDS),
+  audience: openEnum(['public', 'members', 'private']),
+  /** Plain text the server rendered or the author wrote; never HTML. */
+  body: z.string(),
+  turnId: TurnId.nullable().optional(),
+  runId: RunId.nullable().optional(),
+  artifactId: z.string().nullable().optional(),
+  author: z
+    .looseObject({
+      kind: openEnum(['user', 'bot', 'system']),
+      userId: UserId.optional(),
+      display: z.string()
+    })
+    .optional(),
+  createdAt: EpochMs
+})
+export type TranscriptEvent = z.infer<typeof TranscriptEvent>
+
+// GET /v1/cloud-bots/conversations/:cid/events?after&waitMs<=25000
+export const CONVERSATION_EVENTS_MAX_WAIT_MS = 25_000
+export const ConversationEventsQuery = z.strictObject({
+  after: z.coerce.number().int().nonnegative().optional(),
+  waitMs: z.coerce.number().int().min(0).max(CONVERSATION_EVENTS_MAX_WAIT_MS).optional()
+})
+export const ConversationEventsResponse = z.looseObject({
+  events: z.array(TranscriptEvent),
+  /** Pass as `after` on the next poll. */
+  next: z.number().int().nonnegative(),
+  run: RunSummary.nullable()
+})
+
+// ---------------------------------------------------------------------------------------------
+// Needs-you and approvals
+// ---------------------------------------------------------------------------------------------
+
+export const APPROVAL_KINDS = ['publish', 'question', 'blocker', 'memory'] as const
+export const APPROVAL_STATES = [
+  'pending',
+  'approved',
+  'publishing',
+  'published',
+  'rejected',
+  'answered',
+  'stale',
+  'expired'
+] as const
+
+/** The values the approver was shown and must send back (DESIGN 7.2). */
+export const ApprovalBindingView = z.looseObject({
+  repoFullName: z.string(),
+  baseRef: z.string(),
+  baseSha: GitSha,
+  headSha: GitSha,
+  diffSha256: Sha256Hex,
+  filesChanged: z.number().int().nonnegative(),
+  reviewId: z.string()
+})
+
+export const ApprovalView = z.looseObject({
+  approvalId: ApprovalId,
+  runId: RunId,
+  taskKey: TaskKey.nullable().optional(),
+  kind: openEnum(APPROVAL_KINDS),
+  state: openEnum(APPROVAL_STATES),
+  prompt: z.string(),
+  binding: ApprovalBindingView.nullable().optional(),
+  requestedAt: EpochMs,
+  decidedByUserId: UserId.nullable().optional(),
+  decidedAt: EpochMs.nullable().optional(),
+  decision: z.string().nullable().optional(),
+  /** Set only under the bot's self-review opt-out, and shown as "Self-reviewed (team setting)". */
+  selfApproved: z.boolean()
+})
+export type ApprovalView = z.infer<typeof ApprovalView>
+
+export const NEEDS_YOU_KINDS = [
+  'question',
+  'review',
+  'blocker',
+  'uncertain_publication',
+  'closed_pr',
+  'no_reviewer'
+] as const
+
+export const NeedsYouItem = z.looseObject({
+  kind: openEnum(NEEDS_YOU_KINDS),
+  botId: BotId,
+  runId: RunId,
+  title: z.string(),
+  createdAt: EpochMs,
+  approval: ApprovalView.optional(),
+  publication: PublicationView.optional(),
+  /** What the caller may do here, as the server decided (for example `answer`, `approve`, `check_again`). */
+  actions: z.array(z.string())
+})
+export type NeedsYouItem = z.infer<typeof NeedsYouItem>
+
+// GET /v1/cloud-bots/needs-you
+export const NeedsYouResponse = z.looseObject({ items: z.array(NeedsYouItem) })
+
+// POST /v1/cloud-bots/approvals/:approvalId/decision
+export const DecideApprovalRequest = z.strictObject({
+  v: WireVersion,
+  requestId: RequestId,
+  decision: z.enum(['approve', 'reject', 'request_changes']),
+  expectedHeadSha: GitSha,
+  expectedDiffSha256: Sha256Hex,
+  note: z.string().max(4_000).optional()
+})
+export type DecideApprovalRequest = z.infer<typeof DecideApprovalRequest>
+export const DecideApprovalResponse = z.looseObject({
+  approval: ApprovalView,
+  publication: PublicationView.optional()
+})
+
+// POST /v1/cloud-bots/approvals/:approvalId/answer (questions only)
+export const AnswerQuestionRequest = z.strictObject({
+  v: WireVersion,
+  requestId: RequestId,
+  answer: MessageText
+})
+export const AnswerQuestionResponse = z.looseObject({ approval: ApprovalView })
