@@ -12,6 +12,8 @@ import type {
   PatchBotRequest,
   PatchBotResponse,
   GetOrgSettingsResponse,
+  PutGrantsRequest,
+  PutGrantsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
   StartSetupChecksRequest,
@@ -84,6 +86,11 @@ export type CloudBotsOps = {
   patchBot: {
     params: { botId: string; body: In<typeof PatchBotRequest> }
     result: Out<typeof PatchBotResponse>
+  }
+  /** Replaces the bot's grants (`configure`), against the etag the caller read. */
+  putGrants: {
+    params: { botId: string; body: In<typeof PutGrantsRequest> }
+    result: Out<typeof PutGrantsResponse>
   }
   deleteBot: {
     params: { botId: string; body: In<typeof MutationOnlyRequest> }

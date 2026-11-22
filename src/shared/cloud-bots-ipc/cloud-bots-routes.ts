@@ -12,6 +12,8 @@ import {
   MutationOnlyRequest,
   PatchBotRequest,
   PatchBotResponse,
+  PutGrantsRequest,
+  PutGrantsResponse,
   GetOrgSettingsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
@@ -76,6 +78,12 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
   },
   getBot: { method: 'GET', path: bot, response: GetBotResponse },
   patchBot: { method: 'PATCH', path: bot, body: PatchBotRequest, response: PatchBotResponse },
+  putGrants: {
+    method: 'PUT',
+    path: (p) => `${bot(p)}/grants`,
+    body: PutGrantsRequest,
+    response: PutGrantsResponse
+  },
   deleteBot: {
     method: 'DELETE',
     path: bot,
