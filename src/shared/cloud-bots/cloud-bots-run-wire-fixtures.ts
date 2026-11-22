@@ -10,6 +10,7 @@ import {
   WORKSPACE,
   delegationAttempt,
   me,
+  mergeIntent,
   publication,
   req,
   runSummary,
@@ -84,24 +85,21 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         ...publication,
         trigger: 'auto',
         prState: 'ready',
-        merge: {
-          mode: 'when_checks_pass',
-          state: 'merge_armed',
-          mergeSha: null,
-          blockedReason: null
-        }
+        mergeIntents: [mergeIntent]
       }
     }
   ],
+  // cloud-bots-merge-wire.ts
+  MergeTaskRequest: [req({ when: 'checks_pass' }), req({ when: 'now' })],
+  MergeTaskResponse: [
+    { intent: mergeIntent },
+    { intent: { ...mergeIntent, state: 'merged', blockers: [], mergeSha: SHA_BASE } }
+  ],
+  ReverifyMergeRequest: [req()],
+  ReverifyMergeResponse: [{ intent: { ...mergeIntent, state: 'pending', blockers: [] } }],
   CancelMergeRequest: [req()],
   CancelMergeResponse: [
-    {
-      publication: {
-        ...publication,
-        prState: 'ready',
-        merge: { mode: 'when_checks_pass', state: 'merge_disarmed', disarmedBy: 'orca' }
-      }
-    }
+    { intent: { ...mergeIntent, state: 'disarmed', blockers: [], disarmedBy: 'orca' } }
   ],
   // cloud-bots-board-wire.ts
   RunBoardQuery: [{}, { after: 7, waitMs: 25000 }],
@@ -133,7 +131,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
       ],
       integration: { taskKey: 'integrate', state: 'planned' },
       publication: null,
-      merge: null
+      merge: mergeIntent
     }
   ],
   ListRepoOptionsResponse: [

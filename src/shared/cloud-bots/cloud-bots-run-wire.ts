@@ -21,6 +21,7 @@ import {
   WorkspaceId,
   openEnum
 } from './cloud-bots-wire-primitives'
+import { MergeIntentView } from './cloud-bots-merge-wire'
 
 export const RUN_PHASES = [
   'queued',
@@ -168,29 +169,6 @@ export const WorkspaceView = z.looseObject({
 })
 export type WorkspaceView = z.infer<typeof WorkspaceView>
 
-export const MERGE_STATES = [
-  'claimed',
-  'arming',
-  'merge_armed',
-  'merged',
-  'merge_blocked',
-  'merge_disarmed',
-  'merge_unavailable',
-  'merge_uncertain',
-  'fenced'
-] as const
-
-export const PublicationMergeView = z.looseObject({
-  mode: openEnum(['off', 'when_checks_pass']).optional(),
-  /** null until a merge is claimed. */
-  state: openEnum(MERGE_STATES).nullable(),
-  mergeSha: GitSha.nullable().optional(),
-  /** `checks_failed | conflict | review_required | protection | head_moved` */
-  blockedReason: z.string().nullable().optional(),
-  /** `merge_disarmed`: by Orca, or a GitHub user turned auto-merge off. */
-  disarmedBy: openEnum(['orca', 'github_user']).nullable().optional()
-})
-
 export const PublicationView = z.looseObject({
   publicationId: PublicationId,
   runId: RunId,
@@ -201,7 +179,8 @@ export const PublicationView = z.looseObject({
   /** `auto` (no approval click) or `approval` (DESIGN 7.6). */
   trigger: openEnum(['auto', 'approval']).optional(),
   prState: openEnum(['draft', 'ready']).optional(),
-  merge: PublicationMergeView.optional(),
+  /** Merge intents on this PR, newest first (DESIGN 7.6). */
+  mergeIntents: z.array(MergeIntentView).optional(),
   prNumber: z.number().int().positive().nullable().optional(),
   /** Shown only to authorized readers; never sent to Slack (DESIGN 4.2). */
   prUrl: z.url().nullable().optional(),
@@ -289,10 +268,6 @@ export const RetryTaskResponse = z.looseObject({ task: TaskView })
 // retry of an auto publication). Answers with the publication it claimed or found.
 export const PublishTaskRequest = MutationOnly
 export const PublishTaskResponse = z.looseObject({ publication: PublicationView })
-
-// POST .../tasks/:taskKey/merge/cancel: disarm a pending merge (`operate`).
-export const CancelMergeRequest = MutationOnly
-export const CancelMergeResponse = z.looseObject({ publication: PublicationView })
 
 // POST .../tasks/:taskKey/takeover
 export const TakeoverRequest = MutationOnly

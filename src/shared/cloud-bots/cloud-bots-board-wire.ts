@@ -2,12 +2,8 @@
 // - GET /v1/cloud-bots/runs/:runId/board: the live swarm progress board (needs `inspect`).
 // - GET /v1/cloud-bots/repo-options: the repos and environments a bot can be set up on.
 import * as z from 'zod'
-import {
-  PublicationMergeView,
-  PublicationView,
-  RUN_PHASES,
-  TASK_STATES
-} from './cloud-bots-run-wire'
+import { MergeIntentView } from './cloud-bots-merge-wire'
+import { PublicationView, RUN_PHASES, TASK_STATES } from './cloud-bots-run-wire'
 import { EpochMs, GitSha, TaskKey, WorkspaceId, openEnum } from './cloud-bots-wire-primitives'
 
 export const RUN_BOARD_MAX_WAIT_MS = 25_000
@@ -57,7 +53,8 @@ export const RunBoard = z.looseObject({
     .nullable()
     .optional(),
   publication: PublicationView.nullable().optional(),
-  merge: PublicationMergeView.nullable().optional()
+  /** The active merge intent, if any. */
+  merge: MergeIntentView.nullable().optional()
 })
 export type RunBoard = z.infer<typeof RunBoard>
 

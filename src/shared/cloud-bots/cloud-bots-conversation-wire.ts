@@ -160,7 +160,11 @@ export const NEEDS_YOU_KINDS = [
   /** The diff touches protected paths, so it is never merged automatically (DESIGN 7.7). */
   'protected_paths',
   /** An asker must link a GitHub identity for the `orca/approval` check (DESIGN 7.5). */
-  'link_github_identity'
+  'link_github_identity',
+  'merge_head_changed',
+  'merge_unverifiable',
+  /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
+  'workflow_change_needs_human'
 ] as const
 
 export const NeedsYouItem = z.looseObject({

@@ -57,7 +57,15 @@ export const GitRef = z
 export const CLOUD_BOT_MACHINE_SIZES = ['standard', 'large'] as const
 export const MachineSize = z.enum(CLOUD_BOT_MACHINE_SIZES)
 
-export const CLOUD_BOT_CAPABILITIES = ['ask', 'inspect', 'operate', 'approve', 'configure'] as const
+/** `merge`: ask for, cancel and re-verify merges (DESIGN 7.6). */
+export const CLOUD_BOT_CAPABILITIES = [
+  'ask',
+  'inspect',
+  'operate',
+  'approve',
+  'merge',
+  'configure'
+] as const
 /** Request side: exactly the known capabilities. */
 export const Capability = z.enum(CLOUD_BOT_CAPABILITIES)
 /** Response side: `me.capabilities`, as the server computed them. */

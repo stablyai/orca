@@ -54,7 +54,14 @@ export const policyView = {
   publish: {
     mode: 'approval_required',
     prState: 'draft',
-    merge: { mode: 'off', method: 'squash', enabledByUserId: null, enabledAt: null },
+    merge: {
+      standing: 'off',
+      bases: ['main'],
+      method: 'squash',
+      allowChatIntents: true,
+      enabledByUserId: null,
+      enabledAt: null
+    },
     requireDifferentApprover: false,
     workRefPrefix: 'orca-bot-wip/',
     publishedRefPrefix: 'orca/bot/'
@@ -163,7 +170,7 @@ export const publication = {
   state: 'created',
   trigger: 'approval',
   prState: 'draft',
-  merge: { mode: 'off', state: null },
+  mergeIntents: [],
   prNumber: 12,
   prUrl: 'https://github.com/acme/payments/pull/12',
   headSha: SHA_HEAD,
@@ -201,4 +208,16 @@ export const holder = {
   consentRev: 1,
   designatedByUserId: USER_A,
   stateAt: T0
+}
+
+export const mergeIntent = {
+  intentId: 'cbn_0123456789abcdef01234567',
+  source: 'chat',
+  requestedBy: USER_A,
+  headSha: SHA_HEAD,
+  path: 'direct',
+  state: 'blocked',
+  blockers: [{ kind: 'check', name: 'ci/test', detail: 'failing' }],
+  mergeSha: null,
+  expiresAt: T0 + 86_400_000
 }

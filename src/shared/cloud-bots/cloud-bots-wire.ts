@@ -13,6 +13,7 @@ import { AgentLoginView } from './cloud-bots-agent-login-wire'
 import { PolicyInput, PolicyView } from './cloud-bots-policy-wire'
 import {
   BotId,
+  CLOUD_BOT_CAPABILITIES,
   Capability,
   EpochMs,
   GrantId,
@@ -39,7 +40,7 @@ export type GrantInput = z.infer<typeof GrantInput>
 export const GrantView = z.looseObject({
   grantId: GrantId,
   principal: z.looseObject({ kind: openEnum(['org_role', 'user']), ref: z.string() }),
-  capability: openEnum(['ask', 'inspect', 'operate', 'approve', 'configure']),
+  capability: openEnum(CLOUD_BOT_CAPABILITIES),
   grantedByUserId: UserId,
   createdAt: EpochMs,
   /** Display name for a user principal, resolved by the server. */
@@ -217,7 +218,9 @@ export const SETUP_STEP_IDS = [
   /** Merge when checks pass: the repo and base branch can hold it, and what it would wait on. */
   'merge_policy',
   /** `requireDifferentApprover`: the `orca/approval` check can be required on the base branch. */
-  'approval_check'
+  'approval_check',
+  /** Advisory: the repo's CI doesn't run untrusted code with secrets on bot PRs. */
+  'ci_isolation'
 ] as const
 export const SetupStepId = z.enum(SETUP_STEP_IDS)
 
