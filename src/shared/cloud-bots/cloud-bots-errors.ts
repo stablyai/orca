@@ -52,6 +52,15 @@ export const CLOUD_BOTS_ERROR_CODES = [
   // Delegation (C1d).
   'consumer_mismatch',
   'consume_generation_mismatch',
+  // Agent login (DESIGN 6.5.1).
+  'agent_login_required',
+  'agent_login_unavailable',
+  'agent_usage_limited',
+  'not_holder',
+  // Publication and merge (DESIGN 7.6).
+  'not_publishable',
+  'merge_not_armed',
+  'push_too_large',
   // Server.
   'unavailable',
   'internal'
@@ -100,6 +109,13 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   entitlement: 402,
   consumer_mismatch: 409,
   consume_generation_mismatch: 409,
+  agent_login_required: 409,
+  agent_login_unavailable: 409,
+  agent_usage_limited: 429,
+  not_holder: 403,
+  not_publishable: 409,
+  merge_not_armed: 409,
+  push_too_large: 413,
   unavailable: 503,
   internal: 500
 }

@@ -27,13 +27,20 @@ export const PolicyHarness = z.strictObject({
   effort: z.enum(['low', 'medium', 'high']).optional()
 })
 
-/** The payer key lives in the bot secret scope and is swapped at egress (DESIGN 6.5). */
+export const AGENT_LOGIN_AGENTS = ['claude', 'codex'] as const
+export const AgentLoginAgent = z.enum(AGENT_LOGIN_AGENTS)
+
+/**
+ * Who pays for model calls (DESIGN 6.5.1). The default is a member's linked agent login, held by
+ * the bot's credential holder (set through the agent-login routes, never in a policy). A team key
+ * lives in the bot secret scope. Both are swapped at egress; neither ever substitutes for the other.
+ */
 export const PolicyPayer = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('agent_login'), agent: AgentLoginAgent }),
   z.strictObject({
     kind: z.literal('bot_secret'),
     secretName: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/)
-  }),
-  z.strictObject({ kind: z.literal('managed') })
+  })
 ])
 
 export const PolicyEgress = z.strictObject({
@@ -47,11 +54,31 @@ export const PolicyBudgets = z.strictObject({
     .int()
     .positive()
     .max(24 * 60),
-  runMaxModelUsd: z.number().positive().max(10_000),
-  botDailyModelUsd: z.number().positive().max(100_000),
+  /** USD caps apply to `bot_secret` payers only; an agent login is bounded by runtime and task caps. */
+  runMaxModelUsd: z.number().positive().max(10_000).optional(),
+  botDailyModelUsd: z.number().positive().max(100_000).optional(),
   maxConcurrentWorkers: z.number().int().min(1).max(2),
   maxTasksPerRun: z.number().int().min(1).max(6)
 })
+
+/**
+ * How a settled task's work reaches GitHub (DESIGN 7.6, draft until the team lead's call): who
+ * triggers publication, the PR's state, and whether the broker merges once branch protection is
+ * satisfied. The broker never bypasses protection.
+ */
+export const PublishMode = z.enum(['auto', 'approval_required'])
+export const PrState = z.enum(['draft', 'ready'])
+export const MergeMode = z.enum(['off', 'when_green'])
+export const MergeMethod = z.enum(['squash', 'merge', 'rebase'])
+export const MergeVia = z.enum(['github_auto_merge', 'broker_after_checks'])
+export const PublishPolicyInput = z.strictObject({
+  mode: PublishMode,
+  prState: PrState,
+  merge: z.strictObject({ mode: MergeMode, method: MergeMethod, via: MergeVia }),
+  /** Only meaningful with `approval_required`. */
+  approverMustDiffer: z.boolean()
+})
+export type PublishPolicyInput = z.infer<typeof PublishPolicyInput>
 
 /** What a client sends: the editable part of a policy revision. */
 export const PolicyInput = z.strictObject({
@@ -62,6 +89,8 @@ export const PolicyInput = z.strictObject({
   payer: PolicyPayer,
   egress: PolicyEgress,
   budgets: PolicyBudgets,
+  /** Absent: the server's default publish policy. */
+  publish: PublishPolicyInput.optional(),
   /** The policy's check command, run after the agent in every writer task (DESIGN 4.4.3 step 5). */
   checkCommand: z.string().max(2_000).optional()
 })
@@ -84,22 +113,30 @@ export const PolicyView = z.looseObject({
   }),
   harness: z.looseObject({ agent: z.string(), model: z.string(), effort: z.string().optional() }),
   payer: z.looseObject({
-    kind: openEnum(['bot_secret', 'managed']),
+    kind: openEnum(['agent_login', 'bot_secret']),
+    agent: openEnum(AGENT_LOGIN_AGENTS).optional(),
     secretName: z.string().optional()
   }),
-  /** At launch, the payer only (DESIGN 6.5). */
+  /** At launch: empty, or the team key's name for a `bot_secret` payer (DESIGN 6.5). */
   secretNames: z.array(z.string()),
   egress: z.looseObject({ preset: z.string(), extraHosts: z.array(z.string()) }),
   budgets: z.looseObject({
     runMaxComputeMin: z.number(),
-    runMaxModelUsd: z.number(),
-    botDailyModelUsd: z.number(),
+    runMaxModelUsd: z.number().optional(),
+    botDailyModelUsd: z.number().optional(),
     maxConcurrentWorkers: z.number(),
     maxTasksPerRun: z.number()
   }),
+  /** `PublishPolicy` (DESIGN 7.6). */
   publish: z.looseObject({
-    target: openEnum(['draft_pr']),
-    independentApprover: z.boolean(),
+    mode: openEnum(['auto', 'approval_required']),
+    prState: openEnum(['draft', 'ready']),
+    merge: z.looseObject({
+      mode: openEnum(['off', 'when_green']),
+      method: openEnum(['squash', 'merge', 'rebase']),
+      via: openEnum(['github_auto_merge', 'broker_after_checks'])
+    }),
+    approverMustDiffer: z.boolean(),
     workRefPrefix: z.string(),
     publishedRefPrefix: z.string()
   }),

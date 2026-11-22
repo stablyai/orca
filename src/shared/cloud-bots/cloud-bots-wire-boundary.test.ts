@@ -17,6 +17,8 @@ describe('cloud-bots wire import boundary', () => {
       expect.arrayContaining([
         'cloud-bots-wire.ts',
         'cloud-bots-policy-wire.ts',
+        'cloud-bots-agent-login-wire.ts',
+        'cloud-bots-inspect-wire.ts',
         'cloud-bots-conversation-wire.ts',
         'cloud-bots-run-wire.ts',
         'cloud-bots-errors.ts',

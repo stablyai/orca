@@ -24,7 +24,7 @@ export const policyInput = {
   repo: { githubRepoId: 4242, fullName: 'acme/payments', installationId: 77, baseBranch: 'main' },
   environment: { environmentId: 'env_abc', buildId: null, machineSize: 'standard' },
   harness: { agent: 'claude', model: 'claude-opus-5-5' },
-  payer: { kind: 'bot_secret', secretName: 'ANTHROPIC_API_KEY' },
+  payer: { kind: 'agent_login', agent: 'claude' },
   egress: { preset: 'bot-default', extraHosts: [] },
   budgets: {
     runMaxComputeMin: 120,
@@ -50,10 +50,12 @@ export const bot = {
 export const policyView = {
   ...policyInput,
   rev: 3,
-  secretNames: ['ANTHROPIC_API_KEY'],
+  secretNames: [],
   publish: {
-    target: 'draft_pr',
-    independentApprover: true,
+    mode: 'approval_required',
+    prState: 'draft',
+    merge: { mode: 'off', method: 'squash', via: 'github_auto_merge' },
+    approverMustDiffer: true,
     workRefPrefix: 'orca-bot-wip/',
     publishedRefPrefix: 'orca/bot/'
   },
@@ -166,6 +168,9 @@ export const publication = {
   prKey: `${RUN}:fix-retry-test`,
   opKey: `${RUN}:fix-retry-test:${SHA_HEAD}`,
   state: 'created',
+  trigger: 'approval',
+  prState: 'draft',
+  merge: { mode: 'off', state: null },
   prNumber: 12,
   prUrl: 'https://github.com/acme/payments/pull/12',
   headSha: SHA_HEAD,
@@ -192,4 +197,15 @@ export const delegationAttempt = {
   createdAt: T0,
   updatedAt: T0 + 1000,
   finishedAt: T0 + 1000
+}
+
+export const holder = {
+  userId: USER_A,
+  name: 'Alex',
+  agent: 'claude',
+  state: 'active',
+  consentedAt: T0,
+  consentRev: 1,
+  designatedByUserId: USER_A,
+  stateAt: T0
 }

@@ -9,6 +9,7 @@
 // (`me.capabilities`, `run.phase`): clients render them. Imports zod and its siblings only
 // (cloud-bots-wire-boundary.test.ts).
 import * as z from 'zod'
+import { AgentLoginView } from './cloud-bots-agent-login-wire'
 import { PolicyInput, PolicyView } from './cloud-bots-policy-wire'
 import {
   BotId,
@@ -119,6 +120,8 @@ export const BotView = z.looseObject({
   handle: z.string().nullable().optional(),
   avatarRef: z.string().nullable().optional(),
   state: openEnum(CLOUD_BOT_STATES),
+  /** Why a `paused` bot is paused; null otherwise. */
+  pauseReason: openEnum(['admin', 'agent_login_needed', 'admission']).nullable().optional(),
   activePolicyRev: z.number().int().positive(),
   createdByUserId: UserId,
   createdAt: EpochMs,
@@ -159,6 +162,8 @@ export const GetBotResponse = z.looseObject({
   grantsEtag: z.string(),
   routes: z.array(RouteView),
   review: ReviewView,
+  /** Present for an `agent_login` payer. */
+  agentLogin: AgentLoginView.optional(),
   effective: z.looseObject({
     botRunsOn: openEnum(['orca_cloud']),
     workersRunOn: openEnum(['orca_cloud']),
@@ -212,11 +217,15 @@ export const SETUP_STEP_IDS = [
   'repo_access',
   'exact_ref',
   'environment',
-  'model',
+  /** The holder's agent login is usable (a 1-token probe through egress). */
+  'agent_login',
+  /** Team-key payers only: the admin confirmed a provider-side spend limit. */
   'spend_cap',
   'connector',
   'capacity',
-  'reviewer'
+  'reviewer',
+  /** Merge when green: warns when the target branch has no protection or required checks. */
+  'merge_policy'
 ] as const
 export const SetupStepId = z.enum(SETUP_STEP_IDS)
 

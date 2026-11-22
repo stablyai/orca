@@ -148,7 +148,12 @@ export const NEEDS_YOU_KINDS = [
   'blocker',
   'uncertain_publication',
   'closed_pr',
-  'no_reviewer'
+  'no_reviewer',
+  /** "<bot> needs a new agent login": shown to the holder and configure holders (DESIGN 6.5.1). */
+  'agent_login_needed',
+  'merge_blocked',
+  'merge_uncertain',
+  'merge_unavailable'
 ] as const
 
 export const NeedsYouItem = z.looseObject({

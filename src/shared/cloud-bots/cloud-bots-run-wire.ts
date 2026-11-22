@@ -4,7 +4,6 @@
 // `phase` and `me.capabilities` are computed by the server (DESIGN 3.1).
 import * as z from 'zod'
 import {
-  ArtifactId,
   AttemptId,
   BotId,
   ConversationId,
@@ -15,7 +14,6 @@ import {
   PublicationId,
   RequestId,
   RunId,
-  Sha256Hex,
   TaskKey,
   TurnId,
   UserId,
@@ -32,6 +30,8 @@ export const RUN_PHASES = [
   'waiting_host',
   'needs_you',
   'publishing',
+  /** Merge when green: the PR is open and armed, waiting on branch protection (DESIGN 7.6). */
+  'waiting_merge',
   'finished',
   'failed',
   'stopped',
@@ -39,11 +39,14 @@ export const RUN_PHASES = [
 ] as const
 export const TERMINAL_RUN_PHASES = ['finished', 'failed', 'stopped', 'delivery_failed'] as const
 
-/** `capacity | budget | question | review | no_reviewer | blocker | task:<key> | host` (DESIGN 3.1). */
+/**
+ * `capacity | budget | question | review | no_reviewer | blocker | task:<key> | host`
+ * (DESIGN 3.1), plus `agent_login_needed` (6.5.1) and `checks` (7.6).
+ */
 export const WaitReason = z
   .string()
   .regex(
-    /^(capacity|budget|question|review|no_reviewer|blocker|host|task:[a-z0-9][a-z0-9-]{0,47})$/
+    /^(capacity|budget|question|review|no_reviewer|blocker|host|agent_login_needed|checks|task:[a-z0-9][a-z0-9-]{0,47})$/
   )
   .catch('unknown')
 
@@ -165,6 +168,26 @@ export const WorkspaceView = z.looseObject({
 })
 export type WorkspaceView = z.infer<typeof WorkspaceView>
 
+export const MERGE_STATES = [
+  'merge_armed',
+  'merged',
+  'merge_blocked',
+  'merge_disarmed',
+  'merge_unavailable',
+  'merge_uncertain'
+] as const
+
+export const PublicationMergeView = z.looseObject({
+  mode: openEnum(['off', 'when_green']),
+  /** null until a merge is armed. */
+  state: openEnum(MERGE_STATES).nullable(),
+  mergeSha: GitSha.nullable().optional(),
+  /** `checks_failed | conflict | review_required | protection | head_moved` */
+  blockedReason: z.string().nullable().optional(),
+  /** `merge_disarmed`: by Orca, or a GitHub user turned auto-merge off. */
+  disarmedBy: openEnum(['orca', 'github_user']).nullable().optional()
+})
+
 export const PublicationView = z.looseObject({
   publicationId: PublicationId,
   runId: RunId,
@@ -172,6 +195,10 @@ export const PublicationView = z.looseObject({
   prKey: z.string(),
   opKey: z.string(),
   state: openEnum(PUBLICATION_STATES),
+  /** `auto` (no approval click) or `approval` (DESIGN 7.6). */
+  trigger: openEnum(['auto', 'approval']).optional(),
+  prState: openEnum(['draft', 'ready']).optional(),
+  merge: PublicationMergeView.optional(),
   prNumber: z.number().int().positive().nullable().optional(),
   /** Shown only to authorized readers; never sent to Slack (DESIGN 4.2). */
   prUrl: z.url().nullable().optional(),
@@ -223,6 +250,15 @@ export const RunDetail = RunSummary.extend({
   publications: z.array(PublicationView),
   usage: UsageView,
   provenance: ProvenanceView,
+  /** Who pays for the run's model calls, disclosed wherever the payer appears (DESIGN 6.5.1). */
+  payer: z
+    .looseObject({
+      kind: openEnum(['agent_login', 'bot_secret']),
+      agent: z.string().optional(),
+      holderUserId: UserId.optional(),
+      holderName: z.string().optional()
+    })
+    .optional(),
   stop: z.looseObject({ requestedAt: EpochMs, requestedByUserId: UserId }).nullable().optional(),
   cleanupState: z.string().optional(),
   meteringState: z.string().optional(),
@@ -245,6 +281,15 @@ export const RetryTaskRequest = z.strictObject({
 })
 export const RetryTaskResponse = z.looseObject({ task: TaskView })
 
+// POST .../tasks/:taskKey/publish: publish now (an approver on an approval_required bot, or a
+// retry of an auto publication). Answers with the publication it claimed or found.
+export const PublishTaskRequest = MutationOnly
+export const PublishTaskResponse = z.looseObject({ publication: PublicationView })
+
+// POST .../tasks/:taskKey/merge/cancel: disarm a pending merge (`operate`).
+export const CancelMergeRequest = MutationOnly
+export const CancelMergeResponse = z.looseObject({ publication: PublicationView })
+
 // POST .../tasks/:taskKey/takeover
 export const TakeoverRequest = MutationOnly
 export const TakeoverResponse = z.looseObject({
@@ -261,79 +306,3 @@ export const HandbackRequest = z.strictObject({
   expectedWriterGeneration: z.number().int().positive()
 })
 export const HandbackResponse = z.looseObject({ workspace: WorkspaceView })
-
-// ---------------------------------------------------------------------------------------------
-// Inspection (read-only, committed objects only) and workspace access
-// ---------------------------------------------------------------------------------------------
-
-/** `sha` must be one of the task's work head, approved or published SHAs. */
-export const InspectQuery = z.strictObject({
-  sha: GitSha,
-  path: z.string().max(4_096).optional()
-})
-
-// GET .../tasks/:taskKey/inspect/tree?sha&path
-export const InspectTreeResponse = z.looseObject({
-  sha: GitSha,
-  path: z.string(),
-  entries: z.array(
-    z.looseObject({
-      name: z.string(),
-      path: z.string(),
-      type: openEnum(['blob', 'tree', 'commit', 'symlink']),
-      size: z.number().int().nonnegative().optional()
-    })
-  ),
-  truncated: z.boolean()
-})
-
-// GET .../tasks/:taskKey/inspect/blob?sha&path
-export const InspectBlobResponse = z.looseObject({
-  sha: GitSha,
-  path: z.string(),
-  size: z.number().int().nonnegative(),
-  encoding: openEnum(['utf8', 'base64']),
-  content: z.string(),
-  truncated: z.boolean()
-})
-
-// GET .../tasks/:taskKey/review-diff
-export const ReviewDiffResponse = z.looseObject({
-  reviewId: z.string(),
-  baseSha: GitSha,
-  headSha: GitSha,
-  diffSha256: Sha256Hex,
-  filesChanged: z.number().int().nonnegative(),
-  files: z.array(
-    z.looseObject({
-      path: z.string(),
-      previousPath: z.string().optional(),
-      status: openEnum([
-        'added',
-        'modified',
-        'removed',
-        'renamed',
-        'copied',
-        'changed',
-        'unchanged'
-      ]),
-      additions: z.number().int().nonnegative(),
-      deletions: z.number().int().nonnegative(),
-      patch: z.string().optional()
-    })
-  ),
-  artifactId: ArtifactId.optional()
-})
-
-// POST /v1/cloud-bots/runs/:runId/workspaces/:workspaceId/access
-// Only an `operate` holder with an active takeover gets an assertion (DESIGN 4.4.5).
-export const WorkspaceAccessRequest = z.strictObject({
-  v: WireVersion,
-  action: z.enum(['open', 'grant', 'wake', 'lease'])
-})
-export const WorkspaceAccessResponse = z.looseObject({
-  assertion: z.string().min(1),
-  expiresAt: EpochMs,
-  /** The bot-class sandbox the assertion is bound to. */
-  sandboxId: z.string().optional()
-})

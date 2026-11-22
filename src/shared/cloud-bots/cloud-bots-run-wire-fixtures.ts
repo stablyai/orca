@@ -9,6 +9,7 @@ import {
   T0,
   delegationAttempt,
   me,
+  publication,
   req,
   runSummary,
   task,
@@ -44,7 +45,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
       ],
       workspaces: [workspace],
       approvals: [{ approvalId: APPROVAL, kind: 'publish', state: 'pending' }],
-      publications: [],
+      publications: [publication],
       usage: {
         computeMs: 240000,
         modelUsdMicros: 1500000,
@@ -58,6 +59,12 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         baseRef: 'main',
         baseSha: SHA_BASE
       },
+      payer: {
+        kind: 'agent_login',
+        agent: 'claude',
+        holderUserId: 'user_requester',
+        holderName: 'Alex'
+      },
       stop: null,
       me
     }
@@ -68,6 +75,28 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
   ],
   RetryTaskRequest: [req({ seenAttemptNo: 1 })],
   RetryTaskResponse: [{ task: { ...task, state: 'ready', currentAttemptNo: 2 } }],
+  PublishTaskRequest: [req()],
+  PublishTaskResponse: [
+    { publication },
+    {
+      publication: {
+        ...publication,
+        trigger: 'auto',
+        prState: 'ready',
+        merge: { mode: 'when_green', state: 'merge_armed', mergeSha: null, blockedReason: null }
+      }
+    }
+  ],
+  CancelMergeRequest: [req()],
+  CancelMergeResponse: [
+    {
+      publication: {
+        ...publication,
+        prState: 'ready',
+        merge: { mode: 'when_green', state: 'merge_disarmed', disarmedBy: 'orca' }
+      }
+    }
+  ],
   TakeoverRequest: [req()],
   TakeoverResponse: [{ workspace: { takeoverState: 'fencing', writerGeneration: 2 } }],
   HandbackRequest: [req({ expectedWriterGeneration: 2 })],

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as z from 'zod'
 import * as delegation from './bot-delegation-wire'
+import * as agentLogin from './cloud-bots-agent-login-wire'
+import * as inspect from './cloud-bots-inspect-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
 import * as conversation from './cloud-bots-conversation-wire'
@@ -8,7 +10,7 @@ import * as policy from './cloud-bots-policy-wire'
 import * as wire from './cloud-bots-wire'
 import { CLOUD_BOTS_WIRE_FIXTURES } from './cloud-bots-wire-fixtures'
 
-const modules = { wire, policy, conversation, runWire, errors, delegation }
+const modules = { wire, policy, agentLogin, inspect, conversation, runWire, errors, delegation }
 const isSchema = (value: unknown): value is z.ZodType => value instanceof z.ZodType
 
 // Every exported request, response and query schema, by export name.

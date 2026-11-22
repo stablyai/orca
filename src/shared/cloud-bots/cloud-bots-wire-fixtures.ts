@@ -18,6 +18,7 @@ import {
   approval,
   bot,
   grant,
+  holder,
   me,
   policyInput,
   policyView,
@@ -60,6 +61,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       grantsEtag: 'etag_1',
       routes: [route],
       review,
+      agentLogin: { holder, invitation: null },
       effective: {
         botRunsOn: 'orca_cloud',
         workersRunOn: 'orca_cloud',
@@ -72,7 +74,27 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     req({ expectedPolicyRev: 3, state: 'enabled' }),
     req({ expectedPolicyRev: 3, policy: policyInput, changeNote: 'Raise budget' })
   ],
-  PatchBotResponse: [{ bot, policyRev: 4, review }],
+  PatchBotResponse: [
+    { bot, policyRev: 4, review },
+    { bot: { ...bot, state: 'paused', pauseReason: 'agent_login_needed' }, policyRev: 4, review }
+  ],
+  // cloud-bots-agent-login-wire.ts
+  PutAgentLoginRequest: [req({ agent: 'claude' })],
+  PutAgentLoginResponse: [{ holder }],
+  DesignateAgentLoginRequest: [req({ userId: USER_B, agent: 'codex' })],
+  DesignateAgentLoginResponse: [
+    {
+      invitation: {
+        userId: USER_B,
+        name: 'Riley Reviewer',
+        agent: 'codex',
+        invitedByUserId: USER_A,
+        invitedAt: T0,
+        expiresAt: null
+      }
+    }
+  ],
+  WithdrawAgentLoginResponse: [{ withdrawn: true }],
   PutReviewOptoutRequest: [req({ reason: 'One-person team' })],
   PutReviewOptoutResponse: [
     { optout: { setByUserId: USER_A, reason: 'One-person team', setAt: T0 } }
