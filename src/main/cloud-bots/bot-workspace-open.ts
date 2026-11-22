@@ -46,6 +46,25 @@ function sandboxRefusal(result: {
   return { code: result.status ? 'unavailable' : 'unreachable', status: result.status ?? null }
 }
 
+/** The cloud pairing recovery's grant shape: 403/404 read as access lost, the rest as transient. */
+export function recoveryGrantOf(
+  result: CloudBotsResult<BotWorkspaceOpened>
+):
+  | { ok: true; value: { grantId: string; pairingCode: string } }
+  | { ok: false; status?: number; error: string } {
+  if (result.ok) {
+    return {
+      ok: true,
+      value: { grantId: result.value.grantId, pairingCode: result.value.pairingCode }
+    }
+  }
+  const { error } = result
+  if (error.code === 'takeover_not_active' && !error.retryable) {
+    return { ok: false, status: 403, error: 'no_takeover' }
+  }
+  return { ok: false, ...(error.status === 404 ? { status: 404 } : {}), error: error.code }
+}
+
 export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
   const withAssertion = async <T>(
     target: BotWorkspaceTarget,

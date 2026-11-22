@@ -33697,7 +33697,8 @@
       "ownAgent": "The bot is paused for this task. {{holder}}’s Claude login isn’t in this workspace; use your own agent there.",
       "paused": "The bot is paused for this task until it’s handed back.",
       "handback": "Hand back",
-      "open": "Open workspace"
+      "open": "Open workspace",
+      "ended": "Your takeover ended, so its workspace closed."
     },
     "cancel": "Cancel",
     "sidebar": {

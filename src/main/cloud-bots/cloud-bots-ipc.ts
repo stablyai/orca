@@ -12,7 +12,8 @@ import { z } from 'zod'
 import { RunId, WorkspaceId } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import { getCloudWorkspacesService } from '../ipc/cloud-workspaces'
 import { createCloudBotsClient, isCloudBotsOp, type CloudBotsClient } from './cloud-bots-client'
-import { createBotWorkspaceOpener } from './bot-workspace-open'
+import { createBotWorkspaceOpener, recoveryGrantOf } from './bot-workspace-open'
+import { createBotWorkspaceSessions, setBotWorkspaceSessions } from './bot-workspace-sessions'
 import {
   activeBotsIdentity,
   botsTokenEndpoint,
@@ -96,8 +97,38 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
         service: () => getCloudWorkspacesService().catch(() => null)
       })
     : null
-  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, (_event, raw: unknown) => {
+  const sessions =
+    client && opener
+      ? createBotWorkspaceSessions({
+          checkAccess: (target) =>
+            client
+              .call('workspaceAccess', { ...target, body: { v: 1, action: 'wake' } })
+              .then((result) =>
+                !result.ok &&
+                result.error.code === 'forbidden' &&
+                result.error.reason === 'no_takeover'
+                  ? {
+                      ok: false as const,
+                      error: { ...result.error, code: 'takeover_not_active' as const }
+                    }
+                  : result
+              ),
+          openGrant: async (target) => recoveryGrantOf(await opener.open(target))
+        })
+      : null
+  setBotWorkspaceSessions(sessions)
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, async (_event, raw: unknown) => {
     const target = BotWorkspaceTargetArgs.safeParse(raw)
-    return !target.success ? INVALID : opener ? opener.open(target.data) : NOT_CONFIGURED
+    if (!target.success) {
+      return INVALID
+    }
+    if (!opener) {
+      return NOT_CONFIGURED
+    }
+    const opened = await opener.open(target.data)
+    if (opened.ok) {
+      sessions?.remember(opened.value.sandboxId, target.data)
+    }
+    return opened
   })
 }

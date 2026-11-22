@@ -234,7 +234,11 @@ export type CloudBotsResult<T> = { ok: true; value: T } | { ok: false; error: Cl
 /** A taken-over bot workspace, opened on this device: hand `pairingCode` to the add-server path. */
 export type CloudBotWorkspaceOpened = { sandboxId: string; grantId: string; pairingCode: string }
 
+export type CloudBotTakeoverEnded = { environmentId: string; runId: string; workspaceId: string }
+
 export const CLOUD_BOTS_IPC_CHANNELS = {
   openWorkspace: 'cloudBots:openWorkspace',
+  /** Main → renderer: a taken-over workspace's access ended and its session was closed. */
+  takeoverEnded: 'cloudBots:takeoverEnded',
   call: 'cloudBots:call'
 } as const

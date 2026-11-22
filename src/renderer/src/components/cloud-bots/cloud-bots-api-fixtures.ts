@@ -232,6 +232,7 @@ export const PENDING = (): Promise<never> => new Promise(() => {})
 /** `window.api.cloudBots` for a fixture: listed ops answer, the rest say unreachable. */
 export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): void {
   const api: CloudBotsApi = {
+    onTakeoverEnded: () => () => {},
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
     call: async (op, params) => {
       const handler = handlers[op] as Handler<typeof op> | undefined
