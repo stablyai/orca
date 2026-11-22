@@ -1,14 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getProjectHostSetupSelectionKey,
-  type NeedsSetupProjectHostOption,
-  type ProjectHostSetupOption,
-  type ReadyProjectHostSetupOption
-} from '@/lib/workspace/creation/project-host-setup-options'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
 import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
 import {
@@ -23,6 +16,7 @@ import {
   RUN_TARGET_ADD_REMOTE_SERVER_ITEM,
   RUN_TARGET_ADD_SSH_HOST_ITEM,
   type EphemeralVmRecipeOption,
+  type RunTargetHostOption,
   type RunTargetSubmenu
 } from './run-target-options'
 import { AddHostSubmenuRow, type RunTargetSubmenuArm } from './RunTargetSubmenus'
@@ -36,17 +30,20 @@ import RunTargetField from './RunTargetField'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 
 type RunTargetComboboxProps = {
-  hostOptions: readonly ProjectHostSetupOption[]
-  hostValue: string | null
-  hostExecutionHostId?: ExecutionHostId | null
-  onHostChange?: (setupId: string) => void
-  recipes: EphemeralVmRecipeOption[]
-  recipeValue: string | null
+  hostOptions: readonly RunTargetHostOption[]
+  selectedHostId: string | null
+  recipes?: readonly EphemeralVmRecipeOption[]
+  recipeValue?: string | null
   onRecipeChange?: (recipeId: string | null) => void
   onAddRemoteServer?: () => void
   onAddSshHost?: () => void
-  onConnectHost?: (option: NeedsSetupProjectHostOption) => Promise<void> | void
-  onSetLocation?: (option: NeedsSetupProjectHostOption) => void
+  onOpenChange?: (open: boolean) => void
+  fieldName?: string
+  emptyMessage?: string
+  /** The chosen host's name loses its middle rather than its end when it doesn't fit. */
+  truncateMiddle?: boolean
+  /** Which edge of the field the menu lines up with. */
+  align?: 'start' | 'end'
   /** Fixtures/tests pin the entitlement; otherwise it is read from billing while the picker is open. */
   orcaCloudAccess?: OrcaCloudRunTargetAccess
   /** From main: drives the sign-in/upsell row when there is no Orca Cloud recipe. */
@@ -59,40 +56,29 @@ type RunTargetComboboxProps = {
 }
 
 const ROOT_ATTRIBUTE = 'data-run-target-combobox-root'
+const NO_RECIPES: readonly EphemeralVmRecipeOption[] = []
 
 /** Match project-picker navigation; Connect must not select its host, and recipe/Add host rows open nested lists. */
 export default function RunTargetCombobox({
   hostOptions,
-  hostValue,
-  hostExecutionHostId,
-  onHostChange,
-  recipes,
-  recipeValue,
+  selectedHostId,
+  recipes = NO_RECIPES,
+  recipeValue = null,
   onRecipeChange,
   onAddRemoteServer,
   onAddSshHost,
-  onConnectHost,
-  onSetLocation,
+  onOpenChange,
+  fieldName,
+  emptyMessage,
+  truncateMiddle,
+  align = 'start',
   orcaCloudAccess: orcaCloudAccessOverride,
   orcaCloudAvailability = 'unavailable',
   onSelectOrcaCloud
 }: RunTargetComboboxProps): React.JSX.Element {
   const t = useTranslate()
-  // Track in-flight connects per host so one stalling connect never blocks the others.
-  const [connectingHostIds, setConnectingHostIds] = useState<ReadonlySet<string>>(() => new Set())
 
-  const readyHostOptions = useMemo(
-    () => hostOptions.filter((option) => option.kind === 'ready'),
-    [hostOptions]
-  )
-  const isSelected = (candidate: { id: string; hostId: string }): boolean =>
-    candidate.id === hostValue && (!hostExecutionHostId || candidate.hostId === hostExecutionHostId)
-  const selectedHost =
-    readyHostOptions.find(isSelected) ??
-    // Why: a selection on a merged machine's other id still belongs to that machine's one row.
-    readyHostOptions.find((option) => option.aliasSetups?.some(isSelected)) ??
-    // An unlisted target (e.g. a per-workspace VM) shows "Choose target", never another host's name (#38669).
-    null
+  const selectedHost = hostOptions.find((option) => option.id === selectedHostId) ?? null
   const selectedRecipe = recipes.find((recipe) => recipe.id === recipeValue) ?? null
   // Opening highlights the committed row, so only one row reads as chosen.
   const currentRowKey = getRunTargetCurrentRowKey(selectedRecipe, selectedHost)
@@ -137,15 +123,32 @@ export default function RunTargetCombobox({
   const close = useCallback((): void => {
     combobox.close()
     closeSubmenu()
-  }, [closeSubmenu, combobox])
+    if (open) {
+      onOpenChange?.(false)
+    }
+  }, [closeSubmenu, combobox, onOpenChange, open])
+
+  const openPicker = useCallback((): void => {
+    if (!open) {
+      setOpen(true)
+      onOpenChange?.(true)
+    }
+  }, [onOpenChange, open, setOpen])
 
   const selectHost = useCallback(
-    (option: ReadyProjectHostSetupOption): void => {
-      onHostChange?.(getProjectHostSetupSelectionKey(option))
-      onRecipeChange?.(null)
-      close()
+    (option: RunTargetHostOption): void => {
+      if (!option.onSelect) {
+        return
+      }
+      if (!option.keepOpen) {
+        close()
+      }
+      option.onSelect()
+      if (option.available) {
+        onRecipeChange?.(null)
+      }
     },
-    [close, onHostChange, onRecipeChange]
+    [close, onRecipeChange]
   )
 
   const selectRecipe = useCallback(
@@ -197,57 +200,14 @@ export default function RunTargetCombobox({
     [addRemoteServer, addSshHost, matchedRecipes, selectRecipe]
   )
 
-  const connectHost = useCallback(
-    async (option: NeedsSetupProjectHostOption): Promise<void> => {
-      if (!option.connectAction || !onConnectHost || connectingHostIds.has(option.hostId)) {
-        return
-      }
-      setConnectingHostIds((current) => new Set(current).add(option.hostId))
-      try {
-        await onConnectHost(option)
-      } finally {
-        setConnectingHostIds((current) => {
-          if (!current.has(option.hostId)) {
-            return current
-          }
-          const next = new Set(current)
-          next.delete(option.hostId)
-          return next
-        })
-      }
-    },
-    [connectingHostIds, onConnectHost]
-  )
-
-  // Row clicks, inline actions and Enter must all close the picker before opening the setup dialog.
-  const setLocation = useCallback(
-    (option: NeedsSetupProjectHostOption): void => {
-      if (!option.canSetLocation || !onSetLocation) {
-        return
-      }
-      close()
-      onSetLocation(option)
-    },
-    [close, onSetLocation]
-  )
-
   const activate = useCallback(
     (key: string | null): void => {
       const row = rows.find((candidate) => candidate.key === key)
       if (!row) {
         return
       }
-      if (row.kind === 'ready') {
+      if (row.kind === 'host') {
         selectHost(row.option)
-        return
-      }
-      if (row.kind === 'needs-setup') {
-        // Enter does what the row's inline action does: Connect is not a Tab stop of its own.
-        if (row.option.connectAction && onConnectHost) {
-          void connectHost(row.option)
-        } else {
-          setLocation(row.option)
-        }
         return
       }
       if (row.kind === 'orca-cloud') {
@@ -257,7 +217,7 @@ export default function RunTargetCombobox({
       // Keyboard opening moves the arm into the submenu so arrows and Enter reach its rows.
       openSubmenu(row.kind === 'recipes' ? 'recipes' : 'add-host', true)
     },
-    [connectHost, onConnectHost, openSubmenu, rows, selectHost, selectOrcaCloud, setLocation]
+    [openSubmenu, rows, selectHost, selectOrcaCloud]
   )
 
   const inSubmenu = submenu !== null && armedItemKey !== null
@@ -266,7 +226,7 @@ export default function RunTargetCombobox({
       event,
       { open, query, submenu, armedItemKey, armedRow },
       {
-        setOpen,
+        setOpen: (next) => (next ? openPicker() : close()),
         moveArm,
         moveItemArm,
         armItemEdge,
@@ -280,12 +240,12 @@ export default function RunTargetCombobox({
   const handleOpenChange = useCallback(
     (next: boolean): void => {
       if (next) {
-        setOpen(true)
+        openPicker()
         return
       }
       close()
     },
-    [close, setOpen]
+    [close, openPicker]
   )
 
   const optionIdFor = useCallback(
@@ -307,15 +267,16 @@ export default function RunTargetCombobox({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <RunTargetField
+        fieldName={fieldName}
         query={query}
         onQueryChange={(value) => {
           setQuery(value)
-          setOpen(true)
+          openPicker()
           closeSubmenu()
         }}
         open={open}
-        onOpenRequest={() => setOpen(true)}
-        onToggle={() => setOpen(!open)}
+        onOpenRequest={openPicker}
+        onToggle={() => handleOpenChange(!open)}
         committed={committed}
         recipeKind={field.recipeKind}
         hostId={selectedHost?.hostId ?? null}
@@ -325,14 +286,13 @@ export default function RunTargetCombobox({
         activeDescendantId={activeDescendantId}
         inputRef={inputRef}
         onKeyDown={handleKeyDown}
+        truncateMiddle={truncateMiddle}
       />
       <PopoverContent
-        // Right column of the composer: grow leftwards from the trigger so the menu stays inside
-        // the dialog.
-        align="end"
+        align={align}
         sideOffset={4}
         className={cn(
-          'flex w-[var(--radix-popover-trigger-width)] min-w-[18rem] flex-col p-0',
+          'flex w-(--radix-popover-trigger-width) min-w-[min(18rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col',
           COMBOBOX_POPOVER_SURFACE
         )}
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -354,10 +314,11 @@ export default function RunTargetCombobox({
         <div className="@container flex min-h-0 flex-col">
           {rows.filter((row) => row.kind !== 'add-host').length === 0 ? (
             <p className="flex h-8 items-center justify-center px-2 pt-1 text-sm text-muted-foreground">
-              {t(
-                'auto.components.NewWorkspaceComposerCard.noRunTargets',
-                'No run targets are ready for this project.'
-              )}
+              {emptyMessage ??
+                t(
+                  'auto.components.NewWorkspaceComposerCard.noRunTargets',
+                  'No run targets are ready for this project.'
+                )}
             </p>
           ) : null}
           <div
@@ -374,7 +335,7 @@ export default function RunTargetCombobox({
             <RunTargetRowList
               rows={rows}
               armedKey={armedRow?.key ?? null}
-              selectedHost={selectedRecipe === null ? selectedHost : null}
+              selectedHostId={selectedRecipe === null ? selectedHostId : null}
               selectedRecipeId={selectedRecipe?.id ?? null}
               matchedRecipes={matchedRecipes}
               recipesOpen={submenu === 'recipes'}
@@ -383,9 +344,6 @@ export default function RunTargetCombobox({
               recipesSubmenuArm={submenuArmFor('recipes')}
               orcaCloudAccess={orcaCloudAccess}
               orcaCloudPending={orcaCloudPending}
-              connectingHostIds={connectingHostIds}
-              canConnect={Boolean(onConnectHost)}
-              canSetLocation={Boolean(onSetLocation)}
               onArm={(key, nextSubmenu) => {
                 arm(key)
                 if (nextSubmenu === null) {
@@ -402,8 +360,6 @@ export default function RunTargetCombobox({
               onSelectOrcaCloud={selectOrcaCloud}
               onOrcaCloudBlockedAction={runOrcaCloudBlockedAction}
               orcaCloudSetupAfterStart={Boolean(onSelectOrcaCloud)}
-              onConnectHost={(option) => void connectHost(option)}
-              onSetLocation={setLocation}
             />
           </div>
           <HostListOverflowNote hiddenCount={hiddenHostCount} />

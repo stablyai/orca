@@ -13,7 +13,14 @@ describe('AI Vault tab title sync', () => {
     // A failed first turn leaves the transcript with no title or prompt: the host answers the
     // generated name, "Claude" + the session id's first 8 characters.
     const resolveSessionTitles = vi.fn(async () => titleResult('claude', 'Claude claude-s'))
-    const stop = startAiVaultTabTitleSync({ ...store, resolveSessionTitles })
+    const stop = startAiVaultTabTitleSync({
+      ...store,
+      // The fixture's store has no runtime statuses; this case needs none.
+      subscribe: (listener) =>
+        store.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
+      readStatuses: () => new Map(),
+      resolveSessionTitles
+    })
     await vi.waitFor(() => expect(resolveSessionTitles).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(store.getState().tabsByWorktree['worktree-1'][0].aiVaultTitle).toBeUndefined()

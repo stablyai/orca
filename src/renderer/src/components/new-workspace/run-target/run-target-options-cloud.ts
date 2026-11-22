@@ -78,7 +78,7 @@ export function withOrcaCloudRow(
   orcaCloud: OrcaCloudRunTargetRow | null
 ): RunTargetRowModel[] {
   const isLocalRow = (row: RunTargetRowModel): boolean =>
-    row.kind === 'ready' && row.option.hostId === LOCAL_EXECUTION_HOST_ID
+    row.kind === 'host' && row.option.available && row.option.hostId === LOCAL_EXECUTION_HOST_ID
   return [
     ...hostRows.filter(isLocalRow),
     ...(orcaCloud ? [orcaCloud] : []),

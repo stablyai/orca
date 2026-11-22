@@ -7,11 +7,7 @@ import { setMoveMinimized, useCloudMoveState } from '@/lib/orca-cloud/orca-cloud
 import { cloudMoveStepLabel } from '@/components/orca-cloud/cloud-move-copy'
 import { StatusBarCardToggle } from '../StatusBarCardToggle'
 
-export function CloudMoveStatusSegment({
-  iconOnly
-}: {
-  iconOnly: boolean
-}): React.JSX.Element | null {
+export function CloudMoveStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const state = useCloudMoveState()
   if (
@@ -52,7 +48,6 @@ export function CloudMoveStatusSegment({
         status: segment.tooltip
       })}
       expanded={false}
-      iconOnly={iconOnly}
       onToggle={() => setMoveMinimized(false)}
     />
   )

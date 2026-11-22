@@ -1,6 +1,8 @@
 import { BrowserGrabSessionController } from '../../element-grab/browser-grab-session-controller'
 import type { BrowserCertificateTrustController } from '../../certificate-trust/browser-certificate-trust-controller'
 import type { BrowserSiteDisplayController } from '../../site-settings/display/browser-site-display-controller'
+import type { BrowserPageZoomDirection } from '../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageSiteDisplay } from '../../../../shared/browser/site-settings/browser-site-display'
 import { createPageInitiatedTabBudget } from '../popups/browser-page-initiated-tab-budget'
 import type { PageInitiatedTabBudget } from '../popups/browser-page-initiated-tab-budget'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
@@ -15,10 +17,11 @@ import type { BrowserGuestPolicy } from './registration/browser-guest-policy-pro
 import type { PopupOwnerContext } from '../popups/browser-popup-ownership'
 import type {
   BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent
+  BrowserDownloadProgressEvent,
+  BrowserLoadStall
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserGrabCancelReason } from '../../../../shared/browser/element-grab/browser-grab-types'
-import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
+import { BrowserManagerRemoteDesktopState } from './browser-manager-remote-desktop-state'
 import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
 
@@ -37,7 +40,7 @@ export type OffscreenBrowserTabOpenRequest = {
   pairedDeviceId: string | null
 }
 
-export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
+export abstract class BrowserManagerState extends BrowserManagerRemoteDesktopState {
   abstract invalidateGuestMemoryProtection(guest: Electron.WebContents): void
 
   protected abstract attachGuestPolicies(
@@ -69,6 +72,12 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     event: PendingPermissionEvent
   ): void
   protected abstract flushPendingLoadFailure(browserTabId: string, guestWebContentsId: number): void
+  protected abstract flushPendingLoadStall(browserTabId: string, guestWebContentsId: number): void
+  protected abstract sendLoadStall(
+    browserPageId: string,
+    webContentsId: number,
+    stall: BrowserLoadStall | null
+  ): void
   protected abstract flushPendingPermissionEvents(
     browserTabId: string,
     guestWebContentsId: number
@@ -89,10 +98,6 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guest: Electron.WebContents
   ): void
   protected abstract setupTargetUrlForwarding(
-    browserTabId: string,
-    guest: Electron.WebContents
-  ): void
-  protected abstract setupRemoteDesktopGuest(
     browserTabId: string,
     guest: Electron.WebContents
   ): void
@@ -163,7 +168,6 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
   protected readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
   protected readonly targetUrlCleanupByTabId = new Map<string, () => void>()
-  protected readonly remoteDesktopCleanupByTabId = new Map<string, () => void>()
   protected readonly annotationViewportBridgeOpsByTabId = new Map<string, Promise<unknown>>()
   protected readonly worktreeIdByTabId = new Map<string, string>()
   protected readonly policyAttachedGuestIds = new Set<number>()
@@ -191,6 +195,9 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     number,
     { code: number; description: string; validatedUrl: string }
   >()
+  protected readonly pendingLoadStallsByGuestId = new Map<number, BrowserLoadStall>()
+  /** The page showing a guest's stall; cleanup unmaps the guest before its clear is sent. */
+  protected readonly loadStallPageIdByGuestId = new Map<number, string>()
   protected readonly pendingPermissionEventsByGuestId = new Map<number, PendingPermissionEvent[]>()
   protected readonly pendingPopupEventsByGuestId = new Map<number, PendingPopupEvent[]>()
   protected readonly pendingDownloadIdsByGuestId = new Map<number, string[]>()
@@ -219,6 +226,14 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
 
   setSiteDisplayController(controller: BrowserSiteDisplayController): void {
     this.siteDisplayController = controller
+  }
+
+  /** Runtime zoom for hosted pages, which have no renderer IPC of their own. */
+  zoomGuestPage(
+    guestId: number,
+    direction: BrowserPageZoomDirection
+  ): BrowserPageSiteDisplay | null {
+    return this.siteDisplayController?.zoomPage(guestId, direction) ?? null
   }
 
   installCertificateRequestGuard(session: Electron.Session): void {

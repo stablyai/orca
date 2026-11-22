@@ -2,6 +2,7 @@
 // sandboxes are left out: one "Orca Cloud" row stands for all of them.
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { buildExecutionHostRegistry } from '../../../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
@@ -16,7 +17,8 @@ export function useOverviewHosts(): OverviewHost[] {
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const settings = useAppStore((s) => s.settings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
+  // Every host is listed, so every status is read; this wakes on host status changes only.
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const ephemeralVmHosts = useAppStore(selectEphemeralVmHostLifecycles)
   const stoppedWsl = useAppStore((s) =>
     s.runtimeEnvironments

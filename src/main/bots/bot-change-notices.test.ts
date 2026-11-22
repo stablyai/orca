@@ -9,6 +9,10 @@ import {
   followWorktreeLifecycleForBots
 } from './bot-change-notices'
 import { botChangeBotIds, botChangeConcerns } from '../../shared/bots/bot-change-scope'
+import {
+  BOT_ITEMS_WORKER_LINKED,
+  botItemsNoticeParts
+} from '../../shared/bots/bot-items-notice-parts'
 
 vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: vi.fn(() => ({})) }))
@@ -53,7 +57,8 @@ describe('BotChangeNotices', () => {
     const mixed = emit.mock.lastCall?.[0]
     expect(mixed).toEqual({
       kinds: ['workers', 'automations'],
-      kindBots: { workers: ['bot-a'] }
+      kindBots: { workers: ['bot-a'] },
+      namesItems: true
     })
     expect(botChangeConcerns(mixed, { botId: 'bot-b', kinds: ['workers'] })).toBe(false)
     expect(botChangeConcerns(mixed, { botId: 'bot-a', kinds: ['workers'] })).toBe(true)
@@ -115,6 +120,29 @@ describe('BotChangeNotices', () => {
     expect(emit.mock.calls).toEqual([[{ botIds: ['bot-a'], kinds: ['items'] }]])
   })
 
+  it("names each bot's changed items while every change of them named them", () => {
+    const emit = vi.fn()
+    const notices = new BotChangeNotices({ emit, hasBots: () => true })
+    notices.changed({ botIds: ['bot-a'], kinds: ['items'], itemUids: { 'bot-a': ['i1'] } })
+    notices.changed({
+      botIds: ['bot-a', 'bot-b'],
+      kinds: ['items'],
+      itemUids: { 'bot-a': ['i2'], 'bot-b': ['i3'] }
+    })
+    notices.changed({ botIds: ['bot-b'], kinds: ['items'] })
+    vi.advanceTimersByTime(0)
+    const notice = emit.mock.calls[0]![0]
+    expect(notice.itemUids).toEqual({ 'bot-a': ['i1', 'i2'] })
+    expect(botItemsNoticeParts(notice, 'bot-a')).toEqual(['i1', 'i2'])
+    expect(botItemsNoticeParts(notice, 'bot-b')).toBeNull()
+    // A workers change reads the items that link a worker; from an older host, the whole list.
+    notices.changed({ botIds: ['bot-a'], kinds: ['workers'] })
+    vi.advanceTimersByTime(500)
+    const workers = emit.mock.calls[1]![0]
+    expect(botItemsNoticeParts(workers, 'bot-a')).toEqual([BOT_ITEMS_WORKER_LINKED])
+    expect(botItemsNoticeParts({ ...workers, namesItems: undefined }, 'bot-a')).toBeNull()
+  })
+
   it('stays quiet on a host without bots', () => {
     const emit = vi.fn()
     new BotChangeNotices({ emit, hasBots: () => false }).changed()
@@ -163,24 +191,15 @@ describe('followAgentPhasesForBots', () => {
   it('notices each phase a worker moves through, from the host status store', () => {
     const { notices, report } = follow()
     report(WORKER_PANE, 'repo-1::/tmp/worker', 'working')
-    const afterStart = notices.changed.mock.calls.length
-    expect(afterStart).toBeGreaterThan(0)
+    const scope = { botIds: ['bot-scout'], kinds: ['status', 'workers'] }
+    expect(notices.changed).toHaveBeenCalledExactlyOnceWith(scope)
     // Repeating a phase is a tick, not a change.
     report(WORKER_PANE, 'repo-1::/tmp/worker', 'working')
-    expect(notices.changed).toHaveBeenCalledTimes(afterStart)
+    expect(notices.changed).toHaveBeenCalledTimes(1)
     report(WORKER_PANE, 'repo-1::/tmp/worker', 'blocked')
-    expect(notices.changed).toHaveBeenCalledTimes(afterStart + 1)
+    expect(notices.changed).toHaveBeenCalledTimes(2)
     report(WORKER_PANE, 'repo-1::/tmp/worker', 'done')
-    expect(notices.changed).toHaveBeenCalledTimes(afterStart + 2)
-  })
-
-  it("tells a worker's phase to its bot's worker readers, so a linked item re-reads its state", () => {
-    const { notices, report } = follow()
-    report(WORKER_PANE, 'repo-1::/tmp/worker', 'working')
-    expect(notices.changed).toHaveBeenCalledWith({
-      botIds: ['bot-scout'],
-      kinds: ['status', 'workers']
-    })
+    expect(notices.changed.mock.calls).toEqual([[scope], [scope], [scope]])
   })
 
   it('notices a bot home pane, and not a plain agent in a project worktree', () => {

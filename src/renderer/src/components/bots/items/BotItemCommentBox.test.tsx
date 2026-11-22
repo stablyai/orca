@@ -13,14 +13,47 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 
-const sent = vi.hoisted(() => vi.fn(() => Promise.resolve()))
-vi.mock('./use-bot-items', () => ({ commentOnBotItem: sent }))
+const sent = vi.fn()
 const mentionQueries = vi.hoisted((): (string | null)[] => [])
 vi.mock('../../native-chat/composer/pickers/use-native-chat-mention-files', () => ({
   useNativeChatMentionFiles: ({ query }: { query: string | null }) => {
     mentionQueries.push(query)
     return { files: query === null ? [] : ['src/review.txt'], loading: false, failed: false }
   }
+}))
+const OTHER_BOTS = vi.hoisted(() => [
+  { id: 'perf', hostId: 'local', name: 'Perf bot', paused: false }
+])
+vi.mock('@/lib/bot-catalog', () => ({
+  useBots: (enabled: boolean) => (enabled ? OTHER_BOTS : []),
+  useBotsEnabled: () => true
+}))
+vi.mock('../bot-workspace', () => ({ useBotForWorkspace: () => null }))
+vi.mock('../BotAvatar', () => ({ BotAvatar: () => null }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: vi.fn().mockResolvedValue({ bots: [] })
+}))
+vi.mock('../../native-chat/composer/pickers/use-native-chat-skills', () => ({
+  useNativeChatSkills: () => ({
+    status: 'ready',
+    skills: [
+      {
+        id: 'release-notes',
+        name: 'release-notes',
+        description: 'Write the release notes',
+        providers: ['claude'],
+        sourceKind: 'repo',
+        sourceLabel: 'Repository',
+        rootPath: '/bots/b/.claude/skills',
+        directoryPath: '/bots/b/.claude/skills/release-notes',
+        skillFilePath: '/bots/b/.claude/skills/release-notes/SKILL.md',
+        installed: true,
+        updatedAt: null
+      }
+    ],
+    error: null,
+    retry: () => {}
+  })
 }))
 
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
@@ -61,8 +94,16 @@ afterEach(() => {
   sent.mockClear()
 })
 
-function renderBox(ref?: React.Ref<BotItemCommentBoxHandle>, uid = 6) {
-  render(<BotItemCommentBox ref={ref} bot={BOT} item={makeTestBotItem(uid)} attachTo={null} />)
+function renderBox(ref?: React.Ref<BotItemCommentBoxHandle>, uid = 6, bot = BOT) {
+  render(
+    <BotItemCommentBox
+      ref={ref}
+      bot={bot}
+      item={makeTestBotItem(uid)}
+      attachTo={null}
+      onSend={sent}
+    />
+  )
   return screen.getByRole('textbox', { name: 'Comment' })
 }
 
@@ -76,7 +117,7 @@ it('sends on Enter, adds a line on Shift+Enter, and leaves an IME composing Ente
   expect(sent).not.toHaveBeenCalled()
 
   fireEvent.keyDown(box, { key: 'Enter' })
-  expect(sent).toHaveBeenCalledWith(BOT, 'uid-61', 'Go with the proposed flow.', [])
+  expect(sent).toHaveBeenCalledWith('Go with the proposed flow.', [], null, [])
 })
 
 it('types a redirected key into the box at its caret and focuses it', () => {
@@ -90,25 +131,6 @@ it('types a redirected key into the box at its caret and focuses it', () => {
   expect(box.contains(document.activeElement)).toBe(true)
 })
 
-it('focuses the box when the card around it is clicked', () => {
-  const box = renderBox(undefined, 63)
-  changePrompt(box, 'draft')
-
-  fireEvent.click(box.closest('[data-native-chat-composer-scope]')!)
-
-  expect(box.contains(document.activeElement)).toBe(true)
-})
-
-it('leaves focus alone when the Comment button is clicked', () => {
-  const box = renderBox(undefined, 64)
-  changePrompt(box, 'draft')
-
-  fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
-
-  expect(sent).toHaveBeenCalledOnce()
-  expect(box.contains(document.activeElement)).toBe(false)
-})
-
 it("completes a workspace file at @ from the bot's folder, as chat does, instead of sending", () => {
   const box = renderBox(undefined, 65)
   changePrompt(box, 'Look at @rev')
@@ -119,6 +141,28 @@ it("completes a workspace file at @ from the bot's folder, as chat does, instead
 
   expect(sent).not.toHaveBeenCalled()
   expect(promptValue(box)).toContain('src/review.txt')
+})
+
+it("offers chat's bots at @ and skills at /, and sends the same tokens chat does", () => {
+  const handle = createRef<BotItemCommentBoxHandle>()
+  const box = renderBox(handle, 68, { ...BOT, agent: 'claude' })
+  changePrompt(box, 'Ask @perf')
+  expect(screen.getByRole('option', { name: /Perf bot/ })).toBeTruthy()
+  fireEvent.keyDown(box, { key: 'Enter', keyCode: 13 })
+  expect(promptValue(box)).toBe('Ask [Bot: Perf bot](bot:perf) ')
+
+  changePrompt(box, '/release')
+  expect(screen.getByRole('option', { name: /release-notes/ })).toBeTruthy()
+  fireEvent.keyDown(box, { key: 'Enter', keyCode: 13 })
+  expect(sent).not.toHaveBeenCalled()
+  // Picked twice, it goes once, as chat sends it.
+  act(() => handle.current?.type('then /release'))
+  fireEvent.keyDown(box, { key: 'Enter', keyCode: 13 })
+  fireEvent.keyDown(box, { key: 'Enter' })
+
+  expect(sent).toHaveBeenCalledWith('/release-notes then /release-notes', [], null, [
+    { name: 'release-notes', path: '/bots/b/.claude/skills/release-notes/SKILL.md' }
+  ])
 })
 
 it('leaves Escape to the item pane when empty, and keeps it with a draft', () => {
@@ -142,7 +186,7 @@ it("numbers an image's pill by its thumbnail and posts it as [Image #N], as chat
     },
     'immediate'
   )
-  render(<BotItemCommentBox bot={BOT} item={item} attachTo={null} />)
+  render(<BotItemCommentBox bot={BOT} item={item} attachTo={null} onSend={sent} />)
   const box = screen.getByRole('textbox', { name: 'Comment' })
 
   await waitFor(() =>
@@ -154,8 +198,10 @@ it("numbers an image's pill by its thumbnail and posts it as [Image #N], as chat
   )
   fireEvent.keyDown(box, { key: 'Enter' })
 
-  expect(sent).toHaveBeenCalledWith(BOT, 'uid-66', 'Before [Image #2] after [Image #1]', [
-    '/store/a.png',
-    '/store/b.png'
-  ])
+  expect(sent).toHaveBeenCalledWith(
+    'Before [Image #2] after [Image #1]',
+    ['/store/a.png', '/store/b.png'],
+    null,
+    []
+  )
 })

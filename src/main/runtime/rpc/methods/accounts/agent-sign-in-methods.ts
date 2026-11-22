@@ -27,9 +27,9 @@ function checkerFor(runtime: OrcaRuntimeService): HostAgentSignInStatusChecker {
   return checker
 }
 
-function readAccounts(runtime: OrcaRuntimeService) {
+async function readAccounts(runtime: OrcaRuntimeService) {
   try {
-    return runtime.getAccountsSnapshot()
+    return await runtime.getAccountsSnapshot()
   } catch {
     // No account services here: the CLI's own login is the only one.
     return null
@@ -55,7 +55,9 @@ export const agentSignInMethods = (
     handler: async ({ agent }, { runtime }) => {
       await runAgentLogoutCommand(
         agent,
-        agentLaunchLoginEnv(agent, readAccounts(runtime), () => runtime.getHostCodexLaunchHome())
+        agentLaunchLoginEnv(agent, await readAccounts(runtime), () =>
+          runtime.getHostCodexLaunchHome()
+        )
       )
       return checkerFor(runtime).read(true)
     }

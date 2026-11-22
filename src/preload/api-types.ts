@@ -65,6 +65,7 @@ import type { AppIconApi } from './api/window-ui/app-icon-api'
 import type { BrowserPasswordsApi } from './api/browser/browser-passwords-api'
 import type { PluginsApi } from './api/plugins/plugin-host-api'
 import type { PreflightApi } from './api/preflight/preflight-api'
+import type { BackgroundWorkerApi } from './api/diagnostics/background-worker-api'
 import type { PtyApi } from './api/terminal/pty-api'
 import type { ProjectGroupsApi, ProjectsApi, RepositoryApi } from './api/projects/repository-api'
 import type { RuntimeApi } from './api/runtime/runtime-api'
@@ -76,6 +77,7 @@ import type { ShellApi } from './api/terminal/shell-api'
 import type { BotChangesApi } from './api/bot-changes-api'
 import type { GoogleSetupApi } from './api/google-setup-api'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
+import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
@@ -164,6 +166,7 @@ export type PreloadApi = {
   botChanges: BotChangesApi
   googleSetup: GoogleSetupApi
   slackHandOff: SlackHandOffApi
+  avatarGeneration: AvatarGenerationApi
   skills: SkillsApi
   pet: PetApi
   appIcon: AppIconApi
@@ -225,6 +228,8 @@ export type PreloadApi = {
   sshAgentSignIn?: SshAgentSignInApi
   /** COMPAT(legacy-relay-bridge): desktop-only, revisit 2027-01-15. */
   legacyRelayBridge?: LegacyRelayBridgeApi
+  /** Desktop only: heavy background work paused after repeated crashes. */
+  backgroundWorker?: BackgroundWorkerApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi

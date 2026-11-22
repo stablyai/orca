@@ -1,10 +1,5 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import {
-  getProjectHostSetupSelectionKey,
-  type NeedsSetupProjectHostOption,
-  type ProjectHostSetupOption,
-  type ReadyProjectHostSetupOption
-} from '@/lib/workspace/creation/project-host-setup-options'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'
@@ -37,10 +32,28 @@ export const RUN_TARGET_ADD_REMOTE_SERVER_ITEM = 'add-remote-server'
 
 export type RunTargetSubmenu = 'recipes' | 'add-host'
 
+export type RunTargetHostOption = {
+  id: string
+  hostId: ExecutionHostId
+  label: string
+  detail: string
+  /** Shown on hover when `detail` is a shortened form (a checkout path's folder name). */
+  detailTitle?: string
+  description?: string
+  searchText?: string
+  available: boolean
+  /** Holds the host's position while a connection changes its availability. */
+  group?: 'ready' | 'unavailable'
+  icon?: React.ReactNode
+  /** `armed`: the row is the keyboard/pointer arm, for actions shown only then. */
+  trailing?: (select: () => void, armed: boolean) => React.ReactNode
+  onSelect?: () => void
+  keepOpen?: boolean
+}
+
 /** A row in the run-target list. Hosts and Orca Cloud commit; recipes and Add host open a submenu. */
 export type RunTargetRowModel =
-  | { key: string; kind: 'ready'; option: ReadyProjectHostSetupOption }
-  | { key: string; kind: 'needs-setup'; option: NeedsSetupProjectHostOption }
+  | { key: string; kind: 'host'; option: RunTargetHostOption }
   | OrcaCloudRunTargetRow
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
@@ -79,18 +92,18 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
   return `${getRecipeCommandDisplay(recipe.create)} · ${getRecipeDestroyLabel(recipe, t)}`
 }
 
-export function getRunTargetHostRowKey(option: ReadyProjectHostSetupOption): string {
-  return `host:${getProjectHostSetupSelectionKey(option)}`
+export function getRunTargetHostRowKey(option: Pick<RunTargetHostOption, 'id'>): string {
+  return `host:${option.id}`
 }
 
 /** What the closed field shows for the committed selection. */
 export function getRunTargetFieldText(
   selectedRecipe: EphemeralVmRecipeOption | null,
-  selectedHost: ReadyProjectHostSetupOption | null,
+  selectedHost: RunTargetHostOption | null,
   t?: Translate
 ): { label: string; detail: string; recipeKind: 'orca-cloud' | 'recipe' | null } {
   if (!selectedRecipe) {
-    return { label: selectedHost?.label ?? '', detail: selectedHost?.path ?? '', recipeKind: null }
+    return { label: selectedHost?.label ?? '', detail: selectedHost?.detail ?? '', recipeKind: null }
   }
   return {
     label: selectedRecipe.provider
@@ -104,7 +117,7 @@ export function getRunTargetFieldText(
 /** The row that holds the committed selection, armed when the picker opens. */
 export function getRunTargetCurrentRowKey(
   selectedRecipe: EphemeralVmRecipeOption | null,
-  selectedHost: ReadyProjectHostSetupOption | null
+  selectedHost: RunTargetHostOption | null
 ): string | null {
   if (selectedRecipe) {
     return isOrcaCloudRecipe(selectedRecipe) ? RUN_TARGET_ORCA_CLOUD_KEY : RUN_TARGET_RECIPES_KEY
@@ -118,46 +131,33 @@ function matches(haystack: string, query: string): boolean {
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
 function buildHostRows(
-  hostOptions: readonly ProjectHostSetupOption[],
+  hostOptions: readonly RunTargetHostOption[],
   query: string
 ): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
-  const hostMatches = (option: ProjectHostSetupOption): boolean =>
+  const hostMatches = (option: RunTargetHostOption): boolean =>
     query === '' ||
     matches(option.label, query) ||
     matches(option.detail, query) ||
-    (option.kind === 'ready' && matches(option.path, query))
+    matches(option.searchText ?? option.description ?? '', query)
 
-  const ready = hostOptions.filter(
-    (option): option is ReadyProjectHostSetupOption =>
-      option.kind === 'ready' && hostMatches(option)
-  )
+  const isReadyGroup = (option: RunTargetHostOption): boolean =>
+    option.group ? option.group === 'ready' : option.available
+  const ready = hostOptions.filter((option) => isReadyGroup(option) && hostMatches(option))
   const needsSetup = boundHostList(
     hostOptions
-      .filter(
-        (option): option is NeedsSetupProjectHostOption =>
-          option.kind === 'needs-setup' && hostMatches(option)
-      )
+      .filter((option) => !isReadyGroup(option) && hostMatches(option))
       .map((option) => ({
-        id: getProjectHostSetupSelectionKey(option),
+        id: option.id,
         label: option.label,
-        searchText: option.detail,
+        searchText: `${option.detail}\n${option.searchText ?? option.description ?? ''}`,
         option
       })),
     // Why the query again: ranks an exact name first so typing it always reaches the host.
     { query }
   )
-  const rows: RunTargetRowModel[] = [
-    ...ready.map((option) => ({
-      key: getRunTargetHostRowKey(option),
-      kind: 'ready' as const,
-      option
-    })),
-    ...needsSetup.shown.map(({ id, option }) => ({
-      key: `needs:${id}`,
-      kind: 'needs-setup' as const,
-      option
-    }))
-  ]
+  const rows: RunTargetRowModel[] = [...ready, ...needsSetup.shown.map(({ option }) => option)].map(
+    (option) => ({ key: getRunTargetHostRowKey(option), kind: 'host', option })
+  )
   return { rows, hiddenHostCount: needsSetup.hiddenCount }
 }
 
@@ -226,7 +226,7 @@ export function buildRunTargetRows(
     hasAddHost,
     orcaCloudOffered = false
   }: {
-    hostOptions: readonly ProjectHostSetupOption[]
+    hostOptions: readonly RunTargetHostOption[]
     recipes: readonly EphemeralVmRecipeOption[]
     query: string
     hasAddHost: boolean

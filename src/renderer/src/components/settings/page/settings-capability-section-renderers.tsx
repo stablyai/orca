@@ -1,3 +1,4 @@
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { AccountsPane } from '../accounts/AccountsPane'
 import { AgentAccountsSettingsSection } from '../accounts/AgentAccountsSettingsSection'
 import type { AgentAccountsPart } from '../accounts/AgentAccountsSubsection'
@@ -35,8 +36,13 @@ export function renderAgentsSettingsSection(
     >
       {view.isSectionMounted('agents') ? (
         <div className="space-y-8">
-          {model.settingsHostScope.target.kind === 'local' ? (
-            <AgentDefaultSurfaceSection settings={model.settings} />
+          {/* A web page's server is set from a desktop; its caption names "this computer". */}
+          {model.showDesktopOnlySettings || model.settingsHostScope.target.kind === 'local' ? (
+            <AgentDefaultSurfaceSection
+              key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
+              settings={model.settings}
+              hostScope={model.settingsHostScope}
+            />
           ) : null}
           <AgentsPane
             settings={model.settings}

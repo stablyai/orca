@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import { notifyBotCouldNotFinish } from '../bots/bot-could-not-finish'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import { WebhookHostLedger } from './webhook-host-ledger'
 import { WebhookHostService } from './webhook-host-service'
 
 const HOOK = 'wh_7Kx2pQ9mZbV4tL1r'
@@ -79,6 +80,7 @@ function service(
     botFolder: () => null,
     botFolders: () => [],
     botExists: () => true,
+    newerAgentBotIds: () => new Set(),
     bot: () =>
       makeTestBot({
         name: 'Scout',
@@ -115,10 +117,13 @@ describe("this host's webhooks", () => {
     vi.restoreAllMocks()
   })
 
-  it('reads only hooks an automation here lists', async () => {
-    const get = vi.fn()
-    await expect(service({ get }).card('wh_0000000000000000')).rejects.toThrow('webhook_not_found')
+  it('checks local hook ownership before attempting a cloud read', async () => {
+    const get = vi.fn(() => null)
+    const webhooks = service({ get })
+    await expect(webhooks.card('wh_0000000000000000')).rejects.toThrow('webhook_not_found')
     expect(get).not.toHaveBeenCalled()
+    await expect(webhooks.card(HOOK)).rejects.toThrow('webhooks_unavailable')
+    expect(get).toHaveBeenCalledWith(HOOK)
   })
 
   it("checks recent calls against the hook's filters, or others, and can't tell a cut body", async () => {
@@ -175,8 +180,21 @@ describe("this host's webhooks", () => {
     expect(webhooks.notice({ ...notice, botId: 'bot-2' })).toBe(false)
   })
 
-  it('reads as unavailable while no cloud can be reached', async () => {
-    await expect(service({ get: () => null }).card(HOOK)).rejects.toThrow('webhooks_unavailable')
+  it("moves a hook out of the file older builds read once its bot's agent is one they can't", () => {
+    const hook = { hookId: HOOK, automationId: 'auto-1', botId: 'bot-1', epoch: 1, state: 'live' }
+    new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => new Set()
+    ).saveHook({ ...hook, state: 'live' })
+    const newerAgents = new Set<string>()
+    const webhooks = service({}, { newerAgentBotIds: () => newerAgents })
+    const hooksIn = (file: string) =>
+      JSON.parse(readFileSync(join(userDataPath, file), 'utf8')).hooks
+    newerAgents.add('bot-1')
+    webhooks.botsWritten()
+    expect(hooksIn('webhook-host.json')).toEqual([])
+    expect(hooksIn('webhook-host-newer-agents.json')).toMatchObject([hook])
   })
 
   it("takes webhooks as offered until the poll client's hello answer says otherwise", () => {

@@ -48,6 +48,8 @@ export async function callRuntimeEnvironment(
     preparation?: ManagedRuntimeCallPreparation
     /** Queue lane override; see RuntimeRpcCallLane. */
     lane?: RuntimeRpcCallLane
+    /** Support-routed reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
+    responseTimeoutMs?: number
   }
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   if (method === 'status.get') {
@@ -142,6 +144,7 @@ export async function callRuntimeEnvironment(
             userDataPath,
             environment: currentEnvironment,
             ...call,
+            responseTimeoutMs: options?.responseTimeoutMs,
             expectedPairingRevision: expected.pairingRevision,
             expectedRuntimeId: expected.runtimeId,
             envelope: sharedControlEnvelope

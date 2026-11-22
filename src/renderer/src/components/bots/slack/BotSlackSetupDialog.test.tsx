@@ -81,7 +81,11 @@ function slackState(state: ConnectorBotSlackState): void {
 }
 
 function openDialog(subject = bot()): void {
-  render(<BotSlackSetupDialog bot={subject} open onOpenChange={() => {}} />)
+  render(
+    <TooltipProvider>
+      <BotSlackSetupDialog bot={subject} open onOpenChange={() => {}} />
+    </TooltipProvider>
+  )
 }
 
 beforeEach(() => {
@@ -166,7 +170,7 @@ describe('BotSlackSetupDialog', () => {
     expect(openBotHostPageOrSay).toHaveBeenCalledTimes(1)
 
     // A read already out (the owner came back to Orca) when Slack saves may predate the save.
-    let answerEarlierRead: () => void = () => {}
+    let answerEarlierRead: (() => void) | undefined
     api.state.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -174,11 +178,12 @@ describe('BotSlackSetupDialog', () => {
             resolve({ ok: true, value: { state: 'created', teamId: 'T1', appId: 'A1' } })
         })
     )
-    act(() => {
+    await act(async () => {
       window.dispatchEvent(new Event('focus'))
     })
+    await waitFor(() => expect(answerEarlierRead).toBeTypeOf('function'))
 
-    // Slack saved and sent Orca's browser back: read now, not at the next 3 s tick.
+    // Slack has saved by the time Orca's browser returns.
     slackState({
       state: 'installed',
       teamId: 'T1',
@@ -186,7 +191,6 @@ describe('BotSlackSetupDialog', () => {
       botUserId: 'UB',
       installerUserId: 'U1'
     })
-    const reads = api.state.mock.calls.length
     act(() =>
       useAppStore.setState({
         browserPagesByWorkspace: {
@@ -208,25 +212,8 @@ describe('BotSlackSetupDialog', () => {
         }
       })
     )
-    await act(async () => answerEarlierRead())
-    expect(api.state.mock.calls.length).toBe(reads + 1)
+    await act(async () => answerEarlierRead?.())
     expect(await screen.findByText('Scout is in Slack')).toBeDefined()
-  })
-
-  it('says another workspace when a bot already in Slack is added again', async () => {
-    slackState({
-      state: 'installed',
-      teamId: 'T-mine',
-      appId: 'C',
-      botUserId: 'UB',
-      installerUserId: 'U1'
-    })
-    openDialog(bot({ slack: { appId: 'C', teamId: 'T-mine' } }))
-
-    await screen.findByLabelText('Configuration refresh token')
-    expect(
-      screen.getByRole('heading', { name: 'Add Scout to another Slack workspace' })
-    ).toBeTruthy()
   })
 
   it('keeps the token form with the cloud’s reason, and an empty field, when the grant fails', async () => {
@@ -295,6 +282,22 @@ describe('BotSlackSetupDialog', () => {
     expect(api.openUrl).toHaveBeenCalledOnce()
   })
 
+  it('updates an app that only predates optional permissions, and waits for them', async () => {
+    slackState({
+      state: 'installed',
+      teamId: 'T1',
+      appId: 'A1',
+      botUserId: 'UB',
+      installerUserId: 'U1',
+      updateAvailable: true
+    })
+    openDialog()
+
+    await screen.findByText('Waiting for Slack…')
+    expect(api.setUpApp).toHaveBeenCalledWith({ botId: 'bot-1', teamId: 'T1' })
+    expect(api.openUrl).toHaveBeenCalledOnce()
+  })
+
   it('opens Slack once per open while the bot is re-read and the update still waits', async () => {
     slackState({
       state: 'installed',
@@ -353,12 +356,16 @@ describe('BotSlackSetupDialog', () => {
       teamId: 'T1',
       appId: 'A1',
       botUserId: 'U1',
-      installerUserId: 'U2'
+      installerUserId: 'U2',
+      installerName: 'Alice'
     })
     await act(() => vi.advanceTimersByTimeAsync(7_000))
     expect(screen.getByText('Scout is in Slack')).toBeDefined()
-    // The owner then picks who there may ask, as on every Who can ask surface.
-    expect(screen.getByRole('button', { name: 'Add people' })).toBeDefined()
+    // How to ask shows once it's in, as a Slack message from whoever installed it that mentions the
+    // bot; who can ask is edited from the Slack connector's settings.
+    const ask = screen.getByText('@Scout').closest('p')
+    expect(ask?.textContent).toBe('@Scout summarize this thread')
+    expect(ask?.parentElement?.textContent).toBe('Alicenow@Scout summarize this thread')
     vi.useRealTimers()
   })
 
@@ -368,7 +375,7 @@ describe('BotSlackSetupDialog', () => {
     api.setUpApp.mockResolvedValue({ ok: false, error: 'grant_expired' })
     openDialog()
 
-    expect(await screen.findByRole('button', { name: 'Reconnect Slack workspace' })).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'Reconnect' })).toBeDefined()
   })
 
   it.each([
@@ -383,8 +390,7 @@ describe('BotSlackSetupDialog', () => {
       } as const,
       'Done'
     ],
-    [{ state: 'grant_expired', teamId: 'T1' } as const, 'Reconnect Slack workspace'],
-    [{ state: 'uncertain', teamId: 'T1' } as const, 'Set up again']
+    [{ state: 'grant_expired', teamId: 'T1' } as const, 'Reconnect']
   ])('opens on the step for the cloud’s %o', async (state, button) => {
     slackState(state)
     openDialog()

@@ -9,9 +9,9 @@ import { cloudAddProjectExtraItems } from '../ProjectComboboxCloudAddProjectEntr
 import type { ProjectComboboxProps } from '../project-combobox-props'
 import type { OrcaCloudDropReason } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
-import type RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
+import type WorkspaceRunTargetCombobox from '@/components/new-workspace/run-target/WorkspaceRunTargetCombobox'
 
-type RunTargetProps = Partial<React.ComponentProps<typeof RunTargetCombobox>>
+type RunTargetProps = Partial<React.ComponentProps<typeof WorkspaceRunTargetCombobox>>
 
 export type ProjectSectionCloudInput = {
   selectedEphemeralVmRecipeId: string | null

@@ -26,6 +26,11 @@ vi.mock('react-native', async () => {
 })
 vi.mock('lucide-react-native', () => ({ ChevronRight: 'ChevronRight', Shuffle: 'Shuffle' }))
 vi.mock('./MobileBotTemplatesSheet', () => ({ MobileBotTemplatesSheet: 'TemplatesSheet' }))
+vi.mock('./MobileBotImportSheet', () => ({ MobileBotImportSheet: 'ImportSheet' }))
+vi.mock('./bot-import-host-reads', () => ({ useBotImportSources: () => ({ status: 'loading' }) }))
+vi.mock('./sharing/MobileBotShareReceiveSheet', () => ({
+  MobileBotShareReceiveSheet: 'ShareReceiveSheet'
+}))
 vi.mock('../components/bottom-drawer/BottomDrawer', () => ({
   BottomDrawer: ({ children }: { children?: ReactNode }) => children
 }))
@@ -56,7 +61,7 @@ function props(
     visible: true,
     computerId: 'local',
     computers: COMPUTERS,
-    botNamesOn: () => [],
+    botsOn: () => [],
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque clients; the request is mocked and only identity is checked.
     clientFor: (hostId) => (hostId === 'local' ? desktop : server) as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
@@ -109,33 +114,26 @@ function resetHosts(agents: { desktop: string[]; server: string[] }) {
 
 describe('New bot on the phone', () => {
   it('creates the bot on the computer Runs on picks, with an agent that computer has', async () => {
-    resetHosts({ desktop: ['claude', 'codex'], server: ['claude', 'opencode'] })
+    resetHosts({ desktop: ['claude', 'codex'], server: ['opencode', 'claude'] })
     const onCreated = vi.fn()
     const sheet = await mount(props({ onCreated }))
+    await sheet.pick('Agent', 'codex')
     await sheet.pick('Computer', 'runtime:linux-1')
-    expect(
-      sheet.actionSheet('Agent').props.actions.map((entry: { id: string }) => entry.id)
-    ).toEqual(['claude', 'opencode'])
-    await sheet.pick('Agent', 'opencode')
+    expect(sheet.actionSheet('Agent').props.actions).toMatchObject([
+      { id: 'opencode', checked: true },
+      { id: 'claude', checked: false }
+    ])
+    await sheet.pick('Agent', 'claude')
     await sheet.submit('  Juno ')
     expect(ops.request).toHaveBeenCalledWith(
       server,
       expect.objectContaining({
         name: 'Juno',
-        agent: 'opencode',
+        agent: 'claude',
         avatar: expect.stringMatching(/^mascot:/)
       })
     )
     expect(onCreated).toHaveBeenCalledWith({ id: 'b9', name: 'Juno' }, COMPUTERS[1])
-  })
-
-  it('moves a kept agent the new computer lacks to the first one it has', async () => {
-    resetHosts({ desktop: ['claude', 'codex'], server: ['opencode', 'claude'] })
-    const sheet = await mount(props())
-    await sheet.pick('Agent', 'codex')
-    await sheet.pick('Computer', 'runtime:linux-1')
-    await sheet.submit('Juno')
-    expect(ops.request).toHaveBeenCalledWith(server, expect.objectContaining({ agent: 'opencode' }))
   })
 
   it('keeps Create off on a computer with none of the agents, or one it can no longer reach', async () => {
@@ -227,7 +225,7 @@ describe('New bot on the phone', () => {
     const sheet = await mount(
       props({
         computers: [COMPUTERS[0]],
-        offer: {
+        seed: {
           proposal: {
             name: 'Release',
             purpose: 'Tracks the release.',

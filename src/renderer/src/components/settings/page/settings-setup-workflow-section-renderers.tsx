@@ -8,6 +8,8 @@ import { IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { OrcaAccountBillingPane } from '../orca-cloud/OrcaAccountBillingPane'
+import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
 import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
@@ -26,9 +28,15 @@ export function renderOrcaAccountSettingsSection(
   if (!model.showDesktopOnlySettings) {
     return null
   }
-  // Orca Cloud builds: one Account + Billing page (title and description from the nav, which
-  // gathers it into the Orca Cloud group).
-  const combined = model.orcaCloudApiAvailable
+  const { target } = model.settingsHostScope
+  const serverName =
+    target.kind === 'environment'
+      ? (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
+        t('components.settings.notifications.server.fallbackHost', 'this server'))
+      : null
+  // Orca Cloud builds: one Account + Billing page for this computer's account (title and
+  // description from the nav, which gathers it into the Orca Cloud group).
+  const combined = model.orcaCloudApiAvailable && serverName === null
   const meta = combined
     ? navigation.navSections.find((section) => section.id === 'orca-account')
     : undefined
@@ -38,22 +46,32 @@ export function renderOrcaAccountSettingsSection(
       title={meta?.title ?? t('auto.components.settings.orcaAccount.title', 'Orca account')}
       description={
         meta?.description ??
-        t(
-          'auto.components.settings.orcaAccount.description',
-          'Share work instantly and reach your desktop from Orca Mobile wherever you are.'
-        )
+        (serverName === null
+          ? t(
+              'auto.components.settings.orcaAccount.description',
+              'Share work instantly and reach your desktop from Orca Mobile wherever you are.'
+            )
+          : t(
+              'components.settings.orcaAccount.server.sectionDescription',
+              'The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.',
+              { host: serverName }
+            ))
       }
       searchEntries={navigation.getSectionSearchEntries('orca-account')}
     >
-      {view.isSectionMounted('orca-account') ? (
-        combined ? (
-          <OrcaAccountBillingPane />
-        ) : (
-          <SettingsGroup bodyClassName="py-4">
+      {!view.isSectionMounted('orca-account') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : combined ? (
+        <OrcaAccountBillingPane />
+      ) : (
+        <SettingsGroup bodyClassName="py-4">
+          {target.kind === 'environment' ? (
+            <ServerOrcaAccountPane environmentId={target.environmentId} />
+          ) : (
             <OrcaAccountSettingsPane />
-          </SettingsGroup>
-        )
-      ) : null}
+          )}
+        </SettingsGroup>
+      )}
     </SettingsSection>
   )
 }
@@ -113,6 +131,7 @@ export function renderGeneralSettingsSection(
           settings={model.settings}
           updateSettings={model.updateSettings}
           updateSettingsOrThrow={model.updateSettingsOrThrow}
+          hostScope={model.settingsHostScope}
           fontSuggestions={model.terminalFontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}
           wslSupportedPlatform={terminal.localWslSupportedPlatform}

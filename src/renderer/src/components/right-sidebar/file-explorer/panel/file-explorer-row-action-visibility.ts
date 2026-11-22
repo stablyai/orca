@@ -22,14 +22,12 @@ export function shouldShowRemoteDownloadAction(
   node: TreeNode,
   connectionId?: string | null,
   runtimeDownloadContext?: RuntimeFileOperationArgs | null,
-  // Require advertised SFTP recursive transfer; unknown and system-SSH folder downloads stay hidden.
-  supportsFolderDownload = false,
   // Desktop main can stream from the runtime host directly, including host-zipped folders.
   canStreamFromRuntime = false
 ): boolean {
-  // Native save dialogs require desktop; system-SSH folders lack a recursive transfer contract.
+  // Native save dialogs require desktop; only a runtime host streams a folder (zipped by the host).
   const hasDownloadCapability = node.isDirectory
-    ? Boolean(connectionId ? supportsFolderDownload : canStreamFromRuntime)
+    ? !connectionId && canStreamFromRuntime
     : Boolean(connectionId || runtimeDownloadContext)
   return (
     hasDownloadCapability &&

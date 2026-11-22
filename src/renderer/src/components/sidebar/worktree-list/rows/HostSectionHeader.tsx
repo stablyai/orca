@@ -150,7 +150,7 @@ export function HostSectionHeader({
           <span
             className={cn(
               // The host name wins over its detail: "Orca Cloud" stays whole, "1 running · 1 asleep" truncates.
-              'min-w-0 max-w-[70%] shrink-0 truncate text-[12px] font-semibold leading-none',
+              'min-w-0 max-w-[70%] shrink-0 truncate text-[12px] font-semibold leading-4',
               isDisconnected || isSuspended ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
@@ -159,7 +159,7 @@ export function HostSectionHeader({
           {detail ? (
             <span
               className={cn(
-                'min-w-0 truncate text-[10px] leading-none',
+                'min-w-0 truncate text-[10px] leading-3.5',
                 detail.isWarning ? 'text-destructive' : 'text-muted-foreground/70'
               )}
             >
