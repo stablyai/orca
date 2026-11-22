@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
@@ -26,6 +27,7 @@ import {
 import { getCloudDelegation } from './cloud-delegation-records'
 import { CLOUD_DELEGATION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/cloud-delegation-runtime-capability'
 
+const Receipt = z.looseObject({ dispatchId: z.string(), taskId: z.string() })
 const COORDINATOR_PANE = 'tab_coord:11111111-1111-4111-8111-111111111111'
 const DEV_B: OrchestrationWorkerServer = {
   environmentId: 'env_b',
@@ -202,11 +204,11 @@ describe('worker-start --on cloud', () => {
       input: { repo: 'acme/app', commit: head }
     })
     expect(resolved).not.toContain('cloud')
-    const receipt = (response.ok ? response.result : {}) as { dispatchId: string; taskId: string }
+    const receipt = Receipt.parse(response.ok ? response.result : {})
     expect(db.getTask(receipt.taskId)?.status).toBe('dispatched')
 
     const again = await start()
-    expect(again.ok && (again.result as { dispatchId: string }).dispatchId).toBe(receipt.dispatchId)
+    expect(Receipt.parse(again.ok ? again.result : {}).dispatchId).toBe(receipt.dispatchId)
     expect(sc.allocated).toBe(1)
 
     const show = await call('orchestration.workerShow', { dispatch: receipt.dispatchId })

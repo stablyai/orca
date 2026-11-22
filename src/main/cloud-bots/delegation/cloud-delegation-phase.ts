@@ -43,7 +43,8 @@ export function delegationPhase(
     case 'timed_out':
     case 'lost':
       return 'failed'
-    default:
+    case 'unknown':
+      // A state this build doesn't know is still in flight: the settle waits for one it does.
       return 'working'
   }
 }

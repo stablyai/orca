@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { claimTaskForStart } from '../../runtime/orchestration/db/tasks/task-start-claim'
@@ -96,9 +97,13 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
   }
 
   function workerDoneMail(runId: string) {
-    return db.db
-      .prepare(`SELECT id FROM messages WHERE run_id = ? AND type = 'worker_done'`)
-      .all(runId) as { id: string }[]
+    return z
+      .array(z.object({ id: z.string() }))
+      .parse(
+        db.db
+          .prepare(`SELECT id FROM messages WHERE run_id = ? AND type = 'worker_done'`)
+          .all(runId)
+      )
   }
 
   it('holds the Task from the reservation, before any answer from Orca Cloud', () => {
