@@ -223,6 +223,15 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           actions: ['open_saved_work', 'dismiss']
         },
         {
+          kind: 'takeover_ended',
+          botId: BOT,
+          runId: RUN,
+          taskKey: 'fix-retry-test',
+          title: "A teammate's access to Fix the retry test ended; the bot resumed.",
+          createdAt: T0,
+          actions: []
+        },
+        {
           kind: 'memory_proposal',
           botId: BOT,
           runId: RUN,

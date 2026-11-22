@@ -176,6 +176,11 @@ export const NEEDS_YOU_KINDS = [
    * (actions `open_saved_work`, `dismiss`).
    */
   'handback_saved',
+  /**
+   * Informational, no actions: a teammate's access to a task ended (member removed, or operate
+   * lost) and the bot resumed. Sent to the run's requester after a forced handback.
+   */
+  'takeover_ended',
   'merge_head_changed',
   'merge_unverifiable',
   /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
