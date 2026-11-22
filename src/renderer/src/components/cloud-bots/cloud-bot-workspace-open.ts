@@ -12,9 +12,18 @@ import { workBranchName } from './cloud-bot-continue'
 export function cloudBotOpenFailureCopy(failure: CloudBotsFailure): string {
   switch (failure.code) {
     case 'takeover_not_active':
-      return translate('cloudBots.open.takeOverFirst', 'Take over this task first.')
-    case 'writer_generation_mismatch':
-      return translate('cloudBots.open.takeoverEnded', 'Your takeover ended.')
+      // Retryable while the bot's writes are still being stopped (WS-5).
+      return failure.retryable
+        ? translate(
+            'cloudBots.open.fencing',
+            'Still stopping the bot’s writes. Try again in a moment.'
+          )
+        : translate(
+            'cloudBots.open.takeoverEnded2',
+            'Your takeover ended. Take over this task again to open it.'
+          )
+    case 'not_found':
+      return translate('cloudBots.open.unavailable', 'This workspace can’t be opened.')
     default:
       return cloudBotsFailureCopy(failure, translate)
   }

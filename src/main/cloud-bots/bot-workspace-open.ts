@@ -1,6 +1,7 @@
 // Opening a taken-over cloud bot workspace (DESIGN 4.4.5): the paired-cloud-workspace path, with a
 // fresh `x-orca-bot-access` assertion from the connector on each Sandbox Control call (wake, device
-// grant, and the lease the paired-workspace heartbeat renews). The relay hop needs none. Assertions live 60 s, so none is ever cached.
+// grant, and the lease the paired-workspace heartbeat renews). The relay hop needs none.
+// Assertions live 60 s, so none is ever cached.
 import type {
   CloudBotsFailure,
   CloudBotsResult
@@ -21,10 +22,15 @@ export type BotWorkspaceOpenerDeps = {
   service: () => Promise<CloudWorkspacesService | null>
 }
 
+/** Sandbox Control's 403 reasons (WS-5): a fresh assertion fixes the last two, once. */
+const REMINT_REASONS: ReadonlySet<string> = new Set([
+  'writer_generation_stale',
+  'assertion_expired'
+])
+
 /**
- * Sandbox Control refuses with 403 when the takeover isn't active or the writer generation moved
- * on; both read as the connector's own codes so the renderer says "Take over first" or "Your
- * takeover ended".
+ * `no_takeover`: the caller isn't the writer any more (handed back, revoked, someone else took
+ * over). A 404 is Sandbox Control's answer to anything it won't discuss with a bot row.
  */
 function sandboxRefusal(result: {
   error: string
@@ -32,8 +38,10 @@ function sandboxRefusal(result: {
   status?: number
 }): CloudBotsFailure {
   if (result.status === 403) {
-    const ended = result.reason === 'writer_generation_mismatch' || result.error === 'revoked'
-    return { code: ended ? 'writer_generation_mismatch' : 'takeover_not_active', status: 403 }
+    return { code: 'takeover_not_active', reason: result.reason ?? 'no_takeover', status: 403 }
+  }
+  if (result.status === 404) {
+    return { code: 'not_found', status: 404 }
   }
   return { code: result.status ? 'unavailable' : 'unreachable', status: result.status ?? null }
 }
@@ -54,18 +62,27 @@ export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
     if (!service) {
       return { ok: false, error: { code: 'not_available', status: null } }
     }
-    const access = await deps.access(target, action)
-    if (!access.ok) {
-      return access
+    for (let attempt = 0; ; attempt++) {
+      const access = await deps.access(target, action)
+      if (!access.ok) {
+        // The connector says `forbidden` + `no_takeover` (retryable while still fencing).
+        const { error } = access
+        return error.code === 'forbidden' && error.reason === 'no_takeover'
+          ? { ok: false, error: { ...error, code: 'takeover_not_active' } }
+          : access
+      }
+      const { assertion, sandboxId } = access.value
+      if (!sandboxId) {
+        return { ok: false, error: { code: 'unreachable', status: null } }
+      }
+      const result = await run(service, sandboxId, { [BOT_ACCESS_HEADER]: assertion })
+      if (result.ok) {
+        return { ok: true, value: { ...result.value, sandboxId } }
+      }
+      if (attempt > 0 || result.status !== 403 || !REMINT_REASONS.has(result.reason ?? '')) {
+        return { ok: false, error: sandboxRefusal(result) }
+      }
     }
-    const { assertion, sandboxId } = access.value
-    if (!sandboxId) {
-      return { ok: false, error: { code: 'unreachable', status: null } }
-    }
-    const result = await run(service, sandboxId, { [BOT_ACCESS_HEADER]: assertion })
-    return result.ok
-      ? { ok: true, value: { ...result.value, sandboxId } }
-      : { ok: false, error: sandboxRefusal(result) }
   }
 
   return {

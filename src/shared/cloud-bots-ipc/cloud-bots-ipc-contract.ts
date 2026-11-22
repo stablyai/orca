@@ -223,6 +223,8 @@ export type CloudBotsFailure = {
   message?: string
   retryable?: boolean
   retryAfterMs?: number
+  /** The server's refinement of `code`, e.g. `no_takeover` on a `forbidden` access request. */
+  reason?: string
   /** HTTP status, null when no answer arrived. */
   status: number | null
 }

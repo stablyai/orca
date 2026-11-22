@@ -33756,7 +33756,10 @@
     },
     "open": {
       "takeOverFirst": "Take over this task first.",
-      "takeoverEnded": "Your takeover ended."
+      "takeoverEnded": "Your takeover ended.",
+      "fencing": "Still stopping the bot’s writes. Try again in a moment.",
+      "takeoverEnded2": "Your takeover ended. Take over this task again to open it.",
+      "unavailable": "This workspace can’t be opened."
     },
     "org": {
       "blockMerges": "Block bot merges",

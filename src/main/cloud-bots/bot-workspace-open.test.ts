@@ -42,24 +42,24 @@ describe('bot workspace open', () => {
     expect(await leaseHeaders()).toEqual({ 'x-orca-bot-access': 'assert-lease-3' })
   })
 
-  it('reads a 403 from a stale writer generation as an ended takeover, and stops', async () => {
-    const { opener, openGrant } = setup({
-      status: 403,
-      error: 'forbidden',
-      reason: 'writer_generation_mismatch'
-    })
-    expect(await opener.open(TARGET)).toEqual({
+  it('mints a fresh assertion once when Sandbox Control says the generation is stale', async () => {
+    const { opener, access, wake } = setup()
+    wake.mockResolvedValueOnce({
       ok: false,
-      error: { code: 'writer_generation_mismatch', status: 403 }
-    })
-    expect(openGrant).not.toHaveBeenCalled()
+      error: 'forbidden',
+      reason: 'writer_generation_stale',
+      status: 403
+    } as never)
+    expect((await opener.open(TARGET)).ok).toBe(true)
+    expect(access.mock.calls.map(([, action]) => action)).toEqual(['wake', 'wake', 'grant'])
   })
 
-  it('reads any other 403 as no active takeover', async () => {
-    const { opener } = setup({ status: 403, error: 'forbidden' })
+  it('reads no_takeover as a takeover that ended, and stops', async () => {
+    const { opener, openGrant } = setup({ status: 403, error: 'forbidden', reason: 'no_takeover' })
     expect(await opener.open(TARGET)).toEqual({
       ok: false,
-      error: { code: 'takeover_not_active', status: 403 }
+      error: { code: 'takeover_not_active', reason: 'no_takeover', status: 403 }
     })
+    expect(openGrant).not.toHaveBeenCalled()
   })
 })

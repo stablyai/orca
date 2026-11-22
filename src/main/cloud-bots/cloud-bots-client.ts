@@ -43,14 +43,15 @@ function failureFrom(status: number, body: unknown): { ok: false; error: CloudBo
   if (!parsed.success) {
     return UNREACHABLE(status)
   }
-  const { code, message, retryable, retryAfterMs } = parsed.data.error
+  const { code, message, retryable, retryAfterMs, reason } = parsed.data.error
   const cleaned = cleanMessage(message)
   return fail({
     code,
     status,
     ...(cleaned ? { message: cleaned } : {}),
     ...(retryable === undefined ? {} : { retryable }),
-    ...(retryAfterMs === undefined ? {} : { retryAfterMs })
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+    ...(reason === undefined ? {} : { reason: reason.slice(0, 64) })
   })
 }
 
