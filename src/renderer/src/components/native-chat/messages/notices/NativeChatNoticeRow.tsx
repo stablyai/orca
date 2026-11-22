@@ -372,7 +372,8 @@ export function NativeChatNoticeRow({
       {details}
     </div>
   )
-  if (!named && failure?.kind === 'notSignedIn') {
+  // Orca Cloud's own sign-in words (renew on the strip, or sign in inside) keep the plain row.
+  if (!named && failure?.kind === 'notSignedIn' && signIn.text === undefined) {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
