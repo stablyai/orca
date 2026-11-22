@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type * as z from 'zod'
+import * as z from 'zod'
 import * as delegation from './bot-delegation-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
@@ -9,10 +9,7 @@ import * as wire from './cloud-bots-wire'
 import { CLOUD_BOTS_WIRE_FIXTURES } from './cloud-bots-wire-fixtures'
 
 const modules = { wire, policy, conversation, runWire, errors, delegation }
-const isSchema = (value: unknown): value is z.ZodType =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof (value as z.ZodType).safeParse === 'function'
+const isSchema = (value: unknown): value is z.ZodType => value instanceof z.ZodType
 
 // Every exported request, response and query schema, by export name.
 const routeSchemas = new Map<string, z.ZodType>()
@@ -50,8 +47,9 @@ describe('cloud bots wire fixtures', () => {
 })
 
 describe('cloud bots wire versioning rules', () => {
-  const [create] = CLOUD_BOTS_WIRE_FIXTURES.CreateBotRequest as [Record<string, unknown>]
-  const [detail] = CLOUD_BOTS_WIRE_FIXTURES.RunDetail as [Record<string, unknown>]
+  const Sample = z.record(z.string(), z.unknown())
+  const create = Sample.parse(CLOUD_BOTS_WIRE_FIXTURES.CreateBotRequest?.[0])
+  const detail = Sample.parse(CLOUD_BOTS_WIRE_FIXTURES.RunDetail?.[0])
 
   it('requests are strict and require v: 1', () => {
     expect(wire.CreateBotRequest.safeParse({ ...create, extra: true }).success).toBe(false)
@@ -72,7 +70,7 @@ describe('cloud bots wire versioning rules', () => {
     })
     expect(parsed.phase).toBe('unknown')
     expect(parsed.waitReason).toBe('unknown')
-    expect((parsed as Record<string, unknown>).futureField).toEqual({ x: 1 })
+    expect(Object.entries(parsed)).toContainEqual(['futureField', { x: 1 }])
     expect(parsed.me.capabilities).toEqual(['inspect', 'unknown'])
   })
 
