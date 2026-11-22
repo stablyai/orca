@@ -4,10 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakeCloudBotsGateway } from '../../shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
+import {
+  createFakeCloudBotsGateway,
+  gatewayFixtures
+} from '../../shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
 import { BOT, CONV, RUN } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-run-wire-fixtures'
-import { CLOUD_BOTS_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-wire-fixtures'
 import { createCloudBotsHandlers } from './cloud-bots'
 import type { CloudHandlerDeps } from './cloud-operations'
 import { nodeCloudCredentialFs } from './cloud-credentials'
@@ -189,7 +190,7 @@ describe('orca cloud bots via main()', () => {
   })
 
   it('ask --wait stops at waiting_review with the PR to review, never polling through it', async () => {
-    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    const detail = gatewayFixtures.runDetail()
     const gateway = useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/runs/${RUN}`]: {
@@ -211,7 +212,7 @@ describe('orca cloud bots via main()', () => {
   })
 
   it('ask --wait --json says what the run waits on: a question, a merge, a blocker', async () => {
-    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    const detail = gatewayFixtures.runDetail()
     for (const [phase, waitReason, waitingOn] of [
       ['needs_you', 'question', 'answer'],
       ['waiting_merge', 'checks', 'merge'],
@@ -229,11 +230,11 @@ describe('orca cloud bots via main()', () => {
   })
 
   it('ask --wait follows a working run until it waits for review, and reads every events page', async () => {
-    const detail = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+    const detail = gatewayFixtures.runDetail()
     const phases = ['working', 'publishing', 'waiting_review']
     const gateway = createFakeCloudBotsGateway()
     const calls: string[] = []
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl: typeof fetch = async (input, init) => {
       const url = new URL(String(input))
       calls.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
       if (url.pathname === `/v1/team/cloud-bots/runs/${RUN}`) {
@@ -244,7 +245,7 @@ describe('orca cloud bots via main()', () => {
         })
       }
       return gateway.fetch(input, init)
-    }) as typeof fetch
+    }
     let clock = 0
     const deps: CloudHandlerDeps = {
       env: { ORCA_CLOUD_TOKEN: 'orca_sk_test', ORCA_CLOUD_API_URL: 'https://cloud.test' },
@@ -284,7 +285,7 @@ describe('orca cloud bots via main()', () => {
   })
 
   it('shows the bot’s agent, Codex included (D5)', async () => {
-    const getBot = CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0] as { policy: Record<string, unknown> }
+    const getBot = gatewayFixtures.getBot()
     useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/${BOT}`]: {

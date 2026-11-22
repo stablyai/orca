@@ -4,17 +4,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../../src/shared/cloud-bots/cloud-bots-run-wire-fixtures'
-import { CLOUD_BOTS_WIRE_FIXTURES } from '../../../src/shared/cloud-bots/cloud-bots-wire-fixtures'
 import {
   APPROVAL,
   BOT,
   CONV,
   RUN
 } from '../../../src/shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import { createFakeCloudBotsGateway } from '../../../src/shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
+import {
+  createFakeCloudBotsGateway,
+  gatewayFixtures,
+  requestIdOf
+} from '../../../src/shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
+import type { CloudEnrollment } from '../cloud/cloud-device-identity'
 
-const gatewayRef = vi.hoisted(() => ({ current: null as null | { fetch: typeof fetch } }))
+const gatewayRef = vi.hoisted(() => {
+  const ref: { current: null | { fetch: typeof fetch } } = { current: null }
+  return ref
+})
 const push = vi.hoisted(() => vi.fn())
 const openLink = vi.hoisted(() => vi.fn())
 const forgetAll = vi.hoisted(() => vi.fn(async () => undefined))
@@ -70,7 +76,7 @@ import { CloudBotRunsScreen } from './CloudBotRunsScreen'
 import { CloudBotsHomeRow } from './CloudBotsHomeRow'
 import { CloudBotsScreen } from './CloudBotsScreen'
 
-const runFixture = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+const runFixture = gatewayFixtures.runDetail()
 let renderer: ReactTestRenderer | null = null
 
 function useGateway(options: Parameters<typeof createFakeCloudBotsGateway>[0] = {}) {
@@ -94,10 +100,17 @@ async function render(element: ReactNode) {
 }
 
 // Host elements carry their name as a string type; ElementType's union hides that from a plain ===.
+const PHONE: CloudEnrollment = {
+  controlPlaneUrl: 'https://api.orca.test',
+  deviceSessionId: 'ds_phone',
+  label: 'Phone',
+  enrolledAt: 0
+}
+const isTextField = (node: ReactTestInstance) => String(node.type) === 'TextField'
 const isListRow = (node: ReactTestInstance) =>
   typeof node.type === 'string' && String(node.type) === 'ListRow'
 const rows = (root: ReactTestInstance) => root.findAll(isListRow)
-const titles = (root: ReactTestInstance) => rows(root).map((row) => row.props.title as string)
+const titles = (root: ReactTestInstance) => rows(root).map((row) => String(row.props.title))
 const text = (root: ReactTestInstance) =>
   root
     .findAll((node) => typeof node.type === 'string')
@@ -136,21 +149,15 @@ describe('cloud bots on the phone', () => {
         }
       }
     })
-    const off = await render(
-      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
-    )
+    const off = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(off.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
     act(() => renderer?.unmount())
     useGateway({ answers: { 'GET /v1/team/cloud-bots': { body: { bots: [] } } } })
-    const none = await render(
-      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
-    )
+    const none = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(none.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
     act(() => renderer?.unmount())
     useGateway()
-    const on = await render(
-      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
-    )
+    const on = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(
       on.findAll((node) => node.props.testID === 'cloud-bots-home-row').length
     ).toBeGreaterThan(0)
@@ -192,7 +199,7 @@ describe('cloud bots on the phone', () => {
     })
     const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
     const composer = root.find((node) => node.props.testID === 'cloud-bot-follow-up')
-    act(() => composer.findByType('TextField' as never).props.onChangeText('Also update the docs'))
+    act(() => composer.find(isTextField).props.onChangeText('Also update the docs'))
     const send = () => composer.findAll(isListRow)[0]!.props.onPress()
     await act(async () => {
       send()
@@ -205,9 +212,7 @@ describe('cloud bots on the phone', () => {
     const posts = gateway.calls.filter((call) => call.method === 'POST')
     expect(posts).toHaveLength(2)
     expect(posts[0]!.body).toMatchObject({ v: 1, text: 'Also update the docs' })
-    expect((posts[0]!.body as { requestId: string }).requestId).toBe(
-      (posts[1]!.body as { requestId: string }).requestId
-    )
+    expect(requestIdOf(posts[0]!.body)).toBe(requestIdOf(posts[1]!.body))
     expect(text(root)).toContain('Couldn’t reach Orca Cloud. Try again.')
   })
 
@@ -227,9 +232,7 @@ describe('cloud bots on the phone', () => {
   })
 
   it('answers the bot’s question from Needs you', async () => {
-    const needsYou = CLOUD_BOTS_WIRE_FIXTURES.NeedsYouResponse[0] as {
-      items: Record<string, unknown>[]
-    }
+    const needsYou = gatewayFixtures.needsYou()
     const review = needsYou.items[0]!
     const gateway = useGateway({
       answers: {
@@ -241,7 +244,7 @@ describe('cloud bots on the phone', () => {
                 kind: 'question',
                 actions: ['answer'],
                 approval: {
-                  ...(review.approval as object),
+                  ...review.approval,
                   kind: 'question',
                   state: 'pending',
                   prompt: 'Which DB?'
@@ -254,7 +257,7 @@ describe('cloud bots on the phone', () => {
     })
     const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
     const composer = root.find((node) => node.props.testID === 'cloud-bot-answer')
-    act(() => composer.findByType('TextField' as never).props.onChangeText('Staging'))
+    act(() => composer.find(isTextField).props.onChangeText('Staging'))
     await act(async () => {
       composer.findAll(isListRow)[0]!.props.onPress()
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -288,7 +291,7 @@ describe('cloud bots on the phone', () => {
   })
 
   it('shows a failed task’s fixed reason verbatim', async () => {
-    const board = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunBoard[0] as { tasks: Record<string, unknown>[] }
+    const board = gatewayFixtures.runBoard()
     useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/runs/${RUN}/board`]: {
@@ -328,13 +331,12 @@ describe('cloud bots on the phone', () => {
       (call) => call.path === `/v1/team/cloud-bots/runs/${RUN}/stop`
     )
     expect(stops).toHaveLength(2)
-    expect((stops[0]!.body as { requestId: string }).requestId).toBe(
-      (stops[1]!.body as { requestId: string }).requestId
-    )
+    expect(requestIdOf(stops[0]!.body)).toBeDefined()
+    expect(requestIdOf(stops[0]!.body)).toBe(requestIdOf(stops[1]!.body))
   })
 
   it('shows the bot’s agent on its screen, Codex included (D5)', async () => {
-    const getBot = CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0] as { policy: Record<string, unknown> }
+    const getBot = gatewayFixtures.getBot()
     useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/${BOT}`]: {
@@ -354,7 +356,7 @@ describe('cloud bots on the phone', () => {
     const gateway = useGateway()
     const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))
     const composer = root.find((node) => node.props.testID === 'cloud-bot-ask')
-    act(() => composer.findByType('TextField' as never).props.onChangeText('Fix the flaky test'))
+    act(() => composer.find(isTextField).props.onChangeText('Fix the flaky test'))
     await act(async () => {
       composer.findAll(isListRow)[0]!.props.onPress()
       await new Promise((resolve) => setTimeout(resolve, 0))

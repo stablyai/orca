@@ -20,10 +20,11 @@ import {
 } from './cloud-bots-display'
 import { retryableRequestIds } from './cloud-bots-request-id'
 
-const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) =>
-    String(options?.[name] ?? '')
-  )) as Translate
+const t: Translate = (_key, fallback, options) =>
+  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => {
+    const value: unknown = options?.[name]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  })
 
 const board = RunBoard.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunBoard[0])
 const run = RunDetail.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0])

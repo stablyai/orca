@@ -4,6 +4,28 @@
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../cloud-bots/cloud-bots-run-wire-fixtures'
 import { CLOUD_BOTS_WIRE_FIXTURES } from '../cloud-bots/cloud-bots-wire-fixtures'
 import { BOT, CONV, RUN } from '../cloud-bots/cloud-bots-wire-fixture-samples'
+import * as z from 'zod'
+import { RunBoard } from '../cloud-bots/cloud-bots-board-wire'
+import {
+  ConversationEventsResponse,
+  NeedsYouResponse
+} from '../cloud-bots/cloud-bots-conversation-wire'
+import { RunDetail } from '../cloud-bots/cloud-bots-run-wire'
+import { GetBotResponse } from '../cloud-bots/cloud-bots-wire'
+
+/** The C1 example payloads, parsed so tests can spread and change them without casts. */
+export const gatewayFixtures = {
+  runDetail: () => RunDetail.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0]),
+  runBoard: () => RunBoard.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunBoard[0]),
+  getBot: () => GetBotResponse.parse(CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0]),
+  needsYou: () => NeedsYouResponse.parse(CLOUD_BOTS_WIRE_FIXTURES.NeedsYouResponse[0])
+}
+
+/** The requestId a recorded mutation sent, or undefined. */
+export function requestIdOf(body: unknown): string | undefined {
+  const parsed = z.looseObject({ requestId: z.string() }).safeParse(body)
+  return parsed.success ? parsed.data.requestId : undefined
+}
 
 export type FakeGatewayCall = {
   method: string
@@ -73,7 +95,7 @@ function fixtureFor(method: string, path: string): unknown {
 
 /** A transcript page after `after`, as the connector pages it: `next` is the last seq returned. */
 function eventsAfter(fixture: unknown, after: string | null): unknown {
-  const page = fixture as { events: { seq: number }[]; next: number }
+  const page = ConversationEventsResponse.parse(fixture)
   const from = Number(after ?? 0)
   const events = page.events.filter((event) => event.seq > from)
   return { ...page, events, next: events.at(-1)?.seq ?? from }
@@ -92,11 +114,11 @@ const error = (
 
 export function createFakeCloudBotsGateway(options: FakeGatewayOptions = {}) {
   const calls: FakeGatewayCall[] = []
-  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchImpl: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
     const headers = new Headers(init?.headers)
     const method = init?.method ?? 'GET'
-    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     calls.push({
       method,
       path: `${url.pathname}${url.search}`,
@@ -139,6 +161,6 @@ export function createFakeCloudBotsGateway(options: FakeGatewayOptions = {}) {
       status: method === 'POST' && /conversations|messages/.test(url.pathname) ? 202 : 200,
       headers: { 'content-type': 'application/json', 'x-orca-cloud-bots-features': 'board' }
     })
-  }) as typeof globalThis.fetch
+  }
   return { fetch: fetchImpl, calls, ids: { bot: BOT, run: RUN, conversation: CONV } }
 }
