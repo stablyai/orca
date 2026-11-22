@@ -7,6 +7,7 @@ import {
 import { installCloudPairingRecovery } from '../../cloud-workspaces/cloud-pairing-recovery-install'
 import { registerCloudApiHandlers } from '../../cloud-api/cloud-api-ipc'
 import { registerCloudSecretsHandlers } from '../../cloud-secrets/cloud-secrets-ipc'
+import { registerCloudBotsHandlers } from '../../cloud-bots/cloud-bots-ipc'
 import { registerOrcaCloudAgentsHandlers } from '../../orca-cloud-agents/orca-cloud-agents-ipc'
 import { registerSshAgentSignInHandlers } from '../../ssh/agent-sign-in/ssh-agent-sign-in-ipc'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
@@ -92,6 +93,7 @@ async function installMainWindowCoreServices(
   installCloudPairingRecovery(getCloudWorkspacesService)
   registerCloudApiHandlers()
   registerCloudSecretsHandlers(app.getPath('userData'))
+  registerCloudBotsHandlers(app.getPath('userData'))
   registerOrcaCloudAgentsHandlers(app.getPath('userData'))
   registerSshAgentSignInHandlers()
   await registerCoreHandlers(

@@ -1,0 +1,81 @@
+// Renderer bridge to Orca Cloud Bots: `status` from auth's flags, `call` for every C1 op. Main holds
+// the bots token; the renderer only names the op and its params.
+import { app, ipcMain } from 'electron'
+import {
+  CLOUD_BOTS_IPC_CHANNELS,
+  type CloudBotsResult,
+  type CloudBotsStatus
+} from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import { withCloudBuildDefaults } from '../cloud-build-defaults'
+import { resolveConnectorOrigin } from '../connector-cloud/connector-origin'
+import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { createCloudBotsClient, isCloudBotsOp, type CloudBotsClient } from './cloud-bots-client'
+import { readCloudBotsStatus } from './cloud-bots-status'
+import {
+  activeBotsIdentity,
+  botsTokenEndpoint,
+  createBotsTokenCache,
+  desktopBotsTokenMint
+} from './cloud-bots-token-mint'
+
+const INVALID: CloudBotsResult<never> = {
+  ok: false,
+  error: { code: 'invalid_params', status: null }
+}
+const NOT_CONFIGURED: CloudBotsResult<never> = {
+  ok: false,
+  error: { code: 'not_available', status: null }
+}
+
+/** Handles one `call`: an unknown op or a malformed envelope is a renderer bug, answered as such. */
+export async function handleCloudBotsCall(
+  client: CloudBotsClient | null,
+  raw: unknown
+): Promise<CloudBotsResult<unknown>> {
+  if (typeof raw !== 'object' || raw === null) {
+    return INVALID
+  }
+  const { op, params } = raw as { op?: unknown; params?: unknown }
+  if (!isCloudBotsOp(op) || typeof params !== 'object' || params === null) {
+    return INVALID
+  }
+  if (!client) {
+    return NOT_CONFIGURED
+  }
+  const result = await client.call(op, params as never)
+  if (!result.ok && result.error.code === 'unreachable') {
+    // Codes only: a body could quote what the user typed.
+    console.warn(`[cloud-bots] ${op} unreachable (${result.error.status ?? 'no answer'})`)
+  }
+  return result
+}
+
+export function registerCloudBotsHandlers(userDataPath: string): void {
+  const env = withCloudBuildDefaults(process.env)
+  const auth = getOrcaCloudAuthConfig(env, app.isPackaged)
+  const authConfig = auth.configured ? auth.config : null
+  const identity = (): ReturnType<typeof activeBotsIdentity> => activeBotsIdentity(userDataPath)
+  const client = authConfig
+    ? createCloudBotsClient({
+        baseUrl: resolveConnectorOrigin(env, app.isPackaged),
+        identity,
+        tokens: createBotsTokenCache({
+          identity,
+          mint: desktopBotsTokenMint(
+            authConfig,
+            userDataPath,
+            botsTokenEndpoint(authConfig, env, app.isPackaged)
+          )
+        })
+      })
+    : null
+  for (const channel of Object.values(CLOUD_BOTS_IPC_CHANNELS)) {
+    ipcMain.removeHandler(channel)
+  }
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.status, (): Promise<CloudBotsStatus> =>
+    readCloudBotsStatus(authConfig, userDataPath)
+  )
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (_event, raw: unknown) =>
+    handleCloudBotsCall(client, raw)
+  )
+}

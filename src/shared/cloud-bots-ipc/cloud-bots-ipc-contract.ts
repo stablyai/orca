@@ -1,0 +1,211 @@
+// Renderer <-> main bridge for Orca Cloud Bots. Each op is one C1 route (DESIGN 5.1): the renderer
+// names the op and its params, main mints the bots token, calls the connector and parses the answer
+// with the C1 wire. Permission, phase and capabilities stay the server's; nothing here decides them.
+import type * as z from 'zod'
+import type {
+  CreateBotRequest,
+  CreateBotResponse,
+  GetBotResponse,
+  GetSetupChecksResponse,
+  ListBotsResponse,
+  MutationOnlyRequest,
+  PatchBotRequest,
+  PatchBotResponse,
+  StartSetupChecksRequest,
+  StartSetupChecksResponse,
+  DeleteBotResponse
+} from '../cloud-bots/cloud-bots-wire'
+import type {
+  DesignateAgentLoginRequest,
+  DesignateAgentLoginResponse,
+  PutAgentLoginRequest,
+  PutAgentLoginResponse,
+  WithdrawAgentLoginResponse
+} from '../cloud-bots/cloud-bots-agent-login-wire'
+import type {
+  AnswerQuestionRequest,
+  AnswerQuestionResponse,
+  ConversationEventsResponse,
+  DecideApprovalRequest,
+  DecideApprovalResponse,
+  NeedsYouResponse,
+  PostMessageRequest,
+  PostMessageResponse,
+  StartConversationRequest,
+  StartConversationResponse
+} from '../cloud-bots/cloud-bots-conversation-wire'
+import type {
+  CancelMergeRequest,
+  CancelMergeResponse,
+  HandbackRequest,
+  HandbackResponse,
+  ListRunsResponse,
+  PublishTaskRequest,
+  PublishTaskResponse,
+  RetryTaskRequest,
+  RetryTaskResponse,
+  RunDetail,
+  StopRunRequest,
+  StopRunResponse,
+  TakeoverRequest,
+  TakeoverResponse
+} from '../cloud-bots/cloud-bots-run-wire'
+import type {
+  InspectBlobResponse,
+  InspectTreeResponse,
+  ReviewDiffResponse,
+  WorkspaceAccessRequest,
+  WorkspaceAccessResponse
+} from '../cloud-bots/cloud-bots-inspect-wire'
+import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
+import type { ListRepoOptionsResponse } from './cloud-bots-repo-options'
+
+type In<T extends z.ZodType> = z.input<T>
+type Out<T extends z.ZodType> = z.output<T>
+
+/** Every op: the params the renderer sends and the parsed answer it gets back. */
+export type CloudBotsOps = {
+  listBots: { params: Record<string, never>; result: Out<typeof ListBotsResponse> }
+  createBot: {
+    params: { body: In<typeof CreateBotRequest> }
+    result: Out<typeof CreateBotResponse>
+  }
+  getBot: { params: { botId: string }; result: Out<typeof GetBotResponse> }
+  patchBot: {
+    params: { botId: string; body: In<typeof PatchBotRequest> }
+    result: Out<typeof PatchBotResponse>
+  }
+  deleteBot: {
+    params: { botId: string; body: In<typeof MutationOnlyRequest> }
+    result: Out<typeof DeleteBotResponse>
+  }
+  /** The repos, base branches and environments a cloud bot can use (proposed C1 addition). */
+  listRepoOptions: { params: Record<string, never>; result: Out<typeof ListRepoOptionsResponse> }
+  putAgentLogin: {
+    params: { botId: string; body: In<typeof PutAgentLoginRequest> }
+    result: Out<typeof PutAgentLoginResponse>
+  }
+  designateAgentLogin: {
+    params: { botId: string; body: In<typeof DesignateAgentLoginRequest> }
+    result: Out<typeof DesignateAgentLoginResponse>
+  }
+  withdrawAgentLogin: {
+    params: { botId: string; body: In<typeof MutationOnlyRequest> }
+    result: Out<typeof WithdrawAgentLoginResponse>
+  }
+  startSetupChecks: {
+    params: { botId: string; body: In<typeof StartSetupChecksRequest> }
+    result: Out<typeof StartSetupChecksResponse>
+  }
+  getSetupChecks: {
+    params: { botId: string; checkId: string }
+    result: Out<typeof GetSetupChecksResponse>
+  }
+  startConversation: {
+    params: { botId: string; body: In<typeof StartConversationRequest> }
+    result: Out<typeof StartConversationResponse>
+  }
+  postMessage: {
+    params: { conversationId: string; body: In<typeof PostMessageRequest> }
+    result: Out<typeof PostMessageResponse>
+  }
+  conversationEvents: {
+    params: { conversationId: string; after?: number; waitMs?: number }
+    result: Out<typeof ConversationEventsResponse>
+  }
+  listRuns: {
+    params: { botId?: string; needsMe?: boolean; before?: number; limit?: number }
+    result: Out<typeof ListRunsResponse>
+  }
+  getRun: { params: { runId: string }; result: Out<typeof RunDetail> }
+  stopRun: {
+    params: { runId: string; body: In<typeof StopRunRequest> }
+    result: Out<typeof StopRunResponse>
+  }
+  retryTask: {
+    params: { runId: string; taskKey: string; body: In<typeof RetryTaskRequest> }
+    result: Out<typeof RetryTaskResponse>
+  }
+  publishTask: {
+    params: { runId: string; taskKey: string; body: In<typeof PublishTaskRequest> }
+    result: Out<typeof PublishTaskResponse>
+  }
+  cancelMerge: {
+    params: { runId: string; taskKey: string; body: In<typeof CancelMergeRequest> }
+    result: Out<typeof CancelMergeResponse>
+  }
+  takeover: {
+    params: { runId: string; taskKey: string; body: In<typeof TakeoverRequest> }
+    result: Out<typeof TakeoverResponse>
+  }
+  handback: {
+    params: { runId: string; taskKey: string; body: In<typeof HandbackRequest> }
+    result: Out<typeof HandbackResponse>
+  }
+  inspectTree: {
+    params: { runId: string; taskKey: string; sha: string; path?: string }
+    result: Out<typeof InspectTreeResponse>
+  }
+  inspectBlob: {
+    params: { runId: string; taskKey: string; sha: string; path: string }
+    result: Out<typeof InspectBlobResponse>
+  }
+  reviewDiff: {
+    params: { runId: string; taskKey: string }
+    result: Out<typeof ReviewDiffResponse>
+  }
+  workspaceAccess: {
+    params: { runId: string; workspaceId: string; body: In<typeof WorkspaceAccessRequest> }
+    result: Out<typeof WorkspaceAccessResponse>
+  }
+  needsYou: { params: Record<string, never>; result: Out<typeof NeedsYouResponse> }
+  decideApproval: {
+    params: { approvalId: string; body: In<typeof DecideApprovalRequest> }
+    result: Out<typeof DecideApprovalResponse>
+  }
+  answerQuestion: {
+    params: { approvalId: string; body: In<typeof AnswerQuestionRequest> }
+    result: Out<typeof AnswerQuestionResponse>
+  }
+}
+
+export type CloudBotsOp = keyof CloudBotsOps
+export type CloudBotsParams<K extends CloudBotsOp> = CloudBotsOps[K]['params']
+export type CloudBotsValue<K extends CloudBotsOp> = CloudBotsOps[K]['result']
+
+/** Desktop-side failures beside the server's codes. */
+export type CloudBotsLocalErrorCode =
+  /** No Orca account on this computer, or it switched mid-call. */
+  | 'signed_out'
+  /** The team doesn't have Orca Cloud Bots (`cloud.bots.read` is off). */
+  | 'not_available'
+  /** No readable answer: offline, timeout, or a body that isn't C1. */
+  | 'unreachable'
+  /** The renderer sent params main refuses (a bug, not user input). */
+  | 'invalid_params'
+
+export type CloudBotsFailure = {
+  code: CloudBotsErrorCode | CloudBotsLocalErrorCode | 'unknown'
+  /** The server's words, for inline errors; never shown for local codes. */
+  message?: string
+  retryable?: boolean
+  retryAfterMs?: number
+  /** HTTP status, null when no answer arrived. */
+  status: number | null
+}
+
+export type CloudBotsResult<T> = { ok: true; value: T } | { ok: false; error: CloudBotsFailure }
+
+/**
+ * What this computer's account may do with Orca Cloud Bots, from its auth capabilities (DESIGN 9):
+ * `create` (`cloud.bots`) shows Orca Cloud under New bot; `read` (`cloud.bots.read` only) keeps
+ * existing bots and their history readable.
+ */
+export type CloudBotsStatus =
+  | { state: 'create' | 'read'; userId: string; orgId: string }
+  | { state: 'signed_out' | 'off' | 'unreachable' }
+
+export const CLOUD_BOTS_IPC_CHANNELS = {
+  status: 'cloudBots:status',
+  call: 'cloudBots:call'
+} as const
