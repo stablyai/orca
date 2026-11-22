@@ -9071,7 +9071,8 @@
       "enabled": "On",
       "paused": "Paused",
       "disabled": "Off",
-      "unknown": "Updating"
+      "unknown": "Updating",
+      "agent": "Agent"
     },
     "merge": {
       "pending": "Merging when checks pass",

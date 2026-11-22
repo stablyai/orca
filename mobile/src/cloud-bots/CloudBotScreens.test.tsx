@@ -333,6 +333,23 @@ describe('cloud bots on the phone', () => {
     )
   })
 
+  it('shows the bot’s agent on its screen, Codex included (D5)', async () => {
+    const getBot = CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0] as { policy: Record<string, unknown> }
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/${BOT}`]: {
+          body: {
+            ...getBot,
+            policy: { ...getBot.policy, harness: { agent: 'codex', model: 'gpt-5.5' } }
+          }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))
+    const agent = rows(root).find((row) => row.props.title === 'Agent')!
+    expect(agent.props.value).toBe('Codex · gpt-5.5')
+  })
+
   it('asks a bot from its screen and opens the new run', async () => {
     const gateway = useGateway()
     const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))

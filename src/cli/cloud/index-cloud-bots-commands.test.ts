@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCloudBotsGateway } from '../../shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
 import { BOT, CONV, RUN } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-run-wire-fixtures'
+import { CLOUD_BOTS_WIRE_FIXTURES } from '../../shared/cloud-bots/cloud-bots-wire-fixtures'
 import { createCloudBotsHandlers } from './cloud-bots'
 import type { CloudHandlerDeps } from './cloud-operations'
 import { nodeCloudCredentialFs } from './cloud-credentials'
@@ -280,6 +281,27 @@ describe('orca cloud bots via main()', () => {
       `GET /v1/team/cloud-bots/conversations/${CONV}/events?after=0`,
       expect.stringMatching(new RegExp(`/conversations/${CONV}/events\\?after=[1-9]`))
     ])
+  })
+
+  it('shows the bot’s agent, Codex included (D5)', async () => {
+    const getBot = CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0] as { policy: Record<string, unknown> }
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/${BOT}`]: {
+          body: {
+            ...getBot,
+            policy: {
+              ...getBot.policy,
+              harness: { agent: 'codex', model: 'gpt-5.5', effort: 'high' }
+            }
+          }
+        }
+      }
+    })
+    await main(['cloud', 'bots', 'show', BOT], home)
+    const text = out.join('\n')
+    expect(text).toContain('Agent: Codex · gpt-5.5 · high')
+    expect(text.toLowerCase()).not.toContain('coming soon')
   })
 
   it('offers a retry key when the request may have gone through', async () => {

@@ -20,6 +20,7 @@ import {
   failureState,
   runPhaseLabel
 } from './cloud-bots-display'
+import { harnessLine } from '../../../src/shared/cloud-bots-gateway/cloud-bots-harness'
 import { cloudBotsKeys, useCloudBot, useCloudBotRuns, useCloudBotsRequest } from './use-cloud-bots'
 
 /** One bot: what the person may do with it, its runs, and (with `ask`) a box to start a run. */
@@ -57,6 +58,11 @@ export function CloudBotRunsScreen(props: { botId: string }) {
           key="state"
           title={botStateLabel(detail.bot.state, t)}
           subtitle={capabilityLine(detail.me.capabilities, t)}
+        />
+        <ListRow
+          key="agent"
+          title={t('cloudBots.bot.agent', 'Agent')}
+          value={harnessLine(detail.policy.harness)}
         />
       </SettingsSection>
       {canAsk ? (

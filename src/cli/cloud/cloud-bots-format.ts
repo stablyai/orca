@@ -8,6 +8,7 @@ import type {
   WorkspaceView
 } from '../../shared/cloud-bots/cloud-bots-run-wire'
 import type { TranscriptEvent } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
+import { harnessLine } from '../../shared/cloud-bots-gateway/cloud-bots-harness'
 import { ago, formatElapsed, table } from './cloud-format'
 
 const PHASE_LABELS: Readonly<Record<string, string>> = {
@@ -101,6 +102,7 @@ export function formatBot(value: GetBotResponse): string {
     `${bot.name} (${bot.botId})`,
     `State: ${BOT_STATES[bot.state] ?? 'Updating'}`,
     `Runs on: Orca Cloud`,
+    `Agent: ${harnessLine(value.policy.harness)}`,
     ...(reach.length > 0 ? [`Reach it in: ${reach.join(', ')}`] : []),
     `You can: ${can(value.me.capabilities)}`
   ]
