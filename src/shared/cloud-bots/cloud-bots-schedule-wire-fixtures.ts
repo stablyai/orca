@@ -94,7 +94,7 @@ export const CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES: Readonly<Record<string, readonly
     },
     { fire: skipped, conversationId: null, runId: null }
   ],
-  ListScheduleFiresQuery: [{}, { before: T0, limit: 20 }],
+  ListScheduleFiresQuery: [{}, { before: `${T0}.${T0}`, limit: 20 }],
   ListScheduleFiresResponse: [
     { fires: [skipped, accepted], nextBefore: null },
     {
@@ -125,7 +125,7 @@ export const CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES: Readonly<Record<string, readonly
           runId: null
         }
       ],
-      nextBefore: T0
+      nextBefore: `${T0}.${T0}`
     }
   ],
   PreviewScheduleRequest: [

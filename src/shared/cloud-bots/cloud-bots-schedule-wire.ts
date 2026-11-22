@@ -57,7 +57,10 @@ export const ScheduleFireView = z.looseObject({
   /** The slot it was for; null for a manual start. */
   slotAt: EpochMs.nullable(),
   outcome: openEnum(SCHEDULE_FIRE_OUTCOMES),
-  /** refused: `{refusal}`; skipped_overlap: `{openRunId, phase}`; missed: `{dueAt, seenAt}`. */
+  /**
+   * refused: `{refusal}`; skipped_overlap: `{openRunId, phase}`; missed: `{dueAt, seenAt, missedSlots,
+   * ranSlot?}`; accepted: null, or `{joinedOpenRun: true}` when it joined a run already open.
+   */
   detail: z.record(z.string(), z.unknown()).nullable(),
   eventId: EventId.nullable(),
   conversationId: ConversationId.nullable(),
@@ -147,14 +150,16 @@ export const RunScheduleResponse = z.looseObject({
   runId: RunId.nullable()
 })
 
-// GET /v1/cloud-bots/:botId/schedules/:scheduleId/fires?before&limit (newest first)
+// GET /v1/cloud-bots/:botId/schedules/:scheduleId/fires?before&limit (newest first). `before` is
+// the previous page's opaque `nextBefore`.
 export const ListScheduleFiresQuery = z.strictObject({
-  before: z.coerce.number().int().nonnegative().optional(),
+  before: z.string().min(1).max(128).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional()
 })
 export const ListScheduleFiresResponse = z.looseObject({
   fires: z.array(ScheduleFireView),
-  nextBefore: EpochMs.nullable()
+  /** Opaque; pass it back as `before` for the next page. */
+  nextBefore: z.string().nullable()
 })
 
 // POST /v1/cloud-bots/schedules/preview (any member): validates a rule and lists its next runs.
