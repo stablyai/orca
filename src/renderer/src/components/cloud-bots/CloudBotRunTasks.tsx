@@ -53,7 +53,11 @@ function TaskRow({
   const canPublish =
     task.state === 'succeeded' &&
     task.kind !== 'readonly' &&
-    (!publication || publication.state === 'uncertain' || publication.state === 'fenced') &&
+    // Auto mode opens the PR itself: Open PR is for a run that ended without one (pr=off, a stop)
+    // and for a publication whose outcome is unknown.
+    ((!publication && !live) ||
+      publication?.state === 'uncertain' ||
+      publication?.state === 'fenced') &&
     (can.operate || can.approve) &&
     actions.publish
   const canCancelMerge =

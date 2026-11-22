@@ -4,6 +4,7 @@ import React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { InlineError } from '@/components/ui/inline-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -50,12 +51,13 @@ function RepoField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
     return (
       <div className="space-y-1">
         {label}
-        <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-          <span className="min-w-0 flex-1">{cloudBotsFailureCopy(load.failure, t)}</span>
-          <Button type="button" variant="outline" size="xs" onClick={form.reload}>
-            {t('cloudBots.retry', 'Retry')}
-          </Button>
-        </div>
+        <InlineError
+          density="compact"
+          title={t('cloudBots.new.reposFailed', 'Couldn’t load repositories.')}
+          detail={cloudBotsFailureCopy(load.failure, t)}
+          retryLabel={t('cloudBots.retry', 'Retry')}
+          onRetry={form.reload}
+        />
       </div>
     )
   }

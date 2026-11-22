@@ -84,6 +84,13 @@ export function CloudBotApprovalDialog({
       <DialogContent
         surface="security"
         scrollable
+        // Focus stays on the dialog, not on a decision: Enter must never approve unseen.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus()
+          }
+        }}
         className="max-h-[calc(100dvh-2rem)] sm:max-w-2xl"
       >
         <DialogHeader>
@@ -137,7 +144,7 @@ export function CloudBotApprovalDialog({
         <DialogFooter>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             disabled={!ready || stale || deciding !== null}
             onClick={() => void decide('reject')}
           >

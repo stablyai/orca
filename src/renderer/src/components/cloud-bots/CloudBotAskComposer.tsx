@@ -1,5 +1,5 @@
 // Ask a cloud bot for work from Orca: one message starts a conversation and its run.
-import React, { useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -20,7 +20,6 @@ export function CloudBotAskComposer({
   const t = useTranslate()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const ref = useRef<HTMLTextAreaElement>(null)
   const send = async (): Promise<void> => {
     const message = text.trim()
     if (!message || sending || disabled) {
@@ -43,7 +42,7 @@ export function CloudBotAskComposer({
     >
       <div className="relative">
         <Textarea
-          ref={ref}
+          data-cloud-bot-autofocus
           rows={2}
           value={text}
           disabled={Boolean(disabled) || sending}

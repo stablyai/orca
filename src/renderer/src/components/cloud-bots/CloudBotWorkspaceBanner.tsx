@@ -26,7 +26,7 @@ export function CloudBotWorkspaceBanner({
     run.tasks.find((entry) => entry.taskKey === workspace.taskKey)?.title ?? workspace.taskKey
   const pending = actions.pending ?? new Set<string>()
   const tone = BANNER_TONE.info
-  if (workspace.takeoverState === 'none' || workspace.writer.holder === 'bot') {
+  if (workspace.takeoverState === 'none') {
     return null
   }
   const mine = workspace.writer.userId !== null && workspace.writer.userId === meUserId

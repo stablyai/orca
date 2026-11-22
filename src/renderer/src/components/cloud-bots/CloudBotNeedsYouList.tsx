@@ -43,10 +43,12 @@ function actionLabel(action: string, t: Translate): string | null {
 
 function QuestionItem({
   item,
-  handlers
+  handlers,
+  trailing
 }: {
   item: NeedsYouItem
   handlers: CloudBotNeedsYouHandlers
+  trailing?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [text, setText] = useState('')
@@ -71,7 +73,12 @@ function QuestionItem({
         void send()
       }}
     >
-      <p className="text-sm whitespace-pre-wrap">{item.approval?.prompt ?? item.title}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 pt-0.5 text-sm whitespace-pre-wrap">
+          {item.approval?.prompt ?? item.title}
+        </p>
+        {trailing}
+      </div>
       <Textarea
         rows={2}
         value={text}
@@ -107,35 +114,29 @@ function Item({
   const group = cloudBotNeedsYouGroup(item.kind)
   const pending = handlers.pending ?? new Set<string>()
   const key = itemKey(item)
+  const openRun = handlers.openRun ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="shrink-0"
+      onClick={() => handlers.openRun!(item)}
+    >
+      {t('cloudBots.needs.openRun', 'Open run')}
+    </Button>
+  ) : null
   return (
-    <li className="space-y-2 py-3">
-      <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {botName ?? item.botId}
-        </span>
-        {handlers.openRun ? (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => handlers.openRun!(item)}
-          >
-            {t('cloudBots.needs.openRun', 'Open run')}
-          </Button>
-        ) : null}
-      </div>
+    <li className="space-y-1.5 py-3">
+      {botName ? (
+        <span className="block truncate text-xs text-muted-foreground">{botName}</span>
+      ) : null}
       {group === 'questions' ? (
-        <QuestionItem item={item} handlers={handlers} />
+        <QuestionItem item={item} handlers={handlers} trailing={openRun} />
       ) : (
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-sm">{item.title}</p>
+          <p className="min-w-0 flex-1 pt-0.5 text-sm">{item.title}</p>
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-            {group === 'reviews' && item.actions.includes('approve') ? (
-              <Button type="button" size="xs" onClick={() => handlers.review(item)}>
-                {t('cloudBots.needs.review', 'Review')}
-              </Button>
-            ) : null}
+            {openRun}
             {item.actions.map((action) => {
               const label = actionLabel(action, t)
               return label ? (
@@ -151,6 +152,11 @@ function Item({
                 </Button>
               ) : null
             })}
+            {group === 'reviews' && item.actions.includes('approve') ? (
+              <Button type="button" size="xs" onClick={() => handlers.review(item)}>
+                {t('cloudBots.needs.review', 'Review')}
+              </Button>
+            ) : null}
           </div>
         </div>
       )}

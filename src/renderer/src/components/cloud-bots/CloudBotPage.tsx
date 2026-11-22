@@ -66,6 +66,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
     <Dialog open onOpenChange={(open) => (open ? undefined : closeCloudBotPage())}>
       <DialogContent
         showCloseButton
+        onOpenAutoFocus={(event) => {
+          // The ask box when there is one, not Radix's first tabbable (the Runs tab).
+          const target = event.currentTarget
+          if (target instanceof HTMLElement) {
+            event.preventDefault()
+            target.querySelector<HTMLElement>('[data-cloud-bot-autofocus]')?.focus()
+          }
+        }}
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-2xl"
       >
         <DialogHeader>
