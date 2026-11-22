@@ -62,6 +62,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       grantsEtag: 'etag_1',
       routes: [route],
       agentLogin: { holder, invitation: null },
+      availableHarnesses: ['claude'],
       effective: {
         botRunsOn: 'orca_cloud',
         workersRunOn: 'orca_cloud',
@@ -109,7 +110,17 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ],
   WithdrawAgentLoginResponse: [{ withdrawn: true }],
   PutOrgSettingsRequest: [req({ blockBotMerges: true })],
-  GetOrgSettingsResponse: [{ settings: { blockBotMerges: false, setByUserId: null, setAt: null } }],
+  GetOrgSettingsResponse: [
+    { settings: { blockBotMerges: false, setByUserId: null, setAt: null } },
+    {
+      settings: {
+        blockBotMerges: false,
+        setByUserId: null,
+        setAt: null,
+        availableHarnesses: ['claude', 'codex']
+      }
+    }
+  ],
   PutOrgSettingsResponse: [{ settings: { blockBotMerges: true, setByUserId: USER_A, setAt: T0 } }],
   MutationOnlyRequest: [req()],
   DeleteBotResponse: [{ deleted: true }],
