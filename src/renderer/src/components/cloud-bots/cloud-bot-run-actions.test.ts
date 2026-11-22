@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { canFollowUpTask, publishedTaskKey } from './cloud-bot-run-actions'
 import { fixtureRun } from './cloud-bots-run-fixtures'
-import { publication, task } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
+import { TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import {
+  publication,
+  task as taskSample
+} from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
-const other = { ...task, taskKey: 'update-docs', title: 'Update the docs' }
+const task = TaskView.parse(taskSample)
+const other = TaskView.parse({ ...taskSample, taskKey: 'update-docs', title: 'Update the docs' })
 
 describe('publishedTaskKey', () => {
   it('is null with nothing published', () => {
