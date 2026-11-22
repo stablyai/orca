@@ -97,6 +97,18 @@ describe('cloud bots wire versioning rules', () => {
     expect(parsed.me.capabilities).toEqual(['inspect', 'unknown'])
   })
 
+  it('policy budgets default and cap from the shared constants', () => {
+    const budgets = policy.PolicyBudgets.parse({ runMaxComputeMin: 60 })
+    expect(budgets.maxConcurrentWorkers).toBe(policy.POLICY_BUDGET_DEFAULTS.maxConcurrentWorkers)
+    expect(budgets.maxTasksPerRun).toBe(policy.POLICY_BUDGET_DEFAULTS.maxTasksPerRun)
+    expect(
+      policy.PolicyBudgets.safeParse({
+        runMaxComputeMin: 60,
+        maxConcurrentWorkers: policy.POLICY_BUDGET_MAXIMA.maxConcurrentWorkers + 1
+      }).success
+    ).toBe(false)
+  })
+
   it('error codes all have a status', () => {
     for (const code of errors.CLOUD_BOTS_ERROR_CODES) {
       expect(errors.CLOUD_BOTS_ERROR_STATUS[code]).toBeGreaterThanOrEqual(400)

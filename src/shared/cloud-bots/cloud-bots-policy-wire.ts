@@ -48,6 +48,10 @@ export const PolicyEgress = z.strictObject({
   extraHosts: z.array(z.string().min(1).max(253)).max(32)
 })
 
+/** Team-configurable caps (DESIGN 13.7): the defaults and the most a policy may ask for. */
+export const POLICY_BUDGET_DEFAULTS = { maxConcurrentWorkers: 2, maxTasksPerRun: 6 } as const
+export const POLICY_BUDGET_MAXIMA = { maxConcurrentWorkers: 8, maxTasksPerRun: 16 } as const
+
 export const PolicyBudgets = z.strictObject({
   runMaxComputeMin: z
     .number()
@@ -57,10 +61,19 @@ export const PolicyBudgets = z.strictObject({
   /** USD caps apply to `bot_secret` payers only; an agent login is bounded by runtime and task caps. */
   runMaxModelUsd: z.number().positive().max(10_000).optional(),
   botDailyModelUsd: z.number().positive().max(100_000).optional(),
-  /** Default 2, team-configurable up to 8 (DESIGN 13.7); also bounded at dispatch. */
-  maxConcurrentWorkers: z.number().int().min(1).max(8),
-  /** Default 6, up to 16. */
-  maxTasksPerRun: z.number().int().min(1).max(16)
+  /** Team-configurable up to the maximum; also bounded at dispatch. */
+  maxConcurrentWorkers: z
+    .number()
+    .int()
+    .min(1)
+    .max(POLICY_BUDGET_MAXIMA.maxConcurrentWorkers)
+    .default(POLICY_BUDGET_DEFAULTS.maxConcurrentWorkers),
+  maxTasksPerRun: z
+    .number()
+    .int()
+    .min(1)
+    .max(POLICY_BUDGET_MAXIMA.maxTasksPerRun)
+    .default(POLICY_BUDGET_DEFAULTS.maxTasksPerRun)
 })
 
 /**
