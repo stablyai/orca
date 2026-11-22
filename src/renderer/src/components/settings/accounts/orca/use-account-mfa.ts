@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useCallback, useEffect, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { OrcaAccountMfa } from '../../../../../../shared/orca-account-mfa'
@@ -81,7 +82,7 @@ export function useAccountMfa(): AccountMfa {
     if (state.kind !== 'known') {
       return
     }
-    void window.api.shell.openUrl(state.setupUrl)
+    openAppHttpLink(state.setupUrl, { destination: 'system' })
     setWatching(state.mfa)
   }, [state])
 
