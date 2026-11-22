@@ -25,3 +25,10 @@ const ownChats = createBotHostPerBotRead<
 export function useBotOwnChats(bot: BotRef | null): readonly BotRowLineChat[] | undefined {
   return ownChats.useValue(bot)
 }
+
+/** The bot's side chats as last read (a host lists only bots that have some); undefined until its
+ *  host answered. Never starts a read. */
+export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefined {
+  const read = ownChats.peek(bot)
+  return read && (read.value ?? [])
+}

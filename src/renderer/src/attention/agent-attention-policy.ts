@@ -13,6 +13,8 @@ export type AgentAttentionRequest = {
   hasFreshActivityEvidence: boolean
   /** A dispatched worker finished: its coordinator gets the result, so the person gets nothing. */
   coordinatorOnlyNews?: boolean
+  /** Delivered, but no tab can read it, so it leaves no unread (a bot's tabless thread or run). */
+  chatListOnlyNews?: boolean
 }
 
 export type AgentAttentionUnreadWrite = {
@@ -97,7 +99,10 @@ export function resolveAgentAttention(
       : surface.isSurfaceViewed({ workspaceId, surfaceKey: subjectKey })
   return {
     admitted: true,
-    unread: viewed ? null : { workspaceId, subjectKey, groupId, reason: request.reason },
+    unread:
+      viewed || request.chatListOnlyNews
+        ? null
+        : { workspaceId, subjectKey, groupId, reason: request.reason },
     delivery
   }
 }

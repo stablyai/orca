@@ -43,6 +43,9 @@ import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visi
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { createStructuredAttentionSurface } from './structured-attention-surface'
+import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
+import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
+import { readBotOwnChats } from '@/lib/bot-own-chats'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 
 export function dispatchStructuredTurnCompletionAttention(
@@ -103,7 +106,8 @@ function dispatchStructuredAttention(
       hasFreshActivityEvidence: true,
       coordinatorOnlyNews: isCoordinatorOnlyChatNews(edge, news.agentState, () =>
         canonicalOrchestrationForRow(state, paneKey)
-      )
+      ),
+      chatListOnlyNews: isTablessBotChatNews(tab, edge)
     },
     createStructuredAttentionSurface(state)
   )
@@ -184,6 +188,23 @@ function isSlackThreadSession(
           (link) => link.sessionId === sessionId && link.source === 'slack'
         )
     )
+  )
+}
+
+/** A bot's own tabless session (not a group member's): see isBotBackgroundChatNews. */
+function isTablessBotChatNews(tab: StructuredTab, edge: AgentSessionAttentionEdge): boolean {
+  const bot = readBots().find(
+    (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === tab.worktreeId
+  )
+  return (
+    bot !== undefined &&
+    isBotBackgroundChatNews({
+      edge,
+      standIn:
+        readBotBackgroundSessionTabs().includes(tab) && !isBotGroupMemberSession(tab.entityId),
+      homeChatSessionId: bot.chatSessionId,
+      ownChatPaneKeys: readBotOwnChats(bot)?.map((chat) => chat.paneKey)
+    })
   )
 }
 
