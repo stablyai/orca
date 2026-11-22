@@ -21,8 +21,9 @@ export const PolicyEnvironment = z.strictObject({
   machineSize: MachineSize
 })
 
+/** The agent CLI the bot runs; it must equal an agent-login payer's `agent` (DESIGN 13.20). */
 export const PolicyHarness = z.strictObject({
-  agent: z.literal('claude'),
+  agent: z.enum(['claude', 'codex']),
   model: z.string().min(1).max(128),
   effort: z.enum(['low', 'medium', 'high']).optional()
 })
