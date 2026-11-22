@@ -93,7 +93,7 @@ describe('orca cloud bots via main()', () => {
 
   it('inspects a run: state, tasks, worktrees and pull requests', async () => {
     useGateway()
-    await main(['cloud', 'bots', 'run', RUN], home)
+    await main(['cloud', 'bots', 'inspect', RUN], home)
     const text = out.join('\n')
     expect(text).toContain(RUN)
     expect(text).toContain('Tasks:')
@@ -146,7 +146,7 @@ describe('orca cloud bots via main()', () => {
 
   it('says a denied run does not exist, the same as a missing one', async () => {
     useGateway({ denied: true })
-    await main(['cloud', 'bots', 'run', RUN, '--json'], home)
+    await main(['cloud', 'bots', 'inspect', RUN, '--json'], home)
     expect(process.exitCode).toBe(1)
     expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_not_found' } })
   })
@@ -198,5 +198,6 @@ describe('orca cloud bots via main()', () => {
     await main(['cloud', '--help'], home)
     expect(out.join('')).toMatch(/bots ask +Ask a cloud bot/)
     expect(out.join('')).toMatch(/bots stop +Stop a cloud bot run/)
+    expect(out.join('')).toMatch(/bots inspect +Show one cloud bot run/)
   })
 })

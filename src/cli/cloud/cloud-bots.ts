@@ -105,7 +105,7 @@ async function followRun(
       throw new RuntimeClientError(
         'cloud_bots_wait_timeout',
         `The run is still ${runPhaseLine(run).toLowerCase()} after ${formatElapsed(options.timeoutMs)}. It keeps going in Orca Cloud.`,
-        { run, nextSteps: [`Check later: orca cloud bots run ${runId}`] }
+        { run, nextSteps: [`Check later: orca cloud bots inspect ${runId}`] }
       )
     }
     await deps.sleep(RUN_POLL_MS)
@@ -154,7 +154,7 @@ export function createCloudBotsHandlers(
       })
       printCloudResult(result, json, (value) => formatRunList(value, deps.now()))
     },
-    'cloud bots run': async ({ flags, json }) => {
+    'cloud bots inspect': async ({ flags, json }) => {
       const deps = getDeps()
       const run = await gatewayFor(deps).call('getRun', { runId: runIdFlag(flags, 'run') })
       printCloudResult(run, json, (value) => formatRun(value, deps.now()))
@@ -226,7 +226,7 @@ export function createCloudBotsHandlers(
         printCloudResult(
           { runId, conversationId, turnId },
           json,
-          () => `Sent. Run ${runId}.\nFollow it: orca cloud bots run ${runId}`
+          () => `Sent. Run ${runId}.\nFollow it: orca cloud bots inspect ${runId}`
         )
         return
       }
@@ -244,7 +244,7 @@ export function createCloudBotsHandlers(
           {
             run,
             replies,
-            nextSteps: [`See what happened: orca cloud bots run ${runId}`]
+            nextSteps: [`See what happened: orca cloud bots inspect ${runId}`]
           }
         )
       }

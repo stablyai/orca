@@ -45,9 +45,9 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca cloud bots runs --needs-me', 'orca cloud bots runs --bot "Release bot" --json']
   },
   {
-    path: ['cloud', 'bots', 'run'],
+    path: ['cloud', 'bots', 'inspect'],
     summary: 'Show one cloud bot run: state, tasks, worktrees and pull requests',
-    usage: 'orca cloud bots run <run> [--json]',
+    usage: 'orca cloud bots inspect <run> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'run'],
     positionalArgs: ['run'],
     notes: [
@@ -56,7 +56,7 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
       RUN_ARG_NOTE,
       JSON_NOTE
     ],
-    examples: ['orca cloud bots run cbr_0123456789abcdef01234567']
+    examples: ['orca cloud bots inspect cbr_0123456789abcdef01234567']
   },
   {
     path: ['cloud', 'bots', 'stop'],

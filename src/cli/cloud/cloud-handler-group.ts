@@ -24,7 +24,7 @@ export const CLOUD_HANDLER_GROUP: HandlerGroup = {
     'cloud bots list',
     'cloud bots show',
     'cloud bots runs',
-    'cloud bots run',
+    'cloud bots inspect',
     'cloud bots stop',
     'cloud bots ask'
   ],
