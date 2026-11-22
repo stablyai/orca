@@ -19,6 +19,7 @@ const noop = (): void => {}
 const ACTIONS: CloudBotRunActions = {
   stop: noop,
   retry: noop,
+  followUp: async () => true,
   inspect: noop,
   reviewDiff: noop,
   publish: noop,

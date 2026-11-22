@@ -33734,7 +33734,8 @@
       "notFound": "Not found on Orca Cloud, or not available there yet.",
       "notAvailableYet": "Not available on Orca Cloud yet.",
       "takenOver": "Someone has taken over this worktree.",
-      "paused": "The bot is paused."
+      "paused": "The bot is paused.",
+      "notPublishedTask": "Changes go to the task with the open pull request. Reload to see the latest run."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
@@ -33788,6 +33789,13 @@
       "expired": "Expired on {{date}}",
       "keptUntil": "Kept until {{date}}",
       "deleted": "Deleted"
+    },
+    "followUp": {
+      "open": "Ask for changes",
+      "label": "Changes for the bot",
+      "placeholder": "What should the bot change? It pushes to the same pull request.",
+      "cancel": "Cancel",
+      "send": "Send"
     }
   }
 }

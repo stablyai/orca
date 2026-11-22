@@ -9,9 +9,11 @@ import { useNow } from '@/lib/window-activity/use-now'
 import type { RunDetail, TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { cloudBotPublicationCopy, cloudBotTaskStateLabel } from './cloud-bot-run-copy'
 import { CloudBotMergeIntent } from './CloudBotMergeIntent'
+import { CloudBotFollowUp } from './CloudBotFollowUp'
 import { cloudBotWorkspaceLine } from './cloud-bot-run-workspace-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
+  canFollowUpTask,
   isTerminalPhase,
   runCapabilities,
   shortSha,
@@ -52,6 +54,7 @@ function TaskRow({
   const live = !isTerminalPhase(run.phase)
   const canRetry =
     can.operate && live && (task.state === 'failed' || task.state === 'blocked') && actions.retry
+  const followUp = canFollowUpTask(run, task) ? actions.followUp : undefined
   const canTakeover =
     can.operate &&
     live &&
@@ -178,6 +181,12 @@ function TaskRow({
           >
             {t('cloudBots.task.retry', 'Retry')}
           </Button>
+        ) : null}
+        {followUp ? (
+          <CloudBotFollowUp
+            pending={pending.has(`followUp:${task.taskKey}`)}
+            onSend={(instructions) => followUp(task, instructions)}
+          />
         ) : null}
         {canTakeover ? (
           <Button

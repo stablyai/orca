@@ -1181,6 +1181,7 @@
     "cloudBots.error.notAvailable",
     "cloudBots.error.notAvailableYet",
     "cloudBots.error.notFound",
+    "cloudBots.error.notPublishedTask",
     "cloudBots.error.paused",
     "cloudBots.error.signedOut",
     "cloudBots.error.takenOver",

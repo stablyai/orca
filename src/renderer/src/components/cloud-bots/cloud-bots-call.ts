@@ -65,6 +65,12 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
   if (code === 'admission_closed' && failure.reason === 'admission_drain') {
     return t('cloudBots.error.paused', 'The bot is paused.')
   }
+  if (code === 'invalid_request' && failure.reason === 'not_published_task') {
+    return t(
+      'cloudBots.error.notPublishedTask',
+      'Changes go to the task with the open pull request. Reload to see the latest run.'
+    )
+  }
   if (code === 'invalid_params') {
     return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
   }

@@ -79,6 +79,14 @@ export function useCloudBotRunActions(
         taskKey: task.taskKey,
         body: { v, requestId, seenAttemptNo: task.currentAttemptNo }
       })),
+    followUp: async (task, instructions) => {
+      const result = await runner.run(`followUp:${task.taskKey}`, 'retryTask', (requestId) => ({
+        runId,
+        taskKey: task.taskKey,
+        body: { v, requestId, seenAttemptNo: task.currentAttemptNo, instructions }
+      }))
+      return result.ok
+    },
     publish: (task) =>
       void runner.run(`publish:${task.taskKey}`, 'publishTask', (requestId) => ({
         runId,
