@@ -63,7 +63,7 @@ describe('cloud bots IPC', () => {
     expect(fake.calls).toEqual([])
   })
 
-  it('aborts an in-flight long poll the renderer cancels, quietly and once', async () => {
+  it('aborts an in-flight long poll only for the window that cancels it, quietly', async () => {
     let seen: AbortSignal | undefined
     // A long poll that only ends when its request is aborted.
     const hanging: typeof globalThis.fetch = (_url, init) => {
@@ -81,10 +81,13 @@ describe('cloud bots IPC', () => {
         params: { runId: 'cbr_0123456789abcdef01234567', after: 3, waitMs: 25_000 },
         callId: 'poll-1'
       },
-      inFlight
+      { owner: 1, inFlight }
     )
     await vi.waitFor(() => expect(seen).toBeDefined())
-    cancelCloudBotsCall('poll-1', inFlight)
+    // Another window with the same id neither cancels it nor takes the id.
+    cancelCloudBotsCall('poll-1', { owner: 2, inFlight })
+    expect(seen?.aborted).toBe(false)
+    cancelCloudBotsCall('poll-1', { owner: 1, inFlight })
     expect(await call).toEqual({ ok: false, error: { code: 'cancelled', status: null } })
     expect(seen?.aborted).toBe(true)
     expect(inFlight.size).toBe(0)

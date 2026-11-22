@@ -41,16 +41,24 @@ const NOT_CONFIGURED: CloudBotsResult<never> = {
  */
 const MAIN_ONLY_OPS: ReadonlySet<CloudBotsOp> = new Set(['workspaceAccess'])
 
-/** Calls the renderer can still cancel, by its `callId`; each entry leaves when its call ends. */
+/**
+ * Calls a renderer can still cancel, keyed by the calling window and its `callId`, so one window
+ * can neither cancel nor block another's. Each entry leaves when its call ends.
+ */
 export type CloudBotsInFlight = Map<string, AbortController>
 
 const inFlightCalls: CloudBotsInFlight = new Map()
+
+/** Which window's calls: `event.sender.id` for IPC. */
+export type CloudBotsCaller = { owner: number | string; inFlight?: CloudBotsInFlight }
+
+const inFlightKey = (owner: number | string, callId: string): string => `${owner}:${callId}`
 
 /** Handles one `call`: an unknown op or a malformed envelope is a renderer bug, answered as such. */
 export async function handleCloudBotsCall(
   client: CloudBotsClient | null,
   raw: unknown,
-  inFlight: CloudBotsInFlight = inFlightCalls
+  { owner, inFlight = inFlightCalls }: CloudBotsCaller = { owner: 'main' }
 ): Promise<CloudBotsResult<unknown>> {
   if (typeof raw !== 'object' || raw === null) {
     return INVALID
@@ -60,7 +68,9 @@ export async function handleCloudBotsCall(
   const callId = 'callId' in raw ? raw.callId : undefined
   if (
     callId !== undefined &&
-    (typeof callId !== 'string' || !CLOUD_BOTS_CALL_ID_PATTERN.test(callId) || inFlight.has(callId))
+    (typeof callId !== 'string' ||
+      !CLOUD_BOTS_CALL_ID_PATTERN.test(callId) ||
+      inFlight.has(inFlightKey(owner, callId)))
   ) {
     return INVALID
   }
@@ -75,17 +85,18 @@ export async function handleCloudBotsCall(
   if (!client) {
     return NOT_CONFIGURED
   }
-  const controller = callId === undefined ? null : new AbortController()
-  if (callId !== undefined && controller) {
-    inFlight.set(callId, controller)
+  const key = callId === undefined ? null : inFlightKey(owner, callId)
+  const controller = key === null ? null : new AbortController()
+  if (key !== null && controller) {
+    inFlight.set(key, controller)
   }
   let result: CloudBotsResult<unknown>
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
     result = await client.call(op, params as never, controller?.signal)
   } finally {
-    if (callId !== undefined) {
-      inFlight.delete(callId)
+    if (key !== null) {
+      inFlight.delete(key)
     }
   }
   if (!result.ok && result.error.code === 'unreachable') {
@@ -95,13 +106,13 @@ export async function handleCloudBotsCall(
   return result
 }
 
-/** Aborts an in-flight `call`; an unknown or finished id is a no-op. */
+/** Aborts the caller's own in-flight `call`; an unknown, finished or other window's id is a no-op. */
 export function cancelCloudBotsCall(
   raw: unknown,
-  inFlight: CloudBotsInFlight = inFlightCalls
+  { owner, inFlight = inFlightCalls }: CloudBotsCaller
 ): void {
   if (typeof raw === 'string' && CLOUD_BOTS_CALL_ID_PATTERN.test(raw)) {
-    inFlight.get(raw)?.abort()
+    inFlight.get(inFlightKey(owner, raw))?.abort()
   }
 }
 
@@ -127,11 +138,11 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
   for (const channel of Object.values(CLOUD_BOTS_IPC_CHANNELS)) {
     ipcMain.removeHandler(channel)
   }
-  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (_event, raw: unknown) =>
-    handleCloudBotsCall(client, raw)
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (event, raw: unknown) =>
+    handleCloudBotsCall(client, raw, { owner: event.sender.id })
   )
-  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.cancel, (_event, raw: unknown) => {
-    cancelCloudBotsCall(raw)
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.cancel, (event, raw: unknown) => {
+    cancelCloudBotsCall(raw, { owner: event.sender.id })
   })
   const opener = client
     ? createBotWorkspaceOpener({
