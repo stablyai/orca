@@ -117,6 +117,8 @@ export const RunSummary = z.looseObject({
   ])
     .nullable()
     .optional(),
+  /** The agent CLI and model the run uses, from its pinned policy (DESIGN 13.20). */
+  harness: z.looseObject({ agent: openEnum(['claude', 'codex']), model: z.string() }).optional(),
   /** `waiting_review`: when Orca stops watching the open PR unless something happens first. */
   reviewWindowEndsAt: EpochMs.nullable().optional(),
   /** True when the caller has a Needs-you item in this run. */
@@ -309,14 +311,26 @@ export const RetryTaskRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
   /** The attempt number the caller saw; the server CASes on it (`attempt_seen_mismatch`). */
-  seenAttemptNo: z.number().int().nonnegative()
+  seenAttemptNo: z.number().int().nonnegative(),
+  /**
+   * Continue the run's published task with these instructions (DESIGN 13.17): allowed only on the
+   * run's latest published task, which may be `succeeded`. Errors: 400 invalid_request with reason
+   * `not_published_task` (another task, or nothing published yet); 409 attempt_seen_mismatch,
+   * taken_over, run_stopped or run_finished; 503 admission_closed.
+   */
+  instructions: z.string().trim().min(1).max(4_000).optional()
 })
 export const RetryTaskResponse = z.looseObject({ task: TaskView })
 
 // POST .../tasks/:taskKey/publish: publish now (an approver on an approval_required bot, or a
 // retry of an auto publication). Answers with the publication it claimed or found.
 export const PublishTaskRequest = MutationOnly
-export const PublishTaskResponse = z.looseObject({ publication: PublicationView })
+// 202 `{state:'reviewing'}` while the broker review runs first; 200 `{publication}` when a
+// publication for the head already exists (DESIGN 7.1).
+export const PublishTaskResponse = z.looseObject({
+  publication: PublicationView.optional(),
+  state: openEnum(['reviewing']).optional()
+})
 
 // POST .../tasks/:taskKey/takeover
 export const TakeoverRequest = MutationOnly
