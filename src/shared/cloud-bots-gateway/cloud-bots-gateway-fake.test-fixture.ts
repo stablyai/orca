@@ -36,7 +36,11 @@ function fixtureFor(method: string, path: string): unknown {
     ['GET', /^\/v1\/team\/cloud-bots\/runs$/, () => run('ListRunsResponse')],
     ['GET', /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}$/, () => run('RunDetail')],
     ['GET', /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/board$/, () => run('RunBoard')],
-    ['POST', /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/stop$/, () => run('StopRunResponse')],
+    [
+      'POST',
+      /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/stop$/,
+      () => run('StopRunResponse')
+    ],
     [
       'POST',
       /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/tasks\/[a-z0-9-]+\/merge\/cancel$/,
@@ -72,7 +76,12 @@ function fixtureFor(method: string, path: string): unknown {
   return routes.find(([m, pattern]) => m === method && pattern.test(path))?.[2]()
 }
 
-const error = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
+const error = (
+  status: number,
+  code: string,
+  message: string,
+  extra: Record<string, unknown> = {}
+) =>
   new Response(JSON.stringify({ error: { code, message, ...extra } }), {
     status,
     headers: { 'content-type': 'application/json' }

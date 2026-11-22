@@ -36,17 +36,29 @@ describe('cloud-bots gateway client', () => {
       `GET /v1/team/cloud-bots/runs/${RUN}/board?after=3&waitMs=20000`,
       'GET /v1/team/cloud-bots/needs-you'
     ])
-    expect(gateway.calls.every((call) => call.authorization === 'Bearer orca_sk_test' && call.org === 'acme')).toBe(true)
+    expect(
+      gateway.calls.every(
+        (call) => call.authorization === 'Bearer orca_sk_test' && call.org === 'acme'
+      )
+    ).toBe(true)
   })
 
   it('sends each mutation with the wire version and a fresh request id', async () => {
     const { api, gateway } = client()
-    expect((await api.call('startConversation', { botId: BOT, text: ' Fix the flaky test ' })).ok).toBe(true)
-    expect((await api.call('postMessage', { conversationId: CONV, text: 'And the docs' })).ok).toBe(true)
+    expect(
+      (await api.call('startConversation', { botId: BOT, text: ' Fix the flaky test ' })).ok
+    ).toBe(true)
+    expect((await api.call('postMessage', { conversationId: CONV, text: 'And the docs' })).ok).toBe(
+      true
+    )
     expect((await api.call('stopRun', { runId: RUN })).ok).toBe(true)
     expect((await api.call('cancelMerge', { runId: RUN, taskKey: 'fix-retry-test' })).ok).toBe(true)
-    expect((await api.call('answerQuestion', { approvalId: APPROVAL, answer: 'Yes' })).ok).toBe(true)
-    expect((await api.call('workspaceAccess', { runId: RUN, workspaceId: WORKSPACE, action: 'open' })).ok).toBe(true)
+    expect((await api.call('answerQuestion', { approvalId: APPROVAL, answer: 'Yes' })).ok).toBe(
+      true
+    )
+    expect(
+      (await api.call('workspaceAccess', { runId: RUN, workspaceId: WORKSPACE, action: 'open' })).ok
+    ).toBe(true)
     expect(gateway.calls.map((call) => call.body)).toEqual([
       { v: 1, requestId: 'req-000001', text: 'Fix the flaky test' },
       { v: 1, requestId: 'req-000002', text: 'And the docs' },
@@ -59,7 +71,10 @@ describe('cloud-bots gateway client', () => {
 
   it('refuses a bad id or empty text before any request', async () => {
     const { api, gateway } = client()
-    expect(await api.call('getRun', { runId: '../lead/mcp' })).toEqual({ ok: false, error: { code: 'invalid_params', status: null } })
+    expect(await api.call('getRun', { runId: '../lead/mcp' })).toEqual({
+      ok: false,
+      error: { code: 'invalid_params', status: null }
+    })
     expect((await api.call('startConversation', { botId: BOT, text: '   ' })).ok).toBe(false)
     expect((await api.call('listRuns', { phase: 'bogus' })).ok).toBe(false)
     expect(gateway.calls).toEqual([])
@@ -73,10 +88,18 @@ describe('cloud-bots gateway client', () => {
     })
     const readOnly = client({ scopes: ['bots:read'] })
     const stop = await readOnly.api.call('stopRun', { runId: RUN })
-    expect(stop.ok === false && stop.error).toMatchObject({ code: 'forbidden', status: 403, scope: 'bots:write' })
+    expect(stop.ok === false && stop.error).toMatchObject({
+      code: 'forbidden',
+      status: 403,
+      scope: 'bots:write'
+    })
     const offline = client({ offline: true })
     const ask = await offline.api.call('startConversation', { botId: BOT, text: 'hi' })
-    expect(ask.ok === false && ask.error).toEqual({ code: 'unreachable', status: null, retryable: true })
+    expect(ask.ok === false && ask.error).toEqual({
+      code: 'unreachable',
+      status: null,
+      retryable: true
+    })
   })
 
   it('keeps a reused request id when the caller retries a mutation', async () => {

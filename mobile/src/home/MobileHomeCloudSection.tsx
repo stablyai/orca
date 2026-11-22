@@ -3,6 +3,7 @@ import { ChevronRight, Cloud, Pin, Plus, RotateCw } from 'lucide-react-native'
 import { Fragment, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native'
 import { CloudStatusDot } from '../cloud/CloudStatusDot'
+import { CloudBotsHomeRow } from '../cloud-bots/CloudBotsHomeRow'
 import { formatReadSnapshotAsOf } from '../cloud/CloudReadSnapshotSection'
 import type { CloudWorkspace } from '../cloud/cloud-control-plane-client'
 import { CloudEnrollmentError, enrollCloudDevice } from '../cloud/cloud-device-enrollment'
@@ -146,6 +147,7 @@ export function MobileHomeCloudSection(props: {
         {workspaces.length === 0 && !query.isPending ? (
           <View style={[styles.separator, styles.fullSeparator]} />
         ) : null}
+        <CloudBotsHomeRow enrollment={props.enrollment} />
         <Pressable
           accessibilityRole="button"
           style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}

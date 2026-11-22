@@ -8969,5 +8969,137 @@
       "missing": "It’s private, in another team, or deleted. If it’s in another team, switch to it on your computer first.",
       "home": "Go to Home"
     }
+  },
+  "cloudBots": {
+    "board": {
+      "title": "Progress",
+      "tasks": "{{done}} of {{total}} tasks done",
+      "taskCounts": "{{running}} running · {{waiting}} waiting · {{failed}} failed",
+      "workers": "Workers",
+      "workerCounts": "{{active}} of {{max}} busy, {{queued}} queued",
+      "blocked": "Blocked",
+      "integration": "Combine the work"
+    },
+    "run": {
+      "title": "Run",
+      "bot": "Cloud bot",
+      "tasks": "Tasks"
+    },
+    "stop": {
+      "title": "Stop this run?",
+      "message": "The bot stops working. Work it already pushed stays on its branch.",
+      "confirm": "Stop",
+      "row": "Stop run"
+    },
+    "question": {
+      "title": "The bot asks",
+      "placeholder": "Your answer",
+      "send": "Answer"
+    },
+    "review": {
+      "title": "Review",
+      "openPr": "Open pull request",
+      "inApp": "Review it in the Orca app."
+    },
+    "followUp": {
+      "title": "Follow up",
+      "placeholder": "Tell the bot what else to do",
+      "send": "Send"
+    },
+    "list": {
+      "title": "Cloud bots",
+      "needsYou": "Needs you",
+      "bots": "Bots",
+      "footer": "Set up and change bots in the Orca app.",
+      "empty": "No cloud bots you can use."
+    },
+    "ask": {
+      "title": "Ask {{bot}}",
+      "placeholder": "What should it do?",
+      "send": "Start"
+    },
+    "runs": {
+      "title": "Runs",
+      "empty": "No runs yet."
+    },
+    "home": {
+      "title": "Cloud bots",
+      "needsYou": "A run needs you",
+      "subtitle": "Ask, follow up and check runs"
+    },
+    "phase": {
+      "queued": "Queued",
+      "provisioning": "Starting",
+      "working": "Working",
+      "waitingCapacity": "Waiting",
+      "waitingHost": "Waiting for your computer",
+      "needsYou": "Needs you",
+      "publishing": "Opening PR",
+      "waitingMerge": "Waiting to merge",
+      "finished": "Finished",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "deliveryFailed": "Reply not delivered",
+      "unknown": "Updating"
+    },
+    "wait": {
+      "task": "Waiting on {{task}}",
+      "capacity": "Waiting for a free worker",
+      "budget": "Waiting on the team budget",
+      "question": "Has a question",
+      "review": "Waiting for review",
+      "noReviewer": "No reviewer available",
+      "blocker": "Blocked",
+      "host": "Waiting for your computer",
+      "agentLogin": "Needs a new agent login",
+      "checks": "Waiting for checks"
+    },
+    "task": {
+      "planned": "Planned",
+      "dispatched": "Starting",
+      "running": "Running",
+      "succeeded": "Done",
+      "noCode": "No code changes",
+      "blocked": "Blocked",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "unknown": "Updating"
+    },
+    "bot": {
+      "draft": "Draft",
+      "enabled": "On",
+      "paused": "Paused",
+      "disabled": "Off",
+      "unknown": "Updating"
+    },
+    "merge": {
+      "pending": "Merging when checks pass",
+      "queued": "In the merge queue",
+      "merged": "Merged",
+      "blocked": "Merge blocked",
+      "headChanged": "New commits; merge paused",
+      "disarmed": "Merge cancelled",
+      "expired": "Merge request expired",
+      "unknown": "Checking the merge"
+    },
+    "failure": {
+      "notFound": "You don’t have access to this run, or it no longer exists.",
+      "forbidden": "You don’t have permission to do that.",
+      "desktopOnly": "Do this in the Orca app.",
+      "teamRequired": "Cloud bots belong to a team. Switch to your team in Orca, then reconnect this phone.",
+      "signedOut": "This phone was signed out of Orca Cloud. Connect it again.",
+      "offline": "Couldn’t reach Orca Cloud. Try again.",
+      "failed": "Something went wrong. Try again."
+    },
+    "can": {
+      "ask": "ask",
+      "inspect": "see runs",
+      "operate": "stop runs",
+      "merge": "merge",
+      "approve": "approve",
+      "configure": "manage",
+      "line": "You can {{actions}}",
+      "none": "View only"
+    }
   }
 }

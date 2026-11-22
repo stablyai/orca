@@ -239,6 +239,9 @@ export default function RootLayout() {
                 <Stack.Screen name="cloud/access" options={{ headerShown: false }} />
                 <Stack.Screen name="cloud/w/[sandboxId]" options={{ headerShown: false }} />
                 <Stack.Screen name="cloud/[org]/[number]" options={{ headerShown: false }} />
+                <Stack.Screen name="cloud-bots/index" options={{ headerShown: false }} />
+                <Stack.Screen name="cloud-bots/[botId]" options={{ headerShown: false }} />
+                <Stack.Screen name="cloud-bots/runs/[runId]" options={{ headerShown: false }} />
                 <Stack.Screen
                   name="new-workspace"
                   options={{

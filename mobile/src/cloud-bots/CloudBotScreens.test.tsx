@@ -1,0 +1,301 @@
+// The phone's cloud-bot screens against the fake Sandbox Control gateway: real React Query hooks,
+// the real gateway client and C1 parsing, with React Native and navigation stubbed out.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createElement, type ReactNode } from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../../src/shared/cloud-bots/cloud-bots-run-wire-fixtures'
+import { CLOUD_BOTS_WIRE_FIXTURES } from '../../../src/shared/cloud-bots/cloud-bots-wire-fixtures'
+import {
+  APPROVAL,
+  BOT,
+  CONV,
+  RUN
+} from '../../../src/shared/cloud-bots/cloud-bots-wire-fixture-samples'
+import { createFakeCloudBotsGateway } from '../../../src/shared/cloud-bots-gateway/cloud-bots-gateway-fake.test-fixture'
+
+const gatewayRef = vi.hoisted(() => ({ current: null as null | { fetch: typeof fetch } }))
+const push = vi.hoisted(() => vi.fn())
+const openLink = vi.hoisted(() => vi.fn())
+const forgetAll = vi.hoisted(() => vi.fn(async () => undefined))
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
+  Pressable: 'Pressable',
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  Text: 'Text',
+  View: 'View'
+}))
+vi.mock('lucide-react-native', () => ({ Bot: 'Icon', ChevronRight: 'Icon' }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push, back: vi.fn() }) }))
+vi.mock('../theme/mobile-theme', () => ({
+  colors: { statusAmber: 'amber', accentBlue: 'blue', textPrimary: 'ink', textMuted: 'grey' }
+}))
+vi.mock('../theme/use-mobile-color-scheme', () => ({ useMobileColorScheme: () => 'light' }))
+vi.mock('../home/home-list-styles', () => ({ homeListStyles: new Proxy({}, { get: () => ({}) }) }))
+vi.mock('../i18n/use-mobile-translation', () => ({
+  useMobileTranslation: () => (_key: string, fallback: string, options?: Record<string, unknown>) =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(options?.[name] ?? ''))
+}))
+vi.mock('../worktree/agent-lineage/agent-row-display', () => ({ formatTimeAgo: () => '1m ago' }))
+vi.mock('../platform/external-links/external-link', () => ({ openExternalLink: openLink }))
+vi.mock('../components/list/ListGroup', () => ({
+  ListRow: (props: Record<string, unknown>) => createElement('ListRow', props)
+}))
+vi.mock('../components/composer-input/TextField', () => ({ TextField: 'TextField' }))
+vi.mock('../components/sheets/ConfirmModal', () => ({ ConfirmModal: 'ConfirmModal' }))
+vi.mock('../settings/settings-screen-frame', () => ({
+  SettingsScreen: (props: { title: string; children: ReactNode; overlays?: ReactNode }) =>
+    createElement('SettingsScreen', { title: props.title }, props.children, props.overlays),
+  SettingsSection: (props: Record<string, unknown>) => createElement('SettingsSection', props),
+  SettingsEmptyRow: 'SettingsEmptyRow',
+  SettingsNote: 'SettingsNote'
+}))
+vi.mock('../cloud/use-cloud-workspaces', () => ({
+  useCloudEnrollment: () => ({ deviceSessionId: 'ds_phone' }),
+  useScreenFocused: () => true
+}))
+vi.mock('../cloud/cloud-session', () => ({
+  loadCloudControlPlane: async () => ({
+    baseUrl: 'https://api.orca.test',
+    token: () => 'device-token',
+    fetch: gatewayRef.current!.fetch
+  }),
+  useCloudHostRemoval: () => ({}),
+  forgetAllCloudAccess: forgetAll
+}))
+
+import { CloudBotRunScreen } from './CloudBotRunScreen'
+import { CloudBotRunsScreen } from './CloudBotRunsScreen'
+import { CloudBotsHomeRow } from './CloudBotsHomeRow'
+import { CloudBotsScreen } from './CloudBotsScreen'
+
+const runFixture = CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0] as Record<string, unknown>
+let renderer: ReactTestRenderer | null = null
+
+function useGateway(options: Parameters<typeof createFakeCloudBotsGateway>[0] = {}) {
+  const gateway = createFakeCloudBotsGateway(options)
+  gatewayRef.current = gateway
+  return gateway
+}
+
+async function render(element: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await act(async () => {
+    renderer = create(createElement(QueryClientProvider, { client }, element))
+  })
+  // Lets the queries' fetches answer and re-render.
+  for (let i = 0; i < 10; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+  return renderer!.root
+}
+
+// Host elements carry their name as a string type; ElementType's union hides that from a plain ===.
+const isListRow = (node: ReactTestInstance) =>
+  typeof node.type === 'string' && String(node.type) === 'ListRow'
+const rows = (root: ReactTestInstance) => root.findAll(isListRow)
+const titles = (root: ReactTestInstance) => rows(root).map((row) => row.props.title as string)
+const text = (root: ReactTestInstance) =>
+  root
+    .findAll((node) => typeof node.type === 'string')
+    .flatMap((node) => node.children.filter((child): child is string => typeof child === 'string'))
+
+beforeEach(() => {
+  push.mockReset()
+  openLink.mockReset()
+})
+
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = null
+})
+
+describe('cloud bots on the phone', () => {
+  it('lists the bots this person may use, with what they can do', async () => {
+    const gateway = useGateway()
+    const root = await render(createElement(CloudBotsScreen))
+    const bot = rows(root).find((row) => row.props.title === 'Payments bot')!
+    expect(bot.props.subtitle).toBe('On · You can ask, see runs, stop runs')
+    act(() => bot.props.onPress())
+    expect(push).toHaveBeenCalledWith(`/cloud-bots/${BOT}`)
+    expect(gateway.calls.every((call) => call.authorization === 'Bearer device-token')).toBe(true)
+    expect(gateway.calls.map((call) => call.path)).toContain(
+      '/v1/team/cloud-bots/runs?needsMe=1&limit=50'
+    )
+  })
+
+  it('hides Home’s entry when cloud bots are off or there are none', async () => {
+    useGateway({
+      answers: {
+        'GET /v1/team/cloud-bots': {
+          status: 404,
+          body: { error: { code: 'not_found', message: 'Not here.' } }
+        }
+      }
+    })
+    const off = await render(
+      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
+    )
+    expect(off.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
+    act(() => renderer?.unmount())
+    useGateway({ answers: { 'GET /v1/team/cloud-bots': { body: { bots: [] } } } })
+    const none = await render(
+      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
+    )
+    expect(none.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
+    act(() => renderer?.unmount())
+    useGateway()
+    const on = await render(
+      createElement(CloudBotsHomeRow, { enrollment: { deviceSessionId: 'ds_phone' } as never })
+    )
+    expect(
+      on.findAll((node) => node.props.testID === 'cloud-bots-home-row').length
+    ).toBeGreaterThan(0)
+  })
+
+  it('shows a run’s state, the read-only board summary and the pull request', async () => {
+    useGateway()
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(titles(root)).toEqual(
+      expect.arrayContaining([
+        'Needs you',
+        '0 of 2 tasks done',
+        'Workers',
+        'Integrate',
+        'Combine the work',
+        'Merge blocked',
+        'Open pull request',
+        'Stop run'
+      ])
+    )
+    const workers = rows(root).find((row) => row.props.title === 'Workers')!
+    expect(workers.props.value).toBe('2 of 4 busy, 1 queued')
+    act(() =>
+      rows(root)
+        .find((row) => row.props.title === 'Open pull request')!
+        .props.onPress()
+    )
+    expect(openLink).toHaveBeenCalledWith('https://github.com/acme/payments/pull/12')
+  })
+
+  it('sends a follow-up to the run’s conversation and keeps its request id on a retry', async () => {
+    const gateway = useGateway({
+      answers: {
+        [`POST /v1/team/cloud-bots/conversations/${CONV}/messages`]: {
+          status: 503,
+          body: { error: { code: 'unavailable', message: 'Down.' } }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    const composer = root.find((node) => node.props.testID === 'cloud-bot-follow-up')
+    act(() => composer.findByType('TextField' as never).props.onChangeText('Also update the docs'))
+    const send = () => composer.findAll(isListRow)[0]!.props.onPress()
+    await act(async () => {
+      send()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    await act(async () => {
+      send()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const posts = gateway.calls.filter((call) => call.method === 'POST')
+    expect(posts).toHaveLength(2)
+    expect(posts[0]!.body).toMatchObject({ v: 1, text: 'Also update the docs' })
+    expect((posts[0]!.body as { requestId: string }).requestId).toBe(
+      (posts[1]!.body as { requestId: string }).requestId
+    )
+    expect(text(root)).toContain('Couldn’t reach Orca Cloud. Try again.')
+  })
+
+  it('hides stop and follow-up without the capabilities, and says to review in the app without a PR', async () => {
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/runs/${RUN}`]: {
+          body: { ...runFixture, publications: [], me: { capabilities: ['inspect'] } }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(titles(root)).not.toContain('Stop run')
+    expect(root.findAll((node) => node.props.testID === 'cloud-bot-follow-up')).toHaveLength(0)
+    expect(titles(root)).not.toContain('Open pull request')
+    expect(text(root)).toContain('Review it in the Orca app.')
+  })
+
+  it('answers the bot’s question from Needs you', async () => {
+    const needsYou = CLOUD_BOTS_WIRE_FIXTURES.NeedsYouResponse[0] as {
+      items: Record<string, unknown>[]
+    }
+    const review = needsYou.items[0]!
+    const gateway = useGateway({
+      answers: {
+        'GET /v1/team/cloud-bots/needs-you': {
+          body: {
+            items: [
+              {
+                ...review,
+                kind: 'question',
+                actions: ['answer'],
+                approval: {
+                  ...(review.approval as object),
+                  kind: 'question',
+                  state: 'pending',
+                  prompt: 'Which DB?'
+                }
+              }
+            ]
+          }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    const composer = root.find((node) => node.props.testID === 'cloud-bot-answer')
+    act(() => composer.findByType('TextField' as never).props.onChangeText('Staging'))
+    await act(async () => {
+      composer.findAll(isListRow)[0]!.props.onPress()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const answer = gateway.calls.find((call) => call.method === 'POST')!
+    expect(answer.path).toBe(`/v1/team/cloud-bots/approvals/${APPROVAL}/answer`)
+    expect(answer.body).toMatchObject({ v: 1, answer: 'Staging' })
+  })
+
+  it('says a denied run does not exist, exactly as for a missing one', async () => {
+    useGateway({ denied: true })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(text(root)).toContain('You don’t have access to this run, or it no longer exists.')
+    expect(titles(root)).toEqual([])
+  })
+
+  it('asks a bot from its screen and opens the new run', async () => {
+    const gateway = useGateway()
+    const root = await render(createElement(CloudBotRunsScreen, { botId: BOT }))
+    const composer = root.find((node) => node.props.testID === 'cloud-bot-ask')
+    act(() => composer.findByType('TextField' as never).props.onChangeText('Fix the flaky test'))
+    await act(async () => {
+      composer.findAll(isListRow)[0]!.props.onPress()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(gateway.calls.find((call) => call.method === 'POST')!.path).toBe(
+      `/v1/team/cloud-bots/${BOT}/conversations`
+    )
+    expect(push).toHaveBeenCalledWith(`/cloud-bots/runs/${RUN}`)
+  })
+
+  it('drops cloud access when the phone’s session was revoked', async () => {
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/runs/${RUN}`]: {
+          status: 401,
+          body: { error: { code: 'unauthenticated', message: 'Sign in.' } }
+        }
+      }
+    })
+    await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(forgetAll).toHaveBeenCalled()
+  })
+})
