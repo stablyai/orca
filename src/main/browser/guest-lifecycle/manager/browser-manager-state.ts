@@ -21,7 +21,7 @@ import type {
   BrowserLoadStall
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserGrabCancelReason } from '../../../../shared/browser/element-grab/browser-grab-types'
-import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
+import { BrowserManagerRemoteDesktopState } from './browser-manager-remote-desktop-state'
 import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
 
@@ -40,7 +40,7 @@ export type OffscreenBrowserTabOpenRequest = {
   pairedDeviceId: string | null
 }
 
-export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
+export abstract class BrowserManagerState extends BrowserManagerRemoteDesktopState {
   abstract invalidateGuestMemoryProtection(guest: Electron.WebContents): void
 
   protected abstract attachGuestPolicies(
@@ -98,10 +98,6 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guest: Electron.WebContents
   ): void
   protected abstract setupTargetUrlForwarding(
-    browserTabId: string,
-    guest: Electron.WebContents
-  ): void
-  protected abstract setupRemoteDesktopGuest(
     browserTabId: string,
     guest: Electron.WebContents
   ): void
@@ -172,7 +168,6 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
   protected readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
   protected readonly targetUrlCleanupByTabId = new Map<string, () => void>()
-  protected readonly remoteDesktopCleanupByTabId = new Map<string, () => void>()
   protected readonly annotationViewportBridgeOpsByTabId = new Map<string, Promise<unknown>>()
   protected readonly worktreeIdByTabId = new Map<string, string>()
   protected readonly policyAttachedGuestIds = new Set<number>()

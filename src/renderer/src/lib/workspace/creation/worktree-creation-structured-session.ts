@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { claimFirstSurfaceForStructuredCreate } from './structured-create-first-surface-claim'
+import { claimingFirstSurface } from './worktree-creation-structured-session-cloud'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -49,19 +49,10 @@ type LaunchStructuredWorktreeSessionArgs = {
   primaryTabId: string | null
 }
 
-export async function launchStructuredWorktreeSession(
-  args: LaunchStructuredWorktreeSessionArgs
-): Promise<WorktreeCreationStructuredSessionResult> {
-  // No seeded shell in front of the chat while it opens.
-  const releaseFirstSurface = claimFirstSurfaceForStructuredCreate(args.worktreeId)
-  try {
-    return await launchClaimedStructuredWorktreeSession(args)
-  } finally {
-    releaseFirstSurface()
-  }
-}
+// No seeded shell in front of the chat while it opens.
+export const launchStructuredWorktreeSession = claimingFirstSurface(launchSessionNow)
 
-async function launchClaimedStructuredWorktreeSession(
+async function launchSessionNow(
   args: LaunchStructuredWorktreeSessionArgs
 ): Promise<WorktreeCreationStructuredSessionResult> {
   let { activation, primaryTabId } = args

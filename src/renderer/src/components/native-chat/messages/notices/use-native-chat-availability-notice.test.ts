@@ -33,6 +33,7 @@ describe('useNativeChatAvailabilityNotice: an Orca Cloud agent signed in inside 
   it('keeps the host’s own words without it', () => {
     const { result } = renderHook(() => useNativeChatAvailabilityNotice(base))
     expect(result.current?.text).not.toContain('inside this workspace')
-    expect(result.current?.action?.label).toBe('Sign in')
+    // Upstream's own sign-in view, not an action button.
+    expect(result.current?.signIn).toBeTruthy()
   })
 })

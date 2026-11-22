@@ -10,7 +10,9 @@ const CLAUDE_API_KEY =
   '{\n  "loggedIn": true,\n  "authMethod": "api_key",\n  "apiKeySource": "ANTHROPIC_API_KEY"\n}\n'
 const CLAUDE_SUBSCRIPTION = '{ "loggedIn": true, "authMethod": "claude.ai" }'
 
-function emptyAccounts(): NonNullable<ReturnType<HostAgentSignInStatusDeps['readAccounts']>> {
+function emptyAccounts(): NonNullable<
+  Awaited<ReturnType<HostAgentSignInStatusDeps['readAccounts']>>
+> {
   return {
     claude: { accounts: [], activeAccountId: null },
     codex: { accounts: [], activeAccountId: null }

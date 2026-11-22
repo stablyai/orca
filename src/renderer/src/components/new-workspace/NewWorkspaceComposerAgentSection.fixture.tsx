@@ -1,6 +1,7 @@
 // The composer's Agent menu is as wide as its field in every state. The case that broke:
 // Project "~" (a folder, not a git repository) with Run on = Orca Cloud, which used to fall back to
 // the compact 256 px menu under the full-width field.
+import { AgentPickerStatusLabels } from '@/components/agent/agent-picker-status-labels'
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -76,16 +77,17 @@ export const homeFolderOrcaCloudBefore = defineFixture({
   width: 500,
   render: () => (
     <Context>
-      <AgentLaunchPicker
-        model={model}
-        agent="claude"
-        emptyLabel="Blank Terminal"
-        defaultAgent="claude"
-        onSetDefault={noop}
-        onSelectBlankTerminal={noop}
-        onPick={noop}
-        statusLabels={STATUS}
-      />
+      <AgentPickerStatusLabels value={STATUS}>
+        <AgentLaunchPicker
+          model={model}
+          agent="claude"
+          emptyLabel="Blank Terminal"
+          defaultAgent="claude"
+          onSetDefault={noop}
+          onSelectBlankTerminal={noop}
+          onPick={noop}
+        />
+      </AgentPickerStatusLabels>
     </Context>
   ),
   interact: open

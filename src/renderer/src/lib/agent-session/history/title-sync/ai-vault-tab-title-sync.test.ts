@@ -15,6 +15,9 @@ describe('AI Vault tab title sync', () => {
     const resolveSessionTitles = vi.fn(async () => titleResult('claude', 'Claude claude-s'))
     const stop = startAiVaultTabTitleSync({
       ...store,
+      // The fixture's store has no runtime statuses; this case needs none.
+      subscribe: (listener) =>
+        store.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
       readStatuses: () => new Map(),
       resolveSessionTitles
     })

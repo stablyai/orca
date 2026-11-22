@@ -1,11 +1,7 @@
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
-import {
-  cloudChatSignInContent,
-  useCloudChatSignInInside,
-  useCloudChatHost
-} from '../../../agent-sign-in-strip/cloud-chat-sign-in-notice'
+import { NoticeAuthRecovery, NoticeSetupButton, useNoticeSignIn } from './notice-row-cloud'
 import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { NativeChatUsageLimitRow } from '../../usage/NativeChatUsageLimitRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
@@ -44,7 +40,6 @@ import {
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
-import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
   isNativeChatFailureRowResolved,
   isNativeChatSetupFailureKind,
@@ -61,7 +56,6 @@ import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-struct
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
-import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 
 const HOST_STATUS_WORDS: Record<AgentSessionHostStatusPresentation, () => string> = {
@@ -115,8 +109,7 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   useTranslation()
   const orcaStopView = useNativeChatOrcaStopView()
-  const cloudHost = useCloudChatHost()
-  const signInInside = useCloudChatSignInInside(agentName)
+  const signInFor = useNoticeSignIn(agentName)
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
@@ -265,8 +258,7 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const insideSignIn = failure?.kind === 'notSignedIn' ? signInInside : null
-  const cloudSignIn = cloudChatSignInContent(cloudHost, failure?.kind, agentName, t, insideSignIn)
+  const signIn = signInFor(failure?.kind, t)
   // Reword only text fully described by its fact; other host text may carry command advice.
   const factSurface =
     failure &&
@@ -370,24 +362,13 @@ export function NativeChatNoticeRow({
     >
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-          {cloudSignIn ?? insideSignIn?.text ?? text}
-        </p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{signIn.text ?? text}</p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
       </div>
-      {cloudSignIn ? null : (
-        <NativeChatSetupButton
-          failureKind={block.failure?.kind}
-          rowId={messageId}
-          label={insideSignIn?.actionLabel}
-        />
-      )}
-      {/* An Orca Cloud chat's sign-in happens on its strip or inside the chat, never here. */}
-      {resolved || cloudSignIn ? null : (
-        <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />
-      )}
+      <NoticeSetupButton signIn={signIn} failureKind={block.failure?.kind} rowId={messageId} />
+      {resolved ? null : <NoticeAuthRecovery signIn={signIn} block={block} agentName={agentName} />}
       {details}
     </div>
   )

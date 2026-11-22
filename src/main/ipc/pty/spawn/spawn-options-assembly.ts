@@ -1,8 +1,5 @@
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import {
-  withHostAgentApiKeyLaunchEnv,
-  withoutCarriedAgentCredentials
-} from '../../../hosted-sandbox/cloud-desktop-keys'
+import { withStoredKeyEnv } from './spawn-options-assembly-cloud'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -157,14 +154,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       : {})
   })
   const settings = input.getSettings?.()
-  // Stored API keys ride only a fresh agent launch; a reattach or command-less shell gets none.
-  const env: Record<string, string> = {
-    ...withoutCarriedAgentCredentials(
-      input.preAdoptedStablePane || input.launchCommand === undefined
-        ? openCodeLaunch.env
-        : await withHostAgentApiKeyLaunchEnv(openCodeLaunch.env, launchAgent, connectionId)
-    )
-  }
+  const env = await withStoredKeyEnv(openCodeLaunch.env, input, launchAgent, connectionId)
   const inlineImagesEnabled = applyTerminalImageEnvironment(
     env,
     input.envToDelete,

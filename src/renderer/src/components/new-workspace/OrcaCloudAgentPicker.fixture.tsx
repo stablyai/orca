@@ -1,5 +1,6 @@
 // The composer's agent picker with Orca Cloud as the run target: the image's six agents, as
 // installed, each with the same per-agent setup (model, effort, permissions, arguments) as local.
+import { AgentPickerStatusLabels } from '@/components/agent/agent-picker-status-labels'
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -22,16 +23,17 @@ function Picker(props: {
     <div className="h-[460px] bg-background p-4">
       <div className="w-[420px] space-y-1">
         <label className="text-xs font-medium text-muted-foreground">Agent</label>
-        <AgentLaunchPicker
-          model={model}
-          agent={props.agent}
-          emptyLabel="Blank Terminal"
-          defaultAgent="claude"
-          onSetDefault={noop}
-          onSelectBlankTerminal={noop}
-          onPick={noop}
-          statusLabels={props.statusLabels}
-        />
+        <AgentPickerStatusLabels value={props.statusLabels}>
+          <AgentLaunchPicker
+            model={model}
+            agent={props.agent}
+            emptyLabel="Blank Terminal"
+            defaultAgent="claude"
+            onSetDefault={noop}
+            onSelectBlankTerminal={noop}
+            onPick={noop}
+          />
+        </AgentPickerStatusLabels>
       </div>
     </div>
   )

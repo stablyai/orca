@@ -9,7 +9,8 @@ import { codexSpawnEnoent } from '../../codex-cli/windows-only-agent-cli'
 import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-batch-spawn'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
-import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
+import { parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
+import { codexLoginTimeoutMs, type CodexLoginCloudOptions } from './codex-login-session-cloud'
 import { loginAuthChanged, readLoginAuthSnapshot } from './codex-login-auth-snapshot'
 import {
   buildWslCodexAvailabilityScript,
@@ -48,7 +49,7 @@ export type CodexLoginSpawnRequest = {
   stdio: WindowsHostInteractiveLoginSpawn['stdio'] | ['ignore', 'pipe', 'pipe']
 }
 
-type CodexLoginSessionDependencies = {
+type CodexLoginSessionDependencies = CodexLoginCloudOptions & {
   wslCommand: string
   spawn: (request: CodexLoginSpawnRequest) => CodexLoginChild
   killProcessTree: (
@@ -63,7 +64,6 @@ type CodexLoginSessionDependencies = {
   openWslAuthUrl?: ((url: string) => void) | null
   /** Runs `codex login --device-auth` on a Linux/macOS host for a person on another device. */
   deviceAuth?: { onPrompt: (prompt: { url: string; userCode: string }) => void }
-  remoteBrowser?: true
 }
 
 type LoginCancellation = {
@@ -101,8 +101,7 @@ async function runCodexLoginProcess(
 ): Promise<void> {
   const wslInfo = parseWslUncPath(managedHomePath)
   const deviceAuth = dependencies.deviceAuth ?? null
-  const loginTimeoutMs =
-    deviceAuth || dependencies.remoteBrowser ? DEVICE_AUTH_TIMEOUT_MS : LOGIN_TIMEOUT_MS
+  const loginTimeoutMs = codexLoginTimeoutMs(dependencies, LOGIN_TIMEOUT_MS)
   if (wslInfo) {
     await assertWslCodexCliAvailable(wslInfo)
   }

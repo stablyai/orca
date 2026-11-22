@@ -1,3 +1,4 @@
+import { AgentPickerStatusLabels } from '@/components/agent/agent-picker-status-labels'
 import React from 'react'
 import { ChevronDown, Settings2 } from 'lucide-react'
 import type AgentCombobox from '@/components/agent/AgentCombobox'
@@ -78,20 +79,23 @@ export function NewWorkspaceComposerAgentSection({
             </TooltipContent>
           </Tooltip>
         </div>
-        <AgentLaunchPicker
-          model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
-          agent={quickAgent}
-          value={agentPickerDraft}
-          cli={agentSurfaceRows?.selection.cli === true}
-          setupDisabled={agentSetupDisabled}
-          onTriggerEnter={createDisabled ? undefined : onCreate}
-          emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
-          defaultAgent={defaultTuiAgent}
-          onSetDefault={handleSetDefaultAgent}
-          statusLabels={agentSurfaceRows?.statusLabels}
-          onSelectBlankTerminal={() => onQuickAgentChange(null)}
-          onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
-        />
+        <AgentPickerStatusLabels value={agentSurfaceRows?.statusLabels}>
+          <AgentLaunchPicker
+            model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
+            agent={quickAgent}
+            value={agentPickerDraft}
+            cli={agentSurfaceRows?.selection.cli === true}
+            setupDisabled={agentSetupDisabled}
+            onTriggerEnter={createDisabled ? undefined : onCreate}
+            emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+            defaultAgent={defaultTuiAgent}
+            onSetDefault={handleSetDefaultAgent}
+            onSelectBlankTerminal={() => onQuickAgentChange(null)}
+            onPick={(agent, draft, entry) =>
+              onQuickAgentChange(agent, draft?.surface, draft, entry)
+            }
+          />
+        </AgentPickerStatusLabels>
         {agentNotice ? <p className="text-xs text-muted-foreground">{agentNotice}</p> : null}
       </div>
 

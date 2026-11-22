@@ -1,3 +1,4 @@
+import { useAgentPickerStatusLabels } from './agent-picker-status-labels'
 import type { ComponentProps, ReactNode } from 'react'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -25,7 +26,6 @@ export function AgentPickerAgentTabs({
   entries,
   pane,
   blankTerminal,
-  statusLabels,
   defaultAgent,
   onSetDefault,
   onSelect
@@ -34,13 +34,12 @@ export function AgentPickerAgentTabs({
   /** Null while the Blank Terminal tile is the selected tab. */
   pane: Agent | null
   blankTerminal?: AgentPickerChoice
-  /** A muted status per agent, such as Orca Cloud's "Not set up"; none means ready. */
-  statusLabels?: ReadonlyMap<Agent, string>
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
   onSelect: (agent: Agent) => void
 }) {
   const t = useTranslate()
+  const statusLabels = useAgentPickerStatusLabels()
   const paneStatus = pane ? statusLabels?.get(pane) : undefined
   const railNode = (
     // Why: once one tab's label shows, the next tab's shows without a second wait.
