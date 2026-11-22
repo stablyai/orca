@@ -54,8 +54,8 @@ export const policyView = {
   publish: {
     mode: 'approval_required',
     prState: 'draft',
-    merge: { mode: 'off', method: 'squash', via: 'github_auto_merge' },
-    approverMustDiffer: true,
+    merge: { mode: 'off', method: 'squash', enabledByUserId: null, enabledAt: null },
+    requireDifferentApprover: false,
     workRefPrefix: 'orca-bot-wip/',
     publishedRefPrefix: 'orca/bot/'
   },
@@ -66,9 +66,7 @@ export const policyView = {
 }
 
 export const review = {
-  independentApprovers: [{ userId: USER_B, name: 'Riley Reviewer' }],
-  state: 'ok',
-  optout: null
+  approvers: [{ userId: USER_B, name: 'Riley Reviewer' }]
 }
 
 export const grant = {
@@ -157,8 +155,7 @@ export const approval = {
   requestedAt: T0 + 4500,
   decidedByUserId: null,
   decidedAt: null,
-  decision: null,
-  selfApproved: false
+  decision: null
 }
 
 export const publication = {

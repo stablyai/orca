@@ -100,8 +100,8 @@ export const RunSummary = z.looseObject({
   outcomeSummary: z.string().nullable().optional(),
   /** True when the caller has a Needs-you item in this run. */
   needsMe: z.boolean().optional(),
-  /** "Self-reviewed (team setting)" is shown when true. */
-  selfReviewAllowed: z.boolean().optional(),
+  /** `off` when the request said pr=off. */
+  publishOverride: openEnum(['off']).nullable().optional(),
   createdAt: EpochMs,
   updatedAt: EpochMs,
   finishedAt: EpochMs.nullable().optional()
@@ -169,17 +169,20 @@ export const WorkspaceView = z.looseObject({
 export type WorkspaceView = z.infer<typeof WorkspaceView>
 
 export const MERGE_STATES = [
+  'claimed',
+  'arming',
   'merge_armed',
   'merged',
   'merge_blocked',
   'merge_disarmed',
   'merge_unavailable',
-  'merge_uncertain'
+  'merge_uncertain',
+  'fenced'
 ] as const
 
 export const PublicationMergeView = z.looseObject({
-  mode: openEnum(['off', 'when_green']),
-  /** null until a merge is armed. */
+  mode: openEnum(['off', 'when_checks_pass']).optional(),
+  /** null until a merge is claimed. */
   state: openEnum(MERGE_STATES).nullable(),
   mergeSha: GitSha.nullable().optional(),
   /** `checks_failed | conflict | review_required | protection | head_moved` */
@@ -239,7 +242,8 @@ export const ListRunsResponse = z.looseObject({
 // GET /v1/cloud-bots/runs/:runId
 export const RunDetail = RunSummary.extend({
   policyRev: z.number().int().positive(),
-  baseSha: GitSha,
+  /** null until the dispatcher pins it, before the first dispatch. */
+  baseSha: GitSha.nullable(),
   tasks: z.array(TaskView),
   attempts: z.array(AttemptView),
   workspaces: z.array(WorkspaceView),

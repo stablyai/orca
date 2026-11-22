@@ -83,7 +83,12 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         ...publication,
         trigger: 'auto',
         prState: 'ready',
-        merge: { mode: 'when_green', state: 'merge_armed', mergeSha: null, blockedReason: null }
+        merge: {
+          mode: 'when_checks_pass',
+          state: 'merge_armed',
+          mergeSha: null,
+          blockedReason: null
+        }
       }
     }
   ],
@@ -93,7 +98,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
       publication: {
         ...publication,
         prState: 'ready',
-        merge: { mode: 'when_green', state: 'merge_disarmed', disarmedBy: 'orca' }
+        merge: { mode: 'when_checks_pass', state: 'merge_disarmed', disarmedBy: 'orca' }
       }
     }
   ],

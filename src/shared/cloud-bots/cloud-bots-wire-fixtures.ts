@@ -52,7 +52,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       grants: [{ principal: { kind: 'user', ref: USER_B }, capability: 'approve' }]
     })
   ],
-  CreateBotResponse: [{ bot, policyRev: 3, review }],
+  CreateBotResponse: [{ bot, policyRev: 3 }],
   GetBotResponse: [
     {
       bot,
@@ -75,8 +75,8 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     req({ expectedPolicyRev: 3, policy: policyInput, changeNote: 'Raise budget' })
   ],
   PatchBotResponse: [
-    { bot, policyRev: 4, review },
-    { bot: { ...bot, state: 'paused', pauseReason: 'agent_login_needed' }, policyRev: 4, review }
+    { bot, policyRev: 4 },
+    { bot: { ...bot, state: 'paused', pauseReason: 'agent_login_needed' }, policyRev: 4 }
   ],
   // cloud-bots-agent-login-wire.ts
   PutAgentLoginRequest: [req({ agent: 'claude' })],
@@ -95,12 +95,9 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     }
   ],
   WithdrawAgentLoginResponse: [{ withdrawn: true }],
-  PutReviewOptoutRequest: [req({ reason: 'One-person team' })],
-  PutReviewOptoutResponse: [
-    { optout: { setByUserId: USER_A, reason: 'One-person team', setAt: T0 } }
-  ],
+  PutOrgSettingsRequest: [req({ blockBotMerges: true })],
+  PutOrgSettingsResponse: [{ settings: { blockBotMerges: true, setByUserId: USER_A, setAt: T0 } }],
   MutationOnlyRequest: [req()],
-  ClearReviewOptoutResponse: [{ cleared: true }],
   DeleteBotResponse: [{ deleted: true }],
   PutGrantsRequest: [
     req({
@@ -109,7 +106,11 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     })
   ],
   PutGrantsResponse: [{ grants: [grant], etag: 'etag_2', review }],
-  StartSetupChecksRequest: [req(), req({ steps: ['repo_access', 'reviewer'] })],
+  StartSetupChecksRequest: [
+    req(),
+    req({ steps: ['repo_access', 'approval_check'] }),
+    req({ steps: ['spend_cap'], confirmProviderCap: true })
+  ],
   StartSetupChecksResponse: [{ checkId: 'chk_1' }],
   GetSetupChecksResponse: [
     {
@@ -117,10 +118,10 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       steps: [
         { id: 'repo_access', state: 'passed', retryable: false },
         {
-          id: 'reviewer',
+          id: 'merge_policy',
           state: 'failed',
-          output: 'No one but you can approve.',
-          fixHint: 'Add a reviewer',
+          output: 'main has no required checks, so merging would wait on nothing.',
+          fixHint: 'Require a status check on main',
           retryable: true
         }
       ]
@@ -130,7 +131,10 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   CreateSlackAppResponse: [{ installUrl: 'https://slack.com/oauth/v2/authorize?client_id=1' }],
   PutRouteRequest: [req(routeInput)],
   PutRouteResponse: [{ route }],
-  StartConversationRequest: [req({ text: 'Please fix the flaky retry test.' })],
+  StartConversationRequest: [
+    req({ text: 'Please fix the flaky retry test.' }),
+    req({ text: 'Try a fix, but no PR yet.', publish: 'off' })
+  ],
   StartConversationResponse: [
     {
       conversationId: CONV,

@@ -35,7 +35,9 @@ export const MessageText = z.string().trim().min(1).max(32_000)
 export const StartConversationRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
-  text: MessageText
+  text: MessageText,
+  /** `off`: the run ends on its work ref with no PR (per-run `pr=off`); `.../publish` can open it later. */
+  publish: z.literal('off').optional()
 })
 export const StartConversationResponse = z.looseObject({
   conversationId: ConversationId,
@@ -45,7 +47,11 @@ export const StartConversationResponse = z.looseObject({
 })
 
 // POST /v1/cloud-bots/conversations/:cid/messages (202)
-export const PostMessageRequest = StartConversationRequest
+export const PostMessageRequest = z.strictObject({
+  v: WireVersion,
+  requestId: RequestId,
+  text: MessageText
+})
 export const PostMessageResponse = z.looseObject({
   /** null when the message joined a turn that is already queued. */
   turnId: TurnId.nullable(),
@@ -136,9 +142,7 @@ export const ApprovalView = z.looseObject({
   requestedAt: EpochMs,
   decidedByUserId: UserId.nullable().optional(),
   decidedAt: EpochMs.nullable().optional(),
-  decision: z.string().nullable().optional(),
-  /** Set only under the bot's self-review opt-out, and shown as "Self-reviewed (team setting)". */
-  selfApproved: z.boolean()
+  decision: z.string().nullable().optional()
 })
 export type ApprovalView = z.infer<typeof ApprovalView>
 
@@ -148,12 +152,15 @@ export const NEEDS_YOU_KINDS = [
   'blocker',
   'uncertain_publication',
   'closed_pr',
-  'no_reviewer',
   /** "<bot> needs a new agent login": shown to the holder and configure holders (DESIGN 6.5.1). */
   'agent_login_needed',
   'merge_blocked',
   'merge_uncertain',
-  'merge_unavailable'
+  'merge_unavailable',
+  /** The diff touches protected paths, so it is never merged automatically (DESIGN 7.7). */
+  'protected_paths',
+  /** An asker must link a GitHub identity for the `orca/approval` check (DESIGN 7.5). */
+  'link_github_identity'
 ] as const
 
 export const NeedsYouItem = z.looseObject({

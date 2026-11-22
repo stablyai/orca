@@ -1,5 +1,5 @@
 // C1: client <-> control plane wire for Orca Cloud Bots, `https://connector.orca.dev/v1/cloud-bots`
-// (DESIGN 5.1): bots, grants, review, routes and setup. Policy is in cloud-bots-policy-wire.ts,
+// (DESIGN 5.1): bots, grants, approvers, org settings, routes and setup. Policy is in cloud-bots-policy-wire.ts,
 // conversations and Needs-you in cloud-bots-conversation-wire.ts, runs, tasks and inspection in
 // cloud-bots-run-wire.ts.
 //
@@ -47,18 +47,12 @@ export const GrantView = z.looseObject({
 })
 export type GrantView = z.infer<typeof GrantView>
 
-export const ReviewOptoutView = z.looseObject({
-  setByUserId: UserId,
-  reason: z.string(),
-  setAt: EpochMs
-})
-
-/** Who can approve this bot's runs (DESIGN 6.3), computed by the server. */
+/**
+ * Who can approve this bot's publications (DESIGN 6.3), computed by the server. Matters in
+ * `approval_required` mode; with `requireDifferentApprover` an asker of the run is never one.
+ */
 export const ReviewView = z.looseObject({
-  independentApprovers: z.array(z.looseObject({ userId: UserId, name: z.string() })),
-  state: openEnum(['ok', 'no_reviewer']),
-  /** Present while an admin's self-review opt-out is in force ("Self-reviewed (team setting)"). */
-  optout: ReviewOptoutView.nullable().optional()
+  approvers: z.array(z.looseObject({ userId: UserId, name: z.string() }))
 })
 export type ReviewView = z.infer<typeof ReviewView>
 
@@ -149,8 +143,7 @@ export const CreateBotRequest = z.strictObject({
 export type CreateBotRequest = z.infer<typeof CreateBotRequest>
 export const CreateBotResponse = z.looseObject({
   bot: BotView,
-  policyRev: z.number().int().positive(),
-  review: ReviewView
+  policyRev: z.number().int().positive()
 })
 
 // GET /v1/cloud-bots/:botId
@@ -161,7 +154,7 @@ export const GetBotResponse = z.looseObject({
   /** Opaque version of the grant set, sent back as `expectedEtag`. */
   grantsEtag: z.string(),
   routes: z.array(RouteView),
-  review: ReviewView,
+  review: ReviewView.optional(),
   /** Present for an `agent_login` payer. */
   agentLogin: AgentLoginView.optional(),
   effective: z.looseObject({
@@ -186,17 +179,26 @@ export const PatchBotRequest = z.strictObject({
 })
 export const PatchBotResponse = CreateBotResponse
 
-// PUT /v1/cloud-bots/:botId/review-optout
-export const PutReviewOptoutRequest = z.strictObject({
+// PATCH answers `409 merge_policy_unmet` when it turns merge on without the merge_policy step
+// passing or without a GitHub repo admin.
+
+// PUT /v1/cloud-bots/org-settings: org admins only, audited. The team "Block bot merges" switch
+// (DESIGN 7.7); it never affects PR opening.
+export const PutOrgSettingsRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
-  reason: z.string().trim().min(1).max(500)
+  blockBotMerges: z.boolean()
 })
-export const PutReviewOptoutResponse = z.looseObject({ optout: ReviewOptoutView })
+export const PutOrgSettingsResponse = z.looseObject({
+  settings: z.looseObject({
+    blockBotMerges: z.boolean(),
+    setByUserId: UserId.nullable(),
+    setAt: EpochMs.nullable()
+  })
+})
 
-// DELETE /v1/cloud-bots/:botId/review-optout and DELETE /v1/cloud-bots/:botId
+// DELETE /v1/cloud-bots/:botId
 export const MutationOnlyRequest = z.strictObject({ v: WireVersion, requestId: RequestId })
-export const ClearReviewOptoutResponse = z.looseObject({ cleared: z.literal(true) })
 export const DeleteBotResponse = z.looseObject({ deleted: z.literal(true) })
 
 // PUT /v1/cloud-bots/:botId/grants
@@ -209,7 +211,7 @@ export const PutGrantsRequest = z.strictObject({
 export const PutGrantsResponse = z.looseObject({
   grants: z.array(GrantView),
   etag: z.string(),
-  review: ReviewView
+  review: ReviewView.optional()
 })
 
 // Setup checks
@@ -223,9 +225,10 @@ export const SETUP_STEP_IDS = [
   'spend_cap',
   'connector',
   'capacity',
-  'reviewer',
-  /** Merge when green: warns when the target branch has no protection or required checks. */
-  'merge_policy'
+  /** Merge when checks pass: the repo and base branch can hold it, and what it would wait on. */
+  'merge_policy',
+  /** `requireDifferentApprover`: the `orca/approval` check can be required on the base branch. */
+  'approval_check'
 ] as const
 export const SetupStepId = z.enum(SETUP_STEP_IDS)
 
@@ -233,7 +236,9 @@ export const SetupStepId = z.enum(SETUP_STEP_IDS)
 export const StartSetupChecksRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
-  steps: z.array(SetupStepId).min(1).optional()
+  steps: z.array(SetupStepId).min(1).optional(),
+  /** A team-key payer's admin confirms the provider-side spend limit (step `spend_cap`). */
+  confirmProviderCap: z.boolean().optional()
 })
 export const StartSetupChecksResponse = z.looseObject({ checkId: z.string().min(1) })
 

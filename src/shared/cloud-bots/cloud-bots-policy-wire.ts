@@ -62,21 +62,22 @@ export const PolicyBudgets = z.strictObject({
 })
 
 /**
- * How a settled task's work reaches GitHub (DESIGN 7.6, draft until the team lead's call): who
- * triggers publication, the PR's state, and whether the broker merges once branch protection is
- * satisfied. The broker never bypasses protection.
+ * How a settled task's work reaches GitHub (DESIGN 7). Defaults: `auto` (the bot opens the PR with
+ * no Orca click), a `draft` PR, merge `off`, no different-approver requirement. While merge is on
+ * the PR is forced `ready`. Merging only ever waits on GitHub's own rules (auto-merge or the merge
+ * queue) and never bypasses branch protection. Turning merge on needs the `merge_policy` setup step
+ * and a GitHub repo admin (`409 merge_policy_unmet`).
  */
 export const PublishMode = z.enum(['auto', 'approval_required'])
 export const PrState = z.enum(['draft', 'ready'])
-export const MergeMode = z.enum(['off', 'when_green'])
+export const MergeMode = z.enum(['off', 'when_checks_pass'])
 export const MergeMethod = z.enum(['squash', 'merge', 'rebase'])
-export const MergeVia = z.enum(['github_auto_merge', 'broker_after_checks'])
 export const PublishPolicyInput = z.strictObject({
   mode: PublishMode,
   prState: PrState,
-  merge: z.strictObject({ mode: MergeMode, method: MergeMethod, via: MergeVia }),
-  /** Only meaningful with `approval_required`. */
-  approverMustDiffer: z.boolean()
+  merge: z.strictObject({ mode: MergeMode, method: MergeMethod }),
+  /** Enforced as the required check `orca/approval` (DESIGN 7.5). */
+  requireDifferentApprover: z.boolean()
 })
 export type PublishPolicyInput = z.infer<typeof PublishPolicyInput>
 
@@ -127,16 +128,18 @@ export const PolicyView = z.looseObject({
     maxConcurrentWorkers: z.number(),
     maxTasksPerRun: z.number()
   }),
-  /** `PublishPolicy` (DESIGN 7.6). */
+  /** `PublishPolicy` (DESIGN 7.1). */
   publish: z.looseObject({
     mode: openEnum(['auto', 'approval_required']),
     prState: openEnum(['draft', 'ready']),
     merge: z.looseObject({
-      mode: openEnum(['off', 'when_green']),
+      mode: openEnum(['off', 'when_checks_pass']),
       method: openEnum(['squash', 'merge', 'rebase']),
-      via: openEnum(['github_auto_merge', 'broker_after_checks'])
+      /** Who turned merge on, and when: set by the server, never by a client. */
+      enabledByUserId: UserId.nullable().optional(),
+      enabledAt: EpochMs.nullable().optional()
     }),
-    approverMustDiffer: z.boolean(),
+    requireDifferentApprover: z.boolean(),
     workRefPrefix: z.string(),
     publishedRefPrefix: z.string()
   }),

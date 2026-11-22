@@ -19,7 +19,6 @@ export const CLOUD_BOTS_ERROR_CODES = [
   'bot_name_taken',
   'policy_rev_conflict',
   'etag_conflict',
-  'no_independent_reviewer',
   'admins_only',
   'secret_not_swappable',
   'environment_has_secrets',
@@ -60,6 +59,7 @@ export const CLOUD_BOTS_ERROR_CODES = [
   // Publication and merge (DESIGN 7.6).
   'not_publishable',
   'merge_not_armed',
+  'merge_policy_unmet',
   'push_too_large',
   // Server.
   'unavailable',
@@ -81,7 +81,6 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   bot_name_taken: 409,
   policy_rev_conflict: 409,
   etag_conflict: 409,
-  no_independent_reviewer: 409,
   admins_only: 403,
   secret_not_swappable: 422,
   environment_has_secrets: 422,
@@ -115,6 +114,7 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   not_holder: 403,
   not_publishable: 409,
   merge_not_armed: 409,
+  merge_policy_unmet: 409,
   push_too_large: 413,
   unavailable: 503,
   internal: 500
