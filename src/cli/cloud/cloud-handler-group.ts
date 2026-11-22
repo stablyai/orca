@@ -20,7 +20,13 @@ export const CLOUD_HANDLER_GROUP: HandlerGroup = {
     'cloud sessions',
     'cloud projects list',
     'cloud routine list',
-    'cloud routine run'
+    'cloud routine run',
+    'cloud bots list',
+    'cloud bots show',
+    'cloud bots runs',
+    'cloud bots run',
+    'cloud bots stop',
+    'cloud bots ask'
   ],
   load: async () => (await import('./cloud-handlers.js')).CLOUD_HANDLERS
 }
