@@ -92,7 +92,14 @@ export async function startCloudDelegation(
   const db = runtime.getOrchestrationDb()
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
-  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
+  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())
+  if (!forward) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'This start has no request key, so Orca cannot make its delegation retry-safe. No effects were applied.',
+      NOTHING_STARTED
+    )
+  }
   const taskId = existingTask?.id ?? cloudDelegationTaskId(forward.key)
   const dispatchId = cloudDelegationDispatchId(forward.key)
   const attemptId = delegationAttemptId(dispatchId)

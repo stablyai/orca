@@ -2,6 +2,7 @@
 // names here. Orca Cloud checks out that commit with no branch fallback, so a commit that exists only
 // on this computer is refused before anything is reserved, with how to push it.
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
+import { githubSlugOfUrl } from './cloud-delegation-environment'
 
 export type DelegationSource = {
   /** `owner/repo`. */
@@ -48,7 +49,7 @@ export async function resolveDelegationSource(input: {
       commit,
       '--count=1',
       '--format=%(refname)',
-      'refs/remotes/'
+      ...(await trackingNamespaces(input.git, slug))
     ])
   ).trim()
   if (!pushed) {
@@ -87,6 +88,23 @@ async function resolveCommit(git: DelegationGit, ref: string): Promise<string | 
     }
   }
   return null
+}
+
+/**
+ * The remote-tracking refs of the remotes whose URL is this GitHub repository: a commit only on a fork
+ * or another remote isn't one Orca Cloud can fetch. Every remote's when none matches (an unusual URL).
+ */
+async function trackingNamespaces(git: DelegationGit, slug: string): Promise<string[]> {
+  const urls = await git(['config', '--get-regexp', '^remote\\..*\\.url$']).catch(() => '')
+  const names = urls
+    .split('\n')
+    .map((line) => /^remote\.(.+)\.url\s+(.+)$/.exec(line.trim()))
+    .filter(
+      (match): match is RegExpExecArray =>
+        match !== null && githubSlugOfUrl(match[2] ?? '') === slug.toLowerCase()
+    )
+    .map((match) => `refs/remotes/${match[1]}/`)
+  return names.length > 0 ? names : ['refs/remotes/']
 }
 
 async function currentBranch(git: DelegationGit): Promise<string | null> {

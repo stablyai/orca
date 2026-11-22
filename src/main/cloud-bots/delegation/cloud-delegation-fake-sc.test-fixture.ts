@@ -14,6 +14,8 @@ export class FakeSandboxControl {
   readonly attempts = new Map<string, Stored>()
   /** Attempts actually allocated (a replayed PUT allocates none). */
   allocated = 0
+  /** Cancels answer 403, as Orca Cloud does for an attempt that is not this caller's. */
+  failCancel = false
   private dropped = new Set<Method>()
   private offline = false
   private clock = 1_000
@@ -117,6 +119,9 @@ export class FakeSandboxControl {
   }
 
   private cancel(attemptId: string, consumer: string): DelegationAttempt {
+    if (this.failCancel) {
+      throw new CloudDelegationError(403, 'forbidden', 'Not yours.')
+    }
     const known = this.attempts.get(attemptId)
     if (!known) {
       // Sticky: a later PUT of this id allocates nothing.

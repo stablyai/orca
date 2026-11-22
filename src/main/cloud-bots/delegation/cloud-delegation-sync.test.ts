@@ -216,6 +216,33 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
     expect(db.getTask(taskId)?.status).toBe('blocked')
   })
 
+  for (const reset of ['resetTasks', 'resetAll'] as const) {
+    it(`an orchestration ${reset} cancels the Orca Cloud worker, and its result is acked with no mail`, async () => {
+      const { run, attemptId, dispatchId } = reserve()
+      await sync()
+      db[reset]()
+      expect(getCloudDelegation(db, dispatchId)).toMatchObject({ cancel_owed: 1 })
+      await sync()
+      expect(sc.attempts.get(attemptId)?.attempt.state).toBe('cancelled')
+      expect(getCloudDelegation(db, dispatchId)).toMatchObject({
+        state: 'settled',
+        cancel_owed: 0,
+        consume_owed: 0
+      })
+      expect(workerDoneMail(run.id)).toHaveLength(0)
+    })
+  }
+
+  it('a stop Orca Cloud refuses outright is not resent forever', async () => {
+    const { dispatchId } = reserve()
+    await sync()
+    sc.attempts.clear()
+    oweCloudDelegationCancel(db, dispatchId, 'Stopped from Orca.')
+    sc.failCancel = true
+    await sync()
+    expect(getCloudDelegation(db, dispatchId)?.cancel_owed).toBe(0)
+  })
+
   it('a Run reset since the start receives nothing, and the attempt is still acked', async () => {
     const { run, attemptId } = reserve()
     await sync()

@@ -8,6 +8,7 @@ import {
 } from '../lifecycle-transition'
 import type { OrchestrationDb } from '../orchestration-db'
 import { writtenRow } from './written-row'
+import { OWE_CLOUD_DELEGATION_CANCELS_SQL } from '../../../../cloud-bots/delegation/cloud-delegation-schema'
 import { escalateWorkerFailure } from '../../workers/reports/worker-failure-escalation'
 
 export type RemoteRunLinkRow = {
@@ -153,6 +154,7 @@ export function listOwedRemoteRunCancels(
 
 /** Part of both resets: every open link owes its server a cancel under a fresh key, and keeps its import position as the tombstone. */
 export const OWE_REMOTE_RUN_CANCELS_SQL = `
+  ${OWE_CLOUD_DELEGATION_CANCELS_SQL}
   UPDATE remote_run_links
     SET state = 'cancel_owed', cancel_key = 'cancel:' || lower(hex(randomblob(12))),
         cancel_attempt = 0, cancel_retries = 0, cancel_retry_at = NULL, last_error = NULL

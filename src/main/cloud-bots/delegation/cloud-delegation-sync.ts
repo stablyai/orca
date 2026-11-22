@@ -139,6 +139,12 @@ async function sendCancel(deps: CloudDelegationSyncDeps, row: CloudDelegationRow
     markCloudDelegationCancelSent(deps.db, row.dispatch_id)
     observe(deps, row, attempt)
   } catch (error) {
+    if (error instanceof CloudDelegationError && error.definitive) {
+      // Orca Cloud decided (no such attempt there, or not this caller's): resending gets the same answer.
+      markCloudDelegationCancelSent(deps.db, row.dispatch_id)
+      deferCloudDelegation(deps.db, row.dispatch_id, errorText(error), deps.now())
+      return
+    }
     deferCloudDelegation(deps.db, row.dispatch_id, errorText(error), deps.now())
   }
 }
