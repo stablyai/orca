@@ -2,6 +2,7 @@
 // only names the op and its params, and reads the `cloud.bots` flags from its own auth status.
 import { app, ipcMain } from 'electron'
 import {
+  CLOUD_BOTS_CALL_ID_PATTERN,
   CLOUD_BOTS_IPC_CHANNELS,
   type CloudBotsOp,
   type CloudBotsResult
@@ -40,16 +41,29 @@ const NOT_CONFIGURED: CloudBotsResult<never> = {
  */
 const MAIN_ONLY_OPS: ReadonlySet<CloudBotsOp> = new Set(['workspaceAccess'])
 
+/** Calls the renderer can still cancel, by its `callId`; each entry leaves when its call ends. */
+export type CloudBotsInFlight = Map<string, AbortController>
+
+const inFlightCalls: CloudBotsInFlight = new Map()
+
 /** Handles one `call`: an unknown op or a malformed envelope is a renderer bug, answered as such. */
 export async function handleCloudBotsCall(
   client: CloudBotsClient | null,
-  raw: unknown
+  raw: unknown,
+  inFlight: CloudBotsInFlight = inFlightCalls
 ): Promise<CloudBotsResult<unknown>> {
   if (typeof raw !== 'object' || raw === null) {
     return INVALID
   }
   const op = 'op' in raw ? raw.op : undefined
   const params = 'params' in raw ? raw.params : undefined
+  const callId = 'callId' in raw ? raw.callId : undefined
+  if (
+    callId !== undefined &&
+    (typeof callId !== 'string' || !CLOUD_BOTS_CALL_ID_PATTERN.test(callId) || inFlight.has(callId))
+  ) {
+    return INVALID
+  }
   if (
     !isCloudBotsOp(op) ||
     MAIN_ONLY_OPS.has(op) ||
@@ -61,13 +75,34 @@ export async function handleCloudBotsCall(
   if (!client) {
     return NOT_CONFIGURED
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
-  const result = await client.call(op, params as never)
+  const controller = callId === undefined ? null : new AbortController()
+  if (callId !== undefined && controller) {
+    inFlight.set(callId, controller)
+  }
+  let result: CloudBotsResult<unknown>
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
+    result = await client.call(op, params as never, controller?.signal)
+  } finally {
+    if (callId !== undefined) {
+      inFlight.delete(callId)
+    }
+  }
   if (!result.ok && result.error.code === 'unreachable') {
     // Codes only: a body could quote what the user typed.
     console.warn(`[cloud-bots] ${op} unreachable (${result.error.status ?? 'no answer'})`)
   }
   return result
+}
+
+/** Aborts an in-flight `call`; an unknown or finished id is a no-op. */
+export function cancelCloudBotsCall(
+  raw: unknown,
+  inFlight: CloudBotsInFlight = inFlightCalls
+): void {
+  if (typeof raw === 'string' && CLOUD_BOTS_CALL_ID_PATTERN.test(raw)) {
+    inFlight.get(raw)?.abort()
+  }
 }
 
 export function registerCloudBotsHandlers(userDataPath: string): void {
@@ -95,6 +130,9 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
   ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (_event, raw: unknown) =>
     handleCloudBotsCall(client, raw)
   )
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.cancel, (_event, raw: unknown) => {
+    cancelCloudBotsCall(raw)
+  })
   const opener = client
     ? createBotWorkspaceOpener({
         access: async (target, action) => {

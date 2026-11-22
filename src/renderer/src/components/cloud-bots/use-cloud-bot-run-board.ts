@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import type { RunBoard } from '../../../../shared/cloud-bots/cloud-bots-board-wire'
 import { RUN_BOARD_MAX_WAIT_MS } from '../../../../shared/cloud-bots/cloud-bots-board-wire'
 import type { CloudBotsFailure } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
-import { cloudBotsCall } from './cloud-bots-call'
+import { cloudBotsCall, cloudBotsCancel, newCloudBotsRequestId } from './cloud-bots-call'
 import { isTerminalPhase } from './cloud-bot-run-actions'
 
 const RETRY_MIN_MS = 2_000
@@ -49,13 +49,22 @@ function pollRunBoard(
   let timer: ReturnType<typeof setTimeout> | null = null
   let version: number | undefined
   let delay = RETRY_MIN_MS
+  // The poll in flight, cancelled when the board goes away so it doesn't hold a request open.
+  let inFlight: string | null = null
   const poll = (): void => {
-    void cloudBotsCall('runBoard', {
-      runId,
-      after: version,
-      // The first read answers at once; later ones wait for the next change.
-      waitMs: version === undefined ? 0 : RUN_BOARD_MAX_WAIT_MS
-    }).then((result) => {
+    const callId = newCloudBotsRequestId()
+    inFlight = callId
+    void cloudBotsCall(
+      'runBoard',
+      {
+        runId,
+        after: version,
+        // The first read answers at once; later ones wait for the next change.
+        waitMs: version === undefined ? 0 : RUN_BOARD_MAX_WAIT_MS
+      },
+      { callId }
+    ).then((result) => {
+      inFlight = null
       if (!live) {
         return
       }
@@ -86,6 +95,9 @@ function pollRunBoard(
     live = false
     if (timer) {
       clearTimeout(timer)
+    }
+    if (inFlight) {
+      cloudBotsCancel(inFlight)
     }
   }
 }

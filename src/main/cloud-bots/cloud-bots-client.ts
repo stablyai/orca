@@ -27,6 +27,7 @@ const fail = (error: CloudBotsFailure): { ok: false; error: CloudBotsFailure } =
 })
 const INVALID = fail({ code: 'invalid_params', status: null })
 const UNREACHABLE = (status: number | null) => fail({ code: 'unreachable', status })
+const CANCELLED = fail({ code: 'cancelled', status: null })
 
 // Control and bidi characters become spaces so a server message can't reshape where it is shown.
 function cleanMessage(text: string): string | undefined {
@@ -59,7 +60,9 @@ function failureFrom(status: number, body: unknown): { ok: false; error: CloudBo
 export type CloudBotsClient = {
   call<K extends CloudBotsOp>(
     op: K,
-    params: CloudBotsParams<K>
+    params: CloudBotsParams<K>,
+    /** Aborts the request; the answer is then `cancelled`. */
+    signal?: AbortSignal
   ): Promise<CloudBotsResult<CloudBotsValue<K>>>
 }
 
@@ -83,8 +86,10 @@ export function createCloudBotsClient(deps: {
     token: string,
     orgId: string,
     body: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    cancel: AbortSignal | undefined
   ): Promise<{ status: number; json: unknown } | null> {
+    const timeout = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetchImpl(url, {
         method,
@@ -97,7 +102,7 @@ export function createCloudBotsClient(deps: {
         body: body === undefined ? undefined : JSON.stringify(body),
         // A redirect could forward the bearer token to another origin.
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
       })
       return { status: response.status, json: await response.json().catch(() => null) }
     } catch {
@@ -106,7 +111,7 @@ export function createCloudBotsClient(deps: {
   }
 
   return {
-    async call(op, params) {
+    async call(op, params, signal) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ROUTES is typed per op ({[K in CloudBotsOp]: Route<K>}); TypeScript can't index that mapped type with a generic K.
       const route = ROUTES[op] as Route<typeof op>
       let url: URL
@@ -133,6 +138,9 @@ export function createCloudBotsClient(deps: {
       const timeoutMs = route.timeoutMs?.(params) ?? DEFAULT_TIMEOUT_MS
       // One fresh token after a 401: the cached one may predate a sign-out elsewhere or a role change.
       for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (signal?.aborted) {
+          return CANCELLED
+        }
         const token = await deps.tokens.get()
         if (!token.ok) {
           return fail(token.error)
@@ -143,8 +151,12 @@ export function createCloudBotsClient(deps: {
           token.token,
           token.identity.orgId,
           body,
-          timeoutMs
+          timeoutMs,
+          signal
         )
+        if (signal?.aborted) {
+          return CANCELLED
+        }
         if (!sameIdentity(token.identity)) {
           return fail({ code: 'signed_out', status: 401 })
         }
