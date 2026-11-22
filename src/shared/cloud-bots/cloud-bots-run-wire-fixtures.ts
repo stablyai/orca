@@ -105,6 +105,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         {
           ...runSummary,
           phase: 'waiting_review',
+          harness: { agent: 'codex', model: 'gpt-codex' },
           waitReason: 'review',
           reviewWindowEndsAt: T0 + 14 * 86_400_000
         },

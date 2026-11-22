@@ -117,6 +117,8 @@ export const RunSummary = z.looseObject({
   ])
     .nullable()
     .optional(),
+  /** The agent CLI and model the run uses, from its pinned policy (DESIGN 13.20). */
+  harness: z.looseObject({ agent: openEnum(['claude', 'codex']), model: z.string() }).optional(),
   /** `waiting_review`: when Orca stops watching the open PR unless something happens first. */
   reviewWindowEndsAt: EpochMs.nullable().optional(),
   /** True when the caller has a Needs-you item in this run. */
