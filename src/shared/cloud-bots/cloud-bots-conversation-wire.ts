@@ -105,6 +105,29 @@ export const ConversationEventsResponse = z.looseObject({
 })
 
 // ---------------------------------------------------------------------------------------------
+// Run links
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The opaque token of a Slack link `<connector>/cb/<token>` (DESIGN 4.2): 128 random bits, base64url.
+ * The signed-out page hands it to Orca as `orca://cloud-bots/link?t=<token>`; the desktop resolves it
+ * signed in below. It names nothing on its own.
+ */
+export const RunLinkToken = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{22}$/, 'expected a 22-character link token')
+export const CLOUD_BOTS_LINK_DEEP_LINK = 'orca://cloud-bots/link'
+
+// GET /v1/cloud-bots/links/:token: the run the link opens, for a reader holding `inspect` on its
+// bot. `capability_required` (403) without it; `not_found` (404) for an unknown or revoked link and
+// for another team's, alike.
+export const RunLinkResponse = z.looseObject({
+  runId: RunId,
+  botId: BotId,
+  conversationId: ConversationId
+})
+
+// ---------------------------------------------------------------------------------------------
 // Needs-you and approvals
 // ---------------------------------------------------------------------------------------------
 

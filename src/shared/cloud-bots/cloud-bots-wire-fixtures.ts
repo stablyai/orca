@@ -158,6 +158,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     { turnId: null, receipt: { eventId: EVENT, receivedAt: T0, disposition: 'duplicate' } }
   ],
   ConversationEventsQuery: [{}, { after: 3, waitMs: 25000 }],
+  RunLinkResponse: [{ runId: RUN, botId: BOT, conversationId: CONV }],
   ConversationEventsResponse: [
     {
       events: [
