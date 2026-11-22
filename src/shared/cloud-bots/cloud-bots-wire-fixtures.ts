@@ -194,6 +194,13 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           createdAt: T0,
           approval,
           actions: ['approve', 'reject']
+        },
+        {
+          kind: 'agent_login_invitation',
+          botId: BOT,
+          title: 'Run Payments bot on your Claude login?',
+          createdAt: T0,
+          actions: ['accept']
         }
       ]
     }

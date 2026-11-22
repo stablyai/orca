@@ -154,6 +154,8 @@ export const NEEDS_YOU_KINDS = [
   'closed_pr',
   /** "<bot> needs a new agent login": shown to the holder and configure holders (DESIGN 6.5.1). */
   'agent_login_needed',
+  /** A pending holder designation addressed to the caller: accept with PUT .../agent-login. */
+  'agent_login_invitation',
   'merge_blocked',
   'merge_uncertain',
   'merge_unavailable',
@@ -170,7 +172,8 @@ export const NEEDS_YOU_KINDS = [
 export const NeedsYouItem = z.looseObject({
   kind: openEnum(NEEDS_YOU_KINDS),
   botId: BotId,
-  runId: RunId,
+  /** Absent for bot-level items such as `agent_login_needed` and `agent_login_invitation`. */
+  runId: RunId.optional(),
   title: z.string(),
   createdAt: EpochMs,
   approval: ApprovalView.optional(),
