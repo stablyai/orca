@@ -68,7 +68,8 @@ describe('BotComputerPicker', () => {
     expect(setListing).not.toHaveBeenCalledWith(true)
     expect(refreshRemoteServerUpdates).not.toHaveBeenCalled()
 
-    fireEvent.focus(screen.getByRole('combobox', { name: 'Computer' }))
+    // The field opens on click or a key, not on focus (composer a11y: Tab never pops the list).
+    fireEvent.click(screen.getByRole('combobox', { name: 'Computer' }))
     expect(setListing).toHaveBeenLastCalledWith(true)
     expect(refreshRemoteServerUpdates).toHaveBeenCalledTimes(1)
   })

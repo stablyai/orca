@@ -94,7 +94,8 @@ it("lists the picked computer's Codex models, and the new computer's after switc
   await waitFor(() => expect(codexModels()).toEqual(['gpt-6.2-sol']))
 
   const computer = screen.getByRole('combobox', { name: 'Computer' })
-  fireEvent.focus(computer)
+  // Opens on click, not on focus (composer a11y: Tab never pops the list).
+  fireEvent.click(computer)
   fireEvent.click(screen.getByRole('option', { name: /beta/ }))
   act(() => picker.open?.(true))
   await waitFor(() => expect(codexModels()).toEqual(['gpt-6.2-astra']))
