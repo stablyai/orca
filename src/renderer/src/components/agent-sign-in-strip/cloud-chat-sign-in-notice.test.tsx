@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { NativeChatHostSetupContext } from '../native-chat/host-access/native-chat-host-setup'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatNoticeRow } from '../native-chat/messages/notices/NativeChatNoticeRow'
 import { CloudChatHostProvider, cloudChatSignInContent } from './cloud-chat-sign-in-notice'
 
@@ -24,18 +25,20 @@ const SETUP = { signIn: signIn as never, install: null }
 function card(agentName: string) {
   const fact = agentSessionFailureFact('notSignedIn', { account: 'system' })
   return render(
-    <CloudChatHostProvider target={{ kind: 'environment', environmentId: 'env-1' }}>
-      <NativeChatHostSetupContext.Provider value={SETUP}>
-        <NativeChatNoticeRow
-          agentName={agentName}
-          block={{
-            type: 'text',
-            tone: 'failure',
-            ...agentSessionFailureWords(fact, { agentName, surface: 'row' })
-          }}
-        />
-      </NativeChatHostSetupContext.Provider>
-    </CloudChatHostProvider>
+    <TooltipProvider>
+      <CloudChatHostProvider target={{ kind: 'environment', environmentId: 'env-1' }}>
+        <NativeChatHostSetupContext.Provider value={SETUP}>
+          <NativeChatNoticeRow
+            agentName={agentName}
+            block={{
+              type: 'text',
+              tone: 'failure',
+              ...agentSessionFailureWords(fact, { agentName, surface: 'row' })
+            }}
+          />
+        </NativeChatHostSetupContext.Provider>
+      </CloudChatHostProvider>
+    </TooltipProvider>
   )
 }
 
@@ -52,7 +55,8 @@ describe('the not-signed-in card on an Orca Cloud chat', () => {
     cloud.on = false
     card('Claude')
     expect(screen.queryByText(/Renew it above/)).toBeNull()
-    expect(screen.getByText(/claude auth login/)).toBeInTheDocument()
+    // Upstream's own sign-in card.
+    expect(screen.getByText(/isn't signed in/)).toBeInTheDocument()
   })
 })
 
