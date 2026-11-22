@@ -9,27 +9,34 @@ import type { BotWorkspaceTarget } from './bot-workspace-open'
 
 const FILE = 'cloud-bot-workspaces.json'
 const SandboxId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
-const Target = z.object({ runId: RunId, workspaceId: WorkspaceId })
+const Entry = z.object({
+  target: z.object({ runId: RunId, workspaceId: WorkspaceId }),
+  /** "user/org": the account and team that opened it. */
+  owner: z.string().min(1).max(300)
+})
+
+/** A remembered workspace and the account and team that opened it. */
+export type OwnedTarget = { target: BotWorkspaceTarget; owner: string }
 
 export type BotWorkspaceStore = {
-  load(): Promise<Map<string, BotWorkspaceTarget>>
+  load(): Promise<Map<string, OwnedTarget>>
   /** Null forgets the sandbox. Writes are serialized; a crash mid-write keeps the old file. */
-  set(sandboxId: string, target: BotWorkspaceTarget | null): Promise<void>
+  set(sandboxId: string, entry: OwnedTarget | null): Promise<void>
 }
 
 export function createBotWorkspaceStore(userDataPath: string): BotWorkspaceStore {
   const file = join(userDataPath, FILE)
   let writing: Promise<void> = Promise.resolve()
 
-  async function read(): Promise<Map<string, BotWorkspaceTarget>> {
-    const entries = new Map<string, BotWorkspaceTarget>()
+  async function read(): Promise<Map<string, OwnedTarget>> {
+    const entries = new Map<string, OwnedTarget>()
     try {
       const parsed: unknown = JSON.parse(await readFile(file, 'utf8'))
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         for (const [sandboxId, value] of Object.entries(parsed)) {
-          const target = Target.safeParse(value)
-          if (SandboxId.safeParse(sandboxId).success && target.success) {
-            entries.set(sandboxId, target.data)
+          const entry = Entry.safeParse(value)
+          if (SandboxId.safeParse(sandboxId).success && entry.success) {
+            entries.set(sandboxId, entry.data)
           }
         }
       }
@@ -44,13 +51,13 @@ export function createBotWorkspaceStore(userDataPath: string): BotWorkspaceStore
       await writing
       return read()
     },
-    set(sandboxId, target) {
+    set(sandboxId, entry) {
       writing = writing
         .catch(() => undefined)
         .then(async () => {
           const current = await read()
-          if (target) {
-            current.set(sandboxId, target)
+          if (entry) {
+            current.set(sandboxId, entry)
           } else {
             current.delete(sandboxId)
           }

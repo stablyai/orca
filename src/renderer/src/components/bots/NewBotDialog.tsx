@@ -64,7 +64,7 @@ import {
 } from './sharing/new-bot-from-share'
 import { NewBotShareBack, useShareOrigin } from './sharing/NewBotFromShareParts'
 import { useCloudBotNewBot } from '../cloud-bots/use-cloud-bot-new-bot'
-import { CloudBotNewBotFields } from '../cloud-bots/CloudBotNewBotFields'
+import { CloudBotRunsOn } from '../cloud-bots/CloudBotRunsOn'
 
 export function NewBotDialog({
   open,
@@ -135,7 +135,7 @@ export function NewBotDialog({
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const agentSetup = useBotAgentSetup(choices, hostId, initialAgent, fromShare && 'ask')
   const [creating, setCreating] = useState(false)
-  // Orca Cloud is a placement of its own, offered for a plain new bot only.
+  // Orca Cloud, a placement of its own, is offered for a plain new bot only.
   const cloud = useCloudBotNewBot(open, !fromShare && !takingOver && !hosts && !proposal?.worktrees)
   const trimmedName = name.trim()
   const createdBot = useRef(false)
@@ -153,14 +153,16 @@ export function NewBotDialog({
     draft.purpose.trim() !== prefilledIdentity &&
     draft.purpose.trim().length > PURPOSE_MAX_LENGTH
   // A picture still being read would miss the bot, so Create waits for it.
+  const hostCanCreate =
+    !creating &&
+    !blocked &&
+    choices.length > 0 &&
+    trimmedName.length > 0 &&
+    !intake.reading &&
+    !identityTooLong
   const canCreate = cloud.active
-    ? !creating && trimmedName.length > 0 && cloud.form.ready && !intake.reading
-    : !creating &&
-      !blocked &&
-      choices.length > 0 &&
-      trimmedName.length > 0 &&
-      !intake.reading &&
-      !identityTooLong
+    ? cloud.canCreate({ busy: creating, name: trimmedName, readingPicture: intake.reading })
+    : hostCanCreate
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStore((state) => state.activeModal === 'bot-templates')
   // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
@@ -197,15 +199,10 @@ export function NewBotDialog({
     if (!canCreate) {
       return
     }
-    setCreating(true)
     if (cloud.active) {
-      const made = await cloud.submit(trimmedName, draft.purpose.trim())
-      setCreating(false)
-      if (made) {
-        close()
-      }
-      return
+      return cloud.create(trimmedName, draft.purpose.trim(), setCreating, close)
     }
+    setCreating(true)
     let bot: Bot
     try {
       if (fromShare) {
@@ -368,6 +365,13 @@ export function NewBotDialog({
                 />
               )}
             </div>
+            {cloud.active ? (
+              <CloudBotRunsOn
+                hostChoice={hostChoice}
+                cloud={cloud}
+                onAddHost={hosts ? undefined : setAddHostMode}
+              />
+            ) : null}
             <BotRunsOnPicker
               variant="fields"
               hostChoice={hostChoice}
@@ -379,7 +383,6 @@ export function NewBotDialog({
               onAddHost={hosts ? undefined : setAddHostMode}
               cloud={cloud.placement}
             />
-            {cloud.active ? <CloudBotNewBotFields form={cloud.form} /> : null}
             {template && !cloud.active ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
             {cloud.active ? null : template ? (
               <NewBotTemplateParts

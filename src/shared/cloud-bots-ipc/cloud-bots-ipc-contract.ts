@@ -12,6 +12,8 @@ import type {
   PatchBotRequest,
   PatchBotResponse,
   GetOrgSettingsResponse,
+  PutGrantsRequest,
+  PutGrantsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
   StartSetupChecksRequest,
@@ -84,6 +86,11 @@ export type CloudBotsOps = {
   patchBot: {
     params: { botId: string; body: In<typeof PatchBotRequest> }
     result: Out<typeof PatchBotResponse>
+  }
+  /** Replaces the bot's grants (`configure`), against the etag the caller read. */
+  putGrants: {
+    params: { botId: string; body: In<typeof PutGrantsRequest> }
+    result: Out<typeof PutGrantsResponse>
   }
   deleteBot: {
     params: { botId: string; body: In<typeof MutationOnlyRequest> }
@@ -202,6 +209,8 @@ export type CloudBotsOps = {
 }
 
 export type CloudBotsOp = keyof CloudBotsOps
+/** What the renderer may call; workspace access stays in main (its assertion is main's to spend). */
+export type RendererCloudBotsOp = Exclude<CloudBotsOp, 'workspaceAccess'>
 export type CloudBotsParams<K extends CloudBotsOp> = CloudBotsOps[K]['params']
 export type CloudBotsValue<K extends CloudBotsOp> = CloudBotsOps[K]['result']
 

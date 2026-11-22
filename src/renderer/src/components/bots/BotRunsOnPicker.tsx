@@ -26,7 +26,6 @@ import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import type { CloudBotPlacement } from '../cloud-bots/cloud-bot-placement'
-import { CloudBotAgentField } from '../cloud-bots/CloudBotAgentField'
 
 /** Where a new bot's home goes, named as the runtime names it among `bots` on that computer. */
 export function botFolderPreview(
@@ -77,9 +76,9 @@ export function BotRunsOnPicker({
   name?: string
   /** `row` is a boxed summary that opens to the fields; `fields` shows Computer and Agent side by side. */
   variant?: 'row' | 'fields'
-  /** New bot's Orca Cloud placement: picked, it takes the Agent field's place. */
+  /** New bot: Orca Cloud offered in Computer as a placement of its own. */
   cloud?: CloudBotPlacement
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { host, otherAccount } = hostChoice
   const updatable = useServerUpdatable()
@@ -151,33 +150,31 @@ export function BotRunsOnPicker({
       <div className="min-w-0 space-y-1">
         <Label variant={labelVariant}>{t('bots.new.computer', 'Computer')}</Label>
         <BotComputerPicker hostChoice={hostChoice} onAddHost={onAddHost} cloud={cloud} />
-        {computerHint && !cloud?.selected ? (
-          <p className="text-2xs text-muted-foreground">{computerHint}</p>
-        ) : null}
+        {computerHint ? <p className="text-2xs text-muted-foreground">{computerHint}</p> : null}
       </div>
-      {cloud?.selected ? (
-        <CloudBotAgentField />
-      ) : (
-        <div className="min-w-0 space-y-1">
-          <Label variant={labelVariant}>{t('bots.new.agent', 'Agent')}</Label>
-          {noAgentsHint ? (
-            <p className="text-2xs text-muted-foreground">{noAgentsHint}</p>
-          ) : (
-            <BotAgentLaunchPicker
-              key={host.hostId}
-              model={model}
-              choices={choices.length ? choices : [chosen]}
-              value={setup}
-              onChange={onSetupChange}
-              keptPermission={keptPermission}
-              showChatDefaultHint={!fields}
-            />
-          )}
-        </div>
-      )}
+      <div className="min-w-0 space-y-1">
+        <Label variant={labelVariant}>{t('bots.new.agent', 'Agent')}</Label>
+        {noAgentsHint ? (
+          <p className="text-2xs text-muted-foreground">{noAgentsHint}</p>
+        ) : (
+          <BotAgentLaunchPicker
+            key={host.hostId}
+            model={model}
+            choices={choices.length ? choices : [chosen]}
+            value={setup}
+            onChange={onSetupChange}
+            keptPermission={keptPermission}
+            showChatDefaultHint={!fields}
+          />
+        )}
+      </div>
       {name !== undefined ? <BotFolderPreview name={name} host={host} /> : null}
     </>
   )
+  // Orca Cloud picked: CloudBotRunsOn draws Computer and its fixed Agent instead.
+  if (cloud?.selected) {
+    return null
+  }
   if (fields) {
     return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
   }

@@ -108,4 +108,21 @@ describe('cloud bots client', () => {
     expect(await slow).toEqual({ ok: false, error: { code: 'signed_out', status: 401 } })
     expect(fake.calls).toEqual(['GET /v1/cloud-bots/runs/cbr_0123456789abcdef01234567'])
   })
+
+  it('reads a connector that lacks the route as not found, not offline', async () => {
+    const client = createCloudBotsClient({
+      baseUrl: 'https://connector.test',
+      identity: () => ALEX,
+      tokens: createBotsTokenCache({
+        identity: () => ALEX,
+        mint: async () => ({ ok: true, value: { token: 't', expiresAt: NOW + 300_000 } }),
+        now: () => NOW
+      }),
+      fetchImpl: async () => new Response('Not Found', { status: 404 })
+    })
+    expect(await client.call('needsYou', {})).toEqual({
+      ok: false,
+      error: { code: 'not_found', status: 404 }
+    })
+  })
 })

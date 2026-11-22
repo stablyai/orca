@@ -4,7 +4,7 @@
 // Access granted means a real drop: wake, re-pair and reconnect through the pairing recovery.
 import type { CloudBotsResult } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import type { BotWorkspaceTarget } from './bot-workspace-open'
-import type { BotWorkspaceStore } from './bot-workspace-store'
+import type { BotWorkspaceStore, OwnedTarget } from './bot-workspace-store'
 
 /** One access check per workspace in this window, however many calls fail at once. */
 const CHECK_SPACING_MS = 30_000
@@ -19,6 +19,8 @@ export type BotWorkspaceSessionsDeps = {
   openGrant: (target: BotWorkspaceTarget) => Promise<Grant | GrantRefusal>
   /** Remembers opened workspaces across restarts. */
   store: BotWorkspaceStore
+  /** The account and team now signed in ("user/org"), or null: a workspace belongs to one pair. */
+  owner: () => string | null
   now?: () => number
 }
 
@@ -36,7 +38,13 @@ export type BotWorkspaceRecoveryHooks = {
 
 export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
   const now = deps.now ?? Date.now
-  const targets = new Map<string, BotWorkspaceTarget>()
+  // Every remembered workspace with the account and team that opened it; only the current pair's count.
+  const targets = new Map<string, OwnedTarget>()
+  const mine = (sandboxId: string): BotWorkspaceTarget | null => {
+    const entry = targets.get(sandboxId)
+    const owner = deps.owner()
+    return entry && owner !== null && entry.owner === owner ? entry.target : null
+  }
   // Read once at startup, well before any reconnect; entries remembered since then win.
   const loaded = deps.store
     .load()
@@ -67,12 +75,12 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
   }
   const targetFor = (environmentId: string): BotWorkspaceTarget | null => {
     const sandboxId = sandboxByEnvironment.get(environmentId)
-    return sandboxId ? (targets.get(sandboxId) ?? null) : null
+    return sandboxId ? mine(sandboxId) : null
   }
 
   const ended = async (environmentId: string, target: BotWorkspaceTarget): Promise<void> => {
     for (const [sandboxId, entry] of targets) {
-      if (entry.workspaceId === target.workspaceId) {
+      if (entry.target.workspaceId === target.workspaceId) {
         targets.delete(sandboxId)
         void deps.store.set(sandboxId, null).catch(() => undefined)
         for (const [environment, sandbox] of sandboxByEnvironment) {
@@ -123,9 +131,13 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
   return {
     /** A takeover's workspace was opened on this computer. */
     remember(sandboxId: string, target: BotWorkspaceTarget): Promise<void> {
-      targets.set(sandboxId, target)
+      const owner = deps.owner()
+      if (owner === null) {
+        return Promise.resolve()
+      }
+      targets.set(sandboxId, { target, owner })
       notOurs.clear()
-      return deps.store.set(sandboxId, target).catch(() => undefined)
+      return deps.store.set(sandboxId, { target, owner }).catch(() => undefined)
     },
 
     /** Resolves once the workspaces remembered before this start are known. */
@@ -139,7 +151,7 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
      */
     async grantFor(sandboxId: string): Promise<Grant | GrantRefusal | null> {
       await loaded
-      const target = targets.get(sandboxId)
+      const target = mine(sandboxId)
       return target ? deps.openGrant(target) : null
     },
 
@@ -174,7 +186,7 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
     /** The recovery found access lost for this sandbox: the takeover is over. */
     async accessLost(environmentId: string, sandboxId: string): Promise<boolean> {
       await loaded
-      const target = targets.get(sandboxId)
+      const target = mine(sandboxId)
       if (!target) {
         return false
       }

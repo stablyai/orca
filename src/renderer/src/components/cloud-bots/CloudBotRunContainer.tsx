@@ -6,7 +6,7 @@ import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import type { TaskView, WorkspaceView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { cloudBotsCall, cloudBotsFailureCopy, newCloudBotsRequestId } from './cloud-bots-call'
 import { CloudBotRunView } from './CloudBotRunView'
@@ -14,6 +14,7 @@ import { CloudBotInspectPanel } from './CloudBotInspectPanel'
 import { CloudBotNeedsYouList } from './CloudBotNeedsYouList'
 import { CloudBotReviewDiff } from './CloudBotReviewDiff'
 import { CloudBotTakeoverDialog } from './CloudBotTakeoverDialog'
+import { CloudBotHandbackDialog } from './CloudBotHandbackDialog'
 import { isTerminalPhase } from './cloud-bot-run-actions'
 import { continueCloudBotWorkInOwnWorkspace } from './cloud-bot-continue'
 import { openCloudBotWorkspace } from './cloud-bot-workspace-open'
@@ -46,6 +47,7 @@ export function CloudBotRunContainer({
   const [diffTask, setDiffTask] = useState<TaskView | null>(null)
   const [takingOver, setTakingOver] = useState<TaskView | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
+  const [handingBack, setHandingBack] = useState<WorkspaceView | null>(null)
   const reload = (): void => {
     run.reload()
     onNeedsYouChanged()
@@ -124,18 +126,15 @@ export function CloudBotRunContainer({
     run.value.payer?.kind === 'agent_login' && run.value.payer.holderUserId !== meUserId
       ? run.value.payer.holderName
       : undefined
+  // Hand back asks first; Open workspace shows busy while it pairs.
+  const viewActions = {
+    ...actions,
+    handback: setHandingBack,
+    pending: opening ? new Set([...(actions.pending ?? []), `open:${opening}`]) : actions.pending
+  }
   return (
     <>
-      <CloudBotRunView
-        run={run.value}
-        meUserId={meUserId}
-        actions={
-          opening
-            ? { ...actions, pending: new Set([...(actions.pending ?? []), `open:${opening}`]) }
-            : actions
-        }
-        onBack={onBack}
-      >
+      <CloudBotRunView run={run.value} meUserId={meUserId} actions={viewActions} onBack={onBack}>
         {mine.length ? (
           <section className="rounded-lg border border-border px-3 py-1">
             <CloudBotNeedsYouList
@@ -146,6 +145,18 @@ export function CloudBotRunContainer({
         ) : null}
       </CloudBotRunView>
       {needs.dialog}
+      {handingBack ? (
+        <CloudBotHandbackDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setHandingBack(null))}
+          taskTitle={
+            run.value.tasks.find((task) => task.taskKey === handingBack.taskKey)?.title ??
+            handingBack.taskKey
+          }
+          workRef={handingBack.workRef}
+          onConfirm={() => actions.handback?.(handingBack)}
+        />
+      ) : null}
       {takingOver ? (
         <CloudBotTakeoverDialog
           open

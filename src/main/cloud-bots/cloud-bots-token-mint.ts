@@ -69,7 +69,7 @@ export function activeBotsIdentity(userDataPath: string): BotsIdentity | null {
 const SIGNED_OUT: BotsTokenMintResult = { ok: false, error: { code: 'signed_out', status: 401 } }
 const UNREACHABLE: BotsTokenMintResult = { ok: false, error: { code: 'unreachable', status: null } }
 
-async function postMint(
+export async function postMint(
   endpoint: string,
   session: OrcaCloudSession,
   identity: BotsIdentity,

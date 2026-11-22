@@ -33529,7 +33529,6 @@
     },
     "page": {
       "title": "Orca Cloud bots",
-      "description": "Works in {{repo}} on Orca Cloud",
       "listDescription": "Bots that run on Orca Cloud while your computer is off",
       "runs": "Runs",
       "needsYouCount": "Needs you ({{count}})",
@@ -33538,7 +33537,8 @@
       "paused": "Paused",
       "empty": "No cloud bots yet. Make one with New bot → Orca Cloud.",
       "loadFailed": "Couldn’t load cloud bots.",
-      "bots": "Bots"
+      "bots": "Bots",
+      "descriptionHarness": "Works in {{repo}} on Orca Cloud with {{agent}}"
     },
     "runs": {
       "loadFailed": "Couldn’t load runs.",
@@ -33728,7 +33728,11 @@
       "invalid": "Something went wrong. Try again.",
       "unknown": "Orca Cloud refused the request.",
       "teamRequired": "Switch to a team to use Orca Cloud bots.",
-      "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first."
+      "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first.",
+      "notFound": "Not found on Orca Cloud, or not available there yet.",
+      "notAvailableYet": "Not available on Orca Cloud yet.",
+      "takenOver": "Someone has taken over this worktree.",
+      "paused": "The bot is paused."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
@@ -33751,6 +33755,10 @@
     "link": {
       "noAccess": "You don’t have access to this run.",
       "invalid": "This link isn’t valid. It may have been revoked."
+    },
+    "handback": {
+      "title": "Hand “{{task}}” back to the bot?",
+      "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed."
     }
   }
 }

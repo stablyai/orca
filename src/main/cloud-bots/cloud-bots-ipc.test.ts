@@ -47,4 +47,19 @@ describe('cloud bots IPC', () => {
     })
     expect(fake.calls).toEqual([])
   })
+
+  it('never hands a workspace access assertion to the renderer', async () => {
+    const { client, fake } = fakeClient()
+    expect(
+      await handleCloudBotsCall(client, {
+        op: 'workspaceAccess',
+        params: {
+          runId: 'cbr_0123456789abcdef01234567',
+          workspaceId: 'cbw_0123456789abcdef01234567',
+          body: { v: 1, action: 'open' }
+        }
+      })
+    ).toEqual({ ok: false, error: { code: 'invalid_params', status: null } })
+    expect(fake.calls).toEqual([])
+  })
 })
