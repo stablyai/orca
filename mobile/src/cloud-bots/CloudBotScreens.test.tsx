@@ -77,7 +77,14 @@ import { CloudBotsHomeRow } from './CloudBotsHomeRow'
 import { CloudBotsScreen } from './CloudBotsScreen'
 
 const runFixture = gatewayFixtures.runDetail()
-let renderer: ReactTestRenderer | null = null
+/** Every tree this test mounted, unmounted after it (no nullable renderer to track). */
+const mounted: ReactTestRenderer[] = []
+
+function unmountAll() {
+  for (const tree of mounted.splice(0)) {
+    act(() => tree.unmount())
+  }
+}
 
 function useGateway(options: Parameters<typeof createFakeCloudBotsGateway>[0] = {}) {
   const gateway = createFakeCloudBotsGateway(options)
@@ -88,15 +95,19 @@ function useGateway(options: Parameters<typeof createFakeCloudBotsGateway>[0] = 
 async function render(element: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => {
-    renderer = create(createElement(QueryClientProvider, { client }, element))
+    mounted.push(create(createElement(QueryClientProvider, { client }, element)))
   })
+  const tree = mounted.at(-1)
+  if (!tree) {
+    throw new Error('nothing rendered')
+  }
   // Lets the queries' fetches answer and re-render.
   for (let i = 0; i < 10; i++) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }
-  return renderer!.root
+  return tree.root
 }
 
 // Host elements carry their name as a string type; ElementType's union hides that from a plain ===.
@@ -122,8 +133,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
+  unmountAll()
 })
 
 describe('cloud bots on the phone', () => {
@@ -151,11 +161,11 @@ describe('cloud bots on the phone', () => {
     })
     const off = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(off.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
-    act(() => renderer?.unmount())
+    unmountAll()
     useGateway({ answers: { 'GET /v1/team/cloud-bots': { body: { bots: [] } } } })
     const none = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(none.findAll((node) => node.props.testID === 'cloud-bots-home-row')).toHaveLength(0)
-    act(() => renderer?.unmount())
+    unmountAll()
     useGateway()
     const on = await render(createElement(CloudBotsHomeRow, { enrollment: PHONE }))
     expect(
@@ -212,6 +222,7 @@ describe('cloud bots on the phone', () => {
     const posts = gateway.calls.filter((call) => call.method === 'POST')
     expect(posts).toHaveLength(2)
     expect(posts[0]!.body).toMatchObject({ v: 1, text: 'Also update the docs' })
+    expect(requestIdOf(posts[0]!.body)).toBeDefined()
     expect(requestIdOf(posts[0]!.body)).toBe(requestIdOf(posts[1]!.body))
     expect(text(root)).toContain('Couldn’t reach Orca Cloud. Try again.')
   })
