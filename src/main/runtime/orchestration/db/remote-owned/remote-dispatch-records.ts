@@ -23,6 +23,8 @@ export type RemoteDispatchRow = {
   task_settled_here: number
   created_at: string
   updated_at: string
+  /** 'cloud': an Orca Cloud delegation (cloud-bots/delegation), with no paired-server link. */
+  peer_kind?: 'server' | 'cloud'
 }
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']

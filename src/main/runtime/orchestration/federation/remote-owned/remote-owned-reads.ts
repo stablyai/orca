@@ -7,6 +7,10 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
+import {
+  CLOUD_DELEGATION_ENVIRONMENT_ID,
+  CLOUD_DELEGATION_SERVER_NAME
+} from '../../../../cloud-bots/delegation/cloud-delegation-ids'
 
 type ReadsRuntime = Pick<
   OrcaRuntimeService,
@@ -44,6 +48,9 @@ export async function remoteServerName(
   environmentId: string,
   recorded?: string | null
 ): Promise<string> {
+  if (environmentId === CLOUD_DELEGATION_ENVIRONMENT_ID) {
+    return CLOUD_DELEGATION_SERVER_NAME
+  }
   try {
     return (await runtime.resolveOrchestrationWorkerServer(environmentId)).name
   } catch {

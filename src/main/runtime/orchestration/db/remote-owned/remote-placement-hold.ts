@@ -13,11 +13,14 @@ export type RemotePlacementRow = {
   dispatch_id: string | null
   created_at: string
   never_sent_at: string | null
+  /** 'cloud': an Orca Cloud delegation, live with no link (cloud-bots/delegation). */
+  peer_kind?: 'server' | 'cloud'
 }
 
 /**
  * The Task's placement on a server, while its link is open. Under a closed link (a re-made
  * pairing) the server can never answer for it, so it holds nothing: not the Task, not its starts.
+ * An Orca Cloud delegation has no link and holds the Task until its result is consumed.
  */
 export function getLiveRemotePlacement(
   db: OrchestrationDb,
@@ -27,9 +30,8 @@ export function getLiveRemotePlacement(
   return db.db
     .prepare(
       `SELECT placement.* FROM remote_placements placement
-       JOIN remote_run_links link
-         ON link.conversation_id = placement.conversation_id AND link.state = 'open'
-       WHERE placement.task_id = ?`
+       LEFT JOIN remote_run_links link ON link.conversation_id = placement.conversation_id
+       WHERE placement.task_id = ? AND (link.state = 'open' OR placement.peer_kind = 'cloud')`
     )
     .get(taskId) as RemotePlacementRow | undefined
 }
@@ -67,7 +69,8 @@ export function retireNeverSentReservation(db: OrchestrationDb, taskId: string):
       `DELETE FROM remote_placements
        WHERE task_id = ? AND state = 'reserved' AND dispatch_id IS NULL
          AND never_sent_at IS NOT NULL
-         AND conversation_id IN (SELECT conversation_id FROM remote_run_links WHERE state = 'open')`
+         AND (peer_kind = 'cloud'
+           OR conversation_id IN (SELECT conversation_id FROM remote_run_links WHERE state = 'open'))`
     )
     .run(taskId)
 }

@@ -38,6 +38,12 @@ export function createTables(this: OrchestrationDb): void {
       'ALTER TABLE remote_dispatches ADD COLUMN task_settled_here INTEGER NOT NULL DEFAULT 0'
     )
   }
+  // 'cloud' rows are personal delegations to Orca Cloud: no paired-server link (cloud-delegation-schema.ts).
+  for (const table of ['remote_placements', 'remote_dispatches']) {
+    if (!this.hasColumn(table, 'peer_kind')) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN peer_kind TEXT NOT NULL DEFAULT 'server'`)
+    }
+  }
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
 }
