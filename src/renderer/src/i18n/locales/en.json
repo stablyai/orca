@@ -33761,12 +33761,10 @@
     "handback": {
       "title": "Hand “{{task}}” back to the bot?",
       "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed.",
-      "savedCounts": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace. Open it from Needs you to copy them.",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
       "commits_one": "{{count}} commit",
       "commits_other": "{{count}} commits",
-      "saved": "Your unpushed changes were saved on the old workspace. Open it from Needs you to copy them.",
       "savedCounts2": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.",
       "saved2": "Your unpushed changes were saved on the old workspace."
     },
