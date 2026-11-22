@@ -149,8 +149,7 @@ export async function stopSingleWorker(
       warning: contextOnlyStopWarning(begun)
     }
   }
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
-  if (resource?.ownership_state === 'external') {
+  if (db.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state === 'external') {
     const worker = db.settleWorkerStop(dispatchId, false)
     runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
@@ -206,8 +205,9 @@ export async function stopSingleWorker(
       'none'
     )
   }
-  if (!resource || resource.ownership_state !== 'owned') {
-    const ownership = resource?.ownership_state ?? 'unproven'
+  const currentResource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  if (!currentResource || currentResource.ownership_state !== 'owned') {
+    const ownership = currentResource?.ownership_state ?? 'unproven'
     return unknownReceipt(
       dispatchId,
       db.markWorkerStopUnknown(
