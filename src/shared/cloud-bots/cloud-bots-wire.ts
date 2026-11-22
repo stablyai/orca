@@ -25,7 +25,7 @@ import {
 } from './cloud-bots-wire-primitives'
 
 // ---------------------------------------------------------------------------------------------
-// Grants, review and routes
+// Grants and routes
 // ---------------------------------------------------------------------------------------------
 
 export const GrantPrincipal = z.discriminatedUnion('kind', [
@@ -46,15 +46,6 @@ export const GrantView = z.looseObject({
   name: z.string().optional()
 })
 export type GrantView = z.infer<typeof GrantView>
-
-/**
- * Who can approve this bot's publications (DESIGN 6.3), computed by the server. Matters in
- * `approval_required` mode; with `requireDifferentApprover` an asker of the run is never one.
- */
-export const ReviewView = z.looseObject({
-  approvers: z.array(z.looseObject({ userId: UserId, name: z.string() }))
-})
-export type ReviewView = z.infer<typeof ReviewView>
 
 export const ROUTE_SOURCES = ['orca', 'slack', 'linear', 'github', 'schedule'] as const
 export const EventDisposition = z.enum(['react', 'context', 'ignore'])
@@ -154,7 +145,6 @@ export const GetBotResponse = z.looseObject({
   /** Opaque version of the grant set, sent back as `expectedEtag`. */
   grantsEtag: z.string(),
   routes: z.array(RouteView),
-  review: ReviewView.optional(),
   /** Present for an `agent_login` payer. */
   agentLogin: AgentLoginView.optional(),
   effective: z.looseObject({
@@ -210,8 +200,7 @@ export const PutGrantsRequest = z.strictObject({
 })
 export const PutGrantsResponse = z.looseObject({
   grants: z.array(GrantView),
-  etag: z.string(),
-  review: ReviewView.optional()
+  etag: z.string()
 })
 
 // Setup checks
@@ -252,7 +241,17 @@ export const SetupCheckStep = z.looseObject({
 })
 export const GetSetupChecksResponse = z.looseObject({
   state: openEnum(['running', 'passed', 'failed']),
-  steps: z.array(SetupCheckStep)
+  steps: z.array(SetupCheckStep),
+  /** What the checks ran against: the baseline a fresh launch must reproduce. */
+  baseline: z
+    .looseObject({
+      pinnedSha: z.string(),
+      imageRevision: z.string().nullable(),
+      environmentBuildId: z.string().nullable(),
+      toolVersions: z.looseObject({ claude: z.string().optional(), git: z.string().optional() })
+    })
+    .nullable()
+    .optional()
 })
 
 // POST /v1/cloud-bots/:botId/slack/apps

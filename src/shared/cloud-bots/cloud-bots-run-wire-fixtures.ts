@@ -7,6 +7,7 @@ import {
   SHA_BASE,
   SHA_HEAD,
   T0,
+  WORKSPACE,
   delegationAttempt,
   me,
   publication,
@@ -100,6 +101,61 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         prState: 'ready',
         merge: { mode: 'when_checks_pass', state: 'merge_disarmed', disarmedBy: 'orca' }
       }
+    }
+  ],
+  // cloud-bots-board-wire.ts
+  RunBoardQuery: [{}, { after: 7, waitMs: 25000 }],
+  RunBoard: [
+    {
+      version: 8,
+      phase: 'working',
+      caps: { maxConcurrentWorkers: 4, active: 2, queued: 1 },
+      tasks: [
+        {
+          taskKey: 'api',
+          title: 'API change',
+          kind: 'code',
+          dependsOn: [],
+          startFrom: 'base',
+          state: 'running',
+          workspaceId: WORKSPACE,
+          attempt: { no: 1, state: 'running', startedAt: T0, sandboxState: 'running' }
+        },
+        {
+          taskKey: 'integrate',
+          title: 'Integrate',
+          kind: 'integration',
+          dependsOn: ['api'],
+          startFrom: { task: 'api' },
+          state: 'planned',
+          blockedReason: 'waiting on api'
+        }
+      ],
+      integration: { taskKey: 'integrate', state: 'planned' },
+      publication: null,
+      merge: null
+    }
+  ],
+  ListRepoOptionsResponse: [
+    {
+      repos: [
+        {
+          githubRepoId: 4242,
+          fullName: 'acme/payments',
+          installationId: 77,
+          defaultBranch: 'main',
+          environments: [
+            {
+              environmentId: 'env_abc',
+              name: 'Payments',
+              activeBuildId: null,
+              machineSize: 'standard',
+              hasSecrets: false
+            }
+          ]
+        }
+      ],
+      installUrl: 'https://github.com/apps/orca/installations/new'
     }
   ],
   TakeoverRequest: [req()],

@@ -3,6 +3,7 @@ import * as z from 'zod'
 import * as delegation from './bot-delegation-wire'
 import * as agentLogin from './cloud-bots-agent-login-wire'
 import * as inspect from './cloud-bots-inspect-wire'
+import * as board from './cloud-bots-board-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
 import * as conversation from './cloud-bots-conversation-wire'
@@ -10,14 +11,24 @@ import * as policy from './cloud-bots-policy-wire'
 import * as wire from './cloud-bots-wire'
 import { CLOUD_BOTS_WIRE_FIXTURES } from './cloud-bots-wire-fixtures'
 
-const modules = { wire, policy, agentLogin, inspect, conversation, runWire, errors, delegation }
+const modules = {
+  wire,
+  policy,
+  agentLogin,
+  inspect,
+  board,
+  conversation,
+  runWire,
+  errors,
+  delegation
+}
 const isSchema = (value: unknown): value is z.ZodType => value instanceof z.ZodType
 
 // Every exported request, response and query schema, by export name.
 const routeSchemas = new Map<string, z.ZodType>()
 for (const mod of Object.values(modules)) {
   for (const [name, value] of Object.entries(mod)) {
-    if (isSchema(value) && /(Request|Response|Query|Body|RunDetail)$/.test(name)) {
+    if (isSchema(value) && /(Request|Response|Query|Body|RunDetail|RunBoard)$/.test(name)) {
       routeSchemas.set(name, value)
     }
   }

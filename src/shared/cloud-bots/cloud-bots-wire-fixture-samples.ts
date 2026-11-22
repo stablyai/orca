@@ -65,10 +65,6 @@ export const policyView = {
   changeNote: null
 }
 
-export const review = {
-  approvers: [{ userId: USER_B, name: 'Riley Reviewer' }]
-}
-
 export const grant = {
   grantId: GRANT,
   principal: { kind: 'org_role', ref: 'member' },

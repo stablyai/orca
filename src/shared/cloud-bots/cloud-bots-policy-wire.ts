@@ -57,8 +57,10 @@ export const PolicyBudgets = z.strictObject({
   /** USD caps apply to `bot_secret` payers only; an agent login is bounded by runtime and task caps. */
   runMaxModelUsd: z.number().positive().max(10_000).optional(),
   botDailyModelUsd: z.number().positive().max(100_000).optional(),
-  maxConcurrentWorkers: z.number().int().min(1).max(2),
-  maxTasksPerRun: z.number().int().min(1).max(6)
+  /** Default 2, team-configurable up to 8 (DESIGN 13.7); also bounded at dispatch. */
+  maxConcurrentWorkers: z.number().int().min(1).max(8),
+  /** Default 6, up to 16. */
+  maxTasksPerRun: z.number().int().min(1).max(16)
 })
 
 /**

@@ -24,7 +24,6 @@ import {
   policyView,
   publication,
   req,
-  review,
   route,
   routeInput,
   runSummary
@@ -60,7 +59,6 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       grants: [grant],
       grantsEtag: 'etag_1',
       routes: [route],
-      review,
       agentLogin: { holder, invitation: null },
       effective: {
         botRunsOn: 'orca_cloud',
@@ -105,7 +103,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       grants: [{ principal: { kind: 'org_role', ref: 'member' }, capability: 'inspect' }]
     })
   ],
-  PutGrantsResponse: [{ grants: [grant], etag: 'etag_2', review }],
+  PutGrantsResponse: [{ grants: [grant], etag: 'etag_2' }],
   StartSetupChecksRequest: [
     req(),
     req({ steps: ['repo_access', 'approval_check'] }),
@@ -113,6 +111,16 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ],
   StartSetupChecksResponse: [{ checkId: 'chk_1' }],
   GetSetupChecksResponse: [
+    {
+      state: 'passed',
+      steps: [{ id: 'agent_login', state: 'passed', retryable: false }],
+      baseline: {
+        pinnedSha: SHA_HEAD,
+        imageRevision: 'img_1',
+        environmentBuildId: null,
+        toolVersions: { claude: '2.4.1', git: '2.47.0' }
+      }
+    },
     {
       state: 'failed',
       steps: [
