@@ -102,6 +102,15 @@ export const RunSummary = z.looseObject({
   baseRef: z.string(),
   title: z.string().optional(),
   outcomeSummary: z.string().nullable().optional(),
+  /**
+   * How a finished run ended (DESIGN 13.17): `review_window_ended` is "Orca stopped watching this PR;
+   * it's still open" (14 days without activity); `pr_closed` is closed without merge.
+   */
+  outcome: openEnum(['merged', 'published', 'pr_closed', 'review_window_ended', 'no_code'])
+    .nullable()
+    .optional(),
+  /** `waiting_review`: when Orca stops watching the open PR unless something happens first. */
+  reviewWindowEndsAt: EpochMs.nullable().optional(),
   /** True when the caller has a Needs-you item in this run. */
   needsMe: z.boolean().optional(),
   /** `off` when the request said pr=off. */

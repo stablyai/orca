@@ -21,7 +21,6 @@ import {
 export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[]>> = {
   // cloud-bots-run-wire.ts
   ListRunsQuery: [{}, { botId: BOT, phase: 'needs_you', needsMe: '1', limit: 20 }],
-  ListRunsResponse: [{ runs: [runSummary], nextBefore: null }],
   RunDetail: [
     {
       ...runSummary,
@@ -87,6 +86,27 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
     }
   ],
   StopRunRequest: [req()],
+  ListRunsResponse: [
+    { runs: [runSummary], nextBefore: null },
+    {
+      runs: [
+        {
+          ...runSummary,
+          phase: 'waiting_review',
+          waitReason: 'review',
+          reviewWindowEndsAt: T0 + 14 * 86_400_000
+        },
+        {
+          ...runSummary,
+          phase: 'finished',
+          waitReason: null,
+          outcome: 'review_window_ended',
+          finishedAt: T0 + 9000
+        }
+      ],
+      nextBefore: T0
+    }
+  ],
   StopRunResponse: [
     { run: { ...runSummary, phase: 'stopped', waitReason: null, finishedAt: T0 + 9000 } }
   ],
