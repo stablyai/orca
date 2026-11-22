@@ -33729,7 +33729,11 @@
       "invalid": "Something went wrong. Try again.",
       "unknown": "Orca Cloud refused the request.",
       "teamRequired": "Switch to a team to use Orca Cloud bots.",
-      "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first."
+      "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first.",
+      "notFound": "Not found on Orca Cloud, or not available there yet.",
+      "notAvailableYet": "Not available on Orca Cloud yet.",
+      "takenOver": "Someone has taken over this worktree.",
+      "paused": "The bot is paused."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",

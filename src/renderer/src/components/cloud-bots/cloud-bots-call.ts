@@ -53,6 +53,18 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
       'Your team requires two-step sign-in. Set it up in your Orca account first.'
     )
   }
+  if (code === 'not_found' && !failure.message) {
+    return t('cloudBots.error.notFound', 'Not found on Orca Cloud, or not available there yet.')
+  }
+  if (code === 'unavailable' && failure.reason === 'not_available') {
+    return t('cloudBots.error.notAvailableYet', 'Not available on Orca Cloud yet.')
+  }
+  if (code === 'takeover_conflict' && failure.reason === 'taken_over') {
+    return t('cloudBots.error.takenOver', 'Someone has taken over this worktree.')
+  }
+  if (code === 'admission_closed' && failure.reason === 'admission_drain') {
+    return t('cloudBots.error.paused', 'The bot is paused.')
+  }
   if (code === 'invalid_params') {
     return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
   }

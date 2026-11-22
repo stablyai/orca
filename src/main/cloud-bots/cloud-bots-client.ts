@@ -41,7 +41,8 @@ function cleanMessage(text: string): string | undefined {
 function failureFrom(status: number, body: unknown): { ok: false; error: CloudBotsFailure } {
   const parsed = CloudBotsErrorBody.safeParse(body)
   if (!parsed.success) {
-    return UNREACHABLE(status)
+    // A connector without the route answers a bare 404: say it isn't there, not that we're offline.
+    return status === 404 ? fail({ code: 'not_found', status }) : UNREACHABLE(status)
   }
   const { code, message, retryable, retryAfterMs, reason } = parsed.data.error
   const cleaned = cleanMessage(message)
