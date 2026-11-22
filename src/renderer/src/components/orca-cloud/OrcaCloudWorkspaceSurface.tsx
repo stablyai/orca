@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cloudWorkspaceAnnouncement } from '@/lib/orca-cloud/cloud-workspace-name-copy'
 import { toast } from 'sonner'
@@ -323,7 +324,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
               unarchiving={view.pending === 'unarchive'}
               onUnarchive={() => void runUnarchiveCloudWorkspace(workspaceId)}
               onRetry={retryArchive}
-              onOpenUrl={(url) => void window.api.shell.openUrl(url)}
+              onOpenUrl={(url) => openAppHttpLink(url, { destination: 'system' })}
               headingRef={headingRef}
             />
           ) : layer === 'waking' && overlay.wake ? (

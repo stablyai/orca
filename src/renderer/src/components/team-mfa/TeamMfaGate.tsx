@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useState } from 'react'
 import { useAppStore } from '@/store'
 import { TeamMfaBanner } from './TeamMfaBanner'
@@ -37,7 +38,7 @@ export function useTeamMfaGate(options: { forceBlocked?: boolean } = {}): {
   }
   const surface = teamMfaSurface(policy)
   const openSetup = (): void => {
-    void window.api.shell.openUrl(policy.setupUrl)
+    openAppHttpLink(policy.setupUrl, { destination: 'system' })
   }
 
   // The server's refusal wins over a policy read that has not caught up, unless that read now

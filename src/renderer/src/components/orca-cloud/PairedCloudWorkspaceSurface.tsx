@@ -2,6 +2,7 @@
 // bound to a sandbox; this desktop has no runtime record for it). Same waking overlay as an owned
 // workspace, and the same archived page; asleep, the read-only copy is the control plane's SEALED snapshot (the only copy a
 // paired workspace has), with the saving and failed states after a Sleep pressed here.
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   cloudWorkspaceAnnouncement,
   cloudWorkspaceTitle
@@ -225,7 +226,7 @@ export function PairedCloudWorkspaceSurface({
               unarchiving={view.pending === 'unarchive'}
               onUnarchive={() => void runUnarchiveCloudWorkspace(workspaceId)}
               onRetry={retryArchive}
-              onOpenUrl={(url) => void window.api.shell.openUrl(url)}
+              onOpenUrl={(url) => openAppHttpLink(url, { destination: 'system' })}
               headingRef={headingRef}
               pending={view.optimisticArchive}
             />
