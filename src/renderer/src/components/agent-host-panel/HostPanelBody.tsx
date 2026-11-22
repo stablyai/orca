@@ -1,5 +1,6 @@
 // The panel on hosts that keep their own login. Section 1 asks the host once per open while it can
 // answer; sections 2–3 read only this computer (Agent API keys, the recipe env summary).
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import React, { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
@@ -175,10 +176,10 @@ export function useHostPanelBody(
                     void submitSshAgentSignInCode(flowId, code),
                   cancel: cancelSshAgentSignIn,
                   retry: (flow) => void startSshAgentSignIn(flow.targetId, flow.agent),
-                  openLink: (url: string) => void window.api.shell.openUrl(url),
+                  openLink: (url: string) => openAppHttpLink(url, { destination: 'system' }),
                   copyAndOpen: (code: string, url: string) => {
                     void window.api.ui.writeClipboardText(code)
-                    void window.api.shell.openUrl(url)
+                    openAppHttpLink(url, { destination: 'system' })
                   }
                 }
               }

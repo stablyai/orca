@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useEffect } from 'react'
 import { hideCloudToast, showCloudToast } from '@/components/orca-cloud/cloud-toast-stack'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -49,7 +50,7 @@ export function TeamMfaSidebarBanner(): React.JSX.Element | null {
             // A plain button: toasts no longer carry a Copy link chevron.
             // The sidebar card and Settings, Account keep the split button.
             onClick: () => {
-              void window.api.shell.openUrl(toast.setupUrl)
+              openAppHttpLink(toast.setupUrl, { destination: 'system' })
               hideCloudToast(id)
             }
           }

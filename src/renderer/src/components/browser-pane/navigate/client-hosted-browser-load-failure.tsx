@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useAppStore } from '@/store'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserLoadFailureOverlay } from './browser-load-failure-overlay'
@@ -42,7 +43,7 @@ export function ClientHostedBrowserLoadFailure({
       <SandboxUnreachableSiteState
         site={sandboxSite}
         errorName={browserTab.loadError.description || null}
-        onOpenInBrowser={(url) => void window.api.shell.openUrl(url)}
+        onOpenInBrowser={(url) => openAppHttpLink(url, { destination: 'system' })}
         onRetry={onRetry}
         isActive={isActive}
         sandboxAwake={!sandboxNotAwake}

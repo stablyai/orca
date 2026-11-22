@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useState } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
@@ -34,7 +35,7 @@ export function PlansDialogHost(): React.JSX.Element {
             setOpening(true)
             void openCloudConsole('billing', hint).finally(() => setOpening(false))
           }}
-          onContactSales={(url) => void window.api.shell.openUrl(url)}
+          onContactSales={(url) => openAppHttpLink(url, { destination: 'system' })}
           onRetry={() => {
             billing.refresh()
             catalog.refresh()
