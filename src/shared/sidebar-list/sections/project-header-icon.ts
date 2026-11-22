@@ -2,12 +2,16 @@ import type { Repo } from '../../repository/repo-types'
 import { isRepoHidden } from '../../project/catalog/hidden-projects'
 import type { ProjectGroupingIndex, ProjectSectionEntry } from './project-section-grouping'
 
-// Why: any other icon outranks the GitHub avatar, which every checkout gets by default, which outranks none.
+// Why: a user-picked icon outranks one that may be auto-detected (a repo file or homepage favicon),
+// which outranks the GitHub avatar every checkout gets by default, which outranks none.
 function getRepoIconPreference(icon: Repo['repoIcon']): number {
   if (!icon) {
     return 0
   }
-  return icon.type === 'image' && icon.source === 'github' ? 1 : 2
+  if (icon.type !== 'image' || icon.source === 'upload') {
+    return 3
+  }
+  return icon.source === 'github' ? 1 : 2
 }
 
 /** The registration a project header draws its icon from: the most deliberate icon among all of the project's

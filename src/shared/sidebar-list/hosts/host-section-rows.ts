@@ -17,7 +17,11 @@ import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 import { countWorkspaceRows } from './host-section-workspace-count'
-import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
+import {
+  localizeProjectHeader,
+  localizeRowsToHost,
+  withHostOwnIcon
+} from './project-header-localization'
 
 export type HostHeaderRow = {
   type: 'host-header'
@@ -235,7 +239,7 @@ export function addHostSectionRows(args: {
     const rowHostId =
       row.type === 'item' && row.depth > 0 && lineageRootHostId ? lineageRootHostId : ownHostId
     if (rowHostId) {
-      pushHostRow(row, rowHostId)
+      pushHostRow(row.type === 'header' ? withHostOwnIcon(row) : row, rowHostId)
       continue
     }
     // Buffer grouping headers for each host run so host headers enclose existing grouping.
