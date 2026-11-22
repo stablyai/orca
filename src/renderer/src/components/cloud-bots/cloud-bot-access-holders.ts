@@ -1,7 +1,6 @@
 // Who holds each capability on a cloud bot, as the server's evaluator lists them in
 // `effective.holders` (explicit grants, then implied holders). Before a server sends it, only the
 // explicit grants show: the client never derives implied holders itself.
-import * as z from 'zod'
 import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import { CLOUD_BOT_CAPABILITIES } from '../../../../shared/cloud-bots/cloud-bots-wire-primitives'
 
@@ -15,19 +14,6 @@ export type CloudBotHolder =
   | { kind: 'requester' }
 
 export type CloudBotHolders = { explicit: CloudBotHolder[]; implicit: CloudBotHolder[] }
-
-// Read side of C1 `effective.holders` (EffectiveHolder); loose, so a newer server adds freely.
-const EffectiveHolders = z.record(
-  z.string(),
-  z.array(
-    z.looseObject({
-      kind: z.string(),
-      ref: z.string().optional(),
-      userId: z.string().optional(),
-      implicit: z.boolean()
-    })
-  )
-)
 
 type Bot = Pick<GetBotResponse, 'grants' | 'effective' | 'agentLogin'>
 
@@ -77,10 +63,10 @@ function emptyHolders(): Record<CloudBotCapability, CloudBotHolders> {
 
 export function cloudBotHolders(bot: Bot): Record<CloudBotCapability, CloudBotHolders> {
   const out = emptyHolders()
-  const listed = EffectiveHolders.safeParse(bot.effective.holders)
+  const listed = bot.effective.holders
   for (const capability of CLOUD_BOT_CAPABILITIES) {
-    const entries = listed.success
-      ? (listed.data[capability] ?? [])
+    const entries = listed
+      ? (listed[capability] ?? [])
       : bot.grants
           .filter((grant) => grant.capability === capability)
           .map((grant) => ({ ...grant.principal, implicit: false }))

@@ -15,7 +15,9 @@ const grant = (
   ...(name ? { name } : {})
 })
 
-const effective = (holders?: unknown): GetBotResponse['effective'] => ({
+const effective = (
+  holders?: GetBotResponse['effective']['holders']
+): GetBotResponse['effective'] => ({
   botRunsOn: 'orca_cloud',
   workersRunOn: 'orca_cloud',
   reach: [],
