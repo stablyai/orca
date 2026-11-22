@@ -4,16 +4,27 @@ import { SLACK_ROUTES } from './cloud-bots-slack-routes'
 
 const BOT = 'cb_0123456789abcdef01234567'
 const ROUTE = 'cbo_0123456789abcdef01234567'
+const GRANT = { v: 1, requestId: 'req_grant_1', refreshToken: 'xoxe-1-abc' } as const
+const ROUTE_BODY = {
+  v: 1,
+  requestId: 'req_route_1',
+  scope: { source: 'slack', teamId: 'T1', appId: 'A1', channelIds: ['C1'] },
+  eventPolicy: {},
+  conversationMode: 'thread',
+  state: 'enabled'
+} as const
 
 describe('Cloud Slack routes', () => {
   it('builds each path under the bot, or the caller for the grant', () => {
-    expect(SLACK_ROUTES.createSlackGrant.path({ body: {} as never })).toBe(
-      '/v1/cloud-bots/slack/grants'
-    )
+    expect(SLACK_ROUTES.createSlackGrant.path({ body: GRANT })).toBe('/v1/cloud-bots/slack/grants')
     expect(SLACK_ROUTES.listSlackApps.path({ botId: BOT })).toBe(`/v1/cloud-bots/${BOT}/slack/apps`)
-    expect(SLACK_ROUTES.putRoute.path({ botId: BOT, routeId: ROUTE, body: {} as never })).toBe(
-      `/v1/cloud-bots/${BOT}/routes/${ROUTE}`
-    )
+    expect(
+      SLACK_ROUTES.putRoute.path({
+        botId: BOT,
+        routeId: ROUTE,
+        body: { ...ROUTE_BODY, scope: { ...ROUTE_BODY.scope, channelIds: ['C1'] } }
+      })
+    ).toBe(`/v1/cloud-bots/${BOT}/routes/${ROUTE}`)
     expect(
       SLACK_ROUTES.listSlackChannels.path({
         botId: BOT,
@@ -32,7 +43,11 @@ describe('Cloud Slack routes', () => {
       SLACK_ROUTES.listSlackChannels.path({ botId: BOT, teamId: 'T1', limit: 500 })
     ).toThrow(InvalidParams)
     expect(() =>
-      SLACK_ROUTES.putRoute.path({ botId: BOT, routeId: 'cbo_nope', body: {} as never })
+      SLACK_ROUTES.putRoute.path({
+        botId: BOT,
+        routeId: 'cbo_nope',
+        body: { ...ROUTE_BODY, scope: { ...ROUTE_BODY.scope, channelIds: ['C1'] } }
+      })
     ).toThrow(InvalidParams)
   })
 

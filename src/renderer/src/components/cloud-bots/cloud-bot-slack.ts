@@ -14,11 +14,15 @@ export type CloudBotSlackRoute = {
   conversationMode: 'thread' | 'new' | 'single'
 }
 
-/** A new Slack route reacts when the bot is mentioned and reads the rest of the channel as context. */
-export const DEFAULT_SLACK_EVENT_POLICY = { mention: 'react', message: 'context' } as const
-
 type Disposition = CloudBotSlackRoute['eventPolicy'][string]
 type Mode = CloudBotSlackRoute['conversationMode']
+
+/** A new Slack route reacts when the bot is mentioned and reads the rest of the channel as context. */
+export const DEFAULT_SLACK_EVENT_POLICY: Readonly<Record<string, Disposition>> =
+  Object.fromEntries<Disposition>([
+    ['mention', 'react'],
+    ['message', 'context']
+  ])
 
 function isDisposition(value: string): value is Disposition {
   return value === 'react' || value === 'context' || value === 'ignore'
