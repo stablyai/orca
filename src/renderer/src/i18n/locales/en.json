@@ -33520,7 +33520,8 @@
       "pullRequests": "Pull requests",
       "searchRepos": "Search repositories",
       "pickRepo": "Pick a repository",
-      "noRepoMatch": "No repositories match"
+      "noRepoMatch": "No repositories match",
+      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots."
     },
     "page": {
       "title": "Orca Cloud bots",
@@ -33631,7 +33632,17 @@
       "blockedBy": "{{pr}} can’t merge yet: {{blocker}}",
       "headChanged": "{{pr}} changed after the merge was asked for",
       "disarming": "Cancelling the merge of {{pr}}",
-      "expired": "{{pr}} is open; the merge request expired"
+      "expired": "{{pr}} is open; the merge request expired",
+      "sourceStanding": "Bot setting: merge when ready",
+      "sourceChat": "Asked for in the thread",
+      "sourceNow": "Merge asked for now",
+      "waitingOn": "Waiting on: {{blockers}}",
+      "viaQueue": "through the merge queue",
+      "expires": "expires {{when}}",
+      "whenChecksPass": "Merge when checks pass",
+      "now": "Merge now",
+      "reverify2": "Re-verify and merge",
+      "cancel2": "Cancel merge"
     },
     "source": {
       "schedule": "a schedule"
@@ -33668,7 +33679,8 @@
       "other": "Other check",
       "rerun": "Check again",
       "approvalCheck": "Different-approver check",
-      "ciIsolation": "CI on bot PRs"
+      "ciIsolation": "CI on bot PRs",
+      "baseline": "Checked at {{sha}}"
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",
@@ -33728,7 +33740,9 @@
       "notAvailable": "Orca Cloud bots aren’t on for this team.",
       "unreachable": "Can’t reach Orca Cloud. Check your connection.",
       "invalid": "Something went wrong. Try again.",
-      "unknown": "Orca Cloud refused the request."
+      "unknown": "Orca Cloud refused the request.",
+      "teamRequired": "Switch to a team to use Orca Cloud bots.",
+      "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
@@ -33736,6 +33750,10 @@
       "conflict": "merge conflict",
       "queue": "waiting in the merge queue",
       "protection": "branch protection"
+    },
+    "open": {
+      "takeOverFirst": "Take over this task first.",
+      "takeoverEnded": "Your takeover ended."
     }
   }
 }

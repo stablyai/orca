@@ -5,12 +5,11 @@ import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitPullRequest } from
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNow } from '@/lib/window-activity/use-now'
 import type { RunDetail, TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
-import {
-  cloudBotPublicationCopy,
-  cloudBotTaskStateLabel,
-  isActiveMergeIntent
-} from './cloud-bot-run-copy'
+import { cloudBotPublicationCopy, cloudBotTaskStateLabel } from './cloud-bot-run-copy'
+import { CloudBotMergeIntent } from './CloudBotMergeIntent'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   isTerminalPhase,
   runCapabilities,
@@ -33,11 +32,13 @@ function TaskIcon({ state }: { state: TaskView['state'] }): React.JSX.Element {
 function TaskRow({
   run,
   task,
-  actions
+  actions,
+  now
 }: {
   run: RunDetail
   task: TaskView
   actions: CloudBotRunActions
+  now: number
 }): React.JSX.Element {
   const t = useTranslate()
   const can = runCapabilities(run)
@@ -69,13 +70,6 @@ function TaskRow({
     publication?.state === 'created' ||
     publication?.state === 'updated' ||
     publication?.state === 'existing'
-  const canCancelMerge = can.operate && isActiveMergeIntent(intent) && actions.cancelMerge
-  const canReverify = can.merge && intent?.state === 'head_changed' && actions.reverifyMerge
-  const canMerge =
-    can.merge &&
-    prOpen &&
-    (!intent || intent.state === 'disarmed' || intent.state === 'expired') &&
-    actions.merge
   return (
     <li className="space-y-1.5 py-2.5">
       <div className="flex items-start gap-2.5">
@@ -114,46 +108,25 @@ function TaskRow({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => void window.api.shell.openUrl(publication.prUrl!)}
+              onClick={() => openAppHttpLink(publication.prUrl!, { destination: 'system' })}
             >
               <ExternalLink aria-hidden />
               {t('cloudBots.pub.open', 'GitHub')}
             </Button>
           ) : null}
-          {canMerge ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={pending.has(`merge:${task.taskKey}`)}
-              onClick={() => actions.merge!(task)}
-            >
-              {t('cloudBots.merge.ask', 'Merge when ready')}
-            </Button>
-          ) : null}
-          {canReverify ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={pending.has(`merge:${task.taskKey}`)}
-              onClick={() => actions.reverifyMerge!(task)}
-            >
-              {t('cloudBots.merge.reverify', 'Merge the new head')}
-            </Button>
-          ) : null}
-          {canCancelMerge ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={pending.has(`merge:${task.taskKey}`)}
-              onClick={() => actions.cancelMerge!(task)}
-            >
-              {t('cloudBots.merge.cancel', 'Don’t merge')}
-            </Button>
-          ) : null}
         </div>
+      ) : null}
+      {publication ? (
+        <CloudBotMergeIntent
+          intent={intent ?? null}
+          canAsk={can.merge && prOpen && Boolean(actions.merge)}
+          canCancel={can.operate && Boolean(actions.cancelMerge)}
+          pending={pending.has(`merge:${task.taskKey}`)}
+          onMerge={(when) => actions.merge?.(task, when)}
+          onReverify={() => actions.reverifyMerge?.(task)}
+          onCancel={() => actions.cancelMerge?.(task)}
+          now={now}
+        />
       ) : null}
       <div className={cn('flex flex-wrap gap-1.5 pl-6', 'empty:hidden')}>
         {can.inspect && head && actions.inspect ? (
@@ -218,12 +191,17 @@ function TaskRow({
 
 export function CloudBotRunTasks({
   run,
-  actions
+  actions,
+  now: pinnedNow
 }: {
   run: RunDetail
   actions: CloudBotRunActions
+  /** Fixtures pin the clock. */
+  now?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const clock = useNow(60_000, pinnedNow === undefined)
+  const now = pinnedNow ?? clock
   if (run.tasks.length === 0) {
     return (
       <p className="py-2 text-xs text-muted-foreground">
@@ -236,7 +214,7 @@ export function CloudBotRunTasks({
   return (
     <ul className="divide-y divide-border">
       {run.tasks.map((task) => (
-        <TaskRow key={task.taskKey} run={run} task={task} actions={actions} />
+        <TaskRow key={task.taskKey} run={run} task={task} actions={actions} now={now} />
       ))}
     </ul>
   )

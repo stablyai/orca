@@ -6,6 +6,7 @@ import type { CloudBotRunActions } from './cloud-bot-run-actions'
 import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import {
   FIXTURE_ME,
+  FIXTURE_NOW,
   NEEDS_YOU,
   PENDING,
   RUNS,
@@ -31,7 +32,13 @@ const ACTIONS: CloudBotRunActions = {
 
 const view = (run: RunDetail, children?: React.ReactNode) => (
   <div className="p-4">
-    <CloudBotRunView run={run} meUserId={FIXTURE_ME} actions={ACTIONS} onBack={noop}>
+    <CloudBotRunView
+      run={run}
+      meUserId={FIXTURE_ME}
+      actions={ACTIONS}
+      onBack={noop}
+      now={FIXTURE_NOW}
+    >
       {children}
     </CloudBotRunView>
   </div>
@@ -58,6 +65,8 @@ export const noReviewer = defineFixture({ width: 640, render: () => view(RUNS.no
 export const uncertain = defineFixture({ width: 640, render: () => view(RUNS.uncertain) })
 
 export const finished = defineFixture({ width: 640, render: () => view(RUNS.finished) })
+
+export const prOpenMergeable = defineFixture({ width: 640, render: () => view(RUNS.prOpen) })
 
 export const waitingMerge = defineFixture({ width: 640, render: () => view(RUNS.waitingMerge) })
 

@@ -202,6 +202,8 @@ export type CloudBotsLocalErrorCode =
   | 'not_available'
   /** No readable answer: offline, timeout, or a body that isn't C1. */
   | 'unreachable'
+  /** The team requires two-step sign-in before this account can use cloud bots. */
+  | 'mfa_required'
   /** The renderer sent params main refuses (a bug, not user input). */
   | 'invalid_params'
 
@@ -217,16 +219,11 @@ export type CloudBotsFailure = {
 
 export type CloudBotsResult<T> = { ok: true; value: T } | { ok: false; error: CloudBotsFailure }
 
-/**
- * What this computer's account may do with Orca Cloud Bots, from its auth capabilities (DESIGN 9):
- * `create` (`cloud.bots`) shows Orca Cloud under New bot; `read` (`cloud.bots.read` only) keeps
- * existing bots and their history readable.
- */
-export type CloudBotsStatus =
-  | { state: 'create' | 'read'; userId: string; orgId: string }
-  | { state: 'signed_out' | 'off' | 'unreachable' }
+/** A taken-over bot workspace, opened on this device: hand `pairingCode` to the add-server path. */
+export type CloudBotWorkspaceOpened = { sandboxId: string; grantId: string; pairingCode: string }
 
 export const CLOUD_BOTS_IPC_CHANNELS = {
-  status: 'cloudBots:status',
+  openWorkspace: 'cloudBots:openWorkspace',
+  renewWorkspaceLease: 'cloudBots:renewWorkspaceLease',
   call: 'cloudBots:call'
 } as const

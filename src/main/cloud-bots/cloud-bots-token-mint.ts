@@ -35,6 +35,15 @@ const RefusalBody = z.looseObject({
 })
 
 const MINT_TIMEOUT_MS = 15_000
+
+/** Auth's 403 codes for the mint (WS-0c, docs/cloud-bots-auth.md); anything else reads as off. */
+const MINT_403: Readonly<Record<string, CloudBotsFailure['code']>> = {
+  bots_not_entitled: 'not_available',
+  org_required: 'team_required',
+  not_a_member: 'not_member',
+  desktop_session_required: 'signed_out',
+  mfa_required: 'mfa_required'
+}
 /** A token this close to expiry is minted again rather than sent. */
 const EXPIRY_SKEW_MS = 30_000
 
@@ -96,14 +105,23 @@ async function postMint(
     return { ok: false, error: { code: 'unauthenticated', status: 401 } }
   }
   if (response.status === 403) {
-    // Without `cloud.bots.read` the team has no Orca Cloud Bots to read.
+    return { ok: false, error: { code: MINT_403[code ?? ''] ?? 'not_available', status: 403 } }
+  }
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get('retry-after'))
     return {
       ok: false,
       error: {
-        code: code === 'not_member' || code === 'team_required' ? code : 'not_available',
-        status: 403
+        code: 'rate_limited',
+        status: 429,
+        retryable: true,
+        ...(Number.isFinite(seconds) && seconds > 0 ? { retryAfterMs: seconds * 1000 } : {})
       }
     }
+  }
+  if (code === 'directory_unavailable') {
+    // The identity provider couldn't confirm the role; auth never mints a role-less token.
+    return { ok: false, error: { code: 'unavailable', status: response.status, retryable: true } }
   }
   return { ok: false, error: { code: 'unreachable', status: response.status } }
 }

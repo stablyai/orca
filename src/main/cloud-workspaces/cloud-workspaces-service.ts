@@ -216,7 +216,11 @@ export function createCloudWorkspacesService(deps: {
     localWorkspaces,
     sleep: (id: string) => wrap(() => client.sleep(id)),
     /** Wake a workspace this desktop paired with (no local VM record to resume). */
-    wake: (id: string) => wrap(async () => void (await client.wake(id))),
+    wake: (id: string, headers?: Record<string, string>) =>
+      wrap(async () => void (await client.wake(id, headers))),
+    /** A bot-class workspace's lease, with its access assertion (cloud bots takeover). */
+    renewLease: (id: string, headers: Record<string, string>) =>
+      wrap(async () => void (await client.renewLease(id, LEASE_EXTEND_MS, headers))),
     destroy: (id: string) => wrap(() => client.destroy(id)),
 
     /**
@@ -224,15 +228,19 @@ export function createCloudWorkspacesService(deps: {
      * only for this call; the VM seals a single-device orcad offer to it. The pairing link is handed
      * to the normal add-server path (ticket exchange replaces its token with one minted here).
      */
-    openGrant: (id: string) =>
+    openGrant: (id: string, headers?: Record<string, string>) =>
       wrap(async () => {
         const key = generateGrantRecipientKey()
         try {
-          const issued = await client.issueGrant(id, {
-            recipientPublicKeyB64: key.publicKeyB64,
-            deviceLabel: hostname().slice(0, 80) || 'Desktop',
-            deviceKind: 'desktop'
-          })
+          const issued = await client.issueGrant(
+            id,
+            {
+              recipientPublicKeyB64: key.publicKeyB64,
+              deviceLabel: hostname().slice(0, 80) || 'Desktop',
+              deviceKind: 'desktop'
+            },
+            headers
+          )
           try {
             const opened = await openSealedGrant(
               issued.sealed,

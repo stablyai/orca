@@ -13,7 +13,7 @@ export type CloudBotRunActions = {
   reviewDiff?: (task: TaskView) => void
   publish?: (task: TaskView) => void
   /** Ask the broker to merge once GitHub's rules pass (`merge`). */
-  merge?: (task: TaskView) => void
+  merge?: (task: TaskView, when: 'checks_pass' | 'now') => void
   reverifyMerge?: (task: TaskView) => void
   cancelMerge?: (task: TaskView) => void
   takeover?: (task: TaskView) => void

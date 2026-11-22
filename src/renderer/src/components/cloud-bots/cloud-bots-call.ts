@@ -42,6 +42,13 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
       return t('cloudBots.error.notAvailable', 'Orca Cloud bots aren’t on for this team.')
     case 'unreachable':
       return t('cloudBots.error.unreachable', 'Can’t reach Orca Cloud. Check your connection.')
+    case 'team_required':
+      return t('cloudBots.error.teamRequired', 'Switch to a team to use Orca Cloud bots.')
+    case 'mfa_required':
+      return t(
+        'cloudBots.error.mfa',
+        'Your team requires two-step sign-in. Set it up in your Orca account first.'
+      )
     case 'invalid_params':
       return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
     default:

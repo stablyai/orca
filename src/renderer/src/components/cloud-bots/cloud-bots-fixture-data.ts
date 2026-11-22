@@ -162,7 +162,13 @@ export const CHECKS = {
         retryable: true
       },
       { id: 'capacity', state: 'skipped', retryable: true }
-    ]
+    ],
+    baseline: {
+      pinnedSha: SHA_HEAD,
+      imageRevision: 'img_2026_11_20',
+      environmentBuildId: 'bld_1',
+      toolVersions: { claude: '2.4.1', git: '2.47.0' }
+    }
   }),
   mergePolicy: GetSetupChecksResponse.parse({
     state: 'failed',
@@ -226,7 +232,6 @@ export const PENDING = (): Promise<never> => new Promise(() => {})
 /** `window.api.cloudBots` for a fixture: listed ops answer, the rest say unreachable. */
 export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): void {
   const api: CloudBotsApi = {
-    status: async () => ({ state: 'create', userId: FIXTURE_ME, orgId: 'org_1' }),
     call: async (op, params) => {
       const handler = handlers[op] as Handler<typeof op> | undefined
       return handler ? handler(params) : { ok: false, error: { code: 'unreachable', status: null } }

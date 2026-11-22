@@ -168,15 +168,9 @@ export function cloudBotMergeIntentCopy(
       return t('cloudBots.merge.queued', '{{pr}} is in the merge queue', { pr })
     case 'merged':
       return t('cloudBots.merge.merged', '{{pr}} merged', { pr })
-    case 'blocked': {
-      const blocker = intent.blockers[0]
-      return blocker
-        ? t('cloudBots.merge.blockedBy', '{{pr}} can’t merge yet: {{blocker}}', {
-            pr,
-            blocker: cloudBotMergeBlockerCopy(blocker, t)
-          })
-        : t('cloudBots.merge.blocked', '{{pr}} can’t merge yet', { pr })
-    }
+    case 'blocked':
+      // The blockers are listed under the PR line.
+      return t('cloudBots.merge.blocked', '{{pr}} can’t merge yet', { pr })
     case 'head_changed':
       return t('cloudBots.merge.headChanged', '{{pr}} changed after the merge was asked for', {
         pr

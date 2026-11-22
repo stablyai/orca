@@ -32,6 +32,8 @@ function actionLabel(action: string, t: Translate): string | null {
       return t('cloudBots.needs.askMember', 'Ask a member')
     case 'publish':
       return t('cloudBots.needs.publish', 'Open PR')
+    case 'continue_in_own_workspace':
+      return t('cloudBots.run.continue', 'Continue in my own workspace')
     case 'reverify':
       return t('cloudBots.merge.reverify', 'Merge the new head')
     case 'open_settings':

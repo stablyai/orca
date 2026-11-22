@@ -41,6 +41,14 @@ export const RUNS = {
     publications: [{ ...publication, state: 'writing', prNumber: null, prUrl: null }]
   }),
   needsYou: fixtureRun({ phase: 'needs_you', waitReason: 'question', publications: [] }),
+  /** A ready PR with no merge asked for, seen by someone holding `merge`. */
+  prOpen: fixtureRun({
+    phase: 'finished',
+    waitReason: null,
+    outcomeSummary: 'Opened PR #12.',
+    publications: [{ ...publication, trigger: 'auto', prState: 'ready', mergeIntents: [] }],
+    me: { capabilities: ['ask', 'inspect', 'operate', 'merge'] }
+  }),
   /** An approval_required bot whose only approver is the requester. */
   noReviewer: fixtureRun({ phase: 'needs_you', waitReason: 'no_reviewer', publications: [] }),
   uncertain: fixtureRun({

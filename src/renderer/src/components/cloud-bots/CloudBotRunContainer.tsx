@@ -16,6 +16,7 @@ import { CloudBotReviewDiff } from './CloudBotReviewDiff'
 import { CloudBotTakeoverDialog } from './CloudBotTakeoverDialog'
 import { isTerminalPhase } from './cloud-bot-run-actions'
 import { continueCloudBotWorkInOwnWorkspace } from './cloud-bot-continue'
+import { openCloudBotWorkspace } from './cloud-bot-workspace-open'
 import { useCloudBotRunActions } from './use-cloud-bot-run-actions'
 import { useCloudBotNeedsYou } from './use-cloud-bot-needs-you'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
@@ -44,6 +45,7 @@ export function CloudBotRunContainer({
   const [inspecting, setInspecting] = useState<Inspecting | null>(null)
   const [diffTask, setDiffTask] = useState<TaskView | null>(null)
   const [takingOver, setTakingOver] = useState<TaskView | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
   const reload = (): void => {
     run.reload()
     onNeedsYouChanged()
@@ -72,16 +74,16 @@ export function CloudBotRunContainer({
     reviewDiff: setDiffTask,
     confirmTakeover: setTakingOver,
     openWorkspace: (workspace) => {
-      // Access is granted only to an `operate` holder with an active takeover (DESIGN 4.4.5).
-      void cloudBotsCall('workspaceAccess', {
+      if (!detail) {
+        return
+      }
+      const task = detail.tasks.find((entry) => entry.taskKey === workspace.taskKey)
+      setOpening(workspace.taskKey)
+      void openCloudBotWorkspace(
         runId,
-        workspaceId: workspace.workspaceId,
-        body: { v: 1, action: 'open' }
-      }).then((result) => {
-        if (!result.ok) {
-          toast.error(cloudBotsFailureCopy(result.error, t))
-        }
-      })
+        workspace,
+        `${detail.botName ?? 'Cloud bot'} · ${task?.title ?? workspace.taskKey}`
+      ).finally(() => setOpening(null))
     },
     continueInOwnWorkspace: (workspace) =>
       detail ? continueCloudBotWorkInOwnWorkspace(detail.repoFullName, workspace) : undefined
@@ -124,7 +126,16 @@ export function CloudBotRunContainer({
       : undefined
   return (
     <>
-      <CloudBotRunView run={run.value} meUserId={meUserId} actions={actions} onBack={onBack}>
+      <CloudBotRunView
+        run={run.value}
+        meUserId={meUserId}
+        actions={
+          opening
+            ? { ...actions, pending: new Set([...(actions.pending ?? []), `open:${opening}`]) }
+            : actions
+        }
+        onBack={onBack}
+      >
         {mine.length ? (
           <section className="rounded-lg border border-border px-3 py-1">
             <CloudBotNeedsYouList

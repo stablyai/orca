@@ -85,11 +85,11 @@ export function useCloudBotRunActions(
         taskKey: task.taskKey,
         body: { v, requestId }
       })),
-    merge: (task) =>
+    merge: (task, when) =>
       void runner.run(`merge:${task.taskKey}`, 'mergeTask', (requestId) => ({
         runId,
         taskKey: task.taskKey,
-        body: { v, requestId, when: 'checks_pass' }
+        body: { v, requestId, when }
       })),
     reverifyMerge: (task) =>
       void runner.run(`merge:${task.taskKey}`, 'reverifyMerge', (requestId) => ({

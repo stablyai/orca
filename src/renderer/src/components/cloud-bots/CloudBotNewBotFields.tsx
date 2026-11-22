@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppStore } from '@/store'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotRepoPicker } from './CloudBotRepoPicker'
@@ -78,7 +79,7 @@ function RepoField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
               type="button"
               variant="outline"
               size="xs"
-              onClick={() => void window.api.shell.openUrl(installUrl)}
+              onClick={() => openAppHttpLink(installUrl, { destination: 'system' })}
             >
               {t('cloudBots.new.installApp', 'Install on GitHub')}
             </Button>
@@ -152,6 +153,14 @@ function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Ele
           ))}
         </SelectContent>
       </Select>
+      {repo.environments.some((env) => env.hasSecrets) ? (
+        <FieldNote>
+          {t(
+            'cloudBots.new.environmentSecretsHint',
+            'Environments with secret env vars can’t be used by bots.'
+          )}
+        </FieldNote>
+      ) : null}
       {environment && !environment.activeBuildId ? (
         <FieldNote>
           {t('cloudBots.new.environmentNotBuilt', 'Not built yet; the first run builds it.')}

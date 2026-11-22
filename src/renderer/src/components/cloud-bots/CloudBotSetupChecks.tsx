@@ -88,6 +88,17 @@ export function CloudBotSetupChecks({
           </li>
         ))}
       </ul>
+      {checks.baseline ? (
+        <p className="text-xs text-muted-foreground">
+          {t('cloudBots.setup.baseline', 'Checked at {{sha}}', {
+            sha: checks.baseline.pinnedSha.slice(0, 7)
+          })}
+          {checks.baseline.toolVersions.claude
+            ? ` · Claude Code ${checks.baseline.toolVersions.claude}`
+            : ''}
+          {checks.baseline.imageRevision ? ` · ${checks.baseline.imageRevision}` : ''}
+        </p>
+      ) : null}
       {checks.state === 'failed' && retryable.length > 0 && onRerun ? (
         <div className="flex justify-end">
           <Button

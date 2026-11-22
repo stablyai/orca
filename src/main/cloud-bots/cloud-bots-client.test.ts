@@ -14,6 +14,7 @@ import {
   policyInput
 } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
+const NOW = 1_795_000_000_000
 const ALEX: BotsIdentity = { userId: 'user_alex', orgId: 'org_acme' }
 
 function setup(options: { mintTokens?: string[]; accepted?: string[] } = {}) {
@@ -22,12 +23,12 @@ function setup(options: { mintTokens?: string[]; accepted?: string[] } = {}) {
   const minted = [...(options.mintTokens ?? ['bots-token-1'])]
   const mint = vi.fn<BotsTokenMint>(async () => ({
     ok: true,
-    value: { token: minted.shift() ?? 'spent', expiresAt: Date.now() + 300_000 }
+    value: { token: minted.shift() ?? 'spent', expiresAt: NOW + 300_000 }
   }))
   const client = createCloudBotsClient({
     baseUrl: 'https://connector.test',
     identity: () => identity,
-    tokens: createBotsTokenCache({ identity: () => identity, mint }),
+    tokens: createBotsTokenCache({ identity: () => identity, mint, now: () => NOW }),
     fetchImpl: fake.fetch
   })
   return { fake, client, mint, switchTo: (next: BotsIdentity | null) => (identity = next) }

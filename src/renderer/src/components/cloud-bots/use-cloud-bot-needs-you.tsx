@@ -65,6 +65,9 @@ export function useCloudBotNeedsYou(reload: () => void): {
             body: { v, requestId, agent: 'claude' }
           }))
           return
+        case 'continue_in_own_workspace':
+          openCloudBotPage({ botId: item.botId, view: 'runs', runId: item.runId })
+          return
         case 'open_settings':
         case 'ask_member':
           openCloudBotPage({ botId: item.botId, view: 'settings' })

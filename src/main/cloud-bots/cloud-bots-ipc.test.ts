@@ -1,17 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const handle = vi.fn()
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '/nonexistent' },
-  ipcMain: { handle, removeHandler: vi.fn() }
+  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
 }))
 
-const { handleCloudBotsCall, registerCloudBotsHandlers } = await import('./cloud-bots-ipc')
+const { handleCloudBotsCall } = await import('./cloud-bots-ipc')
 const { createCloudBotsC1Fake } = await import('./cloud-bots-c1-fake.test-fixture')
 const { createCloudBotsClient } = await import('./cloud-bots-client')
 const { createBotsTokenCache } = await import('./cloud-bots-token-mint')
-const { CLOUD_BOTS_IPC_CHANNELS } =
-  await import('../../shared/cloud-bots-ipc/cloud-bots-ipc-contract')
+
+const NOW = 1_795_000_000_000
 
 function fakeClient() {
   const fake = createCloudBotsC1Fake()
@@ -21,10 +20,8 @@ function fakeClient() {
     identity,
     tokens: createBotsTokenCache({
       identity,
-      mint: async () => ({
-        ok: true,
-        value: { token: 'bots-token-1', expiresAt: Date.now() + 300_000 }
-      })
+      now: () => NOW,
+      mint: async () => ({ ok: true, value: { token: 'bots-token-1', expiresAt: NOW + 300_000 } })
     }),
     fetchImpl: fake.fetch
   })
@@ -32,14 +29,6 @@ function fakeClient() {
 }
 
 describe('cloud bots IPC', () => {
-  it('registers status and call', () => {
-    registerCloudBotsHandlers('/nonexistent')
-    expect(handle.mock.calls.map(([channel]) => channel)).toEqual([
-      CLOUD_BOTS_IPC_CHANNELS.status,
-      CLOUD_BOTS_IPC_CHANNELS.call
-    ])
-  })
-
   it('routes an op through the client to the connector', async () => {
     const { client, fake } = fakeClient()
     const result = await handleCloudBotsCall(client, {

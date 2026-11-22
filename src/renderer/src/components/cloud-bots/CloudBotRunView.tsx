@@ -48,13 +48,16 @@ export function CloudBotRunView({
   meUserId,
   actions,
   onBack,
-  children
+  children,
+  now
 }: {
   run: RunDetail
   meUserId: string | null
   actions: CloudBotRunActions
   onBack?: () => void
   children?: React.ReactNode
+  /** Fixtures pin the clock. */
+  now?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const can = runCapabilities(run)
@@ -140,7 +143,7 @@ export function CloudBotRunView({
         <h4 className="text-xs font-medium text-muted-foreground">
           {t('cloudBots.run.tasks', 'Tasks')}
         </h4>
-        <CloudBotRunTasks run={run} actions={actions} />
+        <CloudBotRunTasks run={run} actions={actions} now={now} />
       </section>
       {(can.operate && !terminal && actions.stop) ||
       (continuable && actions.continueInOwnWorkspace) ? (
