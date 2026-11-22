@@ -33529,7 +33529,6 @@
     },
     "page": {
       "title": "Orca Cloud bots",
-      "description": "Works in {{repo}} on Orca Cloud",
       "listDescription": "Bots that run on Orca Cloud while your computer is off",
       "runs": "Runs",
       "needsYouCount": "Needs you ({{count}})",
