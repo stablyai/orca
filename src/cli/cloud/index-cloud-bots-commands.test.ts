@@ -104,14 +104,31 @@ describe('orca cloud bots via main()', () => {
 
   it('starts a run by bot name and follows up in its conversation', async () => {
     const gateway = useGateway()
-    await main(['cloud', 'bots', 'ask', 'Payments bot', '--text', 'Fix the flaky test', '--no-pr', '--json'], home)
+    await main(
+      ['cloud', 'bots', 'ask', 'Payments bot', '--text', 'Fix the flaky test', '--no-pr', '--json'],
+      home
+    )
     expect(lastJson()).toMatchObject({ ok: true, result: { runId: RUN, conversationId: CONV } })
     expect(gateway.calls[0]?.path).toBe('/v1/team/cloud-bots')
     const ask = gateway.calls.at(-1)!
     expect(ask.path).toBe(`/v1/team/cloud-bots/${BOT}/conversations`)
     expect(ask.body).toMatchObject({ v: 1, text: 'Fix the flaky test', publish: 'off' })
     out = []
-    await main(['cloud', 'bots', 'ask', '--run', RUN, '--text', 'Also the docs', '--idempotency-key', 'retry-key-1', '--json'], home)
+    await main(
+      [
+        'cloud',
+        'bots',
+        'ask',
+        '--run',
+        RUN,
+        '--text',
+        'Also the docs',
+        '--idempotency-key',
+        'retry-key-1',
+        '--json'
+      ],
+      home
+    )
     const follow = gateway.calls.at(-1)!
     expect(follow.path).toBe(`/v1/team/cloud-bots/conversations/${CONV}/messages`)
     expect(follow.body).toEqual({ v: 1, requestId: 'retry-key-1', text: 'Also the docs' })
@@ -121,7 +138,10 @@ describe('orca cloud bots via main()', () => {
     const gateway = useGateway()
     await main(['cloud', 'bots', 'stop', RUN, '--json'], home)
     expect(lastJson()).toMatchObject({ ok: true, result: { run: { runId: RUN } } })
-    expect(gateway.calls[0]).toMatchObject({ method: 'POST', path: `/v1/team/cloud-bots/runs/${RUN}/stop` })
+    expect(gateway.calls[0]).toMatchObject({
+      method: 'POST',
+      path: `/v1/team/cloud-bots/runs/${RUN}/stop`
+    })
   })
 
   it('says a denied run does not exist, the same as a missing one', async () => {
@@ -141,7 +161,14 @@ describe('orca cloud bots via main()', () => {
   })
 
   it('says cloud bots are unavailable when the gateway is off', async () => {
-    useGateway({ answers: { 'GET /v1/team/cloud-bots': { status: 404, body: { error: { code: 'not_found', message: 'Cloud bots are not available here.' } } } } })
+    useGateway({
+      answers: {
+        'GET /v1/team/cloud-bots': {
+          status: 404,
+          body: { error: { code: 'not_found', message: 'Cloud bots are not available here.' } }
+        }
+      }
+    })
     await main(['cloud', 'bots', 'list', '--json'], home)
     expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_bots_unavailable' } })
   })
@@ -158,7 +185,10 @@ describe('orca cloud bots via main()', () => {
 
   it('offers a retry key when the request may have gone through', async () => {
     useGateway({ offline: true })
-    await main(['cloud', 'bots', 'ask', BOT, '--text', 'hi', '--idempotency-key', 'keep-this-1', '--json'], home)
+    await main(
+      ['cloud', 'bots', 'ask', BOT, '--text', 'hi', '--idempotency-key', 'keep-this-1', '--json'],
+      home
+    )
     const body = lastJson()
     expect(body.error.code).toBe('cloud_unreachable')
     expect(body.error.data.nextSteps[0]).toContain('--idempotency-key keep-this-1')

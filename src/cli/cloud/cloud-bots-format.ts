@@ -80,7 +80,7 @@ const can = (capabilities: readonly string[]) =>
 
 export function formatBotList(value: { bots: BotSummary[] }): string {
   if (value.bots.length === 0) {
-    return "No cloud bots you can use. A team admin sets them up in the Orca app."
+    return 'No cloud bots you can use. A team admin sets them up in the Orca app.'
   }
   return table(
     ['ID', 'NAME', 'STATE', 'YOU CAN'],
@@ -109,7 +109,10 @@ export function formatBot(value: GetBotResponse): string {
   return lines.join('\n')
 }
 
-export function formatRunList(value: { runs: RunSummary[]; nextBefore: number | null }, now: number): string {
+export function formatRunList(
+  value: { runs: RunSummary[]; nextBefore: number | null },
+  now: number
+): string {
   if (value.runs.length === 0) {
     return 'No runs.'
   }
@@ -131,7 +134,11 @@ export function formatRunList(value: { runs: RunSummary[]; nextBefore: number | 
 }
 
 function taskLine(task: TaskView): string {
-  const tests = task.result?.tests ? (task.result.tests.passed ? ', checks passed' : ', checks failed') : ''
+  const tests = task.result?.tests
+    ? task.result.tests.passed
+      ? ', checks passed'
+      : ', checks failed'
+    : ''
   const after = task.dependsOn.length > 0 ? ` after ${task.dependsOn.join(', ')}` : ''
   return `  ${task.taskKey}: ${taskStateLabel(task.state)}${tests}${after} - ${task.title}`
 }
@@ -171,10 +178,17 @@ export function formatRun(run: RunDetail, now: number): string {
   }
   const prs = run.publications.filter((publication) => publication.prUrl)
   if (prs.length > 0) {
-    lines.push('', 'Pull requests:', ...prs.map((publication) => `  ${publication.taskKey}: ${publication.prUrl}`))
+    lines.push(
+      '',
+      'Pull requests:',
+      ...prs.map((publication) => `  ${publication.taskKey}: ${publication.prUrl}`)
+    )
   }
   if (run.payer?.kind === 'agent_login') {
-    lines.push('', `Model: ${run.payer.holderName ?? run.payer.holderUserId ?? 'a teammate'}'s ${run.payer.agent ?? 'agent'} login`)
+    lines.push(
+      '',
+      `Model: ${run.payer.holderName ?? run.payer.holderUserId ?? 'a teammate'}'s ${run.payer.agent ?? 'agent'} login`
+    )
   }
   if (run.stop) {
     lines.push(`Stop requested ${ago(run.stop.requestedAt, now)}.`)
