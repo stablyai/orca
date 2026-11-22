@@ -309,7 +309,13 @@ export const RetryTaskRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
   /** The attempt number the caller saw; the server CASes on it (`attempt_seen_mismatch`). */
-  seenAttemptNo: z.number().int().nonnegative()
+  seenAttemptNo: z.number().int().nonnegative(),
+  /**
+   * Continue the run's published task with these instructions (DESIGN 13.17): allowed on a
+   * `succeeded` task. Errors: 409 attempt_seen_mismatch, taken_over, run_stopped or run_finished;
+   * 503 admission_closed.
+   */
+  instructions: z.string().trim().min(1).max(4_000).optional()
 })
 export const RetryTaskResponse = z.looseObject({ task: TaskView })
 
