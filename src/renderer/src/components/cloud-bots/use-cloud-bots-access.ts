@@ -40,5 +40,7 @@ export function useCloudBotsAccess(): CloudBotsAccess {
     },
     () => pinned
   )
-  return pin ?? fromAccount
+  // The web client has no main process to hold the bots token.
+  const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
+  return pin ?? (bridged ? fromAccount : 'off')
 }
