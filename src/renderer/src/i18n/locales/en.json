@@ -33538,7 +33538,8 @@
       "paused": "Paused",
       "empty": "No cloud bots yet. Make one with New bot → Orca Cloud.",
       "loadFailed": "Couldn’t load cloud bots.",
-      "bots": "Bots"
+      "bots": "Bots",
+      "descriptionHarness": "Works in {{repo}} on Orca Cloud with {{agent}}"
     },
     "runs": {
       "loadFailed": "Couldn’t load runs.",

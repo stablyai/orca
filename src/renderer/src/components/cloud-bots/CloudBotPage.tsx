@@ -23,6 +23,7 @@ import {
   type CloudBotPageView
 } from './cloud-bot-page-open'
 import { CloudBotAskComposer } from './CloudBotAskComposer'
+import { cloudBotHarnessLabel } from './CloudBotAgentField'
 import { CloudBotOrgSettings } from './CloudBotOrgSettings'
 import { CloudBotNeedsYouList } from './CloudBotNeedsYouList'
 import { CloudBotRunContainer } from './CloudBotRunContainer'
@@ -88,9 +89,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
           </DialogTitle>
           <DialogDescription>
             {bot.state === 'ready'
-              ? t('cloudBots.page.description', 'Works in {{repo}} on Orca Cloud', {
-                  repo: bot.value.policy.repo.fullName
-                })
+              ? t(
+                  'cloudBots.page.descriptionHarness',
+                  'Works in {{repo}} on Orca Cloud with {{agent}}',
+                  {
+                    repo: bot.value.policy.repo.fullName,
+                    agent: cloudBotHarnessLabel(bot.value.policy.harness.agent)
+                  }
+                )
               : t(
                   'cloudBots.page.listDescription',
                   'Bots that run on Orca Cloud while your computer is off'

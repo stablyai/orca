@@ -1918,6 +1918,9 @@
       "summary_one": "{{count}} file changed",
       "summary_other": "{{count}} files changed"
     },
+    "page": {
+      "description": "Works in {{repo}} on Orca Cloud"
+    },
     "run": {
       "minutes_one": "{{count}} min of cloud time",
       "minutes_other": "{{count}} min of cloud time"

@@ -5,6 +5,11 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botAgentLabel } from '../bots/bot-presentation'
 
+/** The harness a cloud bot runs (DESIGN 13.20), named as New bot's Agent field names it. */
+export function cloudBotHarnessLabel(agent: string): string {
+  return agent === 'codex' ? botAgentLabel('codex') : botAgentLabel('claude')
+}
+
 export function CloudBotAgentField(): React.JSX.Element {
   const t = useTranslate()
   return (
