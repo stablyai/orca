@@ -100,6 +100,19 @@ export const CLOUD_BOT_STATES = ['draft', 'enabled', 'paused', 'disabled', 'dele
 /** States a client may ask for in PATCH. `deleted` goes through DELETE. */
 export const RequestedBotState = z.enum(['draft', 'enabled', 'paused', 'disabled'])
 
+/** One holder of a capability in `effective.holders`. */
+export const EffectiveHolder = z.looseObject({
+  kind: openEnum(['org_role', 'user', 'requester']),
+  /** `org_role`: member or admin. */
+  ref: z.string().optional(),
+  /** `user`. */
+  userId: UserId.optional(),
+  implicit: z.boolean(),
+  /** What implies it: a capability, `role` or `run`. */
+  via: z.string().optional()
+})
+export type EffectiveHolder = z.infer<typeof EffectiveHolder>
+
 export const BotView = z.looseObject({
   botId: BotId,
   name: z.string(),
@@ -158,7 +171,13 @@ export const GetBotResponse = z.looseObject({
     botRunsOn: openEnum(['orca_cloud']),
     workersRunOn: openEnum(['orca_cloud']),
     /** Where the bot can be reached: one entry per enabled route. */
-    reach: z.array(z.looseObject({ source: openEnum(ROUTE_SOURCES), label: z.string() }))
+    reach: z.array(z.looseObject({ source: openEnum(ROUTE_SOURCES), label: z.string() })),
+    /**
+     * Who holds each capability, explicit grants first (`implicit: false`), then implied holders:
+     * admins (configure, approve via `role`; operate, merge, inspect via `configure`), a configure
+     * grant's principal, and the run requester (operate, `via: 'run'`). Computed by the server.
+     */
+    holders: z.record(z.string(), z.array(EffectiveHolder)).optional()
   }),
   me: MeCapabilities
 })
