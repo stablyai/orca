@@ -65,7 +65,19 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
       effective: {
         botRunsOn: 'orca_cloud',
         workersRunOn: 'orca_cloud',
-        reach: [{ source: 'slack', label: '#payments' }]
+        reach: [{ source: 'slack', label: '#payments' }],
+        holders: {
+          ask: [{ kind: 'org_role', ref: 'member', implicit: false }],
+          approve: [
+            { kind: 'user', userId: USER_B, implicit: false },
+            { kind: 'org_role', ref: 'admin', implicit: true, via: 'role' }
+          ],
+          operate: [
+            { kind: 'org_role', ref: 'admin', implicit: true, via: 'configure' },
+            { kind: 'requester', implicit: true, via: 'run' }
+          ],
+          inspect: [{ kind: 'user', userId: USER_B, implicit: true, via: 'approve' }]
+        }
       },
       me
     }

@@ -64,6 +64,8 @@ export const CLOUD_BOTS_ERROR_CODES = [
   'artifact_expired',
   /** A person holds the workspace (409). */
   'taken_over',
+  /** PUT routes: the Linear organization or GitHub repo isn't the team's. */
+  'route_scope_not_owned',
   /** A route the bot's schedule owns can't be edited directly. */
   'route_managed_by_schedule',
   'push_too_large',
@@ -123,6 +125,7 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   merge_policy_unmet: 409,
   artifact_expired: 410,
   taken_over: 409,
+  route_scope_not_owned: 403,
   route_managed_by_schedule: 409,
   push_too_large: 413,
   unavailable: 503,
