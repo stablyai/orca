@@ -55,7 +55,9 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
             writerGeneration: 2,
             dirtyFiles: 3,
             unpushedCommits: 1,
-            at: T0
+            at: T0,
+            userId: 'user_requester',
+            dismissedAt: null
           }
         }
       ],

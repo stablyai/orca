@@ -41,6 +41,8 @@ export const ArtifactId = prefixedId('cbx')
 export const PublicationId = prefixedId('cbq')
 /** Personal delegation attempts (C1d), minted by the desktop from its dispatch id. */
 export const DelegationAttemptId = prefixedId('cbd')
+/** Bot memory notes (WS-14). */
+export const MemoryId = prefixedId('cby')
 
 /** A task's key inside its run, chosen by the lead's plan (`task_plan`). */
 export const TaskKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, 'task key: [a-z0-9-], 1-48')

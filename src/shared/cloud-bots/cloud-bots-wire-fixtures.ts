@@ -212,10 +212,21 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           actions: ['approve', 'reject']
         },
         {
+          kind: 'handback_saved',
+          botId: BOT,
+          runId: RUN,
+          taskKey: 'fix-retry-test',
+          workspaceId: 'cbw_0123456789abcdef01234567',
+          saved: { ref: 'refs/orca/handback/2', sha: SHA_HEAD, dirtyFiles: 3, unpushedCommits: 1 },
+          title: 'Your unpushed work was saved',
+          createdAt: T0,
+          actions: ['open_saved_work', 'dismiss']
+        },
+        {
           kind: 'memory_proposal',
           botId: BOT,
           runId: RUN,
-          memoryId: 'mem_1',
+          memoryId: 'cby_0123456789abcdef01234567',
           title: 'Keep a memory note?',
           createdAt: T0,
           actions: ['approve', 'reject']

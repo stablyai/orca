@@ -103,10 +103,18 @@ export const RunSummary = z.looseObject({
   title: z.string().optional(),
   outcomeSummary: z.string().nullable().optional(),
   /**
-   * How a finished run ended (DESIGN 13.17): `review_window_ended` is "Orca stopped watching this PR;
-   * it's still open" (14 days without activity); `pr_closed` is closed without merge.
+   * How a finished run ended (DESIGN 13.19, cloud_bot_runs.outcome): `review_window_ended` is "Orca
+   * stopped watching this PR; it's still open" (14 days without activity); `pr_closed` is closed
+   * without merge. `outcomeSummary` is the lead's own text.
    */
-  outcome: openEnum(['merged', 'published', 'pr_closed', 'review_window_ended', 'no_code'])
+  outcome: openEnum([
+    'merged',
+    'pr_closed',
+    'review_window_ended',
+    'stopped',
+    'failed',
+    'completed'
+  ])
     .nullable()
     .optional(),
   /** `waiting_review`: when Orca stops watching the open PR unless something happens first. */
@@ -193,7 +201,10 @@ export const WorkspaceView = z.looseObject({
       writerGeneration: z.number().int().positive(),
       dirtyFiles: z.number().int().nonnegative(),
       unpushedCommits: z.number().int().nonnegative(),
-      at: EpochMs
+      at: EpochMs,
+      /** Whose takeover it was: the only person shown the saved work. */
+      userId: UserId.nullable().optional(),
+      dismissedAt: EpochMs.nullable().optional()
     })
     .nullable()
     .optional()
