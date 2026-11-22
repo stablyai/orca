@@ -1,6 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotRunView } from './CloudBotRunView'
 import { CloudBotRunContainer } from './CloudBotRunContainer'
+import { CloudBotHandbackDialog } from './CloudBotHandbackDialog'
 import { CloudBotNeedsYouList } from './CloudBotNeedsYouList'
 import type { CloudBotRunActions } from './cloud-bot-run-actions'
 import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
@@ -115,4 +116,19 @@ export const error = defineFixture({
       getRun: () => ({ ok: false, error: { code: 'unreachable', status: null } })
     }),
   render: container
+})
+
+export const handbackConfirm = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="h-[300px]">
+      <CloudBotHandbackDialog
+        open
+        onOpenChange={noop}
+        taskTitle="Fix the retry test"
+        workRef={RUNS.takeoverActive.workspaces[0].workRef}
+        onConfirm={noop}
+      />
+    </div>
+  )
 })
