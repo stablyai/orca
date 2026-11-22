@@ -94,7 +94,10 @@ function SlackAppRow({
     <>
       <SettingsInsetRow
         icon={<SlackIcon />}
-        title={t('cloudBots.slack.workspace', 'Slack workspace {{teamId}}', { teamId: app.teamId })}
+        title={
+          app.teamName?.trim() ||
+          t('cloudBots.slack.workspace', 'Slack workspace {{teamId}}', { teamId: app.teamId })
+        }
         detail={appDetail(app, route, t)}
         end={end}
       />

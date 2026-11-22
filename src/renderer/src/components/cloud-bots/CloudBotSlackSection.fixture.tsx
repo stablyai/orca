@@ -14,7 +14,13 @@ const CLOSED: CloudBotSlackConnect = {
   busy: false
 }
 
-type App = { teamId: string; appId: string | null; installed: boolean; expiresAt: number | null }
+type App = {
+  teamId: string
+  teamName?: string | null
+  appId: string | null
+  installed: boolean
+  expiresAt: number | null
+}
 
 function slack(apps: App[], patch: Partial<CloudBotSlack> = {}): CloudBotSlack {
   return {
@@ -62,7 +68,7 @@ export const listening = defineFixture({
   render: () =>
     section(
       slack([
-        { teamId: 'T01ACME', appId: 'A01BOT', installed: true, expiresAt: null },
+        { teamId: 'T01ACME', teamName: 'Acme', appId: 'A01BOT', installed: true, expiresAt: null },
         { teamId: 'T02LABS', appId: 'A02BOT', installed: true, expiresAt: null }
       ]),
       [ROUTE]
