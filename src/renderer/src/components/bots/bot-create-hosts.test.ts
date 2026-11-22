@@ -23,6 +23,7 @@ describe('botCreateHosts', () => {
         { ...environment('paired'), orcaCloudPaired: true },
         { ...environment('vm'), source: 'ephemeral-vm' }
       ],
+      sshTargetLabels: new Map(),
       runtimeStatusByEnvironmentId: new Map(
         ['box', 'owned', 'paired', 'vm'].map((id) => [id, connected()])
       )
