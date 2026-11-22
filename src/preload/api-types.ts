@@ -1,5 +1,6 @@
 import type { AgentApiKeysApi } from './api/agent-api-keys-bridge'
 import type { CloudApiBridge } from './api/cloud-api-bridge'
+import type { CloudBotsApi } from './api/cloud-bots-bridge'
 import type { CloudSecretsApi } from './api/cloud-secrets-bridge'
 import type { LocalCommandsApi } from './api/local-commands-bridge'
 import type { OrcaCloudAgentsApi } from './api/orca-cloud-agents-bridge'
@@ -221,6 +222,8 @@ export type PreloadApi = {
   cloudApi?: CloudApiBridge
   /** Desktop only: Orca Cloud secrets (personal, team, repo) injected into cloud workspaces. */
   cloudSecrets?: CloudSecretsApi
+  /** Desktop only: Orca Cloud Bots (team bots that run on Orca Cloud). */
+  cloudBots?: CloudBotsApi
   /** Desktop only: commands agents in cloud workspaces ask to run on this computer. */
   localCommands?: LocalCommandsApi
   /** Orca Cloud agent accounts: desktop only, states and codes only. */

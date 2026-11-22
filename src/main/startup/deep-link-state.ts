@@ -14,6 +14,10 @@ import {
 } from '../../shared/skills/sharing/skill-share-link'
 import { formatConnectorLinkDeepLink, parseConnectorLinkDeepLink } from './connector-link-deep-link'
 import { PendingDeepLinkState } from './open-routing/skill-share-deep-link-state'
+import {
+  cloudBotRunLinkToken,
+  formatCloudBotRunLink
+} from '../../shared/cloud-bots-ipc/cloud-bots-run-link'
 
 export type DeepLink =
   | { kind: 'skill-share'; shareId: string }
@@ -21,8 +25,13 @@ export type DeepLink =
   | { kind: 'bot'; link: BotDeepLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
+  | { kind: 'cloud-bot-link'; token: string }
 
 function deepLinkOf(value: string): DeepLink | null {
+  const cloudBotToken = cloudBotRunLinkToken(value)
+  if (cloudBotToken) {
+    return { kind: 'cloud-bot-link', token: cloudBotToken }
+  }
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
     return { kind: 'access-request', link: accessRequest }
@@ -52,6 +61,7 @@ export class DeepLinkState {
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
+  private pendingCloudBotLink: string | null = null
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -75,7 +85,9 @@ export class DeepLinkState {
         this.botShares.capture([link.shareId], () => publish?.(link))
         continue
       }
-      if (link.kind === 'bot') {
+      if (link.kind === 'cloud-bot-link') {
+        this.pendingCloudBotLink = link.token
+      } else if (link.kind === 'bot') {
         this.pendingBotLink = link.link
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
@@ -111,6 +123,13 @@ export class DeepLinkState {
     return link
   }
 
+  /** A cloud bot run link from a Slack post; it resolves signed in, in the renderer. */
+  consumeCloudBotLink(): string | null {
+    const token = this.pendingCloudBotLink
+    this.pendingCloudBotLink = null
+    return token
+  }
+
   consumeAccessRequest(): BotAccessRequestDeepLink | null {
     const link = this.pendingAccessRequest
     this.pendingAccessRequest = null
@@ -132,12 +151,14 @@ export class DeepLinkState {
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
+    const cloudBotLink = this.consumeCloudBotLink()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
-      ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])
+      ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
+      ...(cloudBotLink ? [formatCloudBotRunLink(cloudBotLink)] : [])
     ]
   }
 }

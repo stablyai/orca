@@ -23,6 +23,7 @@ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+import { CloudBotPageMount } from '../components/cloud-bots/CloudBotPageMount'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -153,6 +154,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
+      <CloudBotPageMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>

@@ -101,6 +101,7 @@ import { runtimeDownloadsApi } from './api/runtime-downloads-bridge'
 import { cloudSyncApi } from './api/cloud-sync-bridge'
 import { agentApiKeysApi } from './api/agent-api-keys-bridge'
 import { cloudApiBridge } from './api/cloud-api-bridge'
+import { cloudBotsApi } from './api/cloud-bots-bridge'
 import { cloudSecretsApi } from './api/cloud-secrets-bridge'
 import { localCommandsApi } from './api/local-commands-bridge'
 import { orcaCloudAgentsApi } from './api/orca-cloud-agents-bridge'
@@ -230,6 +231,7 @@ const api = {
   agentApiKeys: agentApiKeysApi,
   cloudApi: cloudApiBridge,
   cloudSecrets: cloudSecretsApi,
+  cloudBots: cloudBotsApi,
   localCommands: localCommandsApi,
   orcaCloudAgents: orcaCloudAgentsApi,
   sshAgentSignIn: sshAgentSignInApi,

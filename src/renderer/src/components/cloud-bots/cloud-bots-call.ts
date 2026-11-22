@@ -1,0 +1,60 @@
+// The renderer's one door to Orca Cloud Bots: main holds the bots token and speaks C1.
+import type {
+  CloudBotsFailure,
+  CloudBotsOp,
+  CloudBotsParams,
+  CloudBotsResult,
+  CloudBotsValue
+} from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import type { Translate } from '@/i18n/use-translate'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+
+const NO_BRIDGE: CloudBotsFailure = { code: 'not_available', status: null }
+
+export function cloudBotsCall<K extends CloudBotsOp>(
+  op: K,
+  params: CloudBotsParams<K>
+): Promise<CloudBotsResult<CloudBotsValue<K>>> {
+  const api = window.api.cloudBots
+  return api ? api.call(op, params) : Promise.resolve({ ok: false, error: NO_BRIDGE })
+}
+
+/** One idempotency key per user action; a retry of that action sends the same one. */
+export function newCloudBotsRequestId(): string {
+  return createNonSecureContextUuid()
+}
+
+/** `{v, requestId}` for a mutation; pass the action's id again when retrying it. */
+export function mutation(requestId: string = newCloudBotsRequestId()): {
+  v: 1
+  requestId: string
+} {
+  return { v: 1, requestId }
+}
+
+/** What an inline error says. The server's own words win for server codes; local codes get ours. */
+export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): string {
+  const { code } = failure
+  if (code === 'signed_out' || code === 'unauthenticated') {
+    return t('cloudBots.error.signedOut', 'Sign in to Orca to use Orca Cloud bots.')
+  }
+  if (code === 'not_available') {
+    return t('cloudBots.error.notAvailable', 'Orca Cloud bots aren’t on for this team.')
+  }
+  if (code === 'unreachable') {
+    return t('cloudBots.error.unreachable', 'Can’t reach Orca Cloud. Check your connection.')
+  }
+  if (code === 'team_required') {
+    return t('cloudBots.error.teamRequired', 'Switch to a team to use Orca Cloud bots.')
+  }
+  if (code === 'mfa_required') {
+    return t(
+      'cloudBots.error.mfa',
+      'Your team requires two-step sign-in. Set it up in your Orca account first.'
+    )
+  }
+  if (code === 'invalid_params') {
+    return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
+  }
+  return failure.message ?? t('cloudBots.error.unknown', 'Orca Cloud refused the request.')
+}

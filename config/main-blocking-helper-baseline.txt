@@ -272,6 +272,8 @@
 6 src/main/cli/wsl/wsl-cli-registration-registry.ts
 1 src/main/cli/wsl/wsl-managed-cli.ts
 1 src/main/cloud-api/cloud-api-service.ts
+2 src/main/cloud-bots/cloud-bots-ipc.ts # per cloud-bots call: the active profile's account and team (profile index read), as connector-token-mint.ts and cloud-secrets-ipc.ts do for their calls
+3 src/main/cloud-bots/cloud-bots-token-mint.ts # per bots-token mint (at most every ~5 min per team): the active profile for the session read, as connector-token-mint.ts does
 4 src/main/cloud-secrets/cloud-secrets-ipc.ts
 5 src/main/cloud-ssh/cloud-ssh-main.ts
 1 src/main/cloud-sync/cloud-sync-ipc.ts

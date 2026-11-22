@@ -13,6 +13,11 @@ import {
 import type { CloudWorkspacesService } from './cloud-workspaces-service'
 import { createCloudPairingRecovery } from './cloud-pairing-recovery'
 import { createCloudRecoveryGrantsStore } from './cloud-recovery-grants-store'
+import { CLOUD_BOTS_IPC_CHANNELS } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import {
+  botWorkspaceSessions,
+  setBotWorkspaceRecoveryHooks
+} from '../cloud-bots/bot-workspace-sessions'
 
 const CLOUD_ACCESS_LOST_CHANNEL = 'cloudWorkspaces:accessLost'
 
@@ -45,6 +50,11 @@ export function installCloudPairingRecovery(
       }
     },
     openGrant: async (sandboxId) => {
+      // A taken-over bot workspace re-grants with its access assertions (cloud bots).
+      const bot = await botWorkspaceSessions()?.grantFor(sandboxId)
+      if (bot) {
+        return bot
+      }
       const s = await getService().catch(() => null)
       return s ? s.openGrant(sandboxId) : { ok: false, error: 'not_configured' }
     },
@@ -67,7 +77,10 @@ export function installCloudPairingRecovery(
       await (await getService().catch(() => null))?.revokeGrant(sandboxId, grantId)
     },
     invalidate: (environmentId) => invalidateRuntimeEnvironmentTransport(environmentId),
-    onAccessLost: (environmentId, sandboxId) => {
+    onAccessLost: async (environmentId, sandboxId) => {
+      if (await botWorkspaceSessions()?.accessLost(environmentId, sandboxId)) {
+        return
+      }
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed()) {
           window.webContents.send(CLOUD_ACCESS_LOST_CHANNEL, { environmentId, sandboxId })
@@ -75,7 +88,32 @@ export function installCloudPairingRecovery(
       }
     }
   })
-  setRuntimeEnvironmentRejectionObserver((environmentId, error) =>
+  setBotWorkspaceRecoveryHooks({
+    environmentsBySandbox: async () =>
+      new Map(
+        Object.entries(await readActiveAccountBindings()).map(([sandboxId, binding]) => [
+          sandboxId,
+          binding.environmentId
+        ])
+      ),
+    recover: (environmentId) => recovery.recover(environmentId),
+    closeSession: (environmentId) => invalidateRuntimeEnvironmentTransport(environmentId),
+    notifyEnded: (environmentId, target) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send(CLOUD_BOTS_IPC_CHANNELS.takeoverEnded, {
+            environmentId,
+            ...target
+          })
+        }
+      }
+    }
+  })
+  setRuntimeEnvironmentRejectionObserver((environmentId, error) => {
+    // A bot workspace checks access before any reconnect (a revoke only drops the connection).
+    if (botWorkspaceSessions()?.noteFailure(environmentId)) {
+      return
+    }
     recovery.noteRejected(environmentId, error.code, error.message)
-  )
+  })
 }

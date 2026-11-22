@@ -1,0 +1,36 @@
+import { ipcRenderer } from 'electron'
+import {
+  CLOUD_BOTS_IPC_CHANNELS,
+  type CloudBotsOp,
+  type CloudBotsParams,
+  type CloudBotsResult,
+  type CloudBotsValue,
+  type CloudBotTakeoverEnded,
+  type CloudBotWorkspaceOpened
+} from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+
+/** Desktop only. Orca Cloud Bots through main, which holds the bots token. */
+export type CloudBotsApi = {
+  call: <K extends CloudBotsOp>(
+    op: K,
+    params: CloudBotsParams<K>
+  ) => Promise<CloudBotsResult<CloudBotsValue<K>>>
+  /** Wake and pair a workspace the caller has taken over (operate + active takeover). */
+  openWorkspace: (target: {
+    runId: string
+    workspaceId: string
+  }) => Promise<CloudBotsResult<CloudBotWorkspaceOpened>>
+  /** A taken-over workspace's session was closed because the takeover ended. */
+  onTakeoverEnded: (listener: (event: CloudBotTakeoverEnded) => void) => () => void
+}
+
+export const cloudBotsApi: CloudBotsApi = {
+  call: (op, params) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.call, { op, params }),
+  openWorkspace: (target) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, target),
+  onTakeoverEnded: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: CloudBotTakeoverEnded): void =>
+      listener(payload)
+    ipcRenderer.on(CLOUD_BOTS_IPC_CHANNELS.takeoverEnded, handler)
+    return () => ipcRenderer.removeListener(CLOUD_BOTS_IPC_CHANNELS.takeoverEnded, handler)
+  }
+}

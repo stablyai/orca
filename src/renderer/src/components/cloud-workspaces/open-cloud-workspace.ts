@@ -103,7 +103,7 @@ type OpenCloudWorkspaceOptions = {
   feedback?: false
 }
 
-async function connectAndReveal(
+export async function connectAndReveal(
   environmentId: string,
   name: string,
   options: OpenCloudWorkspaceOptions = {},

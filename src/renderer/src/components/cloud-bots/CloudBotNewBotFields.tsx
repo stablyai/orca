@@ -1,0 +1,231 @@
+// New bot with Orca Cloud picked: where the bot works and how its work reaches GitHub. It replaces
+// the Agent field: a cloud bot runs Claude Code on its own machine, never on a computer of yours.
+import React from 'react'
+import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { InlineError } from '@/components/ui/inline-error'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAppStore } from '@/store'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useTranslate } from '@/i18n/use-translate'
+import { cloudBotsFailureCopy } from './cloud-bots-call'
+import { CloudBotRepoPicker } from './CloudBotRepoPicker'
+import { CloudBotAgentLoginConsent } from './CloudBotAgentLoginConsent'
+import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotPublishPolicyFields'
+import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+
+function openEnvironments(): void {
+  useAppStore.getState().openSettingsTarget({ pane: 'cloud-environments', repoId: null })
+}
+
+function FieldNote({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <p className="text-2xs text-muted-foreground">{children}</p>
+}
+
+function RepoField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
+  const t = useTranslate()
+  const { load } = form
+  const label = (
+    <Label variant="settings" htmlFor="cloud-bot-repo">
+      {t('cloudBots.new.repo', 'Repository')}
+    </Label>
+  )
+  if (load.state === 'loading') {
+    return (
+      <div className="space-y-1">
+        {label}
+        <Skeleton className="h-9 w-full" />
+      </div>
+    )
+  }
+  if (load.state === 'error') {
+    return (
+      <div className="space-y-1">
+        {label}
+        <InlineError
+          density="compact"
+          title={t('cloudBots.new.reposFailed', 'Couldn’t load repositories.')}
+          detail={cloudBotsFailureCopy(load.failure, t)}
+          retryLabel={t('cloudBots.retry', 'Retry')}
+          onRetry={form.reload}
+        />
+      </div>
+    )
+  }
+  if (load.repos.length === 0) {
+    const { installUrl } = load
+    return (
+      <div className="space-y-1">
+        {label}
+        <div className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {t(
+              'cloudBots.new.noRepos',
+              'No repositories yet. Install the Orca GitHub app on the repository this bot works in.'
+            )}
+          </p>
+          {installUrl ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => openAppHttpLink(installUrl, { destination: 'system' })}
+            >
+              {t('cloudBots.new.installApp', 'Install on GitHub')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-1">
+      {label}
+      <CloudBotRepoPicker
+        id="cloud-bot-repo"
+        repos={load.repos}
+        value={form.values.repoId}
+        onChange={form.pickRepo}
+      />
+    </div>
+  )
+}
+
+function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element | null {
+  const t = useTranslate()
+  const { repo, environment } = form
+  if (!repo) {
+    return null
+  }
+  const label = (
+    <Label variant="settings" htmlFor="cloud-bot-environment">
+      {t('cloudBots.new.environment', 'Environment')}
+    </Label>
+  )
+  if (repo.environments.length === 0) {
+    return (
+      <div className="min-w-0 space-y-1">
+        {label}
+        <div className="flex h-9 items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {t('cloudBots.new.noEnvironment', 'None for this repository')}
+          </p>
+          <Button type="button" variant="outline" size="xs" onClick={openEnvironments}>
+            {t('cloudBots.new.setUpEnvironment', 'Set up')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="min-w-0 space-y-1">
+      {label}
+      <Select
+        value={form.values.environmentId ?? undefined}
+        onValueChange={(environmentId) => form.setValues({ environmentId })}
+      >
+        <SelectTrigger
+          id="cloud-bot-environment"
+          className="w-full"
+          aria-invalid={environment?.hasSecrets || undefined}
+        >
+          <SelectValue placeholder={t('cloudBots.new.pickEnvironment', 'Pick one')} />
+        </SelectTrigger>
+        <SelectContent>
+          {repo.environments.map((env) => (
+            <SelectItem key={env.environmentId} value={env.environmentId} disabled={env.hasSecrets}>
+              {env.hasSecrets
+                ? t('cloudBots.new.environmentHasSecrets', '{{name}} (has secrets)', {
+                    name: env.name
+                  })
+                : env.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {repo.environments.some((env) => env.hasSecrets) ? (
+        <FieldNote>
+          {t(
+            'cloudBots.new.environmentSecretsHint',
+            'Environments with secret env vars can’t be used by bots.'
+          )}
+        </FieldNote>
+      ) : null}
+      {environment && !environment.activeBuildId ? (
+        <FieldNote>
+          {t('cloudBots.new.environmentNotBuilt', 'Not built yet; the first run builds it.')}
+        </FieldNote>
+      ) : null}
+    </div>
+  )
+}
+
+export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
+  const t = useTranslate()
+  const { repo, values } = form
+  return (
+    <div className="space-y-3">
+      <RepoField form={form} />
+      {repo ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+          <div className="min-w-0 space-y-1">
+            <Label variant="settings" htmlFor="cloud-bot-base-branch">
+              {t('cloudBots.new.baseBranch', 'Base branch')}
+            </Label>
+            <Input
+              id="cloud-bot-base-branch"
+              variant="code"
+              autoComplete="off"
+              spellCheck={false}
+              value={values.baseBranch}
+              onChange={(event) => form.setValues({ baseBranch: event.target.value })}
+            />
+          </div>
+          <EnvironmentField form={form} />
+        </div>
+      ) : null}
+      <CloudBotAgentLoginConsent
+        link={form.link}
+        consented={values.consented}
+        onConsentedChange={(consented) => form.setValues({ consented })}
+      />
+      <Collapsible>
+        <div className="rounded-lg border border-border">
+          <CollapsibleTrigger variant="summary">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-medium">
+                {t('cloudBots.new.pullRequests', 'Pull requests')}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">
+                {cloudBotPublishSummary(values.publish, t)}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-xs">
+              {t('bots.new.change', 'Change')}
+              <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent animation="height">
+            <div className="px-2.5 pt-1 pb-3">
+              <CloudBotPublishPolicyFields
+                value={values.publish}
+                onChange={(publish) => form.setValues({ publish })}
+                baseBranch={values.baseBranch}
+              />
+            </div>
+          </CollapsibleContent>
+        </div>
+      </Collapsible>
+    </div>
+  )
+}

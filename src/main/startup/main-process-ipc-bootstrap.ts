@@ -85,6 +85,11 @@ export function registerMainProcessIpcHandlers(): void {
   )
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', () => {
+    // Cloud bots don't run on this computer, so the local bots switch doesn't hold their links.
+    const cloudBotLink = state.deepLinks.consumeCloudBotLink()
+    if (cloudBotLink) {
+      return { kind: 'cloud-bot-link', token: cloudBotLink }
+    }
     // Bots off: the link only brings Orca forward.
     if (state.store?.getSettings().botsEnabled === false) {
       state.deepLinks.discardConnectorLinks()

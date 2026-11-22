@@ -25,6 +25,8 @@ import { botAgentLabel, botFolderDisplay } from './bot-presentation'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
+import type { CloudBotPlacement } from '../cloud-bots/cloud-bot-placement'
+import { CloudBotAgentField } from '../cloud-bots/CloudBotAgentField'
 
 /** Where a new bot's home goes, named as the runtime names it among `bots` on that computer. */
 export function botFolderPreview(
@@ -56,7 +58,8 @@ export function BotRunsOnPicker({
   keptPermission,
   onAddHost,
   name,
-  variant = 'row'
+  variant = 'row',
+  cloud
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
@@ -74,6 +77,8 @@ export function BotRunsOnPicker({
   name?: string
   /** `row` is a boxed summary that opens to the fields; `fields` shows Computer and Agent side by side. */
   variant?: 'row' | 'fields'
+  /** New bot's Orca Cloud placement: picked, it takes the Agent field's place. */
+  cloud?: CloudBotPlacement
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, otherAccount } = hostChoice
@@ -145,25 +150,31 @@ export function BotRunsOnPicker({
     <>
       <div className="min-w-0 space-y-1">
         <Label variant={labelVariant}>{t('bots.new.computer', 'Computer')}</Label>
-        <BotComputerPicker hostChoice={hostChoice} onAddHost={onAddHost} />
-        {computerHint ? <p className="text-2xs text-muted-foreground">{computerHint}</p> : null}
+        <BotComputerPicker hostChoice={hostChoice} onAddHost={onAddHost} cloud={cloud} />
+        {computerHint && !cloud?.selected ? (
+          <p className="text-2xs text-muted-foreground">{computerHint}</p>
+        ) : null}
       </div>
-      <div className="min-w-0 space-y-1">
-        <Label variant={labelVariant}>{t('bots.new.agent', 'Agent')}</Label>
-        {noAgentsHint ? (
-          <p className="text-2xs text-muted-foreground">{noAgentsHint}</p>
-        ) : (
-          <BotAgentLaunchPicker
-            key={host.hostId}
-            model={model}
-            choices={choices.length ? choices : [chosen]}
-            value={setup}
-            onChange={onSetupChange}
-            keptPermission={keptPermission}
-            showChatDefaultHint={!fields}
-          />
-        )}
-      </div>
+      {cloud?.selected ? (
+        <CloudBotAgentField />
+      ) : (
+        <div className="min-w-0 space-y-1">
+          <Label variant={labelVariant}>{t('bots.new.agent', 'Agent')}</Label>
+          {noAgentsHint ? (
+            <p className="text-2xs text-muted-foreground">{noAgentsHint}</p>
+          ) : (
+            <BotAgentLaunchPicker
+              key={host.hostId}
+              model={model}
+              choices={choices.length ? choices : [chosen]}
+              value={setup}
+              onChange={onSetupChange}
+              keptPermission={keptPermission}
+              showChatDefaultHint={!fields}
+            />
+          )}
+        </div>
+      )}
       {name !== undefined ? <BotFolderPreview name={name} host={host} /> : null}
     </>
   )

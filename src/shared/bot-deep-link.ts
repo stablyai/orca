@@ -30,6 +30,8 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'connector-link' } & ConnectorLinkDeepLink)
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | { kind: 'bot-share'; shareId: string }
+  /** An Orca Cloud bot's run link from Slack, resolved signed in by the renderer. */
+  | { kind: 'cloud-bot-link'; token: string }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

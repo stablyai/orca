@@ -10,6 +10,8 @@ import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { botCreateHostRows, type BotCreateHostAction } from './bot-create-host-rows'
 import { useServerUpdatable, type BotCreateHostChoice } from './bot-create-hosts'
+import { cloudBotComputerPickerProps } from '../cloud-bots/cloud-bot-computer-picker'
+import type { CloudBotPlacement } from '../cloud-bots/cloud-bot-placement'
 
 function actionLabel(action: BotCreateHostAction, t: Translate): string {
   switch (action) {
@@ -24,10 +26,13 @@ function actionLabel(action: BotCreateHostAction, t: Translate): string {
 
 export function BotComputerPicker({
   hostChoice,
-  onAddHost
+  onAddHost,
+  cloud
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
+  /** Orca Cloud as a placement of its own, beside the computers (New bot only). */
+  cloud?: CloudBotPlacement
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, hosts } = hostChoice
@@ -124,6 +129,7 @@ export function BotComputerPicker({
       onAddSshHost={onAddHost ? () => onAddHost('ssh') : undefined}
       onAddRemoteServer={onAddHost ? () => onAddHost('server') : undefined}
       truncateMiddle
+      {...cloudBotComputerPickerProps(cloud)}
     />
   )
 }

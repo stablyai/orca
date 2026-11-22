@@ -1,0 +1,219 @@
+// What cloud bots wait on you for, in three groups: questions (any asker answers, which unblocks
+// the work), reviews (an approval in Orca, `approval_required` bots only), and fixes (a login, a
+// merge GitHub refused, a PR whose state is unknown). The server picks the items and their actions.
+import React, { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
+import { cloudBotNeedsYouGroup, type CloudBotNeedsYouGroup } from './cloud-bot-run-copy'
+
+export type CloudBotNeedsYouHandlers = {
+  answer: (item: NeedsYouItem, text: string) => Promise<boolean>
+  review: (item: NeedsYouItem) => void
+  /** A server action other than answer and approve, e.g. `check_again` or `use_my_login`. */
+  act: (item: NeedsYouItem, action: string) => void
+  openRun?: (item: NeedsYouItem) => void
+  pending?: ReadonlySet<string>
+}
+
+export function needsYouItemKey(item: NeedsYouItem): string {
+  return `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId ?? item.botId}`
+}
+
+function actionLabel(action: string, t: Translate): string | null {
+  switch (action) {
+    case 'check_again':
+      return t('cloudBots.needs.checkAgain', 'Check again')
+    case 'use_my_login':
+    case 'accept':
+      return t('cloudBots.needs.useMyLogin', 'Use my login')
+    case 'ask_member':
+      return t('cloudBots.needs.askMember', 'Ask a member')
+    case 'publish':
+      return t('cloudBots.needs.publish', 'Open PR')
+    case 'continue_in_own_workspace':
+      return t('cloudBots.run.continue', 'Continue in my own workspace')
+    case 'reverify':
+      return t('cloudBots.merge.reverify', 'Merge the new head')
+    case 'open_settings':
+      return t('cloudBots.needs.openSettings', 'Settings')
+    case 'link_github':
+      return t('cloudBots.needs.linkGithub', 'Link GitHub')
+    default:
+      return null
+  }
+}
+
+function QuestionItem({
+  item,
+  handlers,
+  trailing
+}: {
+  item: NeedsYouItem
+  handlers: CloudBotNeedsYouHandlers
+  trailing?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const send = async (): Promise<void> => {
+    const answer = text.trim()
+    if (!answer || sending) {
+      return
+    }
+    setSending(true)
+    const sent = await handlers.answer(item, answer)
+    setSending(false)
+    if (sent) {
+      setText('')
+    }
+  }
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 pt-0.5 text-sm whitespace-pre-wrap">
+          {item.approval?.prompt ?? item.title}
+        </p>
+        {trailing}
+      </div>
+      <Textarea
+        rows={2}
+        value={text}
+        aria-label={t('cloudBots.needs.answerLabel', 'Answer')}
+        placeholder={t('cloudBots.needs.answerPlaceholder', 'Your answer')}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (isScreenSubmitShortcut(event)) {
+            event.preventDefault()
+            void send()
+          }
+        }}
+      />
+      <div className="flex justify-end">
+        <Button type="submit" size="xs" disabled={sending || !text.trim()}>
+          {t('cloudBots.needs.answer', 'Answer')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function Item({
+  item,
+  handlers,
+  botName
+}: {
+  item: NeedsYouItem
+  handlers: CloudBotNeedsYouHandlers
+  botName?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const group = cloudBotNeedsYouGroup(item.kind)
+  const pending = handlers.pending ?? new Set<string>()
+  const key = needsYouItemKey(item)
+  const openRun =
+    handlers.openRun && item.runId ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="shrink-0"
+        onClick={() => handlers.openRun!(item)}
+      >
+        {t('cloudBots.needs.openRun', 'Open run')}
+      </Button>
+    ) : null
+  return (
+    <li className="space-y-1.5 py-3">
+      {botName ? (
+        <span className="block truncate text-xs text-muted-foreground">{botName}</span>
+      ) : null}
+      {group === 'questions' ? (
+        <QuestionItem item={item} handlers={handlers} trailing={openRun} />
+      ) : (
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 pt-0.5 text-sm">{item.title}</p>
+          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+            {openRun}
+            {item.actions.map((action) => {
+              const label = actionLabel(action, t)
+              return label ? (
+                <Button
+                  key={action}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={pending.has(`${key}:${action}`)}
+                  onClick={() => handlers.act(item, action)}
+                >
+                  {label}
+                </Button>
+              ) : null
+            })}
+            {group === 'reviews' && item.actions.includes('approve') ? (
+              <Button type="button" size="xs" onClick={() => handlers.review(item)}>
+                {t('cloudBots.needs.review', 'Review')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes']
+
+export function CloudBotNeedsYouList({
+  items,
+  handlers,
+  botNames
+}: {
+  items: readonly NeedsYouItem[]
+  handlers: CloudBotNeedsYouHandlers
+  botNames?: ReadonlyMap<string, string>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const heading: Record<CloudBotNeedsYouGroup, string> = {
+    questions: t('cloudBots.needs.questions', 'Questions'),
+    reviews: t('cloudBots.needs.reviews', 'Approvals'),
+    fixes: t('cloudBots.needs.fixes', 'Needs a fix')
+  }
+  if (items.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-muted-foreground">
+        {t('cloudBots.needs.empty', 'Nothing needs you right now.')}
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-4">
+      {GROUP_ORDER.map((group) => {
+        const mine = items.filter((item) => cloudBotNeedsYouGroup(item.kind) === group)
+        return mine.length ? (
+          <section key={group} className="space-y-0.5">
+            <h4 className="text-xs font-medium text-muted-foreground">{heading[group]}</h4>
+            <ul className="divide-y divide-border">
+              {mine.map((item) => (
+                <Item
+                  key={needsYouItemKey(item)}
+                  item={item}
+                  handlers={handlers}
+                  botName={botNames?.get(item.botId)}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null
+      })}
+    </div>
+  )
+}
