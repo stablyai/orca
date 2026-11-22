@@ -325,7 +325,12 @@ export const RetryTaskResponse = z.looseObject({ task: TaskView })
 // POST .../tasks/:taskKey/publish: publish now (an approver on an approval_required bot, or a
 // retry of an auto publication). Answers with the publication it claimed or found.
 export const PublishTaskRequest = MutationOnly
-export const PublishTaskResponse = z.looseObject({ publication: PublicationView })
+// 202 `{state:'reviewing'}` while the broker review runs first; 200 `{publication}` when a
+// publication for the head already exists (DESIGN 7.1).
+export const PublishTaskResponse = z.looseObject({
+  publication: PublicationView.optional(),
+  state: openEnum(['reviewing']).optional()
+})
 
 // POST .../tasks/:taskKey/takeover
 export const TakeoverRequest = MutationOnly

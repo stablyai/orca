@@ -130,6 +130,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
   RetryTaskResponse: [{ task: { ...task, state: 'ready', currentAttemptNo: 2 } }],
   PublishTaskRequest: [req()],
   PublishTaskResponse: [
+    { state: 'reviewing' },
     { publication },
     {
       publication: {
