@@ -13,7 +13,9 @@ import {
   Sha256Hex,
   TaskKey,
   TurnId,
+  MemoryId,
   UserId,
+  WorkspaceId,
   WireVersion,
   openEnum
 } from './cloud-bots-wire-primitives'
@@ -169,6 +171,16 @@ export const NEEDS_YOU_KINDS = [
   'link_github_identity',
   /** The bot proposed a memory note; an approver keeps, edits or rejects it. */
   'memory_proposal',
+  /**
+   * Work saved from a takeover before the bot's forced checkout; shown only to that person
+   * (actions `open_saved_work`, `dismiss`).
+   */
+  'handback_saved',
+  /**
+   * Informational, no actions: a teammate's access to a task ended (member removed, or operate
+   * lost) and the bot resumed. Sent to the run's requester after a forced handback.
+   */
+  'takeover_ended',
   'merge_head_changed',
   'merge_unverifiable',
   /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
@@ -186,7 +198,18 @@ export const NeedsYouItem = z.looseObject({
   approval: ApprovalView.optional(),
   publication: PublicationView.optional(),
   /** `memory_proposal`: the note; its `approval` has kind `memory`. */
-  memoryId: z.string().min(1).max(64).optional(),
+  memoryId: MemoryId.optional(),
+  /** `handback_saved`: the workspace and the work kept on its local ref. */
+  workspaceId: WorkspaceId.optional(),
+  saved: z
+    .looseObject({
+      /** The old allocation kept read-only; absent once it's gone (then only `dismiss`). */
+      sandboxId: z.string().nullable(),
+      retainUntil: EpochMs.nullable(),
+      dirtyFiles: z.number().int().nonnegative().nullable().optional(),
+      unpushedCommits: z.number().int().nonnegative().nullable().optional()
+    })
+    .optional(),
   /** What the caller may do here, as the server decided (for example `answer`, `approve`, `check_again`). */
   actions: z.array(z.string())
 })

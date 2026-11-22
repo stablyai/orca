@@ -5,6 +5,7 @@ import * as z from 'zod'
 import {
   ApprovalId,
   BotId,
+  MemoryId,
   EpochMs,
   RequestId,
   RunId,
@@ -17,7 +18,7 @@ export const MEMORY_STATES = ['proposed', 'approved', 'rejected', 'deleted'] as 
 export const MemoryText = z.string().trim().min(1).max(1_000)
 
 export const MemoryView = z.looseObject({
-  memoryId: z.string().min(1).max(64),
+  memoryId: MemoryId,
   botId: BotId,
   text: z.string(),
   why: z.string().nullable(),

@@ -212,10 +212,36 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           actions: ['approve', 'reject']
         },
         {
+          kind: 'handback_saved',
+          botId: BOT,
+          runId: RUN,
+          taskKey: 'fix-retry-test',
+          workspaceId: 'cbw_0123456789abcdef01234567',
+          saved: {
+            sandboxId: 'sbx_old',
+            retainUntil: T0 + 7 * 86_400_000,
+            dirtyFiles: 3,
+            unpushedCommits: 1
+          },
+          title:
+            'Your old workspace is kept read-only until Nov 29. Open it to recover unpushed work.',
+          createdAt: T0,
+          actions: ['open_saved_work', 'dismiss']
+        },
+        {
+          kind: 'takeover_ended',
+          botId: BOT,
+          runId: RUN,
+          taskKey: 'fix-retry-test',
+          title: "A teammate's access to Fix the retry test ended; the bot resumed.",
+          createdAt: T0,
+          actions: []
+        },
+        {
           kind: 'memory_proposal',
           botId: BOT,
           runId: RUN,
-          memoryId: 'mem_1',
+          memoryId: 'cby_0123456789abcdef01234567',
           title: 'Keep a memory note?',
           createdAt: T0,
           actions: ['approve', 'reject']

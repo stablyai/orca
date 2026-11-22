@@ -18,7 +18,7 @@ import {
 const { secretNames: _secretNames, ...policyRevisionExported } = policyView
 
 const memory = {
-  memoryId: 'mem_1',
+  memoryId: 'cby_0123456789abcdef01234567',
   botId: BOT,
   text: 'The payments service tests need TZ=UTC.',
   why: 'Two runs failed on the clock.',
@@ -44,6 +44,9 @@ export const CLOUD_BOTS_MEMORY_EXPORT_FIXTURES: Readonly<Record<string, readonly
   ],
   DeleteMemoryRequest: [req()],
   DeleteMemoryResponse: [{ deleted: true }],
+  // cloud-bots-handback-wire.ts
+  DismissHandbackSavedRequest: [req(), req({ sandboxId: 'sbx_old' })],
+  DismissHandbackSavedResponse: [{ dismissed: true }],
   // cloud-bots-export-wire.ts
   ExportBotQuery: [{}, { before: T0 }],
   ExportBotResponse: [

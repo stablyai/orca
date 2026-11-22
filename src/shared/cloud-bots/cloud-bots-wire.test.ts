@@ -8,6 +8,7 @@ import * as merge from './cloud-bots-merge-wire'
 import * as memory from './cloud-bots-memory-wire'
 import * as exportWire from './cloud-bots-export-wire'
 import * as artifactWire from './cloud-bots-artifact-wire'
+import * as handback from './cloud-bots-handback-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
 import * as conversation from './cloud-bots-conversation-wire'
@@ -25,6 +26,7 @@ const modules = {
   memory,
   exportWire,
   artifactWire,
+  handback,
   conversation,
   runWire,
   errors,
@@ -93,6 +95,18 @@ describe('cloud bots wire versioning rules', () => {
     expect(parsed.waitReason).toBe('unknown')
     expect(Object.entries(parsed)).toContainEqual(['futureField', { x: 1 }])
     expect(parsed.me.capabilities).toEqual(['inspect', 'unknown'])
+  })
+
+  it('policy budgets default and cap from the shared constants', () => {
+    const budgets = policy.PolicyBudgets.parse({ runMaxComputeMin: 60 })
+    expect(budgets.maxConcurrentWorkers).toBe(policy.POLICY_BUDGET_DEFAULTS.maxConcurrentWorkers)
+    expect(budgets.maxTasksPerRun).toBe(policy.POLICY_BUDGET_DEFAULTS.maxTasksPerRun)
+    expect(
+      policy.PolicyBudgets.safeParse({
+        runMaxComputeMin: 60,
+        maxConcurrentWorkers: policy.POLICY_BUDGET_MAXIMA.maxConcurrentWorkers + 1
+      }).success
+    ).toBe(false)
   })
 
   it('error codes all have a status', () => {
