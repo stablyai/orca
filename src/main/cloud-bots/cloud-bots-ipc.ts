@@ -14,6 +14,7 @@ import { getCloudWorkspacesService } from '../ipc/cloud-workspaces'
 import { createCloudBotsClient, isCloudBotsOp, type CloudBotsClient } from './cloud-bots-client'
 import { createBotWorkspaceOpener, recoveryGrantOf } from './bot-workspace-open'
 import { createBotWorkspaceSessions, setBotWorkspaceSessions } from './bot-workspace-sessions'
+import { createBotWorkspaceStore } from './bot-workspace-store'
 import {
   activeBotsIdentity,
   botsTokenEndpoint,
@@ -113,7 +114,8 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
                     }
                   : result
               ),
-          openGrant: async (target) => recoveryGrantOf(await opener.open(target))
+          openGrant: async (target) => recoveryGrantOf(await opener.open(target)),
+          store: createBotWorkspaceStore(userDataPath)
         })
       : null
   setBotWorkspaceSessions(sessions)
@@ -127,7 +129,7 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
     }
     const opened = await opener.open(target.data)
     if (opened.ok) {
-      sessions?.remember(opened.value.sandboxId, target.data)
+      await sessions?.remember(opened.value.sandboxId, target.data)
     }
     return opened
   })

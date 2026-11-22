@@ -6,7 +6,22 @@ const TARGET = {
   workspaceId: 'cbw_0123456789abcdef01234567'
 }
 
-function setup(access: 'ok' | 'ended' | 'fencing') {
+function memoryStore(saved: Record<string, typeof TARGET> = {}) {
+  const entries = new Map(Object.entries(saved))
+  return {
+    entries,
+    load: async () => new Map(entries),
+    set: async (sandboxId: string, target: typeof TARGET | null) => {
+      if (target) {
+        entries.set(sandboxId, target)
+      } else {
+        entries.delete(sandboxId)
+      }
+    }
+  }
+}
+
+function setup(access: 'ok' | 'ended' | 'fencing', store = memoryStore()) {
   let clock = 1_795_000_000_000
   const checkAccess = vi.fn(async () =>
     access === 'ok'
@@ -31,25 +46,35 @@ function setup(access: 'ok' | 'ended' | 'fencing') {
   const sessions = createBotWorkspaceSessions({
     checkAccess,
     openGrant: vi.fn(),
+    store,
     now: () => clock
   })
-  sessions.remember('sbx_1', TARGET)
-  return { sessions, checkAccess, hooks, advance: (ms: number) => (clock += ms) }
+  return { sessions, checkAccess, hooks, store, advance: (ms: number) => (clock += ms) }
 }
 
 describe('bot workspace sessions on a dropped connection', () => {
   it('closes the session and says the takeover ended when access is gone', async () => {
-    const { sessions, hooks } = setup('ended')
+    const { sessions, hooks, store } = setup('ended')
+    await sessions.remember('sbx_1', TARGET)
     await sessions.noteFailure('env_bot')
     expect(hooks.recover).not.toHaveBeenCalled()
     expect(hooks.closeSession).toHaveBeenCalledWith('env_bot')
     expect(hooks.notifyEnded).toHaveBeenCalledWith('env_bot', TARGET)
-    // Forgotten: a later failure is an ordinary server's again.
+    // Forgotten, on disk too: a later failure is an ordinary server's again.
     expect(sessions.noteFailure('env_bot')).toBeNull()
+    expect(store.entries.size).toBe(0)
+  })
+
+  it('still checks access for a workspace opened before a restart', async () => {
+    const { sessions, hooks } = setup('ended', memoryStore({ sbx_1: TARGET }))
+    await sessions.ready()
+    await sessions.noteFailure('env_bot')
+    expect(hooks.notifyEnded).toHaveBeenCalledWith('env_bot', TARGET)
   })
 
   it('wakes, re-pairs and reconnects through the recovery while the takeover holds', async () => {
     const { sessions, hooks } = setup('ok')
+    await sessions.remember('sbx_1', TARGET)
     await sessions.noteFailure('env_bot')
     expect(hooks.recover).toHaveBeenCalledWith('env_bot')
     expect(hooks.closeSession).not.toHaveBeenCalled()
@@ -57,6 +82,7 @@ describe('bot workspace sessions on a dropped connection', () => {
 
   it('waits while the takeover is still fencing, and checks once per burst of failures', async () => {
     const { sessions, checkAccess, hooks, advance } = setup('fencing')
+    await sessions.remember('sbx_1', TARGET)
     await Promise.all([sessions.noteFailure('env_bot'), sessions.noteFailure('env_bot')])
     expect(sessions.noteFailure('env_bot')).toBeNull()
     expect(checkAccess).toHaveBeenCalledTimes(1)
