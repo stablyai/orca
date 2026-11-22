@@ -37,6 +37,8 @@ import {
   NeedsYouResponse,
   PostMessageRequest,
   PostMessageResponse,
+  RunLinkResponse,
+  RunLinkToken,
   StartConversationRequest,
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
@@ -53,7 +55,6 @@ import {
   RunBoard
 } from '../cloud-bots/cloud-bots-board-wire'
 import type { CloudBotsOp } from './cloud-bots-ipc-contract'
-import { RunLinkResponse, RunLinkToken } from './cloud-bots-run-link'
 import {
   BASE,
   CheckId,

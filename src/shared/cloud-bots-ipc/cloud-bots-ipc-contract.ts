@@ -36,6 +36,7 @@ import type {
   NeedsYouResponse,
   PostMessageRequest,
   PostMessageResponse,
+  RunLinkResponse,
   StartConversationRequest,
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
@@ -60,7 +61,6 @@ import type {
   WorkspaceAccessRequest,
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
-import type { RunLinkResponse } from './cloud-bots-run-link'
 import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
 import type { ListRepoOptionsResponse, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
 import type {
