@@ -203,10 +203,11 @@ export const NeedsYouItem = z.looseObject({
   workspaceId: WorkspaceId.optional(),
   saved: z
     .looseObject({
-      ref: z.string(),
-      sha: GitSha,
-      dirtyFiles: z.number().int().nonnegative(),
-      unpushedCommits: z.number().int().nonnegative()
+      /** The old allocation kept read-only; absent once it's gone (then only `dismiss`). */
+      sandboxId: z.string().nullable(),
+      retainUntil: EpochMs.nullable(),
+      dirtyFiles: z.number().int().nonnegative().nullable().optional(),
+      unpushedCommits: z.number().int().nonnegative().nullable().optional()
     })
     .optional(),
   /** What the caller may do here, as the server decided (for example `answer`, `approve`, `check_again`). */

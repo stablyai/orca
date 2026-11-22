@@ -217,8 +217,14 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           runId: RUN,
           taskKey: 'fix-retry-test',
           workspaceId: 'cbw_0123456789abcdef01234567',
-          saved: { ref: 'refs/orca/handback/2', sha: SHA_HEAD, dirtyFiles: 3, unpushedCommits: 1 },
-          title: 'Your unpushed work was saved',
+          saved: {
+            sandboxId: 'sbx_old',
+            retainUntil: T0 + 7 * 86_400_000,
+            dirtyFiles: 3,
+            unpushedCommits: 1
+          },
+          title:
+            'Your old workspace is kept read-only until Nov 29. Open it to recover unpushed work.',
           createdAt: T0,
           actions: ['open_saved_work', 'dismiss']
         },

@@ -191,22 +191,27 @@ export const WorkspaceView = z.looseObject({
   /** When the kept disk is deleted; null when none is kept. */
   diskUntil: EpochMs.nullable().optional(),
   /**
-   * A person's unpushed work saved to the disk's local ref before a forced checkout after a
-   * handback; recoverable by taking over again (WS-14).
+   * One entry per takeover whose old disk is kept read-only after a forced handback, so its owner
+   * can recover unpushed work (DESIGN 13.19, WS-14).
    */
   handbackSaved: z
-    .looseObject({
-      ref: z.string(),
-      sha: GitSha,
-      writerGeneration: z.number().int().positive(),
-      dirtyFiles: z.number().int().nonnegative(),
-      unpushedCommits: z.number().int().nonnegative(),
-      at: EpochMs,
-      /** Whose takeover it was: the only person shown the saved work. */
-      userId: UserId.nullable().optional(),
-      dismissedAt: EpochMs.nullable().optional()
-    })
-    .nullable()
+    .array(
+      z.looseObject({
+        /** The old allocation kept read-only; null once it's gone. */
+        sandboxId: z.string().nullable(),
+        retainUntil: EpochMs.nullable(),
+        writerGeneration: z.number().int().positive().nullable(),
+        dirtyFiles: z.number().int().nonnegative().nullable(),
+        unpushedCommits: z.number().int().nonnegative().nullable(),
+        at: EpochMs.nullable(),
+        /** Whose takeover it was: the only person shown the saved work. */
+        userId: UserId.nullable(),
+        dismissedAt: EpochMs.nullable().optional(),
+        /** Legacy shape only: the local ref and commit the work was saved to. */
+        ref: z.string().optional(),
+        sha: GitSha.optional()
+      })
+    )
     .optional()
 })
 export type WorkspaceView = z.infer<typeof WorkspaceView>

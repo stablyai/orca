@@ -4,6 +4,11 @@ import * as z from 'zod'
 import { RequestId, WireVersion } from './cloud-bots-wire-primitives'
 
 // POST /v1/cloud-bots/workspaces/:workspaceId/handback-saved/dismiss: idempotent, and 404 for
-// anyone but the person whose takeover it was.
-export const DismissHandbackSavedRequest = z.strictObject({ v: WireVersion, requestId: RequestId })
+// anyone but the person whose takeover it was. Each takeover keeps its own old disk: `sandboxId`
+// picks one, and may be omitted when the caller has only one.
+export const DismissHandbackSavedRequest = z.strictObject({
+  v: WireVersion,
+  requestId: RequestId,
+  sandboxId: z.string().min(1).max(128).optional()
+})
 export const DismissHandbackSavedResponse = z.looseObject({ dismissed: z.literal(true) })

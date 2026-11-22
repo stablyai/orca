@@ -45,7 +45,7 @@ export const CLOUD_BOTS_MEMORY_EXPORT_FIXTURES: Readonly<Record<string, readonly
   DeleteMemoryRequest: [req()],
   DeleteMemoryResponse: [{ deleted: true }],
   // cloud-bots-handback-wire.ts
-  DismissHandbackSavedRequest: [req()],
+  DismissHandbackSavedRequest: [req(), req({ sandboxId: 'sbx_old' })],
   DismissHandbackSavedResponse: [{ dismissed: true }],
   // cloud-bots-export-wire.ts
   ExportBotQuery: [{}, { before: T0 }],
