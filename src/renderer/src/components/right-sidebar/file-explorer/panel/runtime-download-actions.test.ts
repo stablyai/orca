@@ -74,8 +74,8 @@ describe('outcomeState', () => {
 
 describe('row action visibility', () => {
   it('offers folder downloads on runtime hosts without an SSH connection', () => {
-    expect(shouldShowRemoteDownloadAction(node('src', true), null, null, false, true)).toBe(true)
-    expect(shouldShowRemoteDownloadAction(node('src', true), null, null, false, false)).toBe(false)
+    expect(shouldShowRemoteDownloadAction(node('src', true), null, null, true)).toBe(true)
+    expect(shouldShowRemoteDownloadAction(node('src', true), null, null, false)).toBe(false)
   })
 
   it('hides Open on This Computer for folders, SSH and runnable files', () => {

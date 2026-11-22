@@ -9,7 +9,6 @@ export function StatusBarCardToggle({
   tooltip,
   ariaLabel,
   expanded,
-  iconOnly,
   onToggle
 }: {
   icon: React.ReactNode
@@ -17,7 +16,6 @@ export function StatusBarCardToggle({
   tooltip: React.ReactNode
   ariaLabel: string
   expanded: boolean
-  iconOnly: boolean
   onToggle: () => void
 }): React.JSX.Element {
   return (
@@ -31,7 +29,7 @@ export function StatusBarCardToggle({
           aria-expanded={expanded}
         >
           {icon}
-          {!iconOnly && <span className="text-[11px] tabular-nums">{label}</span>}
+          <span className="text-[11px] tabular-nums">{label}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>

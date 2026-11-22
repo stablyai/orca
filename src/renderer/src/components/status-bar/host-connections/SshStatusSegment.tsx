@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { MonitorSmartphone, Server } from 'lucide-react'
+import { Server } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import {
   selectOrcaCloudHiddenHostIds,
@@ -48,20 +49,14 @@ import { RuntimeRepairDialog } from '../../runtime-access/RuntimeRepairDialog'
 import { runtimeEnvironmentDisplayName } from '../../../../../shared/remote-runtime/host-catalog/orca-cloud-environment-name'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 
-export function SshStatusSegment({
-  compact,
-  iconOnly
-}: {
-  compact: boolean
-  iconOnly: boolean
-}): React.JSX.Element | null {
+export function SshStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   // Another team's cloud sandboxes are not this team's hosts (same scope as the sidebar, #722).
   const hiddenCloudHostIds = useAppStore(selectOrcaCloudHiddenHostIds)
   const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
@@ -224,27 +219,19 @@ export function SshStatusSegment({
             'Remote host connection status'
           )}
         >
-          {iconOnly ? (
-            <MonitorSmartphone className="size-3" />
-          ) : (
-            <>
-              <Server className="size-3" />
-              {!compact && (
-                <span className="inline-grid text-2xs tabular-nums">
-                  {/* Reserve both localized forms so count changes don't resize the bar. */}
-                  <span aria-hidden className="invisible col-start-1 row-start-1">
-                    {connectedHostCountLabel(1, t)}
-                  </span>
-                  <span aria-hidden className="invisible col-start-1 row-start-1">
-                    {connectedHostCountLabel(Math.max(99, statuses.length), t)}
-                  </span>
-                  <span className="col-start-1 row-start-1">
-                    {connectedHostCountLabel(connectedHostCount, t)}
-                  </span>
-                </span>
-              )}
-            </>
-          )}
+          <Server className="size-3" />
+          <span className="inline-grid text-2xs tabular-nums">
+            {/* Reserve both localized forms so count changes don't resize the bar. */}
+            <span aria-hidden className="invisible col-start-1 row-start-1">
+              {connectedHostCountLabel(1, t)}
+            </span>
+            <span aria-hidden className="invisible col-start-1 row-start-1">
+              {connectedHostCountLabel(Math.max(99, statuses.length), t)}
+            </span>
+            <span className="col-start-1 row-start-1">
+              {connectedHostCountLabel(connectedHostCount, t)}
+            </span>
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

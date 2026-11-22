@@ -61,7 +61,6 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'deleteShortcutLabel'
   | 'connectionId'
   | 'runtimeDownloadContext'
-  | 'supportsFolderDownload'
   | 'canOpenInOrcaBrowser'
   | 'canCollapseFolderSubtree'
   | 'targetDir'
@@ -86,7 +85,6 @@ export function FileExplorerRowContextMenu({
   deleteShortcutLabel,
   connectionId,
   runtimeDownloadContext,
-  supportsFolderDownload,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
   targetDir,
@@ -116,7 +114,6 @@ export function FileExplorerRowContextMenu({
     node,
     connectionId,
     runtimeDownloadContext,
-    supportsFolderDownload,
     canStreamFromRuntime
   )
   const showOpenLocallyAction = shouldShowOpenLocallyAction(
@@ -148,7 +145,8 @@ export function FileExplorerRowContextMenu({
       void startRuntimeDownload(node, runtimeDownloadContext, 'save')
       return
     }
-    const downloadTarget = connectionId || runtimeDownloadContext
+    // The runtime serves the bytes; a bare SSH connection id no longer has a route.
+    const downloadTarget = runtimeDownloadContext ?? connectionId
     if (!downloadTarget) {
       return
     }

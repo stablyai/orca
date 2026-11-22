@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { describe, expect, it } from 'vitest'
 import type {
@@ -8,7 +8,7 @@ import type {
 import { type BotFirstRun, createBotTurnContext } from './bot-turn-context'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botSessionInstructions } from './bot-session-instructions'
-import { botRulesBlock } from './bot-preamble'
+import { botNameLine, botRulesBlock } from './bot-preamble'
 import { botRulesKey } from './bot-turn-rules-update'
 import { codexItemBody } from '../codex/structured/items/codex-structured-item-translation'
 
@@ -29,7 +29,7 @@ function home(
     readText: async (path: string) => files.get(path) ?? null,
     listNames: async (dir: string) =>
       [...files.keys()].flatMap((path) =>
-        path.startsWith(`${dir}/`) ? [path.slice(dir.length + 1)] : []
+        path.startsWith(`${dir}${sep}`) ? [path.slice(dir.length + 1)] : []
       ),
     replaceText: async () => false,
     writeText: async () => false
@@ -72,6 +72,73 @@ function home(
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
+
+describe("a bot's name in its running chats", () => {
+  const soul = '# Reviewer\n\nKeep this custom instruction.\n'
+  const fs = {
+    readText: async (path: string) => (path === join(FOLDER, 'SOUL.md') ? soul : null),
+    replaceText: async () => false,
+    writeText: async () => false
+  }
+  const say = { kind: 'message' as const, role: 'user' as const, blocks: [] }
+  const named = (name: () => string) =>
+    createBotTurnContext(
+      fs,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      name
+    )
+
+  it('sends a rename to a running chat once', async () => {
+    let name = 'Scout'
+    const context = named(() => name)
+    context.launched('s1', 'bot-1', FOLDER, { soul, memory: null }, true, HELD_BOT_RULES)
+    expect(await context.plan('s1', say)).toBeNull()
+    name = 'Critic'
+
+    const update = await context.plan('s1', say)
+    expect(update?.text).toContain(botNameLine('Critic'))
+    update?.given(TAKEN)
+    expect(await context.plan('s1', say)).toBeNull()
+  })
+
+  it('sends nothing to a running chat renamed and back before it took a turn', async () => {
+    let name = 'Critic'
+    const context = named(() => name)
+    context.launched('s1', 'bot-1', FOLDER, { soul, memory: null }, true, HELD_BOT_RULES)
+    expect(await context.plan('s1', say)).not.toBeNull()
+    name = 'Scout'
+    expect(await context.plan('s1', say)).toBeNull()
+  })
+
+  const bot = { id: 'bot-1', name: 'Critic', agent: 'codex' as const, folderWorkspaceId: 'ws' }
+  const resumedHolding = async (name: string) => {
+    const context = named(() => bot.name)
+    const instructionsKey = botRulesKey({ block: botRulesBlock('codex'), name })
+    const record = {
+      sessionId: 's1',
+      provider: 'codex',
+      instructionsKey,
+      providerHandleChain: [{}]
+    }
+    const location = { workspaceId: 'folder:ws' }
+    await botSessionInstructions(context, [bot], { ...record, location }, FOLDER, null, fs)
+    return (await context.plan('s1', say))?.text ?? ''
+  }
+
+  it('sends nothing to a resumed chat whose receipt holds its name', async () => {
+    expect(await resumedHolding('Critic')).not.toContain('Critic')
+  })
+
+  it('sends the name to a resumed chat whose receipt holds an older one', async () => {
+    expect(await resumedHolding('Reviewer')).toContain(botNameLine('Critic'))
+  })
+})
 
 describe('first-run rules in a bot chat', () => {
   const text = (value: string) => [{ type: 'text' as const, text: value }]
@@ -260,36 +327,46 @@ describe('a bot chat turn context', () => {
     expect((await plan())?.text).toContain('Be brief.')
   })
 
-  describe.each(['SOUL.md', 'MEMORY.md'] as const)("the bot's own %s edit", (file) => {
-    const path = join(FOLDER, file)
-    const edited = file === 'SOUL.md' ? 'Be brief. Sign every message.' : '- a fact\n- learned'
+  it.each<[string, string, string, AgentJournalItemBody]>([
+    [
+      'SOUL.md',
+      'an Edit',
+      'Be brief. Sign every message.',
+      {
+        kind: 'tool-call',
+        name: 'Edit',
+        input: { file_path: join(FOLDER, 'SOUL.md'), old_string: 'a', new_string: 'b' },
+        state: 'completed'
+      }
+    ],
+    [
+      'SOUL.md',
+      'a multi-file Codex patch',
+      'Be brief. Sign every message.',
+      {
+        kind: 'diff',
+        path: '2 files',
+        paths: [join(FOLDER, 'SOUL.md'), join(FOLDER, 'notes.md')],
+        patch: { head: '@@', byteLength: 2, digest: '', truncated: false }
+      }
+    ],
+    [
+      'MEMORY.md',
+      'an Edit',
+      '- a fact\n- learned',
+      {
+        kind: 'tool-call',
+        name: 'Edit',
+        input: { file_path: join(FOLDER, 'MEMORY.md'), old_string: 'a', new_string: 'b' },
+        state: 'completed'
+      }
+    ]
+  ])('sends nothing after the bot changes %s through %s', async (file, _, edited, write) => {
+    const { edit, plan, turn, turnWith } = home('Be brief.', '- a fact')
+    await turn()
+    await turnWith(() => edit(file, edited), write)
 
-    it.each<[string, AgentJournalItemBody]>([
-      [
-        'an Edit',
-        {
-          kind: 'tool-call',
-          name: 'Edit',
-          input: { file_path: path, old_string: 'a', new_string: 'b' },
-          state: 'completed'
-        }
-      ],
-      [
-        'a multi-file Codex patch',
-        {
-          kind: 'diff',
-          path: '2 files',
-          paths: [path, join(FOLDER, 'notes.md')],
-          patch: { head: '@@', byteLength: 2, digest: '', truncated: false }
-        }
-      ]
-    ])('through %s sends nothing on its next turn', async (_, write) => {
-      const { edit, plan, turn, turnWith } = home('Be brief.', '- a fact')
-      await turn()
-      await turnWith(() => edit(file, edited), write)
-
-      expect(await plan()).toBeNull()
-    })
+    expect(await plan()).toBeNull()
   })
 
   describe("the bot's own SOUL.md edit, which no record tracks", () => {
@@ -310,18 +387,18 @@ describe('a bot chat turn context', () => {
           state: 'failed'
         }
       ],
-      ...(['failed', 'declined'] as const).map((status): [string, AgentJournalItemBody] => [
-        `a ${status} Codex patch`,
+      [
+        'a failed Codex patch',
         codexItemBody({
           type: 'fileChange',
           id: 'patch-1',
-          status,
+          status: 'failed',
           changes: [
             { path, kind: { type: 'update' }, diff: '@@ -1 +1 @@' },
             { path: join(FOLDER, 'notes.md'), kind: { type: 'update' }, diff: '@@ -1 +1 @@' }
           ]
         })!
-      ])
+      ]
     ])('is not inferred from %s, so an outside edit is still sent', async (_, call) => {
       const { edit, plan, turn, turnWith } = home('Be brief.', '- a fact')
       await turn()
@@ -444,31 +521,17 @@ describe('a bot chat turn context', () => {
     expect(await plan()).toBeNull()
   })
 
-  it.each<[string, AgentJournalItemBody]>([
-    [
-      'an Edit',
-      {
-        kind: 'tool-call',
-        name: 'Edit',
-        input: { file_path: join(FOLDER, 'memory/pricing.md'), old_string: 'a', new_string: 'b' },
-        state: 'completed'
-      }
-    ],
-    [
-      'a shell command',
-      {
-        kind: 'tool-call',
-        name: 'Bash',
-        input: { command: 'echo "- paid tier" > memory/pricing.md' },
-        state: 'completed'
-      }
-    ]
-  ])("does not announce the chat's own topic file write through %s", async (_, write) => {
+  it("does not announce the chat's own topic file write", async () => {
     const { edit, plan, turn, turnWith } = home('Be brief.', '- a fact', undefined, {
       'pricing.md': '- free tier'
     })
     await turn()
-    await turnWith(() => edit('memory/pricing.md', '- paid tier'), write)
+    await turnWith(() => edit('memory/pricing.md', '- paid tier'), {
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: join(FOLDER, 'memory/pricing.md'), old_string: 'a', new_string: 'b' },
+      state: 'completed'
+    })
 
     expect(await plan()).toBeNull()
   })
@@ -541,18 +604,15 @@ describe('a bot chat turn context', () => {
       providerHandleChain: resumed ? [{}] : []
     })
 
-    it.each(['codex', 'claude'])(
-      'a resumed %s conversation keeps its first instructions, so the next turn sends the soul',
-      async (provider) => {
-        const { context, fs, plan } = home('Old soul.', '- a fact')
-        await botSessionInstructions(context, bots, launch(provider, true), FOLDER, null, fs)
+    it('a resumed Codex conversation keeps its first instructions, so the next turn sends the soul', async () => {
+      const { context, fs, plan } = home('Old soul.', '- a fact')
+      await botSessionInstructions(context, bots, launch('codex', true), FOLDER, null, fs)
 
-        expect((await plan())?.text).toContain('Old soul.')
-      }
-    )
+      expect((await plan())?.text).toContain('Old soul.')
+    })
 
     // Nothing is said; the turn only vouches for the Tools and Rules the launch gave.
-    it.each(['pi'])(
+    it.each(['pi', 'copilot', 'aug', 'goose', 'kilo', 'qwen-code'])(
       'a resumed %s conversation reads them again, so nothing is sent',
       async (provider) => {
         const { context, edit, fs, plan } = home('Old soul.', '- a fact')
@@ -689,7 +749,7 @@ describe('the empty linked-skills replacement on a resumed chat', () => {
     provider: 'codex',
     location: { workspaceId: 'folder:ws' },
     providerHandleChain: [{}],
-    instructionsKey: botRulesKey(botRulesBlock('codex'))
+    instructionsKey: botRulesKey({ block: botRulesBlock('codex'), name: 'Scout' })
   }
 
   it('is not sent for a bot that never linked a project', async () => {

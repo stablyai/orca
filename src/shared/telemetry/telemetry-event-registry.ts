@@ -1,3 +1,4 @@
+import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import {
   onboardingLanguagePickerOpenedSchema,
   onboardingLanguageChangedSchema,
@@ -275,6 +276,8 @@ export const eventSchemas = {
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   plugin_installed: pluginInstalledSchema,
+
+  codex_history_move_status: codexHistoryMoveStatusSchema,
 
   ...browserExtensionsEventSchemas,
 

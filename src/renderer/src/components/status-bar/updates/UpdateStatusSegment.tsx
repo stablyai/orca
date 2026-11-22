@@ -6,12 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
 
 // Always expose the collapsed update card so pending downloads and installs remain reachable.
-export function UpdateStatusSegment({
-  iconOnly
-}: {
-  compact: boolean
-  iconOnly: boolean
-}): React.JSX.Element | null {
+export function UpdateStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const status = useAppStore((s) => s.updateStatus)
   const collapsed = useAppStore((s) => s.updateCardCollapsed)
@@ -106,7 +101,6 @@ export function UpdateStatusSegment({
       tooltip={segment.tooltip}
       ariaLabel={segment.ariaLabel}
       expanded={!collapsed}
-      iconOnly={iconOnly}
       onToggle={() => setCollapsed(!collapsed)}
     />
   )

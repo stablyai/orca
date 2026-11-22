@@ -219,8 +219,8 @@ function DropdownMenuLabel({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
   inset?: boolean
-  /** 'hint': a sentence of help text at the top of a menu rather than a section heading. */
-  variant?: 'default' | 'hint'
+  /** 'hint': a sentence of help text at the top of a menu; 'title': the menu's own heading. */
+  variant?: 'default' | 'hint' | 'title'
 }) {
   return (
     <DropdownMenuPrimitive.Label
@@ -230,6 +230,7 @@ function DropdownMenuLabel({
         MENU_LABEL_CLASS,
         // Why: tailwind-merge lets the hint variant override the label's size and weight.
         variant === 'hint' && 'text-xs font-normal',
+        variant === 'title' && 'pb-0 text-sm text-foreground',
         className
       )}
       {...props}

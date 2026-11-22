@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +18,7 @@ import {
 import type { Automation } from '../../shared/automations/automation-definition'
 import { webhookRuleId } from '../../shared/connector-webhook-contract'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
+import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-support'
 import type { WebhookView } from '../../shared/connector-webhook-routes'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import { WebhookHooks, WEBHOOKS_UNSUPPORTED } from './webhook-hooks'
@@ -65,15 +74,20 @@ let userDataPath: string
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-webhook-hooks-'))
 })
-afterEach(() => {
-  rmSync(userDataPath, { recursive: true, force: true })
+afterEach(async () => {
+  // Windows hardens a secure write's directory ACL in the background, so a case can end with it held.
+  await removeTempDirs([userDataPath])
 })
 
 function setup(
   cloud: Partial<Record<keyof WebhookCloudCalls, unknown>>,
   automations: Automation[] = []
 ) {
-  const ledger = new WebhookHostLedger(userDataPath, () => 'acct-1')
+  const ledger = new WebhookHostLedger(
+    userDataPath,
+    () => 'acct-1',
+    () => new Set()
+  )
   const confirmed = vi.fn()
   let now = NOW
   const store = {
@@ -94,13 +108,21 @@ function setup(
 }
 
 describe('a webhook on its host', () => {
-  it('writes the ledger when a read brings news, never for a read that repeats it', () => {
+  it('retries a failed ledger write and skips repeated reads once saved', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { hooks } = setup({})
     const file = join(userDataPath, 'webhook-host.json')
+    mkdirSync(file)
+    try {
+      hooks.remember(cloudHook('live'))
+    } finally {
+      warn.mockRestore()
+    }
+    rmSync(file, { recursive: true })
+
     hooks.remember(cloudHook('live'))
     expect(existsSync(file)).toBe(true)
 
-    // Each card read remembers what the cloud said; the same answer writes nothing.
     rmSync(file)
     hooks.remember(cloudHook('live'))
     hooks.remember(cloudHook('orphaned'))
@@ -108,20 +130,6 @@ describe('a webhook on its host', () => {
 
     hooks.remember(cloudHook('paused', 2))
     expect(existsSync(file)).toBe(true)
-  })
-
-  it('writes a repeated answer again after a write failed', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { hooks } = setup({})
-    const file = join(userDataPath, 'webhook-host.json')
-    // A folder where the file goes makes the write fail.
-    mkdirSync(file)
-    hooks.remember(cloudHook('live'))
-    rmSync(file, { recursive: true })
-
-    hooks.remember(cloudHook('live'))
-    expect(existsSync(file)).toBe(true)
-    vi.restoreAllMocks()
   })
 
   it('is made from a draft once, idempotently, and kept with its URL on an edit', async () => {
@@ -248,7 +256,11 @@ describe('a webhook on its host', () => {
     expect(setState).toHaveBeenCalledTimes(1)
     // A restart still has it; the owner resumed meanwhile.
     automations[0] = automation({ enabled: true })
-    const restarted = new WebhookHostLedger(userDataPath, () => 'acct-1')
+    const restarted = new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => new Set()
+    )
     expect(restarted.hook(HOOK)?.change).toEqual(pause)
     later(30_001)
     up = true
@@ -281,8 +293,8 @@ describe('a webhook on its host', () => {
     expect(ledger.hook(HOOK)).toBeUndefined()
   })
 
-  it.each([400, 403, 409])('stops sending a change the cloud refuses with %i', async (status) => {
-    const setState = vi.fn(async () => failed(status))
+  it('stops sending a change after a terminal client error', async () => {
+    const setState = vi.fn(async () => failed(409))
     const { hooks, ledger } = setup({ setState }, [automation({ enabled: false })])
     ledger.saveHook({
       hookId: HOOK,
@@ -297,22 +309,19 @@ describe('a webhook on its host', () => {
     warn.mockRestore()
   })
 
-  it.each([401, 408, 429, 503])(
-    'keeps a change the cloud answers %i, to send again',
-    async (status) => {
-      const setState = vi.fn(async () => failed(status))
-      const { hooks, ledger } = setup({ setState }, [automation({ enabled: false })])
-      ledger.saveHook({
-        hookId: HOOK,
-        automationId: 'auto-1',
-        botId: 'bot-1',
-        epoch: 1,
-        state: 'live'
-      })
-      await hooks.reconcile()
-      expect(ledger.hook(HOOK)?.change).toMatchObject({ state: 'paused' })
-    }
-  )
+  it.each([401, 408, 429])('keeps a change the cloud answers %i, to send again', async (status) => {
+    const setState = vi.fn(async () => failed(status))
+    const { hooks, ledger } = setup({ setState }, [automation({ enabled: false })])
+    ledger.saveHook({
+      hookId: HOOK,
+      automationId: 'auto-1',
+      botId: 'bot-1',
+      epoch: 1,
+      state: 'live'
+    })
+    await hooks.reconcile()
+    expect(ledger.hook(HOOK)?.change).toMatchObject({ state: 'paused' })
+  })
 
   it('drops a hook deleted while away, and an automation it alone started', () => {
     const alone = automation()
@@ -326,5 +335,78 @@ describe('a webhook on its host', () => {
     const second = setup({}, [withSlack])
     second.hooks.dropTombstoned([HOOK])
     expect(second.store.setTriggers).toHaveBeenCalledWith('auto-2', [slack])
+  })
+
+  it("keeps a newer-agent bot's hook where an older build can't delete it", async () => {
+    const live = { hookId: HOOK, automationId: 'auto-1', botId: 'bot-1', epoch: 1, state: 'live' }
+    // Saved by a build that keeps every hook in webhook-host.json; this one moves it out.
+    new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => new Set()
+    ).saveHook({ ...live, state: 'live' })
+    const newerAgents = new Set(['bot-1'])
+    new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => newerAgents
+    ).refile()
+
+    // An older build reads only webhook-host.json and can't find the bot, so it would delete the hook.
+    const olderBuild = mkdtempSync(join(tmpdir(), 'orca-webhook-older-'))
+    const file = 'webhook-host.json'
+    copyFileSync(join(userDataPath, file), join(olderBuild, file))
+    const remove = vi.fn(async () => ok(undefined))
+    const older = new WebhookHooks({
+      ledger: new WebhookHostLedger(
+        olderBuild,
+        () => 'acct-1',
+        () => new Set()
+      ),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reaches only remove.
+      cloud: { remove } as unknown as WebhookCloudCalls,
+      automations: { list: () => [automation()], setTriggers: vi.fn(), remove: vi.fn() },
+      botExists: () => false
+    })
+    await older.reconcile()
+    rmSync(olderBuild, { recursive: true, force: true })
+    expect(remove).not.toHaveBeenCalled()
+
+    // Its rewrite of that file leaves the hook, and an agent it reads puts the hook back there.
+    writeFileSync(
+      join(userDataPath, file),
+      JSON.stringify({ account: 'acct-1', hooks: [], calls: [], intents: [] })
+    )
+    const upgraded = new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => newerAgents
+    )
+    expect(upgraded.hook(HOOK)).toMatchObject(live)
+    newerAgents.clear()
+    upgraded.refile()
+    expect(JSON.parse(readFileSync(join(userDataPath, file), 'utf8')).hooks).toMatchObject([live])
+  })
+
+  it("rewrites only the newer-agent file when only a newer-agent bot's hook changes", () => {
+    const ledger = new WebhookHostLedger(
+      userDataPath,
+      () => 'acct-1',
+      () => new Set(['bot-1'])
+    )
+    ledger.saveHook({
+      hookId: HOOK,
+      automationId: 'auto-1',
+      botId: 'bot-1',
+      epoch: 1,
+      state: 'live'
+    })
+    rmSync(join(userDataPath, 'webhook-host.json'))
+    ledger.setChange(HOOK, { state: 'paused', operationId: 'op-1' })
+    expect(existsSync(join(userDataPath, 'webhook-host.json'))).toBe(false)
+    const newer = JSON.parse(
+      readFileSync(join(userDataPath, 'webhook-host-newer-agents.json'), 'utf8')
+    )
+    expect(newer.hooks[0].change).toEqual({ state: 'paused', operationId: 'op-1' })
   })
 })

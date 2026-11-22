@@ -9,32 +9,38 @@ export function RunTargetRow({
   icon,
   label,
   detail,
+  description,
   armed,
   current,
   optionId,
   dimmed = false,
+  disabled = false,
+  keyboardFocusable = false,
   submenu = false,
   stacked = true,
   labelBadge,
   detailNode,
   armedInSubmenu = false,
-  disabled = false,
   busy = false,
   onArm,
   onCommit,
   trailing,
-  description,
   wrapDetail = false
 }: {
   icon: React.ReactNode
   label: string
   detail: string
+  /** What Enter does when the row's inline action isn't a Tab stop of its own. */
+  description?: string
   armed: boolean
   current: boolean
   /** Stable per row, so `aria-activedescendant` changes as the arm moves. */
   optionId: string
   /** Not-ready hosts are dormant, not errors — quiet them without disabling. */
   dimmed?: boolean
+  /** Can't be picked (e.g. a member blocked by billing); announced and quieted, still arm-able. */
+  disabled?: boolean
+  keyboardFocusable?: boolean
   /** Opens a nested list, so it gets a trailing chevron. */
   submenu?: boolean
   /** Two-line card: label over description, for rows that need explaining. */
@@ -46,14 +52,10 @@ export function RunTargetRow({
   labelBadge?: React.ReactNode
   /** Stacked rows only: rich detail (e.g. specs that hide at narrow widths) instead of `detail`. */
   detailNode?: React.ReactNode
-  /** Can't be picked (e.g. a member blocked by billing); announced and quieted, still arm-able. */
-  disabled?: boolean
   /** A pick on this row is waiting (e.g. on billing). */
   busy?: boolean
   /** Keyboard focus moved into this row's submenu: keep a lighter fill so the path stays visible. */
   armedInSubmenu?: boolean
-  /** What Enter does when the row's inline action isn't a Tab stop of its own. */
-  description?: string
   /** Stacked rows: the label stays whole and the detail wraps (an error reason is never cut). */
   wrapDetail?: boolean
 }): React.JSX.Element {
@@ -66,6 +68,8 @@ export function RunTargetRow({
       aria-selected={armed}
       aria-disabled={disabled || undefined}
       aria-busy={busy || undefined}
+      title={description}
+      tabIndex={keyboardFocusable ? -1 : undefined}
       // option supports aria-haspopup but not aria-expanded; submenus are listboxes.
       aria-haspopup={submenu ? 'listbox' : undefined}
       aria-describedby={description ? `${optionId}-hint` : undefined}
@@ -73,6 +77,18 @@ export function RunTargetRow({
       data-current={current ? 'true' : undefined}
       onMouseDown={(event) => event.preventDefault()}
       onMouseMove={onArm}
+      onFocus={keyboardFocusable ? onArm : undefined}
+      onKeyDown={
+        keyboardFocusable
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                event.stopPropagation()
+                onCommit()
+              }
+            }
+          : undefined
+      }
       onClick={onCommit}
       className={cn(
         'flex cursor-default gap-2 rounded-sm px-2 text-sm',

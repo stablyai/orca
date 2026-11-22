@@ -68,12 +68,15 @@ import { setBackgroundWindowOpener } from './window/activation/background-window
 import { captureCloudShareDeepLinks } from './hosted-sandbox/cloud-share-deep-link'
 import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
+import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
+// A dead terminal or full log volume must not turn a console line into a modal crash dialog.
+installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 // Sign-out clears the signed-out account's sleeping-workspace reader key (desktop keychain).
 installCloudAccountReadState()
