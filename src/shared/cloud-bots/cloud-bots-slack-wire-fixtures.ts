@@ -16,8 +16,8 @@ export const CLOUD_BOTS_SLACK_WIRE_FIXTURES: Readonly<Record<string, readonly un
   ListSlackAppsResponse: [
     {
       apps: [
-        { teamId: 'T0123', appId: 'A0123', installed: true, expiresAt: null },
-        { teamId: 'T0456', appId: null, installed: false, expiresAt: T0 + 600_000 }
+        { teamId: 'T0123', teamName: 'Acme', appId: 'A0123', installed: true, expiresAt: null },
+        { teamId: 'T0456', teamName: null, appId: null, installed: false, expiresAt: T0 + 600_000 }
       ]
     },
     { apps: [] }

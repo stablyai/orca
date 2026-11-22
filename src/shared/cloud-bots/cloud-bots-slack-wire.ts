@@ -33,6 +33,8 @@ export const ListSlackChannelsResponse = z.looseObject({
 // GET /v1/cloud-bots/:botId/slack/apps: the bot's app per Slack team.
 export const SlackAppView = z.looseObject({
   teamId: SlackTeamId,
+  /** The workspace's name as Slack last reported it; null or absent when unknown: show the id. */
+  teamName: z.string().max(256).nullable().optional(),
   /** null until Slack has created the app. */
   appId: z.string().nullable(),
   installed: z.boolean(),
