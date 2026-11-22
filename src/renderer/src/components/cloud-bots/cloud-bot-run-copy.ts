@@ -29,6 +29,8 @@ export function cloudBotPhaseLabel(phase: RunSummary['phase'], t: Translate): st
       return t('cloudBots.phase.publishing', 'Opening PR')
     case 'waiting_merge':
       return t('cloudBots.phase.waitingMerge', 'Waiting to merge')
+    case 'waiting_review':
+      return t('cloudBots.phase.waitingReview', 'PR open, waiting for review')
     case 'finished':
       return t('cloudBots.phase.finished', 'Finished')
     case 'failed':
@@ -59,6 +61,7 @@ export function cloudBotPhaseTone(phase: RunSummary['phase']): CloudBotTone {
     case 'waiting_capacity':
     case 'waiting_host':
     case 'waiting_merge':
+    case 'waiting_review':
     case 'stopped':
     case 'unknown':
       return 'neutral'

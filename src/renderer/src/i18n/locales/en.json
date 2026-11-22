@@ -33706,7 +33706,8 @@
       "failed": "Failed",
       "stopped": "Stopped",
       "deliveryFailed": "Reply not delivered",
-      "unknown": "Updating"
+      "unknown": "Updating",
+      "waitingReview": "PR open, waiting for review"
     },
     "wait": {
       "task": "Waiting for task {{task}}",
