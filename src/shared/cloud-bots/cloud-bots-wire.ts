@@ -107,7 +107,13 @@ export const BotView = z.looseObject({
   avatarRef: z.string().nullable().optional(),
   state: openEnum(CLOUD_BOT_STATES),
   /** Why a `paused` bot is paused; null otherwise. */
-  pauseReason: openEnum(['admin', 'agent_login_needed', 'admission']).nullable().optional(),
+  /**
+   * `setup_required`: an enabled bot's policy changed what Test setup checked, or a resume failed
+   * the setup gate.
+   */
+  pauseReason: openEnum(['admin', 'agent_login_needed', 'admission', 'setup_required'])
+    .nullable()
+    .optional(),
   activePolicyRev: z.number().int().positive(),
   createdByUserId: UserId,
   createdAt: EpochMs,

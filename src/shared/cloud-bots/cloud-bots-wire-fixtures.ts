@@ -74,7 +74,8 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ],
   PatchBotResponse: [
     { bot, policyRev: 4 },
-    { bot: { ...bot, state: 'paused', pauseReason: 'agent_login_needed' }, policyRev: 4 }
+    { bot: { ...bot, state: 'paused', pauseReason: 'agent_login_needed' }, policyRev: 4 },
+    { bot: { ...bot, state: 'paused', pauseReason: 'setup_required' }, policyRev: 5 }
   ],
   // cloud-bots-agent-login-wire.ts
   PutAgentLoginRequest: [req({ agent: 'claude' })],
@@ -195,6 +196,15 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           createdAt: T0,
           approval,
           actions: ['approve', 'reject']
+        },
+        {
+          kind: 'agent_login_unverified',
+          botId: BOT,
+          runId: RUN,
+          taskKey: 'fix-retry-test',
+          title: 'Payments bot could not verify the Claude login',
+          createdAt: T0,
+          actions: ['retry', 'recheck_login']
         },
         {
           kind: 'agent_login_invitation',

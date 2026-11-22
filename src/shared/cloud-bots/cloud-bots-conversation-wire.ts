@@ -156,6 +156,8 @@ export const NEEDS_YOU_KINDS = [
   'agent_login_needed',
   /** A pending holder designation addressed to the caller: accept with PUT .../agent-login. */
   'agent_login_invitation',
+  /** A run's attempt couldn't verify the holder's login: retry, or recheck the login. */
+  'agent_login_unverified',
   'merge_blocked',
   'merge_uncertain',
   'merge_unavailable',
@@ -174,6 +176,7 @@ export const NeedsYouItem = z.looseObject({
   botId: BotId,
   /** Absent for bot-level items such as `agent_login_needed` and `agent_login_invitation`. */
   runId: RunId.optional(),
+  taskKey: TaskKey.nullable().optional(),
   title: z.string(),
   createdAt: EpochMs,
   approval: ApprovalView.optional(),
