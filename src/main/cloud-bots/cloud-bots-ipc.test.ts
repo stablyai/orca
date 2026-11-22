@@ -68,7 +68,7 @@ describe('cloud bots IPC', () => {
     // A long poll that only ends when its request is aborted.
     const hanging: typeof globalThis.fetch = (_url, init) => {
       seen = init?.signal ?? undefined
-      return new Promise((_resolve, reject) => {
+      return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
       })
     }
