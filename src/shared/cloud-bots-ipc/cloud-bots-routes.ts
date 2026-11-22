@@ -12,6 +12,7 @@ import {
   MutationOnlyRequest,
   PatchBotRequest,
   PatchBotResponse,
+  GetOrgSettingsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
   StartSetupChecksRequest,
@@ -200,11 +201,10 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
     path: (p) => `${BASE}/links/${seg(RunLinkToken, p.token)}`,
     response: RunLinkResponse
   },
-  // The read is GetOrgSettingsResponse in the wire's follow-up, the PUT's shape.
   getOrgSettings: {
     method: 'GET',
     path: () => `${BASE}/org-settings`,
-    response: PutOrgSettingsResponse
+    response: GetOrgSettingsResponse
   },
   putOrgSettings: {
     method: 'PUT',

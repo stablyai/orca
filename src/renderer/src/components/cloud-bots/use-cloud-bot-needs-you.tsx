@@ -6,7 +6,7 @@ import { CloudBotApprovalDialog } from './CloudBotApprovalDialog'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
 import { openCloudBotPage } from './cloud-bot-page-open'
-import type { CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
+import { needsYouItemKey, type CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
 
 export function useCloudBotNeedsYou(reload: () => void): {
   handlers: CloudBotNeedsYouHandlers
@@ -18,7 +18,7 @@ export function useCloudBotNeedsYou(reload: () => void): {
   const taskKey = approval?.taskKey ?? null
   const diff = useCloudBotsQuery(
     'reviewDiff',
-    reviewing && taskKey ? { runId: reviewing.runId, taskKey } : null
+    reviewing?.runId && taskKey ? { runId: reviewing.runId, taskKey } : null
   )
   const v = 1 as const
   const handlers: CloudBotNeedsYouHandlers = {
@@ -35,38 +35,44 @@ export function useCloudBotNeedsYou(reload: () => void): {
       return result.ok
     },
     review: (item) => setReviewing(item),
-    openRun: (item) => openCloudBotPage({ botId: item.botId, view: 'runs', runId: item.runId }),
+    openRun: (item) =>
+      item.runId
+        ? openCloudBotPage({ botId: item.botId, view: 'runs', runId: item.runId })
+        : undefined,
     act: (item, action) => {
-      const key = `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId}:${action}`
-      const task = item.publication?.taskKey ?? item.approval?.taskKey
+      const key = `${needsYouItemKey(item)}:${action}`
+      const task = item.taskKey ?? item.publication?.taskKey ?? item.approval?.taskKey
+      const { runId } = item
       switch (action) {
         case 'check_again':
         case 'publish':
-          if (task) {
+          if (runId && task) {
             void runner.run(key, 'publishTask', (requestId) => ({
-              runId: item.runId,
+              runId,
               taskKey: task,
               body: { v, requestId }
             }))
           }
           return
         case 'reverify':
-          if (task) {
+          if (runId && task) {
             void runner.run(key, 'reverifyMerge', (requestId) => ({
-              runId: item.runId,
+              runId,
               taskKey: task,
               body: { v, requestId }
             }))
           }
           return
         case 'use_my_login':
+        case 'accept':
+          // The caller opts in themself: an invitation is accepted the same way (DESIGN 6.5.1).
           void runner.run(key, 'putAgentLogin', (requestId) => ({
             botId: item.botId,
             body: { v, requestId, agent: 'claude' }
           }))
           return
         case 'continue_in_own_workspace':
-          openCloudBotPage({ botId: item.botId, view: 'runs', runId: item.runId })
+          openCloudBotPage({ botId: item.botId, view: 'runs', ...(runId ? { runId } : {}) })
           return
         case 'open_settings':
         case 'ask_member':

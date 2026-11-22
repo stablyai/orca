@@ -11,6 +11,7 @@ import type {
   MutationOnlyRequest,
   PatchBotRequest,
   PatchBotResponse,
+  GetOrgSettingsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
   StartSetupChecksRequest,
@@ -185,7 +186,7 @@ export type CloudBotsOps = {
   needsYou: { params: Record<string, never>; result: Out<typeof NeedsYouResponse> }
   /** The run a Slack link opens (`inspect` on its bot). */
   resolveRunLink: { params: { token: string }; result: Out<typeof RunLinkResponse> }
-  getOrgSettings: { params: Record<string, never>; result: Out<typeof PutOrgSettingsResponse> }
+  getOrgSettings: { params: Record<string, never>; result: Out<typeof GetOrgSettingsResponse> }
   putOrgSettings: {
     params: { body: In<typeof PutOrgSettingsRequest> }
     result: Out<typeof PutOrgSettingsResponse>

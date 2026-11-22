@@ -18,8 +18,8 @@ export type CloudBotNeedsYouHandlers = {
   pending?: ReadonlySet<string>
 }
 
-function itemKey(item: NeedsYouItem): string {
-  return `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId}`
+export function needsYouItemKey(item: NeedsYouItem): string {
+  return `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId ?? item.botId}`
 }
 
 function actionLabel(action: string, t: Translate): string | null {
@@ -27,6 +27,7 @@ function actionLabel(action: string, t: Translate): string | null {
     case 'check_again':
       return t('cloudBots.needs.checkAgain', 'Check again')
     case 'use_my_login':
+    case 'accept':
       return t('cloudBots.needs.useMyLogin', 'Use my login')
     case 'ask_member':
       return t('cloudBots.needs.askMember', 'Ask a member')
@@ -117,18 +118,19 @@ function Item({
   const t = useTranslate()
   const group = cloudBotNeedsYouGroup(item.kind)
   const pending = handlers.pending ?? new Set<string>()
-  const key = itemKey(item)
-  const openRun = handlers.openRun ? (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="shrink-0"
-      onClick={() => handlers.openRun!(item)}
-    >
-      {t('cloudBots.needs.openRun', 'Open run')}
-    </Button>
-  ) : null
+  const key = needsYouItemKey(item)
+  const openRun =
+    handlers.openRun && item.runId ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="shrink-0"
+        onClick={() => handlers.openRun!(item)}
+      >
+        {t('cloudBots.needs.openRun', 'Open run')}
+      </Button>
+    ) : null
   return (
     <li className="space-y-1.5 py-3">
       {botName ? (
@@ -202,7 +204,7 @@ export function CloudBotNeedsYouList({
             <ul className="divide-y divide-border">
               {mine.map((item) => (
                 <Item
-                  key={itemKey(item)}
+                  key={needsYouItemKey(item)}
                   item={item}
                   handlers={handlers}
                   botName={botNames?.get(item.botId)}

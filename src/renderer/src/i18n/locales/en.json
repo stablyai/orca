@@ -33497,7 +33497,8 @@
       "send": "Send",
       "needsLogin": "Paused until a member lets it use their Claude login.",
       "paused": "This bot is paused.",
-      "noPr": "Don’t open a PR; leave the work on its branch"
+      "noPr": "Don’t open a PR; leave the work on its branch",
+      "setupRequired": "Finish its setup checks in Settings to use this bot."
     },
     "inspect": {
       "back": "Run",

@@ -61,7 +61,9 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
     bot.state === 'ready' && bot.value.bot.state !== 'enabled'
       ? bot.value.bot.pauseReason === 'agent_login_needed'
         ? t('cloudBots.ask.needsLogin', 'Paused until a member lets it use their Claude login.')
-        : t('cloudBots.ask.paused', 'This bot is paused.')
+        : bot.value.bot.pauseReason === 'setup_required'
+          ? t('cloudBots.ask.setupRequired', 'Finish its setup checks in Settings to use this bot.')
+          : t('cloudBots.ask.paused', 'This bot is paused.')
       : null
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeCloudBotPage())}>
@@ -174,7 +176,7 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                     ...needs.handlers,
                     openRun: (item) => {
                       setView('runs')
-                      setRunId(item.runId)
+                      setRunId(item.runId ?? null)
                     }
                   }}
                 />
