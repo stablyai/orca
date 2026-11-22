@@ -68,7 +68,9 @@ export const TRANSCRIPT_EVENT_KINDS = [
   'answer',
   'decision',
   'publication',
-  'notice'
+  'notice',
+  /** A person handed the workspace back to the bot (server-written, for display). */
+  'handback'
 ] as const
 
 export const TranscriptEvent = z.looseObject({
@@ -165,6 +167,8 @@ export const NEEDS_YOU_KINDS = [
   'protected_paths',
   /** An asker must link a GitHub identity for the `orca/approval` check (DESIGN 7.5). */
   'link_github_identity',
+  /** The bot proposed a memory note; an approver keeps, edits or rejects it. */
+  'memory_proposal',
   'merge_head_changed',
   'merge_unverifiable',
   /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
@@ -181,6 +185,8 @@ export const NeedsYouItem = z.looseObject({
   createdAt: EpochMs,
   approval: ApprovalView.optional(),
   publication: PublicationView.optional(),
+  /** `memory_proposal`: the note; its `approval` has kind `memory`. */
+  memoryId: z.string().min(1).max(64).optional(),
   /** What the caller may do here, as the server decided (for example `answer`, `approve`, `check_again`). */
   actions: z.array(z.string())
 })

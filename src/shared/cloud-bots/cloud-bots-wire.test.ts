@@ -5,6 +5,9 @@ import * as agentLogin from './cloud-bots-agent-login-wire'
 import * as inspect from './cloud-bots-inspect-wire'
 import * as board from './cloud-bots-board-wire'
 import * as merge from './cloud-bots-merge-wire'
+import * as memory from './cloud-bots-memory-wire'
+import * as exportWire from './cloud-bots-export-wire'
+import * as artifactWire from './cloud-bots-artifact-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
 import * as conversation from './cloud-bots-conversation-wire'
@@ -19,6 +22,9 @@ const modules = {
   inspect,
   board,
   merge,
+  memory,
+  exportWire,
+  artifactWire,
   conversation,
   runWire,
   errors,

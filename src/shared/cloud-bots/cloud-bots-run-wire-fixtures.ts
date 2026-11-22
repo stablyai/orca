@@ -45,7 +45,13 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
           endedAt: T0 + 4000
         }
       ],
-      workspaces: [workspace],
+      workspaces: [
+        {
+          ...workspace,
+          lastStart: { attemptNo: 1, allocation: 'original', startSha: SHA_BASE },
+          diskUntil: T0 + 7 * 86_400_000
+        }
+      ],
       approvals: [{ approvalId: APPROVAL, kind: 'publish', state: 'pending' }],
       publications: [publication],
       usage: {
@@ -68,6 +74,15 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         holderName: 'Alex'
       },
       stop: null,
+      artifacts: [
+        {
+          artifactId: 'cbx_0123456789abcdef01234567',
+          kind: 'review_diff',
+          attemptId: ATTEMPT,
+          state: 'available',
+          retainUntil: T0 + 30 * 86_400_000
+        }
+      ],
       me
     }
   ],

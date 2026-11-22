@@ -21,6 +21,7 @@ import {
   WorkspaceId,
   openEnum
 } from './cloud-bots-wire-primitives'
+import { RunArtifactView, WorkspaceLastStart } from './cloud-bots-artifact-wire'
 import { MergeIntentView } from './cloud-bots-merge-wire'
 
 export const RUN_PHASES = [
@@ -31,6 +32,8 @@ export const RUN_PHASES = [
   'waiting_host',
   'needs_you',
   'publishing',
+  /** `approval_required`: the PR waits on its approver (wait reason `review`, DESIGN 13.17). */
+  'waiting_review',
   /** Merge when green: the PR is open and armed, waiting on branch protection (DESIGN 7.6). */
   'waiting_merge',
   'finished',
@@ -165,7 +168,11 @@ export const WorkspaceView = z.looseObject({
     until: EpochMs.nullable().optional()
   }),
   /** "Original workspace", or "Rebuilt from commit <sha>" when only a reconstruction is possible. */
-  allocation: openEnum(['original', 'reconstruct', 'none']).optional()
+  allocation: openEnum(['original', 'reconstruct', 'none']).optional(),
+  /** The latest attempt's start: original disk, rebuilt from the work ref, or fresh. */
+  lastStart: WorkspaceLastStart.nullable().optional(),
+  /** When the kept disk is deleted; null when none is kept. */
+  diskUntil: EpochMs.nullable().optional()
 })
 export type WorkspaceView = z.infer<typeof WorkspaceView>
 
@@ -243,6 +250,7 @@ export const RunDetail = RunSummary.extend({
     })
     .optional(),
   stop: z.looseObject({ requestedAt: EpochMs, requestedByUserId: UserId }).nullable().optional(),
+  artifacts: z.array(RunArtifactView).optional(),
   cleanupState: z.string().optional(),
   meteringState: z.string().optional(),
   me: MeCapabilities

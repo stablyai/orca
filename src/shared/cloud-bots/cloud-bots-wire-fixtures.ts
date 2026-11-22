@@ -3,6 +3,7 @@
 // contract test parse each one through both the pinned desktop schemas and the mirror, and fail on
 // any drift (DESIGN 1.3). Every value here must parse and round-trip unchanged.
 
+import { CLOUD_BOTS_MEMORY_EXPORT_FIXTURES } from './cloud-bots-memory-export-fixtures'
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from './cloud-bots-run-wire-fixtures'
 import {
   BOT,
@@ -32,6 +33,7 @@ import {
 export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[]>> = {
   // cloud-bots-errors.ts
   CloudBotsErrorBody: [
+    { error: { code: 'artifact_expired', message: 'This log has expired.', expiredAt: T0 } },
     { error: { code: 'approval_stale', message: 'The diff changed since you opened it.' } },
     {
       error: {
@@ -198,6 +200,15 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           actions: ['approve', 'reject']
         },
         {
+          kind: 'memory_proposal',
+          botId: BOT,
+          runId: RUN,
+          memoryId: 'mem_1',
+          title: 'Keep a memory note?',
+          createdAt: T0,
+          actions: ['approve', 'reject']
+        },
+        {
           kind: 'agent_login_unverified',
           botId: BOT,
           runId: RUN,
@@ -235,5 +246,6 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   AnswerQuestionResponse: [
     { approval: { ...approval, kind: 'question', state: 'answered', binding: null } }
   ],
-  ...CLOUD_BOTS_RUN_WIRE_FIXTURES
+  ...CLOUD_BOTS_RUN_WIRE_FIXTURES,
+  ...CLOUD_BOTS_MEMORY_EXPORT_FIXTURES
 }

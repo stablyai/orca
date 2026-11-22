@@ -60,6 +60,10 @@ export const CLOUD_BOTS_ERROR_CODES = [
   'not_publishable',
   'merge_not_armed',
   'merge_policy_unmet',
+  /** The artifact passed its retention (410, with `expiredAt`). */
+  'artifact_expired',
+  /** A person holds the workspace (409). */
+  'taken_over',
   /** A route the bot's schedule owns can't be edited directly. */
   'route_managed_by_schedule',
   'push_too_large',
@@ -117,6 +121,8 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   not_publishable: 409,
   merge_not_armed: 409,
   merge_policy_unmet: 409,
+  artifact_expired: 410,
+  taken_over: 409,
   route_managed_by_schedule: 409,
   push_too_large: 413,
   unavailable: 503,
@@ -130,6 +136,8 @@ export const CloudBotsErrorBody = z.looseObject({
     retryable: z.boolean().optional(),
     /** For `capacity` and `rate_limited`. */
     retryAfterMs: z.number().int().nonnegative().optional(),
+    /** For `artifact_expired`. */
+    expiredAt: z.number().int().nonnegative().optional(),
     /** For `entitlement`: billing's reason. */
     reason: z.string().optional()
   })
