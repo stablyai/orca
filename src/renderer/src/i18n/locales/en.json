@@ -33456,7 +33456,9 @@
       "holderDetail": "Requests to this bot use their Claude subscription.",
       "withdraw": "Stop using mine",
       "accept": "Use my login",
-      "useAgain": "Use mine again"
+      "useAgain": "Use mine again",
+      "askMemberHint": "They’re asked to run it on their Claude login",
+      "asked": "Asked {{name}} to run this bot on their Claude login."
     },
     "needs": {
       "useMyLogin": "Use my login",
@@ -33533,7 +33535,8 @@
       "settings": "Settings",
       "paused": "Paused",
       "empty": "No cloud bots yet. Make one with New bot → Orca Cloud.",
-      "loadFailed": "Couldn’t load cloud bots."
+      "loadFailed": "Couldn’t load cloud bots.",
+      "bots": "Bots"
     },
     "runs": {
       "loadFailed": "Couldn’t load runs.",
@@ -33754,6 +33757,16 @@
     "open": {
       "takeOverFirst": "Take over this task first.",
       "takeoverEnded": "Your takeover ended."
+    },
+    "org": {
+      "blockMerges": "Block bot merges",
+      "title": "Team",
+      "blockMergesDetail": "No bot merges a PR while on. Bots still open PRs.",
+      "blockMergesMember": "Team admins change this."
+    },
+    "link": {
+      "noAccess": "You don’t have access to this run.",
+      "invalid": "This link isn’t valid. It may have been revoked."
     }
   }
 }

@@ -138,6 +138,9 @@ export function createCloudWorkspacesService(deps: {
     return out
   }
 
+  // Bot-class workspaces renew with a fresh access assertion each time (cloud bots takeover).
+  const leaseHeaders = new Map<string, () => Promise<Record<string, string> | null>>()
+
   /** The owner's own lease scheduler keeps their VM up; a paired desktop renews while open. */
   function renewLeaseIfDue(): void {
     const current = active
@@ -149,7 +152,17 @@ export function createCloudWorkspacesService(deps: {
     }
     leaseSandboxId = current.sandboxId
     leaseRenewedAt = Date.now()
-    void client.renewLease(current.sandboxId, LEASE_EXTEND_MS).catch(() => undefined)
+    const headersFor = leaseHeaders.get(current.sandboxId)
+    void (headersFor ? headersFor() : Promise.resolve(undefined))
+      .then((headers) => {
+        if (headers === null) {
+          // Access ended (takeover over or revoked): stop asking for this workspace.
+          leaseHeaders.delete(current.sandboxId)
+          return
+        }
+        return client.renewLease(current.sandboxId, LEASE_EXTEND_MS, headers)
+      })
+      .catch(() => undefined)
   }
 
   function stopTimers(): void {
@@ -218,9 +231,14 @@ export function createCloudWorkspacesService(deps: {
     /** Wake a workspace this desktop paired with (no local VM record to resume). */
     wake: (id: string, headers?: Record<string, string>) =>
       wrap(async () => void (await client.wake(id, headers))),
-    /** A bot-class workspace's lease, with its access assertion (cloud bots takeover). */
-    renewLease: (id: string, headers: Record<string, string>) =>
-      wrap(async () => void (await client.renewLease(id, LEASE_EXTEND_MS, headers))),
+    /** A bot-class workspace's lease headers, minted per renewal; null stops renewing it. */
+    setLeaseHeaders(id: string, provider: (() => Promise<Record<string, string> | null>) | null) {
+      if (provider) {
+        leaseHeaders.set(id, provider)
+      } else {
+        leaseHeaders.delete(id)
+      }
+    },
     destroy: (id: string) => wrap(() => client.destroy(id)),
 
     /**

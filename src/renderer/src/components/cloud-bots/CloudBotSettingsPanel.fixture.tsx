@@ -1,5 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
+import { CloudBotOrgSettingsView } from './CloudBotOrgSettings'
+import { CloudBotDesignateMenuView } from './CloudBotDesignateMenu'
 import { BOT_DETAIL, CHECKS, FIXTURE_ME } from './cloud-bots-fixture-data'
 import { USER_B } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import type { GetBotResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
@@ -71,4 +73,44 @@ export const agentLoginNeeded = defineFixture({
 export const readOnly = defineFixture({
   width: 600,
   render: () => panel({ ...BOT_DETAIL, me: { capabilities: ['ask', 'inspect'] } }, null, USER_B)
+})
+
+/** The team "Block bot merges" switch, as an admin and as a member sees it. */
+export const orgBlockMerges = defineFixture({
+  width: 600,
+  render: () => (
+    <div className="space-y-4 p-4">
+      <CloudBotOrgSettingsView blocked admin onChange={() => {}} />
+      <CloudBotOrgSettingsView blocked={false} admin={false} onChange={() => {}} />
+    </div>
+  )
+})
+
+/** An admin's Ask a member list, from the team roster. */
+export const askMember = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-[260px] justify-end p-4">
+      <CloudBotDesignateMenuView
+        members={[
+          { userId: 'user_riley', name: 'Riley Reviewer' },
+          { userId: 'user_sam', name: 'Sam Lee' }
+        ]}
+        directory={
+          new Map([
+            ['user_riley', { name: 'Riley Reviewer', email: null }],
+            ['user_sam', { name: 'Sam Lee', email: null }]
+          ])
+        }
+        onPick={() => {}}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    // Radix menus open on pointerdown, not click.
+    frame
+      .querySelector<HTMLElement>('button')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
 })

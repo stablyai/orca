@@ -1,6 +1,6 @@
 // Opening a taken-over cloud bot workspace (DESIGN 4.4.5): the paired-cloud-workspace path, with a
 // fresh `x-orca-bot-access` assertion from the connector on each Sandbox Control call (wake, device
-// grant, lease). The relay hop needs none. Assertions live 60 s, so none is ever cached.
+// grant, and the lease the paired-workspace heartbeat renews). The relay hop needs none. Assertions live 60 s, so none is ever cached.
 import type {
   CloudBotsFailure,
   CloudBotsResult
@@ -38,19 +38,7 @@ function sandboxRefusal(result: {
   return { code: result.status ? 'unavailable' : 'unreachable', status: result.status ?? null }
 }
 
-/** Well inside the control plane's 30 min lease, as for any paired cloud workspace. */
-const LEASE_BEAT_MS = 10 * 60_000
-
 export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
-  // One keep-alive per opened workspace; it stops itself when access is refused (takeover ended).
-  const leases = new Map<string, ReturnType<typeof setInterval>>()
-  const stopLease = (workspaceId: string): void => {
-    const timer = leases.get(workspaceId)
-    if (timer) {
-      clearInterval(timer)
-      leases.delete(workspaceId)
-    }
-  }
   const withAssertion = async <T>(
     target: BotWorkspaceTarget,
     action: AccessAction,
@@ -80,15 +68,6 @@ export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
       : { ok: false, error: sandboxRefusal(result) }
   }
 
-  /** Keeps an open bot workspace awake; the opener renews on its own until access is refused. */
-  const renewLease = async (target: BotWorkspaceTarget): Promise<CloudBotsResult<true>> => {
-    const renewed = await withAssertion(target, 'lease', async (service, sandboxId, headers) => {
-      const result = await service.renewLease(sandboxId, headers)
-      return result.ok ? { ok: true, value: {} } : result
-    })
-    return renewed.ok ? { ok: true, value: true } : renewed
-  }
-
   return {
     /** Wake, then a single-device grant whose pairing link goes to the normal add-server path. */
     async open(target: BotWorkspaceTarget): Promise<CloudBotsResult<BotWorkspaceOpened>> {
@@ -103,24 +82,14 @@ export function createBotWorkspaceOpener(deps: BotWorkspaceOpenerDeps) {
         service.openGrant(sandboxId, headers)
       )
       if (granted.ok) {
-        stopLease(target.workspaceId)
-        const timer = setInterval(() => {
-          void renewLease(target).then((renewed) => {
-            if (!renewed.ok && renewed.error.status === 403) {
-              stopLease(target.workspaceId)
-            }
-          })
-        }, LEASE_BEAT_MS)
-        timer.unref?.()
-        leases.set(target.workspaceId, timer)
+        // The paired-workspace heartbeat renews it while it's in front, with a fresh assertion.
+        const service = await deps.service()
+        service?.setLeaseHeaders(granted.value.sandboxId, async () => {
+          const lease = await deps.access(target, 'lease')
+          return lease.ok ? { [BOT_ACCESS_HEADER]: lease.value.assertion } : null
+        })
       }
       return granted
-    },
-    renewLease,
-    dispose(): void {
-      for (const workspaceId of Array.from(leases.keys())) {
-        stopLease(workspaceId)
-      }
     }
   }
 }

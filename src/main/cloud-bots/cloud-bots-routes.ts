@@ -11,6 +11,8 @@ import {
   MutationOnlyRequest,
   PatchBotRequest,
   PatchBotResponse,
+  PutOrgSettingsRequest,
+  PutOrgSettingsResponse,
   StartSetupChecksRequest,
   StartSetupChecksResponse
 } from '../../shared/cloud-bots/cloud-bots-wire'
@@ -35,61 +37,38 @@ import {
   StartConversationResponse
 } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
 import {
-  HandbackRequest,
-  HandbackResponse,
   ListRunsResponse,
-  PublishTaskRequest,
-  PublishTaskResponse,
-  RetryTaskRequest,
-  RetryTaskResponse,
   RunDetail,
   StopRunRequest,
-  StopRunResponse,
-  TakeoverRequest,
-  TakeoverResponse
+  StopRunResponse
 } from '../../shared/cloud-bots/cloud-bots-run-wire'
-import {
-  InspectBlobResponse,
-  InspectTreeResponse,
-  ReviewDiffResponse,
-  WorkspaceAccessRequest,
-  WorkspaceAccessResponse
-} from '../../shared/cloud-bots/cloud-bots-inspect-wire'
 import {
   ApprovalId,
   BotId,
-  ConversationId,
-  WorkspaceId
+  ConversationId
 } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import {
   ListRepoOptionsResponse,
   RUN_BOARD_MAX_WAIT_MS,
   RunBoard
 } from '../../shared/cloud-bots/cloud-bots-board-wire'
-import {
-  CancelMergeRequest,
-  CancelMergeResponse,
-  MergeTaskRequest,
-  MergeTaskResponse,
-  ReverifyMergeRequest,
-  ReverifyMergeResponse
-} from '../../shared/cloud-bots/cloud-bots-merge-wire'
 import type { CloudBotsOp } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
+import { RunLinkResponse, RunLinkToken } from '../../shared/cloud-bots-ipc/cloud-bots-run-link'
 import {
   BASE,
   CheckId,
   InvalidParams,
   LONG_POLL_SLACK_MS,
   bot,
-  inspect,
   query,
   run,
   seg,
-  task,
   type Route
 } from './cloud-bots-route-paths'
+import { TASK_ROUTES } from './cloud-bots-task-routes'
 
 export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
+  ...TASK_ROUTES,
   listBots: { method: 'GET', path: () => BASE, response: ListBotsResponse },
   createBot: {
     method: 'POST',
@@ -218,70 +197,24 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
     body: StopRunRequest,
     response: StopRunResponse
   },
-  retryTask: {
-    method: 'POST',
-    path: (p) => `${task(p)}/retry`,
-    body: RetryTaskRequest,
-    response: RetryTaskResponse
-  },
-  publishTask: {
-    method: 'POST',
-    path: (p) => `${task(p)}/publish`,
-    body: PublishTaskRequest,
-    response: PublishTaskResponse
-  },
-  mergeTask: {
-    method: 'POST',
-    path: (p) => `${task(p)}/merge`,
-    body: MergeTaskRequest,
-    response: MergeTaskResponse
-  },
-  reverifyMerge: {
-    method: 'POST',
-    path: (p) => `${task(p)}/merge/reverify`,
-    body: ReverifyMergeRequest,
-    response: ReverifyMergeResponse
-  },
-  cancelMerge: {
-    method: 'POST',
-    path: (p) => `${task(p)}/merge/cancel`,
-    body: CancelMergeRequest,
-    response: CancelMergeResponse
-  },
-  takeover: {
-    method: 'POST',
-    path: (p) => `${task(p)}/takeover`,
-    body: TakeoverRequest,
-    response: TakeoverResponse
-  },
-  handback: {
-    method: 'POST',
-    path: (p) => `${task(p)}/handback`,
-    body: HandbackRequest,
-    response: HandbackResponse
-  },
-  inspectTree: {
-    method: 'GET',
-    path: (p) => `${task(p)}/inspect/tree${inspect(p)}`,
-    response: InspectTreeResponse
-  },
-  inspectBlob: {
-    method: 'GET',
-    path: (p) => `${task(p)}/inspect/blob${inspect(p)}`,
-    response: InspectBlobResponse
-  },
-  reviewDiff: {
-    method: 'GET',
-    path: (p) => `${task(p)}/review-diff`,
-    response: ReviewDiffResponse
-  },
-  workspaceAccess: {
-    method: 'POST',
-    path: (p) => `${run(p)}/workspaces/${seg(WorkspaceId, p.workspaceId)}/access`,
-    body: WorkspaceAccessRequest,
-    response: WorkspaceAccessResponse
-  },
   needsYou: { method: 'GET', path: () => `${BASE}/needs-you`, response: NeedsYouResponse },
+  resolveRunLink: {
+    method: 'GET',
+    path: (p) => `${BASE}/links/${seg(RunLinkToken, p.token)}`,
+    response: RunLinkResponse
+  },
+  // The read is GetOrgSettingsResponse in the wire's follow-up, the PUT's shape.
+  getOrgSettings: {
+    method: 'GET',
+    path: () => `${BASE}/org-settings`,
+    response: PutOrgSettingsResponse
+  },
+  putOrgSettings: {
+    method: 'PUT',
+    path: () => `${BASE}/org-settings`,
+    body: PutOrgSettingsRequest,
+    response: PutOrgSettingsResponse
+  },
   decideApproval: {
     method: 'POST',
     path: (p) => `${BASE}/approvals/${seg(ApprovalId, p.approvalId)}/decision`,

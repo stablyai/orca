@@ -11,6 +11,8 @@ import type {
   MutationOnlyRequest,
   PatchBotRequest,
   PatchBotResponse,
+  PutOrgSettingsRequest,
+  PutOrgSettingsResponse,
   StartSetupChecksRequest,
   StartSetupChecksResponse,
   DeleteBotResponse
@@ -55,6 +57,7 @@ import type {
   WorkspaceAccessRequest,
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
+import type { RunLinkResponse } from './cloud-bots-run-link'
 import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
 import type { ListRepoOptionsResponse, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
 import type {
@@ -180,6 +183,13 @@ export type CloudBotsOps = {
     result: Out<typeof WorkspaceAccessResponse>
   }
   needsYou: { params: Record<string, never>; result: Out<typeof NeedsYouResponse> }
+  /** The run a Slack link opens (`inspect` on its bot). */
+  resolveRunLink: { params: { token: string }; result: Out<typeof RunLinkResponse> }
+  getOrgSettings: { params: Record<string, never>; result: Out<typeof PutOrgSettingsResponse> }
+  putOrgSettings: {
+    params: { body: In<typeof PutOrgSettingsRequest> }
+    result: Out<typeof PutOrgSettingsResponse>
+  }
   decideApproval: {
     params: { approvalId: string; body: In<typeof DecideApprovalRequest> }
     result: Out<typeof DecideApprovalResponse>
@@ -224,6 +234,5 @@ export type CloudBotWorkspaceOpened = { sandboxId: string; grantId: string; pair
 
 export const CLOUD_BOTS_IPC_CHANNELS = {
   openWorkspace: 'cloudBots:openWorkspace',
-  renewWorkspaceLease: 'cloudBots:renewWorkspaceLease',
   call: 'cloudBots:call'
 } as const

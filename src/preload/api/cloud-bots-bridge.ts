@@ -19,15 +19,9 @@ export type CloudBotsApi = {
     runId: string
     workspaceId: string
   }) => Promise<CloudBotsResult<CloudBotWorkspaceOpened>>
-  renewWorkspaceLease: (target: {
-    runId: string
-    workspaceId: string
-  }) => Promise<CloudBotsResult<true>>
 }
 
 export const cloudBotsApi: CloudBotsApi = {
   call: (op, params) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.call, { op, params }),
-  openWorkspace: (target) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, target),
-  renewWorkspaceLease: (target) =>
-    ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.renewWorkspaceLease, target)
+  openWorkspace: (target) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, target)
 }

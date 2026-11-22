@@ -47,6 +47,10 @@ export async function openCloudBotWorkspace(
     )
     return false
   }
+  // Bound like any paired cloud workspace, so its lease is renewed while it's in front.
+  await window.api.cloudWorkspaces
+    .bindEnvironment(opened.value.sandboxId, added.environment.id, opened.value.grantId)
+    .catch(() => undefined)
   const outcome = await connectAndReveal(
     added.environment.id,
     name,

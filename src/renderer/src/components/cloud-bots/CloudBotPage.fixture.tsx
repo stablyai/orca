@@ -27,7 +27,9 @@ const live = () =>
     needsYou: () => ok({ items: NEEDS_YOU }),
     getRun: () => ok(RUNS.needsYou),
     getSetupChecks: () => ok(CHECKS.running),
-    listBots: () => ok({ bots: [{ ...bot, me } as BotSummary] })
+    listBots: () => ok({ bots: [{ ...bot, me } as BotSummary] }),
+    getOrgSettings: () =>
+      ok({ settings: { blockBotMerges: false, setByUserId: null, setAt: null } })
   })
 
 export const runs = defineFixture({

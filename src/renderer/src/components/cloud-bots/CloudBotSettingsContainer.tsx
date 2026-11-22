@@ -1,6 +1,7 @@
 // A cloud bot's Settings tab, live: its policy and login from the server, setup checks re-read
 // until they settle, and saves bound to the policy revision they were made against.
 import React, { useState } from 'react'
+import { toast } from 'sonner'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,6 +96,27 @@ export function CloudBotSettingsContainer({
             botId: id,
             body: { v, requestId, agent: 'claude' }
           })),
+        designate: value.me.capabilities.includes('configure')
+          ? (member) =>
+              void runner
+                .run('login', 'designateAgentLogin', (requestId) => ({
+                  botId: id,
+                  body: { v, requestId, userId: member.userId, agent: 'claude' }
+                }))
+                .then((result) =>
+                  result.ok
+                    ? toast.success(
+                        t(
+                          'cloudBots.login.asked',
+                          'Asked {{name}} to run this bot on their Claude login.',
+                          {
+                            name: member.name
+                          }
+                        )
+                      )
+                    : undefined
+                )
+          : undefined,
         withdraw: () =>
           void runner.run('login', 'withdrawAgentLogin', (requestId) => ({
             botId: id,

@@ -23,6 +23,7 @@ import {
   type CloudBotPageView
 } from './cloud-bot-page-open'
 import { CloudBotAskComposer } from './CloudBotAskComposer'
+import { CloudBotOrgSettings } from './CloudBotOrgSettings'
 import { CloudBotNeedsYouList } from './CloudBotNeedsYouList'
 import { CloudBotRunContainer } from './CloudBotRunContainer'
 import { CloudBotRunsList } from './CloudBotRunsList'
@@ -189,44 +190,31 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
           </Tabs>
         ) : (
           <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 scrollbar-sleek">
-            {items.length ? (
-              <section className="space-y-1">
-                <h4 className="text-xs font-medium text-muted-foreground">
-                  {t('cloudBots.page.needsYou', 'Needs you')}
-                </h4>
-                <CloudBotNeedsYouList
-                  items={items}
-                  handlers={needs.handlers}
-                  botNames={
-                    new Map(
-                      bots.state === 'ready'
-                        ? bots.value.bots.map((entry) => [entry.botId, entry.name])
-                        : []
-                    )
-                  }
-                />
-              </section>
-            ) : null}
             {bots.state === 'ready' ? (
               bots.value.bots.length ? (
-                <ul className="-mx-2">
-                  {bots.value.bots.map((entry) => (
-                    <li key={entry.botId}>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent/60"
-                        onClick={() => openCloudBotPage({ botId: entry.botId, view: 'runs' })}
-                      >
-                        <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                        {entry.state !== 'enabled' ? (
-                          <span className="text-xs text-muted-foreground">
-                            {t('cloudBots.page.paused', 'Paused')}
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <section className="space-y-1">
+                  <h4 className="text-xs font-medium text-muted-foreground">
+                    {t('cloudBots.page.bots', 'Bots')}
+                  </h4>
+                  <ul className="-mx-2">
+                    {bots.value.bots.map((entry) => (
+                      <li key={entry.botId}>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent/60"
+                          onClick={() => openCloudBotPage({ botId: entry.botId, view: 'runs' })}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                          {entry.state !== 'enabled' ? (
+                            <span className="text-xs text-muted-foreground">
+                              {t('cloudBots.page.paused', 'Paused')}
+                            </span>
+                          ) : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ) : (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   {t(
@@ -248,6 +236,25 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                 <Skeleton className="h-9 w-full" />
               </div>
             )}
+            {items.length ? (
+              <section className="space-y-1">
+                <h4 className="text-xs font-medium text-muted-foreground">
+                  {t('cloudBots.page.needsYou', 'Needs you')}
+                </h4>
+                <CloudBotNeedsYouList
+                  items={items}
+                  handlers={needs.handlers}
+                  botNames={
+                    new Map(
+                      bots.state === 'ready'
+                        ? bots.value.bots.map((entry) => [entry.botId, entry.name])
+                        : []
+                    )
+                  }
+                />
+              </section>
+            ) : null}
+            <CloudBotOrgSettings />
           </div>
         )}
         {needs.dialog}

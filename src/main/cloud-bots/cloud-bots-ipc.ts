@@ -100,8 +100,4 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
     const target = BotWorkspaceTargetArgs.safeParse(raw)
     return !target.success ? INVALID : opener ? opener.open(target.data) : NOT_CONFIGURED
   })
-  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.renewWorkspaceLease, (_event, raw: unknown) => {
-    const target = BotWorkspaceTargetArgs.safeParse(raw)
-    return !target.success ? INVALID : opener ? opener.renewLease(target.data) : NOT_CONFIGURED
-  })
 }

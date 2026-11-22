@@ -7,13 +7,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
 import type { AgentLoginView } from '../../../../shared/cloud-bots/cloud-bots-agent-login-wire'
 import { SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
+import { CloudBotDesignateMenu, type CloudBotMember } from './CloudBotDesignateMenu'
 
 type AgentLogin = z.infer<typeof AgentLoginView>
 
 export type CloudBotAgentLoginHandlers = {
   useMine?: () => void
   withdraw?: () => void
-  askMember?: () => void
+  /** Admins: invite a teammate to hold the login (they accept in Orca). */
+  designate?: (member: CloudBotMember) => void
   busy?: boolean
 }
 
@@ -86,16 +88,12 @@ export function CloudBotAgentLoginRow({
           {t('cloudBots.login.useAgain', 'Use mine again')}
         </Button>
       ) : null}
-      {handlers.askMember ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
+      {handlers.designate ? (
+        <CloudBotDesignateMenu
+          exclude={[meUserId, holder?.userId, invitation?.userId]}
           disabled={handlers.busy}
-          onClick={handlers.askMember}
-        >
-          {t('cloudBots.needs.askMember', 'Ask a member')}
-        </Button>
+          onPick={handlers.designate}
+        />
       ) : null}
     </>
   )
