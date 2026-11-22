@@ -105,6 +105,7 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
         {
           ...runSummary,
           phase: 'waiting_review',
+          harness: { agent: 'codex', model: 'gpt-codex' },
           waitReason: 'review',
           reviewWindowEndsAt: T0 + 14 * 86_400_000
         },
@@ -122,7 +123,10 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
   StopRunResponse: [
     { run: { ...runSummary, phase: 'stopped', waitReason: null, finishedAt: T0 + 9000 } }
   ],
-  RetryTaskRequest: [req({ seenAttemptNo: 1 })],
+  RetryTaskRequest: [
+    req({ seenAttemptNo: 1 }),
+    req({ seenAttemptNo: 1, instructions: 'Also update the changelog.' })
+  ],
   RetryTaskResponse: [{ task: { ...task, state: 'ready', currentAttemptNo: 2 } }],
   PublishTaskRequest: [req()],
   PublishTaskResponse: [
