@@ -1,7 +1,7 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
-// its setup checks, and who can approve. Editable only with `configure`, as the server decided.
+// and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useState } from 'react'
-import { Cloud, GitBranch, Users } from 'lucide-react'
+import { Cloud, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
@@ -13,7 +13,11 @@ import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotS
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
-import { publishDraftOf, type CloudBotPublishDraft } from './cloud-bot-publish-policy'
+import {
+  publishDraftOf,
+  samePublishDraft,
+  type CloudBotPublishDraft
+} from './cloud-bot-publish-policy'
 
 type Bot = z.infer<typeof GetBotResponse>
 type SetupChecks = z.infer<typeof GetSetupChecksResponse>
@@ -21,16 +25,6 @@ type SetupChecks = z.infer<typeof GetSetupChecksResponse>
 function mergeBlockOf(checks: SetupChecks | null): CloudBotMergeBlock {
   const step = checks?.steps.find((entry) => entry.id === 'merge_policy')
   return step?.state === 'failed' ? { reason: step.fixHint ?? step.output ?? '' } : null
-}
-
-function samePublish(a: CloudBotPublishDraft, b: CloudBotPublishDraft): boolean {
-  return (
-    a.approval === b.approval &&
-    a.draft === b.draft &&
-    a.merge === b.merge &&
-    a.mergeMethod === b.mergeMethod &&
-    a.requireDifferentApprover === b.requireDifferentApprover
-  )
 }
 
 export function CloudBotSettingsPanel({
@@ -56,8 +50,8 @@ export function CloudBotSettingsPanel({
   const saved = publishDraftOf(bot.policy.publish)
   const [edit, setEdit] = useState<CloudBotPublishDraft>(saved)
   const [saving, setSaving] = useState(false)
-  const dirty = !samePublish(edit, saved)
-  const { policy, review } = bot
+  const dirty = !samePublishDraft(edit, saved)
+  const { policy } = bot
   return (
     <div className="space-y-5">
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
@@ -126,31 +120,6 @@ export function CloudBotSettingsPanel({
               rerunning={rerunning}
             />
           </div>
-        </SettingsInsetGroup>
-      ) : null}
-      {edit.approval || edit.requireDifferentApprover ? (
-        <SettingsInsetGroup title={t('cloudBots.settings.approvers', 'Who can approve')}>
-          <SettingsInsetRow
-            icon={<Users />}
-            title={
-              review.independentApprovers.length
-                ? review.independentApprovers.map((approver) => approver.name).join(', ')
-                : t('cloudBots.settings.noApprovers', 'No one yet')
-            }
-            detail={
-              review.state === 'no_reviewer'
-                ? t(
-                    'cloudBots.settings.noReviewer',
-                    'Give a teammate who doesn’t ask this bot for work the Approve permission.'
-                  )
-                : review.optout
-                  ? t('cloudBots.settings.optout', 'Self-reviewed (team setting): {{reason}}', {
-                      reason: review.optout.reason
-                    })
-                  : undefined
-            }
-            wrapDetail
-          />
         </SettingsInsetGroup>
       ) : null}
     </div>

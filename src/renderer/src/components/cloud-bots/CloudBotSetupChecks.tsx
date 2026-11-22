@@ -26,8 +26,10 @@ export function cloudBotSetupStepLabel(id: Step['id'], t: Translate): string {
       return t('cloudBots.setup.connector', 'Orca Cloud connection')
     case 'capacity':
       return t('cloudBots.setup.capacity', 'Cloud machines')
-    case 'reviewer':
-      return t('cloudBots.setup.reviewer', 'Who can approve')
+    case 'approval_check':
+      return t('cloudBots.setup.approvalCheck', 'Different-approver check')
+    case 'ci_isolation':
+      return t('cloudBots.setup.ciIsolation', 'CI on bot PRs')
     case 'merge_policy':
       return t('cloudBots.setup.mergePolicy', 'Merge when checks pass')
     case 'unknown':

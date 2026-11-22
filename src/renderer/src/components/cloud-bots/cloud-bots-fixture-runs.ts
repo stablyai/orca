@@ -5,6 +5,7 @@ import {
   T0,
   USER_A,
   USER_B,
+  mergeIntent,
   publication,
   runSummary,
   task,
@@ -40,6 +41,8 @@ export const RUNS = {
     publications: [{ ...publication, state: 'writing', prNumber: null, prUrl: null }]
   }),
   needsYou: fixtureRun({ phase: 'needs_you', waitReason: 'question', publications: [] }),
+  /** An approval_required bot whose only approver is the requester. */
+  noReviewer: fixtureRun({ phase: 'needs_you', waitReason: 'no_reviewer', publications: [] }),
   uncertain: fixtureRun({
     phase: 'needs_you',
     waitReason: 'blocker',
@@ -55,7 +58,9 @@ export const RUNS = {
         ...publication,
         trigger: 'auto',
         prState: 'ready',
-        merge: { mode: 'when_green', state: 'merged', mergeSha: SHA_HEAD }
+        mergeIntents: [
+          { ...mergeIntent, source: 'standing', state: 'merged', blockers: [], mergeSha: SHA_HEAD }
+        ]
       }
     ]
   }),
@@ -67,7 +72,7 @@ export const RUNS = {
         ...publication,
         trigger: 'auto',
         prState: 'ready',
-        merge: { mode: 'when_green', state: 'merge_armed' }
+        mergeIntents: [{ ...mergeIntent, source: 'standing', state: 'pending', blockers: [] }]
       }
     ]
   }),
@@ -79,7 +84,7 @@ export const RUNS = {
         ...publication,
         trigger: 'auto',
         prState: 'ready',
-        merge: { mode: 'when_green', state: 'merge_blocked', blockedReason: 'checks_failed' }
+        mergeIntents: [mergeIntent]
       }
     ]
   }),

@@ -7,6 +7,7 @@ import type {
   TaskView
 } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
+import type { MergeIntentView } from '../../../../shared/cloud-bots/cloud-bots-merge-wire'
 
 export type CloudBotTone = 'neutral' | 'working' | 'attention' | 'done' | 'failed'
 
@@ -120,34 +121,11 @@ export function cloudBotPublicationCopy(publication: PublicationView, t: Transla
   const pr = publication.prNumber
     ? t('cloudBots.pub.prNumber', 'PR #{{number}}', { number: publication.prNumber })
     : t('cloudBots.pub.pr', 'Pull request')
-  const merge = publication.merge
-  if (merge?.state) {
-    switch (merge.state) {
-      case 'merge_armed':
-        return t('cloudBots.merge.armed', '{{pr}} merges when checks pass', { pr })
-      case 'merged':
-        return t('cloudBots.merge.merged', '{{pr}} merged', { pr })
-      case 'merge_blocked':
-        return t('cloudBots.merge.blocked', '{{pr}} can’t merge: {{reason}}', {
-          pr,
-          reason: cloudBotMergeBlockedCopy(merge.blockedReason, t)
-        })
-      case 'merge_disarmed':
-        return merge.disarmedBy === 'github_user'
-          ? t('cloudBots.merge.disarmedGithub', '{{pr}}: auto-merge turned off on GitHub', { pr })
-          : t('cloudBots.merge.disarmed', '{{pr}}: auto-merge turned off', { pr })
-      case 'merge_unavailable':
-        return t(
-          'cloudBots.merge.unavailable',
-          '{{pr}} is open; the repo doesn’t allow auto-merge',
-          {
-            pr
-          }
-        )
-      case 'merge_uncertain':
-        return t('cloudBots.merge.uncertain', '{{pr}}: merge state unknown', { pr })
-      case 'unknown':
-        break
+  const intent = publication.mergeIntents?.[0]
+  if (intent) {
+    const merge = cloudBotMergeIntentCopy(intent, pr, t)
+    if (merge) {
+      return merge
     }
   }
   switch (publication.state) {
@@ -175,23 +153,77 @@ export function cloudBotPublicationCopy(publication: PublicationView, t: Transla
   }
 }
 
-export function cloudBotMergeBlockedCopy(reason: string | null | undefined, t: Translate): string {
-  switch (reason) {
-    case 'checks_failed':
-      return t('cloudBots.mergeBlocked.checks', 'checks failed')
-    case 'conflict':
-      return t('cloudBots.mergeBlocked.conflict', 'merge conflict')
-    case 'review_required':
-      return t('cloudBots.mergeBlocked.review', 'a review is required')
-    case 'protection':
-      return t('cloudBots.mergeBlocked.protection', 'branch protection')
-    case 'head_moved':
-      return t('cloudBots.mergeBlocked.headMoved', 'the branch moved')
-    case 'protected_paths':
-      return t('cloudBots.mergeBlocked.protectedPaths', 'it changes workflow or policy files')
-    default:
-      return t('cloudBots.mergeBlocked.other', 'GitHub refused')
+/** A merge intent's state (DESIGN 7.6), or null when the PR line says enough. */
+export function cloudBotMergeIntentCopy(
+  intent: MergeIntentView,
+  pr: string,
+  t: Translate
+): string | null {
+  switch (intent.state) {
+    case 'pending':
+      return t('cloudBots.merge.pending', '{{pr}} merges when checks pass', { pr })
+    case 'submitting':
+      return t('cloudBots.merge.submitting', 'Merging {{pr}}', { pr })
+    case 'queued':
+      return t('cloudBots.merge.queued', '{{pr}} is in the merge queue', { pr })
+    case 'merged':
+      return t('cloudBots.merge.merged', '{{pr}} merged', { pr })
+    case 'blocked': {
+      const blocker = intent.blockers[0]
+      return blocker
+        ? t('cloudBots.merge.blockedBy', '{{pr}} can’t merge yet: {{blocker}}', {
+            pr,
+            blocker: cloudBotMergeBlockerCopy(blocker, t)
+          })
+        : t('cloudBots.merge.blocked', '{{pr}} can’t merge yet', { pr })
+    }
+    case 'head_changed':
+      return t('cloudBots.merge.headChanged', '{{pr}} changed after the merge was asked for', {
+        pr
+      })
+    case 'disarming':
+      return t('cloudBots.merge.disarming', 'Cancelling the merge of {{pr}}', { pr })
+    case 'disarmed':
+      return intent.disarmedBy === 'github_user'
+        ? t('cloudBots.merge.disarmedGithub', '{{pr}}: merge cancelled on GitHub', { pr })
+        : t('cloudBots.merge.disarmed', '{{pr}}: merge cancelled', { pr })
+    case 'expired':
+      return t('cloudBots.merge.expired', '{{pr}} is open; the merge request expired', { pr })
+    case 'uncertain':
+      return t('cloudBots.merge.uncertain', '{{pr}}: merge state unknown', { pr })
+    case 'unknown':
+      return null
   }
+}
+
+export function cloudBotMergeBlockerCopy(
+  blocker: MergeIntentView['blockers'][number],
+  t: Translate
+): string {
+  switch (blocker.kind) {
+    case 'check':
+      return t('cloudBots.mergeBlocker.check', 'check “{{name}}”', { name: blocker.name })
+    case 'review':
+      return t('cloudBots.mergeBlocker.review', 'a review is required')
+    case 'conflict':
+      return t('cloudBots.mergeBlocker.conflict', 'merge conflict')
+    case 'queue':
+      return t('cloudBots.mergeBlocker.queue', 'waiting in the merge queue')
+    case 'protection':
+      return t('cloudBots.mergeBlocker.protection', 'branch protection')
+    case 'unknown':
+      return blocker.name
+  }
+}
+
+/** A merge intent the broker still holds: it can be cancelled. */
+export function isActiveMergeIntent(intent: MergeIntentView | undefined): boolean {
+  return (
+    intent?.state === 'pending' ||
+    intent?.state === 'submitting' ||
+    intent?.state === 'queued' ||
+    intent?.state === 'blocked'
+  )
 }
 
 /** Needs-you groups: questions unblock work, reviews decide publication, the rest need a fix. */

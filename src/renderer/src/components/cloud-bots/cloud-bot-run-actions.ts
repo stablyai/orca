@@ -12,7 +12,10 @@ export type CloudBotRunActions = {
   inspect?: (task: TaskView, sha: string) => void
   reviewDiff?: (task: TaskView) => void
   publish?: (task: TaskView) => void
-  cancelMerge?: (publication: PublicationView) => void
+  /** Ask the broker to merge once GitHub's rules pass (`merge`). */
+  merge?: (task: TaskView) => void
+  reverifyMerge?: (task: TaskView) => void
+  cancelMerge?: (task: TaskView) => void
   takeover?: (task: TaskView) => void
   handback?: (workspace: WorkspaceView) => void
   openWorkspace?: (workspace: WorkspaceView) => void
@@ -25,11 +28,17 @@ export type CloudBotCapabilities = {
   operate: boolean
   inspect: boolean
   approve: boolean
+  merge: boolean
 }
 
 export function runCapabilities(run: Pick<RunDetail, 'me'>): CloudBotCapabilities {
   const has = new Set(run.me.capabilities)
-  return { operate: has.has('operate'), inspect: has.has('inspect'), approve: has.has('approve') }
+  return {
+    operate: has.has('operate'),
+    inspect: has.has('inspect'),
+    approve: has.has('approve'),
+    merge: has.has('merge')
+  }
 }
 
 const TERMINAL = new Set(['finished', 'failed', 'stopped', 'delivery_failed'])

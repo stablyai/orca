@@ -11,7 +11,6 @@ import {
   bot as sampleBot,
   holder,
   me,
-  review,
   runSummary
 } from '../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
@@ -64,7 +63,7 @@ export function c1FakeRoutes(ctx: C1FakeContext): C1FakeRoute[] {
           const botId = `cb_${String(botCounter).padStart(24, 'f')}`
           const bot = { ...sampleBot, botId, name, state: 'draft', activePolicyRev: 1 }
           bots.set(botId, bot)
-          return { status: 201, body: { bot, policyRev: 1, review } }
+          return { status: 201, body: { bot, policyRev: 1 } }
         })
     ],
     [
@@ -158,7 +157,7 @@ export function c1FakeRoutes(ctx: C1FakeContext): C1FakeRoute[] {
             activePolicyRev: Number(bot.activePolicyRev) + (body.policy ? 1 : 0)
           }
           bots.set(m[1], next)
-          return { status: 200, body: { bot: next, policyRev: next.activePolicyRev, review } }
+          return { status: 200, body: { bot: next, policyRev: next.activePolicyRev } }
         })
       }
     ],

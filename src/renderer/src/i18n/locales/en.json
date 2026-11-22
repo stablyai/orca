@@ -33494,7 +33494,8 @@
       "placeholder": "Ask {{name}} to…",
       "send": "Send",
       "needsLogin": "Paused until a member lets it use their Claude login.",
-      "paused": "This bot is paused."
+      "paused": "This bot is paused.",
+      "noPr": "Don’t open a PR; leave the work on its branch"
     },
     "inspect": {
       "back": "Run",
@@ -33555,7 +33556,10 @@
       "mergeCommit": "Merge commit",
       "rebase": "Rebase",
       "differentApprover": "Require a different approver",
-      "differentApproverDetail": "Someone other than the requester approves the PR on GitHub before it can merge."
+      "differentApproverDetail": "Someone other than the requester approves the PR on GitHub before it can merge.",
+      "mergeDetail2": "Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.",
+      "chatMerges": "Teammates can ask it to merge",
+      "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread."
     },
     "diff": {
       "noPatch": "No text changes to show (binary or too large).",
@@ -33618,7 +33622,16 @@
       "disarmedGithub": "{{pr}}: auto-merge turned off on GitHub",
       "disarmed": "{{pr}}: auto-merge turned off",
       "unavailable": "{{pr}} is open; the repo doesn’t allow auto-merge",
-      "uncertain": "{{pr}}: merge state unknown"
+      "uncertain": "{{pr}}: merge state unknown",
+      "reverify": "Merge the new head",
+      "ask": "Merge when ready",
+      "pending": "{{pr}} merges when checks pass",
+      "submitting": "Merging {{pr}}",
+      "queued": "{{pr}} is in the merge queue",
+      "blockedBy": "{{pr}} can’t merge yet: {{blocker}}",
+      "headChanged": "{{pr}} changed after the merge was asked for",
+      "disarming": "Cancelling the merge of {{pr}}",
+      "expired": "{{pr}} is open; the merge request expired"
     },
     "source": {
       "schedule": "a schedule"
@@ -33653,7 +33666,9 @@
       "reviewer": "Who can approve",
       "mergePolicy": "Merge when checks pass",
       "other": "Other check",
-      "rerun": "Check again"
+      "rerun": "Check again",
+      "approvalCheck": "Different-approver check",
+      "ciIsolation": "CI on bot PRs"
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",
@@ -33714,6 +33729,13 @@
       "unreachable": "Can’t reach Orca Cloud. Check your connection.",
       "invalid": "Something went wrong. Try again.",
       "unknown": "Orca Cloud refused the request."
+    },
+    "mergeBlocker": {
+      "check": "check “{{name}}”",
+      "review": "a review is required",
+      "conflict": "merge conflict",
+      "queue": "waiting in the merge queue",
+      "protection": "branch protection"
     }
   }
 }

@@ -28,21 +28,10 @@ export const checksRunning = defineFixture({
   render: () => panel(BOT_DETAIL, CHECKS.running)
 })
 
-/** "Require a different approver" with no one but the requester able to approve. */
-export const noReviewer = defineFixture({
+/** The holder's login expired: setup says so and how to fix it. */
+export const checksFailed = defineFixture({
   width: 600,
-  render: () =>
-    panel(
-      {
-        ...BOT_DETAIL,
-        policy: {
-          ...BOT_DETAIL.policy,
-          publish: { ...BOT_DETAIL.policy.publish, approverMustDiffer: true }
-        },
-        review: { independentApprovers: [], state: 'no_reviewer', optout: null }
-      },
-      CHECKS.noReviewer
-    )
+  render: () => panel(BOT_DETAIL, CHECKS.loginFailed)
 })
 
 /** Merge when checks pass can't turn on: the base branch has no required check. */

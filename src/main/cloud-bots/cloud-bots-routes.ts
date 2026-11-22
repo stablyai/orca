@@ -35,8 +35,6 @@ import {
   StartConversationResponse
 } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
 import {
-  CancelMergeRequest,
-  CancelMergeResponse,
   HandbackRequest,
   HandbackResponse,
   ListRunsResponse,
@@ -63,7 +61,19 @@ import {
   ConversationId,
   WorkspaceId
 } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
-import { ListRepoOptionsResponse } from '../../shared/cloud-bots-ipc/cloud-bots-repo-options'
+import {
+  ListRepoOptionsResponse,
+  RUN_BOARD_MAX_WAIT_MS,
+  RunBoard
+} from '../../shared/cloud-bots/cloud-bots-board-wire'
+import {
+  CancelMergeRequest,
+  CancelMergeResponse,
+  MergeTaskRequest,
+  MergeTaskResponse,
+  ReverifyMergeRequest,
+  ReverifyMergeResponse
+} from '../../shared/cloud-bots/cloud-bots-merge-wire'
 import type { CloudBotsOp } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import {
   BASE,
@@ -183,6 +193,25 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
     response: ListRunsResponse
   },
   getRun: { method: 'GET', path: run, response: RunDetail },
+  runBoard: {
+    method: 'GET',
+    path: (p) => {
+      const after = z.number().int().nonnegative().optional().safeParse(p.after)
+      const waitMs = z
+        .number()
+        .int()
+        .min(0)
+        .max(RUN_BOARD_MAX_WAIT_MS)
+        .optional()
+        .safeParse(p.waitMs)
+      if (!after.success || !waitMs.success) {
+        throw new InvalidParams()
+      }
+      return `${run(p)}/board${query({ after: after.data, waitMs: waitMs.data })}`
+    },
+    response: RunBoard,
+    timeoutMs: (p) => (p.waitMs ?? 0) + LONG_POLL_SLACK_MS
+  },
   stopRun: {
     method: 'POST',
     path: (p) => `${run(p)}/stop`,
@@ -200,6 +229,18 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
     path: (p) => `${task(p)}/publish`,
     body: PublishTaskRequest,
     response: PublishTaskResponse
+  },
+  mergeTask: {
+    method: 'POST',
+    path: (p) => `${task(p)}/merge`,
+    body: MergeTaskRequest,
+    response: MergeTaskResponse
+  },
+  reverifyMerge: {
+    method: 'POST',
+    path: (p) => `${task(p)}/merge/reverify`,
+    body: ReverifyMergeRequest,
+    response: ReverifyMergeResponse
   },
   cancelMerge: {
     method: 'POST',

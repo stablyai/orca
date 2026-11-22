@@ -85,10 +85,22 @@ export function useCloudBotRunActions(
         taskKey: task.taskKey,
         body: { v, requestId }
       })),
-    cancelMerge: (publication) =>
-      void runner.run(`merge:${publication.taskKey}`, 'cancelMerge', (requestId) => ({
+    merge: (task) =>
+      void runner.run(`merge:${task.taskKey}`, 'mergeTask', (requestId) => ({
         runId,
-        taskKey: publication.taskKey,
+        taskKey: task.taskKey,
+        body: { v, requestId, when: 'checks_pass' }
+      })),
+    reverifyMerge: (task) =>
+      void runner.run(`merge:${task.taskKey}`, 'reverifyMerge', (requestId) => ({
+        runId,
+        taskKey: task.taskKey,
+        body: { v, requestId }
+      })),
+    cancelMerge: (task) =>
+      void runner.run(`merge:${task.taskKey}`, 'cancelMerge', (requestId) => ({
+        runId,
+        taskKey: task.taskKey,
         body: { v, requestId }
       })),
     handback: (workspace) =>

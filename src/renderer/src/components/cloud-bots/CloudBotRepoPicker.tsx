@@ -12,7 +12,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RepoOption } from '../../../../shared/cloud-bots-ipc/cloud-bots-repo-options'
+import type { RepoOption } from './cloud-bot-repo-options'
 
 export function CloudBotRepoPicker({
   id,

@@ -80,8 +80,8 @@ export function CloudBotPublishPolicyFields({
   const mergeDetail = mergeBlock
     ? mergeBlock.reason
     : t(
-        'cloudBots.publish.mergeDetail',
-        'Uses GitHub auto-merge. Needs a required check on {{branch}}; changes to workflow or policy files always wait for a person.',
+        'cloudBots.publish.mergeDetail2',
+        'Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.',
         { branch: baseBranch || 'the base branch' }
       )
   return (
@@ -144,14 +144,14 @@ export function CloudBotPublishPolicyFields({
         </div>
       ) : null}
       <ToggleRow
-        id="cloud-bot-publish-different-approver"
-        title={t('cloudBots.publish.differentApprover', 'Require a different approver')}
+        id="cloud-bot-publish-chat-merges"
+        title={t('cloudBots.publish.chatMerges', 'Teammates can ask it to merge')}
         detail={t(
-          'cloudBots.publish.differentApproverDetail',
-          'Someone other than the requester approves the PR on GitHub before it can merge.'
+          'cloudBots.publish.chatMergesDetail',
+          'Someone with the Merge permission can ask for a merge in the thread.'
         )}
-        checked={value.requireDifferentApprover}
-        onCheckedChange={(requireDifferentApprover) => set({ requireDifferentApprover })}
+        checked={value.chatMerges}
+        onCheckedChange={(chatMerges) => set({ chatMerges })}
       />
     </fieldset>
   )

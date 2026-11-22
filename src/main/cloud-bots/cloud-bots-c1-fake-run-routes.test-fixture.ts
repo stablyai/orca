@@ -4,6 +4,7 @@ import {
   RUN,
   T0,
   USER_A,
+  mergeIntent,
   publication,
   runSummary,
   task as sampleTask,
@@ -57,12 +58,7 @@ export function c1FakeRunRoutes(ctx: C1FakeContext): C1FakeRoute[] {
       (_m, body) =>
         idempotent('merge-cancel', body, () => ({
           status: 200,
-          body: {
-            publication: {
-              ...publication,
-              merge: { mode: 'when_green', state: 'merge_disarmed', disarmedBy: 'orca' }
-            }
-          }
+          body: { intent: { ...mergeIntent, state: 'disarmed', blockers: [], disarmedBy: 'orca' } }
         }))
     ],
     [

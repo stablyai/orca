@@ -9,12 +9,12 @@ import {
   T0,
   USER_A,
   approval,
+  mergeIntent,
   bot,
   holder,
   me,
   policyView,
-  publication,
-  review
+  publication
 } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import {
   GetBotResponse,
@@ -25,7 +25,7 @@ import {
   type ApprovalView
 } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { ReviewDiffResponse } from '../../../../shared/cloud-bots/cloud-bots-inspect-wire'
-import { ListRepoOptionsResponse } from '../../../../shared/cloud-bots-ipc/cloud-bots-repo-options'
+import { ListRepoOptionsResponse } from '../../../../shared/cloud-bots/cloud-bots-board-wire'
 import type {
   CloudBotsOp,
   CloudBotsParams,
@@ -70,7 +70,7 @@ export const NEEDS_YOU = [
     runId: RUN,
     title: 'PR #12 can’t merge: checks failed on main',
     createdAt: T0,
-    publication: { ...publication, merge: { mode: 'when_green', state: 'merge_blocked' } },
+    publication: { ...publication, mergeIntents: [mergeIntent] },
     actions: []
   }),
   NeedsYouItem.parse({
@@ -126,13 +126,12 @@ export const BOT_DETAIL = GetBotResponse.parse({
     publish: {
       ...policyView.publish,
       mode: 'auto',
-      approverMustDiffer: false
+      requireDifferentApprover: false
     }
   },
   grants: [],
   grantsEtag: 'etag_1',
   routes: [],
-  review,
   agentLogin: { holder, invitation: null },
   effective: { botRunsOn: 'orca_cloud', workersRunOn: 'orca_cloud', reach: [] },
   me: { capabilities: ['ask', 'inspect', 'operate', 'approve', 'configure'] }
@@ -149,7 +148,7 @@ export const CHECKS = {
       { id: 'capacity', state: 'pending', retryable: true }
     ]
   }),
-  noReviewer: GetSetupChecksResponse.parse({
+  loginFailed: GetSetupChecksResponse.parse({
     state: 'failed',
     steps: [
       { id: 'repo_access', state: 'passed', retryable: false },
@@ -157,18 +156,12 @@ export const CHECKS = {
       { id: 'environment', state: 'passed', retryable: true },
       {
         id: 'agent_login',
-        state: 'passed',
-        output: 'Runs on Alex’s Claude login',
+        state: 'failed',
+        output: 'Alex’s Claude login for Orca Cloud has expired.',
+        fixHint: 'Sign in to Claude again in Settings → Cloud agent sign-ins.',
         retryable: true
       },
-      {
-        id: 'reviewer',
-        state: 'failed',
-        output: 'Only Alex can approve, and Alex asks this bot for work.',
-        fixHint:
-          'Give a teammate who doesn’t ask this bot the Approve permission, or turn off “Require a different approver”.',
-        retryable: true
-      }
+      { id: 'capacity', state: 'skipped', retryable: true }
     ]
   }),
   mergePolicy: GetSetupChecksResponse.parse({

@@ -2,10 +2,7 @@
 // run on their Claude login, and the publish policy. Loaded when Orca Cloud is picked.
 import { useCallback, useEffect, useState } from 'react'
 import type { CloudBotsFailure } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
-import type {
-  RepoOption,
-  RepoOptionEnvironment
-} from '../../../../shared/cloud-bots-ipc/cloud-bots-repo-options'
+import type { RepoOption, RepoOptionEnvironment } from './cloud-bot-repo-options'
 import type { PolicyInput } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
 import { cloudBotsCall } from './cloud-bots-call'
 import {
@@ -156,13 +153,13 @@ export function cloudBotPolicyInput(
     environment: {
       environmentId: environment.environmentId,
       buildId: environment.activeBuildId,
-      machineSize: environment.machineSize
+      machineSize: environment.machineSize === 'large' ? 'large' : 'standard'
     },
     // Claude Code is the only qualified harness at launch (DESIGN 6.5.1); the alias tracks its latest model.
     harness: { agent: 'claude', model: 'opus' },
     payer: { kind: 'agent_login', agent: 'claude' },
     egress: { preset: 'bot-default', extraHosts: [] },
     budgets: { runMaxComputeMin: 120, maxConcurrentWorkers: 2, maxTasksPerRun: 6 },
-    publish: publishPolicyInput(values.publish)
+    publish: publishPolicyInput(values.publish, values.baseBranch.trim())
   }
 }

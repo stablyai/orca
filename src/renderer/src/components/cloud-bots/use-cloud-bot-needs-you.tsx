@@ -50,6 +50,15 @@ export function useCloudBotNeedsYou(reload: () => void): {
             }))
           }
           return
+        case 'reverify':
+          if (task) {
+            void runner.run(key, 'reverifyMerge', (requestId) => ({
+              runId: item.runId,
+              taskKey: task,
+              body: { v, requestId }
+            }))
+          }
+          return
         case 'use_my_login':
           void runner.run(key, 'putAgentLogin', (requestId) => ({
             botId: item.botId,

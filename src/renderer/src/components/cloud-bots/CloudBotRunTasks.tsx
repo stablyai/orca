@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RunDetail, TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
-import { cloudBotPublicationCopy, cloudBotTaskStateLabel } from './cloud-bot-run-copy'
+import {
+  cloudBotPublicationCopy,
+  cloudBotTaskStateLabel,
+  isActiveMergeIntent
+} from './cloud-bot-run-copy'
 import {
   isTerminalPhase,
   runCapabilities,
@@ -60,8 +64,18 @@ function TaskRow({
       publication?.state === 'fenced') &&
     (can.operate || can.approve) &&
     actions.publish
-  const canCancelMerge =
-    can.operate && publication?.merge?.state === 'merge_armed' && actions.cancelMerge
+  const intent = publication?.mergeIntents?.[0]
+  const prOpen =
+    publication?.state === 'created' ||
+    publication?.state === 'updated' ||
+    publication?.state === 'existing'
+  const canCancelMerge = can.operate && isActiveMergeIntent(intent) && actions.cancelMerge
+  const canReverify = can.merge && intent?.state === 'head_changed' && actions.reverifyMerge
+  const canMerge =
+    can.merge &&
+    prOpen &&
+    (!intent || intent.state === 'disarmed' || intent.state === 'expired') &&
+    actions.merge
   return (
     <li className="space-y-1.5 py-2.5">
       <div className="flex items-start gap-2.5">
@@ -106,13 +120,35 @@ function TaskRow({
               {t('cloudBots.pub.open', 'GitHub')}
             </Button>
           ) : null}
+          {canMerge ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending.has(`merge:${task.taskKey}`)}
+              onClick={() => actions.merge!(task)}
+            >
+              {t('cloudBots.merge.ask', 'Merge when ready')}
+            </Button>
+          ) : null}
+          {canReverify ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending.has(`merge:${task.taskKey}`)}
+              onClick={() => actions.reverifyMerge!(task)}
+            >
+              {t('cloudBots.merge.reverify', 'Merge the new head')}
+            </Button>
+          ) : null}
           {canCancelMerge ? (
             <Button
               type="button"
               variant="outline"
               size="xs"
               disabled={pending.has(`merge:${task.taskKey}`)}
-              onClick={() => actions.cancelMerge!(publication)}
+              onClick={() => actions.cancelMerge!(task)}
             >
               {t('cloudBots.merge.cancel', 'Don’t merge')}
             </Button>

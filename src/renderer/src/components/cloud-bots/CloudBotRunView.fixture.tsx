@@ -20,6 +20,8 @@ const ACTIONS: CloudBotRunActions = {
   inspect: noop,
   reviewDiff: noop,
   publish: noop,
+  merge: noop,
+  reverifyMerge: noop,
   cancelMerge: noop,
   takeover: noop,
   handback: noop,
@@ -50,6 +52,8 @@ export const needsYou = defineFixture({
       </section>
     )
 })
+
+export const noReviewer = defineFixture({ width: 640, render: () => view(RUNS.noReviewer) })
 
 export const uncertain = defineFixture({ width: 640, render: () => view(RUNS.uncertain) })
 

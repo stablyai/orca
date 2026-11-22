@@ -32,6 +32,8 @@ function actionLabel(action: string, t: Translate): string | null {
       return t('cloudBots.needs.askMember', 'Ask a member')
     case 'publish':
       return t('cloudBots.needs.publish', 'Open PR')
+    case 'reverify':
+      return t('cloudBots.merge.reverify', 'Merge the new head')
     case 'open_settings':
       return t('cloudBots.needs.openSettings', 'Settings')
     case 'link_github':

@@ -127,10 +127,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                     <CloudBotAskComposer
                       botName={name}
                       disabled={paused}
-                      onSend={async (text) => {
+                      onSend={async (text, { noPr }) => {
                         const result = await cloudBotsCall('startConversation', {
                           botId,
-                          body: { ...mutation(), text }
+                          body: {
+                            ...mutation(),
+                            text,
+                            ...(noPr ? { publish: 'off' as const } : {})
+                          }
                         })
                         if (!result.ok) {
                           toast.error(cloudBotsFailureCopy(result.error, t))

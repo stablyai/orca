@@ -35,8 +35,6 @@ import type {
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
 import type {
-  CancelMergeRequest,
-  CancelMergeResponse,
   HandbackRequest,
   HandbackResponse,
   ListRunsResponse,
@@ -58,7 +56,15 @@ import type {
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
 import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
-import type { ListRepoOptionsResponse } from './cloud-bots-repo-options'
+import type { ListRepoOptionsResponse, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
+import type {
+  CancelMergeRequest,
+  CancelMergeResponse,
+  MergeTaskRequest,
+  MergeTaskResponse,
+  ReverifyMergeRequest,
+  ReverifyMergeResponse
+} from '../cloud-bots/cloud-bots-merge-wire'
 
 type In<T extends z.ZodType> = z.input<T>
 type Out<T extends z.ZodType> = z.output<T>
@@ -79,7 +85,7 @@ export type CloudBotsOps = {
     params: { botId: string; body: In<typeof MutationOnlyRequest> }
     result: Out<typeof DeleteBotResponse>
   }
-  /** The repos, base branches and environments a cloud bot can use (proposed C1 addition). */
+  /** The repos, base branches and environments a cloud bot can be set up on. */
   listRepoOptions: { params: Record<string, never>; result: Out<typeof ListRepoOptionsResponse> }
   putAgentLogin: {
     params: { botId: string; body: In<typeof PutAgentLoginRequest> }
@@ -118,6 +124,11 @@ export type CloudBotsOps = {
     result: Out<typeof ListRunsResponse>
   }
   getRun: { params: { runId: string }; result: Out<typeof RunDetail> }
+  /** The live swarm board, a long poll on `after` (`inspect`). */
+  runBoard: {
+    params: { runId: string; after?: number; waitMs?: number }
+    result: Out<typeof RunBoard>
+  }
   stopRun: {
     params: { runId: string; body: In<typeof StopRunRequest> }
     result: Out<typeof StopRunResponse>
@@ -129,6 +140,16 @@ export type CloudBotsOps = {
   publishTask: {
     params: { runId: string; taskKey: string; body: In<typeof PublishTaskRequest> }
     result: Out<typeof PublishTaskResponse>
+  }
+  /** Ask the broker to merge this task's PR (`merge`). */
+  mergeTask: {
+    params: { runId: string; taskKey: string; body: In<typeof MergeTaskRequest> }
+    result: Out<typeof MergeTaskResponse>
+  }
+  /** Re-verify a `head_changed` merge intent against the new head (`merge`). */
+  reverifyMerge: {
+    params: { runId: string; taskKey: string; body: In<typeof ReverifyMergeRequest> }
+    result: Out<typeof ReverifyMergeResponse>
   }
   cancelMerge: {
     params: { runId: string; taskKey: string; body: In<typeof CancelMergeRequest> }

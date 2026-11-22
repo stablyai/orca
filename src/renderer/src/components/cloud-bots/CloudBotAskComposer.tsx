@@ -2,6 +2,8 @@
 import React, { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,19 +16,20 @@ export function CloudBotAskComposer({
   botName: string
   /** Why it can't take a request now (paused, no login), shown in place of the hint. */
   disabled?: string | null
-  /** Resolves true once the server has the message. */
-  onSend: (text: string) => Promise<boolean>
+  /** Resolves true once the server has the message. `noPr`: the run ends on its branch (pr=off). */
+  onSend: (text: string, options: { noPr: boolean }) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const [noPr, setNoPr] = useState(false)
   const send = async (): Promise<void> => {
     const message = text.trim()
     if (!message || sending || disabled) {
       return
     }
     setSending(true)
-    const sent = await onSend(message)
+    const sent = await onSend(message, { noPr })
     setSending(false)
     if (sent) {
       setText('')
@@ -67,7 +70,23 @@ export function CloudBotAskComposer({
           <ArrowUp />
         </Button>
       </div>
-      {disabled ? <p className="text-xs text-muted-foreground">{disabled}</p> : null}
+      {disabled ? (
+        <p className="text-xs text-muted-foreground">{disabled}</p>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="cloud-bot-ask-no-pr"
+            checked={noPr}
+            onCheckedChange={(checked) => setNoPr(checked === true)}
+          />
+          <Label
+            htmlFor="cloud-bot-ask-no-pr"
+            className="text-xs font-normal text-muted-foreground"
+          >
+            {t('cloudBots.ask.noPr', 'Don’t open a PR; leave the work on its branch')}
+          </Label>
+        </div>
+      )}
     </form>
   )
 }

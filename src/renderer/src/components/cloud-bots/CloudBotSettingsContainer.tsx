@@ -76,7 +76,10 @@ export function CloudBotSettingsContainer({
             v,
             requestId,
             expectedPolicyRev: value.bot.activePolicyRev,
-            policy: policyInputFrom(value.policy, publishPolicyInput(draft))
+            policy: policyInputFrom(
+              value.policy,
+              publishPolicyInput(draft, value.policy.repo.baseBranch)
+            )
           }
         }))
         // Merge on needs the base branch's rules checked again (`merge_policy`).
