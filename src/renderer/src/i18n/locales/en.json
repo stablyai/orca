@@ -33630,6 +33630,7 @@
       "sourceStanding": "Bot setting: merge when ready",
       "sourceChat": "Asked for in the thread",
       "sourceNow": "Merge asked for now",
+      "sourceApp": "Asked for in Orca",
       "waitingOn": "Waiting on: {{blockers}}",
       "viaQueue": "through the merge queue",
       "expires": "expires {{when}}",
