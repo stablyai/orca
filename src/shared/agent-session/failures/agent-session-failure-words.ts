@@ -21,6 +21,10 @@ import {
   type AgentSessionUsageLimitResetWords
 } from './agent-session-usage-limit-words'
 import { commandRefusedByReason } from './agent-session-command-refusal-words'
+import {
+  argumentProblemSentences,
+  commandExitedSentence
+} from './agent-session-start-refusal-words'
 import { agent, attachmentProblemSentence } from './agent-session-attachment-failure-words'
 import { joinSentences } from '../../text/sentence-joining'
 import { modelUnavailableSentence } from './agent-session-model-failure-words'
@@ -117,16 +121,9 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     }
     const failed = say(verb, agent(say, context))
     if (fact.argumentProblem) {
-      const problemCopy = {
-        unsupportedOption: 'argumentsUnsupportedOption',
-        missingValue: 'argumentsMissingValue',
-        multipleValues: 'argumentsMultipleValues',
-        positionalPrompt: 'argumentsPositionalPrompt'
-      } as const
       return joinSentences([
         failed,
-        say(problemCopy[fact.argumentProblem.problem], { option: fact.argumentProblem.option }),
-        say('editSavedArguments'),
+        ...argumentProblemSentences(fact.argumentProblem, say),
         ...startRetry(say, context)
       ])
     }
@@ -179,6 +176,7 @@ const FAILURE_SENTENCES = {
   claudeAccountFolderMissing: (_context, _fact, _surface, say) => say('claudeAccountFolderMissing'),
   claudeAccountSetupFailed: (_context, _fact, _surface, say) => say('claudeAccountSetupFailed'),
   agentCommandNotRunnable: namingAgent('agentCommandNotRunnable'),
+  agentCommandExited: commandExitedSentence,
   runtimeNotInstalled: namingAgent('runtimeNotInstalled'),
   fullAccessAsRoot: namingAgent('fullAccessAsRoot'),
   launchPreparationFailed: (context, _fact, _surface, say) =>

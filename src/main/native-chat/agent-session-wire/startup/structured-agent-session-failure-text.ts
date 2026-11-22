@@ -46,6 +46,7 @@ const TYPED_START_REFUSALS = [
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
+  'agentCommandExited',
   'runtimeNotInstalled',
   'fullAccessAsRoot',
   'launchPreparationFailed',
@@ -140,7 +141,9 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
   )
   if (typed) {
     return agentSessionFailureFact(typed, {
-      ...(cause instanceof AgentSessionAcquisitionRefusal ? { account: cause.account } : {}),
+      ...(cause instanceof AgentSessionAcquisitionRefusal
+        ? { account: cause.account, agentCommand: cause.agentCommand }
+        : {}),
       detail: providerDiagnosticOf(cause)
     })
   }

@@ -48,6 +48,8 @@ export type ClaudeEnvDeps = {
 export type ClaudeChildEnvSources = {
   command: string
   prefixArgs: string[]
+  /** The Command saved in Settings → Agents, when it replaced the stock CLI. */
+  customCommand?: string
   overlay: Record<string, string> | undefined
   inheritedEnv: Record<string, string>
 }

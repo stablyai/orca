@@ -217,6 +217,18 @@ export const START_FAILURE_COPY = {
       'The selected Claude account could not be set up. Try again or choose another account.',
       values
     ),
+  agentCommandExited: (values) =>
+    translate(
+      'session.failure.agentCommandExited',
+      "{{agent}}'s custom Command in Settings → Agents stopped before {{agent}} started. Use the default {{agent}} command, or change it.",
+      values
+    ),
+  agentCommandExitedNamed: (values) =>
+    translate(
+      'session.failure.agentCommandExitedNamed',
+      '{{agent}}\'s custom Command "{{detail}}" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.',
+      values
+    ),
   agentCommandNotRunnable: (values) =>
     translate(
       'session.failure.agentCommandNotRunnable',

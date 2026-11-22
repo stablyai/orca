@@ -16,6 +16,8 @@ import { useNativeChatVisualOwner } from '../native-chat/media/visuals/native-ch
 import { useBotForWorkspace } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { StepIcon } from '../worktree-creation/WorktreeSetupSteps'
+import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
+import { NativeChatSetupButton } from '../native-chat/host-access/NativeChatSetupButton'
 import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/session/status/structured-agent-session-status-hooks'
 
 /** Shown by name; more are counted. */
@@ -245,6 +247,22 @@ function BotSetupSteps({
               <p className="ml-5.5 line-clamp-3 break-words text-xs text-muted-foreground">
                 {step.detail}
               </p>
+            ) : null}
+            {/* The fix its chat row offers (Use default command, Sign in, Install); nothing for other failures. */}
+            {step.state === 'failed' && step.failureKind ? (
+              <div className="mt-1 ml-5.5 empty:hidden">
+                <NativeChatSetupButton failureKind={step.failureKind} rowId={undefined} />
+              </div>
+            ) : null}
+            {/* What the agent printed before it stopped (stderr tail, exit status), as its chat row's Details. */}
+            {step.state === 'failed' && step.diagnostic ? (
+              <div className="ml-4">
+                <NativeChatDetailsDisclosure
+                  summary={t('components.native-chat.notices.details', 'Details')}
+                >
+                  {step.diagnostic}
+                </NativeChatDetailsDisclosure>
+              </div>
             ) : null}
           </li>
         ))}

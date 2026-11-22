@@ -12,6 +12,7 @@ function mayBeFailedResult(text: string): boolean {
 export function claudeStartupAnswerObservation(next?: (chunk: Buffer | string) => void) {
   let failure: Error | undefined
   let done = false
+  let heard = false
   const decoder = new StringDecoder('utf8')
   const stop = (): void => {
     done = true
@@ -40,9 +41,12 @@ export function claudeStartupAnswerObservation(next?: (chunk: Buffer | string) =
   })
   return {
     failure: () => failure,
+    /** Whether the child wrote any output; a program that never did never spoke Claude's protocol. */
+    heard: () => heard,
     finish: stop,
     // Observes until capture, send or close; every chunk still reaches the next handler.
     feed: (chunk: Buffer | string): void => {
+      heard = true
       if (!done) {
         framer.feed(typeof chunk === 'string' ? chunk : decoder.write(chunk))
         if (done) {

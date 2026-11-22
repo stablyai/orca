@@ -8,6 +8,12 @@ import type {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { NativeChatVisualOwnerContext } from '../native-chat/media/visuals/native-chat-visual-owner'
 import { BotFirstScreen } from './BotFirstScreen'
+import {
+  NativeChatHostSetupContext,
+  type NativeChatHostSetup
+} from '../native-chat/host-access/native-chat-host-setup'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 
 const builder: Bot = {
   id: 'bot-builder',
@@ -115,4 +121,57 @@ export const allRead = defineFixture({
   width: 720,
   setup: () => stubBots([builder]),
   render: () => screen(true)
+})
+
+const COMMAND_EXITED = agentSessionFailureWords(
+  agentSessionFailureFact('agentCommandExited', {
+    agentCommand: 'cc',
+    detail: {
+      text: "exit code 1\nclang: error: unknown argument: '--output-format'",
+      audience: 'log'
+    }
+  }),
+  { agentName: 'Claude', surface: 'row' }
+)
+const RESET_SETUP: NativeChatHostSetup = {
+  signIn: null,
+  install: null,
+  resetCommand: { busy: false, run: () => {} }
+}
+
+// Its Command in Settings → Agents runs `cc` (the C compiler): the card names it and offers the reset.
+export const commandExited = defineFixture({
+  width: 720,
+  setup: () => stubBots([builder]),
+  render: () => (
+    <NativeChatVisualOwnerContext.Provider value={owner}>
+      <NativeChatHostSetupContext.Provider value={RESET_SETUP}>
+        <div className="native-chat-appearance relative h-[520px] bg-background">
+          <BotFirstScreen
+            firstScreen={{
+              phase: 'failed',
+              refused: null,
+              turn: [
+                {
+                  id: 'start-failed',
+                  role: 'system',
+                  source: 'transcript',
+                  timestamp: 1,
+                  blocks: [
+                    {
+                      type: 'text',
+                      tone: 'error',
+                      text: COMMAND_EXITED.text,
+                      failure: COMMAND_EXITED.failure
+                    }
+                  ]
+                }
+              ]
+            }}
+            isVisible={false}
+          />
+        </div>
+      </NativeChatHostSetupContext.Provider>
+    </NativeChatVisualOwnerContext.Provider>
+  )
 })

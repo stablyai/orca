@@ -88,6 +88,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountSetupFailed',
     /** Settings → Agents → Command names no program this host can run. */
     'agentCommandNotRunnable',
+    /** The custom Command in Settings → Agents ran, then stopped before the agent started. */
+    'agentCommandExited',
     /** The runtime Orca installs for the agent is not installed on this host. */
     'runtimeNotInstalled',
     /** The agent refuses Full access while it runs as root. */

@@ -64,4 +64,56 @@ describe('botSetupSteps', () => {
       reply: { state: 'pending' }
     })
   })
+  it('keeps what Claude printed before it stopped for the failed start’s Details', () => {
+    const stopped: NativeChatMessage = {
+      id: 'stopped',
+      role: 'system',
+      blocks: [
+        {
+          type: 'text',
+          text: 'Claude stopped before it finished starting. Send your message to try again.',
+          failure: {
+            kind: 'providerStartFailed',
+            detail: { text: 'exit code 1\nError: Invalid MCP configuration', audience: 'log' }
+          }
+        }
+      ],
+      timestamp: 2,
+      source: 'transcript'
+    }
+    expect(
+      botSetupSteps({ turn: [stopped], ended: true, agentReady: false, refused: null })
+    ).toEqual({
+      start: {
+        state: 'failed',
+        detail: 'Claude stopped before it finished starting. Send your message to try again.',
+        diagnostic: 'exit code 1\nError: Invalid MCP configuration',
+        failureKind: 'providerStartFailed'
+      },
+      reply: { state: 'pending' }
+    })
+  })
+
+  it('carries the failure kind so the card offers the row fix for a custom Command', () => {
+    const exited: NativeChatMessage = {
+      id: 'exited',
+      role: 'system',
+      blocks: [
+        {
+          type: 'text',
+          text: 'Claude\'s custom Command "cc" stopped before Claude started.',
+          failure: { kind: 'agentCommandExited', agentCommand: 'cc' }
+        }
+      ],
+      timestamp: 2,
+      source: 'transcript'
+    }
+    expect(
+      botSetupSteps({ turn: [exited], ended: true, agentReady: false, refused: null }).start
+    ).toEqual({
+      state: 'failed',
+      detail: 'Claude\'s custom Command "cc" stopped before Claude started.',
+      failureKind: 'agentCommandExited'
+    })
+  })
 })

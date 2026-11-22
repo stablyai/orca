@@ -20,7 +20,7 @@ import {
   claudeUnwrittenUserMessageError,
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
-import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
+import type { ClaudeStreamJsonLaunch } from './claude-stream-json-launch'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
@@ -43,16 +43,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export type ClaudeStreamJsonLaunch = {
-  /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
-  pathToClaudeCodeExecutable: string
-  prefixArgs?: readonly string[]
-  options: ClaudeStructuredSdkOptions
-  cwd: string
-  env?: Record<string, string>
-  /** Delete these keys after merging inherited and launch env. */
-  envToDelete?: readonly string[]
-}
+export type { ClaudeStreamJsonLaunch } from './claude-stream-json-launch'
 
 export type ClaudeStreamJsonConnectionHandlers = {
   onMessage?: (message: Record<string, unknown>) => void
@@ -176,7 +167,8 @@ export async function openClaudeStreamJsonConnection(
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
     resumeReading()
     if (!terminalError) {
-      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
+      const cmd = startup.heard() ? undefined : launch.customCommand
+      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause, cmd)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
     withLostProviderOutcome(terminalError, child)

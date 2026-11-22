@@ -20798,6 +20798,10 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "commandReset": {
+        "failed": "Could not reset the Command in Settings → Agents. Try again.",
+        "useDefault": "Use default command"
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",
@@ -20844,6 +20848,8 @@
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+        "agentCommandExited": "{{agent}}'s custom Command in Settings → Agents stopped before {{agent}} started. Use the default {{agent}} command, or change it.",
+        "agentCommandExitedNamed": "{{agent}}'s custom Command \"{{detail}}\" stopped before {{agent}} started. Use the default {{agent}} command, or change it in Settings → Agents.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",

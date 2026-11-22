@@ -44,7 +44,9 @@ export function claudeStartupResultError(message: Record<string, unknown>): Erro
 export function claudeStreamJsonExitError(
   stderrTail: string,
   status: ProviderProcessExit | null,
-  cause?: Error
+  cause?: Error,
+  /** The custom Command this launch ran, when it exited without writing any output. */
+  silentCustomCommand?: string
 ): Error {
   const detail = stderrTail.trim()
   // Retain exit status and stderr through wrappers for refused-start diagnostics.
@@ -53,14 +55,14 @@ export function claudeStreamJsonExitError(
   const diagnostic = providerDiagnostic([how, detail].filter(Boolean).join('\n'), 'log')
   // The typed refusal replaces this error in failure facts, so it carries the diagnostic too.
   const refusalReason = claudeStartupRefusalReason(detail)
-  const refusal = refusalReason
-    ? withProviderDiagnostic(
-        Object.assign(
-          new AgentSessionAcquisitionRefusal(message, refusalReason),
-          cause ? { cause } : {}
-        ),
-        diagnostic
-      )
+  // Claude's own refusals keep their words; anything else from a custom Command names that Command.
+  const typed = refusalReason
+    ? new AgentSessionAcquisitionRefusal(message, refusalReason)
+    : silentCustomCommand
+      ? AgentSessionAcquisitionRefusal.agentCommandExited(message, silentCustomCommand)
+      : undefined
+  const refusal = typed
+    ? withProviderDiagnostic(Object.assign(typed, cause ? { cause } : {}), diagnostic)
     : undefined
   const inner = refusal ?? cause
   return withProviderDiagnostic(

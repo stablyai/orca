@@ -12,6 +12,18 @@ export const START_FAILURE_PIECES = {
       COPY.savedConversationMissing,
       values
     ),
+  agentCommandExited: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentCommandExited',
+      COPY.agentCommandExited,
+      values
+    ),
+  agentCommandExitedNamed: (values) =>
+    translate(
+      'components.native-chat.failureWords.agentCommandExitedNamed',
+      COPY.agentCommandExitedNamed,
+      values
+    ),
   providerStartFailed: (values) =>
     translate(
       'components.native-chat.failureWords.providerStartFailed',

@@ -24,6 +24,7 @@ import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcri
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { resolveClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
+import { claudeConnectionProgram } from '../../claude-stream-json-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
@@ -194,8 +195,7 @@ export async function acquireClaudeSession({
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       (deps.openConnection ?? openClaudeStreamJsonConnection)(
         {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
+          ...claudeConnectionProgram(launch),
           options: launch.options,
           cwd: launch.cwd,
           env: {

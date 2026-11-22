@@ -14,8 +14,18 @@ export class AgentSessionAcquisitionRefusal extends Error {
     this.name = 'AgentSessionAcquisitionRefusal'
   }
 
+  /** The custom Command as the user saved it, on `agentCommandExited`. */
+  agentCommand?: string
+
   static historyTooLarge(message: string): AgentSessionAcquisitionRefusal {
     return new AgentSessionAcquisitionRefusal(message, 'historyTooLarge')
+  }
+
+  /** The user's custom Command ran and stopped before the agent answered; the chat names it. */
+  static agentCommandExited(message: string, agentCommand: string): AgentSessionAcquisitionRefusal {
+    return Object.assign(new AgentSessionAcquisitionRefusal(message, 'agentCommandExited'), {
+      agentCommand
+    })
   }
 }
 

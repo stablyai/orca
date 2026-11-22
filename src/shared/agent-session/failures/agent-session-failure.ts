@@ -1,4 +1,5 @@
 import {
+  readAgentCommand,
   readAgentUpdate,
   readAttachmentProblem,
   type AgentSessionAttachmentProblem
@@ -42,6 +43,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
+  /** The agent's custom Command in Settings → Agents ran, then stopped before the agent started. */
+  'agentCommandExited',
   'runtimeNotInstalled',
   /** The agent refuses Full access while it runs as root. */
   'fullAccessAsRoot',
@@ -190,6 +193,8 @@ export type AgentSessionFailureFact = {
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
+  /** On `agentCommandExited`: the custom Command as the user saved it in Settings → Agents. */
+  agentCommand?: string
 }
 
 export type AgentSessionBackgroundStop = 'task' | 'all'
@@ -228,12 +233,15 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     backgroundStop?: AgentSessionBackgroundStop
     requestTimeout?: AgentSessionRequestTimeout
     agentUpdate?: string
+    agentCommand?: string
   } = {}
 ): AgentSessionFailureFact & { kind: TKind } {
   // Re-bounded here, so no writer can store more than the cap however it built the detail.
   const detail = extra.detail
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
+  const agentCommand =
+    kind === 'agentCommandExited' ? readAgentCommand(extra.agentCommand) : undefined
   return {
     kind,
     ...(extra.account ? { account: extra.account } : {}),
@@ -248,7 +256,8 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
-      : {})
+      : {}),
+    ...(agentCommand ? { agentCommand } : {})
   }
 }
 
@@ -319,7 +328,10 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       ? { backgroundStop: value.backgroundStop }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
-    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {})
+    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
+    ...(readAgentCommand(value.agentCommand)
+      ? { agentCommand: readAgentCommand(value.agentCommand) }
+      : {})
   })
 }
 

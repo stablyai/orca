@@ -15,6 +15,7 @@ import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../structured/launch/claude-stru
 import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import * as providerSpawn from '../../provider-process/provider-process-spawn'
 import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 
 // Exercise the real SDK against a scripted child CLI.
 const FAKE_CLI = join(__dirname, '../__fixtures__', 'claude-agent-sdk-scripted-cli.mjs')
@@ -129,6 +130,33 @@ describe('Claude stream-json connection', () => {
       child.emit('close', 1, null)
       expect(providerStartupFailureFact(await fault.promise)).toMatchObject({ kind })
       await connection.close()
+    }
+  )
+
+  // A Command of `cc` finds the C compiler, which rejects Claude's flags and exits without output.
+  it.runIf(process.platform !== 'win32')(
+    'names a custom Command that exits before Claude starts, with its error behind Details',
+    async () => {
+      const scenario = scriptScenario([])
+      const compiler = join(scenario.cwd, 'cc')
+      writeFileSync(
+        compiler,
+        `#!/bin/sh\necho "clang: error: unknown argument: '--output-format'" >&2\nexit 1\n`,
+        { mode: 0o755 }
+      )
+      const launch = { ...launchFor(scenario), pathToClaudeCodeExecutable: compiler }
+      const custom = await open({ ...launch, customCommand: 'cc' })
+      const fact = providerStartupFailureFact(await custom.exited)
+      expect(fact).toMatchObject({ kind: 'agentCommandExited', agentCommand: 'cc' })
+      expect(fact.detail?.text).toContain("clang: error: unknown argument: '--output-format'")
+      expect(agentSessionFailureWords(fact, { agentName: 'Claude', surface: 'row' }).text).toBe(
+        'Claude\'s custom Command "cc" stopped before Claude started. Use the default Claude command, or change it in Settings → Agents.'
+      )
+      // The same exit from the stock CLI stays Claude's own start failure.
+      const stock = await open(launch)
+      expect(providerStartupFailureFact(await stock.exited)).toMatchObject({
+        kind: 'providerStartFailed'
+      })
     }
   )
 

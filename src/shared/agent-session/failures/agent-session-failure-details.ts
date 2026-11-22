@@ -47,3 +47,13 @@ export function readAgentUpdate(value: unknown): value is string {
     typeof value === 'string' && value.length <= AGENT_UPDATE_MAX_LENGTH && isValidAppVersion(value)
   )
 }
+
+/** Bound a saved Command so a fact always fits its record. */
+export const MAX_AGENT_COMMAND_CHARS = 200
+
+/** A saved Command as a fact keeps it: trimmed and bounded; undefined when empty. */
+export function readAgentCommand(value: unknown): string | undefined {
+  const command =
+    typeof value === 'string' ? value.trim().slice(0, MAX_AGENT_COMMAND_CHARS).trim() : ''
+  return command || undefined
+}

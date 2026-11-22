@@ -69,12 +69,21 @@ function resolveOverride(
   return command && plan
     ? {
         command,
-        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath)
+        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
+        // Typing the stock name is not a custom program, so its failures stay the agent's own.
+        ...(plan.program === agent && plan.prefixArgs.length === 0
+          ? {}
+          : { customCommand: (settings?.agentCmdOverrides?.[agent] ?? '').trim() })
       }
     : null
 }
 
-export type StructuredAgentCommand = { command: string; prefixArgs: string[] }
+export type StructuredAgentCommand = {
+  command: string
+  prefixArgs: string[]
+  /** The Command the user saved in Settings → Agents, when it replaced the stock CLI. */
+  customCommand?: string
+}
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
 export function resolveStructuredAgentCommand(

@@ -26,6 +26,7 @@ import {
 } from './native-chat-host-command-terminal'
 import type { AgentCliUpdateView } from '@/components/agent-cli-update/use-agent-cli-update'
 import { useNativeChatCliUpdate } from './native-chat-cli-update'
+import { commandResetAction, useNativeChatCommandReset } from './native-chat-command-reset'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
@@ -79,6 +80,8 @@ export type NativeChatHostSetup = {
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
+  /** Clears the agent's custom Command on the chat's host, after it stopped before the agent started. */
+  resetCommand?: ReturnType<typeof useNativeChatCommandReset>
   /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
@@ -109,6 +112,10 @@ export function nativeChatSetupAction(
       disabled: signIn.signingIn,
       onClick: signIn.signIn
     }
+  }
+  const reset = kind === 'agentCommandExited' ? commandResetAction(setup?.resetCommand, t) : null
+  if (reset) {
+    return reset
   }
   const install = setup?.install
   if (install && kind === 'cliMissing') {
@@ -306,6 +313,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   const signIn = useNativeChatSignIn(input, terminal)
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
+  const resetCommand = useNativeChatCommandReset(input)
   const { target, journalItems } = input
   // Keyed by its ids so a streamed reply leaves the set, and the rows reading it, alone.
   const unresolvedKey = useMemo(
@@ -319,9 +327,10 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       signIn,
       install,
       update,
+      resetCommand,
       host: target,
       unresolvedFailureRows
     }),
-    [signIn, install, update, target, unresolvedFailureRows]
+    [signIn, install, update, resetCommand, target, unresolvedFailureRows]
   )
 }
