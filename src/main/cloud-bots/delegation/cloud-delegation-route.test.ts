@@ -24,6 +24,7 @@ import {
   type CloudDelegationService
 } from './cloud-delegation-service'
 import { getCloudDelegation } from './cloud-delegation-records'
+import { CLOUD_DELEGATION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/cloud-delegation-runtime-capability'
 
 const COORDINATOR_PANE = 'tab_coord:11111111-1111-4111-8111-111111111111'
 const DEV_B: OrchestrationWorkerServer = {
@@ -226,6 +227,16 @@ describe('worker-start --on cloud', () => {
         cancel_owed: 0
       })
     )
+  })
+
+  it('advertises the delegation capability only while delegation is on here', () => {
+    const has = () =>
+      runtime.getStatus().capabilities?.includes(CLOUD_DELEGATION_RUNTIME_CAPABILITY)
+    expect(has()).toBe(false)
+    install()
+    expect(has()).toBe(true)
+    enabled = false
+    expect(has()).toBe(false)
   })
 
   it('leaves --on <paired server> untouched while delegation is on', async () => {

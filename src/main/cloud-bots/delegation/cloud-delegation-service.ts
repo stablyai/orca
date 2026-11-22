@@ -6,6 +6,7 @@ import type { CloudDelegationClient } from './cloud-delegation-client'
 import { listOpenCloudDelegations } from './cloud-delegation-records'
 import { syncCloudDelegations } from './cloud-delegation-sync'
 import { delegationConsumer } from './cloud-delegation-ids'
+import { CLOUD_DELEGATION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/cloud-delegation-runtime-capability'
 
 export type CloudDelegationHost = {
   /** The team's `cloud.bots` capability, from this host's Orca session. */
@@ -34,6 +35,11 @@ let installed: CloudDelegationService | null = null
 
 export function getCloudDelegationService(): CloudDelegationService | null {
   return installed
+}
+
+/** Advertised while `--on cloud` delegates here: installed, and on for this host's team. */
+export function cloudDelegationRuntimeCapabilities(): string[] {
+  return activeCloudDelegationService() ? [CLOUD_DELEGATION_RUNTIME_CAPABILITY] : []
 }
 
 /** The service when delegation is on for this host's team; null routes `--on cloud` as before. */
