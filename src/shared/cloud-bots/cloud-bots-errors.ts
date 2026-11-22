@@ -60,6 +60,8 @@ export const CLOUD_BOTS_ERROR_CODES = [
   'not_publishable',
   'merge_not_armed',
   'merge_policy_unmet',
+  /** A route the bot's schedule owns can't be edited directly. */
+  'route_managed_by_schedule',
   'push_too_large',
   // Server.
   'unavailable',
@@ -115,6 +117,7 @@ export const CLOUD_BOTS_ERROR_STATUS: Record<CloudBotsErrorCode, number> = {
   not_publishable: 409,
   merge_not_armed: 409,
   merge_policy_unmet: 409,
+  route_managed_by_schedule: 409,
   push_too_large: 413,
   unavailable: 503,
   internal: 500
