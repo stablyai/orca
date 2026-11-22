@@ -25,7 +25,11 @@ import {
 } from './cloud-delegation-records'
 import { resolveDelegationSource } from './cloud-delegation-source'
 import { refusalMessage } from './cloud-delegation-refusals'
-import { DELEGATION_PHASE_TEXT, delegationPhase } from './cloud-delegation-phase'
+import {
+  DELEGATION_PHASE_TEXT,
+  delegationPhase,
+  lastDelegationAttempt
+} from './cloud-delegation-phase'
 import type { CloudDelegationService } from './cloud-delegation-service'
 import {
   CLOUD_DELEGATION_SERVER_NAME,
@@ -143,7 +147,7 @@ export async function startCloudDelegation(
         }
   })
   // A same-key retry answers with what the first try recorded.
-  let attempt: DelegationAttempt | null = row.last_attempt ? JSON.parse(row.last_attempt) : null
+  let attempt: DelegationAttempt | null = lastDelegationAttempt(row)
   let pending: string | undefined
   if (row.state === 'reserving') {
     try {

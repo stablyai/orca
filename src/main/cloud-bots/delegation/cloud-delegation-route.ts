@@ -15,11 +15,14 @@ import {
 } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { settleRemoteAttemptHere } from '../../runtime/orchestration/db/remote-owned/remote-placements'
 import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
-import type { DelegationAttempt } from '../../../shared/cloud-bots/bot-delegation-wire'
 import { activeCloudDelegationService, getCloudDelegationService } from './cloud-delegation-service'
 import { getCloudDelegation, oweCloudDelegationCancel } from './cloud-delegation-records'
 import { startCloudDelegation } from './cloud-delegation-start'
-import { DELEGATION_PHASE_TEXT, delegationPhase } from './cloud-delegation-phase'
+import {
+  DELEGATION_PHASE_TEXT,
+  delegationPhase,
+  lastDelegationAttempt
+} from './cloud-delegation-phase'
 import {
   CLOUD_DELEGATION_ENVIRONMENT_ID,
   CLOUD_DELEGATION_SERVER_NAME,
@@ -167,7 +170,7 @@ function cloudSubject(
 /** worker-show for a cloud worker: this Orca's record, never a call, with the phase a person reads. */
 function cloudWorkerShow(runtime: OrcaRuntimeService, record: RemoteDispatchRow) {
   const row = getCloudDelegation(runtime.getOrchestrationDb(), record.dispatch_id)
-  const attempt: DelegationAttempt | null = row?.last_attempt ? JSON.parse(row.last_attempt) : null
+  const attempt = lastDelegationAttempt(row)
   const phase = delegationPhase(
     attempt,
     row?.state === 'settled' || attempt?.consumedGeneration != null

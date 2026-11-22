@@ -13,6 +13,7 @@ import {
   oweCloudDelegationCancel,
   reserveCloudDelegation
 } from './cloud-delegation-records'
+import { delegationPhase, lastDelegationAttempt } from './cloud-delegation-phase'
 import { syncCloudDelegations } from './cloud-delegation-sync'
 import { settleRemoteAttemptHere } from '../../runtime/orchestration/db/remote-owned/remote-placements'
 import {
@@ -246,6 +247,19 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
     sc.failCancel = true
     await sync()
     expect(getCloudDelegation(db, dispatchId)?.cancel_owed).toBe(0)
+  })
+
+  it("reads a state from a newer Orca Cloud as 'unknown', still in flight", async () => {
+    const { dispatchId } = reserve()
+    await sync()
+    db.db
+      .prepare(
+        'UPDATE cloud_delegations SET last_attempt = json_set(last_attempt, ?, ?) WHERE dispatch_id = ?'
+      )
+      .run('$.state', 'migrating', dispatchId)
+    const attempt = lastDelegationAttempt(getCloudDelegation(db, dispatchId))
+    expect(attempt?.state).toBe('unknown')
+    expect(delegationPhase(attempt)).toBe('working')
   })
 
   it('a Run reset since the start receives nothing, and the attempt is still acked', async () => {
