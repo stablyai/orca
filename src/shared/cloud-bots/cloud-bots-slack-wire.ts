@@ -18,7 +18,10 @@ export const SlackChannelView = z.looseObject({
   id: z.string().min(1),
   name: z.string(),
   isPrivate: z.boolean(),
-  /** Slack Connect or externally shared: server-written text then names people "a teammate". */
+  /**
+   * Slack's is_ext_shared or is_pending_ext_shared (Slack Connect). Display only: never cache it
+   * for naming people, since the server decides naming at send time.
+   */
   isShared: z.boolean()
 })
 export const ListSlackChannelsResponse = z.looseObject({
@@ -38,11 +41,20 @@ export const SlackAppView = z.looseObject({
 })
 export const ListSlackAppsResponse = z.looseObject({ apps: z.array(SlackAppView) })
 
-// POST /v1/cloud-bots/slack/grants: the caller's own Slack grant for a team, under the bots
-// token and keyed by the caller, so cloud bots never depend on a host's connector token.
+// POST /v1/cloud-bots/slack/grants: the caller pastes an app configuration refresh token that a
+// workspace admin generated in Slack ("Your apps", "App configuration tokens"). Slack has no OAuth
+// flow that issues one. Same as the host route, but under the bots token and keyed by the caller,
+// so cloud bots never depend on a host's connector token. The server spends the token at once
+// through Slack's rotate call, stores only the rotated pair, and never logs or echoes it. The team
+// comes from Slack's rotate answer, never from the client. Errors: 400 `invalid_request` with
+// reason `grant_expired` when Slack refuses the token; 503 `unavailable`, retryable, when Slack
+// doesn't answer.
 export const CreateSlackGrantRequest = z.strictObject({
   v: WireVersion,
   requestId: RequestId,
-  teamId: SlackTeamId
+  refreshToken: z.string().startsWith('xoxe-').max(2048)
 })
-export const CreateSlackGrantResponse = z.looseObject({ installUrl: z.url() })
+export const CreateSlackGrantResponse = z.looseObject({ teamId: SlackTeamId })
+
+// DELETE /v1/cloud-bots/slack/grants/:teamId: revokes the caller's grant for that team. 204, no
+// body; idempotent.
