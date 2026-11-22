@@ -40,6 +40,10 @@
 5 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
 12 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+1 src/main/agent-mcp-sync/desktop/cloud-mcp-egress.ts
+2 src/main/agent-mcp-sync/desktop/cloud-mcp-sync-ipc.ts
+3 src/main/agent-mcp-sync/desktop/cloud-mcp-sync.ts
+8 src/main/agent-mcp-sync/host/host-mcp-sync.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts
@@ -106,6 +110,8 @@
 5 src/main/backend/backend-entry.ts
 11 src/main/backend/core-runtime-activation.ts
 2 src/main/backend/core-runtime.ts
+7 src/main/billing/billing-service.ts
+4 src/main/billing/cloud-setup-service.ts
 1 src/main/bots/bot-access-request-watch.ts
 1 src/main/bots/bot-items-link-join.ts
 1 src/main/bots/bot-look-around-store.ts
@@ -597,6 +603,28 @@
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
+5 src/main/hosted-sandbox/cloud-account-backfill.ts
+1 src/main/hosted-sandbox/cloud-archive-hook-ipc.ts
+4 src/main/hosted-sandbox/cloud-desktop-keys.ts
+1 src/main/hosted-sandbox/cloud-offline-service.ts
+1 src/main/hosted-sandbox/cloud-sandbox-gone-prune.ts
+1 src/main/hosted-sandbox/cloud-sandbox-gone-retire.ts
+1 src/main/hosted-sandbox/cloud-transfer.ts
+2 src/main/hosted-sandbox/cloud-workspace-ps-status.ts
+1 src/main/hosted-sandbox/cloud-workspace-target.ts
+1 src/main/hosted-sandbox/environments/hosted-environment-install.ts
+5 src/main/hosted-sandbox/ephemeral-vm-cloud-runtime-handlers.ts
+2 src/main/hosted-sandbox/hosted-git-access-ipc.ts
+3 src/main/hosted-sandbox/hosted-remote-desktop.ts
+5 src/main/hosted-sandbox/hosted-remote-sleep.ts
+4 src/main/hosted-sandbox/hosted-sandbox-config.ts
+17 src/main/hosted-sandbox/hosted-sandbox-install.ts
+2 src/main/hosted-sandbox/hosted-sandbox-share-ipc.ts
+2 src/main/hosted-sandbox/hosted-session-registry.ts
+3 src/main/hosted-sandbox/hosted-workspace-runtime.ts
+10 src/main/hosted-sandbox/hosted-workspace-service.ts
+1 src/main/hosted-sandbox/orca-cloud-active-account.ts
+1 src/main/hosted-sandbox/orca-cloud-sandbox-id.ts
 13 src/main/index.ts
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
@@ -770,6 +798,8 @@
 3 src/main/linear/projects/linear-project-queries.ts
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
+1 src/main/local-commands/local-command-service.ts
+1 src/main/local-commands/local-command-settings-store.ts
 7 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 7 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
@@ -1208,6 +1238,7 @@
 1 src/main/runtime/integrations/git/runtime-git-command-target.ts
 3 src/main/runtime/integrations/git/runtime-git-generation-commands.ts
 1 src/main/runtime/integrations/linear/runtime-linear-connection-commands.ts
+1 src/main/runtime/local-commands/local-command-mcp-registration.ts
 2 src/main/runtime/mobile-cloud-relay/authentication/relay-auth-context.ts
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
@@ -1279,6 +1310,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 4 src/main/runtime/rpc/methods/accounts/antigravity-accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
+2 src/main/runtime/rpc/methods/agent-config/agent-mcp-sync-method.ts
 2 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
 11 src/main/runtime/rpc/methods/bots-tools.ts
 1 src/main/runtime/rpc/methods/bots.ts
@@ -1345,6 +1377,7 @@
 4 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 2 src/main/runtime/workspaces/creation/workspace-creation.ts
 1 src/main/runtime/workspaces/lineage/runtime-worktree-lineage-controller.ts
+1 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-cloud-summaries.ts
 4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
 2 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
 2 src/main/runtime/workspaces/removal/workspace-removal.ts
@@ -1425,7 +1458,7 @@
 4 src/main/startup/main-process-ready.ts
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
-4 src/main/startup/main-window/main-window-core-services.ts
+5 src/main/startup/main-window/main-window-core-services.ts
 1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker write moved here from main-process-ready-foundation.ts (settings change only)
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts

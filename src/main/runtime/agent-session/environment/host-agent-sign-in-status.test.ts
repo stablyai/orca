@@ -83,7 +83,7 @@ describe('HostAgentSignInStatusChecker', () => {
       findCommand: async (command) =>
         command === 'codex' ? { status: 'available', binary: '/bin/codex' } : { status: 'absent' },
       runStatus,
-      readAccounts: () => emptyAccounts(),
+      readAccounts: async () => emptyAccounts(),
       codexLaunchHome: () => '/orca/codex-accounts/codex-1/home',
       now: () => 1_000
     })
@@ -121,7 +121,7 @@ describe('HostAgentSignInStatusChecker', () => {
         binary === '/bin/claude'
           ? { exitCode: 0, output: CLAUDE_SUBSCRIPTION, timedOut: false }
           : { exitCode: 1, output: 'Not logged in', timedOut: false },
-      readAccounts: () => accounts,
+      readAccounts: async () => accounts,
       now: () => 5
     })
     const report = await checker.read()
@@ -147,7 +147,7 @@ describe('HostAgentSignInStatusChecker', () => {
           ? { exitCode: 0, output: 'Logged in using ChatGPT', timedOut: false }
           : { exitCode: 1, output: 'Not logged in', timedOut: false }
       },
-      readAccounts: () => emptyAccounts(),
+      readAccounts: async () => emptyAccounts(),
       now: () => 1
     })
     const before = checker.read()

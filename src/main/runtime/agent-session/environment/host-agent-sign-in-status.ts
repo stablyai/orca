@@ -35,14 +35,14 @@ export type HostAgentSignInStatusDeps = {
   /** The CODEX_HOME launches here use when a host Orca account is selected; null otherwise. */
   codexLaunchHome?: () => string | null
   /** This host's Orca account roster; null where it has none. */
-  readAccounts: () => {
+  readAccounts: () => Promise<{
     claude: ClaudeRateLimitAccountsState
     codex: CodexRateLimitAccountsState
-  } | null
+  } | null>
   now: () => number
 }
 
-type Accounts = NonNullable<ReturnType<HostAgentSignInStatusDeps['readAccounts']>>
+type Accounts = NonNullable<Awaited<ReturnType<HostAgentSignInStatusDeps['readAccounts']>>>
 
 const STATUS_ARGS: Record<HostAgentSignInAgent, string[]> = {
   claude: ['auth', 'status', '--json'],
@@ -158,7 +158,7 @@ export class HostAgentSignInStatusChecker {
   private async check(): Promise<HostAgentSignInReport> {
     let accounts: Accounts | null = null
     try {
-      accounts = this.deps.readAccounts()
+      accounts = await this.deps.readAccounts()
     } catch {
       // An unreadable roster leaves the CLI's own login to decide.
     }

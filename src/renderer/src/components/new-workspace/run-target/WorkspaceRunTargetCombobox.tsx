@@ -64,15 +64,16 @@ export default function WorkspaceRunTargetCombobox({
       return
     }
     setConnectingHosts((current) => new Set(current).add(option.hostId))
-    await Promise.resolve()
-      .then(() => onConnectHost(option))
-      .finally(() => {
-        setConnectingHosts((current) => {
-          const next = new Set(current)
-          next.delete(option.hostId)
-          return next
-        })
+    try {
+      // Started in this turn (a sync throw still clears the connecting state below).
+      await onConnectHost(option)
+    } finally {
+      setConnectingHosts((current) => {
+        const next = new Set(current)
+        next.delete(option.hostId)
+        return next
       })
+    }
   }
 
   const options = hostOptions.map((option): RunTargetHostOption => {

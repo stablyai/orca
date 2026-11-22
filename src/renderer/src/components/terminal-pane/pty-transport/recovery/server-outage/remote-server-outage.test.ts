@@ -24,17 +24,20 @@ function state(activeOrgId: string): AppState {
       }
     ],
     cloudAccountIdByEnvironmentId: {},
-    orcaProfileAuthStatus: { cloud: { userId: 'u1', activeOrgId } },
-    runtimeStatusByEnvironmentId: new Map([['pick', { reconnecting: true }]])
+    orcaProfileAuthStatus: { cloud: { userId: 'u1', activeOrgId } }
   } as unknown as AppState
 }
 
+const statuses = new Map([['pick', { reconnecting: true }]]) as unknown as Parameters<
+  typeof selectRetryingOutageEnvironmentId
+>[1]
+
 describe('reconnect banner scope', () => {
   it("announces the active team's cloud workspace reconnecting", () => {
-    expect(selectRetryingOutageEnvironmentId(state('eval'), 'wt-pick')).toBe('pick')
+    expect(selectRetryingOutageEnvironmentId(state('eval'), statuses, 'wt-pick')).toBe('pick')
   })
 
   it("stays quiet for another team's cloud workspace, which the sidebar hides too", () => {
-    expect(selectRetryingOutageEnvironmentId(state('noplan'), 'wt-pick')).toBeNull()
+    expect(selectRetryingOutageEnvironmentId(state('noplan'), statuses, 'wt-pick')).toBeNull()
   })
 })
