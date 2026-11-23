@@ -15,6 +15,9 @@ vi.mock('../../orca-profiles/profile-index-store', () => ({
 vi.mock('../../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
   getOrcaCloudAuthConfig: () => ({ configured: true, config: {} })
 }))
+vi.mock('../../orca-profiles/cloud-auth/profile-cloud-server-preferences', () => ({
+  requiresExplicitCloudServiceUrl: () => false
+}))
 // The refresh is where a slow token exchange lets the switch change before the write.
 vi.mock('../../orca-profiles/cloud-session/profile-cloud-session-refresh', () => ({
   runWithFreshOrcaCloudSession: async (
