@@ -31,7 +31,11 @@ const exchange: OrcaCloudSessionExchangeResponse = {
 function commitUnder(state: OrcaManagedPolicyLoadState) {
   policy.state = state
   const configState = getOrcaCloudAuthConfig(
-    { ORCA_CLOUD_API_URL: 'http://127.0.0.1:9', ORCA_CLOUD_CLIENT_ID: 'client' },
+    {
+      ORCA_CLOUD_API_URL: 'http://127.0.0.1:9',
+      ORCA_CLOUD_CLIENT_ID: 'client',
+      ORCA_RELAY_URL: 'http://127.0.0.1:9'
+    },
     false,
     false
   )
