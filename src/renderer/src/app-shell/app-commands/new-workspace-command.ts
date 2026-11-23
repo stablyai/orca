@@ -1,4 +1,10 @@
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import {
   buildProjectWindowComposerModalData,
@@ -10,12 +16,21 @@ import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import type { AppState } from '@/store/types'
 
-type NewWorkspaceShortcutModalData = {
+type NewWorkspaceShortcutSeed = {
+  initialRepoId?: string
+  initialWorkspaceTarget?: WorkspaceCreationTargetHint
+  initialProjectGroupId?: string
+}
+
+type NewWorkspaceShortcutModalData = NewWorkspaceShortcutSeed & {
   telemetrySource: 'shortcut'
   startsWorkspace?: boolean
   startInChat?: boolean
@@ -28,21 +43,64 @@ type NewWorkspaceShortcutModalData = {
   linkedWorkItem?: LinkedWorkItemSummary
 }
 
+type ShortcutSeedState = Pick<
+  AppState,
+  'repos' | 'projectHostSetups' | 'worktreesByRepo' | 'folderWorkspaces'
+>
+
+/** The focused sidebar row's create target, seeded the way the project header's + seeds it (#46995). */
+function resolveShortcutSeed(
+  state: ShortcutSeedState,
+  focused: { workspaceId: string; hostIdentity: string } | null
+): NewWorkspaceShortcutSeed | null {
+  if (!focused) {
+    return null
+  }
+  const scope = parseWorkspaceKey(focused.workspaceId)
+  if (scope?.type === 'folder') {
+    const folder = selectFolderWorkspaces(state).find(
+      (entry) => entry.id === scope.folderWorkspaceId
+    )
+    return folder ? { initialProjectGroupId: folder.projectGroupId } : null
+  }
+  const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), focused.workspaceId)
+  const worktree = rows.find((row) => getWorktreeHostIdentity(row) === focused.hostIdentity)
+  const repo = worktree
+    ? (state.repos.find((candidate) =>
+        repoMatchesHostIdentity(
+          candidate,
+          worktree.repoId,
+          worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+        )
+      ) ?? null)
+    : null
+  // A row names one host's copy, so pin its host: the repo id alone can resolve to a twin on another host.
+  return repo
+    ? {
+        initialRepoId: repo.id,
+        ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups)
+      }
+    : null
+}
+
+type NewWorkspaceShortcutState = Pick<AppState, 'activeView' | 'taskPageData'> &
+  Partial<
+    Pick<
+      AppState,
+      | 'repos'
+      | 'projectHostSetups'
+      | 'folderWorkspaces'
+      | 'activeWorkspaceKey'
+      | 'activeWorktreeId'
+      | 'activeWorkspaceExecutionHostId'
+      | 'settings'
+    >
+  >
+
 export function buildNewWorkspaceShortcutModalData(
-  state: Pick<AppState, 'activeView' | 'taskPageData'> &
-    Partial<
-      Pick<
-        AppState,
-        | 'repos'
-        | 'projectHostSetups'
-        | 'folderWorkspaces'
-        | 'activeWorkspaceKey'
-        | 'activeWorktreeId'
-        | 'activeWorkspaceExecutionHostId'
-        | 'settings'
-      >
-    >,
-  startInChat = false
+  state: NewWorkspaceShortcutState,
+  startInChat = false,
+  seed: NewWorkspaceShortcutSeed | null = null
 ): NewWorkspaceShortcutModalData {
   const scopedWindowSeed =
     buildProjectWindowComposerModalData(
@@ -63,24 +121,27 @@ export function buildNewWorkspaceShortcutModalData(
       },
       'shortcut'
     )
-  if (!scopedWindowSeed && startInChat) {
-    return { telemetrySource: 'shortcut', startInChat: true }
+  const seedData = {
+    ...scopedWindowSeed,
+    ...(!scopedWindowSeed && startInChat ? { startInChat: true } : {}),
+    ...seed,
+    telemetrySource: 'shortcut' as const
   }
-  const startsWorkspace = !scopedWindowSeed && startsNewWorkspaceByDefault(state.settings ?? null)
+  const startsWorkspace =
+    !scopedWindowSeed &&
+    !seed &&
+    !startInChat &&
+    startsNewWorkspaceByDefault(state.settings ?? null)
   const linearIssue =
     state.activeView === 'tasks' ? (state.taskPageData.openLinearIssue ?? null) : null
   if (!linearIssue) {
-    return scopedWindowSeed
-      ? { ...scopedWindowSeed, telemetrySource: 'shortcut' }
-      : {
-          telemetrySource: 'shortcut',
-          ...(startsWorkspace ? { startsWorkspace: true, reopenAnyDraft: true } : {})
-        }
+    return startsWorkspace
+      ? { ...seedData, startsWorkspace: true, reopenAnyDraft: true }
+      : seedData
   }
 
   return {
-    ...(scopedWindowSeed ? scopedWindowSeed : undefined),
-    telemetrySource: 'shortcut',
+    ...seedData,
     prefilledName: getLinearIssueWorkspaceName(linearIssue),
     // Cmd+N from a Linear issue mirrors its Start-workspace action with source context.
     linkedWorkItem: buildLinearWorkspaceSource(linearIssue)
@@ -98,19 +159,10 @@ export function openNewWorkspaceFromShortcut(
     | 'startPages'
     | 'showStartPage'
   > &
-    Partial<
-      Pick<
-        AppState,
-        | 'repos'
-        | 'projectHostSetups'
-        | 'folderWorkspaces'
-        | 'activeWorkspaceKey'
-        | 'activeWorktreeId'
-        | 'activeWorkspaceExecutionHostId'
-        | 'settings'
-      >
-    >,
-  startInChat = false
+    NewWorkspaceShortcutState &
+    ShortcutSeedState,
+  startInChat = false,
+  focused: { workspaceId: string; hostIdentity: string } | null
 ): void {
   if (state.activeModal === 'new-workspace-composer') {
     return
@@ -129,7 +181,14 @@ export function openNewWorkspaceFromShortcut(
     return
   }
   if (state.settings?.experimentalUnifiedSidebar !== true) {
-    state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))
+    state.openModal(
+      'new-workspace-composer',
+        buildNewWorkspaceShortcutModalData(
+          state,
+          startInChat,
+          resolveShortcutSeed(state, focused)
+        )
+    )
     return
   }
   // The start page replaces the view, which would drop what a view's own dialog holds unsaved.
@@ -142,7 +201,11 @@ export function openNewWorkspaceFromShortcut(
       const current = useAppStore.getState()
       current.openModal(
         'new-workspace-composer',
-        buildNewWorkspaceShortcutModalData(current, startInChat)
+        buildNewWorkspaceShortcutModalData(
+          current,
+          startInChat,
+          resolveShortcutSeed(current, focused)
+        )
       )
     }
   )
