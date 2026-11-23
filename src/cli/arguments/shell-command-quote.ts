@@ -19,6 +19,10 @@ function resolveWindowsCliShell(env: NodeJS.ProcessEnv): AgentStartupShell {
   return 'powershell'
 }
 
+// What PowerShell expands or ends a quote at, and what cmd.exe runs outside quotes.
+const POWERSHELL_QUOTED_SPECIALS = /[$`"\u201C-\u201E]/
+const CMD_OPERATORS = /[&|<>^\r\n]/
+
 export function quoteCliCommandArgument(value: string): string {
   if (/^[a-zA-Z0-9._:/@-]+$/.test(value)) {
     return value
@@ -33,7 +37,7 @@ export function quoteCliCommandArgument(value: string): string {
     }
     // Why: single quotes keep `$`, backticks and `"` literal in PowerShell,
     // while values with cmd operators keep double quotes.
-    return /[$`"\u201C-\u201E]/.test(value) && !/[&|<>^\r\n]/.test(value)
+    return POWERSHELL_QUOTED_SPECIALS.test(value) && !CMD_OPERATORS.test(value)
       ? quotePowerShellLiteral(value)
       : `"${value.replace(/"/g, '\\"')}"`
   }
@@ -44,8 +48,8 @@ export function quoteCliCommandArgument(value: string): string {
  *  quoting is: on Windows, characters PowerShell expands next to a cmd.exe operator. */
 export function quoteCliCommandArgumentForEveryShell(value: string): string | null {
   return process.platform === 'win32' &&
-    /[$`"\u201C-\u201E]/.test(value) &&
-    /[&|<>^\r\n]/.test(value)
+    POWERSHELL_QUOTED_SPECIALS.test(value) &&
+    CMD_OPERATORS.test(value)
     ? null
     : quoteCliCommandArgument(value)
 }
