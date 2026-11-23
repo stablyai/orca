@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -70,7 +74,8 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         `--limit can be at most ${AGENT_READ_MAX_LIMIT}.`
       )
     }
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    // An empty value (an unset variable) must not silently read the newest page instead.
+    const cursor = getPresentStringFlag(flags, 'cursor')
     const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
       id: resolveAgentId(getRequiredStringFlag(flags, 'id')),
       ...(limit !== undefined ? { limit } : {}),
