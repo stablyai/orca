@@ -5,6 +5,7 @@ import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
+import { CustomAgentMenuItems } from './CustomAgentMenuItems'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
 import {
   DropdownMenuItem,
@@ -217,6 +218,14 @@ export function ProjectedAgentMenuItems({
             </React.Fragment>
           )
         })
+      )}
+      {detectionError ? null : (
+        <CustomAgentMenuItems
+          rows={rows}
+          detectedIds={detectedIds}
+          disabled={disabled}
+          runLaunch={runLaunch}
+        />
       )}
       <OpenAgentSettingsMenuItem />
     </>

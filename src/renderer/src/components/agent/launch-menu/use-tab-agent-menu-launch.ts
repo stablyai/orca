@@ -80,8 +80,8 @@ export function useTabAgentMenuLaunch({
         return false
       }
       const { agent } = row
-      const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
+      const custom = row.kind === 'cli' ? row.custom : undefined
+      const label = custom?.name ?? getCatalogEntry(agent)?.label ?? agent
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
@@ -92,6 +92,7 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
+        ...(custom ? { launchCommand: custom.command, quickCommandLabel: custom.name } : {}),
         ...(draft
           ? agentPickerFreshLaunchInputs(
               draft,
