@@ -42,4 +42,5 @@ export type WindowGraphLifecycleHost = {
   saveWindowlessTerminals(): void
   graphReady(wasReady: boolean): void
   reloadCancelled(wasReady: boolean, restored: boolean): void
+  notifyFocusChanged(): void
 }

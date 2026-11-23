@@ -145,6 +145,7 @@ export class WindowGraphLifecycle {
     // Preserve CLI handles and incarnation waiters across reload; graph adoption may rejoin the same PTY.
     terminals.refreshWritable()
     tabLists.titles.republishChanges(titleAuthority)
+    this.host.notifyFocusChanged()
     return revision
   }
 
@@ -189,6 +190,7 @@ export class WindowGraphLifecycle {
         tabLists.inventory.markPublished()
       }
       tabLists.titles.republishChanges(titleAuthority)
+      this.host.notifyFocusChanged()
       return true
     }
     this.reloads.begin(windowId)
@@ -283,6 +285,7 @@ export class WindowGraphLifecycle {
       authority.pendingHeadlessPromotionWindowId = null
       this.headlessFallback.restore()
       tabLists.titles.republishChanges(titleAuthority, this.headlessFallback.republishBrowserTabs())
+      this.host.notifyFocusChanged()
       return
     }
     // Without an authoritative graph, live-terminal operations must fail closed.
@@ -304,6 +307,7 @@ export class WindowGraphLifecycle {
     this.host.statusReplicas().dropWindow(windowId)
     tabLists.titles.republishChanges(titleAuthority, this.headlessFallback.republishBrowserTabs())
     tabLists.releaseSenderHistoryIfUnobserved()
+    this.host.notifyFocusChanged()
   }
 
   private handleReloadTimeout(windowId: number): void {

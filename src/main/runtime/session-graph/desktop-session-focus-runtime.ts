@@ -19,6 +19,10 @@ export class DesktopSessionFocusRuntime {
     return this.desktopSessionFocus.subscribe(listener)
   }
 
+  notify(): void {
+    this.desktopSessionFocus.notify()
+  }
+
   commitRendererFocus(
     windowId: number,
     generation: string | null | undefined,
