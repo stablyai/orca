@@ -244,14 +244,17 @@ function FileExplorerFiles(): React.JSX.Element {
   })
 
   const { inlineInput, startNew } = inlineInputState
+  // Why: with a name filter active the new row would render under "No files match" and
+  // creating the file would clear the filter, so creation waits until the filter is cleared.
+  const canCreate = !readOnly && displayRootPath !== null && !hasNameFilter
   const handleToolbarStartNew = useCallback(
     (type: 'file' | 'folder') => {
-      if (readOnly || searchActive || !displayRootPath || inlineInput) {
+      if (!canCreate || !displayRootPath || inlineInput) {
         return
       }
       startNew(type, displayRootPath, displayDepth)
     },
-    [displayDepth, displayRootPath, inlineInput, readOnly, searchActive, startNew]
+    [canCreate, displayDepth, displayRootPath, inlineInput, startNew]
   )
 
   useFileExplorerScopeTransition({
@@ -311,7 +314,7 @@ function FileExplorerFiles(): React.JSX.Element {
           hostOnly={readOnly}
           refresh={manualRefresh}
           canRefresh={!searchActive}
-          canCreate={!readOnly && !searchActive && displayRootPath !== null}
+          canCreate={canCreate}
           onStartNew={handleToolbarStartNew}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
