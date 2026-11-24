@@ -6071,7 +6071,8 @@
       "noMergedPullRequests": "No merged pull requests",
       "noOpenIssues": "No open issues",
       "noOpenPullRequests": "No open pull requests",
-      "nothingForYou": "Nothing assigned to you"
+      "nothingForYou": "Nothing assigned to you",
+      "noGiteaTasks": "No Gitea tasks"
     },
     "tasksCreateDrawers": {
       "repository": "Repository",
