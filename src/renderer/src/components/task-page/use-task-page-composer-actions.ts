@@ -283,6 +283,7 @@ export function useTaskPageComposerActions(
     taskSource,
     hasGitHubDetail: Boolean(dialogWorkItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
+    hasGiteaDetail: Boolean(model.giteaSelection),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),
     hasLinearProjectContext: Boolean(selectedLinearProject),
     hasLinearViewContext: Boolean(selectedLinearCustomView)

@@ -12,35 +12,10 @@ import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
+import { TaskFilterChip } from '../TaskFilterChip'
 
 // UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
 const GITLAB_SEARCH_MAX_LENGTH = 512
-
-function FilterChip({
-  label,
-  active,
-  onSelect
-}: {
-  label: string
-  active: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onSelect}
-      className={cn(
-        'rounded-md border px-2 py-1 text-xs transition',
-        active
-          ? 'border-border/50 bg-foreground/90 text-background backdrop-blur-md'
-          : 'border-border/50 bg-transparent text-foreground hover:bg-muted/50'
-      )}
-    >
-      {label}
-    </button>
-  )
-}
 
 export function TaskPageGitLabFilters({
   groups
@@ -96,7 +71,7 @@ export function TaskPageGitLabFilters({
             <div className="flex flex-wrap gap-2">
               {(gitlabView === 'issues' ? gitLabIssueFilters : gitLabMRFilters).map(
                 ({ id, label }) => (
-                  <FilterChip
+                  <TaskFilterChip
                     key={id}
                     label={label}
                     active={activeGitlabFilter === id}
@@ -113,7 +88,7 @@ export function TaskPageGitLabFilters({
                 <span aria-hidden className="h-4 w-px bg-border/60" />
                 <div className="flex flex-wrap gap-2">
                   {getGitLabMRInvolvementFilters().map(({ id, label }) => (
-                    <FilterChip
+                    <TaskFilterChip
                       key={id ?? 'everyone'}
                       label={label}
                       active={gitlabMRInvolvement === id}
