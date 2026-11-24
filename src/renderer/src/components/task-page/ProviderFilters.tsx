@@ -2,6 +2,7 @@ import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageLinearFilters } from './linear/Filters'
 import { TaskPageJiraFilters } from './jira/Filters'
 import { TaskPageGitLabFilters } from './gitlab/Filters'
+import { TaskPageGiteaFilters } from './gitea/Filters'
 import { TaskPageListBands } from './ListBands'
 export function TaskPageProviderFilters({
   groups
