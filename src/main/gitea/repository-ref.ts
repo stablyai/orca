@@ -118,7 +118,7 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
 
     const isHttp = protocol === 'http:' || protocol === 'https:'
     const webOrigin = isHttp ? `${protocol}//${url.host}` : `https://${url.hostname.toLowerCase()}`
-    return makeRepoRef(url.hostname, url.pathname, webOrigin, isHttp)
+    return makeRepoRef(isHttp ? url.host : url.hostname, url.pathname, webOrigin, isHttp)
   } catch {
     return null
   }
