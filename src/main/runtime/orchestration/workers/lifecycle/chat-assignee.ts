@@ -1,3 +1,4 @@
+import { isChatEndFenced } from '../../../../bots/chat-end/bot-chat-end-fence'
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -84,7 +85,8 @@ export function closedChatWorkersForSession(
   db: OrchestrationDb,
   store: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): ClosedChatWorker[] {
-  if (!store) {
+  // An admitted bot chat end proved it has no workers and holds off new ones: nothing to settle.
+  if (!store || isChatEndFenced(hiddenSessionId)) {
     return []
   }
   const rows = db.db

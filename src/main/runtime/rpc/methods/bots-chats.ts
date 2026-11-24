@@ -1,5 +1,6 @@
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
+import { structuredAgentSessionTurnRefusal } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-turn-gate'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -129,6 +130,11 @@ export function botChatTakingMailNow(
   ) {
     return null
   }
+  // A chat being ended still reads reachable: a retryable refusal, never a quiet fall back to the Home Chat.
+  const refused = structuredAgentSessionTurnRefusal(live.sessionId)
+  if (refused) {
+    throw new Error(refused.refusal.message)
+  }
   return { title: live.conversationName ?? null, sessionId: live.sessionId }
 }
 
@@ -172,6 +178,7 @@ export function botChatRecordRow(
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...(record.neverStarted ? { neverStarted: true as const } : {}),
     home: id === homeRoot
   }
 }
