@@ -37,7 +37,8 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   dsb: 'DeepSeek Build',
   reasonix: 'Reasonix',
   jcode: 'Jcode',
-  kiro: 'Kiro'
+  kiro: 'Kiro',
+  mcode: 'MiniMax Code'
 }
 
 export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
