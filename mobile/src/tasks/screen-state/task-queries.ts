@@ -216,6 +216,9 @@ export function taskListParams(
         return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
       }
       return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
+    // Gitea has no phone list yet; mobileTaskProviders keeps it out of the source switch.
+    case 'gitea':
+      return null
     case 'jira':
       return input.jiraConnection.connected
         ? {
