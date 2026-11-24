@@ -1,3 +1,4 @@
+import { guardChatCustody } from '../chat-custody-guard'
 import type {
   MessageType,
   MessagePriority,
@@ -47,6 +48,7 @@ export type MessageInsert = {
 }
 
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
+  guardChatCustody(this, msg.to, 'mail')
   const type = msg.type ?? 'status'
   const id = msg.id ?? generateId('msg')
   // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.

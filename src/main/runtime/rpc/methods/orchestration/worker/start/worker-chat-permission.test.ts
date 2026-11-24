@@ -234,7 +234,9 @@ it.each<Case>([
         getConversation: (id: string) =>
           id === SESSION ? agentSessionConversationView(record) : null,
         listConversations: () => [agentSessionConversationView(record)],
-        getOperationRow: () => null
+        getOperationRow: () => null,
+        // Not ended by a person; the chat-end guards read this on Dispatch custody.
+        isSessionEnded: () => false
       },
       agents: { definition: () => ({}) }
     }
