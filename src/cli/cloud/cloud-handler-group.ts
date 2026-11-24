@@ -26,6 +26,7 @@ export const CLOUD_HANDLER_GROUP: HandlerGroup = {
     'cloud bots runs',
     'cloud bots inspect',
     'cloud bots stop',
+    'cloud bots open',
     'cloud bots ask'
   ],
   load: async () => (await import('./cloud-handlers.js')).CLOUD_HANDLERS

@@ -76,6 +76,21 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca cloud bots stop cbr_0123456789abcdef01234567']
   },
   {
+    path: ['cloud', 'bots', 'open'],
+    summary: 'Open a cloud bot run’s worktree in the Orca app, after you take it over',
+    usage: 'orca cloud bots open <run> [--task <key>] [--no-launch] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'run', 'task', 'no-launch'],
+    booleanFlags: ['no-launch'],
+    positionalArgs: ['run'],
+    notes: [
+      'Resolves the task’s worktree (its cloud workspace, branch and who writes to it) and hands it to the Orca app with orca://cloud-bots/run?id=…&task=…. It opens only for someone who can stop the run and has taken the task over in the Orca app; it never takes over by itself.',
+      '--task picks the task when the run has more than one worktree. --no-launch prints the link instead of opening the app (inside an Orca Cloud workspace it is always printed).',
+      RUN_ARG_NOTE,
+      JSON_NOTE
+    ],
+    examples: ['orca cloud bots open cbr_0123456789abcdef01234567 --task fix-retry-test']
+  },
+  {
     path: ['cloud', 'bots', 'ask'],
     summary: 'Ask a cloud bot to do something, or follow up in one of its runs',
     usage:

@@ -18,6 +18,11 @@ import {
   cloudBotRunLinkToken,
   formatCloudBotRunLink
 } from '../../shared/cloud-bots-ipc/cloud-bots-run-link'
+import {
+  formatCloudBotRunOpenLink,
+  parseCloudBotRunOpenLink,
+  type CloudBotRunOpenLink
+} from '../../shared/cloud-bots-gateway/cloud-bots-run-open-link'
 
 export type DeepLink =
   | { kind: 'skill-share'; shareId: string }
@@ -26,11 +31,16 @@ export type DeepLink =
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
   | { kind: 'cloud-bot-link'; token: string }
+  | { kind: 'cloud-bot-run'; link: CloudBotRunOpenLink }
 
 function deepLinkOf(value: string): DeepLink | null {
   const cloudBotToken = cloudBotRunLinkToken(value)
   if (cloudBotToken) {
     return { kind: 'cloud-bot-link', token: cloudBotToken }
+  }
+  const cloudBotRun = parseCloudBotRunOpenLink(value)
+  if (cloudBotRun) {
+    return { kind: 'cloud-bot-run', link: cloudBotRun }
   }
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
@@ -62,6 +72,7 @@ export class DeepLinkState {
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
   private pendingCloudBotLink: string | null = null
+  private pendingCloudBotRun: CloudBotRunOpenLink | null = null
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -87,6 +98,8 @@ export class DeepLinkState {
       }
       if (link.kind === 'cloud-bot-link') {
         this.pendingCloudBotLink = link.token
+      } else if (link.kind === 'cloud-bot-run') {
+        this.pendingCloudBotRun = link.link
       } else if (link.kind === 'bot') {
         this.pendingBotLink = link.link
       } else if (link.kind === 'access-request') {
@@ -130,6 +143,13 @@ export class DeepLinkState {
     return token
   }
 
+  /** A cloud bot run from `orca cloud bots open`; it resolves signed in, in the renderer. */
+  consumeCloudBotRun(): CloudBotRunOpenLink | null {
+    const link = this.pendingCloudBotRun
+    this.pendingCloudBotRun = null
+    return link
+  }
+
   consumeAccessRequest(): BotAccessRequestDeepLink | null {
     const link = this.pendingAccessRequest
     this.pendingAccessRequest = null
@@ -152,13 +172,15 @@ export class DeepLinkState {
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
     const cloudBotLink = this.consumeCloudBotLink()
+    const cloudBotRun = this.consumeCloudBotRun()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
-      ...(cloudBotLink ? [formatCloudBotRunLink(cloudBotLink)] : [])
+      ...(cloudBotLink ? [formatCloudBotRunLink(cloudBotLink)] : []),
+      ...(cloudBotRun ? [formatCloudBotRunOpenLink(cloudBotRun)] : [])
     ]
   }
 }

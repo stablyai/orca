@@ -14,6 +14,7 @@ import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { openCloudBotRunLink } from '@/components/cloud-bots/cloud-bot-run-link-open'
+import { openCloudBotRunTarget } from '@/components/cloud-bots/cloud-bot-run-target-open'
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
   if (outcome.kind === 'chat') {
@@ -35,6 +36,8 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     openBotShareLink(outcome.shareId)
   } else if (outcome.kind === 'cloud-bot-link') {
     void openCloudBotRunLink(outcome.token)
+  } else if (outcome.kind === 'cloud-bot-run') {
+    void openCloudBotRunTarget(outcome.runId, outcome.taskKey)
   } else if (outcome.kind === 'access-request') {
     void openAccessRequestLink(outcome.token)
   } else if (outcome.kind === 'connector-link') {

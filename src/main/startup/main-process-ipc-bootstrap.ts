@@ -91,6 +91,10 @@ export function registerMainProcessIpcHandlers(): void {
     if (cloudBotLink) {
       return { kind: 'cloud-bot-link', token: cloudBotLink }
     }
+    const cloudBotRun = state.deepLinks.consumeCloudBotRun()
+    if (cloudBotRun) {
+      return { kind: 'cloud-bot-run', ...cloudBotRun }
+    }
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
