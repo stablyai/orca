@@ -14,6 +14,7 @@ import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotS
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
+import { CloudBotStatusGroup, type CloudBotStatusHandlers } from './CloudBotStatusGroup'
 import {
   publishDraftOf,
   samePublishDraft,
@@ -36,6 +37,7 @@ export function CloudBotSettingsPanel({
   rerunning,
   onSavePublish,
   login,
+  status,
   slack
 }: {
   bot: Bot
@@ -46,6 +48,8 @@ export function CloudBotSettingsPanel({
   /** Resolves true once saved; the panel then shows the saved policy. */
   onSavePublish?: (draft: CloudBotPublishDraft) => Promise<boolean>
   login: CloudBotAgentLoginHandlers
+  /** Turn on and Pause, for a caller who may configure the bot. */
+  status?: CloudBotStatusHandlers
   /** The bot's Slack section, for a caller who may configure it. */
   slack?: React.ReactNode
 }): React.JSX.Element {
@@ -58,6 +62,7 @@ export function CloudBotSettingsPanel({
   const { policy } = bot
   return (
     <div className="space-y-5">
+      <CloudBotStatusGroup bot={bot.bot} handlers={status ?? { busy: false }} />
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
         <SettingsInsetRow
           icon={<Cloud />}

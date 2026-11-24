@@ -114,3 +114,61 @@ export const askMember = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })
+
+const STATUS = { busy: false, enable: () => {}, pause: () => {} }
+
+type BotState = GetBotResponse['bot']['state']
+type PauseReason = NonNullable<GetBotResponse['bot']['pauseReason']>
+
+const withState = (state: BotState, pauseReason: PauseReason | null = null): GetBotResponse => ({
+  ...BOT_DETAIL,
+  bot: { ...BOT_DETAIL.bot, state, pauseReason }
+})
+
+const statusPanel = (bot: GetBotResponse, status?: typeof STATUS) => (
+  <div className="p-4">
+    <CloudBotSettingsPanel
+      bot={bot}
+      meUserId={FIXTURE_ME}
+      checks={null}
+      onSavePublish={async () => true}
+      login={login}
+      status={status}
+    />
+  </div>
+)
+
+/** Just made: not on until its checks pass and a login is set. */
+export const statusDraft = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('draft'), STATUS)
+})
+
+export const statusOn = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('enabled'), STATUS)
+})
+
+/** Its settings changed what the checks covered: a configure holder turns it on again. */
+export const statusPausedSetup = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('paused', 'setup_required'), STATUS)
+})
+
+/** Orca Cloud stopped taking new bot work for the team. */
+export const statusPausedAdmission = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('paused', 'admission'), STATUS)
+})
+
+/** Paused by a teammate. */
+export const statusPausedAdmin = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('paused', 'admin'), STATUS)
+})
+
+/** A member without configure sees the state and no buttons. */
+export const statusMember = defineFixture({
+  width: 600,
+  render: () => statusPanel(withState('paused', 'setup_required'))
+})

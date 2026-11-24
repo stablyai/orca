@@ -14,6 +14,7 @@ import type {
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { CloudBotSlackMount } from './CloudBotSlackSection'
+import { cloudBotStateFailureCopy, isStalePolicyRev } from './cloud-bot-status'
 import { publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
@@ -70,6 +71,31 @@ export function CloudBotSettingsContainer({
       }))
       .then((result) => (result.ok ? setCheckId(result.value.checkId) : undefined))
   }
+  const configure = value.me.capabilities.includes('configure')
+  // Turning on runs the connector's checks against the revision this page read; a stale one
+  // re-reads the bot (the runner reloads after every call) and says so.
+  const setState = (state: 'enabled' | 'paused'): void => {
+    void runner
+      .run(
+        'state',
+        'patchBot',
+        (requestId) => ({
+          botId: id,
+          body: { v, requestId, expectedPolicyRev: value.bot.activePolicyRev, state }
+        }),
+        { quiet: true }
+      )
+      .then((result) => {
+        if (!result.ok) {
+          const copy = cloudBotStateFailureCopy(result.error, t)
+          if (isStalePolicyRev(result.error)) {
+            toast.info(copy)
+          } else {
+            toast.error(copy)
+          }
+        }
+      })
+  }
   return (
     <CloudBotSettingsPanel
       bot={value}
@@ -77,8 +103,17 @@ export function CloudBotSettingsContainer({
       checks={checks.state === 'ready' ? checks.value : null}
       rerunning={runner.pending.has('checks')}
       onRerunChecks={rerun}
+      status={
+        configure
+          ? {
+              busy: runner.pending.has('state'),
+              enable: () => setState('enabled'),
+              pause: () => setState('paused')
+            }
+          : undefined
+      }
       slack={
-        value.me.capabilities.includes('configure') ? (
+        configure ? (
           <CloudBotSlackMount botId={id} routes={value.routes} reloadBot={bot.reload} />
         ) : null
       }
