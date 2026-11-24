@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Collapsible } from '../../ui/collapsible'
 import { IntegrationRowOpen } from '../../integrations/presentation/integration-card-shell'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
-import { AzureDevOpsIntegrationCard } from '../../integrations/source-control/token-source-control-integration-cards'
-import { GiteaIntegrationCard } from '../../integrations/source-control/gitea-integration-card'
+import {
+  AzureDevOpsIntegrationCard,
+  GiteaIntegrationCard
+} from '../../integrations/source-control/token-source-control-integration-cards'
 import { BitbucketIntegrationCard } from '../../integrations/source-control/bitbucket-integration-card'
 import {
   GitHubIntegrationCard,
