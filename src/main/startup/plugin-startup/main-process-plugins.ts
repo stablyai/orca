@@ -27,8 +27,8 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
   bindPluginRuntime,
-  createPluginAgentStatusForwarder,
-  watchPluginWorkspaceContext
+  bindPluginWorkspaceWatchers,
+  createPluginAgentStatusForwarder
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
@@ -221,7 +221,12 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
-  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
+  const pluginDelegate = bindPluginRuntime(
+    pluginService,
+    runtime,
+    agentHookServer,
+    () => store.getUI()?.notificationsMutedByWorktree
+  )
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
@@ -259,11 +264,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       enriched.terminalHandle
     )
   })
-  watchPluginWorkspaceContext({
-    delegate: pluginDelegate,
-    events: pluginService,
-    onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
-  })
+  bindPluginWorkspaceWatchers(pluginDelegate, pluginService, store, runtime, agentHookServer)
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }
