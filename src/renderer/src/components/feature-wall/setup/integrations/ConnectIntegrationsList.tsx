@@ -1,10 +1,8 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  AzureDevOpsIntegrationCard,
-  GiteaIntegrationCard
-} from '@/components/integrations/source-control/token-source-control-integration-cards'
+import { AzureDevOpsIntegrationCard } from '@/components/integrations/source-control/token-source-control-integration-cards'
+import { GiteaIntegrationCard } from '@/components/integrations/source-control/gitea-integration-card'
 import { BitbucketIntegrationCard } from '@/components/integrations/source-control/bitbucket-integration-card'
 import {
   GitHubIntegrationCard,
