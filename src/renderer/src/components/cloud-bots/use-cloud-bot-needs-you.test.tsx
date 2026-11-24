@@ -24,7 +24,7 @@ const KEPT = NeedsYouItem.parse({
   title: 'Your old workspace is kept read-only until Nov 29.',
   createdAt: 1_795_000_000_000,
   saved: { sandboxId: 'sbx_old', retainUntil: 1_795_600_000_000 },
-  actions: ['open_saved_work', 'dismiss']
+  actions: ['dismiss']
 })
 
 describe('Needs-you: a kept old disk', () => {
