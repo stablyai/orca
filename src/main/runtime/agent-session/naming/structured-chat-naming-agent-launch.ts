@@ -31,12 +31,18 @@ export async function chatNamingAgentTarget(
   }
   const home = requireLegacyAgentSessionAccountHome(record.accountHome)
   if (record.provider === 'claude') {
+    const agentEnv = resolveTuiAgentLaunchEnv('claude', settings)
     env = overlayEnvironmentVariables(
       withoutInheritedClaudeConfigDir(env),
-      resolveTuiAgentLaunchEnv('claude', settings),
+      agentEnv,
       process.platform
     )
-    const path = await resolveClaudeStructuredLaunchHome(getClaudeProfileRouter(), env, home.path)
+    const path = await resolveClaudeStructuredLaunchHome(
+      getClaudeProfileRouter(),
+      env,
+      home.path,
+      agentEnv
+    )
     const patch = claudeConfigDirEnvPatch(path, { env })
     return { kind: 'local', cwd, env: { CLAUDE_CONFIG_DIR: undefined, ...env, ...patch } }
   }

@@ -8,7 +8,9 @@ import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-s
 export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  /** The user's Orca agent env; a managed account drops only inherited auth. */
+  explicitEnv?: Readonly<Record<string, string>>
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     return { route: 'system', home: recordHome, configDir: env.CLAUDE_CONFIG_DIR ?? null }
@@ -22,7 +24,7 @@ export async function prepareClaudeLaunchAccount(
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir
-  applyClaudeEnvPatch(env, preparation.envPatch)
+  applyClaudeEnvPatch(env, preparation.envPatch, { explicitEnv })
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
