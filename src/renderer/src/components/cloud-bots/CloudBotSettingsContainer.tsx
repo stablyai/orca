@@ -15,6 +15,7 @@ import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { CloudBotSlackMount } from './CloudBotSlackSection'
 import { cloudBotStateFailureCopy, isStalePolicyRev } from './cloud-bot-status'
+import { cloudBotLoginProvider } from './CloudBotStatusGroup'
 import { publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
@@ -87,7 +88,8 @@ export function CloudBotSettingsContainer({
       )
       .then((result) => {
         if (!result.ok) {
-          const copy = cloudBotStateFailureCopy(result.error, t)
+          const provider = cloudBotLoginProvider(value.policy.harness.agent)
+          const copy = cloudBotStateFailureCopy(result.error, provider, t)
           if (isStalePolicyRev(result.error)) {
             toast.info(copy)
           } else {

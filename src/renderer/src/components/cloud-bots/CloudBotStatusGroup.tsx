@@ -15,8 +15,14 @@ export type CloudBotStatusHandlers = {
   pause?: () => void
 }
 
+/** The service whose login a bot of this harness runs on (DESIGN 13.20), as people know it. */
+export function cloudBotLoginProvider(agent: string): string {
+  return agent === 'codex' ? 'Codex' : 'Claude'
+}
+
 function statusCopy(
   bot: Pick<BotView, 'state' | 'pauseReason'>,
+  provider: string,
   t: Translate
 ): {
   title: string
@@ -33,7 +39,8 @@ function statusCopy(
       title: t('cloudBots.status.draft', 'Not on yet'),
       detail: t(
         'cloudBots.status.draftDetail',
-        'Turn it on once its setup checks pass and it has a Claude login'
+        'Turn it on once its setup checks pass and it has a {{provider}} login',
+        { provider }
       )
     }
   }
@@ -47,7 +54,8 @@ function statusCopy(
         : bot.pauseReason === 'agent_login_needed'
           ? t(
               'cloudBots.status.pausedLogin',
-              'Waiting for a member to let it use their Claude login. It turns on by itself then.'
+              'Waiting for a member to let it use their {{provider}} login. It turns on by itself then.',
+              { provider }
             )
           : bot.pauseReason === 'admission'
             ? t(
@@ -65,13 +73,16 @@ function statusCopy(
 
 export function CloudBotStatusGroup({
   bot,
+  agent,
   handlers
 }: {
   bot: Pick<BotView, 'state' | 'pauseReason'>
+  /** The bot's harness (`claude`, `codex`): whose login it waits on. */
+  agent: string
   handlers: CloudBotStatusHandlers
 }): React.JSX.Element {
   const t = useTranslate()
-  const copy = statusCopy(bot, t)
+  const copy = statusCopy(bot, cloudBotLoginProvider(agent), t)
   // A login wait ends by itself; the others wait on a configure holder.
   const canEnable =
     handlers.enable &&

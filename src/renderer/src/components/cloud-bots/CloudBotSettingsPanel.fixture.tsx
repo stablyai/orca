@@ -172,3 +172,15 @@ export const statusMember = defineFixture({
   width: 600,
   render: () => statusPanel(withState('paused', 'setup_required'))
 })
+
+/** A Codex-harness bot waiting on a login: the copy names Codex, not Claude. */
+export const statusPausedLoginCodex = defineFixture({
+  width: 600,
+  render: () => {
+    const bot = withState('paused', 'agent_login_needed')
+    return statusPanel(
+      { ...bot, policy: { ...bot.policy, harness: { ...bot.policy.harness, agent: 'codex' } } },
+      STATUS
+    )
+  }
+})

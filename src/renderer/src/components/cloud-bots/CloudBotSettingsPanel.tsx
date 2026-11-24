@@ -62,7 +62,11 @@ export function CloudBotSettingsPanel({
   const { policy } = bot
   return (
     <div className="space-y-5">
-      <CloudBotStatusGroup bot={bot.bot} handlers={status ?? { busy: false }} />
+      <CloudBotStatusGroup
+        bot={bot.bot}
+        agent={bot.policy.harness.agent}
+        handlers={status ?? { busy: false }}
+      />
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
         <SettingsInsetRow
           icon={<Cloud />}

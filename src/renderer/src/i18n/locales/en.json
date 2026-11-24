@@ -35183,9 +35183,9 @@
       "on": "On",
       "onDetail": "Takes requests from its routes and the Orca app",
       "draft": "Not on yet",
-      "draftDetail": "Turn it on once its setup checks pass and it has a Claude login",
+      "draftDetail": "Turn it on once its setup checks pass and it has a {{provider}} login",
       "pausedSetup": "Its settings changed what the setup checks cover. Run them again, then turn it on.",
-      "pausedLogin": "Waiting for a member to let it use their Claude login. It turns on by itself then.",
+      "pausedLogin": "Waiting for a member to let it use their {{provider}} login. It turns on by itself then.",
       "pausedAdmission": "Orca Cloud isn’t taking new bot work for this team right now. Turn it on again later.",
       "pausedAdmin": "Paused by a teammate who configures it",
       "paused": "Paused",
@@ -35196,7 +35196,7 @@
       "pause": "Pause",
       "stale": "Someone changed this bot’s settings just now. Check them, then try again.",
       "needsChecks": "Run the setup checks below until they pass, then turn it on.",
-      "needsLogin": "It needs a member’s Claude login first. Use yours or ask a member under Agent login.",
+      "needsLogin": "It needs a member’s {{provider}} login first. Use yours or ask a member under Agent login.",
       "admissionClosed": "Orca Cloud isn’t taking new bot work for this team right now. Try again later."
     }
   }

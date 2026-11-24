@@ -9,7 +9,12 @@ export function isStalePolicyRev(failure: CloudBotsFailure): boolean {
   return failure.code === 'policy_rev_conflict'
 }
 
-export function cloudBotStateFailureCopy(failure: CloudBotsFailure, t: Translate): string {
+/** `provider`: whose login the bot runs on, `Claude` or `Codex` (cloudBotLoginProvider). */
+export function cloudBotStateFailureCopy(
+  failure: CloudBotsFailure,
+  provider: string,
+  t: Translate
+): string {
   switch (failure.code) {
     case 'policy_rev_conflict':
       return t(
@@ -24,7 +29,8 @@ export function cloudBotStateFailureCopy(failure: CloudBotsFailure, t: Translate
     case 'agent_login_required':
       return t(
         'cloudBots.status.needsLogin',
-        'It needs a member’s Claude login first. Use yours or ask a member under Agent login.'
+        'It needs a member’s {{provider}} login first. Use yours or ask a member under Agent login.',
+        { provider }
       )
     case 'admission_closed':
       return t(
