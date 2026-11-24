@@ -6,12 +6,17 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   page: vi.fn(),
   open: vi.fn(async () => true),
-  error: vi.fn(),
-  info: vi.fn()
+  error: vi.fn((_message: string) => undefined),
+  info: vi.fn(
+    (_message: string, _options?: { action?: { label: string; onClick: () => void } }) => undefined
+  )
 }))
 
 vi.mock('sonner', () => ({ toast: { error: mocks.error, info: mocks.info } }))
-vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
+vi.mock('@/i18n/i18n', () => ({
+  translate: (_key: string, fallback: string, options?: Record<string, string>) =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => options?.[name] ?? '')
+}))
 vi.mock('./cloud-bots-call', () => ({
   cloudBotsCall: mocks.call,
   cloudBotsFailureCopy: () => 'Something went wrong.'
@@ -41,11 +46,17 @@ beforeEach(() => {
 })
 
 describe('orca://cloud-bots/run in the app', () => {
-  it('shows the run and opens a taken-over worktree through the run view’s own path', async () => {
+  it('shows the run and opens a taken-over worktree only after one click, through the run view’s path', async () => {
     mocks.call.mockResolvedValue({ ok: true, value: runWith('active', ['inspect', 'operate']) })
     await openCloudBotRunTarget(base.runId, 'fix-retry-test')
     expect(mocks.call).toHaveBeenCalledWith('getRun', { runId: base.runId })
     expect(mocks.page).toHaveBeenCalledWith({ botId: base.botId, view: 'runs', runId: base.runId })
+    // Nothing opens from the link alone: the toast's Open does it.
+    expect(mocks.open).not.toHaveBeenCalled()
+    const [message, options] = mocks.info.mock.calls[0] ?? []
+    expect(message).toMatch(/^Open the worktree for .+\?$/)
+    expect(options?.action?.label).toBe('Open')
+    options?.action?.onClick()
     expect(mocks.open).toHaveBeenCalledTimes(1)
     expect(mocks.open.mock.calls[0]?.[0]).toBe(base.runId)
   })

@@ -83,7 +83,7 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['no-launch'],
     positionalArgs: ['run'],
     notes: [
-      'Resolves the task’s worktree (its cloud workspace, branch and who writes to it) and hands it to the Orca app with orca://cloud-bots/run?id=…&task=…. It opens only for someone who can stop the run and has taken the task over in the Orca app; it never takes over by itself.',
+      'Resolves the task’s worktree (its cloud workspace, branch and who writes to it) and hands it to the Orca app with orca://cloud-bots/run?id=…&task=…, only when the active takeover is yours; Orca asks once before opening it. It never takes over by itself: take the task over in the Orca app first.',
       '--task picks the task when the run has more than one worktree. --no-launch prints the link instead of opening the app (inside an Orca Cloud workspace it is always printed).',
       RUN_ARG_NOTE,
       JSON_NOTE

@@ -1,7 +1,7 @@
 // Private build only: `orca cloud bots open <run> [--task <key>]`. Resolves a run's worktree (the
 // task's cloud workspace, its branch, who writes to it) and hands it to the Orca app through
-// `orca://cloud-bots/run?id=…&task=…`, which opens it only for an `operate` holder with an active
-// takeover, the same as the run view's Open button. Nothing here takes over or changes the run: a
+// `orca://cloud-bots/run?id=…&task=…` when the active takeover is the caller's own. The app asks
+// once before opening, then uses the run view's Open path. Nothing here takes over or changes the run: a
 // worktree that isn't yours to open says how to take it over in the app.
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -12,7 +12,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { resolveCloudCredentials } from './cloud-credentials'
 import { printCloudResult } from './cloud-format'
 import { gatewayFor } from './cloud-bots-gateway'
-import { resolveRunId, runReferenceFlag } from './cloud-bots-selectors'
+import { meOf, resolveRunId, runReferenceFlag } from './cloud-bots-selectors'
 import type { CloudHandlerDeps } from './cloud-operations'
 
 export type CloudBotWorktree = {
@@ -25,7 +25,7 @@ export type CloudBotWorktree = {
   writer: WorkspaceView['writer']
   takeoverState: string
   retention: WorkspaceView['retention']
-  /** An `operate` holder with an active takeover: the app will open it. */
+  /** You hold `operate` and the active takeover is yours: the app will offer to open it. */
   canOpen: boolean
   link: string
 }
@@ -61,7 +61,21 @@ function pickWorkspace(run: RunDetail, task: string | undefined): WorkspaceView 
   )
 }
 
-export function worktreeOf(run: RunDetail, workspace: WorkspaceView): CloudBotWorktree {
+/** The takeover is active and its writer is this caller (another teammate's takeover is theirs alone). */
+function yoursToOpen(run: RunDetail, workspace: WorkspaceView, userId: string): boolean {
+  return (
+    run.me.capabilities.includes('operate') &&
+    workspace.takeoverState === 'active' &&
+    workspace.writer.holder === 'human' &&
+    workspace.writer.userId === userId
+  )
+}
+
+export function worktreeOf(
+  run: RunDetail,
+  workspace: WorkspaceView,
+  userId: string
+): CloudBotWorktree {
   return {
     runId: run.runId,
     botId: run.botId,
@@ -72,7 +86,7 @@ export function worktreeOf(run: RunDetail, workspace: WorkspaceView): CloudBotWo
     writer: workspace.writer,
     takeoverState: workspace.takeoverState,
     retention: workspace.retention,
-    canOpen: run.me.capabilities.includes('operate') && workspace.takeoverState === 'active',
+    canOpen: yoursToOpen(run, workspace, userId),
     link: formatCloudBotRunOpenLink({ runId: run.runId, taskKey: workspace.taskKey })
   }
 }
@@ -84,6 +98,14 @@ function refusal(run: RunDetail, worktree: CloudBotWorktree): RuntimeClientError
     return new RuntimeClientError(
       'cloud_forbidden',
       "You can see this worktree but can't open it. The bot's admins and the person who asked can take it over.",
+      data
+    )
+  }
+  if (worktree.takeoverState === 'active' && worktree.writer.holder === 'human') {
+    // Another teammate's takeover: theirs alone to open (the server's open gate agrees).
+    return new RuntimeClientError(
+      'cloud_bots_takeover_required',
+      'Someone else has taken this task over. Only they can open its worktree.',
       data
     )
   }
@@ -125,7 +147,17 @@ export function createCloudBotsOpenHandler(getDeps: () => CloudHandlerDeps): Com
     }
     const api = gatewayFor(deps)
     const run = await api.call('getRun', { runId: await resolveRunId(api, reference) })
-    const worktree = worktreeOf(run, pickWorkspace(run, task))
+    const workspace = pickWorkspace(run, task)
+    // Whose takeover it is decides; without knowing who we are, we can't say the app will open it.
+    const me = await meOf(deps)
+    if (!me) {
+      throw new RuntimeClientError(
+        'cloud_unreachable',
+        "Couldn't confirm who these credentials act for, so the worktree wasn't handed to Orca.",
+        { nextSteps: ['Check your network, then try again.'] }
+      )
+    }
+    const worktree = worktreeOf(run, workspace, me.userId)
     if (!worktree.canOpen) {
       throw refusal(run, worktree)
     }
@@ -138,7 +170,7 @@ export function createCloudBotsOpenHandler(getDeps: () => CloudHandlerDeps): Com
     }
     printCloudResult({ ...worktree, launched: launch }, json, (value) =>
       value.launched
-        ? `Opening ${value.taskKey} (${value.branch}) in Orca.`
+        ? `Sent ${value.taskKey} (${value.branch}) to Orca. Confirm Open there.`
         : `Open ${value.taskKey} (${value.branch}) in Orca: ${value.link}`
     )
   }

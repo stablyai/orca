@@ -32,9 +32,19 @@ function runWith(changes: {
   takeoverState?: string
   capabilities?: string[]
   workspaces?: number
+  writer?: string
 }) {
   const detail = gatewayFixtures.runDetail()
-  const workspace = { ...detail.workspaces[0]!, takeoverState: changes.takeoverState ?? 'active' }
+  const takeoverState = changes.takeoverState ?? 'active'
+  const workspace = {
+    ...detail.workspaces[0]!,
+    takeoverState,
+    // The fake's /v1/me is user_requester: by default the active takeover is the caller's own.
+    writer:
+      takeoverState === 'active'
+        ? { holder: 'human', userId: changes.writer ?? 'user_requester', generation: 2 }
+        : { holder: 'bot', userId: null, generation: 1 }
+  }
   const workspaces = Array.from({ length: changes.workspaces ?? 1 }, (_, i) =>
     i === 0
       ? workspace
@@ -56,7 +66,10 @@ async function open(
   }
 ) {
   const gateway = createFakeCloudBotsGateway({
-    answers: { [`GET /v1/team/cloud-bots/runs/${RUN}`]: { body: run } }
+    answers: {
+      [`GET /v1/team/cloud-bots/runs/${RUN}`]: { body: run },
+      ...(flags['me-down'] ? { 'GET /v1/me': { status: 503, body: { error: 'unavailable' } } } : {})
+    }
   })
   const opened: string[] = []
   const deps: CloudHandlerDeps = {
@@ -72,7 +85,7 @@ async function open(
   let error: RuntimeClientError | null = null
   try {
     await createCloudBotsOpenHandler(() => deps)({
-      flags: new Map(Object.entries({ run: RUN, ...flags })),
+      flags: new Map(Object.entries({ run: RUN, ...flags }).filter(([key]) => key !== 'me-down')),
       json: true,
       cwd: home,
       get client(): never {
@@ -132,6 +145,16 @@ describe('orca cloud bots open', () => {
       expect(attempt.opened).toEqual([])
       expect(attempt.calls.every((call) => call.method === 'GET')).toBe(true)
     }
+  })
+
+  it('never hands over a teammate’s takeover, nor when it can’t tell who the caller is', async () => {
+    const theirs = await open(runWith({ writer: 'user_teammate' }), {})
+    expect(theirs.error?.code).toBe('cloud_bots_takeover_required')
+    expect(theirs.error?.message).toContain('Someone else')
+    expect(theirs.opened).toEqual([])
+    const unknown = await open(runWith({}), { 'me-down': true })
+    expect(unknown.error?.code).toBe('cloud_unreachable')
+    expect(unknown.opened).toEqual([])
   })
 
   it('asks for --task when a run has several worktrees, and refuses an unknown or malformed one', async () => {

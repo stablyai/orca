@@ -1,6 +1,6 @@
-// `orca://cloud-bots/run?id=…&task=…` from `orca cloud bots open`: show the run, and with a task open
-// its worktree through the run view's own Open path (openCloudBotWorkspace, whose main-side access
-// call passes only an `operate` holder with an active takeover). Nothing here takes over, stops or
+// `orca://cloud-bots/run?id=…&task=…` from `orca cloud bots open`: show the run, and with a task offer
+// (one click) to open its worktree through the run view's own Open path (openCloudBotWorkspace, whose
+// main-side access call passes only the `operate` holder whose takeover is active). Nothing here takes over, stops or
 // changes the run; a run the reader can't see reads like an invalid run link.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -46,9 +46,18 @@ export async function openCloudBotRunTarget(runId: string, taskKey: string | nul
     return
   }
   const task = run.tasks.find((entry) => entry.taskKey === taskKey)
-  await openCloudBotWorkspace(
-    run.runId,
-    workspace,
-    `${run.botName ?? 'Cloud bot'} · ${task?.title ?? taskKey}`
+  const name = `${run.botName ?? 'Cloud bot'} · ${task?.title ?? taskKey}`
+  // A link can come from anywhere, so opening (which pairs this computer with the worktree) waits
+  // for one click here, as the run view's Open button does.
+  toast.info(
+    translate('cloudBots.open.confirmFromLink', 'Open the worktree for {{task}}?', {
+      task: task?.title ?? taskKey
+    }),
+    {
+      action: {
+        label: translate('cloudBots.open.confirmAction', 'Open'),
+        onClick: () => void openCloudBotWorkspace(run.runId, workspace, name)
+      }
+    }
   )
 }
