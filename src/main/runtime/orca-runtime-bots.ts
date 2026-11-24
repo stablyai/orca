@@ -33,6 +33,7 @@ import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { installBotChatEndGuards } from '../bots/chat-end/bot-chat-end-guards'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
@@ -48,6 +49,9 @@ import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
+  /** Ending a bot chat holds off mail and custody writes from the moment the runtime exists, before
+   *  any chat host is built: a chat ended in an earlier run reads ended from the store startup opens. */
+  protected readonly chatEndGuards: void = installBotChatEndGuards()
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
