@@ -54,6 +54,15 @@ const ROWS: CloudBotSidebarRow[] = [
     pauseReason: null,
     needsYou: 0,
     working: false
+  },
+  {
+    botId: 'cb_00000000000000000000000e',
+    name: 'Codex reviewer',
+    avatarRef: null,
+    status: 'paused',
+    pauseReason: 'agent_login_needed',
+    needsYou: 1,
+    working: false
   }
 ]
 

@@ -14,7 +14,7 @@ export function CloudBotsSidebarButton({
 }: {
   sidebar: CloudBotsSidebar
 }): React.JSX.Element | null {
-  const needsYou = sidebar.state === 'ready' ? sidebar.needsYou : 0
+  const needsYou = sidebar.state === 'ready' || sidebar.state === 'folded' ? sidebar.needsYou : 0
   const t = useTranslate()
   const access = useCloudBotsAccess()
   if (access === 'off') {

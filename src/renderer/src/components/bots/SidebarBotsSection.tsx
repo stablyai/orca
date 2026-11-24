@@ -73,8 +73,6 @@ export function SidebarBotsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
-  const cloudBots = useCloudBotsSidebar() // Orca Cloud bots, under the computer bots; off: nothing.
-  const cloudRows = cloudBots.state === 'ready' && cloudBots.rows.length > 0
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const activeWorkspaceId = useAppStore((s) =>
@@ -118,6 +116,8 @@ export function SidebarBotsSection({
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = savedCollapsed && !searchOpen
+  const cloudBots = useCloudBotsSidebar(!collapsed) // Orca Cloud bots under the computer bots
+  const cloudRows = cloudBots.state === 'ready' && cloudBots.rows.length > 0
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)

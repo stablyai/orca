@@ -35080,7 +35080,6 @@
     "sidebar": {
       "open": "Orca Cloud bots",
       "draft": "Setup not finished",
-      "pausedLogin": "Paused: needs a Claude login",
       "pausedSetup": "Paused: setup checks",
       "paused": "Paused",
       "off": "Turned off",
@@ -35090,7 +35089,8 @@
       "needsYouLabel_other": "{{count}} items need you",
       "group": "Orca Cloud bots",
       "title": "Orca Cloud",
-      "loadFailed": "Couldn’t load cloud bots."
+      "loadFailed": "Couldn’t load cloud bots.",
+      "pausedAgentLogin": "Paused: needs an agent login"
     },
     "phase": {
       "queued": "Queued",

@@ -22,7 +22,7 @@ function rowLine(row: CloudBotSidebarRow, t: Translate): string {
   }
   if (row.status === 'paused') {
     return row.pauseReason === 'agent_login_needed'
-      ? t('cloudBots.sidebar.pausedLogin', 'Paused: needs a Claude login')
+      ? t('cloudBots.sidebar.pausedAgentLogin', 'Paused: needs an agent login')
       : row.pauseReason === 'setup_required'
         ? t('cloudBots.sidebar.pausedSetup', 'Paused: setup checks')
         : t('cloudBots.sidebar.paused', 'Paused')
@@ -103,7 +103,11 @@ export function CloudBotsSidebarGroup({
   sidebar: CloudBotsSidebar
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (sidebar.state === 'off' || (sidebar.state === 'ready' && sidebar.rows.length === 0)) {
+  if (
+    sidebar.state === 'off' ||
+    sidebar.state === 'folded' ||
+    (sidebar.state === 'ready' && sidebar.rows.length === 0)
+  ) {
     return null
   }
   return (
