@@ -139,7 +139,9 @@ export function createSessionCallerHarness(
           return record
         },
         listRecords: () => [...records.values()],
-        getVisibleSessionTabIndex
+        getVisibleSessionTabIndex,
+        // No chat here was ended by a person; the chat-end guards read this on Run and Dispatch custody.
+        isSessionEnded: () => false
       }
     }
   }
