@@ -4,6 +4,20 @@ import {
   retireStructuredAgentSessionTab
 } from './structured-agent-session-host-tab-retirement'
 
+// A bot side chat's tab only while a test names a showing; every other test closes a plain chat.
+const tabs = vi.hoisted((): { showing: string | null; closes: string[] } => ({
+  showing: null,
+  closes: []
+}))
+
+vi.mock('./bot-side-chat-tab-close', () => ({
+  botSideChatTab: () => (tabs.showing ? { bot: { id: 'bot-1' }, showing: tabs.showing } : null),
+  closeBotSideChatTab: (_args: unknown, tab: { showing: string }) => {
+    tabs.closes.push(tab.showing)
+    return new Promise<boolean>(() => {})
+  }
+}))
+
 const { closeSessionMock, callRuntimeRpcMock } = vi.hoisted(() => ({
   closeSessionMock: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   callRuntimeRpcMock: vi.fn<(...args: unknown[]) => Promise<unknown>>()
@@ -21,6 +35,8 @@ describe('structured-agent-session-host-tab-retirement', () => {
   beforeEach(() => {
     closeSessionMock.mockReset()
     callRuntimeRpcMock.mockReset()
+    tabs.showing = null
+    tabs.closes = []
   })
 
   it('targets reopened chat tab ids and falls back to canonical agent-session:<id>', () => {
@@ -110,5 +126,31 @@ describe('structured-agent-session-host-tab-retirement', () => {
 
     expect(closed).toBe(false)
     expect(closeSessionMock).not.toHaveBeenCalled()
+  })
+})
+
+// A bot side chat's close is shared by repeats of the same showing, never by a showing reopened since.
+describe("closing a bot side chat's tab", () => {
+  const close = () =>
+    void retireStructuredAgentSessionTab({
+      target: { kind: 'local' },
+      worktreeId: 'folder:w1',
+      sessionId: 'side-1'
+    })
+
+  beforeEach(() => {
+    tabs.closes = []
+  })
+
+  it('shares one request between closes of one showing, and sends one for a showing reopened since', () => {
+    tabs.showing = 'first'
+    close()
+    close()
+    expect(tabs.closes).toEqual(['first'])
+
+    // Reopened while the first close is still pending: its x is a new close.
+    tabs.showing = 'second'
+    close()
+    expect(tabs.closes).toEqual(['first', 'second'])
   })
 })

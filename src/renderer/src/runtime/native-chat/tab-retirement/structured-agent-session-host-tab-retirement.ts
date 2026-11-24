@@ -1,3 +1,4 @@
+import { botSideChatTab, closeBotSideChatTab } from './bot-side-chat-tab-close'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isReopenedChatTabId,
@@ -49,11 +50,30 @@ export function retireStructuredAgentSessionTab(args: {
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
   forgetStructuredSessionSelection(args.sessionId, args.target)
-  const key = retirementKey(args.target, args.worktreeId, args.sessionId)
+  const botTab = botSideChatTab(args)
+  // A bot side chat's close names its showing: one for a showing reopened since must not reuse it.
+  const key = `${retirementKey(args.target, args.worktreeId, args.sessionId)}${botTab ? `:${botTab.showing}` : ''}`
   const existing = inFlightRetirements.get(key)
   if (existing) {
     return existing
   }
+  const plainClose = () => closeThroughHost(args)
+  const promise = (botTab ? closeBotSideChatTab(args, botTab, plainClose) : plainClose()).finally(
+    () => inFlightRetirements.delete(key)
+  )
+  inFlightRetirements.set(key, promise)
+  return promise
+}
+
+/** The chat's close and its host tab's close, as for any chat. */
+function closeThroughHost(args: {
+  target: RuntimeClientTarget
+  worktreeId: string
+  sessionId: string
+  hostTabId?: string
+  provisional?: boolean
+  onError?: (error: unknown) => void
+}): Promise<boolean> {
   const hostTabId = resolveStructuredSessionHostTabId(args.sessionId, args.hostTabId)
   const closeSession = async (): Promise<boolean> => {
     try {
@@ -93,9 +113,5 @@ export function retireStructuredAgentSessionTab(args: {
       return false
     }
   }
-  const promise = run().finally(() => {
-    inFlightRetirements.delete(key)
-  })
-  inFlightRetirements.set(key, promise)
-  return promise
+  return run()
 }
