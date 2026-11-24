@@ -22,7 +22,8 @@ import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotRepoPicker } from './CloudBotRepoPicker'
 import { CloudBotAgentLoginConsent } from './CloudBotAgentLoginConsent'
 import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotPublishPolicyFields'
-import { NEW_CLOUD_BOT_AGENT, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 
 function openEnvironments(): void {
   useAppStore.getState().openSettingsTarget({ pane: 'cloud-environments', repoId: null })

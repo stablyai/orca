@@ -9,7 +9,7 @@ import { openCloudBotPage } from './cloud-bot-page-open'
 import { needsYouItemKey, type CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { cloudBotsCall, cloudBotsFailureCopy } from './cloud-bots-call'
+import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 
 export function useCloudBotNeedsYou(reload: () => void): {
@@ -70,18 +70,21 @@ export function useCloudBotNeedsYou(reload: () => void): {
         case 'use_my_login':
         case 'accept':
           // The caller opts in themself: an invitation is accepted the same way (DESIGN 6.5.1).
-          // The item doesn't say which login; the bot does, and the server checks it.
-          void cloudBotsCall('getBot', { botId: item.botId }).then((bot) => {
-            if (!bot.ok) {
-              toast.error(cloudBotsFailureCopy(bot.error, translate))
-              return
-            }
-            const agent = cloudBotPolicyLoginAgent(bot.value.policy)
-            void runner.run(key, 'putAgentLogin', (requestId) => ({
-              botId: item.botId,
-              body: { v, requestId, agent }
-            }))
-          })
+          // The item doesn't say which login; the bot does, and the server checks it. The read
+          // runs under the action's key, so the button stays busy from the first click on.
+          void runner
+            .run(key, 'getBot', () => ({ botId: item.botId }), { quiet: true })
+            .then((bot) => {
+              if (!bot.ok) {
+                toast.error(cloudBotsFailureCopy(bot.error, translate))
+                return
+              }
+              const agent = cloudBotPolicyLoginAgent(bot.value.policy)
+              void runner.run(key, 'putAgentLogin', (requestId) => ({
+                botId: item.botId,
+                body: { v, requestId, agent }
+              }))
+            })
           return
         case 'continue_in_own_workspace':
           openCloudBotPage({ botId: item.botId, view: 'runs', ...(runId ? { runId } : {}) })

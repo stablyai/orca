@@ -5,6 +5,9 @@ import type { PolicyView } from '../../../../shared/cloud-bots/cloud-bots-policy
 
 export type CloudBotLoginAgent = 'claude' | 'codex'
 
+/** The agent a new cloud bot runs: Claude Code until New bot offers a choice (availableHarnesses). */
+export const NEW_CLOUD_BOT_AGENT: CloudBotLoginAgent = 'claude'
+
 /** An agent name off the wire (open enum) as one the requests accept; anything new reads as Claude. */
 export function cloudBotLoginAgent(agent: string | null | undefined): CloudBotLoginAgent {
   return agent === 'codex' ? 'codex' : 'claude'

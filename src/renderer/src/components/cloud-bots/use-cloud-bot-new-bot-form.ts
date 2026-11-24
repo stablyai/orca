@@ -11,10 +11,7 @@ import {
   type CloudBotPublishDraft
 } from './cloud-bot-publish-policy'
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
-import type { CloudBotLoginAgent } from './cloud-bot-login-provider'
-
-/** The agent a new cloud bot runs: Claude Code until New bot offers a choice (availableHarnesses). */
-export const NEW_CLOUD_BOT_AGENT: CloudBotLoginAgent = 'claude'
+import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
