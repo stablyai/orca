@@ -2495,6 +2495,10 @@
     "run": {
       "minutes_one": "{{count}} min of cloud time",
       "minutes_other": "{{count}} min of cloud time"
+    },
+    "sidebar": {
+      "needsYouLabel_one": "{{count}} item needs you",
+      "needsYouLabel_other": "{{count}} items need you"
     }
   },
   "cloudEnvironment": {
