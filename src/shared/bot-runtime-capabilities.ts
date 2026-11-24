@@ -111,6 +111,10 @@ export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
 // steering its running turn. An older host only takes them typed.
 export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as const
 
+// Host ends a bot's side chat (bots.endChat) for its window, CLI and paired clients; an older host has
+// no such method, so a client keeps a closed bot chat in the background and offers no End chat.
+export const BOTS_END_CHAT_RUNTIME_CAPABILITY = 'bots.end-chat.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -139,5 +143,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
-  CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY
+  CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
+  BOTS_END_CHAT_RUNTIME_CAPABILITY
 ] as const
