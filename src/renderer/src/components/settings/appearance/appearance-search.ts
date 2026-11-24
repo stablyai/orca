@@ -274,6 +274,20 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
   }
 ])
 
+/** Settings inside the Interface section's Advanced disclosure; a search hit on any of them reveals it. */
+export function getAppearanceAdvancedEntries(options: {
+  supportsSystemTray: boolean
+  isDesktopMac: boolean
+}): SettingsSearchEntry[] {
+  return [
+    ...getTitlebarEntries(),
+    ...getWindowTitleEntries(),
+    ...getReduceVisualEffectsEntries(),
+    ...getSystemTrayEntries({ showSystemTray: options.supportsSystemTray }),
+    ...getMenuBarIconEntries({ showMenuBarIcon: options.isDesktopMac })
+  ]
+}
+
 type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
   showSystemTray?: boolean
