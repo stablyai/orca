@@ -78,3 +78,45 @@ describe('a kept Claude agent and "your Claude settings"', () => {
     }
   })
 })
+
+describe("a kept agent's cached init", () => {
+  it('reaches the reattach as the frame Claude wrote, and stays absent when none was kept', () => {
+    const initLine = JSON.stringify({
+      type: 'system',
+      subtype: 'init',
+      session_id: 's1',
+      permissionMode: 'bypassPermissions'
+    })
+    const reportLine = JSON.stringify({
+      type: 'system',
+      subtype: 'status',
+      status: null,
+      permissionMode: 'default'
+    })
+    const [initMarker, reportMarker] = CLAUDE_RELAY_KEEP.lines
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only attachResult and kept
+    const child = {
+      attachResult: {
+        kept: [
+          { name: `l:${initMarker}`, seq: 1 },
+          { name: `l:${reportMarker}`, seq: 2 }
+        ]
+      },
+      kept: {
+        lines: new Map([
+          [1, initLine],
+          [2, reportLine]
+        ]),
+        drop: () => {}
+      }
+    } as unknown as RelayedProviderChild
+    expect(feedClaudeKeptModeLines(child, undefined).initMessage).toEqual(JSON.parse(initLine))
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only attachResult and kept
+    const empty = {
+      attachResult: { kept: [] },
+      kept: { lines: new Map(), drop: () => {} }
+    } as unknown as RelayedProviderChild
+    expect(feedClaudeKeptModeLines(empty, undefined).initMessage).toBeNull()
+  })
+})

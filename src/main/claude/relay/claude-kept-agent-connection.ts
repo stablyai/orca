@@ -170,6 +170,9 @@ export async function openKeptClaudeAgentConnection(
   const reattachedStdout = handlers.onReattach?.()
   // Ahead of every replayed or pending line, so a waiting request reads the mode Claude confirmed.
   const mode = feedClaudeKeptModeLines(child, handlers.onStdout)
+  if (mode.initMessage) {
+    handlers.onKeptInit?.(mode.initMessage)
+  }
   const records = child.stdout.relayRecords
   records.claim()
   const exited = Promise.withResolvers<Error>()

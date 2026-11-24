@@ -1,4 +1,5 @@
 import { isClaudeQueryClosed } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { claudeStartFailure } from '../../sdk-transport/claude-startup-failure'
 import {
   startupAcquisitionRefusal,
@@ -145,7 +146,10 @@ export async function readClaudeStartupFacts(input: {
 }
 
 function applyClaudeInitializeFacts(session: ClaudeSession, facts: ClaudeInitializeFacts): void {
-  const permission = facts.init ? readClaudeReportedPermissionMode(facts.init.message) : undefined
+  // A reattach's cached init is an older word than the daemon's latest kept mode line.
+  const keptMode = keptClaudeAgentRelay(session.connection)?.confirmedMode
+  const permission =
+    keptMode !== undefined ? keptMode : readClaudeReportedPermissionMode(facts.init?.message ?? {})
   if (permission !== undefined && session.reportedOptions.reportedPermissionMode === undefined) {
     session.reportedOptions.reportedPermissionMode = permission
   }

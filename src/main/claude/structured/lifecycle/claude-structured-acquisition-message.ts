@@ -9,7 +9,8 @@ import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   claudeForeignFrameRefusesStartup,
   type createClaudeInitProof,
-  readClaudeFrameString
+  readClaudeFrameString,
+  readClaudeInit
 } from '../startup/claude-structured-init-proof'
 
 /** Billing that bypasses Claude's account subscription windows. */
@@ -67,6 +68,37 @@ export function acceptsClaudeAcquisitionMessage(
     initProof.refuse()
   }
   return false
+}
+
+/** A reattached kept agent's cached init proves the session exactly as a live one would: the same
+ *  acceptance policy, so a foreign kept agent's init refuses the proof instead of settling it. */
+export function settlesClaudeKeptInitProof(
+  message: Record<string, unknown>,
+  launch: ClaudeStructuredLaunch | null,
+  initProof: ReturnType<typeof createClaudeInitProof>
+): ReturnType<typeof readClaudeInit> {
+  if (!acceptsClaudeAcquisitionMessage(message, launch, initProof)) {
+    return null
+  }
+  return readClaudeInit(message)
+}
+
+/** The kept-init handler for a reattach: the daemon's cached init settles the proof before any
+ *  replayed output, so a request the agent already asked waits on a proof it can still earn. */
+export function onClaudeKeptInit(deps: {
+  attempt: { cancelled: boolean }
+  launched: ClaudeStructuredLaunch | null
+  initProof: ReturnType<typeof createClaudeInitProof>
+}): NonNullable<ClaudeStreamJsonConnectionHandlers['onKeptInit']> {
+  return (message) => {
+    if (deps.attempt.cancelled) {
+      return
+    }
+    const init = settlesClaudeKeptInitProof(message, deps.launched, deps.initProof)
+    if (init) {
+      deps.initProof.resolve(init)
+    }
+  }
 }
 
 export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(

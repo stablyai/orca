@@ -56,6 +56,8 @@ export type ClaudeStreamJsonConnectionHandlers = {
   /** The connection is to an agent kept from before this app, ahead of any of its output; may
    *  return a raw stdout observer for the kept connection. */
   onReattach?: () => ((chunk: string) => void) | void
+  /** The daemon's cached init of a reattached kept agent, ahead of any replayed output. */
+  onKeptInit?: (message: Record<string, unknown>) => void
   /** The SDK handles request IDs, aborts and deduplication; cannot combine with permissionPromptToolName. */
   canUseTool?: CanUseTool
   /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
