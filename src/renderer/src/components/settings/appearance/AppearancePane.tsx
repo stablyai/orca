@@ -19,28 +19,25 @@ import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percenta
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
+  getAppearanceAdvancedEntries,
   getCodeEditorThemeEntries,
   getLanguageEntries,
   getLayoutEntries,
   getStatusBarEntries,
   getThemeEntries,
   getTilingWindowModeEntry,
-  getTitlebarEntries,
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
-import { getWindowTitleEntries } from './appearance-window-title-search'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
-import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
-import {
-  getPluginIconThemeSearchEntry,
-  getThemeSlotSearchEntries
-} from './appearance-theme-slot-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
@@ -135,11 +132,7 @@ export function AppearancePane({
     ...getZoomEntries(),
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getTitlebarEntries(),
-    ...getWindowTitleEntries(),
-    ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getAppearanceAdvancedEntries({ supportsSystemTray, isDesktopMac })
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },
