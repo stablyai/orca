@@ -10,7 +10,24 @@ import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-brow
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { findBotForChatTab, isBotChatTab } from '@/components/bots/bot-workspace'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+
+/** A bot home's chat tab, on that bot's own host, closes to the background and its agent keeps going,
+ *  so "Stop the agent?" would be false there. With bots off a home is a plain folder and keeps the prompt. */
+function closesToBotBackground(tab: Tab): boolean {
+  const state = useAppStore.getState()
+  return (
+    state.settings?.botsEnabled !== false &&
+    findBotForChatTab(
+      readBots(),
+      tab.worktreeId,
+      tab.executionHostId,
+      hostlessChatsAreLocal(state, tab.worktreeId)
+    ) !== null
+  )
+}
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,
@@ -65,7 +82,8 @@ export function createWorkspaceTabCloseCommands({
       }
       if (
         !opts?.skipRunningProcessConfirm &&
-        useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm !== true
+        useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm !== true &&
+        !closesToBotBackground(item)
       ) {
         void admitStructuredAgentSession(
           worktreeId,
