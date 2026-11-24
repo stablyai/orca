@@ -90,7 +90,7 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
 }
 
-// Merge onto the shell environment to retain PATH and ambient Anthropic auth.
+// Merge onto the shell environment to retain PATH; a managed account's patch later drops its Anthropic auth.
 export function claudeChildEnv(
   sources: ClaudeChildEnvSources,
   decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,

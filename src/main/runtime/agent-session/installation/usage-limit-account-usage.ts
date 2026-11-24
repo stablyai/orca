@@ -6,7 +6,11 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  CLAUDE_AUTH_ENV_VARS,
+  CLAUDE_PROVIDER_ROUTING_ENV_VARS,
+  dropInheritedClaudeAuth
+} from '../../../claude-accounts/runtime-auth/environment'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
@@ -15,12 +19,7 @@ type AccountUsageReader = NonNullable<
 >
 
 /** Billing that bypasses the account's subscription windows, so its reading says nothing. */
-const CLAUDE_NON_SUBSCRIPTION_ENV = [
-  ...CLAUDE_AUTH_ENV_VARS,
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX'
-]
+const CLAUDE_NON_SUBSCRIPTION_ENV = [...CLAUDE_AUTH_ENV_VARS, ...CLAUDE_PROVIDER_ROUTING_ENV_VARS]
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */
@@ -122,6 +121,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
       const settings = deps.settings()
       const reading = service.usageReadingAccount(provider)
       const home = await canonicalHome(path)
+      const readingHome = reading ? await canonicalHome(reading.home) : null
       if (provider === 'claude') {
         // Billing follows the env a launch computes now, through the launch's own composition.
         const environment = createStructuredAgentEnvironmentResolvers({
@@ -132,6 +132,10 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
+        if (readingHome === home && reading?.provenance.startsWith('profile:')) {
+          // A managed account's launch drops the shell's credentials for its own login.
+          dropInheritedClaudeAuth(env, deps.claudeLaunchEnv(settings), process.platform)
+        }
         if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())) {
           return { scope: JSON.stringify([home, 'non-subscription']) }
         }
@@ -145,7 +149,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }
       }
-      if ((await canonicalHome(reading.home)) !== home) {
+      if (readingHome !== home) {
         return { scope }
       }
       const identity = readingIdentity(provider, reading, settings)
