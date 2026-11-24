@@ -30,8 +30,13 @@ export function attachMainWindowCoreServices(
   return attachment
 }
 
-function drainPendingWorktreeLink(): void {
-  void drainWorktreeDeepLink(state.deepLinks, state.core.runtime)
+export function drainPendingWorktreeLink(): void {
+  void drainWorktreeDeepLink(state.deepLinks, state.core.runtime, (outcome) => {
+    const window = state.mainWindow
+    if (window && !window.isDestroyed()) {
+      window.webContents.send('ui:worktreeLinkOutcome', outcome)
+    }
+  })
 }
 
 async function installMainWindowCoreServices(

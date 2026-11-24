@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DeepLinkState } from '../deep-link-state'
+import type { WorktreeDeepLinkOutcome } from '../../../shared/worktree-deep-link-outcome'
 import {
   drainWorktreeDeepLink,
   formatWorktreeDeepLink,
@@ -27,7 +28,7 @@ describe('worktree deep link', () => {
     const state = new DeepLinkState(() => 0)
     const url = 'orca://worktree?selector=branch%3Afix-login'
     expect(state.capture([url, url])).toBe(true)
-    expect(state.consumeWorktreeLink()).toBe('branch:fix-login')
+    expect(state.consumeWorktreeLink()).toEqual({ selector: 'branch:fix-login' })
     expect(state.consumeWorktreeLink()).toBeNull()
   })
 
@@ -42,10 +43,10 @@ describe('worktree deep link', () => {
         focused.push(selector)
       }
     }
-    await drainWorktreeDeepLink(state, runtime)
+    await drainWorktreeDeepLink(state, runtime, () => {})
     expect(focused).toEqual([])
     ready = true
-    await drainWorktreeDeepLink(state, runtime)
+    await drainWorktreeDeepLink(state, runtime, () => {})
     expect(focused).toEqual(['branch:fix-login'])
   })
 
@@ -58,7 +59,42 @@ describe('worktree deep link', () => {
         throw new Error('selector_not_found')
       }
     }
-    await drainWorktreeDeepLink(state, runtime)
+    const reported: WorktreeDeepLinkOutcome[] = []
+    await drainWorktreeDeepLink(state, runtime, (outcome) => reported.push(outcome))
     expect(state.consumeWorktreeLink()).toBeNull()
+    expect(reported).toEqual([{ kind: 'missing' }])
+  })
+
+  it('round-trips a paired server and rejects an oversized one', () => {
+    const link = { selector: 'id:repo-1::/home/dev/app', server: 'dev box' }
+    const url = formatWorktreeDeepLink(link)
+    expect(url).toBe(
+      'orca://worktree?selector=id%3Arepo-1%3A%3A%2Fhome%2Fdev%2Fapp&server=dev%20box'
+    )
+    expect(parseWorktreeDeepLink(url)).toEqual(link)
+    expect(parseWorktreeDeepLink(`orca://worktree?selector=a&server=${'s'.repeat(257)}`)).toBeNull()
+  })
+
+  it('holds the same selector on two servers as two links, and hands each on with its server', () => {
+    const state = new DeepLinkState(() => 0)
+    state.capture(['orca://worktree?selector=branch%3Amain&server=one'])
+    state.capture(['orca://worktree?selector=branch%3Amain&server=two'])
+    expect(state.drainArguments()).toEqual(['orca://worktree?selector=branch%3Amain&server=two'])
+  })
+
+  it('hands a paired server link to the window instead of resolving it on this computer', async () => {
+    const state = new DeepLinkState(() => 0)
+    state.capture(['orca://worktree?selector=branch%3Amain&server=devbox'])
+    const focused: string[] = []
+    const runtime = {
+      canFocusManagedWorktree: () => true,
+      focusManagedWorktree: async (selector: string) => {
+        focused.push(selector)
+      }
+    }
+    const reported: WorktreeDeepLinkOutcome[] = []
+    await drainWorktreeDeepLink(state, runtime, (outcome) => reported.push(outcome))
+    expect(focused).toEqual([])
+    expect(reported).toEqual([{ kind: 'server', server: 'devbox', selector: 'branch:main' }])
   })
 })

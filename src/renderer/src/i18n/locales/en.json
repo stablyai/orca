@@ -26492,6 +26492,10 @@
       "reason": {
         "submodulesNoForce": "This workspace has submodules."
       }
+    },
+    "deepLink": {
+      "missing": "Orca couldn't find that workspace.",
+      "unpaired": "This Orca isn't paired with that link's server."
     }
   },
   "projectBoard": {

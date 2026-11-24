@@ -67,7 +67,7 @@ export class DeepLinkState {
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
     this.botShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
-    this.worktreeLinks = new PendingDeepLinkState(([selector]) => selector ?? null, now)
+    this.worktreeLinks = new PendingDeepLinkState(([link]) => link ?? null, now)
   }
 
   /** Whether macOS `open-url` should claim this URL. */
@@ -88,7 +88,8 @@ export class DeepLinkState {
         continue
       }
       if (link.kind === 'worktree') {
-        this.worktreeLinks.capture([link.link.selector], () => publish?.(link))
+        // Held as its URL, so the same selector on another server is a different link.
+        this.worktreeLinks.capture([formatWorktreeDeepLink(link.link)], () => publish?.(link))
         continue
       }
       if (link.kind === 'bot') {
@@ -111,8 +112,9 @@ export class DeepLinkState {
     return this.botShares.consume()
   }
 
-  consumeWorktreeLink(): string | null {
-    return this.worktreeLinks.consume()
+  consumeWorktreeLink(): WorktreeDeepLink | null {
+    const link = this.worktreeLinks.consume()
+    return link ? parseWorktreeDeepLink(link) : null
   }
 
   consumeBotLink(): BotDeepLink | null {
@@ -152,14 +154,14 @@ export class DeepLinkState {
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
     const botShareId = this.consumeBotShare()
-    const worktreeSelector = this.consumeWorktreeLink()
+    const worktree = this.consumeWorktreeLink()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
-      ...(worktreeSelector ? [formatWorktreeDeepLink({ selector: worktreeSelector })] : [])
+      ...(worktree ? [formatWorktreeDeepLink(worktree)] : [])
     ]
   }
 }
