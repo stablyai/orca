@@ -22,7 +22,7 @@ import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotRepoPicker } from './CloudBotRepoPicker'
 import { CloudBotAgentLoginConsent } from './CloudBotAgentLoginConsent'
 import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotPublishPolicyFields'
-import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { NEW_CLOUD_BOT_AGENT, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
 
 function openEnvironments(): void {
   useAppStore.getState().openSettingsTarget({ pane: 'cloud-environments', repoId: null })
@@ -195,6 +195,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
         </div>
       ) : null}
       <CloudBotAgentLoginConsent
+        agent={NEW_CLOUD_BOT_AGENT}
         link={form.link}
         consented={values.consented}
         onConsentedChange={(consented) => form.setValues({ consented })}

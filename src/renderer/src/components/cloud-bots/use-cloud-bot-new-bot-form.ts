@@ -11,6 +11,10 @@ import {
   type CloudBotPublishDraft
 } from './cloud-bot-publish-policy'
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
+import type { CloudBotLoginAgent } from './cloud-bot-login-provider'
+
+/** The agent a new cloud bot runs: Claude Code until New bot offers a choice (availableHarnesses). */
+export const NEW_CLOUD_BOT_AGENT: CloudBotLoginAgent = 'claude'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
@@ -156,8 +160,8 @@ export function cloudBotPolicyInput(
       machineSize: environment.machineSize === 'large' ? 'large' : 'standard'
     },
     // Claude Code is the only qualified harness at launch (DESIGN 6.5.1); the alias tracks its latest model.
-    harness: { agent: 'claude', model: 'opus' },
-    payer: { kind: 'agent_login', agent: 'claude' },
+    harness: { agent: NEW_CLOUD_BOT_AGENT, model: 'opus' },
+    payer: { kind: 'agent_login', agent: NEW_CLOUD_BOT_AGENT },
     egress: { preset: 'bot-default', extraHosts: [] },
     budgets: { runMaxComputeMin: 120, maxConcurrentWorkers: 2, maxTasksPerRun: 6 },
     publish: publishPolicyInput(values.publish, values.baseBranch.trim())

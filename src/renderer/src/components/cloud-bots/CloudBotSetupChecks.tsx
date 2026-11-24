@@ -24,7 +24,7 @@ export function cloudBotSetupStepLabel(id: Step['id'], t: Translate): string {
     case 'environment':
       return t('cloudBots.setup.environment', 'Environment')
     case 'agent_login':
-      return t('cloudBots.setup.agentLogin', 'Claude login')
+      return t('cloudBots.setup.agentLoginStep', 'Agent login')
     case 'spend_cap':
       return t('cloudBots.setup.spendCap', 'Spend limit')
     case 'connector':

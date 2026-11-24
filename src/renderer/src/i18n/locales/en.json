@@ -34825,27 +34825,27 @@
   },
   "cloudBots": {
     "login": {
-      "notLinked": "Link your Claude login to Orca Cloud first. It’s set up once for all your cloud work.",
-      "link": "Link Claude",
-      "expired": "Your Claude login for Orca Cloud expired.",
       "signInAgain": "Sign in again",
-      "title": "Runs on your Claude login",
-      "disclosure": "Every request to this bot, from you or a teammate, uses your Claude subscription. Orca never shows the login to the bot or its machine.",
-      "providerOff": "Orca Cloud can’t use Claude logins right now. Try again later.",
-      "consent": "Use my Claude login for this bot",
-      "none": "No Claude login",
-      "yours": "Your Claude login",
-      "holder": "{{name}}’s Claude login",
       "paused": "The bot is paused until a member lets it use their login.",
-      "invited": "You’re asked to run this bot on your Claude login instead.",
       "invitationPending": "Waiting for {{name}} to accept.",
-      "yoursDetail": "Requests to this bot use your Claude subscription.",
-      "holderDetail": "Requests to this bot use their Claude subscription.",
       "withdraw": "Stop using mine",
       "accept": "Use my login",
       "useAgain": "Use mine again",
-      "askMemberHint": "They’re asked to run it on their Claude login",
-      "asked": "Asked {{name}} to run this bot on their Claude login."
+      "asked": "Asked {{name}} to run this bot on their {{provider}} login.",
+      "notLinkedAgent": "Link your {{provider}} login to Orca Cloud first. It’s set up once for all your cloud work.",
+      "linkAgent": "Link {{provider}}",
+      "expiredAgent": "Your {{provider}} login for Orca Cloud expired.",
+      "titleAgent": "Runs on your {{provider}} login",
+      "disclosureAgent": "Every request to this bot, from you or a teammate, uses your {{provider}} account. Orca never shows the login to the bot or its machine.",
+      "providerOffAgent": "Orca Cloud can’t use {{provider}} logins right now. Try again later.",
+      "consentAgent": "Use my {{provider}} login for this bot",
+      "noneAgent": "No {{provider}} login",
+      "yoursAgent": "Your {{provider}} login",
+      "holderAgent": "{{name}}’s {{provider}} login",
+      "invitedAgent": "You’re asked to run this bot on your {{provider}} login instead.",
+      "yoursDetailAgent": "Requests to this bot use your {{provider}} account.",
+      "holderDetailAgent": "Requests to this bot use their {{provider}} account.",
+      "askMemberHintAgent": "They’re asked to run it on their {{provider}} login"
     },
     "needs": {
       "useMyLogin": "Use my login",
@@ -34882,10 +34882,10 @@
       "label": "Ask {{name}}",
       "placeholder": "Ask {{name}} to…",
       "send": "Send",
-      "needsLogin": "Paused until a member lets it use their Claude login.",
       "paused": "This bot is paused.",
       "noPr": "Don’t open a PR; leave the work on its branch",
-      "setupRequired": "Finish its setup checks in Settings to use this bot."
+      "setupRequired": "Finish its setup checks in Settings to use this bot.",
+      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login."
     },
     "inspect": {
       "back": "Run",
@@ -35033,8 +35033,8 @@
     },
     "payer": {
       "teamKey": "Uses the team’s API key",
-      "mine": "Runs on your Claude login",
-      "holder": "Runs on {{name}}’s Claude login"
+      "mineAgent": "Runs on your {{provider}} login",
+      "holderAgent": "Runs on {{name}}’s {{provider}} login"
     },
     "settings": {
       "loadFailed": "Couldn’t load this bot.",
@@ -35050,7 +35050,6 @@
       "repoAccess": "Repository access",
       "exactRef": "Base branch",
       "environment": "Environment",
-      "agentLogin": "Claude login",
       "spendCap": "Spend limit",
       "connector": "Orca Cloud connection",
       "capacity": "Cloud machines",
@@ -35060,17 +35059,18 @@
       "approvalCheck": "Different-approver check",
       "ciIsolation": "CI on bot PRs",
       "baseline": "Checked at {{sha}}",
-      "claudeVersion": "Claude {{version}}"
+      "claudeVersion": "Claude {{version}}",
+      "agentLoginStep": "Agent login"
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",
-      "confirmHolder": "The bot stops writing to this branch and pauses this task. {{holder}}’s Claude login is removed from the workspace, so use your own agent there.",
+      "confirmHolder": "The bot stops writing to this branch and pauses this task. {{holder}}’s {{provider}} login is removed from the workspace, so use your own agent there.",
       "confirm": "The bot stops writing to this branch and pauses this task until you hand it back.",
       "fencingTitle": "Taking over “{{task}}”",
       "fencing": "Stopping the bot’s writes to this branch first. The workspace opens once it has stopped.",
       "mineTitle": "You’re working on “{{task}}”",
       "otherTitle": "A teammate took over “{{task}}”",
-      "ownAgent": "The bot is paused for this task. {{holder}}’s Claude login isn’t in this workspace; use your own agent there.",
+      "ownAgent": "The bot is paused for this task. {{holder}}’s {{provider}} login isn’t in this workspace; use your own agent there.",
       "paused": "The bot is paused for this task until it’s handed back.",
       "handback": "Hand back",
       "open": "Open workspace",

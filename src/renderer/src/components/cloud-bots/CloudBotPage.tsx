@@ -31,6 +31,7 @@ import { CloudBotRunsList } from './CloudBotRunsList'
 import { CloudBotSettingsContainer } from './CloudBotSettingsContainer'
 import { useCloudBotNeedsYou } from './use-cloud-bot-needs-you'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
+import { cloudBotLoginProvider, cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 
 const LIST_POLL_MS = 15_000
 
@@ -61,7 +62,11 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
   const paused =
     bot.state === 'ready' && bot.value.bot.state !== 'enabled'
       ? bot.value.bot.pauseReason === 'agent_login_needed'
-        ? t('cloudBots.ask.needsLogin', 'Paused until a member lets it use their Claude login.')
+        ? t(
+            'cloudBots.ask.needsLoginAgent',
+            'Paused until a member lets it use their {{provider}} login.',
+            { provider: cloudBotLoginProvider(cloudBotPolicyLoginAgent(bot.value.policy)) }
+          )
         : bot.value.bot.pauseReason === 'setup_required'
           ? t('cloudBots.ask.setupRequired', 'Finish its setup checks in Settings to use this bot.')
           : t('cloudBots.ask.paused', 'This bot is paused.')
