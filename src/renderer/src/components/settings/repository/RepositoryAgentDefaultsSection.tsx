@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentModelOptionChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   normalizeProjectAgentLaunchDefaults,
   type ProjectAgentLaunchDefaults
 } from '../../../../../shared/agent-launch/choices/project-agent-launch-defaults'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store'
@@ -191,6 +194,7 @@ function RepositoryAgentDefaultsEditor({
             value={defaults?.agentLaunchChoices?.[modelAgent]}
             liveCatalog={catalog}
             usesSeedModels={usesSeedModels}
+            inheritedModel={hostSettings?.agentLaunchChoices?.[modelAgent]?.model}
             optionIds={['effort']}
             layout="rows"
             disabled={disabled}

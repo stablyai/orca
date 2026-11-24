@@ -142,6 +142,11 @@ export function RepositoryPane({
   const isMountedRef = useRef(false)
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
+  const repoSectionProps = {
+    repo,
+    updateRepo: updateSelectedRepo,
+    forceVisible: forceFullPaneForRepoMatch
+  }
 
   const clearCopiedTemplateResetTimer = useCallback((): void => {
     if (copiedTemplateResetTimerRef.current !== null) {
@@ -294,17 +299,9 @@ export function RepositoryPane({
           forceVisible={forceFullPaneForRepoMatch}
         />
 
-        <RepositoryAgentTrustSection
-          repo={repo}
-          updateRepo={updateSelectedRepo}
-          forceVisible={forceFullPaneForRepoMatch}
-        />
+        <RepositoryAgentTrustSection {...repoSectionProps} />
 
-        <RepositoryBrowserProfileSection
-          repo={repo}
-          updateRepo={updateSelectedRepo}
-          forceVisible={forceFullPaneForRepoMatch}
-        />
+        <RepositoryBrowserProfileSection {...repoSectionProps} />
 
         {!isFolder ? (
           <>
@@ -334,11 +331,7 @@ export function RepositoryPane({
               searchEntries={projectRuntimeEntries}
             />
 
-            <RepositoryForkSyncSection
-              repo={repo}
-              updateRepo={updateSelectedRepo}
-              forceVisible={forceFullPaneForRepoMatch}
-            />
+            <RepositoryForkSyncSection {...repoSectionProps} />
 
             <RepositoryGitHubAccountSection
               repo={repo}
@@ -364,9 +357,7 @@ export function RepositoryPane({
     ) : null,
     <RepositoryAgentDefaultsSection
       key={`${selectedHostId}:${repo.id}:agent-defaults`}
-      repo={repo}
-      updateRepo={updateSelectedRepo}
-      forceVisible={forceFullPaneForRepoMatch}
+      {...repoSectionProps}
     />,
     <RepositoryWorkspaceCleanupSection
       key={`workspace-cleanup:${selectedHostId}:${repo.id}`}

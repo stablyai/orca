@@ -223,12 +223,15 @@ export function useHostAgentMenuSettings(
     return {
       settings: desktopSettings && withProjectAgentLaunchDefaults(desktopSettings, project),
       pending: false,
-      inherited: false
+      inherited: false,
+      choicesFromDesktop: true
     }
   }
   return {
     pending,
     inherited,
+    // Compared before project layering, which replaces the choices object.
+    choicesFromDesktop: agentLaunchChoices === desktopSettings?.agentLaunchChoices,
     settings: withProjectAgentLaunchDefaults(
       {
         ...desktopSettings,

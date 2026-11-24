@@ -1,4 +1,4 @@
-import { normalizeProjectAgentLaunchDefaults } from '../../../../shared/agent-launch/choices/project-agent-launch-defaults'
+import * as launchDefaults from './repo-agent-launch-defaults-update'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -22,10 +22,8 @@ import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-ident
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
-  if (sanitized.agentLaunchDefaults != null) {
-    sanitized.agentLaunchDefaults = normalizeProjectAgentLaunchDefaults(
-      sanitized.agentLaunchDefaults
-    )
+  if ('agentLaunchDefaults' in sanitized) {
+    sanitized.agentLaunchDefaults = launchDefaults.sanitize(sanitized.agentLaunchDefaults)
   }
   if ('defaultJiraProject' in sanitized) {
     const reference = normalizeJiraProjectReference(sanitized.defaultJiraProject)
@@ -157,12 +155,7 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
-          // A host from before project agent defaults drops the field and still answers with its row.
-          if (
-            sanitizedUpdates.agentLaunchDefaults !== undefined &&
-            JSON.stringify(updatedRepo?.agentLaunchDefaults ?? null) !==
-              JSON.stringify(sanitizedUpdates.agentLaunchDefaults)
-          ) {
+          if (launchDefaults.hostDropped(sanitizedUpdates.agentLaunchDefaults, updatedRepo)) {
             return false
           }
           if (
@@ -227,12 +220,7 @@ export function createRepoUpdateActions(
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
-              if (agentLaunchDefaults === null) {
-                const { agentLaunchDefaults: _defaults, ...withoutDefaults } = mergedRepo
-                mergedRepo = withoutDefaults
-              } else if (agentLaunchDefaults !== undefined) {
-                mergedRepo = { ...mergedRepo, agentLaunchDefaults }
-              }
+              mergedRepo = launchDefaults.apply(mergedRepo, agentLaunchDefaults)
               if (sourceControlAi === null) {
                 const { sourceControlAi: _sourceControlAi, ...repoWithoutSourceControlAi } =
                   mergedRepo

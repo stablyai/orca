@@ -1,4 +1,7 @@
 import { prepareStructuredWorkspaceAuthority } from './structured-workspace-authority'
+import { withProjectAgentLaunchDefaults } from '../../../../shared/agent-launch/choices/project-agent-launch-defaults'
+import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { OrcaRuntimeWithStructuredSessionAccountHome } from './structured-session-account-home'
 import {
@@ -68,8 +71,24 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  /** The owning repo row carries this project's agent launch defaults. */
-  protected async resolveStructuredAgentSessionRepo(worktreeSelector: string) {
+  /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
+  async structuredAgentSessionLaunchSeedOptions(
+    agent: StructuredAgentId,
+    launch: { worktree?: string; resume?: boolean } = {}
+  ): Promise<Record<string, string> | undefined> {
+    const settings = this.requireStore().getSettings()
+    if (launch.resume) {
+      // A resumed chat keeps its own model: only host-wide non-choice seeds apply.
+      return structuredLaunchSeedOptions({ ...settings, agentLaunchChoices: undefined }, agent)
+    }
+    // The owning repo row carries this project's agent launch defaults.
+    const repo = launch.worktree
+      ? await this.resolveStructuredAgentSessionRepo(launch.worktree)
+      : null
+    return structuredLaunchSeedOptions(withProjectAgentLaunchDefaults(settings, repo), agent)
+  }
+
+  private async resolveStructuredAgentSessionRepo(worktreeSelector: string) {
     const target = await this.resolveRuntimeFileTarget(worktreeSelector)
     const routing = resolveWorktreeHostRouting(this.store?.getRepos() ?? [], target.worktree)
     return routing.kind === 'resolved' ? routing.repo : null

@@ -40,6 +40,8 @@ export type AgentChoiceControlsProps = {
   liveCatalog?: AgentSessionModelCatalogResult
   /** Tells the reader this list is the release's, because the host gave none. */
   usesSeedModels?: boolean
+  /** The model a launch uses while this value leaves it unset; effort choices follow it. */
+  inheritedModel?: string
   onChange: (value: AgentDedicatedChoices | undefined) => void
 }
 
@@ -76,6 +78,7 @@ export function AgentChoiceFields({
   layout = 'stacked',
   liveCatalog,
   usesSeedModels,
+  inheritedModel,
   onSelect
 }: Omit<AgentChoiceControlsProps, 'onChange'> & {
   onSelect: (patch: AgentChoicePatch) => void
@@ -117,8 +120,9 @@ export function AgentChoiceFields({
   const listedRow = live
     ? (menu?.rows ?? agentPickerModels(live)).find(({ id }) => id === selected?.model)
     : undefined
+  const effortModel = selected?.model ?? inheritedModel
   const liveEffort = live
-    ? agentPickerEntryOptions(live, selected?.model, 'terminal').find(({ id }) => id === 'effort')
+    ? agentPickerEntryOptions(live, effortModel, 'terminal').find(({ id }) => id === 'effort')
     : undefined
   const effortKind =
     menu && selected?.model
@@ -126,7 +130,7 @@ export function AgentChoiceFields({
         ? { ...effort.kind, defaultValue: '' }
         : undefined
       : liveEffort?.kind
-  const options = sourceControlActionOptions(agent, selected?.model ?? '').flatMap((row) => {
+  const options = sourceControlActionOptions(agent, effortModel ?? '').flatMap((row) => {
     // CLI carrier mappings remain available to Args badges without advertising a mode control.
     if (
       (!model && row.option.category === 'mode') ||

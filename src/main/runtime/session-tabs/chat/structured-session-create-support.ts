@@ -1,4 +1,3 @@
-import { withProjectAgentLaunchDefaults } from '../../../../shared/agent-launch/choices/project-agent-launch-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -20,7 +19,6 @@ import type { AgentSessionAttachParams } from '../../../native-chat/agent-sessio
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
-import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -75,22 +73,6 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       })
     }
     return definition
-  }
-
-  /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
-  async structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId,
-    launch: { worktree?: string; resume?: boolean } = {}
-  ): Promise<Record<string, string> | undefined> {
-    const settings = this.requireStore().getSettings()
-    if (launch.resume) {
-      // A resumed chat keeps its own model: only host-wide non-choice seeds apply.
-      return structuredLaunchSeedOptions({ ...settings, agentLaunchChoices: undefined }, agent)
-    }
-    const repo = launch.worktree
-      ? await this.resolveStructuredAgentSessionRepo(launch.worktree)
-      : null
-    return structuredLaunchSeedOptions(withProjectAgentLaunchDefaults(settings, repo), agent)
   }
 
   async resolveStructuredAgentSessionCreateIntent(

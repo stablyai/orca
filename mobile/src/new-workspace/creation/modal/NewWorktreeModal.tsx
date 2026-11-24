@@ -181,10 +181,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const projectDefaultAgent = selectedRepo?.agentLaunchDefaults?.defaultTuiAgent
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
-    runtimeSettings:
-      projectDefaultAgent && runtime.runtimeSettings
-        ? { ...runtime.runtimeSettings, defaultTuiAgent: projectDefaultAgent }
-        : runtime.runtimeSettings,
+    // The project default holds while host settings load, so an early create still uses it.
+    runtimeSettings: projectDefaultAgent
+      ? { ...runtime.runtimeSettings, defaultTuiAgent: projectDefaultAgent }
+      : runtime.runtimeSettings,
     detectedAgentIds: executionTarget.detectedAgentIds
   })
   const retiredNamesRefreshKey = useMemo(
