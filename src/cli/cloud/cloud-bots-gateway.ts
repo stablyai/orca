@@ -29,15 +29,17 @@ export function cloudBotsError(
   received: CloudBotsGatewayFailure,
   requestId?: string
 ): RuntimeClientError {
-  // A run link someone may not inspect reads exactly like an unknown one: saying "no access" would
-  // tell them the link is their team's. Codes and status stay what the server sent, in data.
+  // A run link someone may not inspect reads exactly like an unknown one, byte for byte, in text and
+  // --json: no server code, status or message survives, since "no access" would tell them the link
+  // is their team's.
   const failure: CloudBotsGatewayFailure =
-    op === 'resolveRunLink' && received.code === 'capability_required'
-      ? { ...received, code: 'not_found' }
+    op === 'resolveRunLink' &&
+    (received.code === 'capability_required' || received.code === 'not_found')
+      ? { code: 'not_found', status: 404 }
       : received
   const data = (nextSteps: string[], extra: Record<string, unknown> = {}) => ({
-    code: received.code,
-    status: received.status,
+    code: failure.code,
+    status: failure.status,
     ...(failure.message ? { serverMessage: failure.message } : {}),
     ...extra,
     nextSteps

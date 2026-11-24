@@ -357,19 +357,39 @@ describe('orca cloud bots via main()', () => {
     await main(['cloud', 'bots', 'inspect', `orca://cloud-bots/link?t=${token}`, '--json'], home)
     expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_not_found' } })
     expect(gateway.calls.some((call) => call.path.includes('/runs/'))).toBe(false)
-    // A same-team link the caller may not inspect (403 capability_required) reads the same.
+    const unknownLink = out.join('')
+    // A same-team link the caller may not inspect (403 capability_required) prints exactly the same.
     useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/links/${token}`]: {
           status: 403,
-          body: { error: { code: 'capability_required', message: 'No access.' } }
+          body: { error: { code: 'capability_required', message: 'You don’t have access.' } }
         }
       }
     })
     out = []
     await main(['cloud', 'bots', 'inspect', `orca://cloud-bots/link?t=${token}`, '--json'], home)
-    expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_not_found' } })
-    expect(lastJson().error.message).not.toContain('access to this')
+    expect(out.join('')).toBe(unknownLink)
+    expect(unknownLink).not.toContain('capability_required')
+    expect(unknownLink).not.toContain('403')
+    // And the human error text too.
+    const humanFor = async (status: number, code: string) => {
+      const fake = createFakeCloudBotsGateway({
+        answers: {
+          [`GET /v1/team/cloud-bots/links/${token}`]: {
+            status,
+            body: { error: { code, message: 'x' } }
+          }
+        }
+      })
+      vi.stubGlobal('fetch', fake.fetch)
+      err = []
+      await main(['cloud', 'bots', 'inspect', `orca://cloud-bots/link?t=${token}`], home)
+      return err.join('\n')
+    }
+    const denied = await humanFor(403, 'capability_required')
+    expect(denied).toContain('No bot or run with that ID')
+    expect(denied).toBe(await humanFor(404, 'not_found'))
     out = []
     const before = gateway.calls.length
     await main(['cloud', 'bots', 'stop', 'http://connector.orca.test/cb/x', '--json'], home)
