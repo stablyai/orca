@@ -14,6 +14,7 @@ import {
 } from '@/app-shell/updates/updater-message-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { UpdaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
+import { isMacStagingStillRunning } from '../../../../../shared/updater/update-staging-status'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
   DEV_CHANNEL_PLATFORM_LABEL,
@@ -71,7 +72,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const activeChannel = isChannelSupportedOnPlatform(requestedChannel, platform, arch)
     ? requestedChannel
     : 'stable'
-  const busy = updateStatus.state === 'checking' || updateStatus.state === 'downloading'
+  // Main refuses a switch while macOS still owns the staged update, so the button must not look live then.
+  const busy =
+    updateStatus.state === 'checking' ||
+    updateStatus.state === 'downloading' ||
+    isMacStagingStillRunning(updateStatus)
 
   // Without the running version there is no channel to compare against; a failure shows where the
   // build list would have been, and the list's Refresh retries it.
