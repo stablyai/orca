@@ -5,9 +5,10 @@ import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 const BOTS_NOTE =
   'Cloud bots run in Orca Cloud with your team’s grants. These commands use your `orca cloud login` API key (it needs the bots:read scope, and bots:write to ask or stop) and do not need the Orca app running. Creating, configuring and turning on a bot is done in the Orca app.'
 const JSON_NOTE =
-  '--json prints { ok, schemaVersion: 1, result }; failures print { ok: false, error: { code, message, data } }.'
+  '--json prints { ok, schemaVersion: 1, result }; failures print { ok: false, error: { code, message, data } }. list, show, runs and inspect add result.team ({ orgId }), the team these credentials act for.'
 const BOT_ARG_NOTE = '<bot> is a bot id (cb_…) or its exact name.'
-const RUN_ARG_NOTE = '<run> is a run id (cbr_…) from `orca cloud bots runs`.'
+const RUN_ARG_NOTE =
+  '<run> is a run id (cbr_…) from `orca cloud bots runs`, or a run link: orca://cloud-bots/link?t=… or a Slack …/cb/… link. A link you can’t see reads as not found, like an unknown id.'
 const PHASES_NOTE =
   'Run states: Queued, Starting, Working, Waiting, Needs you, Opening PR, Waiting to merge, Finished, Failed, Stopped.'
 
@@ -56,7 +57,10 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
       RUN_ARG_NOTE,
       JSON_NOTE
     ],
-    examples: ['orca cloud bots inspect cbr_0123456789abcdef01234567']
+    examples: [
+      'orca cloud bots inspect cbr_0123456789abcdef01234567',
+      "orca cloud bots inspect 'orca://cloud-bots/link?t=AbCdEfGhIjKlMnOpQrStUv' --json"
+    ]
   },
   {
     path: ['cloud', 'bots', 'stop'],
@@ -94,6 +98,7 @@ export const CLOUD_BOTS_COMMAND_SPECS: CommandSpec[] = [
       '--wait follows the run until it finishes or needs you (default timeout 60 minutes), then prints the bot’s replies. State changes go to stderr.',
       'A retry with the same --idempotency-key never sends the message twice.',
       BOT_ARG_NOTE,
+      RUN_ARG_NOTE,
       JSON_NOTE
     ],
     examples: [

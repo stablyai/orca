@@ -11,6 +11,8 @@ import {
   NeedsYouResponse,
   PostMessageRequest,
   PostMessageResponse,
+  RunLinkResponse,
+  RunLinkToken,
   StartConversationRequest,
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
@@ -148,6 +150,12 @@ export const ROUTES = {
       `${run(p.runId)}/board${query({ after: p.after, waitMs: p.waitMs })}`,
     response: RunBoard,
     timeoutMs: waitMsWithin(RUN_BOARD_MAX_WAIT_MS)
+  }),
+  resolveRunLink: route({
+    method: 'GET',
+    path: (p: { token: string }) =>
+      `${CLOUD_BOTS_GATEWAY_BASE}/links/${seg(RunLinkToken, p.token)}`,
+    response: RunLinkResponse
   }),
   needsYou: route({
     method: 'GET',

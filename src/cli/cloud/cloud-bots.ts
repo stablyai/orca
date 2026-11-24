@@ -1,8 +1,7 @@
-// Private build only: `orca cloud bots list|show|runs|run|stop|ask`. Cloud bots live on the control
+// Private build only: `orca cloud bots list|show|runs|inspect|stop|ask`. Cloud bots live on the control
 // plane; the CLI reaches them through Sandbox Control's gateway (/v1/team/cloud-bots/*) with the
 // `orca cloud login` API key (scopes bots:read, bots:write), so it works with no Orca app running
 // (DESIGN 4.5, 5.2). Creating, configuring and enabling a bot stays in the Orca app.
-import { randomUUID } from 'node:crypto'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
@@ -18,6 +17,13 @@ import {
 } from '../../shared/cloud-bots/cloud-bots-run-wire'
 import type { TranscriptEvent } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { gatewayFor, type Gateway } from './cloud-bots-gateway'
+import {
+  requestIdFlag,
+  resolveBotId,
+  resolveRunId,
+  runReferenceFlag,
+  withTeam
+} from './cloud-bots-selectors'
 import { formatElapsed, printCloudResult } from './cloud-format'
 import type { CloudHandlerDeps } from './cloud-operations'
 import { cloudProgress, readCloudProgressMode } from './cloud-progress'
@@ -32,9 +38,6 @@ import {
   runPhaseLine
 } from './cloud-bots-format'
 
-const BOT_ID = /^cb_[0-9a-f]{24}$/
-const RUN_ID = /^cbr_[0-9a-f]{24}$/
-const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
 const RUN_POLL_MS = 5000
 const DEFAULT_WAIT_MS = 60 * 60_000
 /** A run stops being followed once it ends or waits on a person (review, merge, an answer, a blocker). */
@@ -42,60 +45,6 @@ const settled = (run: RunDetail) => TERMINAL.has(run.phase) || humanWaitOf(run) 
 const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_PHASES)
 /** Events pages read for `ask --wait` replies; a conversation longer than this is cut, never looped. */
 const MAX_EVENT_PAGES = 20
-
-async function resolveBotId(api: Gateway, selector: string): Promise<string> {
-  if (BOT_ID.test(selector)) {
-    return selector
-  }
-  const { bots } = await api.call('listBots', {})
-  const matches = bots.filter((bot) => bot.name === selector)
-  if (matches.length === 1) {
-    return matches[0].botId
-  }
-  if (matches.length === 0) {
-    throw new RuntimeClientError(
-      'cloud_not_found',
-      `No cloud bot named "${selector}" that you can use.`,
-      {
-        nextSteps: ['Run `orca cloud bots list` and pass the bot id (cb_…).']
-      }
-    )
-  }
-  throw new RuntimeClientError(
-    'selector_ambiguous',
-    `${matches.length} bots are named "${selector}". Pass the id instead.`,
-    {
-      choices: matches.map((bot) => ({ id: bot.botId, name: bot.name }))
-    }
-  )
-}
-
-function runIdFlag(flags: Map<string, string | boolean>, name: string): string {
-  const value = getRequiredStringFlag(flags, name)
-  if (!RUN_ID.test(value)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `--${name} must be a run id (cbr_…) from \`orca cloud bots runs\`.`,
-      { field: name }
-    )
-  }
-  return value
-}
-
-function requestIdFlag(flags: Map<string, string | boolean>): string {
-  const value = getOptionalStringFlag(flags, 'idempotency-key')
-  if (value === undefined) {
-    return randomUUID()
-  }
-  if (!REQUEST_ID.test(value)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '--idempotency-key must be 8-64 letters, digits, - or _.',
-      { field: 'idempotency-key' }
-    )
-  }
-  return value
-}
 
 async function followRun(
   api: Gateway,
@@ -144,13 +93,19 @@ export function createCloudBotsHandlers(
 ): Record<string, CommandHandler> {
   return {
     'cloud bots list': async ({ json }) => {
-      const result = await gatewayFor(getDeps()).call('listBots', {})
-      printCloudResult(result, json, formatBotList)
+      const deps = getDeps()
+      const result = await gatewayFor(deps).call('listBots', {})
+      printCloudResult(await withTeam(deps, json, result), json, formatBotList)
     },
     'cloud bots show': async ({ flags, json }) => {
-      const api = gatewayFor(getDeps())
+      const deps = getDeps()
+      const api = gatewayFor(deps)
       const botId = await resolveBotId(api, getRequiredStringFlag(flags, 'bot'))
-      printCloudResult(await api.call('getBot', { botId }), json, formatBot)
+      printCloudResult(
+        await withTeam(deps, json, await api.call('getBot', { botId })),
+        json,
+        formatBot
+      )
     },
     'cloud bots runs': async ({ flags, json }) => {
       const deps = getDeps()
@@ -173,17 +128,25 @@ export function createCloudBotsHandlers(
         ...(before !== undefined ? { before } : {}),
         ...(limit !== undefined ? { limit: Math.min(limit, 100) } : {})
       })
-      printCloudResult(result, json, (value) => formatRunList(value, deps.now()))
+      printCloudResult(await withTeam(deps, json, result), json, (value) =>
+        formatRunList(value, deps.now())
+      )
     },
     'cloud bots inspect': async ({ flags, json }) => {
       const deps = getDeps()
-      const run = await gatewayFor(deps).call('getRun', { runId: runIdFlag(flags, 'run') })
-      printCloudResult(run, json, (value) => formatRun(value, deps.now()))
+      const reference = runReferenceFlag(flags, 'run')
+      const api = gatewayFor(deps)
+      const run = await api.call('getRun', { runId: await resolveRunId(api, reference) })
+      printCloudResult(await withTeam(deps, json, run), json, (value) =>
+        formatRun(value, deps.now())
+      )
     },
     'cloud bots stop': async ({ flags, json }) => {
-      const runId = runIdFlag(flags, 'run')
+      const reference = runReferenceFlag(flags, 'run')
       const requestId = requestIdFlag(flags)
-      const result = await gatewayFor(getDeps()).call('stopRun', { runId }, { requestId })
+      const api = gatewayFor(getDeps())
+      const runId = await resolveRunId(api, reference)
+      const result = await api.call('stopRun', { runId }, { requestId })
       printCloudResult(
         result,
         json,
@@ -203,7 +166,7 @@ export function createCloudBotsHandlers(
         })
       }
       const botSelector = getOptionalStringFlag(flags, 'bot')
-      const followUp = flags.has('run') ? runIdFlag(flags, 'run') : undefined
+      const followUp = flags.has('run') ? runReferenceFlag(flags, 'run') : undefined
       if ((botSelector === undefined) === (followUp === undefined)) {
         throw new RuntimeClientError(
           'invalid_argument',
@@ -223,7 +186,7 @@ export function createCloudBotsHandlers(
       let conversationId: string
       let turnId: string | null
       if (followUp) {
-        const run = await api.call('getRun', { runId: followUp })
+        const run = await api.call('getRun', { runId: await resolveRunId(api, followUp) })
         const posted = await api.call(
           'postMessage',
           { conversationId: run.conversationId, text },
