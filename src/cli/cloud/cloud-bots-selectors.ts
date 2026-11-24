@@ -59,7 +59,8 @@ export function runReferenceFlag(flags: Map<string, string | boolean>, name: str
 
 /**
  * The run a reference names. A link resolves through the same C1 route the desktop uses, which
- * checks `inspect`: an unknown, revoked or unauthorized link is `cloud_not_found`, as a run id is.
+ * checks `inspect`; an unknown, revoked or unauthorized link is `cloud_not_found`, as a run id is
+ * (cloudBotsError maps the route's capability_required to not found).
  */
 export async function resolveRunId(api: Gateway, reference: RunReference): Promise<string> {
   if (reference.kind === 'run') {

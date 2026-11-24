@@ -357,6 +357,19 @@ describe('orca cloud bots via main()', () => {
     await main(['cloud', 'bots', 'inspect', `orca://cloud-bots/link?t=${token}`, '--json'], home)
     expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_not_found' } })
     expect(gateway.calls.some((call) => call.path.includes('/runs/'))).toBe(false)
+    // A same-team link the caller may not inspect (403 capability_required) reads the same.
+    useGateway({
+      answers: {
+        [`GET /v1/team/cloud-bots/links/${token}`]: {
+          status: 403,
+          body: { error: { code: 'capability_required', message: 'No access.' } }
+        }
+      }
+    })
+    out = []
+    await main(['cloud', 'bots', 'inspect', `orca://cloud-bots/link?t=${token}`, '--json'], home)
+    expect(lastJson()).toMatchObject({ ok: false, error: { code: 'cloud_not_found' } })
+    expect(lastJson().error.message).not.toContain('access to this')
     out = []
     const before = gateway.calls.length
     await main(['cloud', 'bots', 'stop', 'http://connector.orca.test/cb/x', '--json'], home)
