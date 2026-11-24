@@ -22304,6 +22304,7 @@
         "optionValue": {
           "none": "Нет",
           "off": "Выключено",
+          "on": "Включено",
           "ultracode": "Ultracode",
           "fast": "Быстро",
           "minimal": "Минимальный",

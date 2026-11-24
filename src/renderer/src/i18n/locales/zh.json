@@ -20606,6 +20606,7 @@
         "optionValue": {
           "none": "无",
           "off": "关闭",
+          "on": "开启",
           "fast": "快速",
           "minimal": "Minimal",
           "low": "Low",

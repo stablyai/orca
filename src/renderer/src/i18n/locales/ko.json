@@ -20789,6 +20789,7 @@
         "optionValue": {
           "none": "없음",
           "off": "꺼짐",
+          "on": "켜짐",
           "ultracode": "Ultracode",
           "fast": "빠름",
           "minimal": "최소",
