@@ -55,7 +55,7 @@ export async function openCloudBotRunTarget(runId: string, taskKey: string | nul
     }),
     {
       action: {
-        label: translate('cloudBots.open.confirmAction', 'Open'),
+        label: translate('cloudBots.open.confirmAction', 'Open worktree'),
         onClick: () => void openCloudBotWorkspace(run.runId, workspace, name)
       }
     }

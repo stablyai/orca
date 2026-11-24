@@ -35134,7 +35134,7 @@
       "unavailable": "This workspace can’t be opened.",
       "takeOverFirst": "Take over this task in the run to open its worktree.",
       "confirmFromLink": "Open the worktree for {{task}}?",
-      "confirmAction": "Open"
+      "confirmAction": "Open worktree"
     },
     "org": {
       "blockMerges": "Block bot merges",
