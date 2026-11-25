@@ -11,6 +11,13 @@ import { AgentSessionExecutionOptionsSchema } from '../options/protocol/agent-se
 export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
   z.object({
     retryOfClientMessageId: z.string().min(1).optional(),
+    retryLineage: z
+      .object({
+        clientMessageId: z.string().min(1),
+        dispatchState: z.string().min(1),
+        submittedAt: z.number()
+      })
+      .optional(),
     clientMessageId: z.string().min(1),
     fence: z.number().int(),
     payloadFingerprint: z.string(),
