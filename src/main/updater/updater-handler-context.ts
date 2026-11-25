@@ -1,7 +1,6 @@
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
-import type { DownloadStatusOptions } from './lifecycle/updater-state'
 
 export type UpdaterHandlerContext = {
   autoUpdater: ElectronAutoUpdater
@@ -45,7 +44,7 @@ export type UpdaterHandlerContext = {
     sourceError?: unknown
   ) => Promise<void>
   sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
-  sendStatus: (status: UpdateStatus, options?: DownloadStatusOptions) => void
+  sendStatus: (status: UpdateStatus) => void
   publishUpdateOffer: (
     status: UpdateStatus,
     options: { eligible: boolean; backgroundCheck: boolean }
