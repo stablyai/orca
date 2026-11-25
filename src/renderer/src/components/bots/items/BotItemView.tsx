@@ -15,7 +15,6 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import {
@@ -60,6 +59,8 @@ import {
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { useBotItemQuickAnswerReport } from './bot-item-quick-answer'
+import { useBotItemQuickReplyActions } from './use-bot-item-quick-reply-actions'
 
 const NO_FOLDERS: never[] = []
 
@@ -257,33 +258,17 @@ export function BotItemBody({
     }),
     [fileContext?.fileLinkContext, runtimeContext]
   )
-  // `waitingLine`: the question the comment box names, until a reply is on its way.
-  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
-  const quickReplies = useMemo(
-    () =>
-      deleted
-        ? undefined
-        : {
-            send: quick,
-            edit: (text: string) => {
-              answerWaiting()
-              comment.current?.fill(text)
-            },
-            restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
-              // A comment of its own answers no line, whatever the box names next.
-              ;(plain ? answerNone : answerWaiting)()
-              return comment.current?.restore(answer, plain) ?? false
-            },
-            type: (words?: string) => {
-              answerWaiting()
-              comment.current?.answer(words)
-            },
-            steps,
-            sent
-          },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
+  const questionSteps = useBotItemQuestionSteps(
+    viewBot,
+    item,
+    view.events,
+    sendLatest,
+    pending.shown,
+    view.eventsRead
   )
+  // `waitingLine`: the question the comment box names, until a reply is on its way.
+  const { fromBox, waitingLine, replyMark } = questionSteps
+  const quickReplies = useBotItemQuickReplyActions(comment, deleted, questionSteps)
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
     item.waitingAsk ?? item.question?.eventId,
@@ -291,6 +276,7 @@ export function BotItemBody({
     activityMounted,
     follow.scrollMessageToTop
   )
+  useBotItemQuickAnswerReport(item, view.events, quickReplies, pending.shown)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,
