@@ -45,7 +45,10 @@ export function TabGroupHeaderStrip({
 }: TabGroupHeaderStripProps): React.JSX.Element {
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
+  // The cross-workspace pane takes the window's top-right corner and reserves it itself.
+  const crossWorkspacePaneOpen = useAppStore((state) => state.crossWorkspacePane !== null)
+  const reserveRightTitlebarSpace =
+    reserveClosedExplorerToggleSpace && !rightSidebarOpen && !crossWorkspacePaneOpen
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   const {
     activeTab,
