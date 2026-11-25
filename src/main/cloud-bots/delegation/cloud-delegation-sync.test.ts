@@ -262,10 +262,22 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
     expect(delegationPhase(attempt)).toBe('working')
   })
 
+  it('a 404 well inside the 90-day retention waits instead of giving the Task up', async () => {
+    const { attemptId, dispatchId, taskId } = reserve()
+    await sync()
+    sc.attempts.delete(attemptId)
+    clock += 2 * 24 * 60 * 60_000
+    await sync()
+    expect(db.getTask(taskId)?.status).toBe('dispatched')
+    expect(getCloudDelegation(db, dispatchId)).toMatchObject({ state: 'accepted' })
+    expect(getCloudDelegation(db, dispatchId)?.last_error).toContain('not_found')
+  })
+
   it('a result Orca Cloud has removed settles the Task as expired, and nothing is left owed', async () => {
     const { run, attemptId, dispatchId, taskId } = reserve()
     await sync()
     sc.attempts.delete(attemptId)
+    clock += 91 * 24 * 60 * 60_000
     await sync()
     expect(db.getTask(taskId)?.status).toBe('failed')
     expect(db.getMessageById(delegationMailId(attemptId))?.subject).toContain('expired')

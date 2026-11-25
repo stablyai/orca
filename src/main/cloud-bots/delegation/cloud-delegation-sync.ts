@@ -98,17 +98,29 @@ async function readOne(
   try {
     return await deps.client.get(row.attempt_id)
   } catch (error) {
-    if (error instanceof CloudDelegationError && error.code === 'not_found') {
-      // Orca Cloud keeps a result 90 days; one gone since then settles the Task as expired.
-      return expiredAttempt(row)
+    // Orca Cloud removes a record 90 days after it ends. A 404 sooner is something else (another
+    // person signed in on this account, say): never a reason to give the Task up, so it waits.
+    if (
+      error instanceof CloudDelegationError &&
+      error.code === 'not_found' &&
+      deps.now() - sqliteUtcMs(row.created_at) >= DELEGATION_RECORD_TTL_MS
+    ) {
+      return expiredAttempt(row, deps.now())
     }
     deferCloudDelegation(deps.db, row.dispatch_id, errorText(error), deps.now())
     return null
   }
 }
 
-function expiredAttempt(row: CloudDelegationRow): DelegationAttempt {
-  const now = Date.now()
+/** How long Orca Cloud keeps a finished delegation's record (sandbox-control delegation-retention.ts). */
+export const DELEGATION_RECORD_TTL_MS = 90 * 24 * 60 * 60_000
+
+/** `datetime('now')` text (UTC, no zone) as epoch ms. */
+function sqliteUtcMs(text: string): number {
+  return Date.parse(`${text.replace(' ', 'T')}Z`)
+}
+
+function expiredAttempt(row: CloudDelegationRow, now: number): DelegationAttempt {
   return {
     attemptId: row.attempt_id,
     state: 'lost',
