@@ -279,6 +279,7 @@ export function ProviderSegment({
     : null
   const sections = getStatusBarUsageSections(p, mode, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
+  const showGroupedPoolReset = provider === 'antigravity'
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
@@ -288,7 +289,11 @@ export function ProviderSegment({
         ? getUsageFormatResetTimestamps(p)
         : mode === 'verbose'
           ? groupedBuckets
-              .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
+              .filter(
+                (bucket) =>
+                  showGroupedPoolReset ||
+                  clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT
+              )
               .map((bucket) => bucket.resetsAt)
           : []
   )
@@ -384,6 +389,7 @@ export function ProviderSegment({
           allBuckets={p.buckets ?? []}
           display={display}
           now={now}
+          showResetCountdown={showGroupedPoolReset}
         />
       ) : sections.length === 0 && p.prepaidBalance ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
