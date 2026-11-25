@@ -22,8 +22,8 @@ type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
   leading?: ReactNode
   title?: string
-  /** A small glyph before the title that names what the screen is, e.g. Cloud on a cloud workspace. */
-  titleIcon?: ReactNode
+  /** Before the title: a chat's avatar, or a glyph naming the screen (Cloud on a cloud workspace). */
+  titleLeading?: ReactNode
   /** One short line under the title: host, workspace, or a status. */
   subtitle?: ReactNode
   /** Replaces the title block, e.g. the session title that opens its details card. */
@@ -44,7 +44,7 @@ type NavBarProps = {
 export function NavBar({
   leading,
   title,
-  titleIcon,
+  titleLeading,
   subtitle,
   center,
   trailing,
@@ -62,11 +62,11 @@ export function NavBar({
         <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
           {center ?? (
             <>
-              {title !== undefined && titleIcon ? (
+              {title !== undefined && titleLeading ? (
                 <View style={styles.titleRow}>
-                  {titleIcon}
+                  {titleLeading}
                   <Text
-                    style={[styles.title, styles.titleShrink]}
+                    style={[styles.title, styles.titleButtonText]}
                     numberOfLines={1}
                     accessibilityRole="header"
                   >
@@ -243,10 +243,9 @@ const styles = themedStyleSheet(() => ({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minWidth: 0
+    gap: spacing.xs,
+    maxWidth: '100%'
   },
-  titleShrink: { flexShrink: 1 },
   subtitleRow: {
     flexDirection: 'row',
     alignItems: 'center',

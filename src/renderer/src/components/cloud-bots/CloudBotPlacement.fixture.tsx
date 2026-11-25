@@ -18,6 +18,14 @@ const choice: BotCreateHostChoice = {
   otherAccount: null,
   otherAccountOf: () => null,
   setListing: () => {},
+  wslSetup: {
+    state: { phase: 'idle' },
+    start: () => {},
+    retry: () => {},
+    cancel: () => {},
+    finish: () => {}
+  },
+  busy: false,
   reset: () => {}
 }
 

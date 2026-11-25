@@ -13,17 +13,26 @@ export type RightSidebarState = {
   rightSidebarTab: ActiveRightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
+  /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
+  rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
   aiVaultSearchFocusRequested: boolean
   rightSidebarTabByWorktree: Record<string, ActiveRightSidebarTab>
   rightSidebarExplorerViewByWorktree: Record<string, RightSidebarExplorerView>
   /** In memory: the tab the mounted sidebar renders, which differs from rightSidebarTab when that tab is hidden here. */
   rightSidebarEffectiveTab: ActiveRightSidebarTab | null
+  activityBarOrder: string[]
+  /** Bot pages keep their own order, so their tabs never move workspace tabs. */
+  activityBarBotOrder: string[]
+  activityBarHidden: string[]
+  setActivityBarOrder: (order: string[]) => void
+  setActivityBarBotOrder: (order: string[]) => void
+  setActivityBarHidden: (hidden: string[]) => void
   activityBarPosition: ActivityBarPosition
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
-  setRightSidebarTab: (tab: ActiveRightSidebarTab) => void
+  setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   setRightSidebarExplorerView: (view: RightSidebarExplorerView) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
@@ -43,11 +52,18 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
+    rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
     rightSidebarExplorerViewByWorktree: {},
     rightSidebarEffectiveTab: null,
     activityBarPosition: 'top',
+    activityBarOrder: [],
+    activityBarBotOrder: [],
+    activityBarHidden: [],
+    setActivityBarOrder: (activityBarOrder) => set({ activityBarOrder }),
+    setActivityBarBotOrder: (activityBarBotOrder) => set({ activityBarBotOrder }),
+    setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
     toggleRightSidebar: () => {
       // A build sheet keeps the sidebar closed; flipping the hidden preference would surprise later.
       if (selectVmBuildSurfaceShown(get())) {
@@ -57,10 +73,11 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
     },
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
-    setRightSidebarTab: (tab) =>
+    setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
     setRightSidebarExplorerView: (view) =>

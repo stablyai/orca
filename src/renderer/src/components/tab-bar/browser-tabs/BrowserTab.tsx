@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
-import { CopyX, ExternalLink, Files, X, Pin, PinOff, Volume2, VolumeX, Monitor } from 'lucide-react'
+import { CopyX, Files, X, Pin, PinOff, Volume2, VolumeX, Monitor } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -14,7 +14,6 @@ import { redactKagiSessionToken } from '../../../../../shared/browser/navigation
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { isCloudRemoteDesktopTabUrl } from '../../../../../shared/hosted-sandbox/cloud-remote-desktop'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import { getLiveBrowserUrl } from '../../browser-pane/describe-page/live-browser-url-registry'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import {
   ACTIVE_TAB_INDICATOR_CLASSES,
@@ -39,6 +38,7 @@ import {
   useBrowserAgentDrivesAnyPage
 } from '../../browser-pane/agent-cursor/browser-agent-activity-state'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { useAppStore } from '@/store/index'
 
@@ -87,15 +87,6 @@ export default function BrowserTab({
   })
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // Only HTTP(S) URLs can open in the system browser; disable unsupported or malformed destinations.
-  const openInBrowserUrl = redactKagiSessionToken(getLiveBrowserUrl(tab.id) ?? tab.url)
-  let isHttpUrl = false
-  try {
-    const parsed = new URL(openInBrowserUrl)
-    isHttpUrl = parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    // invalid URL — leave disabled
-  }
   const tabLabel = getBrowserTabLabel(tab, t)
   const isRemoteDesktop = isCloudRemoteDesktopTabUrl(tab.url)
   const audible = useAppStore((s) =>
@@ -308,13 +299,10 @@ export default function BrowserTab({
           {t('components.tab.bar.BrowserTab.closeOthers', 'Close Others')}
         </ContextMenuItem>
         <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
-        <ContextMenuItem
-          onSelect={() => void window.api.shell.openUrl(openInBrowserUrl)}
-          disabled={!isHttpUrl}
-        >
-          <ExternalLink className="size-3.5" />
-          {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open In Browser')}
-        </ContextMenuItem>
+        <BrowserTabOpenExternallyItem
+          tab={tab}
+          onOpen={(url) => void window.api.shell.openUrl(url)}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )

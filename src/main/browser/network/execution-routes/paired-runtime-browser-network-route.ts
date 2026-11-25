@@ -1,8 +1,4 @@
-import type { BrowserHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
 import { retryBrowserNetworkRouteReconnect } from './browser-network-route-reconnect-retry'
 import {
@@ -11,26 +7,11 @@ import {
 } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import { PairedRuntimeBrowserNetworkTransport } from './paired-runtime-browser-network-transport'
 import { RemoteBrowserSocksServer } from '../tunnels/remote-browser-socks-server'
-import { openOutsideWorkspace, type LoopbackOnlyRoute } from './workspace-loopback-host'
+import { openOutsideWorkspace } from './workspace-loopback-host'
+import type { PairedRuntimeBrowserNetworkRouteOptions } from './paired-runtime-browser-network-route-options'
+import { browserNetworkTunnelAttach } from './browser-network-tunnel-attach'
 
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
-
-type PairedRuntimeBrowserNetworkRouteOptions = {
-  connection: PairedRuntimeConnection
-  lease: BrowserHostLeaseAuthority
-  executionHostRevision: number
-  executionHost?: BrowserNetworkExecutionHost
-  timeoutMs?: number
-  subscription?: RemoteRuntimeSubscriptionOptions
-  outboundMemoryBudgetRegistry?: BrowserNetworkTunnelOutboundMemoryBudgetRegistry
-  maxStreamIdsPerTunnel?: number
-  recoveryGraceMs?: number
-  recoveryRetryDelayMs?: number
-  onError?: (error: Error) => void
-  /** The route stayed dark after bounded recovery; its pages cannot reach the network. */
-  onUnavailable?: (error: Error) => void
-  loopbackOnly?: LoopbackOnlyRoute // see workspace-loopback-host.ts
-}
 
 type BrowserNetworkRouteAddress = { host: string; port: number }
 
@@ -139,14 +120,17 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (!outboundMemory) {
       throw new Error('Browser network route memory lease is unavailable')
     }
+    const { lease } = this.options
     const transport = new PairedRuntimeBrowserNetworkTransport({
       connection: this.options.connection,
-      lease: this.options.lease,
-      executionHost: this.options.executionHost ?? {
-        kind: 'native',
-        runtimeId: this.options.lease.authorityRuntimeId,
-        revision: this.options.executionHostRevision
-      },
+      attach: browserNetworkTunnelAttach(
+        lease,
+        this.options.executionHost ?? {
+          kind: 'native',
+          runtimeId: lease.authorityRuntimeId,
+          revision: this.options.executionHostRevision
+        }
+      ),
       timeoutMs: this.options.timeoutMs ?? 15_000,
       subscription: this.options.subscription,
       outboundMemory,

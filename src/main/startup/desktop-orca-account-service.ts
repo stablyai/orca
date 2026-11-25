@@ -4,11 +4,12 @@ import { mainProcessConnectorCloud } from './cloud-startup/main-process-connecto
 import { mainProcessState as state } from './main-process-state'
 import { syncHostedSessions } from '../hosted-sandbox/hosted-session-sync'
 import { redeclarePairedDesktopAccounts } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
 
 export function createDesktopOrcaAccountService(
   openBrowser: (url: string) => Promise<void>
 ): OrcaAccountService {
-  return new OrcaAccountService({
+  const account = new OrcaAccountService({
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
       bots: () => state.core.runtime?.bots ?? null,
@@ -23,6 +24,7 @@ export function createDesktopOrcaAccountService(
         // A team switch moves Orca Cloud to another account: stop keeping the old team's sandboxes alive.
         syncHostedSessions()
       },
+      onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
@@ -34,4 +36,7 @@ export function createDesktopOrcaAccountService(
       }
     }
   })
+  state.core.stopTeamPolicyRefresh?.()
+  state.core.stopTeamPolicyRefresh = scheduleTeamPolicyRefresh(account)
+  return account
 }

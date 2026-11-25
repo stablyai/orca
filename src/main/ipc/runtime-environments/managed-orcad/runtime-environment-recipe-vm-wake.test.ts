@@ -19,7 +19,6 @@ import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 import { holdForInFlightRecipeVmWake } from './runtime-environment-recipe-vm-wake-hold'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import {
-  forgetRecipeVmWakePairingsForTests,
   noteRecipeVmWakePairing
 } from '../../../ephemeral-vm/recipe-vm-wake-pairings'
 import {
@@ -185,7 +184,7 @@ describe('a request to a recipe VM environment', () => {
 
   it('reports the pairing revision only for an open that created or restarted its server', async () => {
     recordVm('suspended')
-    forgetRecipeVmWakePairingsForTests()
+    // The earlier test left this environment on pairing 9, so noting 7 reads as a new wake.
     holdOpen.mockImplementationOnce(async () => {
       noteRecipeVmWakePairing(VM_ENVIRONMENT.id, 7)
       return 'up'

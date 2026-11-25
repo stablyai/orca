@@ -1,5 +1,6 @@
 import {
   isRemoteLoopbackHttpLink,
+  openOwnedSystemHttpLink,
   localhostLabelRouteForHttpLink,
   openLabeledLocalhostLink
 } from './http-link-localhost-route'
@@ -13,9 +14,8 @@ import {
   canOpenLinkInSourceGroup
 } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent, LinkSourceState } from '../../links/placement/link-open-intent'
-import { translate } from '@/i18n/i18n'
+import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { toast } from 'sonner'
 import { openAfterRemoteOAuthRelay } from './remote-oauth-callback-relay'
 import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-workspace-host'
 import { captureBrowserLinkReveal } from './browser-link-reveal'
@@ -42,11 +42,11 @@ function settleHttpLinkBrowserOpen(
   if (onComplete) {
     void opening
       .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(reportHttpLinkBrowserOpenFailure)
+      .catch(showBrowserOpenFailure)
       .finally(reveal.dispose)
     return
   }
-  void opening.catch(reportHttpLinkBrowserOpenFailure).finally(reveal.dispose)
+  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
 }
 
 export type HttpLinkSourceOwner =
@@ -139,19 +139,20 @@ export function canHttpLinkOpenInSourceGroup(
   return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
 }
 
-function reportHttpLinkBrowserOpenFailure(error: unknown): void {
-  toast.error(
-    error instanceof Error
-      ? error.message
-      : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
-  )
+/** The one renderer route to the system browser for an address already resolved for it. */
+export async function openSystemHttpLink(url: string): Promise<void> {
+  await openSystemHttpLinkReportingOutcome(url)
 }
 
-async function openSystemHttpLink(url: string): Promise<void> {
+/** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
+ *  has already reported. */
+export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
   try {
     await window.api.shell.openUrl(url)
+    return true
   } catch {
-    reportHttpLinkBrowserOpenFailure(null)
+    showBrowserOpenFailure(null)
+    return false
   }
 }
 
@@ -193,7 +194,8 @@ function executeHttpLink(
   // A client fallback tab browses from this desktop, so it cannot reach the owner's loopback either.
   const prefersOrca =
     openLinksInApp ||
-    (!opts.allowClientBrowserFallback && isRemoteLoopbackHttpLink(url, effectiveSourceOwner))
+    (!opts.allowClientBrowserFallback &&
+      isRemoteLoopbackHttpLink(url, effectiveSourceOwner, worktreeId))
   const modifier = resolveModifierRouting(
     Boolean(opts.modifierHeld),
     prefersOrca,
@@ -290,7 +292,11 @@ function executeHttpLink(
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
   if (!localhostRoute) {
-    openAfterRemoteOAuthRelay(url, sourceOwner, openSystemHttpLink)
+    // An OAuth page a host opened gets its loopback callback relayed first; a host's own loopback
+    // URL then reaches this computer's browser through a forward.
+    openAfterRemoteOAuthRelay(url, effectiveSourceOwner, (target) =>
+      openOwnedSystemHttpLink(target, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    )
     return 'system-browser'
   }
   void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {

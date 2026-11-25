@@ -12,7 +12,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 type SettingsNavBarProps = {
   title: string
-  /** A small glyph before the title (NavBar titleIcon). */
+  /** A small glyph before the title (NavBar titleLeading). */
   titleIcon?: ReactNode
   onBack: () => void
   /** At most two NavBarButtons. */
@@ -32,7 +32,7 @@ export function SettingsNavBar({ title, titleIcon, onBack, trailing }: SettingsN
         />
       }
       title={title}
-      titleIcon={titleIcon}
+      titleLeading={titleIcon}
       trailing={trailing}
     />
   )

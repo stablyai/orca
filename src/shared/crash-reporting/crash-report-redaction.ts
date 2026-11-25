@@ -30,7 +30,8 @@ const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+
 // Env-style assignments of credential-named variables (ANTHROPIC_API_KEY=…, GH_TOKEN=…).
 const SECRET_ENV_ASSIGNMENT_PATTERN =
   /\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?))\s*=\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^&\s,;]+)/g
-const SECRET_KEY = String.raw`(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key)`
+// An env-style prefix such as NOTION_ in NOTION_TOKEN, where \b alone never matches the key word.
+const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
 // An escaped quote never carries a value past the next assignment, which keeps its own redaction.
 const BEFORE_NEXT_SECRET = String.raw`(?![\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END})`

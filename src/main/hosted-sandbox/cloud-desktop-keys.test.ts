@@ -76,9 +76,9 @@ describe('isOrcaCloudRuntimeEnvironment', () => {
 describe('desktopKeyValueForCloud', () => {
   it('reads only keys set for every host, for one agent and one variable', async () => {
     launchEnv = { GEMINI_API_KEY: 'AIzaSy-real', OTHER: 'x' }
-    expect(await desktopKeyValueForCloud('gemini', 'GEMINI_API_KEY')).toBe('AIzaSy-real')
-    expect(await desktopKeyValueForCloud('gemini', 'CURSOR_API_KEY')).toBeNull()
-    expect(launchCalls[0]).toEqual(['gemini', 'runtime:orca-cloud'])
+    expect(await desktopKeyValueForCloud('opencode', 'GEMINI_API_KEY')).toBe('AIzaSy-real')
+    expect(await desktopKeyValueForCloud('opencode', 'CURSOR_API_KEY')).toBeNull()
+    expect(launchCalls[0]).toEqual(['opencode', 'runtime:orca-cloud'])
   })
 })
 
@@ -86,7 +86,7 @@ describe('withHostAgentApiKeyEnv', () => {
   it('adds no desktop keys to a launch on an Orca Cloud VM', async () => {
     runtimes.push({ runtimeEnvironmentId: 'env-cloud', recipe: { provider: 'orca-cloud' } })
     launchEnv = { GEMINI_API_KEY: 'AIzaSy-real' }
-    const params = { agent: 'gemini', kind: 'explicit' }
+    const params = { agent: 'opencode', kind: 'explicit' }
     const { setCloudDesktopKeysUserDataPath, withHostAgentApiKeyEnv } =
       await import('./cloud-desktop-keys')
     setCloudDesktopKeysUserDataPath('/u')

@@ -84,6 +84,12 @@ export class OrchestrationRequestEvidence {
       const shell = this.remoteRead.orchestrationCompatibilityEvidence
       return request.remote || !shell ? {} : { orchestrationCompatibilityEvidence: shell }
     }
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
+    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
+      }
+    }
     return namesChatCaller(method) && !request.remote && this.chatCaller
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
       : {}

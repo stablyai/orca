@@ -11,12 +11,26 @@ import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { RuntimeHostDescriptor } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import type { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import type { AuthenticatedMobileSocket, MobileSocketWiring } from '../mobile/mobile-socket-wiring'
-import { isIdlePassiveSocket } from '../mobile/mobile-socket-idle-passive'
+import {
+  isIdleExemptControlMessage,
+  isIdlePassiveControlSocket,
+  isIdlePassiveSocket
+} from '../mobile/mobile-socket-idle-passive'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { RelayRevokeOutbox } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
+import type { RpcResponse } from '../core'
+import {
+  streamingMethodNamesOf,
+  type StreamingMethodNames
+} from '../dispatch/rpc-streaming-method-names'
+import { errorResponse } from '../responses/rpc-response'
+import {
+  RUNTIME_IDLE_STOPPED_ERROR_CODE,
+  RUNTIME_IDLE_STOPPED_MESSAGE
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 import {
   type RuntimeMetadataOwnershipWatch,
@@ -49,6 +63,7 @@ const loadAllRpcMethods: RpcMethodLoader = async () =>
 export class RuntimeRpcState {
   protected readonly runtime: OrcaRuntimeService
   protected readonly dispatcher: RpcDispatcher
+  private readonly streamingMethodNames: StreamingMethodNames
   protected readonly userDataPath: string
   protected readonly pid: number
   protected readonly platform: NodeJS.Platform
@@ -123,6 +138,8 @@ export class RuntimeRpcState {
   protected readonly activeBrowserHostLongPollsByDevice = new Map<string, number>()
   protected clientRequestsInFlight = 0
   protected lastClientRequestAt = Date.now()
+  // Set once an idle stop commits: from then on no client message is dispatched.
+  protected idleStopFenced = false
 
   constructor({
     runtime,
@@ -144,6 +161,7 @@ export class RuntimeRpcState {
   }: OrcaRuntimeRpcServerOptions) {
     this.runtime = runtime
     this.dispatcher = new RpcDispatcher({ runtime, methods: methods ?? loadAllRpcMethods })
+    this.streamingMethodNames = streamingMethodNamesOf(methods ?? loadAllRpcMethods)
     this.userDataPath = userDataPath
     this.pid = pid
     this.platform = platform
@@ -177,12 +195,58 @@ export class RuntimeRpcState {
     return this.dispatcher.preloadMethods()
   }
 
-  /** A passive watcher's requests are not use either, or opening one would reset the idle clock. */
-  protected trackSocketRequest<T>(
+  /** A passive watcher's requests are not use either, or opening one would reset the idle clock.
+   *  A passive control socket's are, except its heartbeat, declarations and streams. */
+  protected trackSocketRequest(
     socket: Pick<AuthenticatedMobileSocket, 'clientCapabilities'>,
-    work: () => Promise<T>
-  ): Promise<T> {
-    return isIdlePassiveSocket(socket) ? work() : this.trackClientRequest(work)
+    plaintext: string,
+    reply: (response: string) => void,
+    work: () => Promise<void>
+  ): Promise<void> {
+    if (this.idleStopFenced) {
+      reply(JSON.stringify(this.idleStopRefusal(plaintext)))
+      return Promise.resolve()
+    }
+    if (isIdlePassiveSocket(socket)) {
+      return work()
+    }
+    if (isIdlePassiveControlSocket(socket)) {
+      // Streams are known by declaration, so a lazy method table is loaded before classifying.
+      const streaming = this.streamingMethodNames()
+      return streaming instanceof Promise
+        ? streaming.then((names) => this.trackPassiveControlRequest(names, plaintext, work))
+        : this.trackPassiveControlRequest(streaming, plaintext, work)
+    }
+    return this.trackClientRequest(work)
+  }
+
+  private trackPassiveControlRequest(
+    streamingMethods: ReadonlySet<string>,
+    plaintext: string,
+    work: () => Promise<void>
+  ): Promise<void> {
+    return isIdleExemptControlMessage(plaintext, (method) => streamingMethods.has(method))
+      ? work()
+      : this.trackClientRequest(work)
+  }
+
+  /** The answer to a message that arrived after an idle stop fenced admission; never dispatched. */
+  protected idleStopRefusal(rawMessage: string): RpcResponse {
+    let id = 'unknown'
+    try {
+      const parsed: unknown = JSON.parse(rawMessage)
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'id' in parsed &&
+        typeof parsed.id === 'string' &&
+        parsed.id.length > 0
+      ) {
+        id = parsed.id
+      }
+    } catch {}
+    const meta = { runtimeId: this.runtime.getRuntimeId() }
+    return errorResponse(id, meta, RUNTIME_IDLE_STOPPED_ERROR_CODE, RUNTIME_IDLE_STOPPED_MESSAGE)
   }
 
   /** Counts a client message for idle exit, from receipt until its dispatch settles. */

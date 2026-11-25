@@ -76,7 +76,6 @@ export const openTwoDisabled = defineFixture({
 // No status means ready: Claude, OpenCode and Copilot carry none here.
 const STATUS: ReadonlyMap<TuiAgent, string> = new Map<TuiAgent, string>([
   ['codex', 'Not set up'],
-  ['gemini', 'Not set up'],
   ['cursor', 'Not set up']
 ])
 
@@ -103,7 +102,6 @@ export const openPerWorkspace = defineFixture({
           ['claude', 'Signs in per workspace'],
           ['codex', 'Signs in per workspace'],
           ['opencode', 'Not set up'],
-          ['gemini', 'Not set up'],
           ['cursor', 'Not set up'],
           ['copilot', 'Not set up']
         ])

@@ -27,7 +27,7 @@ vi.mock('../../store', () => ({
 describe('ProviderSegment calm error', () => {
   it.each([
     ['cursor', 'stale-token', 'Sign-in expired'],
-    ['gemini', 'unknown', 'Refresh failed'],
+    ['kimi', 'unknown', 'Refresh failed'],
     // "⚠ Usage unavailable" twice (Claude + Codex) in a cloud workspace.
     ['claude', 'usage-unavailable', 'Usage unavailable']
   ] as const)(

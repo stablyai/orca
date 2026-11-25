@@ -57,7 +57,6 @@ export const AGENT_API_KEY_PRESETS: Partial<Record<TuiAgent, readonly AgentApiKe
     }
   ],
   codex: [{ envName: 'OPENAI_API_KEY', label: 'OpenAI API key', placeholder: 'sk-proj-…' }],
-  gemini: [{ envName: 'GEMINI_API_KEY', label: 'Gemini API key', placeholder: 'AIza…' }],
   cursor: [{ envName: 'CURSOR_API_KEY', label: 'Cursor API key', placeholder: 'key_…' }],
   opencode: [
     { envName: 'ANTHROPIC_API_KEY', label: 'Anthropic API key', placeholder: 'sk-ant-api03-…' },
@@ -66,7 +65,7 @@ export const AGENT_API_KEY_PRESETS: Partial<Record<TuiAgent, readonly AgentApiKe
 }
 
 /** Agents listed first in Settings; any other agent can be added. */
-export const FEATURED_API_KEY_AGENTS: readonly TuiAgent[] = ['claude', 'codex', 'gemini', 'cursor']
+export const FEATURED_API_KEY_AGENTS: readonly TuiAgent[] = ['claude', 'codex', 'cursor']
 
 /** Agent variants that run the same CLI and therefore share its keys. */
 const KEY_AGENT_ALIASES: Partial<Record<TuiAgent, TuiAgent>> = {

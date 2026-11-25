@@ -75,7 +75,7 @@ export const adding = defineFixture({
     <AgentApiKeysPane
       model={model(SAVED)}
       hosts={HOSTS}
-      initiallyEditing={{ agent: 'gemini', keyId: null }}
+      initiallyEditing={{ agent: 'cursor', keyId: null }}
     />
   )
 })
@@ -136,7 +136,7 @@ const CLOUD_KEYS: AgentApiKeysState['keys'] = [
   },
   {
     id: 'scoped',
-    agent: 'gemini',
+    agent: 'opencode',
     envName: 'GEMINI_API_KEY',
     hostScope: { kind: 'hosts', hostIds: ['ssh:devbox'] },
     hint: 'Zk19',
@@ -196,7 +196,7 @@ const SCAN: AgentApiKeysScanResult = {
     },
     {
       name: 'GEMINI_API_KEY',
-      agent: 'gemini',
+      agent: 'opencode',
       source: 'gemini-env-file',
       hint: 'Zk19',
       alreadySaved: true

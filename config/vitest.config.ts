@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
 import { configDefaults, defaultExclude, defineConfig } from 'vitest/config'
@@ -238,10 +239,13 @@ export default defineConfig({
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
     // ORCA_VITEST_MAX_WORKERS caps workers on a shared, loaded machine (the cloud premerge Mac).
+    // Otherwise each worker holds a large module graph; uncapped local runs exhausted laptop memory.
     ...(process.env.ORCA_VITEST_MAX_WORKERS
       ? { maxWorkers: Number(process.env.ORCA_VITEST_MAX_WORKERS) }
       : process.platform === 'win32'
         ? { maxWorkers: 4 }
-        : {})
+        : process.env.CI
+          ? {}
+          : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
   }
 })

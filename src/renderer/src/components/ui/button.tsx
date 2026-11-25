@@ -20,6 +20,10 @@ const disabledSolidClasses =
 const disabledOnAccentButtonClasses =
   'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
 
+// A focus ring drawn inside the button, for controls at the edge of a clipped list or pane.
+const insetFocusRingClasses =
+  'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md cursor-pointer text-sm font-medium whitespace-nowrap transition-[color,background-color,opacity,transform] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:not-aria-busy:cursor-not-allowed aria-disabled:not-aria-busy:opacity-50 aria-busy:cursor-progress aria-disabled:active:scale-100 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -36,16 +40,28 @@ const buttonVariants = cva(
         secondary: `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${pressClasses}`,
         /** Secondary pill floating over scrolling content (e.g. "Jump to latest"). */
         'secondary-floating': `rounded-full bg-secondary text-secondary-foreground shadow-md hover:bg-secondary/80 ${pressClasses}`,
+        // A notice's one solid call to action, filled with the theme's accent (its link colour, which
+        // each theme sets) and the label derived for it; the built-in accent when no label reads on
+        // the theme's. Hover moves 12% toward the neutral opposite of that label (see main.css), so
+        // it darkens under a light label and lightens under a dark one.
+        'theme-accent':
+          'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // Secondary text action that only takes the foreground colour on hover.
         quiet:
           'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
+        // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
+        'ghost-muted':
+          'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
+        // `ghost-on-accent` at a clipped list's edge, where an outset ring would lose a side.
+        'ghost-on-accent-inset': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-on-accent`'s outlined partner: outline's accent hover would not show on the accent fill.
         'outline-on-accent': `${outlineButtonClasses} hover:bg-foreground/5 ${disabledOnAccentButtonClasses} disabled:border-border disabled:shadow-none disabled:hover:border-border dark:disabled:border-border dark:disabled:bg-accent dark:disabled:hover:bg-accent`,
         disclosure:
           'text-xs focus-visible:ring-inset hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        'ghost-inset': `hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 transition-colors ${insetFocusRingClasses}`,
         // Keep icon states visible on muted fields, which share accent's light-theme fill.
         'muted-field-icon':
           'text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:bg-foreground/[0.08] focus-visible:text-foreground aria-expanded:bg-foreground/[0.08] aria-expanded:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground',
@@ -53,9 +69,16 @@ const buttonVariants = cva(
         'queued-head-steer':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-primary [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:text-primary-foreground',
         link: 'text-primary underline-offset-4 hover:underline focus-visible:underline',
-        // A secondary escape hatch under a row's detail (e.g. "Paste a token instead"): muted, link-styled.
+        // A link in muted prose that must read as clickable at rest, such as a held ask's "send anyway":
+        // foreground, always underlined, at the sentence's weight.
+        'link-underlined':
+          'font-normal text-foreground underline underline-offset-2 focus-visible:ring-2',
+        // A secondary escape hatch under a row's detail (e.g. "Paste a token instead"), or a quiet
+        // secondary link such as a dialog footer's "Manual steps": muted, link-styled.
         'link-muted':
           'text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline',
+        // A link-style action on an error line, e.g. "Delete anyway" under a failed row.
+        'destructive-link': 'text-destructive underline-offset-4 hover:underline',
         'menu-launch':
           'min-w-0 flex-1 justify-start rounded-l-[7px] rounded-r-none text-foreground',
         'menu-segment': 'rounded-l-none border-l border-border',
@@ -74,14 +97,24 @@ const buttonVariants = cva(
           'border border-destructive/40 bg-destructive/10 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text',
         // A destructive way out set apart from the recovery actions (e.g. "Delete sandbox"): red text, no fill.
         'destructive-ghost':
-          'text-destructive-text hover:bg-destructive/10 hover:text-destructive-text dark:hover:bg-destructive/15'
+          'text-destructive-text hover:bg-destructive/10 hover:text-destructive-text dark:hover:bg-destructive/15',
+        // An item's way to what is waiting on the owner: the open ask's amber, which means only that. The
+        // faint fill keeps its amber text at 4.5:1 in the light theme.
+        'needs-you':
+          'border border-agent-question/45 bg-agent-question/6 text-agent-question-text hover:bg-agent-question/20 hover:text-foreground'
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        // `xs` trimmed to its text, for an action inside a 32px status line.
+        'xs-compact':
+          "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
         // A `link` inside a sentence: no box of its own, so it wraps with the text and lines up with its edge.
         inlineText:
           "h-auto gap-1 rounded-sm p-0 align-baseline text-xs [&_svg:not([class*='size-'])]:size-3",
+        // `inlineText` at the surrounding sentence's own size and line height, for prose not set in text-xs.
+        inlineInherit:
+          "h-auto gap-1 rounded-sm p-0 align-baseline text-[length:inherit] leading-[inherit] [&_svg:not([class*='size-'])]:size-3",
         inline: 'h-6 gap-1 px-0 has-[>svg]:px-0',
         // A text action inside a dense status line: shorter than xs, body-weight text.
         // 20px tall to sit in a status line; the ::after pads the hit area to 24px (WCAG 2.5.8).
@@ -90,6 +123,9 @@ const buttonVariants = cva(
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
+        'responsive-sm':
+          'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
+        pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",
         menu: 'h-8 gap-2 px-2 py-1.5 text-xs leading-5',
         // A launch-menu row's label segment, matching DropdownMenuItem's `launch` rows.
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',

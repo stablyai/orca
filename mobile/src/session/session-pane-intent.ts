@@ -15,6 +15,7 @@ export const SESSION_REQUEST_PARAMS = [
   'paneKey',
   'paneView',
   'botItem',
+  'homeDraft',
   SESSION_PANE_INTENT_PARAM
 ] as const
 

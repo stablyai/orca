@@ -291,7 +291,7 @@ export function CloudWorkspaceScreen({
         <SettingsNavBar
           title={workspace.title}
           // The cloud-icon rule: a bare, muted Cloud that never changes with state (the card says it).
-          titleIcon={<Cloud size={14} strokeWidth={2} color={colors.textMuted} />}
+          titleLeading={<Cloud size={14} strokeWidth={2} color={colors.textMuted} />}
           onBack={() => router.back()}
         />
         <ScrollView

@@ -21,6 +21,8 @@ export type SettingsNavigationBuildOptions = {
   isOrcaCloudApiAvailable?: boolean
   /** Owner or admin of the active Orca team: Settings › Cloud workspaces is theirs alone. */
   isOrcaTeamAdmin?: boolean
+  /** This computer or the default host serves `mcpServers.*`. */
+  mcpServersAvailable?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

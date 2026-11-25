@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetStaleDocumentVisibilityForTesting } from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
 import { RUNTIME_ENVIRONMENT_WAKING_MESSAGE } from '../../../../../shared/remote-runtime/recipe-vm-wake'
 import {
   WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS,
@@ -21,7 +20,6 @@ describe('a subscribe refused because the VM is still waking', () => {
   })
 
   afterEach(() => {
-    resetStaleDocumentVisibilityForTesting()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })

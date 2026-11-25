@@ -45,7 +45,8 @@ import { registerOrcaProfileBillingHandlers } from './orca-profile-billing-handl
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 import {
   broadcastOrcaProfileAuthStatusChanged,
-  broadcastOrcaProfileSignInProgressChanged
+  broadcastOrcaProfileSignInProgressChanged,
+  broadcastTeamPolicyChanges
 } from './orca-profile-auth-status-broadcast'
 import {
   cancelOrcaCloudSignIn,
@@ -161,6 +162,7 @@ export function registerOrcaProfileHandlers(
 
   // Push background invalidation; re-entering onAuthMutation would loop into the relay coordinator that just failed.
   onOrcaCloudSessionInvalidated(broadcastOrcaProfileAuthStatusChanged)
+  broadcastTeamPolicyChanges()
   onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
 
   ipcMain.handle(
@@ -285,6 +287,9 @@ export function registerOrcaProfileHandlers(
       orcaAccount.selectOrg(orgIdFromUnknown(rawArgs))
   )
 
+  // 'orcaProfiles:openCloudConsole' is registered by registerOrcaCloudConsoleHandlers (via the org
+  // member handlers below), which also carries the plans dialog's billing hint. A second handler on
+  // the same channel would throw at startup.
   registerOrcaProfileOrgMemberHandlers()
   registerOrcaProfileBillingHandlers(store, (setup) => orcaAccount.connect(setup))
 }

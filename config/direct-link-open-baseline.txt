@@ -8,7 +8,6 @@
 1 src/renderer/src/components/bots/bot-tool-sign-in-state.ts
 1 src/renderer/src/components/bots/composio/composio-client.ts
 1 src/renderer/src/components/bots/google/google-connect-client.ts
-1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-toolbar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-viewport-overlays.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/context-menu/browser-page-context-menu-items.tsx
 1 src/renderer/src/components/browser-pane/navigate/client-hosted-browser-load-failure.tsx
@@ -25,8 +24,6 @@
 1 src/renderer/src/components/onboarding/landing/Landing.tsx
 1 src/renderer/src/components/orca-cloud/read-snapshot/CloudReadPrLink.tsx
 1 src/renderer/src/components/orca-profiles/OrcaSignInProgress.tsx
-1 src/renderer/src/components/right-sidebar/ports/ssh-forwarded-ports-section.tsx
-1 src/renderer/src/components/right-sidebar/ports/ssh-ports-panel.tsx
 1 src/renderer/src/components/right-sidebar/use-runtime-port-row-forwarding.tsx
 1 src/renderer/src/components/settings/accounts/codex/CodexLoginLinkNotice.tsx
 1 src/renderer/src/components/settings/accounts/sign-in/HostAccountSignInPrompt.tsx
@@ -40,6 +37,5 @@
 1 src/renderer/src/lib/agent-sign-in/agent-sign-in-gate.ts
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
 1 src/renderer/src/lib/orca-cloud/cloud-create-github-access-actions.ts
-1 src/renderer/src/lib/workspace-ports/workspace-port-actions.ts
 1 src/renderer/src/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status.ts
 3 src/renderer/src/web/preload-api/browser/web-shell-api.ts

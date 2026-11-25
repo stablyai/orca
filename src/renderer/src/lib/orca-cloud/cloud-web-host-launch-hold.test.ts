@@ -94,7 +94,7 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
     host.cloud = false
     await createWithCloudAgentHold(CREATE_AGENT, create)
     host.cloud = true
-    await createWithCloudAgentHold({ ...CREATE_AGENT, launchAgent: 'gemini' }, create)
+    await createWithCloudAgentHold({ ...CREATE_AGENT, launchAgent: 'cursor' }, create)
     await createWithCloudAgentHold({ worktreeId: 'w1', environmentId: 'env-cloud' }, create)
     await createWithCloudAgentHold({ ...CREATE_AGENT, agentSessionKind: 'resume' }, create)
     expect(create).toHaveBeenCalledTimes(4)

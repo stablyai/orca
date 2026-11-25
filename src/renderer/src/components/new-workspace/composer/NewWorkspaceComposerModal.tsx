@@ -187,18 +187,23 @@ function QuickTabBody({
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
     modalData.recovery?.agent
   )
-  const { orcaCloud, orcaCloudModel, quickAgent, chipAgentIds, agentNotice, statusLabels } =
-    useComposerQuickAgent(cardProps, settings, quickAgentOverride, setQuickAgentOverride)
-  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const [quickAgentPick, setQuickAgentPick] = useState<
-    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-  >(modalData.recovery ?? { agent: null })
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     active && Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget,
     { wakeOnOpen: true }
   )
+  // The rows' host list governs picks; until a paired server states it, the hook preselects by
+  // this client's list.
+  const { orcaCloud, orcaCloudModel, quickAgent, chipAgentIds, agentNotice, statusLabels } =
+    useComposerQuickAgent(cardProps, settings, quickAgentOverride, setQuickAgentOverride, {
+      disabledTuiAgents: observation.preferences.disabledTuiAgents,
+      inherited: observation.preferencesInherited
+    })
+  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
+  const [quickAgentPick, setQuickAgentPick] = useState<
+    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
+  >(modalData.recovery ?? { agent: null })
   // A setup picked for Orca Cloud stays with Orca Cloud: switching Run on drops it, like any host.
   const pickerContextKey = orcaCloud ? ORCA_CLOUD_PICKER_HOST : observation.contextKey
   const pickerDraft =

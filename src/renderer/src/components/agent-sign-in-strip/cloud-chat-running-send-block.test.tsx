@@ -67,7 +67,8 @@ vi.mock('@/lib/orca-cloud/orca-cloud-agent-accounts-store', () => ({
 }))
 // The chat runs the host's own program: no managed install, no held launch.
 vi.mock('@/components/native-chat/session/status/structured-agent-session-status-hooks', () => ({
-  useStructuredAgentSessionHostProgram: () => true
+  useStructuredAgentSessionHostProgram: () => true,
+  useStructuredAgentSessionOwnLogin: () => false
 }))
 vi.mock('@/runtime/hosts/installation/use-managed-runtime-install', () => ({
   useManagedRuntimeInstall: () => ({ kind: 'inactive' })

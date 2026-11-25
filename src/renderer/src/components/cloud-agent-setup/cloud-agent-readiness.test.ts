@@ -27,7 +27,7 @@ describe('deriveCloudAgentReadiness', () => {
 describe('offerableDesktopKeys', () => {
   const key = (
     id: string,
-    agent: 'claude' | 'gemini' | 'cursor',
+    agent: 'claude' | 'opencode' | 'cursor',
     envName: string,
     all = true
   ): Pick<AgentApiKeySummary, 'id' | 'agent' | 'envName' | 'hint' | 'hostScope'> => ({
@@ -43,13 +43,13 @@ describe('offerableDesktopKeys', () => {
       offerableDesktopKeys(
         [
           key('k-0001', 'claude', 'ANTHROPIC_API_KEY'),
-          key('k-0002', 'gemini', 'GEMINI_API_KEY'),
+          key('k-0002', 'opencode', 'GEMINI_API_KEY'),
           key('k-0003', 'cursor', 'CURSOR_API_KEY', false),
           key('k-0004', 'claude', 'GEMINI_API_KEY')
         ],
         [{ name: 'ANTHROPIC_API_KEY' }]
       )
-    ).toEqual([{ id: 'k-0002', agent: 'gemini', envName: 'GEMINI_API_KEY', hint: '0002' }])
+    ).toEqual([{ id: 'k-0002', agent: 'opencode', envName: 'GEMINI_API_KEY', hint: '0002' }])
   })
 })
 

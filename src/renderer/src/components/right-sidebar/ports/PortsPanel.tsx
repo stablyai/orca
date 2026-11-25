@@ -15,6 +15,7 @@ import {
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import {
   getPortsPanelOwnerKey,
+  portsPanelForwardEnvironmentId,
   portsPanelForwardTargetId,
   portsPanelHostForOwnerKey
 } from './ports-panel-host'
@@ -71,6 +72,7 @@ export default function PortsPanel({ isVisible }: { isVisible: boolean }): React
           isVisible={isVisible}
           runtimeTarget={host.target}
           sshForwardTargetId={sshForwardTargetId}
+          forwardEnvironmentId={portsPanelForwardEnvironmentId(host, sshForwardTargetId)}
           portMenuItems={shareAvailable ? sharePortMenuItems : undefined}
           portActions={shareAvailable ? sharePortActions : undefined}
           isSandbox={shareAvailable}

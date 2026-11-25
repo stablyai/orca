@@ -29,6 +29,7 @@ import {
 import { copyLegacyStateToProfile } from './storage/profile-legacy-state-import'
 import { bumpOrcaProfileIndexGeneration } from './profile-index-generation'
 import { supersedeCloudConnectAttempts } from './cloud-auth/profile-cloud-connect-attempts'
+import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
 import { profileStateJsonExportPaths } from '../persistence/profile-state/legacy-json/profile-state-export-path'
 import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/database/profile-state-authority-marker'
 import { profileStateDatabaseBackups } from '../persistence/profile-state/backup/profile-state-backup-path'
@@ -130,6 +131,10 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   fsyncFileSync(tmpPath)
   renameSync(tmpPath, indexPath)
   bumpOrcaProfileIndexGeneration()
+  const active = index.profiles.find((profile) => profile.id === index.activeProfileId)
+  if (active) {
+    observeActiveTeamProfile(dirname(indexPath), active)
+  }
   bestEffortFsyncDirectorySync(dirname(indexPath))
 }
 

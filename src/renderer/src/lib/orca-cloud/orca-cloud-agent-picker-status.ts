@@ -26,12 +26,11 @@ type OrcaCloudAgentPickerStatus =
 
 /**
  * Cloud secrets that make each API-key agent work in a cloud workspace. Copilot and Cursor read
- * their own token; Gemini its Google key; OpenCode any model provider key it supports.
+ * their own token; OpenCode any model provider key it supports.
  */
 const API_KEY_AGENT_NAMES: Partial<Record<TuiAgent, readonly string[]>> = {
   copilot: ['COPILOT_GITHUB_TOKEN', 'COPILOT_PROVIDER_API_KEY', 'COPILOT_PROVIDER_BEARER_TOKEN'],
   cursor: ['CURSOR_API_KEY'],
-  gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'],
   opencode: [
     'ANTHROPIC_API_KEY',
     'OPENAI_API_KEY',

@@ -1,12 +1,14 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
+import {
+  isBulkReadRuntimeMethod,
+  REMOTE_RUNTIME_DOWNLOAD_CONCURRENCY,
+  type RuntimeRpcCallLane
+} from './runtime-rpc-call-lane'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
-// Explicit file downloads pipeline more pages than media/preview reads: at ~65 ms RTT two 512 KiB
-// pages in flight cap a 200 MB download near 9 MB/s, four clear 10 MB/s.
-const REMOTE_RUNTIME_DOWNLOAD_CONCURRENCY = 4
 export const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
 export const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
@@ -78,18 +80,10 @@ function isLongWaitRuntimeMethod(method: string): boolean {
   )
 }
 
-// Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.
-function isBulkReadRuntimeMethod(method: string): boolean {
-  return (
-    method === 'files.readChunk' ||
-    method === 'files.archiveRead' ||
-    method === 'files.readDocPreviewChunk' ||
-    method === 'files.readTerminalArtifactChunk'
-  )
+// A streamed page's frame acks pace its frames: slow calls must not hold them and starve the stream.
+function isStreamControlRuntimeMethod(method: string): boolean {
+  return method === 'browser.screencast.ack'
 }
-
-/** `download`: a user-started transfer that gets its own lane, so it neither starves nor is starved by previews. */
-export type RuntimeRpcCallLane = 'download'
 
 export class RuntimeRpcCallQueuePool {
   private readonly queues = new Map<string, RuntimeCallQueue>()
@@ -125,11 +119,13 @@ export class RuntimeRpcCallQueuePool {
       ? `${selector}\u0000download`
       : isLongWaitRuntimeMethod(method)
         ? `${selector}\u0000long-wait`
-        : bulkRead
-          ? `${selector}\u0000bulk-read`
-          : timedPR
-            ? timedKey
-            : selector
+        : isStreamControlRuntimeMethod(method)
+          ? `${selector}\u0000stream-control`
+          : bulkRead
+            ? `${selector}\u0000bulk-read`
+            : timedPR
+              ? timedKey
+              : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }

@@ -131,24 +131,24 @@ describe('AgentApiKeyStore', () => {
   it('edits scope without resending the value, and removes', async () => {
     const keys = store()
     const saved = await keys.save({
-      agent: 'gemini',
+      agent: 'opencode',
       envName: 'GEMINI_API_KEY',
       value: 'AIza-gemini-value-0004',
       hostScope: { kind: 'all' }
     })
     await keys.save({
       id: saved.id,
-      agent: 'gemini',
+      agent: 'opencode',
       envName: 'GEMINI_API_KEY',
       hostScope: { kind: 'hosts', hostIds: ['local'] }
     })
-    expect(await keys.launchEnv('gemini', 'ssh:devbox')).toEqual({})
-    expect(await keys.launchEnv('gemini', 'local')).toEqual({
+    expect(await keys.launchEnv('opencode', 'ssh:devbox')).toEqual({})
+    expect(await keys.launchEnv('opencode', 'local')).toEqual({
       GEMINI_API_KEY: 'AIza-gemini-value-0004'
     })
 
     await keys.remove(saved.id)
-    expect(await keys.launchEnv('gemini', 'local')).toEqual({})
+    expect(await keys.launchEnv('opencode', 'local')).toEqual({})
   })
 
   it('redacts a handed-out value from diagnostics', async () => {

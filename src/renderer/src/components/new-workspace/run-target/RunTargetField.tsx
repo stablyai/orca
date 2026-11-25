@@ -21,11 +21,13 @@ export default function RunTargetField({
   committed,
   recipeKind,
   hostId,
+  icon,
   label,
   detail,
   controlsId,
   activeDescendantId,
   inputRef,
+  errorId,
   onKeyDown,
   truncateMiddle = false
 }: {
@@ -39,12 +41,15 @@ export default function RunTargetField({
   /** A committed recipe selection; Orca Cloud keeps its own glyph. */
   recipeKind: 'orca-cloud' | 'recipe' | null
   hostId: ExecutionHostId | null
+  /** The picked row's own icon, e.g. a WSL distro's penguin; else the host's. */
+  icon?: React.ReactNode
   label: string
   detail: string
   /** The main listbox id, plus an open submenu's listbox id. */
   controlsId: string
   activeDescendantId: string | undefined
   inputRef: React.RefObject<HTMLInputElement | null>
+  errorId?: string
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   /** A long label loses its middle rather than its end. */
   truncateMiddle?: boolean
@@ -64,7 +69,10 @@ export default function RunTargetField({
               inputRef.current?.focus()
               onOpenRequest()
             }}
-            className={COMBOBOX_FIELD_SHELL}
+            className={cn(
+              COMBOBOX_FIELD_SHELL,
+              'has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40'
+            )}
           >
             {/* No empty icon slot before the placeholder. */}
             {committed ? (
@@ -73,6 +81,8 @@ export default function RunTargetField({
                   <Cloud className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : recipeKind === 'recipe' ? (
                   <Box className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : icon ? (
+                  icon
                 ) : hostId ? (
                   <HostRowIcon hostId={hostId} />
                 ) : null}
@@ -96,7 +106,10 @@ export default function RunTargetField({
                 aria-controls={controlsId}
                 aria-autocomplete="list"
                 aria-activedescendant={open ? activeDescendantId : undefined}
-                aria-describedby={label ? committedId : undefined}
+                aria-invalid={errorId ? true : undefined}
+                aria-describedby={
+                  [label ? committedId : undefined, errorId].filter(Boolean).join(' ') || undefined
+                }
                 value={query}
                 placeholder={
                   committed

@@ -31,6 +31,7 @@ export type RuntimeFileCommandSurface = Pick<
     | 'readChatImagePreview'
     | 'readFileExplorerChunk'
     | 'resolveFileExplorerArchivePath'
+    | 'readHostFileChunk'
     | 'readDocPreviewFile'
     | 'readDocPreviewChunk'
   > &
@@ -94,6 +95,7 @@ export function installRuntimeFileCommandSurface(
     readChatImagePreview: fileReads.readChatImagePreview.bind(fileReads),
     readFileExplorerChunk: fileReads.readFileExplorerChunk.bind(fileReads),
     resolveFileExplorerArchivePath: fileReads.resolveFileExplorerArchivePath.bind(fileReads),
+    readHostFileChunk: fileReads.readHostFileChunk.bind(fileReads),
     readDocPreviewFile: fileReads.readDocPreviewFile.bind(fileReads),
     readDocPreviewChunk: fileReads.readDocPreviewChunk.bind(fileReads),
     writeFileExplorerFile: fileMutations.writeFileExplorerFile.bind(fileMutations),

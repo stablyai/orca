@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
 import { openCloudConsole } from '@/lib/orca-cloud/open-cloud-console'
 import { useAppStore } from '../../store/index'
+import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 
 function getShortcutPlatform(): NodeJS.Platform {
@@ -171,7 +172,11 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onToggleLeftSidebar(() => {
-      runBuiltInOrReplacement('sidebar.left.toggle', () => useAppStore.getState().toggleSidebar())
+      runBuiltInOrReplacement('sidebar.left.toggle', () => {
+        if (!showWorkspaceListThen(useAppStore)) {
+          useAppStore.getState().toggleSidebar()
+        }
+      })
     })
   )
 

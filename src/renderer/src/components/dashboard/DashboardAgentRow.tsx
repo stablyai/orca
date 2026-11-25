@@ -17,6 +17,7 @@ import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
 import { DashboardAgentRowToolStep } from './rows/DashboardAgentRowToolStep'
 import { DashboardAgentRowStateDot } from './rows/DashboardAgentRowStateDot'
+import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from './rows/agent-row-title-floor'
 import { programStatusAttentionLine } from '../../../../shared/program-status/presentation'
 import {
   agentRowToolInput,
@@ -36,6 +37,7 @@ import {
   agentMainAgentVerdict,
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
 import { agentVerdictStatusLine } from '../../../../shared/agent-status/presentation/agent-verdict-status-line'
 import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -189,7 +191,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const stoppingLabel = agentRowStoppingLabel(agent.entry, agent.state, t)
   const showsTool = showsAgentToolPreview(agent.state) && !isMonitoring && stoppingLabel === null
   const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
-  const toolName = showsTool ? (agent.entry.toolName?.trim() ?? '') : ''
+  const toolName = showsTool ? agentToolDisplayName(agent.entry.toolName) : ''
   // Why the fallback: a hook-owned row without a tool line still shows what the program says it does.
   const toolInput = showsTool
     ? agentRowToolInput(agent.entry, agent.state) || presentation.message || ''
@@ -256,6 +258,30 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
 
   const titleParts = sendTargetDisabledReason ? [sendTargetDisabledReason, ...tsParts] : tsParts
 
+  // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
+  // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
+  const label = signIn ? (
+    <CloudAgentRowSignInLabel
+      status={signIn}
+      emphasis={isUnvisited ? 'unvisited' : highlighted ? 'highlighted' : 'muted'}
+    />
+  ) : (
+    <span
+      className={cn(
+        'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
+        showModel && model && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP,
+        'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
+        expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
+        isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
+        // Why: the selected-row fill washes out muted text — keep it readable.
+        highlighted && !isUnvisited && 'text-foreground/90'
+      )}
+      title={rowLabel}
+    >
+      {rowLabel}
+    </span>
+  )
+
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
     <div
@@ -272,6 +298,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
+      data-workspace-agent-row=""
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}
@@ -328,41 +355,19 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             <AgentTypeIcon agentType={agent.agentType} size={14} />
           </span>
         )}
-        {/* Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported. */}
-        {signIn ? (
-          <CloudAgentRowSignInLabel
-            status={signIn}
-            emphasis={isUnvisited ? 'unvisited' : highlighted ? 'highlighted' : 'muted'}
-          />
+        {showModel && model ? (
+          // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {label}
+            <span
+              className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
+              title={model}
+            >
+              {model}
+            </span>
+          </span>
         ) : (
-          <span
-            className={cn(
-              'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
-              'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
-              expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
-              isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
-              // Why: the selected-row fill washes out muted text — keep it readable.
-              highlighted && !isUnvisited && 'text-foreground/90'
-            )}
-            title={rowLabel}
-          >
-            {rowLabel}
-          </span>
-        )}
-        {showModel && model && (
-          <span
-            className={cn(
-              'max-w-24',
-              // Why: only shrink when the in-flow Send button would otherwise overflow the row.
-              sendTargetStatus === 'eligible' || sendTargetStatus === 'sending'
-                ? 'min-w-0'
-                : 'shrink-0',
-              'truncate font-mono text-3xs text-muted-foreground/70'
-            )}
-            title={model}
-          >
-            {model}
-          </span>
+          label
         )}
         {/* Why: "+N" badge shows the hidden child count when collapsed; redundant once children are expanded below. */}
         {hasChildDisclosure && !childAgentsExpanded && (

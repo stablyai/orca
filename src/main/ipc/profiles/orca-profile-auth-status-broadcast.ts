@@ -5,6 +5,10 @@ import {
   type OrcaCloudSignInEnd,
   type OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
+import {
+  getActiveTeamCapabilities,
+  onTeamCapabilitiesInvalidated
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 function broadcast(channel: string, ...args: unknown[]): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -21,6 +25,21 @@ function broadcast(channel: string, ...args: unknown[]): void {
 
 export function broadcastOrcaProfileAuthStatusChanged(): void {
   broadcast(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
+}
+
+export function broadcastTeamPolicyChanges(): void {
+  const snapshot = (): string | undefined => {
+    const team = getActiveTeamCapabilities()
+    return team && JSON.stringify([team.teamPolicy, team.flags])
+  }
+  let previous = snapshot()
+  onTeamCapabilitiesInvalidated(() => {
+    const next = snapshot()
+    if (next !== previous) {
+      previous = next
+      broadcastOrcaProfileAuthStatusChanged()
+    }
+  })
 }
 
 export function broadcastOrcaProfileSignInProgressChanged(

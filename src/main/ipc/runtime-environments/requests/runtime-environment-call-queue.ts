@@ -1,7 +1,5 @@
-import {
-  RuntimeRpcCallQueuePool,
-  type RuntimeRpcCallLane
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { RuntimeRpcCallQueuePool } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import type { RuntimeRpcCallLane } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-lane'
 
 export const runtimeCallQueuePool = new RuntimeRpcCallQueuePool()
 

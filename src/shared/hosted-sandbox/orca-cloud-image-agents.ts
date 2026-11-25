@@ -10,7 +10,6 @@ export const ORCA_CLOUD_IMAGE_AGENTS = [
   'claude',
   'codex',
   'opencode',
-  'gemini',
   'cursor',
   'copilot'
 ] as const satisfies readonly TuiAgent[]

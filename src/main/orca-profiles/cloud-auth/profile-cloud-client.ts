@@ -1,13 +1,18 @@
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
+import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import {
+  ORCA_CLOUD_TEAM_SETTINGS,
+  orcaCloudTeamPolicySchema
+} from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
-import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { readCloudError } from './profile-cloud-error-body'
 
 type ExchangeCodeArgs = {
   code: string
@@ -92,13 +97,18 @@ function normalizeCapabilities(value: unknown): OrcaCloudCapabilities {
     typeof record.consoleOrigin === 'string'
       ? cleanCloudServiceOrigin(record.consoleOrigin, false)
       : null
+  const teamPolicy =
+    flags[ORCA_CLOUD_TEAM_SETTINGS] === true
+      ? orcaCloudTeamPolicySchema.safeParse(record.teamPolicy)
+      : undefined
   return {
     flags,
     refreshedAt:
       typeof record.refreshedAt === 'number' && Number.isFinite(record.refreshedAt)
         ? record.refreshedAt
         : Date.now(),
-    ...(consoleOrigin ? { consoleOrigin } : {})
+    ...(consoleOrigin ? { consoleOrigin } : {}),
+    ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
   }
 }
 
@@ -171,6 +181,7 @@ const CLOUD_REFRESH_TIMEOUT_MS = 20_000
 type PostJsonOptions = {
   accessToken?: string
   timeoutMs?: number
+  reportHeaders?: Record<string, string>
 }
 
 // Without an explicit rejection, a rotating credential may already be spent.
@@ -178,33 +189,13 @@ export function isAmbiguousCloudRequestFailure(error: unknown): boolean {
   return !(error instanceof OrcaCloudRequestError)
 }
 
-// Proxies, CDNs and gateways answer with HTML; only the auth server's JSON carries a verdict.
-async function readCloudError(response: Response): Promise<{ error?: string; reason?: string }> {
-  if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-    await cancelUnreadResponseBody(response)
-    return {}
-  }
-  try {
-    const body: unknown = await response.json()
-    if (!body || typeof body !== 'object') {
-      return {}
-    }
-    return {
-      ...('error' in body && typeof body.error === 'string' ? { error: body.error } : {}),
-      // Additive: older auth deployments send no reason.
-      ...('reason' in body && typeof body.reason === 'string' ? { reason: body.reason } : {})
-    }
-  } catch {
-    return {}
-  }
-}
-
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      ...(options?.accessToken ? { authorization: `Bearer ${options.accessToken}` } : {})
+      ...(options?.accessToken ? { authorization: `Bearer ${options.accessToken}` } : {}),
+      ...options?.reportHeaders
     },
     body: JSON.stringify(body),
     // Redirects could leak rotating credentials; timeout bounds renderer IPC waits.
@@ -247,6 +238,21 @@ export async function refreshOrcaCloudCapabilities(
     cloud: response.cloud === undefined ? undefined : normalizeCloudSummary(response.cloud),
     organizations: normalizeOrganizations(response.organizations),
     capabilities: normalizeCapabilities(response.capabilities)
+  }
+}
+
+export async function uploadDesktopReportAfterCapabilityRefresh(
+  config: OrcaCloudAuthConfig,
+  session: OrcaCloudSession,
+  capabilities: OrcaCloudCapabilities
+): Promise<void> {
+  const reportHeaders = collectAuthorizedDesktopReport(capabilities, session.identity)
+  if (reportHeaders) {
+    await postJson(
+      config.capabilitiesEndpoint,
+      {},
+      { accessToken: session.accessToken, reportHeaders }
+    )
   }
 }
 

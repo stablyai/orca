@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
-import { resetWebRuntimeWakeTerminalRespawnForTests } from '@/runtime/hosted-terminals/restoration/web-runtime-wake-terminal-respawn'
+import { clearAllWebRuntimeWakeTerminalRespawn } from '@/runtime/hosted-terminals/restoration/web-runtime-wake-terminal-respawn'
 import {
   beginWebRuntimeInitialTerminalBootstrap,
   isWebRuntimeInitialTerminalBootstrapInFlight,
@@ -39,7 +39,7 @@ const startup = { command: "claude 'fix it'", launchAgent: 'claude' as const }
 afterEach(() => {
   vi.clearAllMocks()
   mocks.tabsByWorktree = {}
-  resetWebRuntimeWakeTerminalRespawnForTests()
+  clearAllWebRuntimeWakeTerminalRespawn()
   resetWebRuntimeInitialTerminalBootstrapForTests()
 })
 

@@ -3,7 +3,7 @@
 // them in (the VM only ever holds a placeholder). OAuth/subscription sign-ins are never copied:
 // they can't be swapped, and the user signs in once on the workspace instead.
 import { constants } from 'node:fs'
-import { access, open, stat, type FileHandle } from 'node:fs/promises'
+import { open, stat, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseDotenvPaste } from '../../shared/cloud-secrets/dotenv-paste'
@@ -36,8 +36,8 @@ export type LocalAgentKey = {
 
 /** A sign-in that stays on this computer; the user signs in on the workspace instead. */
 type LocalAgentSignIn = {
-  agent: 'opencode' | 'gemini'
-  /** Provider (OpenCode) or method (Gemini) the sign-in is for. */
+  agent: 'opencode'
+  /** Provider the OpenCode sign-in is for. */
   provider: string
 }
 
@@ -50,21 +50,10 @@ type Sources = {
   home: string
   env: Readonly<Record<string, string | undefined>>
   readText: (path: string) => Promise<string | null>
-  /** Sign-in files are only checked for, never read. */
-  exists: (path: string) => Promise<boolean>
 }
 
 /** Agent credential files are small; anything bigger isn't one. */
 const MAX_FILE_BYTES = 256 * 1024
-
-async function defaultExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
-}
 
 /** A regular file under the cap, read without blocking on a FIFO or following it into a device. */
 async function defaultReadText(path: string): Promise<string | null> {
@@ -110,7 +99,6 @@ export async function readLocalAgentCredentials(
   const home = sources.home ?? homedir()
   const env = sources.env ?? process.env
   const readText = sources.readText ?? defaultReadText
-  const exists = sources.exists ?? defaultExists
   const keys = new Map<SwappableAgentKeyName, LocalAgentKey>()
   const signIns: LocalAgentSignIn[] = []
   const offer = (name: SwappableAgentKeyName, value: unknown, source: LocalAgentKey['source']) => {
@@ -150,9 +138,6 @@ export async function readLocalAgentCredentials(
         offer(entry.name, entry.value, 'gemini-env-file')
       }
     }
-  }
-  if (await exists(join(home, '.gemini', 'oauth_creds.json'))) {
-    signIns.push({ agent: 'gemini', provider: 'google' })
   }
 
   for (const name of SWAPPABLE_AGENT_KEY_NAMES) {

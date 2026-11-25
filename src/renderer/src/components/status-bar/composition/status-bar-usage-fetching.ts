@@ -5,7 +5,6 @@ export function isAnyUsageProviderFetching(rateLimits: RateLimitState): boolean 
   return [
     rateLimits.claude,
     rateLimits.codex,
-    rateLimits.gemini,
     rateLimits.opencodeGo,
     rateLimits.kimi,
     rateLimits.antigravity,

@@ -212,11 +212,6 @@ function formatError(err: Error): string {
   return err.stack ? `${head}\n${err.stack}` : head
 }
 
-export function _resetTracerForTests(): void {
-  activeSink = null
-  // Context tests should create their own withSpan scope.
-}
-
 /** Worker spans are redacted before crossing the transport; redact again here, where the stored-key
  * registry (values only the main process knows) is populated. Idempotent. */
 export function recordRelayedSpan(record: unknown): void {

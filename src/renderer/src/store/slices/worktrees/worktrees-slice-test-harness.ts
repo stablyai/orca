@@ -23,7 +23,6 @@ import type {
 } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { createWorktreeSlice } from './create-worktree-slice'
 import { resetAuthoritativelyRemovedWorktreeMemoryForTests } from './listing/authoritative-worktree-removal-memory'
-import { resetHostedReviewLinkMutationGenerationForTests } from './metadata/hosted-review-link-mutation'
 import {
   makeDetectedResult,
   qualifyDetectedResult,
@@ -121,7 +120,6 @@ globalThis.window = { api: mockApi }
 
 export function resetRemoteRuntimeMocks() {
   clearRuntimeCompatibilityCacheForTests()
-  resetHostedReviewLinkMutationGenerationForTests()
   runtimeEnvironmentCall.mockReset()
   runtimeEnvironmentTransportCall.mockReset()
   runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) => {

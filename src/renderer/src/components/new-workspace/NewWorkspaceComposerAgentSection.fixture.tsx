@@ -16,7 +16,6 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 const model = orcaCloudAgentMenuModel({ defaultTuiAgent: 'claude', disabledTuiAgents: [] })
 const STATUS: ReadonlyMap<TuiAgent, string> = new Map<TuiAgent, string>([
   ['codex', 'Not set up'],
-  ['gemini', 'Not set up'],
   ['cursor', 'Not set up']
 ])
 const rows: AgentComboboxSurfaceRows = {

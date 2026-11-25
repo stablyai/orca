@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
@@ -27,8 +26,10 @@ import {
   readRemoteBrowserPageObservation
 } from './remote-browser-page-observation'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { javaScriptDialogPrompt } from '../page-prompts/browser-javascript-dialog-prompt'
 import { useSleptRemotePageLifecycle } from './use-slept-remote-page'
+import { remoteBrowserPagePromptAsks } from './remote-browser-page-prompt-asks'
+import { useRemoteBrowserStreamViewerState } from './use-remote-browser-stream-viewer-state'
+import { useCloseRemoteBrowserTabWhenPageGone } from './use-close-remote-browser-tab-when-page-gone'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -73,6 +74,7 @@ export function useRemoteBrowserPageLifecycle({
   // The lifecycle is built once; bridge committed callbacks to avoid stale render closures.
   const streamBridgeRef = useRef<RemoteBrowserStreamBridge>(NO_REMOTE_BROWSER_STREAM_BRIDGE)
   const lifecycleRef = useRef<RemoteBrowserStreamLifecycle | null>(null)
+  const viewer = useRemoteBrowserStreamViewerState(() => currentBrowserTabIdRef.current)
   const closeBrowserPage = useAppStore((s) => s.closeBrowserPage)
   const closeBrowserTab = useAppStore((s) => s.closeBrowserTab)
   // Stable for the provider's life, so the once-built lifecycle may hold it.
@@ -136,12 +138,13 @@ export function useRemoteBrowserPageLifecycle({
       applyTabInfo: (tab) => sleptPage.answered(() => streamBridgeRef.current.applyTabInfo(tab)),
       clearFrame: () => streamBridgeRef.current.clearFrame(),
       handleFrameBytes: (token, bytes) => streamBridgeRef.current.handleFrameBytes(token, bytes),
+      viewerEvents: viewer.viewerEvents,
       closeMissingRemotePage: (remotePageId) =>
         streamBridgeRef.current.closeMissingRemotePage(remotePageId),
       waitForViewportSize: () => streamBridgeRef.current.waitForViewportSize(),
       readViewportSize: () => remoteViewportSizeRef.current,
       syncViewport: (pageId) => streamBridgeRef.current.syncViewport(pageId),
-      askJavaScriptDialog: (dialog, signal) => javaScriptDialogPrompt.ask(confirm, dialog, signal)
+      ...remoteBrowserPagePromptAsks(confirm)
     })
   }
   const lifecycle = lifecycleRef.current
@@ -251,53 +254,23 @@ export function useRemoteBrowserPageLifecycle({
     lifecycle
   ])
 
-  useEffect(() => {
-    if (!activeRuntimeEnvironmentId) {
-      return
-    }
-    return () => {
-      const remotePageId = lifecycle.tokens.remotePage
-      if (!remotePageId) {
-        return
-      }
-      const state = useAppStore.getState()
-      const currentEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-      const pageStillExists =
-        useAppStore
-          .getState()
-          .browserPagesByWorkspace[browserTab.workspaceId]?.some(
-            (page) => page.id === browserTab.id
-          ) ?? false
-      if (currentEnvironmentId === activeRuntimeEnvironmentId && pageStillExists) {
-        return
-      }
-      const removedHandle = state.removeRemoteBrowserPageHandle(browserTab.id, remotePageId)
-      lifecycle.tokens.setRemotePage(null)
-      if (!removedHandle) {
-        return
-      }
-      // Why: remote tabs outlive React components on the daemon; close only when the local page or its runtime environment is gone.
-      void callRuntimeRpc(
-        { kind: 'environment', environmentId: removedHandle.environmentId },
-        'browser.tabClose',
-        { worktree: runtimeWorktree, page: removedHandle.remotePageId },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      ).catch(() => {})
-    }
-  }, [
+  useCloseRemoteBrowserTabWhenPageGone({
     activeRuntimeEnvironmentId,
-    browserTab.id,
-    browserTab.workspaceId,
+    browserTab,
     lifecycle,
     runtimeWorktree,
     worktreeId
-  ])
+  })
 
   return {
     lifecycle,
     streamStatus,
     frameUrl,
     frameMetadata,
+    // Only the live stream's report is current; a new stream's ready replaces it.
+    pagePointer: streamStatus.kind === 'live' ? viewer.pagePointer : null,
+    // Kept through drops: the phone still holds the page, and the next stream's `driver` follows its ready.
+    pageDriver: viewer.pageDriver,
     runtimeWorktree,
     runtimeTarget,
     createRemoteOperationToken,
