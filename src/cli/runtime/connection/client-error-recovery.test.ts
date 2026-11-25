@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { formatCliError } from '../../output/cli-error'
 import { attachMutationRecovery } from './client-error-recovery'
-import { RuntimeRpcFailureError } from './types'
+import {
+  attachDurableMutationRecovery,
+  attachLegacyTerminalPromptRecovery,
+  attachUnverifiedTerminalPromptRecovery
+} from './terminal-prompt-mutation-recovery'
+import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
 const refusal = (data: unknown) =>
   new RuntimeRpcFailureError({
@@ -33,4 +38,18 @@ describe('worker-start refusal recovery', () => {
       'No repo matches --repo nope.'
     )
   })
+})
+
+it('keeps a local terminal prompt refusal free of retry advice in every recovery path', () => {
+  const error = new RuntimeClientError('invalid_argument', 'Runtime request exceeds 1 MiB.', {
+    requestSent: false
+  })
+
+  for (const refusal of [
+    attachDurableMutationRecovery(error, 'request-1', undefined, 'terminal.send'),
+    attachLegacyTerminalPromptRecovery(error),
+    attachUnverifiedTerminalPromptRecovery(error)
+  ]) {
+    expect(refusal).toBe(error)
+  }
 })
