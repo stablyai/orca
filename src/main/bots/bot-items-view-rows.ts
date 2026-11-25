@@ -2,6 +2,7 @@
 import {
   botItemEventId,
   isOpenBotItemStatus,
+  type BotItemOrigin,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { botItemQuestionShape } from '../../shared/bots/bot-item-ask'
@@ -32,6 +33,8 @@ export type BotItemViewRows = {
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
+  /** The request each item's `made` event records (`originsOf`). */
+  origins?: Record<string, BotItemOrigin>
 }
 
 export function readBotItemViewRows(

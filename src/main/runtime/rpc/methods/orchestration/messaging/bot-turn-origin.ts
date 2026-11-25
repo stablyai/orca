@@ -7,6 +7,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
 import {
   readBotActingTurnWithin,
+  type BotActingTurn,
   type BotWakingPlace
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
@@ -100,6 +101,9 @@ export async function readBotTurnStart(
   place: BotWakingPlace | null
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
+  /** The turn when this read alone settles the request it acts on, as the send path's wider read
+   *  would (a message or request opened the newest turn); null when only that read can tell. */
+  chainTurn: BotActingTurn | null
 }> {
   const mode = botId && chatId !== null ? 'slack' : false
   const r = await readNewestTurn(runtime, db, sessionId, chatId, mode)
@@ -131,7 +135,8 @@ export async function readBotTurnStart(
   return {
     place: turn.originPlace ?? null,
     actsFor: firm ? requestAskersOf(turn) : null,
-    slackOrigin
+    slackOrigin,
+    chainTurn: turn.rootItemId !== null && turn.readBack !== true ? turn : null
   }
 }
 

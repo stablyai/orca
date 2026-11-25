@@ -74,6 +74,14 @@ export type BotActingTurn = {
   readBack?: true
   /** Who did the event behind the automation prompt that opened the turn, for the record only. */
   triggeredBy?: AutomationTriggeredBy
+  /** An automation's run or event prompt opened the turn. */
+  byAutomation?: true
+  /** When the message that opened the turn arrived (its row's observedAt). */
+  openedAt?: number
+  /** The owner's own words that opened the turn (bot-request-chain.ts reads them as the request's):
+   *  a message Orca's record shows the owner typed in Orca. Never anyone else's text, an automation's
+   *  prompt or event, or Orca's own prompt. */
+  ownerRequest?: string
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
    *  waking request carries. A request the turn sends carries it on, its text marked as content. */
   origin?: AutomationTriggeredBy

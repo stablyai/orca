@@ -6,6 +6,7 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
+  type BotItemOrigin,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
@@ -112,6 +113,8 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** The request the adding turn acted on, kept on its `made` event. */
+  origin?: BotItemOrigin
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */

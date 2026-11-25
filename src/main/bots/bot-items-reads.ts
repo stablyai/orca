@@ -1,11 +1,18 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import type {
+  BotItemActor,
+  BotItemLinkKind,
+  BotItemOrigin,
+  BotItemStatus
+} from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
+  json,
   linkRecordOf,
   optionalInteger,
+  originOf,
   statusOf,
   text
 } from './bot-items-rows'
@@ -130,13 +137,20 @@ export class BotItemsReads extends BotItemsTables {
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    // The first event is the `made` one; the item's own events index finds it.
+    const root =
+      query.rootKey !== undefined
+        ? ` AND (SELECT json_extract(data, '$.origin.rootKey') FROM item_events
+             WHERE item_uid = items.uid ORDER BY id LIMIT 1) = ?`
+        : ''
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${root}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : [])
+      ...(query.link ? [query.link.kind, query.link.ref] : []),
+      ...(query.rootKey !== undefined ? [query.rootKey] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
@@ -274,8 +288,26 @@ export class BotItemsReads extends BotItemsTables {
     return closes
   }
 
-  /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits
-   *  and the newest event anyone but the owner made. */
+  /** The request each item's `made` event records; none for items made before Orca recorded it. */
+  originsOf(uids: readonly string[]): Record<string, BotItemOrigin> {
+    const origins: Record<string, BotItemOrigin> = {}
+    for (const row of this.db
+      .prepare(
+        `SELECT item_uid, json_extract(data, '$.origin') AS origin FROM item_events
+          WHERE id IN (SELECT MIN(id) FROM item_events
+            WHERE item_uid IN (SELECT value FROM json_each(?)) GROUP BY item_uid)`
+      )
+      .all(JSON.stringify(uids))) {
+      const origin = originOf(json(row, 'origin'))
+      if (origin) {
+        origins[text(row, 'item_uid')] = origin
+      }
+    }
+    return origins
+  }
+
+  /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits,
+   *  origins and the newest event anyone but the owner made. */
   viewRows(
     uids: readonly string[],
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
@@ -284,15 +316,18 @@ export class BotItemsReads extends BotItemsTables {
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true
   ): BotItemViewRows {
-    return readBotItemViewRows(
-      this.db,
-      uids,
-      (item) => this.waitingAsk(item),
-      withWaitingAsks,
-      viewer,
-      this.canMutateSchema,
-      includeLinks
-    )
+    return {
+      ...readBotItemViewRows(
+        this.db,
+        uids,
+        (item) => this.waitingAsk(item),
+        withWaitingAsks,
+        viewer,
+        this.canMutateSchema,
+        includeLinks
+      ),
+      origins: this.originsOf(uids)
+    }
   }
 
   showRows(
