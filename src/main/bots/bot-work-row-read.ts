@@ -21,7 +21,9 @@ type CandidateOutcome =
 
 const WORKSPACE_READ_CONCURRENCY = 8
 
-/** The proof a row's work is over from its worker as read, or the worker to read on with. */
+/** The proof a row's work is over from its worker as read, or the worker to read on with. Only an
+ *  explicit stop or start failure is proof; a missing worker or one on another host proves nothing,
+ *  so the row stays open for follow-ups with its data unknown. */
 function judge(
   row: BotWorkRow,
   workers: ReadonlyMap<string, BotWorkWorker | null> | null
@@ -32,7 +34,7 @@ function judge(
   }
   const worker = workers.get(row.dispatchId) ?? null
   if (!worker || worker.host !== row.host) {
-    return { row, closeReason: 'task_gone' }
+    return { row, worker: null }
   }
   if (worker.stopped) {
     return { row, closeReason: 'stopped' }
@@ -195,20 +197,18 @@ async function resolveCandidate(
       if (!worker.worktreeId) {
         return { kind: 'skip' }
       }
-      const found = await workspace(worker, { openPrOnly: true }).catch(() => null)
-      if (found === 'gone') {
-        return { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
-      }
+      // A missing workspace is absence, not proof: the row stays open, just not active.
+      const read = await workspace(worker, { openPrOnly: true }).catch(() => null)
+      const found = read === 'gone' ? null : read
       const pr = found ? ownPullRequest(found) : null
       return pr && (pr.state === 'open' || pr.state === 'draft')
         ? { kind: 'live', check: { row, worker, workspace: found } }
         : { kind: 'skip' }
     }
   }
+  // A missing workspace is also absence, not proof: the row keeps routing with no workspace data.
   const found = await workspace(worker).catch(() => null)
-  return found === 'gone'
-    ? { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
-    : { kind: 'live', check: { row, worker, workspace: found } }
+  return { kind: 'live', check: { row, worker, workspace: found === 'gone' ? null : found } }
 }
 
 async function prepareHostCandidates(

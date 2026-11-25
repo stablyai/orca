@@ -276,7 +276,8 @@ describe('bot_work open-row storm performance contract', () => {
     ops.length = 0
     const active = await record.listActive('bot-1')
     expect(skippedProbes).toBe(0)
-    expect(ops).toEqual(['work.liveRows', 'work.closeBatch', 'work.isOpenBatch'])
+    // local-gone's missing workspace is absence, not proof: its row stays open, so nothing closes.
+    expect(ops).toEqual(['work.liveRows', 'work.isOpenBatch'])
     const full = await record.list('bot-1')
     expect(botActiveWorkSection([], active, { now: 10_000 })).toEqual(
       botActiveWorkSection([], full, { now: 10_000 })
@@ -285,6 +286,7 @@ describe('bot_work open-row storm performance contract', () => {
       'remote-live-2',
       'remote-live-1',
       'local-done-pr',
+      'local-gone',
       'local-live-2',
       'local-live-1'
     ])
