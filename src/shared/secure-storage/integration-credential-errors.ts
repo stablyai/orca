@@ -20,7 +20,8 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
     message.includes(credentialDecryptionMessage('Bitbucket')) ||
     message.includes(credentialDecryptionMessage('Google')) ||
     message.includes(credentialDecryptionMessage('Telegram')) ||
-    message.includes(credentialDecryptionMessage('Lark'))
+    message.includes(credentialDecryptionMessage('Lark')) ||
+    message.includes(credentialDecryptionMessage('Gitea'))
   )
 }
 
