@@ -29141,7 +29141,8 @@
       "directory": "Cela supprime définitivement le dossier et son contenu. Cette action est irréversible.",
       "file": "Cela supprime définitivement le fichier. Cette action est irréversible.",
       "items": "Cela supprime définitivement les éléments sélectionnés et le contenu de leurs dossiers. Cette action est irréversible."
-    }
+    },
+    "runInTerminal": "Exécuter dans le terminal"
   },
   "sparsePreset": {
     "nameRequired": "Le nom est obligatoire.",
@@ -29833,7 +29834,8 @@
       "body": "Le service du terminal de cet ordinateur ne peut pas les garder en cours d’exécution. Redémarrez-le pour résoudre ce problème. Le redémarrage ferme aussi vos terminaux ouverts et vos agents.",
       "restart": "Redémarrer le service",
       "dismiss": "Ignorer"
-    }
+    },
+    "shellOverrideRequired": "Ce serveur Orca ne peut pas exécuter de commande dans le shell demandé. Mettez à jour le serveur et réessayez."
   },
   "fileSearch": {
     "failed": "La recherche a échoué. Essayer à nouveau.",
