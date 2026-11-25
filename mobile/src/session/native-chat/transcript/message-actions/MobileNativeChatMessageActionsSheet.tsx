@@ -15,6 +15,7 @@ import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
 import { useMobileNativeChatMessageTimeLabel } from '../messages/MobileNativeChatMessageTime'
+import { settleMobileNativeChatInFlightSend } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 
 const NO_SUBSCRIBE = () => () => {}
 
@@ -49,6 +50,7 @@ export function MobileNativeChatMessageActionsSheet({
     () => fork?.offerFor(message) ?? 'hidden'
   )
   const time = useMobileNativeChatMessageTimeLabel(message.timestamp)
+  const retainedSendId = message.retainedSendId
 
   return (
     <>
@@ -82,12 +84,19 @@ export function MobileNativeChatMessageActionsSheet({
               }
             },
             {
-              id: 'selectText',
-              label: t('chat.messageActionsSheet.selectText', 'Select text'),
-              icon: TextSelect,
-              disabled: text.length === 0,
+              id: retainedSendId ? 'removeUnconfirmed' : 'selectText',
+              label: retainedSendId
+                ? t('common.remove', 'Remove')
+                : t('chat.messageActionsSheet.selectText', 'Select text'),
+              icon: retainedSendId ? Trash2 : TextSelect,
+              destructive: Boolean(retainedSendId),
+              disabled: !retainedSendId && !text,
               onPress: () => {
-                selectRequested.current = true
+                if (retainedSendId) {
+                  settleMobileNativeChatInFlightSend(retainedSendId)
+                } else {
+                  selectRequested.current = true
+                }
               }
             },
             ...(fork && forkListed

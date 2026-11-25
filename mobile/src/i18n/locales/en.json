@@ -3667,10 +3667,12 @@
     },
     "message": {
       "copyMessage": "Copy message",
+      "deliveryUnconfirmed": "Delivery unconfirmed",
       "forkFromResponse": "Fork from this response",
       "moreActions": "More actions"
     },
     "messageActionsSheet": {
+      "messageActions": "Message actions",
       "copyMessage": "Copy message",
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",

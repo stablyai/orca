@@ -137,21 +137,17 @@ export function startFailureCopy(t: Translate) {
     interactiveAgentNotSignedIn: (values) =>
       t(
         'session.failure.interactiveAgentNotSignedIn',
-        'Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.',
+        AGENT_SESSION_FAILURE_COPY.interactiveAgentNotSignedIn,
         values
       ),
     agentNotSignedIn: (values) =>
       t('session.failure.agentNotSignedIn', 'Sign in to {{agent}}.', values),
     cliMissing: (values) =>
-      t(
-        'session.failure.cliMissing',
-        "{{agent}} wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents.",
-        values
-      ),
+      t('session.failure.cliMissing', AGENT_SESSION_FAILURE_COPY.cliMissing, values),
     cliMissingInWslDistro: (values) =>
       t(
         'session.failure.cliMissingInWslDistro',
-        "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
+        AGENT_SESSION_FAILURE_COPY.cliMissingInWslDistro,
         values
       ),
     signInFirst: (values) => t('session.failure.signInFirst', 'Sign in first.', values),
@@ -224,15 +220,11 @@ export function startFailureCopy(t: Translate) {
     runtimeNotInstalled: (values) =>
       t(
         'session.failure.runtimeNotInstalled',
-        "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+        AGENT_SESSION_FAILURE_COPY.runtimeNotInstalled,
         values
       ),
     fullAccessAsRoot: (values) =>
-      t(
-        'session.failure.fullAccessAsRoot',
-        "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
-        values
-      ),
+      t('session.failure.fullAccessAsRoot', AGENT_SESSION_FAILURE_COPY.fullAccessAsRoot, values),
     botToolsNeedStatusHooks: (values) =>
       t(
         'session.failure.botToolsNeedStatusHooks',
@@ -260,7 +252,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenInTerminal: (values) =>
       t(
         'session.failure.conversationOpenInTerminal',
-        '{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.',
+        AGENT_SESSION_FAILURE_COPY.conversationOpenInTerminal,
         values
       ),
     chooseClaudeAccount: (values) =>
