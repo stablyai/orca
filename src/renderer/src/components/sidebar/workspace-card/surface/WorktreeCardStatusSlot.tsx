@@ -177,7 +177,9 @@ export function WorktreeCardStatusSlot({
   const status: WorktreeStatus =
     statusOverride ??
     laneStatusWithLineage(
-      asleepCloud && (liveStatus === 'active' || liveStatus === 'working') ? 'inactive' : liveStatus,
+      asleepCloud && (liveStatus === 'active' || liveStatus === 'working')
+        ? 'inactive'
+        : liveStatus,
       lineageStatus
     )
   const vmHostState =

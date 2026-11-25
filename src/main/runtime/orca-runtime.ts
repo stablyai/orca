@@ -11,9 +11,7 @@ import { conversationRecordReader } from './orchestration/addressing/session-lin
 import { botSessionHooks } from '../bots/bot-turn-ended'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
-import {
-  publishBotSidebarViewChanges
-} from './client/settings/runtime-workspace-view-change-events'
+import { publishBotSidebarViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithAgentQuestions } from './construction/orca-runtime-agent-questions'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'

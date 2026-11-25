@@ -39,10 +39,7 @@ import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/works
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useComposerCloudStart } from '../run-on/use-composer-cloud-start'
-import {
-  activeWorkspaceHostId,
-  withActiveWorkspaceRunOn
-} from '../run-on/active-workspace-run-on'
+import { activeWorkspaceHostId, withActiveWorkspaceRunOn } from '../run-on/active-workspace-run-on'
 import {
   ORCA_CLOUD_PICKER_HOST,
   orcaCloudAgentSelection

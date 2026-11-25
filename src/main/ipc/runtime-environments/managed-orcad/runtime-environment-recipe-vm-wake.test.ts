@@ -18,9 +18,7 @@ import type {
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 import { holdForInFlightRecipeVmWake } from './runtime-environment-recipe-vm-wake-hold'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import {
-  noteRecipeVmWakePairing
-} from '../../../ephemeral-vm/recipe-vm-wake-pairings'
+import { noteRecipeVmWakePairing } from '../../../ephemeral-vm/recipe-vm-wake-pairings'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
