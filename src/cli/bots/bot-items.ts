@@ -142,7 +142,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { status: statusFlag(status) } : {}),
       ...(links.length > 0 ? { links } : {}),
       ...optional('forBot', getPresentStringFlag(flags, 'for')),
-      ...optional('chat', getPresentStringFlag(flags, 'chat'))
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
+      ...optional('fromItem', getOptionalStringFlag(flags, 'from-item'))
     })
   },
   'bot item set': async (ctx) => {

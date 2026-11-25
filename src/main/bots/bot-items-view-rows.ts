@@ -35,6 +35,8 @@ export type BotItemViewRows = {
   waitingAsks: Record<string, string>
   /** The request each item's `made` event records (`originsOf`). */
   origins?: Record<string, BotItemOrigin>
+  /** The item each one's maker named with `--from-item`. */
+  fromItems?: Record<string, { uid: string }>
 }
 
 export function readBotItemViewRows(

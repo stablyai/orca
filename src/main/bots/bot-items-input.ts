@@ -115,6 +115,8 @@ export type BotItemAddInput = {
   actsFor?: readonly BotRequestAsker[]
   /** The request the adding turn acted on, kept on its `made` event. */
   origin?: BotItemOrigin
+  /** `--from-item`: the item whose work this one comes from, kept on its `made` event. */
+  fromItem?: { uid: string }
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */

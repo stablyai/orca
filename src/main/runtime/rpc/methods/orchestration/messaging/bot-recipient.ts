@@ -131,6 +131,8 @@ export type ActingSender = {
   sessionless?: true
   /** The sending worker's own Dispatch, whoever started it. */
   dispatchId?: string
+  /** `item add --for --from-item`: the request the named item was made for, which the send joins. */
+  fromItemKey?: string
 }
 
 const OWNER_TURN: BotActingTurn = {

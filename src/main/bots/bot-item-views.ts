@@ -60,6 +60,7 @@ export async function botItemViewsFromRows(
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }
         : null,
       origin: rows.origins?.[item.uid] ?? null,
+      fromItem: rows.fromItems?.[item.uid] ?? null,
       question: question
         ? botItemQuestionView(
             botItemEventId(question.id),
