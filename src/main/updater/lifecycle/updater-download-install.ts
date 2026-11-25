@@ -24,7 +24,7 @@ import {
 import { UpdaterInstallAdmission } from './updater-install-admission'
 import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
-import type { DownloadStatusOptions, UpdateInstallTrigger } from './updater-state'
+import type { UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
@@ -149,10 +149,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         if (this.activeUpdateSource === 'local') {
           this.sendLocalBuildErrorAndRestore(message)
         } else {
+          // An explicit pin keeps its admission so Retry Download can fetch the same (possibly older) target;
+          // a routine Check still restores the release feed and its newer-only rule.
           this.sendStatus({ state: 'error', failurePhase: 'download', version, message })
-          if (this.isPinnedBuildActive) {
-            this.restoreReleaseUpdateSource()
-          }
         }
       }
       if (resumeQuit) {
@@ -181,7 +180,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     return version
   }
 
-  protected publishDownloadStatus(status: UpdateStatus, options?: DownloadStatusOptions): void {
+  protected publishDownloadStatus(status: UpdateStatus): void {
     if (status.state === 'downloading' && this.isRequiredTeamUpdate(status.version)) {
       this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
       return
@@ -203,8 +202,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     if (this.pendingQuitAndInstallTimer || this.quitAndInstallInProgress) {
       return
     }
-    const automatic =
-      this.isAutomaticDownloadAndInstallEnabled() && options?.allowAutomaticInstall !== false
+    const automatic = this.isAutomaticDownloadAndInstallEnabled() && !status.heldQuitContinued
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
       this.quitAndInstall('automatic')

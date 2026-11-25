@@ -117,6 +117,8 @@ export type UpdateStatus = (
       installing?: boolean
       /** Automatic install waited because restarting would end live sessions; older clients render plain downloaded. */
       automaticInstallHeld?: true
+      /** Readiness continued a Quit the user already asked for: no install may start from it, not even an earlier Update click. */
+      heldQuitContinued?: true
       teamRestart?: TeamUpdateRestart
     }
   | {
