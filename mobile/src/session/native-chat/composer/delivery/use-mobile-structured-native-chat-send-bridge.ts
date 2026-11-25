@@ -112,7 +112,8 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                     ? (readMobileNativeChatInFlightSend(inFlightId)?.send.sessionId ?? null)
                     : null,
                   [submission],
-                  onSendError
+                  onSendError,
+                  []
                 )
                 intent?.onRecorded?.(submission)
               },
