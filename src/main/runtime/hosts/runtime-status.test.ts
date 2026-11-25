@@ -12,7 +12,6 @@ import { setDesktopBrowserBridgeHostEnabled } from '../desktop-browser-bridge/de
 import { OrcaRuntimeService } from '../orca-runtime'
 
 const savedEnv = {
-  ORCA_MCP_SERVERS: process.env.ORCA_MCP_SERVERS,
   ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL: process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL
 }
 
@@ -21,11 +20,6 @@ afterEach(() => {
   installOrcaServerSignIn(null)
   installGoogleConnect(null)
   setDesktopBrowserBridgeHostEnabled(false)
-  if (savedEnv.ORCA_MCP_SERVERS === undefined) {
-    delete process.env.ORCA_MCP_SERVERS
-  } else {
-    process.env.ORCA_MCP_SERVERS = savedEnv.ORCA_MCP_SERVERS
-  }
   if (savedEnv.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === undefined) {
     delete process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL
   } else {
@@ -47,10 +41,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     const second = runtime.getStatus().capabilities
     expect(second).toBe(first)
     expect(Object.isFrozen(first)).toBe(true)
-    assertMatchesFresh()
-
-    process.env.ORCA_MCP_SERVERS = '1'
-    expect(runtime.getStatus().capabilities).toContain(MCP_SERVERS_RUNTIME_CAPABILITY)
+    expect(first).toContain(MCP_SERVERS_RUNTIME_CAPABILITY)
     assertMatchesFresh()
 
     process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL = '1'
