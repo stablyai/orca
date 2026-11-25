@@ -21,7 +21,7 @@ import {
 const AGENT_BY_NAME: Record<SwappableAgentKeyName, TuiAgent> = {
   ANTHROPIC_API_KEY: 'claude',
   OPENAI_API_KEY: 'codex',
-  GEMINI_API_KEY: 'opencode',
+  GEMINI_API_KEY: 'antigravity',
   GOOGLE_GENERATIVE_AI_API_KEY: 'opencode',
   CURSOR_API_KEY: 'cursor',
   AI_GATEWAY_API_KEY: 'opencode'

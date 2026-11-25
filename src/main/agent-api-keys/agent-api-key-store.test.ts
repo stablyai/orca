@@ -39,6 +39,46 @@ afterEach(async () => {
 })
 
 describe('AgentApiKeyStore', () => {
+  it('moves a key saved for the retired gemini agent to antigravity, and keeps it through a save', async () => {
+    const file = join(root, 'agent-api-keys.json')
+    const sealed = `sealed:${Buffer.from('AIza-retired-gemini-key-0003').toString('hex')}`
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        format: 'electron-safe-storage-v1',
+        keys: [
+          {
+            id: 'k-gemini',
+            agent: 'gemini',
+            envName: 'GEMINI_API_KEY',
+            hostScope: { kind: 'all' },
+            hint: '0003',
+            updatedAt: 1,
+            ciphertext: Buffer.from(sealed).toString('base64')
+          }
+        ]
+      })
+    )
+    const keys = store()
+    expect(await keys.list()).toEqual([
+      expect.objectContaining({ id: 'k-gemini', agent: 'antigravity', envName: 'GEMINI_API_KEY' })
+    ])
+    await keys.save({
+      agent: 'claude',
+      envName: 'ANTHROPIC_API_KEY',
+      value: ANTHROPIC,
+      hostScope: { kind: 'all' }
+    })
+    const disk = JSON.parse(await readFile(file, 'utf8'))
+    expect(
+      disk.keys.map((key: { id: string; agent: string }) => [key.id, key.agent])
+    ).toContainEqual(['k-gemini', 'antigravity'])
+    expect(await store().list()).toContainEqual(
+      expect.objectContaining({ id: 'k-gemini', agent: 'antigravity' })
+    )
+  })
+
   it('keeps values sealed on disk and out of every summary', async () => {
     const keys = store()
     await keys.save({

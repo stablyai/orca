@@ -259,7 +259,6 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const titleParts = sendTargetDisabledReason ? [sendTargetDisabledReason, ...tsParts] : tsParts
 
   // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
-  // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
   const label = signIn ? (
     <CloudAgentRowSignInLabel
       status={signIn}
