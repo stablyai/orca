@@ -1,4 +1,3 @@
-import type { Store } from '../../persistence/loading-store/store'
 import { spawnProcessOnWorkerThread } from '../../worker-thread-child-process/worker-thread-child-process'
 import type {
   WorkspaceSpaceAnalysis,
@@ -14,7 +13,8 @@ import {
   scanWorkspaceSpaceRepo,
   summarizeWorkspaceSpaceRows,
   type WorkspaceSpaceAnalyzeOptions,
-  type WorkspaceSpaceScanLimiters
+  type WorkspaceSpaceScanLimiters,
+  type WorkspaceSpaceScanStore
 } from './workspace-space-repo-scan'
 
 const REPO_SCAN_CONCURRENCY = 2
@@ -91,7 +91,7 @@ async function readLocalDuDepthOne(rootPath: string, signal?: AbortSignal): Prom
 }
 
 export async function analyzeWorkspaceSpace(
-  store: Store,
+  store: WorkspaceSpaceScanStore,
   options: WorkspaceSpaceAnalyzeOptions = {}
 ): Promise<WorkspaceSpaceAnalysis> {
   throwIfWorkspaceSpaceScanAborted(options.signal)
