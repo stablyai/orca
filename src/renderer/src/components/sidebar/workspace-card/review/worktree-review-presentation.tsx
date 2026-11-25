@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import '../activity/worktree-card-empty-inputs'
 import { checksLabel } from './workspace-review-check-label'
 import { MergeQueueIcon, PullRequestIcon } from '../identity/worktree-card-glyphs'
-import { getReviewMergeQueueLabel } from '../../../github/review-merge-queue-presentation'
+import { presentReviewMergeQueueEntry } from '../../../github/review-merge-queue-presentation'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 
 // Last-known review data; the marker lets offscreen rows drop it so reveal re-anchors its shared clock.
@@ -30,7 +30,8 @@ export function getReviewStatusLabel(
     return t('workspace.reviewStatus.draft', '{{review}}: Draft', values)
   }
   if (review.state === 'open' && review.mergeQueueEntry) {
-    return `${getReviewLabel(review)}: ${getReviewMergeQueueLabel(review.mergeQueueEntry)}`
+    const { label, tooltip } = presentReviewMergeQueueEntry(review.mergeQueueEntry)
+    return `${getReviewLabel(review)}: ${label} · ${tooltip}`
   }
   const outcome = review.status
     ? getProviderChecksOutcome(review.checksSummary, review.status)
