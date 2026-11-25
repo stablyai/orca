@@ -80,7 +80,11 @@ export function createBotWorkspaceSessions(deps: BotWorkspaceSessionsDeps) {
 
   const ended = async (environmentId: string, target: BotWorkspaceTarget): Promise<void> => {
     for (const [sandboxId, entry] of targets) {
-      if (entry.target.workspaceId === target.workspaceId) {
+      // The same workspace's takeover and its kept old disks (`sandboxId`) end separately.
+      if (
+        entry.target.workspaceId === target.workspaceId &&
+        (entry.target.sandboxId ?? null) === (target.sandboxId ?? null)
+      ) {
         targets.delete(sandboxId)
         void deps.store.set(sandboxId, null).catch(() => undefined)
         for (const [environment, sandbox] of sandboxByEnvironment) {

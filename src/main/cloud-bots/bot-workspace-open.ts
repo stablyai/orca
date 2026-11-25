@@ -13,7 +13,11 @@ export const BOT_ACCESS_HEADER = 'x-orca-bot-access'
 type AccessAction = 'wake' | 'grant' | 'lease'
 type Assertion = { assertion: string; sandboxId?: string }
 
-export type BotWorkspaceTarget = { runId: string; workspaceId: string }
+/**
+ * A bot workspace to open: the takeover's current one, or with `sandboxId` a kept old disk
+ * (`open_saved_work`, read-only, for the person whose work was saved there).
+ */
+export type BotWorkspaceTarget = { runId: string; workspaceId: string; sandboxId?: string }
 
 export type BotWorkspaceOpened = { sandboxId: string; grantId: string; pairingCode: string }
 

@@ -15,10 +15,14 @@ export type CloudBotsApi = {
     op: K,
     params: CloudBotsParams<K>
   ) => Promise<CloudBotsResult<CloudBotsValue<K>>>
-  /** Wake and pair a workspace the caller has taken over (operate + active takeover). */
+  /**
+   * Wake and pair a workspace the caller has taken over (operate + active takeover), or with
+   * `sandboxId` their kept old disk after a handback, read-only (`open_saved_work`).
+   */
   openWorkspace: (target: {
     runId: string
     workspaceId: string
+    sandboxId?: string
   }) => Promise<CloudBotsResult<CloudBotWorkspaceOpened>>
   /** A taken-over workspace's session was closed because the takeover ended. */
   onTakeoverEnded: (listener: (event: CloudBotTakeoverEnded) => void) => () => void
