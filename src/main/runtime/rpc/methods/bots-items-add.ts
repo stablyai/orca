@@ -21,7 +21,11 @@ import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
 import { readBotTurn } from './orchestration/messaging/bot-turn-read'
-import { botRequestOrigin, botTurnRequestOrigin } from './orchestration/messaging/bot-request-chain'
+import {
+  botRequestOrigin,
+  botTurnRequestOrigin,
+  UNKNOWN_REQUEST_START
+} from './orchestration/messaging/bot-request-chain'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
@@ -157,8 +161,8 @@ async function turnStart(
 
 /** The request the calling turn acts on, as a send from it reads it, so the item shares that send's
  *  chain: from the add's own read when it settles it, else read again as the send reads it (a turn
- *  only a worker's report woke, or one that read couldn't place). None when the turn can't be read,
- *  which never stops the add. */
+ *  only a worker's report woke, or one that read couldn't place). A turn that can't be read never
+ *  stops the add: the item keeps `--from-item`'s key with an unknown start, or records none. */
 async function turnRequestOrigin(
   context: RpcContext,
   sessionId: string,
@@ -171,7 +175,7 @@ async function turnRequestOrigin(
     return botTurnRequestOrigin(db, sessionId, turn, { fromItemKey })
   } catch (error) {
     console.warn('[bots] could not read the request an item came from', error)
-    return null
+    return fromItemKey ? { rootKey: fromItemKey, ...UNKNOWN_REQUEST_START } : null
   }
 }
 

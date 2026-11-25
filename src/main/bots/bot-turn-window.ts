@@ -17,6 +17,7 @@ import type {
 } from './access/bot-request-asker'
 import { requestTurnAskedBy } from './access/bot-request-askers-of'
 import { ownerRequestOf } from './bot-owner-request-text'
+import { turnOpenedBy } from './bot-turn-opener'
 import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
 import { requestTextOf } from './requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
@@ -208,15 +209,12 @@ export function readTurnWindow(
       ({ item: { body } }) => body.kind === 'message' && body.typedBy?.by === 'agent'
     )
     const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
-    const automation = openers.some(
-      ({ item: { body } }) => body.kind === 'message' && (body.memorySource || body.automationRun)
-    )
     const ownerRequest = ownerRequestOf(opener.item, sends)
     // Only the newest turn: one a worker's report reads back to is not the turn now running.
     const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
     // An unstamped message is the owner's own; a paired device Orca can't place as the owner asked
     // as someone it can't name.
-    const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
+    const askedByOf = (entry: (typeof openers)[number]): readonly BotRequestAsker[] =>
       entry.reading.kind === 'asker'
         ? [entry.reading.asker]
         : entry.reading.kind === 'conversation' && entry.reading.run
@@ -226,7 +224,7 @@ export function readTurnWindow(
             : typedOnAnotherDevice(entry.item)
               ? [{ kind: 'unknown' }]
               : OWNER_ACTS_FOR
-    )
+    const askedBy = openers.flatMap(askedByOf)
     return {
       rootItemId: opener.item.itemId,
       // Every opener's people at once, so a mixed turn is held to the least trusted.
@@ -250,7 +248,8 @@ export function readTurnWindow(
       ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
         ? { triggeredBy: opener.reading.triggeredBy }
         : {}),
-      ...(automation ? { byAutomation: true as const } : {}),
+      // The opener alone, so the start's kind, time and words are one message's.
+      openedBy: turnOpenedBy(opener.item.body, askedByOf(opener)),
       openedAt: opener.item.observedAt,
       ...(ownerRequest ? { ownerRequest } : {}),
       ...(origin ? { origin } : {})
