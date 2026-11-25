@@ -1,6 +1,7 @@
 // Orca Cloud routines: the /v1/routines wire shapes the CLI reads.
 import { z } from 'zod'
 import { ORCA_CLOUD_IMAGE_AGENTS } from '../hosted-sandbox/orca-cloud-image-agents'
+import { BOT_RETIRED_AGENTS } from '../bots/bot-retired-agents'
 import { HttpsUrl, Id, Millis, PersonName } from './cloud-api-primitives'
 
 // ── Routines ────────────────────────────────────────────────────────────────
@@ -16,6 +17,18 @@ export const ROUTINE_GITHUB_EVENTS = [
 
 /** A routine runs any agent the Orca Cloud image ships, headless. */
 export const ROUTINE_AGENTS = ORCA_CLOUD_IMAGE_AGENTS
+/** Agents Orca dropped that a stored routine can still name. The cloud keeps running them, so a read
+ *  keeps the value as it is (never rewritten to a successor); pickers offer only ROUTINE_AGENTS. */
+export const ROUTINE_RETIRED_AGENTS = BOT_RETIRED_AGENTS
+/** What a routine read from the server may name: every agent a new one can pick, plus retired ones. */
+export const ROUTINE_READ_AGENTS = [...ROUTINE_AGENTS, ...ROUTINE_RETIRED_AGENTS] as const
+export type RoutineAgent = (typeof ROUTINE_READ_AGENTS)[number]
+
+export function isRetiredRoutineAgent(
+  agent: string
+): agent is (typeof ROUTINE_RETIRED_AGENTS)[number] {
+  return ROUTINE_RETIRED_AGENTS.some((retired) => retired === agent)
+}
 export const ROUTINE_POST_RESULTS = ['none', 'comment', 'pr'] as const
 
 export const ROUTINE_RUN_STATUSES = [
@@ -65,7 +78,7 @@ export const RoutineSchema = z.object({
   repo: RepoRef.nullable(),
   enabled: z.boolean(),
   trigger: RoutineTriggerSchema,
-  agent: z.enum(ROUTINE_AGENTS),
+  agent: z.enum(ROUTINE_READ_AGENTS),
   prompt: z.string().max(20_000),
   postResults: z.enum(ROUTINE_POST_RESULTS),
   machineSize: z.string().max(32).nullable().optional(),
