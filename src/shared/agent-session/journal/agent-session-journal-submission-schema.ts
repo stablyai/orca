@@ -10,6 +10,7 @@ import { AgentSessionExecutionOptionsSchema } from '../options/protocol/agent-se
 // Every persisted field is listed, or a parse strips it: this schema drops unknown keys.
 export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
   z.object({
+    retryOfClientMessageId: z.string().min(1).optional(),
     clientMessageId: z.string().min(1),
     fence: z.number().int(),
     payloadFingerprint: z.string(),

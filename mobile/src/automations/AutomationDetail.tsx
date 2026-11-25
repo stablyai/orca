@@ -27,12 +27,14 @@ import { useMobilePendingControl } from '../components/controls/use-mobile-pendi
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { automationScheduleText } from './automation-schedule-label'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
-import type { MobileAutomationRow } from './automation-reply-schema'
+import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationEditorSection } from './AutomationEditor'
+import { automationRunErrorText } from './automation-run-presentation'
 import { automationStylesSheet } from './automation-styles'
 
 export function AutomationDetail(props: {
   row: MobileAutomationRow
+  lastRun?: MobileAutomationRun
   client: RpcClient | null
   disabled: boolean
   projectName: string | undefined
@@ -136,6 +138,8 @@ export function AutomationDetail(props: {
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
     editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
+  const lastFailure =
+    props.lastRun?.status === 'dispatch_failed' ? automationRunErrorText(props.lastRun, t) : null
   return (
     <>
       {item.selector.kind === 'orphan' ? (
@@ -159,6 +163,15 @@ export function AutomationDetail(props: {
         />
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
+        {props.lastRun?.status === 'dispatch_failed' ? (
+          <ListRow
+            title={t('automations.mobile.lastRun', 'Last run')}
+            subtitle={[t('automations.mobile.failed', 'Failed'), lastFailure]
+              .filter(Boolean)
+              .join(' · ')}
+            subtitleLines={4}
+          />
+        ) : null}
         <ListRow
           title={t('automations.mobile.repeats', 'Repeats')}
           value={automationScheduleText(automation, t, intlLocale)}

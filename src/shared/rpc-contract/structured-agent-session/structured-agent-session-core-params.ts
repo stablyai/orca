@@ -91,6 +91,7 @@ export const CreateSupportParams = lazyZodSchema(() =>
 export const SendParams = lazyZodSchema(() =>
   z
     .object({
+      retryOfClientMessageId: Identifier('Invalid retry message id').optional(),
       envelope: MutationEnvelope,
       retryUnknown: z.literal(true).optional(),
       /** Host-held draft while active; gate strict payloads on agent-session.queued-messages.v2.

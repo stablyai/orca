@@ -1,4 +1,5 @@
 import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { instructionRecoveryCopy } from './agent-session-instruction-recovery-copy'
 import type {
   AgentSessionFailureCopyId,
   AgentSessionFailureCopyValues
@@ -7,6 +8,7 @@ import type { Translate } from '../../../i18n/mobile-i18n'
 
 export function startFailureCopy(t: Translate) {
   return {
+    ...instructionRecoveryCopy(t),
     savedConversationMissing: (values) =>
       t(
         'session.failure.savedConversationMissing',

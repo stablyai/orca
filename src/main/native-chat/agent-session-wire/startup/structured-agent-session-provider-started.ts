@@ -123,7 +123,7 @@ function settleReady(
         !(await recordStartedHandle(context, event)) ||
         !(await applyRewindAtStart(context, event.sessionId, current, rewind))
       ) {
-        return refusedStart()
+        return refusedStart(event.instructionPolicy !== undefined)
       }
       signal?.throwIfAborted()
       // The writes succeeded; a death meanwhile is still this start's outcome.
@@ -150,6 +150,9 @@ function settleReady(
           error
         })
       )
+      if (event.instructionContext) {
+        current.child.instructionAccount = event.instructionContext.account
+      }
       const sourceChild = current.child
       context.runtimeState.startupAttempts.ready(event.sessionId, child)
       noteStructuredAgentSessionRuntimeOptions(current.child, event.reportedOptions, true)

@@ -86,6 +86,18 @@ const COPY: Record<
   AutomationRunFailureCode,
   (params: MobileAutomationRun['errorParams'], t: Translate) => string | null
 > = {
+  instructionTimeout: (_params, t) =>
+    t('automations.runFailures.instructionTimeout', '{{message}}.', {
+      message: t('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+    }),
+  instructionPending: (_params, t) =>
+    t('automations.runFailures.instructionPending', EN.instructionPending),
+  instructionCommit: (_params, t) =>
+    t('automations.runFailures.instructionCommit', EN.instructionCommit),
+  instructionUnsupported: (_params, t) =>
+    t('automations.runFailures.instructionUnsupported', EN.instructionUnsupported),
+  instructionUnknown: (_params, t) =>
+    t('automations.runFailures.instructionUnknown', EN.instructionUnknown),
   noDispatchHost: (_params, t) => t('automations.runFailures.noDispatchHost', EN.noDispatchHost),
   unevaluableSchedule: (_params, t) =>
     t('automations.runFailures.unevaluableSchedule', EN.unevaluableSchedule),
