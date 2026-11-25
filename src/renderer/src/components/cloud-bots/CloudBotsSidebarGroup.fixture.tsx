@@ -11,6 +11,8 @@ import { SidebarContentViewport } from '../sidebar/SidebarContentViewport'
 import { CloudBotsSidebarGroup } from './CloudBotsSidebarGroup'
 import type { CloudBotSidebarRow } from './cloud-bots-sidebar-model'
 import { installCloudBotsFixtureApi, ok, PENDING } from './cloud-bots-api-fixtures'
+import { ListBotsResponse } from '../../../../shared/cloud-bots/cloud-bots-wire'
+import { NeedsYouResponse } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { setCloudBotsAccessForFixtures } from './use-cloud-bots-access'
 
 const A = 'cb_00000000000000000000000a'
@@ -139,17 +141,21 @@ function installCloud(): void {
   setCloudBotsAccessForFixtures('create')
   installCloudBotsFixtureApi({
     listBots: () =>
-      ok({
-        bots: [
-          summary(A, 'Docs bot', { avatarRef: mascotAvatar('H2') }),
-          summary(B, 'Flaky test fixer', { avatarRef: mascotAvatar('K2') }),
-          summary(C, 'Release notes', { state: 'paused', pauseReason: 'setup_required' })
-        ]
-      }),
+      ok(
+        ListBotsResponse.parse({
+          bots: [
+            summary(A, 'Docs bot', { avatarRef: mascotAvatar('H2') }),
+            summary(B, 'Flaky test fixer', { avatarRef: mascotAvatar('K2') }),
+            summary(C, 'Release notes', { state: 'paused', pauseReason: 'setup_required' })
+          ]
+        })
+      ),
     needsYou: () =>
-      ok({
-        items: [{ kind: 'question', botId: A, title: 'Which base?', createdAt: 1, actions: [] }]
-      }),
+      ok(
+        NeedsYouResponse.parse({
+          items: [{ kind: 'question', botId: A, title: 'Which base?', createdAt: 1, actions: [] }]
+        })
+      ),
     listRuns: () => ok({ runs: [], nextBefore: null })
   })
 }
