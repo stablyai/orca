@@ -80,9 +80,12 @@ export type BotActingTurn = {
   /** When the message that opened the turn arrived (its row's observedAt). */
   openedAt?: number
   /** The owner's own words that opened the turn (bot-request-chain.ts reads them as the request's):
-   *  a message Orca's record shows the owner typed in Orca. Never anyone else's text, an automation's
-   *  prompt or event, or Orca's own prompt. */
+   *  a message Orca's record shows the owner typed at the host's own window. Never a paired device's
+   *  or anyone else's text, an automation's prompt or event, or Orca's own prompt. */
   ownerRequest?: string
+  /** The message that opened the turn when rootItemId is a bot request steered in after it: the
+   *  turn's chain is keyed by the opener's id, so the request never moves it. */
+  openedItemId?: string
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
    *  waking request carries. A request the turn sends carries it on, its text marked as content. */
   origin?: AutomationTriggeredBy

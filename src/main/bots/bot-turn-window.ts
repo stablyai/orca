@@ -5,7 +5,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   distinctAskers,
-  OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
 } from '../../shared/bots/bot-acts-for'
@@ -16,8 +15,7 @@ import type {
   BotWakingPlace
 } from './access/bot-request-asker'
 import { requestTurnAskedBy } from './access/bot-request-askers-of'
-import { ownerRequestOf } from './bot-owner-request-text'
-import { turnOpenedBy } from './bot-turn-opener'
+import { askedByOf, isOpener, openedFields } from './bot-turn-opener'
 import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
 import { requestTextOf } from './requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
@@ -30,7 +28,7 @@ import {
 
 const noName = (): null => null
 
-type ItemReading =
+export type ItemReading =
   | { kind: 'asker'; asker: BotRequestAsker; wokenAt?: BotWakingPlace | null }
   /** A person's own message or an automation's prompt: it acts for the conversation, except an
    *  automation's run (`run`), which acts for whom it was made for in whichever chat it lands. */
@@ -135,6 +133,12 @@ export function readTurnWindow(
   )
   const first = readings.find((entry) => entry.reading.kind === 'request')
   if (first) {
+    // A request steered into a turn a person's message opened keeps that message's start and key.
+    const opener = readings.find((entry) => entry.reading.kind !== 'agent')
+    const openedByPerson =
+      opener && isOpener(opener)
+        ? { ...openedFields(opener, lookups, sends), openedItemId: opener.item.itemId }
+        : {}
     // The people each request was for, from Orca's records, never the sending bot's text; with the
     // conversation's and anyone stamped in the same turn, so a mixed turn is held to the least trusted.
     const records = requestIds.map((messageId) => lookups.botRequestActsFor(messageId))
@@ -175,15 +179,12 @@ export function readTurnWindow(
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
       ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
+      ...openedByPerson,
       ...(origin ? { origin } : {}),
       ...(originPlace ? { originPlace } : {})
     }
   }
-  const openers = readings.flatMap((entry) =>
-    entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'
-      ? [{ item: entry.item, reading: entry.reading }]
-      : []
-  )
+  const openers = readings.filter(isOpener)
   const opener = openers[0]
   if (opener) {
     const stamped = openers.flatMap((entry): BotRequestAsker[] =>
@@ -209,22 +210,9 @@ export function readTurnWindow(
       ({ item: { body } }) => body.kind === 'message' && body.typedBy?.by === 'agent'
     )
     const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
-    const ownerRequest = ownerRequestOf(opener.item, sends)
     // Only the newest turn: one a worker's report reads back to is not the turn now running.
     const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
-    // An unstamped message is the owner's own; a paired device Orca can't place as the owner asked
-    // as someone it can't name.
-    const askedByOf = (entry: (typeof openers)[number]): readonly BotRequestAsker[] =>
-      entry.reading.kind === 'asker'
-        ? [entry.reading.asker]
-        : entry.reading.kind === 'conversation' && entry.reading.run
-          ? runActsFor(entry.reading.run, personName)
-          : entry.item.body.kind === 'message' && entry.item.body.memorySource
-            ? lookups.conversationActsFor
-            : typedOnAnotherDevice(entry.item)
-              ? [{ kind: 'unknown' }]
-              : OWNER_ACTS_FOR
-    const askedBy = openers.flatMap(askedByOf)
+    const askedBy = openers.flatMap((entry) => askedByOf(entry, lookups))
     return {
       rootItemId: opener.item.itemId,
       // Every opener's people at once, so a mixed turn is held to the least trusted.
@@ -248,10 +236,7 @@ export function readTurnWindow(
       ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
         ? { triggeredBy: opener.reading.triggeredBy }
         : {}),
-      // The opener alone, so the start's kind, time and words are one message's.
-      openedBy: turnOpenedBy(opener.item.body, askedByOf(opener)),
-      openedAt: opener.item.observedAt,
-      ...(ownerRequest ? { ownerRequest } : {}),
+      ...openedFields(opener, lookups, sends),
       ...(origin ? { origin } : {})
     }
   }
