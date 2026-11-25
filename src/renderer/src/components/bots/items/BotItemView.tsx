@@ -49,6 +49,7 @@ import { BotItemCloseNote } from './BotItemCloseNote'
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { useBotItemQuickAnswerReport } from './bot-item-quick-answer'
 
 const NO_FOLDERS: never[] = []
 
@@ -283,6 +284,7 @@ export function BotItemBody({
     activityMounted,
     follow.scrollMessageToTop
   )
+  useBotItemQuickAnswerReport(item, view.events, quickReplies, pending.shown)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,

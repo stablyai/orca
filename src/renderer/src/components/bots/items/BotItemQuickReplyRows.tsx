@@ -12,6 +12,7 @@ import { cn } from '@/lib/class-names'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { botItemRepliesInRowOrder } from '../../../../../shared/bots/bot-item-digit-reply'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
@@ -35,11 +36,6 @@ function Key({ label }: { label: string }): React.JSX.Element {
       keyCapClassName="min-w-4.5"
     />
   )
-}
-
-/** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
-  return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 
 export function BotItemQuickReplyRows({
@@ -89,7 +85,7 @@ export function BotItemQuickReplyRows({
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
   const field = useRef<HTMLInputElement | null>(null)
-  const replies = orderedReplies(quickReplies)
+  const replies = botItemRepliesInRowOrder(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const otherKey = replies.length + 1
