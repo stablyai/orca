@@ -29269,7 +29269,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "botsNeedsYouInbox": "Open Needs you inbox"
     },
     "group": {
       "global": "Global",
@@ -34089,6 +34090,32 @@
       "callback": {
         "denied": "Access wasn’t allowed. You can close this tab.",
         "expired": "This sign-in expired. Start again in Orca."
+      }
+    },
+    "needsYouInbox": {
+      "title": "Needs you",
+      "open": "Needs you inbox",
+      "openCount": "Needs you inbox ({{total}})",
+      "order": {
+        "oldest": "Oldest first",
+        "bot": "By bot"
+      },
+      "close": "Close",
+      "closeTooltip": "Close · Esc",
+      "bots": "Bots",
+      "allBots": "All bots",
+      "showAllBots": "{{bot}}, show all bots",
+      "list": "Items that need you",
+      "back": "List",
+      "moreQuestions": "+{{more}}",
+      "keys": {
+        "move": "Move",
+        "answer": "Answer",
+        "reply": "Reply",
+        "open": "Open on its bot",
+        "done": "Done",
+        "snooze": "Snooze",
+        "group": "Group by bot"
       }
     }
   },
