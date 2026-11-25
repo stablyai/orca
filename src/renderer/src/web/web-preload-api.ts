@@ -60,6 +60,7 @@ import { createWebLinkPreviewApi } from './preload-api/browser/web-link-preview-
 import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspace-cleanup-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
+import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspace-space-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
 
 export function installWebPreloadApi(): void {
@@ -97,6 +98,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
     workspaceCleanup: createWorkspaceCleanupApi(),
+    workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
