@@ -27895,7 +27895,8 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
-    }
+    },
+    "runInTerminal": "在终端中运行"
   },
   "sparsePreset": {
     "nameRequired": "请输入名称",
@@ -28505,7 +28506,8 @@
       "runHere": "立即在当前终端中运行。",
       "insertHere": "插入当前终端，按 Enter 键后运行。",
       "newTabRun": "从标签栏执行此命令时，始终在新终端中运行。"
-    }
+    },
+    "shellOverrideRequired": "此 Orca 服务器无法在指定的 Shell 中运行命令。请更新服务器后重试。"
   },
   "fileSearch": {
     "failed": "搜索失败，再试一次",

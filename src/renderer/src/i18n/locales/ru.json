@@ -29162,7 +29162,8 @@
       "runHere": "Сразу выполнить в текущем терминале.",
       "insertHere": "Вставить в текущий терминал и дождаться нажатия Enter.",
       "newTabRun": "С панели вкладок эта команда всегда запускается в новом терминале."
-    }
+    },
+    "shellOverrideRequired": "Этот сервер Orca не может выполнить команду в указанной оболочке. Обновите сервер и повторите попытку."
   },
   "fileExplorer": {
     "root": {
@@ -29218,7 +29219,8 @@
       "fileOptionExpandedWithFolder_few": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} совпадений, развёрнуто",
       "matchOption": "Строка {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Запустить в терминале"
   },
   "sparsePreset": {
     "name": "Название",

@@ -27871,7 +27871,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
       "matchOption": "{{line}}번째 줄: {{preview}}"
-    }
+    },
+    "runInTerminal": "터미널에서 실행"
   },
   "sparsePreset": {
     "nameRequired": "이름을 입력하세요.",
@@ -28481,7 +28482,8 @@
       "runHere": "현재 터미널에서 바로 실행합니다.",
       "insertHere": "현재 터미널에 삽입하고 Enter를 누를 때까지 기다립니다.",
       "newTabRun": "탭 표시줄에서는 이 명령을 항상 새 터미널에서 실행합니다."
-    }
+    },
+    "shellOverrideRequired": "이 Orca 서버는 지정한 셸에서 명령을 실행할 수 없습니다. 서버를 업데이트한 후 다시 시도하세요."
   },
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
