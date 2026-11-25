@@ -47,7 +47,7 @@ export async function groupTurnRequest(
   { store, reads }: GroupTurnChat,
   db: OrchestrationDb,
   sessionId: string,
-  turn: Pick<BotActingTurn, 'requestIds' | 'openerOperationId' | 'turnItemId'>
+  turn: Pick<BotActingTurn, 'requestIds' | 'openerOperationId' | 'openedBy' | 'turnItemId'>
 ): Promise<{ rootKey: string; start: Omit<BotItemOrigin, 'rootKey'> } | null> {
   const found = store.memberOf(sessionId)
   if (!found) {
@@ -62,7 +62,8 @@ export async function groupTurnRequest(
     return servedGroupOperation({ store }, room, opened, running)
   }
   const rootRequestId =
-    turn.requestIds.length > 0
+    // Only a turn a peer request opened; one steered into a turn a post opened keeps the post's line.
+    turn.requestIds.length > 0 && turn.openedBy === undefined
       ? turn.requestIds.flatMap((id) => {
           const row = db.getBotRequest(id)
           const scope = row ? requestScope(row) : null
