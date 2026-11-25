@@ -22192,7 +22192,9 @@
         "deleted": "このオートメーションは削除されました",
         "loadFailed": "このオートメーションを読み込めませんでした",
         "openFullPage": "ページを開く",
-        "onAgent": "{{name}} で実行"
+        "onAgent": "{{name}} で実行",
+        "open": "開く",
+        "savedWhen": "保存時: {{when}}"
       },
       "botContext": {
         "soul": "更新したソウルを適用しました",

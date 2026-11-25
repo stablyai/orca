@@ -7,6 +7,8 @@ export function NativeChatCardFrame({
   heading,
   status,
   trailing,
+  className,
+  headingClassName,
   title,
   footer,
   label,
@@ -18,6 +20,8 @@ export function NativeChatCardFrame({
   /** The card's state, as a `NativeChatCardStatus`. */
   status?: ReactNode
   trailing?: ReactNode
+  className?: string
+  headingClassName?: string
   title?: ReactNode
   /** The action bar, as `NativeChatCardActions`. */
   footer?: ReactNode
@@ -31,14 +35,22 @@ export function NativeChatCardFrame({
       aria-label={label ?? (typeof title === 'string' ? title : undefined)}
       // Same fill as the user's own messages, so cards read as one family on every chat palette.
       // Scope --card and --muted to this fill so ring-card matches the card and bg-muted steps off it.
-      className="@container/card w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
+      className={cn(
+        '@container/card w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs',
+        className
+      )}
     >
       <div className="flex gap-3 p-3">
         {avatar}
         <div className="min-w-0 flex-1">
           {heading || status || trailing ? (
             // A long state or translation wraps under the kind line rather than being cut off.
-            <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+            <div
+              className={cn(
+                'flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground',
+                headingClassName
+              )}
+            >
               <span className="min-w-0 [overflow-wrap:anywhere]">{heading}</span>
               {status || trailing ? (
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-1.5">
@@ -118,16 +130,19 @@ export function NativeChatCardActions({
 
 export function NativeChatCardAvatar({
   children,
+  className,
   compact = false
 }: {
   children: ReactNode
+  className?: string
   compact?: boolean
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         'relative flex shrink-0 items-center justify-center rounded-full border border-border bg-muted',
-        compact ? 'size-6' : 'mt-0.5 size-8'
+        compact ? 'size-6' : 'mt-0.5 size-8',
+        className
       )}
     >
       {children}
