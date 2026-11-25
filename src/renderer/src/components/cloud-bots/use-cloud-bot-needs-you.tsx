@@ -1,6 +1,6 @@
 // Needs-you as C1 calls: answers, approvals (through the bound approval dialog) and the server's
 // fix actions. Shared by the Needs you tab and a run's own items.
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { CloudBotApprovalDialog } from './CloudBotApprovalDialog'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
@@ -16,8 +16,10 @@ export function useCloudBotNeedsYou(reload: () => void): {
 } {
   const runner = useCloudBotActionRunner(reload)
   const [reviewing, setReviewing] = useState<NeedsYouItem | null>(null)
-  // Opening a kept old workspace pairs it in main; its key stays busy until that settles.
+  // Opening a kept old workspace pairs it in main; its key stays busy until that settles. The ref
+  // is the guard (a same-frame second click sees it); the state only disables the button.
   const [opening, setOpening] = useState<ReadonlySet<string>>(new Set())
+  const openingNow = useRef(new Set<string>())
   const approval = reviewing?.approval ?? null
   const taskKey = approval?.taskKey ?? null
   const diff = useCloudBotsQuery(
@@ -87,22 +89,24 @@ export function useCloudBotNeedsYou(reload: () => void): {
           return
         case 'open_saved_work': {
           const sandboxId = item.saved?.sandboxId
-          if (!runId || !item.workspaceId || !sandboxId || opening.has(key)) {
+          if (!runId || !item.workspaceId || !sandboxId || openingNow.current.has(key)) {
             return
           }
+          openingNow.current.add(key)
           setOpening((previous) => new Set(previous).add(key))
           void openCloudBotSavedWork(
             { runId, workspaceId: item.workspaceId, sandboxId },
             translate('cloudBots.saved.name', 'Old workspace: {{task}}', {
               task: item.taskKey ?? item.title
             })
-          ).finally(() =>
+          ).finally(() => {
+            openingNow.current.delete(key)
             setOpening((previous) => {
               const next = new Set(previous)
               next.delete(key)
               return next
             })
-          )
+          })
           return
         }
         case 'continue_in_own_workspace':

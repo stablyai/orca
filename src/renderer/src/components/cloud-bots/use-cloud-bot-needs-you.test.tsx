@@ -66,6 +66,22 @@ describe('Needs-you: opening a kept old disk', () => {
     )
   })
 
+  it('pairs once for two clicks in the same frame', async () => {
+    let finish: (value: boolean) => void = () => {}
+    openSaved.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finish = resolve)))
+    const item = { ...KEPT, actions: ['open_saved_work'] }
+    const { result } = renderHook(() => useCloudBotNeedsYou(() => {}))
+    // Both clicks land before React re-renders, through the same handlers.
+    const { act: click } = result.current.handlers
+    click(item, 'open_saved_work')
+    click(item, 'open_saved_work')
+    expect(openSaved).toHaveBeenCalledTimes(1)
+    await act(async () => finish(true))
+    // Once it settled, opening again pairs again.
+    await act(async () => result.current.handlers.act(item, 'open_saved_work'))
+    expect(openSaved).toHaveBeenCalledTimes(2)
+  })
+
   it('does nothing for a disk that is gone', async () => {
     const gone = {
       ...KEPT,
