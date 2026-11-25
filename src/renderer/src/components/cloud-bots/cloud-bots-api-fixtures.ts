@@ -87,10 +87,10 @@ export const NEEDS_YOU = [
     botId: BOT,
     runId: RUN,
     workspaceId: 'cbw_0123456789abcdef01234567',
-    title: 'Your old workspace is kept read-only until Nov 29.',
+    title: 'Your old workspace is kept read-only until Nov 29. Open it to recover unpushed work.',
     createdAt: T0,
     saved: { sandboxId: 'sbx_old', retainUntil: T0 + 7 * 86_400_000, dirtyFiles: 3 },
-    actions: ['dismiss']
+    actions: ['open_saved_work', 'dismiss']
   }),
   NeedsYouItem.parse({
     kind: 'agent_login_needed',

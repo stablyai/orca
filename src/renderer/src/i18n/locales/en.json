@@ -33477,7 +33477,8 @@
       "fixes": "Needs a fix",
       "empty": "Nothing needs you right now.",
       "dismiss": "Dismiss",
-      "info": "Updates"
+      "info": "Updates",
+      "openSavedWork": "Open old workspace"
     },
     "approval": {
       "title": "Approve this pull request?",
@@ -33796,6 +33797,11 @@
       "placeholder": "What should the bot change? It pushes to the same pull request.",
       "cancel": "Cancel",
       "send": "Send"
+    },
+    "saved": {
+      "gone": "That old workspace is gone, so it can’t be opened.",
+      "readOnly": "Your old workspace is read-only. Copy what you need from it; pushes from it are refused.",
+      "name": "Old workspace: {{task}}"
     }
   }
 }

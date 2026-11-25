@@ -7,6 +7,8 @@ import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import { needsYouItemKey, type CloudBotNeedsYouHandlers } from './CloudBotNeedsYouList'
+import { translate } from '@/i18n/i18n'
+import { openCloudBotSavedWork } from './cloud-bot-workspace-open'
 
 export function useCloudBotNeedsYou(reload: () => void): {
   handlers: CloudBotNeedsYouHandlers
@@ -14,6 +16,8 @@ export function useCloudBotNeedsYou(reload: () => void): {
 } {
   const runner = useCloudBotActionRunner(reload)
   const [reviewing, setReviewing] = useState<NeedsYouItem | null>(null)
+  // Opening a kept old workspace pairs it in main; its key stays busy until that settles.
+  const [opening, setOpening] = useState<ReadonlySet<string>>(new Set())
   const approval = reviewing?.approval ?? null
   const taskKey = approval?.taskKey ?? null
   const diff = useCloudBotsQuery(
@@ -22,7 +26,7 @@ export function useCloudBotNeedsYou(reload: () => void): {
   )
   const v = 1 as const
   const handlers: CloudBotNeedsYouHandlers = {
-    pending: runner.pending,
+    pending: opening.size ? new Set([...runner.pending, ...opening]) : runner.pending,
     answer: async (item, text) => {
       const approvalId = item.approval?.approvalId
       if (!approvalId) {
@@ -81,6 +85,26 @@ export function useCloudBotNeedsYou(reload: () => void): {
             }))
           }
           return
+        case 'open_saved_work': {
+          const sandboxId = item.saved?.sandboxId
+          if (!runId || !item.workspaceId || !sandboxId || opening.has(key)) {
+            return
+          }
+          setOpening((previous) => new Set(previous).add(key))
+          void openCloudBotSavedWork(
+            { runId, workspaceId: item.workspaceId, sandboxId },
+            translate('cloudBots.saved.name', 'Old workspace: {{task}}', {
+              task: item.taskKey ?? item.title
+            })
+          ).finally(() =>
+            setOpening((previous) => {
+              const next = new Set(previous)
+              next.delete(key)
+              return next
+            })
+          )
+          return
+        }
         case 'continue_in_own_workspace':
           openCloudBotPage({ botId: item.botId, view: 'runs', ...(runId ? { runId } : {}) })
           return

@@ -33,13 +33,54 @@ export async function openCloudBotWorkspace(
   workspace: WorkspaceView,
   name: string
 ): Promise<boolean> {
+  return openPaired(
+    { runId, workspaceId: workspace.workspaceId },
+    name,
+    workBranchName(workspace.workRef),
+    cloudBotOpenFailureCopy
+  )
+}
+
+function savedWorkFailureCopy(failure: CloudBotsFailure): string {
+  if (failure.code === 'not_found') {
+    return translate('cloudBots.saved.gone', 'That old workspace is gone, so it can’t be opened.')
+  }
+  return cloudBotsFailureCopy(failure, translate)
+}
+
+/**
+ * Open the caller's kept old workspace after a handback (`open_saved_work`, DESIGN 13.19): the same
+ * pairing path, read-only. Their unpushed work is there to copy; pushes from it are refused.
+ */
+export async function openCloudBotSavedWork(
+  target: { runId: string; workspaceId: string; sandboxId: string },
+  name: string
+): Promise<boolean> {
+  const ok = await openPaired(target, name, undefined, savedWorkFailureCopy)
+  if (ok) {
+    toast.info(
+      translate(
+        'cloudBots.saved.readOnly',
+        'Your old workspace is read-only. Copy what you need from it; pushes from it are refused.'
+      )
+    )
+  }
+  return ok
+}
+
+async function openPaired(
+  target: { runId: string; workspaceId: string; sandboxId?: string },
+  name: string,
+  branch: string | undefined,
+  failureCopy: (failure: CloudBotsFailure) => string
+): Promise<boolean> {
   const api = window.api.cloudBots
   if (!api) {
     return false
   }
-  const opened = await api.openWorkspace({ runId, workspaceId: workspace.workspaceId })
+  const opened = await api.openWorkspace(target)
   if (!opened.ok) {
-    toast.error(cloudBotOpenFailureCopy(opened.error))
+    toast.error(failureCopy(opened.error))
     return false
   }
   const added = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
@@ -59,12 +100,7 @@ export async function openCloudBotWorkspace(
   await window.api.cloudWorkspaces
     .bindEnvironment(opened.value.sandboxId, added.environment.id, opened.value.grantId)
     .catch(() => undefined)
-  const outcome = await connectAndReveal(
-    added.environment.id,
-    name,
-    {},
-    workBranchName(workspace.workRef)
-  )
+  const outcome = await connectAndReveal(added.environment.id, name, {}, branch)
   if (!outcome.ok) {
     toast.error(outcome.message)
   }
