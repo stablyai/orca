@@ -62,6 +62,8 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
+    /** `item add --for --from-item`: the request the named item was made for, which this one joins. */
+    fromItemKey?: string
   } & Pick<SendBotRequestArgs, 'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted'>
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -92,7 +94,7 @@ export async function sendToBot(
     db,
     ...mail,
     receiving,
-    acting,
+    acting: mail.fromItemKey ? { ...acting, fromItemKey: mail.fromItemKey } : acting,
     senderRunId: mail.routing.run?.id,
     senderPaneKey: mail.sender.paneKey ?? undefined,
     recordMutationReceipt: context.recordMutationReceipt,
@@ -143,7 +145,7 @@ async function admitBotRequestMail(
   asked: Pick<BotRequestRecord, 'askedInConversation'>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting } = args
-  const chain = botRequestChain(db, acting.sessionId, acting.turn)
+  const chain = botRequestChain(db, acting.sessionId, acting.turn, acting)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = () => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
