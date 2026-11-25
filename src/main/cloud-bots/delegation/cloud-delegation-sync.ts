@@ -98,8 +98,29 @@ async function readOne(
   try {
     return await deps.client.get(row.attempt_id)
   } catch (error) {
+    if (error instanceof CloudDelegationError && error.code === 'not_found') {
+      // Orca Cloud keeps a result 90 days; one gone since then settles the Task as expired.
+      return expiredAttempt(row)
+    }
     deferCloudDelegation(deps.db, row.dispatch_id, errorText(error), deps.now())
     return null
+  }
+}
+
+function expiredAttempt(row: CloudDelegationRow): DelegationAttempt {
+  const now = Date.now()
+  return {
+    attemptId: row.attempt_id,
+    state: 'lost',
+    consumer: row.consumer,
+    consumerGeneration: row.consumer_generation,
+    consumedGeneration: null,
+    failure: {
+      code: 'expired',
+      message: 'Orca Cloud no longer has this result: it keeps one for 90 days.'
+    },
+    createdAt: now,
+    updatedAt: now
   }
 }
 

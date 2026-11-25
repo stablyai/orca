@@ -262,6 +262,17 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
     expect(delegationPhase(attempt)).toBe('working')
   })
 
+  it('a result Orca Cloud has removed settles the Task as expired, and nothing is left owed', async () => {
+    const { run, attemptId, dispatchId, taskId } = reserve()
+    await sync()
+    sc.attempts.delete(attemptId)
+    await sync()
+    expect(db.getTask(taskId)?.status).toBe('failed')
+    expect(db.getMessageById(delegationMailId(attemptId))?.subject).toContain('expired')
+    expect(getCloudDelegation(db, dispatchId)).toMatchObject({ state: 'settled', consume_owed: 0 })
+    expect(workerDoneMail(run.id)).toHaveLength(1)
+  })
+
   it('a Run reset since the start receives nothing, and the attempt is still acked', async () => {
     const { run, attemptId } = reserve()
     await sync()
