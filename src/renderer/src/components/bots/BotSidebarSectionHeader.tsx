@@ -10,6 +10,7 @@ import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from './BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
+import { BotsNeedsYouInboxButton } from './needs-you-inbox/BotsNeedsYouInboxButton'
 import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
@@ -96,6 +97,7 @@ export function BotSidebarSectionHeader({
       actions={
         collapsed ? null : (
           <>
+            {!windowScoped ? <BotsNeedsYouInboxButton sectionListsBots={hasEntries} /> : null}
             {hasEntries || windowScoped ? (
               <BotSidebarHeaderTools
                 entries={savedEntries}
