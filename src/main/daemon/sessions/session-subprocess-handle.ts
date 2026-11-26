@@ -50,6 +50,8 @@ export type SubprocessHandle = {
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
   onInputClosed?(cb: (reason: string) => void): void
+  /** Fires once when a resize throws but input stays open (ConPTY after its root exits). */
+  onResizeFailed?(cb: (error: string) => void): void
   resize(cols: number, rows: number): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true

@@ -55,6 +55,7 @@ export function createDaemonPtySubprocessHandle(args: {
   let masterRetiredTimer: ReturnType<typeof setTimeout> | null = null
   let inputClosedNotified = false
   let inputClosedListener: ((reason: string) => void) | null = null
+  let resizeFailedListener: ((error: string) => void) | null = null
   const notifyInputClosed = (reason: string): void => {
     if (dead || inputClosedNotified) {
       return
@@ -183,17 +184,23 @@ export function createDaemonPtySubprocessHandle(args: {
     onInputClosed: (cb) => {
       inputClosedListener = cb
     },
+    onResizeFailed: (cb) => {
+      resizeFailedListener = cb
+    },
     resize: (cols, rows) => {
       if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
         proc.resize(cols, rows)
-      } catch {
-        // ConPTY throws only once the root exits; its input pipe stays open while clients remain.
+      } catch (error) {
         if (process.platform !== 'win32' || runsOnWinpty(proc)) {
           failIo('resize')
+          return
         }
+        // ConPTY throws only once the root exits; its input pipe stays open while clients remain.
+        resizeFailedListener?.(error instanceof Error ? error.message : String(error))
+        resizeFailedListener = null
       }
     },
     // WindowsTerminal also wires _socket to the ConPTY conout pipe, so pausing backpressures the child.

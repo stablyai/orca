@@ -19,17 +19,21 @@ export function trackSessionInput(
 ): void {
   const path: SessionInputPath = { subprocess, viewer: null }
   inputPaths.set(session, path)
+  const reportSafely = (event: string, details: Record<string, unknown>): void => {
+    try {
+      report?.(event, { sessionId: session.sessionId, ...details })
+    } catch {
+      // Diagnostics must never stop the viewer from learning input is gone.
+    }
+  }
   subprocess.onInputClosed?.((reason) => {
     if (!session.isAlive) {
       return
     }
-    try {
-      report?.('pty-input-closed', { sessionId: session.sessionId, reason })
-    } catch {
-      // Diagnostics must never stop the viewer from learning input is gone.
-    }
+    reportSafely('pty-input-closed', { reason })
     path.viewer?.onInputClosed?.(session.incarnationId)
   })
+  subprocess.onResizeFailed?.((error) => reportSafely('pty-resize-failed', { error }))
 }
 
 /** Attach replaces every earlier viewer, so only the latest one is told. */
