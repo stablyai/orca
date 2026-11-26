@@ -1,5 +1,6 @@
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { endedChatTurnRow } from '../external-conversations/external-conversation-turn-opener'
+import { withContinuation } from './bot-turn-continuation'
 import {
   readBotActingTurnWithin,
   type BotActingTurn,
@@ -48,7 +49,8 @@ export async function readNewestBotActingTurn(
     )
     if (turn) {
       const newest = items.findLast(isRootTurnRecord)
-      return newest ? { ...turn, turnItemId: newest.itemId } : turn
+      const read = withContinuation(turn, items, snapshot.submissions, lookups)
+      return newest ? { ...read, turnItemId: newest.itemId } : read
     }
   }
 }

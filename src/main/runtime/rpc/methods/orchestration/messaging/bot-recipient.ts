@@ -15,6 +15,8 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/bot-acts-for'
+import { continuedRequestStores, readContinuedRequest } from './bot-continued-request'
+import type { BotTurnContinues } from './bot-request-chain'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
@@ -131,6 +133,8 @@ export type ActingSender = {
   sessionless?: true
   /** The sending worker's own Dispatch, whoever started it. */
   dispatchId?: string
+  /** The earlier request a bot's turn continues, whose key its requests keep (bot-continued-request.ts). */
+  continues?: BotTurnContinues | null
 }
 
 const OWNER_TURN: BotActingTurn = {
@@ -273,7 +277,19 @@ async function readOwnActingSender(
   const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
   // The owner's own chat is the owner's; its turn still names the request, for dedupe and its chain.
   return bot
-    ? { sessionId: callerSessionId, bot, turn, conversation, triggeredBy }
+    ? {
+        sessionId: callerSessionId,
+        bot,
+        turn,
+        conversation,
+        triggeredBy,
+        continues: await readContinuedRequest(
+          db,
+          continuedRequestStores(runtime, callerSessionId),
+          callerSessionId,
+          turn
+        )
+      }
     : {
         sessionId: callerSessionId,
         bot: null,

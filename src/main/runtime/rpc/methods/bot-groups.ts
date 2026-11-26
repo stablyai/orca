@@ -14,6 +14,8 @@ import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registr
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { typedByOwner } from '../../../bots/bot-typed-in-orca'
+import { typedByOf } from '../callers/rpc-caller-typed-by'
 import { defineMethod, type RpcContext } from '../core'
 
 async function botGroups(runtime: OrcaRuntimeService) {
@@ -142,7 +144,8 @@ export const BOT_GROUP_METHODS = [
       const groups = await botGroups(context.runtime)
       return {
         message: await groups.send(params, {
-          local: context.caller?.kind === 'desktop'
+          local: context.caller?.kind === 'desktop',
+          typedByOwner: typedByOwner(typedByOf(context))
         })
       }
     }

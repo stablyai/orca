@@ -1,11 +1,13 @@
 // #49022 rebased onto #53390: `bot item add` in the bot's own chat reads its calling turn once, and
 // takes where its work started, whom it acts for and the request it acts on all from that read. Only
-// a turn that read can't settle (a worker's report woke it) is read again, as the send path reads it.
+// a turn that read can't settle (a worker's report or Orca's own continue opened it) is read again,
+// as the send path reads it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -58,13 +60,26 @@ const REPORT_TURN = [
   }),
   turn('t2', 'm2', 2001)
 ]
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a submission with only the fields the reader reads.
-const TYPED_IN_ORCA = {
-  clientMessageId: 'send-u1',
-  providerItemId: 'u1',
-  origin: 'client',
-  source: { kind: 'user' }
-} as AgentJournalSubmission
+// Orca's own continue after a restart: a host send its restart continuation noted as continued.
+const CONTINUE_TURN = [
+  row('r3', 3000, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Resume.' }] }),
+  row(
+    agentJournalItemKey({ provider: 'orca', clientMessageId: 'restart-continuation:home:3' }),
+    3001,
+    {
+      kind: 'status',
+      text: 'Continued after restart'
+    }
+  ),
+  turn('t3', 'r3', 3002)
+]
+const sent = (itemId: string, by: Partial<AgentJournalSubmission>): AgentJournalSubmission =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a submission with only the fields the reader reads.
+  ({ clientMessageId: `send-${itemId}`, providerItemId: itemId, ...by }) as AgentJournalSubmission
+const SENDS = [
+  sent('u1', { origin: 'client', source: { kind: 'user' } }),
+  sent('r3', { origin: 'host' })
+]
 
 const harness = createOrchestrationRpcHarness()
 let store: BotItemsStore
@@ -78,7 +93,7 @@ beforeEach(() => {
     // The newest `latestTurns` turns, as the journal's index reads them.
     operationWindow: async ({ latestTurns }: { latestTurns: number }) => ({
       complete: latestTurns >= turns.length,
-      snapshot: { items: turns.slice(-latestTurns).flat(), submissions: [TYPED_IN_ORCA] }
+      snapshot: { items: turns.slice(-latestTurns).flat(), submissions: SENDS }
     })
   }
   io.spy('rpc', reads, 'operationWindow')
@@ -134,4 +149,11 @@ it('reads the calling turn once for whom an item acts for and the request it cam
   expect(io.delta(before).rpc).toBe(2)
   expect(store.madeActsFor(later)).toBeNull()
   expect(store.madeFacts([later]).origins[later]?.rootKey).toBe(`${HOME}:u1`)
+
+  // Orca's own continue: read again, so the item keeps the request of the turn it resumes.
+  turns = [OWNER_TURN, CONTINUE_TURN]
+  before = io.read()
+  const resumed = await add()
+  expect(io.delta(before).rpc).toBe(2)
+  expect(store.madeFacts([resumed]).origins[resumed]?.rootKey).toBe(`${HOME}:u1`)
 })

@@ -12,6 +12,7 @@ import {
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { withContinuation } from '../../../../../bots/bot-turn-continuation'
 import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
@@ -55,19 +56,24 @@ async function readNewestTurn(
     throw err
   })
   const requestIdsOf = (id: string) => requestIdsOfMail(db, id)
-  const turn = readBotActingTurnWithin(
-    snapshot.items,
-    {
-      requestIdsOf,
-      botRequestActsFor: (id) => botRequestActsFor(db, id),
-      conversationActsFor: recorded ?? [],
-      automationPlace: () => null,
-      conversationWorkspaceId: conversation ? workspaceOfConversation(conversation) : null
-    },
-    snapshot.submissions,
-    null
-  )!
-  const last = snapshot.items.findLast(isRootTurnRecord)
+  const lookups = {
+    requestIdsOf,
+    botRequestActsFor: (id: string) => botRequestActsFor(db, id),
+    conversationActsFor: recorded ?? [],
+    automationPlace: () => null,
+    conversationWorkspaceId: conversation ? workspaceOfConversation(conversation) : null
+  }
+  const { items, submissions } = snapshot
+  const last = items.findLast(isRootTurnRecord)
+  const turn = {
+    ...withContinuation(
+      readBotActingTurnWithin(items, lookups, submissions, null)!,
+      items,
+      submissions,
+      lookups
+    ),
+    ...(last ? { turnItemId: last.itemId } : {})
+  }
   const msg = last ? null : snapshot.items.findLast(isRootUserMessage)
   const newestWindow = last
     ? (turnMessages(snapshot.items, snapshot.submissions, [last])[0] ?? [])
@@ -102,7 +108,8 @@ export async function readBotTurnStart(
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
   /** The turn when this read alone settles the request it acts on, as the send path's wider read
-   *  would (a message or request opened the newest turn); null when only that read can tell. */
+   *  would (a message or request opened the newest turn, not Orca's own continue); null when only
+   *  that read can tell. */
   chainTurn: BotActingTurn | null
 }> {
   const mode = botId && chatId !== null ? 'slack' : false
@@ -136,7 +143,8 @@ export async function readBotTurnStart(
     place: turn.originPlace ?? null,
     actsFor: firm ? requestAskersOf(turn) : null,
     slackOrigin,
-    chainTurn: turn.rootItemId !== null && turn.readBack !== true ? turn : null
+    chainTurn:
+      turn.rootItemId !== null && turn.readBack !== true && turn.openedByOrca !== true ? turn : null
   }
 }
 

@@ -5,8 +5,8 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { turnGroupOperation } from './bot-group-turn-operation'
-import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { servedGroupOperation, turnGroupOperation } from './bot-group-turn-operation'
+import { groupTurnLine } from './bot-group-turn-request'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -19,8 +19,7 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
-  peerAskTurn,
-  rootOf
+  peerAskTurn
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
 
@@ -60,18 +59,14 @@ export async function groupPeerScope(
   const sent = sending.turnItemId
     ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
-  const rootOperation = submission && botGroupSendOperation(submission)
-  const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
-  // Mail keeps its request root. A person steering another person post supplies the new instruction.
-  const joined =
-    rootOperation && sent && sent !== rootOperation && person(rootOperation) && person(sent)
+  const opened = submission ? botGroupSendOperation(submission) : null
   const operationId =
-    (submission && botGroupOrcaContinue(submission)) || joined ? sent : rootOperation
-  const message = operationId ? groups.store.operationMessage(operationId) : null
-  const turn = message?.turns.find(
-    (turn) => turn.operationId === operationId && turn.sessionId === sessionId
-  )
-  const root = message ? rootOf(message) : null
+    submission && botGroupOrcaContinue(submission)
+      ? sent
+      : servedGroupOperation(groups, { groupId: group.id, threadId }, opened, sent)
+  const line = groupTurnLine(groups.store, sessionId, operationId)
+  const root = line?.root ?? null
+  const turn = line?.turn
   if (!root || !turn || !activeAt(group, sessionId, root.rootSequence)) {
     throw new Error('The original group request is stopped or cannot be verified.')
   }

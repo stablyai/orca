@@ -137,6 +137,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     images: z.array(BotGroupMessageImageSchema).optional(),
     /** The post is this command, which each turn runs instead of reading the room. */
     command: AgentJournalMessageCommandSchema.optional().catch(undefined),
+    /** Posted at the host's own window; absent for a paired device (its account is only a claim),
+     *  anyone else, an automation's post and lines older builds saved. Only such a post's words are kept. */
+    typedByOwner: z.literal(true).optional().catch(undefined),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),

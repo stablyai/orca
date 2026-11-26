@@ -97,7 +97,8 @@ function operationRoot(
       }
 }
 
-function requestScope(request: { record: string }): BotGroupPeerScope | null {
+/** The room request a bot request's record names; null for a request sent outside a room. */
+export function requestScope(request: { record: string }): BotGroupPeerScope | null {
   const parsed: unknown = JSON.parse(request.record)
   const scope = BotGroupPeerScopeSchema.safeParse(
     typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null

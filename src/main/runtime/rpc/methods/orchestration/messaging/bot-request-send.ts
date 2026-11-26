@@ -116,7 +116,8 @@ async function admitBotRequestMail(
   asked: Pick<BotRequestRecord, 'askedInConversation'>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting, teammate } = args
-  const chain = botRequestChain(db, acting.sessionId, acting.turn, args)
+  const { continues } = acting
+  const chain = botRequestChain(db, acting.sessionId, acting.turn, { ...args, continues })
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {

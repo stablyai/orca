@@ -6,7 +6,7 @@ import type { JournalSqlReads } from '../native-chat/agent-session-journal/journ
 
 /** The group operation one of a member's turns runs, owned by that member, or null. */
 export async function turnGroupOperation(
-  groups: BotGroupRuntime,
+  groups: Pick<BotGroupRuntime, 'store'>,
   sessionId: string,
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string
@@ -35,6 +35,20 @@ export async function turnGroupOperation(
         ?.turns.some((turn) => turn.operationId === operationId && turn.sessionId === sessionId)
     : false
   return owned ? operationId : null
+}
+
+/** The operation whose request a member's turn serves, of the one that opened it and the one it runs
+ *  (`turnGroupOperation`): mail keeps its request, and a person's post steered into another person's
+ *  post supplies the new instruction. */
+export function servedGroupOperation(
+  groups: Pick<BotGroupRuntime, 'store'>,
+  room: Parameters<typeof botGroupRoomTakesOver>[1],
+  opened: string | null,
+  running: string | null
+): string | null {
+  const person = botGroupRoomTakesOver(groups, room)
+  const joined = opened && running && running !== opened && person(opened) && person(running)
+  return joined ? running : opened
 }
 
 /** For a turn no send opened (a background task's end woke the member), the operation of the
