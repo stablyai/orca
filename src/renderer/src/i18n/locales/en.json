@@ -9304,6 +9304,7 @@
           "jiraIssue": "Jira issue",
           "91dfc653e8": "GitHub ticket",
           "host": "Host",
+          "projectName": "Project name",
           "cc17bd443b": "Detailed",
           "0f9b959b31": "PR",
           "e029a2d775": "Status",
