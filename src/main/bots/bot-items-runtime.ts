@@ -27,6 +27,7 @@ import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-sche
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { isHomeChat } from './bot-home-chat-name'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -48,15 +49,6 @@ export type BotItemsHostDeps = {
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
-}
-
-function isHomeChat(
-  bot: Pick<Bot, 'chatSessionId'> | undefined,
-  chatId: string,
-  root: (id: string) => string
-): boolean {
-  const home = bot?.chatSessionId
-  return home ? root(home) === chatId : false
 }
 
 export class BotItemsHost {
@@ -222,6 +214,16 @@ export class BotItemsHost {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+      // Items linking these (`item:`) show their title and status, so they re-read too.
+      void this.openedStore()
+        ?.itemsLinkingItems(items.map((item) => item.uid))
+        .then((linking) => {
+          const linkers = botItemsChangeScope(linking)
+          if (linkers) {
+            this.deps.notify(linkers)
+          }
+        })
+        .catch(warn)
     }
   }
 

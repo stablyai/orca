@@ -31025,7 +31025,8 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "watchingPr": "Watching PR #{{number}}"
+        "watchingPr": "Watching PR #{{number}}",
+        "itemMissing": "Item not found"
       },
       "menu": {
         "waiting": "Waiting…"

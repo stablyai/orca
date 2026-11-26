@@ -1,8 +1,8 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../shared/bot-types'
-import { botItemEventId, type BotItem, type BotItemLinkedItem } from '../../shared/bots/bot-items'
+import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-ask'
-import type { BotItemLinkJoin } from './bot-items-link-join'
+import { linkedItemView, type BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -25,17 +25,6 @@ export async function botItemViewsFromRows(
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const nameOf = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? null
-  const linkedItem = (uid: string): BotItemLinkedItem | null => {
-    const row = rows.linked[uid]
-    return row
-      ? {
-          number: row.number,
-          owner: { botId: row.ownerBotId, name: nameOf(row.ownerBotId) },
-          title: row.title,
-          status: row.status
-        }
-      : null
-  }
   return items.map((given): BotItem => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]
@@ -59,7 +48,11 @@ export async function botItemViewsFromRows(
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
-        deps.join.linkView(link, workers.get(link.ref), linkedItem(link.ref))
+        deps.join.linkView(
+          link,
+          workers.get(link.ref),
+          linkedItemView(rows.linked[link.ref], nameOf)
+        )
       ),
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),
