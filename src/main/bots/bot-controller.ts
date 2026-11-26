@@ -43,8 +43,9 @@ export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
 export type BotControllerDependencies = {
   getStore: () => RuntimeStore | null
   /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
-   *  or removed with it, which the project catalog also announces. */
-  notifyBotsWritten: (catalogChanged: boolean) => void
+   *  or removed with it, which the project catalog also announces. `botId`: the bot saved or removed,
+   *  so with `catalogChanged` its name changed or went. */
+  notifyBotsWritten: (catalogChanged: boolean, botId?: string) => void
   /** The project-group controller's own create, so path checks match any folder workspace's. */
   createFolderWorkspace: (input: {
     projectGroupId: string
@@ -254,7 +255,7 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
-      this.deps.notifyBotsWritten(next.name !== bot.name)
+      this.deps.notifyBotsWritten(next.name !== bot.name, next.id)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }
@@ -348,7 +349,7 @@ export class BotController {
       store.removeBot(bot)
       await persistBotStore(store)
       this.deps.forgetBot?.(bot.id)
-      this.deps.notifyBotsWritten(true)
+      this.deps.notifyBotsWritten(true, bot.id)
       return { deleted: true }
     })
   }

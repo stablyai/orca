@@ -80,9 +80,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   readonly bots = new BotController({
     getStore: () => this.store,
-    notifyBotsWritten: (catalogChanged) => {
+    notifyBotsWritten: (catalogChanged, botId) => {
       if (catalogChanged) {
         this.notifyReposChanged()
+      }
+      // A bot renamed or deleted: items linking its items show its name.
+      if (catalogChanged && botId) {
+        this.botItems.notifyLinking({ botId })
       }
       this.botWriteListeners.forEach((listener) => listener())
       this.botChangeNotices.changed({ kinds: ['bot'] })
@@ -118,7 +122,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         .catch(() => undefined)
       this.lookAround.forget(botId)
       void this.botWork.forgetBot(botId)
-      this.botItems.notifyLinking({ botId })
       this.bots.memory.removed(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
