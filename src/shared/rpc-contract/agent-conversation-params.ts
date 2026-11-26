@@ -49,3 +49,9 @@ export const AgentWaitParams = lazyZodSchema(() =>
     timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
   })
 )
+
+export const ChatCloseParams = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing chat ID')
+  })
+)

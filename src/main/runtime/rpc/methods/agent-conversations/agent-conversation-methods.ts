@@ -4,14 +4,16 @@ import {
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
-  AgentWaitParams
+  AgentWaitParams,
+  ChatCloseParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
   AgentShowResult,
-  AgentWaitResult
+  AgentWaitResult,
+  ChatCloseResult
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   agentConversationPlaces,
@@ -21,12 +23,15 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+import { closeAgentChat } from '../../../agent-conversations/agent-chat-close'
+import { requireStructuredCloseCapability } from '../structured-sessions/creation/structured-agent-session-gate'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+/** `orca agent list/show/read/send/wait` and `orca chat close`: agents by their Orca session ID.
+ *  `send` writes one message into a chat, kept under its request ID; `chat.close` closes a finished
+ *  chat. The rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.list',
@@ -69,5 +74,14 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
+  }),
+  defineMethod({
+    name: 'chat.close',
+    permission: 'workspace',
+    params: ChatCloseParams,
+    handler: async (params, ctx): Promise<ChatCloseResult> => {
+      requireStructuredCloseCapability(ctx)
+      return closeAgentChat(ctx, await resolveAgentConversation(ctx.runtime, params.id))
+    }
   })
 ]
