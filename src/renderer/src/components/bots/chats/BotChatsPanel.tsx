@@ -26,6 +26,8 @@ import {
 import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
+import { useBotChatArchiveScope } from './use-bot-chat-archive'
+import { BotChatsArchiveScope } from './BotChatsArchiveScope'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
@@ -155,6 +157,7 @@ export function BotChatsTab({
   const fold = (chatId: string, open: boolean, limit: number): void =>
     setWorkers((current) => new Map(current).set(chatId, { open, limit }))
   const { hostId, id: botId } = bot
+  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, hostId, botId)
   // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
   // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
   const person = botChatPickParam(botPersonPick(entries, picked))
@@ -175,7 +178,7 @@ export function BotChatsTab({
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+    botChatListView(listedChats, { steps, query, search, pick, held })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -276,6 +279,9 @@ export function BotChatsTab({
               />
             ) : null}
           </div>
+          {!searching ? (
+            <BotChatsArchiveScope value={chatScope} onChange={setChatScope} onReset={setSteps} />
+          ) : null}
         </div>
         <div
           ref={scroller}
@@ -353,6 +359,15 @@ export function BotChatsTab({
               <p className={NOTE}>{botChatMoreMatchesNote(t, moreMatches)}</p>
             ) : null}
             {!searching &&
+            chatScope === 'archived' &&
+            tree.state === 'ready' &&
+            !listedChats.length ? (
+              <p className={NOTE}>
+                {t('bots.chats.archivedEmpty', 'Archived chats show up here.')}
+              </p>
+            ) : null}
+            {!searching &&
+            chatScope === 'active' &&
             !noneFromPick &&
             tree.state === 'ready' &&
             (onlyHome || chats.length === 0) ? (

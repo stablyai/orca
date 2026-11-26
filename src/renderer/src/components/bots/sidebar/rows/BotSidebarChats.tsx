@@ -24,6 +24,7 @@ import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import { isBotChatArchived } from '#shared/bots/chat-tree/bot-chat-archive'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from '../../chat-tree/use-bot-chat-tree'
 import {
@@ -40,6 +41,7 @@ import {
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
+import { useBotChatArchive } from '../../chats/use-bot-chat-archive'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -145,6 +147,14 @@ export function BotSidebarChats({
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
+  const archive = useBotChatArchive()
+  const visibleChats = useMemo(
+    () =>
+      view.chats.filter(
+        (chatView) => !isBotChatArchived(archive, bot.hostId, bot.id, chatView.chat)
+      ),
+    [view.chats, archive, bot.hostId, bot.id]
+  )
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
   // focus first; checked against the chats listed as older now, so a row that lifted out never counts.
   const focusedOlderChat = useRef<string | null>(null)
@@ -157,7 +167,7 @@ export function BotSidebarChats({
   const { recent, older } = useBotSidebarOlderChats({
     bot,
     entryKey: botSidebarEntryKey(bot),
-    views: view.chats,
+    views: visibleChats,
     readChats: chats,
     workspaces: allWorkspaces,
     workspaceChats,
