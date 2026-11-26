@@ -1,0 +1,6 @@
+# robots.txt for the Orca web client.
+# The web client is served from whichever host runs it, so this default lets
+# crawlers index it. Adjust the rules to match your own deployment.
+
+User-agent: *
+Allow: /

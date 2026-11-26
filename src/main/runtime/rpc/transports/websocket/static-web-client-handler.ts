@@ -6,7 +6,7 @@ import { readBundledWebClientFiles } from '../../../../../shared/web-client/bund
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { LAYOUT_OWNER_META_NAME } from '../../../../../shared/workspace-layout/layout-owner-startup'
 
-const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
+const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html', '/robots.txt', '/sitemap.xml'])
 const STATIC_WEB_ALLOWED_PREFIXES = ['/assets/', '/cmaps/', '/standard_fonts/', '/wasm/']
 const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -16,9 +16,11 @@ const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.mjs', 'text/javascript; charset=utf-8'],
   ['.png', 'image/png'],
   ['.svg', 'image/svg+xml; charset=utf-8'],
+  ['.txt', 'text/plain; charset=utf-8'],
   ['.wasm', 'application/wasm'],
   ['.webp', 'image/webp'],
-  ['.woff2', 'font/woff2']
+  ['.woff2', 'font/woff2'],
+  ['.xml', 'application/xml; charset=utf-8']
 ])
 
 /** A server without a web client still answers plain HTTP, so callers fail fast instead of hanging. */
