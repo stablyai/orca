@@ -4,7 +4,6 @@ import { mainDeliveryBreadcrumbs } from './debug'
 import { toDroppedOutputSentinel } from './pending'
 import {
   isHiddenRendererPty,
-  isRendererRetainingGraphics,
   markHiddenRendererPty,
   recordHiddenPendingPtyDataDrop,
   shouldDropHiddenRendererPtyData,
@@ -15,6 +14,7 @@ import {
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
+import type { PendingPtyData } from './pty-pending-data-drain-contract'
 
 export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
@@ -75,15 +75,21 @@ export function revealHiddenRendererPty(
   return sent ? transition.hiddenDropEpisode : undefined
 }
 
-/** Records a dropped hidden pending entry and tells the renderer the pane printed. */
+/** Records a dropped hidden pending entry, tells the renderer the pane printed, and keeps its queries for the renderer. */
 export function dropHiddenPendingPtyData(
   session: PtyIpcSession,
   id: string,
-  pending: { data: string; droppedOutput?: true }
+  pending: PendingPtyData
 ): ReturnType<typeof recordHiddenPendingPtyDataDrop> {
   const drop = recordHiddenPendingPtyDataDrop(id, pending)
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)
+  }
+  // Gated bytes never queue, so main's model left every queued query to the renderer at ingestion.
+  const sentinel = pending.droppedOutput === true ? pending : toDroppedOutputSentinel(pending)
+  if (sentinel.data) {
+    session.setPendingPtyData(id, sentinel)
+    session.schedulePendingDataFlush(0)
   }
   return drop
 }
@@ -100,7 +106,6 @@ export function updateHiddenRendererPtyClaim(
   mainDeliveryBreadcrumbs.record(args.hidden === true ? 'gate-mark' : 'gate-unmark', {
     id: redactPtyIdForDiagnostics(args.id)
   })
-  const wasRetainingGraphics = isRendererRetainingGraphics(args.id)
   const wasDroppable = shouldDropHiddenRendererPtyData(args.id, session.getSettings?.())
   setRendererHiddenClaim(args.id, args.hidden === true, args.retainGraphics === true)
   if (args.hidden !== true) {
@@ -121,17 +126,9 @@ export function updateHiddenRendererPtyClaim(
   const pending = session.pendingData.get(args.id)
   if (pending && transition.droppable) {
     session.pendingData.delete(args.id)
-    // Queries queued while retaining were assigned to the renderer at ingestion.
-    if (wasRetainingGraphics) {
-      const sentinel = pending.droppedOutput === true ? pending : toDroppedOutputSentinel(pending)
-      if (sentinel.data) {
-        session.setPendingPtyData(args.id, sentinel)
-        session.schedulePendingDataFlush(0)
-      }
-    }
-    session.updateProducerFlowControl(args.id)
     session.pendingOverflowMarkedPtys.delete(args.id)
     const drop = dropHiddenPendingPtyData(session, args.id, pending)
+    session.updateProducerFlowControl(args.id)
     if (drop.shouldEmitRestoreMarker) {
       sendModelRestoreNeededMarker(
         session,
