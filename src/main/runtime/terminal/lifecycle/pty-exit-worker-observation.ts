@@ -65,7 +65,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         lastOutput,
         options.processDeathCertified === true
       )
-      // Bookkeeping only: a database that refuses the update leaves the row as it was.
+      // Bookkeeping only: a database that refuses the update leaves the row as it was, which the
+      // exit path above does not wait for. Let no failure here skip the rest of the exit.
       try {
         db.settleExternallyEndedWorkerTerminals(processIncarnation)
       } catch (error) {
