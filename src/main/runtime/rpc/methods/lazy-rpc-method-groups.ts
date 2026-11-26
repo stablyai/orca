@@ -143,7 +143,8 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   group(
     ['agent.'],
     async () =>
-      (await import('./agent-conversations/agent-conversation-methods')).AGENT_CONVERSATION_METHODS
+      (await import('./agent-conversations/agent-conversation-methods')).AGENT_CONVERSATION_METHODS,
+    { exactNames: ['chat.close'] }
   ),
   group(
     ['nativeChat.'],
