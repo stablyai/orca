@@ -190,7 +190,10 @@ export function createDaemonPtySubprocessHandle(args: {
       try {
         proc.resize(cols, rows)
       } catch {
-        failIo('resize')
+        // ConPTY input has its own pipe; resize throws once the root exits while other clients still read it.
+        if (process.platform !== 'win32') {
+          failIo('resize')
+        }
       }
     },
     // WindowsTerminal also wires _socket to the ConPTY conout pipe, so pausing backpressures the child.
