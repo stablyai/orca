@@ -1,4 +1,5 @@
-import type { CrossStoreParentRef, WorkspaceLineage } from '../lineage-types'
+import type { CrossStoreWorkspaceLineage, WorkspaceLineage } from '../lineage-types'
+import { newLineageRecord, setLineageRecordKey } from './lineage-record-census'
 import { isCrossStoreWorkspaceLineage } from './cross-store-lineage-records'
 import type { PersistedState } from '../../orca-profiles/persisted-state-types'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
@@ -94,26 +95,28 @@ export class LineageUncertaintyKeyIndex {
 
 /** Marks a child before its saved parent evidence is erased or replaced, when that evidence is a
  *  folder edge: its same-store folder row, or its cross-store link (saved by the child's store
- *  only) to a folder in another store, or one this build cannot read. `keepCrossStoreParent` is the
- *  parent a cross-store rewrite saves again, which leaves that link's evidence in place. */
+ *  only) to a folder in another store, or one this build cannot read. `keep` is the cross-store link
+ *  a rewrite saves in its place; only the same association (same child instance, same parent store,
+ *  workspace and instance) leaves that link's evidence in place. `host` is the child's host as the
+ *  caller proved it before deleting the metadata or catalog row that would otherwise decide it. */
 export function preserveFolderLineageUncertainty(
   state: State,
   childKey: string,
-  keepCrossStoreParent?: CrossStoreParentRef
+  options: { keep?: CrossStoreWorkspaceLineage; host?: string | null } = {}
 ): void {
   const rows: Record<string, WorkspaceLineage | undefined> = state.workspaceLineageByChildKey ?? {}
   if (
     rows[childKey]?.parentWorkspaceKey?.startsWith('folder:') ||
-    crossStoreFolderEvidence(state.crossStoreLineageByChildKey, childKey, keepCrossStoreParent)
+    crossStoreFolderEvidence(state.crossStoreLineageByChildKey, childKey, options.keep)
   ) {
-    markLineageUncertainty(state, childKey)
+    markLineageUncertainty(state, childKey, options.host)
   }
 }
 
 function crossStoreFolderEvidence(
   saved: Readonly<Record<string, unknown>> | undefined,
   childKey: string,
-  keep: CrossStoreParentRef | undefined
+  keep: CrossStoreWorkspaceLineage | undefined
 ): boolean {
   if (!saved || !Object.hasOwn(saved, childKey)) {
     return false
@@ -126,27 +129,45 @@ function crossStoreFolderEvidence(
     link.parent.workspaceKey.startsWith('folder:') &&
     !(
       keep &&
-      keep.installationId === link.parent.installationId &&
-      keep.workspaceKey === link.parent.workspaceKey
+      keep.childWorkspaceKey === link.childWorkspaceKey &&
+      keep.childInstanceId === link.childInstanceId &&
+      keep.parent.installationId === link.parent.installationId &&
+      keep.parent.workspaceKey === link.parent.workspaceKey &&
+      keep.parent.instanceId === link.parent.instanceId
     )
   )
 }
 
 /** Marks a child whose folder-parent evidence is about to go, wherever that evidence was saved: the
- *  host is the child's single owning host, or null (every host) when that is not certain. */
+ *  host is `provenHost` when the caller proved it, else the child's single owning host, or null
+ *  (every host) when that is not certain. */
 export function markLineageUncertainty(
   state: Pick<State, 'workspaceLineageUncertaintyByChild' | 'worktreeMeta' | 'repos'>,
-  childKey: string
+  childKey: string,
+  provenHost?: string | null
 ): void {
-  const markers = (state.workspaceLineageUncertaintyByChild ??= {})
+  const markers = (state.workspaceLineageUncertaintyByChild ??= newLineageRecord())
   const child = parseWorkspaceKey(childKey)
   if (!child || child.type !== 'worktree') {
-    markers[UNKNOWN_LINEAGE_KEY] = true
+    setLineageRecordKey(markers, UNKNOWN_LINEAGE_KEY, true)
     return
   }
-  const repos = state.repos.filter((repo) => repo.id === getRepoIdFromWorktreeId(child.worktreeId))
+  setLineageRecordKey(
+    markers,
+    JSON.stringify([
+      provenHost === undefined ? inferredHost(state, child.worktreeId) : provenHost,
+      childKey
+    ]),
+    true
+  )
+}
+
+function inferredHost(
+  state: Pick<State, 'worktreeMeta' | 'repos'>,
+  worktreeId: string
+): string | null {
+  const repos = state.repos.filter((repo) => repo.id === getRepoIdFromWorktreeId(worktreeId))
   const owners = new Set(repos.map(getRepoExecutionHostId))
-  const metaHost = state.worktreeMeta[child.worktreeId]?.hostId
-  const host = owners.size === 1 && (!metaHost || owners.has(metaHost)) ? [...owners][0]! : null
-  markers[JSON.stringify([host, childKey])] = true
+  const metaHost = state.worktreeMeta[worktreeId]?.hostId
+  return owners.size === 1 && (!metaHost || owners.has(metaHost)) ? [...owners][0]! : null
 }

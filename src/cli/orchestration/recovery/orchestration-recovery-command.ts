@@ -6,7 +6,9 @@ export function resolveOrchestrationCliExecutable(
   if (configured) {
     return configured
   }
-  if (env.ORCA_DEV_REPO_ROOT) {
+  // The external orca-dev wrapper sets no ORCA_CLI_COMMAND or ORCA_DEV_REPO_ROOT; its own provenance
+  // flag is what says this CLI runs as orca-dev.
+  if (env.ORCA_DEV_REPO_ROOT || env.ORCA_DEV_CLI_INVOCATION === '1') {
     return 'orca-dev'
   }
   return platform === 'linux' ? 'orca-ide' : 'orca'

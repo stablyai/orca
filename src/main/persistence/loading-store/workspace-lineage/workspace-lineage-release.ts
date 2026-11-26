@@ -1,3 +1,4 @@
+import { deleteLineageRecordKey } from '../../../../shared/worktree/lineage/lineage-record-census'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceLineage } from '../../../../shared/worktree/lineage-types'
@@ -23,7 +24,7 @@ export function releaseMatchingLineage<L extends { childWorkspaceKey: WorkspaceK
   }
   const released = matched.map((lineage) => lineage.childWorkspaceKey)
   for (const childKey of released) {
-    delete saved?.[childKey]
+    deleteLineageRecordKey(saved, childKey)
   }
   if (released.length > 0) {
     save()

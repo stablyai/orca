@@ -1,3 +1,4 @@
+import { deleteLineageRecordKey } from '../../../../shared/worktree/lineage/lineage-record-census'
 import type { WorkspaceLineage } from '../../../../shared/worktree/lineage-types'
 import {
   type WorkspaceKey,
@@ -10,13 +11,13 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 export function removeFolderLineageRows(state: PersistedState, folderWorkspaceId: string): boolean {
   const folderKey = folderWorkspaceKey(folderWorkspaceId)
   // A cross-store record moves or drops with its child only.
-  delete state.crossStoreLineageByChildKey?.[folderKey]
+  deleteLineageRecordKey(state.crossStoreLineageByChildKey, folderKey)
   const rows: Record<string, WorkspaceLineage | undefined> = state.workspaceLineageByChildKey
   let released = false
   for (const childKey in rows) {
     if (rows[childKey]?.parentWorkspaceKey === folderKey) {
       preserveFolderLineageUncertainty(state, childKey)
-      delete rows[childKey]
+      deleteLineageRecordKey(state.workspaceLineageByChildKey, childKey as WorkspaceKey)
       released = true
     }
   }
@@ -26,6 +27,6 @@ export function removeFolderLineageRows(state: PersistedState, folderWorkspaceId
 /** Drops a child's workspace-row and cross-store lineage, first keeping any folder-edge uncertainty. */
 export function releaseChildLineageRows(state: PersistedState, childKey: WorkspaceKey): void {
   preserveFolderLineageUncertainty(state, childKey)
-  delete state.workspaceLineageByChildKey[childKey]
-  delete state.crossStoreLineageByChildKey?.[childKey]
+  deleteLineageRecordKey(state.workspaceLineageByChildKey, childKey)
+  deleteLineageRecordKey(state.crossStoreLineageByChildKey, childKey)
 }

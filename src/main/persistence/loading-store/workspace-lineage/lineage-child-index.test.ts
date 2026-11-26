@@ -103,15 +103,16 @@ it('caches a bounded overflow and rebuilds only for a larger budget', () => {
   for (const name of ['a', 'b', 'c']) {
     addChild(store, `p::/p/${name}`, name, 'p::/p/work', 'primary')
   }
-  // Three raw rows plus their three workspace rows.
+  // Three raw rows plus their three workspace rows: the Store's counts give the exact total,
+  // with no record enumerated.
   const overflow = store.getLineageChildIndex(2)
-  expect(overflow).toMatchObject({ size: 3, overflow: true })
-  // Already proves more than any budget below 3; no rebuild.
+  expect(overflow).toMatchObject({ size: 6, overflow: true })
+  // Already proves more than any budget below 6; no rebuild.
   expect(store.getLineageChildIndex(1)).toBe(overflow)
-  expect(store.getLineageChildIndex(2)).toBe(overflow)
+  expect(store.getLineageChildIndex(5)).toBe(overflow)
   const complete = store.getLineageChildIndex(6)
   expect(complete).toMatchObject({ size: 6, overflow: false })
   expect(store.getLineageChildIndex(0)).toBe(complete)
   addChild(store, 'p::/p/d', 'd', 'p::/p/work', 'primary')
-  expect(store.getLineageChildIndex(6)).toMatchObject({ size: 7, overflow: true })
+  expect(store.getLineageChildIndex(6)).toMatchObject({ size: 8, overflow: true })
 })

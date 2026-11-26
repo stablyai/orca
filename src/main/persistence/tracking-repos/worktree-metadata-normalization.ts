@@ -1,3 +1,7 @@
+import {
+  deleteLineageRecordKey,
+  newLineageRecord
+} from '../../../shared/worktree/lineage/lineage-record-census'
 import { preserveFolderLineageUncertainty } from '../../../shared/worktree/lineage/lineage-uncertainty'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -35,8 +39,8 @@ export const STALE_DURABLE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 export function gcStaleWorktreeMeta(state: PersistedState): number {
   // Corrupt null maps override merged defaults and would throw during companion deletion.
   state.worktreeMeta ??= {}
-  state.worktreeLineageById ??= {}
-  state.workspaceLineageByChildKey ??= {}
+  state.worktreeLineageById ??= newLineageRecord()
+  state.workspaceLineageByChildKey ??= newLineageRecord()
   const repoById = new Map<string, (typeof state.repos)[number]>()
   for (const repo of state.repos) {
     repoById.set(repo.id, repo)
@@ -90,10 +94,10 @@ export function gcStaleWorktreeMeta(state: PersistedState): number {
       continue
     }
     delete state.worktreeMeta[key]
-    delete state.worktreeLineageById[key]
+    deleteLineageRecordKey(state.worktreeLineageById, key)
     preserveFolderLineageUncertainty(state, worktreeWorkspaceKey(key))
-    delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(key)]
-    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(key)]
+    deleteLineageRecordKey(state.workspaceLineageByChildKey, worktreeWorkspaceKey(key))
+    deleteLineageRecordKey(state.crossStoreLineageByChildKey, worktreeWorkspaceKey(key))
     // Remove identity aliases too or future worktrees at the same path could inherit dead metadata.
     removeWorktreeMetadataForHost(state, key, LOCAL_EXECUTION_HOST_ID)
     removed++
@@ -135,8 +139,8 @@ export function normalizeWorktreeLinkedItemMetadata(state: PersistedState): bool
   let changed =
     (state.worktreeLineageById as unknown) === null ||
     (state.workspaceLineageByChildKey as unknown) === null
-  state.worktreeLineageById ??= {}
-  state.workspaceLineageByChildKey ??= {}
+  state.worktreeLineageById ??= newLineageRecord()
+  state.workspaceLineageByChildKey ??= newLineageRecord()
   const rawWorktreeMeta = state.worktreeMeta as unknown
   if (
     typeof rawWorktreeMeta !== 'object' ||
@@ -148,11 +152,11 @@ export function normalizeWorktreeLinkedItemMetadata(state: PersistedState): bool
       Object.keys(state.workspaceLineageByChildKey).length > 0
     state.worktreeMeta = {}
     // Legacy lineage belongs to the discarded locator projection; canonical host state does not.
-    state.worktreeLineageById = {}
+    state.worktreeLineageById = newLineageRecord()
     for (const key in state.workspaceLineageByChildKey) {
       preserveFolderLineageUncertainty(state, key)
     }
-    state.workspaceLineageByChildKey = {}
+    state.workspaceLineageByChildKey = newLineageRecord()
     changed ||= rawWorktreeMeta !== undefined || hadLineage
   }
   for (const [key, meta] of Object.entries(state.worktreeMeta)) {
@@ -160,9 +164,9 @@ export function normalizeWorktreeLinkedItemMetadata(state: PersistedState): bool
     if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) {
       delete state.worktreeMeta[key]
       // Legacy lineage belongs to this corrupt locator row; canonical host state is independent.
-      delete state.worktreeLineageById[key]
+      deleteLineageRecordKey(state.worktreeLineageById, key)
       preserveFolderLineageUncertainty(state, worktreeWorkspaceKey(key))
-      delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(key)]
+      deleteLineageRecordKey(state.workspaceLineageByChildKey, worktreeWorkspaceKey(key))
       changed = true
       continue
     }

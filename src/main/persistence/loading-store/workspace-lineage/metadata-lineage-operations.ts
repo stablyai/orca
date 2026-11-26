@@ -1,8 +1,7 @@
+import { deleteLineageRecordKey, saveWorkspaceRow, setLineageRecordKey } from './lineage-writes'
 import { releaseChildLineageRows, removeFolderLineageRows } from './folder-lineage-erasure'
-import { preserveFolderLineageUncertainty } from '../../../../shared/worktree/lineage/lineage-uncertainty'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
-
 import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import { toWorkspaceLineageRow } from '../../../../shared/worktree/lineage/worktree-lineage-workspace-row'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -191,7 +190,7 @@ export class MetadataLineageOperations {
       const { state } = this[metadataLineageOperationsContext].runtime
       releaseChildLineageRows(state, worktreeWorkspaceKey(worktreeId))
       delete state.worktreeMeta[worktreeId]
-      delete state.worktreeLineageById[worktreeId]
+      deleteLineageRecordKey(state.worktreeLineageById, worktreeId)
     }
     for (const partition of partitions) {
       removeWorkspaceSessionOwnerInPartition(
@@ -249,11 +248,10 @@ export class MetadataLineageOperations {
     if (!ownsRawIdBucket(state, target)) {
       return undefined
     }
-    releaseChildLineageRows(state, worktreeWorkspaceKey(target.id))
-    state.worktreeLineageById[target.id] = lineage
-    // A child has at most one parent record; the workspace row mirrors this link.
-    state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)] =
-      toWorkspaceLineageRow(lineage)
+    const childKey = worktreeWorkspaceKey(target.id) // One parent record; its row mirrors it.
+    releaseChildLineageRows(state, childKey)
+    setLineageRecordKey(state.worktreeLineageById, target.id, lineage)
+    setLineageRecordKey(state.workspaceLineageByChildKey, childKey, toWorkspaceLineageRow(lineage))
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
     return lineage
   }
@@ -264,7 +262,7 @@ export class MetadataLineageOperations {
       return
     }
     releaseChildLineageRows(state, worktreeWorkspaceKey(target.id))
-    delete state.worktreeLineageById[target.id]
+    deleteLineageRecordKey(state.worktreeLineageById, target.id)
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
@@ -301,9 +299,7 @@ export class MetadataLineageOperations {
    * setFolderParentLineage, which keeps the child to one parent. */
   setWorkspaceLineage(lineage: WorkspaceLineage): WorkspaceLineage {
     const state = this[metadataLineageOperationsContext].runtime.state
-    preserveFolderLineageUncertainty(state, lineage.childWorkspaceKey)
-    state.workspaceLineageByChildKey[lineage.childWorkspaceKey] = lineage
-    delete state.crossStoreLineageByChildKey?.[lineage.childWorkspaceKey]
+    saveWorkspaceRow(state, lineage)
     saveDomains(this, saved.WORKSPACE_LINEAGE_ROW_DOMAINS)
     return lineage
   }

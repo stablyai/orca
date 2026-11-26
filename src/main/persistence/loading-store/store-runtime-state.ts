@@ -3,6 +3,7 @@ import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { LineageChildIndex } from '../../../shared/orchestration/lineage-child-index'
+import { registerStateLineageRecords } from '../../../shared/worktree/lineage/lineage-record-census'
 import type {
   WorkspaceSessionOperationListener,
   WorkspaceSessionWriteListener
@@ -57,7 +58,16 @@ export type StoreRuntimeOptions = {
 }
 
 export class StoreRuntimeState {
-  state!: PersistedState
+  private stateValue!: PersistedState
+  /** Taking a state counts its lineage records once; Store writes keep those counts (see
+   *  lineage-record-census), so a report check can refuse an oversized record unread. */
+  get state(): PersistedState {
+    return this.stateValue
+  }
+  set state(next: PersistedState) {
+    this.stateValue = next
+    registerStateLineageRecords(next)
+  }
   readonly dataFile: string
   readonly storageAuthority: AutomationStorageAuthority
   readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined

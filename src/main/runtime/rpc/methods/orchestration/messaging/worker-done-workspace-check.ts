@@ -33,7 +33,7 @@ export function checkWorkerDoneWorkspacePrs(args: {
     message: workspacePrCopy.worker(
       displayPrRepo(ref),
       ref.number,
-      runtime.getTerminalOrchestrationCliCommand(terminal),
+      runtime.getTerminalOrchestrationCliTarget(terminal).cliCommand,
       primary,
       runtime.getOrchestrationWorkspaceSelectorArgument(terminal, primary)
     )

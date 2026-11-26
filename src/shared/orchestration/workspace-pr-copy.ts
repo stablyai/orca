@@ -1,5 +1,20 @@
 import { quoteStartupArg } from '../agent-launch/startup/tui-agent-startup-shell'
 import { displayPrRepo } from './workspace-pr-refs'
+/** Where a fresh follow-up's receipt sends the agent; valid only in a prompt with YOUR WORKSPACE. */
+export const FOLLOW_UP_ADOPT_POINTER =
+  'If you opened it, adopt it with the worktree adopt command under YOUR WORKSPACE above.'
+/** The same direction for a prompt Orca had to send without YOUR WORKSPACE. */
+export const FOLLOW_UP_ADOPT_FALLBACK =
+  'If you opened it, ask your coordinator how to adopt it; this prompt has no adopt command for your workspace.'
+
+/** A delivered prompt without YOUR WORKSPACE must not point to it: the final workspace lookup can
+ *  fail after placement, so the receipt is rendered against the prompt actually sent. */
+export function followUpAdoptDirections(taskSpec: string, hasWorkspaceBlock: boolean): string {
+  return hasWorkspaceBlock
+    ? taskSpec
+    : taskSpec.replaceAll(FOLLOW_UP_ADOPT_POINTER, FOLLOW_UP_ADOPT_FALLBACK)
+}
+
 // Placeholders the reader fills in say so (<your-worktree-path>, <parent-workspace-id>); bare ones
 // such as <path> and <workspace id> in the design copy are values Orca substitutes.
 export const workspacePrCopy = {
@@ -31,7 +46,7 @@ Read-only and test scratch copies are fine anywhere, but don't push from them or
     `At report time, Orca found no workspace for ${repo} under your workspace (cited: #${number}). Take no action now. If you opened it, your coordinator may resume you to run: ${cli} worktree adopt --path "<your-worktree-path>" --parent-worktree ${parentArgument}`,
   /** The receipt as a fresh follow-up agent reads it: resumed, it may act; its preamble has the command. */
   followUp: (repo: string, number: number) =>
-    `At report time, Orca found no workspace for ${repo} under your workspace (cited: #${number}). If you opened it, adopt it with the worktree adopt command under YOUR WORKSPACE above.`,
+    `At report time, Orca found no workspace for ${repo} under your workspace (cited: #${number}). ${FOLLOW_UP_ADOPT_POINTER}`,
   coordinator: (repo: string, number: number, cli = 'orca') =>
     `Orca: At report time, no workspace was found for ${repo} under this worker (cited: #${number}). If the worker opened it, resume the worker to run the ${cli} worktree adopt command (with --path and --parent-worktree) from its completion receipt.`,
   adopted: (path: string, parent: string) =>

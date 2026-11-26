@@ -1,3 +1,4 @@
+import { deleteLineageRecordKey } from '../../../shared/worktree/lineage/lineage-record-census'
 import { preserveFolderLineageUncertainty } from '../../../shared/worktree/lineage/lineage-uncertainty'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -124,28 +125,31 @@ export function pruneWorktreeStateForRepo(
   }
   for (const [childId, lineage] of Object.entries(state.worktreeLineageById)) {
     if (belongsToHost(childId) || belongsToHost(lineage.parentWorktreeId)) {
-      delete state.worktreeLineageById[childId]
+      deleteLineageRecordKey(state.worktreeLineageById, childId)
     }
   }
+  // A pruned child's metadata is already gone, and a same-ID sibling on another host may still be
+  // registered, so its marker names the host proven above rather than one inferred from what is left.
+  const prunedChildHost = hostId === null ? undefined : hostId
   for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
     const childScope = parseWorkspaceKey(childKey)
     const parentScope = parseWorkspaceKey(lineage.parentWorkspaceKey)
     if (childScope?.type === 'worktree' && belongsToHost(childScope.worktreeId)) {
-      preserveFolderLineageUncertainty(state, childKey as WorkspaceKey)
-      delete state.workspaceLineageByChildKey[childKey as WorkspaceKey]
+      preserveFolderLineageUncertainty(state, childKey as WorkspaceKey, { host: prunedChildHost })
+      deleteLineageRecordKey(state.workspaceLineageByChildKey, childKey as WorkspaceKey)
       continue
     }
     if (parentScope?.type === 'worktree' && belongsToHost(parentScope.worktreeId)) {
       preserveFolderLineageUncertainty(state, childKey as WorkspaceKey)
-      delete state.workspaceLineageByChildKey[childKey as WorkspaceKey]
+      deleteLineageRecordKey(state.workspaceLineageByChildKey, childKey as WorkspaceKey)
     }
   }
   // Only the child decides: a parent in another store shares no repo ids with this one.
   for (const childKey of Object.keys(state.crossStoreLineageByChildKey ?? {})) {
     const childScope = parseWorkspaceKey(childKey)
     if (childScope?.type === 'worktree' && belongsToHost(childScope.worktreeId)) {
-      preserveFolderLineageUncertainty(state, childKey as WorkspaceKey)
-      delete state.crossStoreLineageByChildKey?.[childKey]
+      preserveFolderLineageUncertainty(state, childKey as WorkspaceKey, { host: prunedChildHost })
+      deleteLineageRecordKey(state.crossStoreLineageByChildKey, childKey)
     }
   }
   pruneMobileClientTabSelections(belongsToHost)

@@ -3,6 +3,7 @@ import { checkWorkspacePullRequests, type WorkspacePrSnapshot } from './workspac
 import { buildLineageChildIndex, type LineageRecords } from './lineage-child-index'
 import type { Repo } from '../repository/repo-types'
 import { LINEAGE_SCAN_ROW_LIMIT } from '../worktree/lineage/lineage-uncertainty'
+import { registerLineageRecord } from '../worktree/lineage/lineage-record-census'
 import type { WorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
 
 const repo = (id: string): Repo => ({
@@ -54,6 +55,12 @@ function snapshot(rows: number) {
     workspace = countedRecord<WorkspaceLineage>({}),
     cross = countedRecord<unknown>({})
   const records: LineageRecords = [lineage.record, workspace.record, cross.record]
+  // As the Store does when it takes its state: counted once here, so only the check's own
+  // enumeration is counted below.
+  records.forEach(registerLineageRecord)
+  for (const counted of [lineage, workspace, cross]) {
+    counted.counter.enumerations = 0
+  }
   const input: WorkspacePrSnapshot = {
     repos: [repo('p'), repo('q')],
     metadata: () => undefined,

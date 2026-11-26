@@ -1,3 +1,7 @@
+import {
+  deleteLineageRecordKey,
+  setLineageRecordKey
+} from '../../../../shared/worktree/lineage/lineage-record-census'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
@@ -110,12 +114,12 @@ export function applyImportedLineage(
 ): void {
   for (const child of prepared) {
     if (child.worktreeId && child.legacy === null) {
-      delete state.worktreeLineageById[child.worktreeId]
+      deleteLineageRecordKey(state.worktreeLineageById, child.worktreeId)
     } else if (child.worktreeId && child.legacy) {
-      state.worktreeLineageById[child.worktreeId] = child.legacy
+      setLineageRecordKey(state.worktreeLineageById, child.worktreeId, child.legacy)
     }
     if (child.workspace) {
-      state.workspaceLineageByChildKey[child.childKey] = child.workspace
+      setLineageRecordKey(state.workspaceLineageByChildKey, child.childKey, child.workspace)
     }
   }
 }

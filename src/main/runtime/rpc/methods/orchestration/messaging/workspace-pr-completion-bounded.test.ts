@@ -246,6 +246,13 @@ describe('accepted completion builds the lineage child index only when a negativ
       state: 'partial',
       outside: []
     })
-    expect(visited(build)).toEqual([LINEAGE_SCAN_ROW_LIMIT - MARKERS + 1])
+    // The reloaded Store counted its records at load, so the build refuses them from those exact
+    // counts, far past the limit, without enumerating any key.
+    const saved =
+      Object.keys(store.getAllWorktreeLineage()).length +
+      Object.keys(store.getAllWorkspaceLineage()).length +
+      Object.keys(store.getRawCrossStoreWorkspaceLineage()).length
+    expect(saved).toBeGreaterThan(LINEAGE_SCAN_ROW_LIMIT * 3)
+    expect(visited(build)).toEqual([saved])
   })
 })

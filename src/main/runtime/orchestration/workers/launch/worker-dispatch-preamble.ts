@@ -1,4 +1,7 @@
-import { workspacePrCopy } from '../../../../../shared/orchestration/workspace-pr-copy'
+import {
+  followUpAdoptDirections,
+  workspacePrCopy
+} from '../../../../../shared/orchestration/workspace-pr-copy'
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
 import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
@@ -155,7 +158,7 @@ ${postDoneInstructions}`
   return `${header}${params.workspace ? `\n\n${workspacePrCopy.preamble(cli, params.workspace.name, params.workspace.path, params.workspace.id, params.workspace.parentArgument)}` : ''}${drift}${subDispatch}
 
 === TASK ===
-${params.taskSpec}`
+${followUpAdoptDirections(params.taskSpec, !!params.workspace)}`
 }
 
 export type DispatchPreambleSendOptions = Pick<

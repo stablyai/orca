@@ -1,4 +1,8 @@
 import { getRepoIdFromWorktreeId } from '../worktree/id'
+import {
+  boundedLineageRecordKeys,
+  lineageRecordSize
+} from '../worktree/lineage/lineage-record-census'
 
 /** The raw, workspace-row and cross-store lineage records, in that order. */
 export type LineageRecords = readonly [
@@ -37,27 +41,44 @@ export function lineageNodeProject(node: string): string | undefined {
   return project.length < id.length ? project : undefined
 }
 
-/** Groups at most `limit` keys. One key past it ends construction with an empty, overflowing index,
- *  so work stays bounded by the row limit however much lineage is saved. */
+/** Groups at most `limit` keys. Past it, construction ends with an empty, overflowing index whose
+ *  size comes from the records' maintained counts, so no record over the budget is ever enumerated:
+ *  work stays bounded by the row limit however much lineage is saved. */
 export function buildLineageChildIndex(records: LineageRecords, limit: number): LineageChildIndex {
+  let total = 0
+  for (const record of records) {
+    total += lineageRecordSize(record)
+  }
+  const overflow = (size: number): LineageChildIndex => ({
+    records,
+    size,
+    byProject: [],
+    unprojected: [],
+    overflow: true
+  })
+  if (total > limit) {
+    return overflow(total)
+  }
   let size = 0
   const byProject: Map<string, string[]>[] = []
   const unprojected: string[][] = []
   for (let i = 0; i < records.length; i++) {
+    const keys = boundedLineageRecordKeys(records[i]!, limit - size)
+    if (!keys) {
+      return overflow(limit + 1)
+    }
+    size += keys.length
     const projects = new Map<string, string[]>()
     const loose: string[] = []
-    for (const key in records[i]) {
-      if (++size > limit) {
-        return { records, size, byProject: [], unprojected: [], overflow: true }
-      }
+    for (const key of keys) {
       const project = lineageNodeProject(lineageRecordNode(i, key))
       if (project === undefined) {
         loose.push(key)
         continue
       }
-      const keys = projects.get(project)
-      if (keys) {
-        keys.push(key)
+      const grouped = projects.get(project)
+      if (grouped) {
+        grouped.push(key)
       } else {
         projects.set(project, [key])
       }

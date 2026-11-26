@@ -1,4 +1,8 @@
 import {
+  deleteLineageRecordKey,
+  setLineageRecordKey
+} from '../../../shared/worktree/lineage/lineage-record-census'
+import {
   type WorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -26,8 +30,9 @@ export function migrateWorktreeIdentity(
     if (!(oldWorktreeId in record)) {
       return false
     }
-    record[newWorktreeId] = mapValue(record[oldWorktreeId])
-    delete record[oldWorktreeId]
+    // Counted writes: this also moves lineage keys (see lineage-record-census).
+    setLineageRecordKey(record, newWorktreeId, mapValue(record[oldWorktreeId]))
+    deleteLineageRecordKey(record, oldWorktreeId)
     return true
   }
   let changed = moveKey(state.worktreeMeta)
@@ -60,28 +65,29 @@ export function migrateWorktreeIdentity(
     preserveFolderLineageUncertainty(state, oldWorkspaceKey)
     preserveFolderLineageUncertainty(state, newWorkspaceKey)
     const lineage = state.workspaceLineageByChildKey[oldWorkspaceKey]
-    state.workspaceLineageByChildKey[newWorkspaceKey] = {
+    setLineageRecordKey(state.workspaceLineageByChildKey, newWorkspaceKey, {
       ...lineage,
       childWorkspaceKey: newWorkspaceKey
-    }
-    delete state.workspaceLineageByChildKey[oldWorkspaceKey]
+    })
+    deleteLineageRecordKey(state.workspaceLineageByChildKey, oldWorkspaceKey)
     changed = true
   }
   // Only the child moves; a cross-store parent names another store's workspace, never this one.
   if (state.crossStoreLineageByChildKey && oldWorkspaceKey in state.crossStoreLineageByChildKey) {
-    state.crossStoreLineageByChildKey[newWorkspaceKey] = withCrossStoreChildKey(
-      state.crossStoreLineageByChildKey[oldWorkspaceKey],
-      newWorkspaceKey
+    setLineageRecordKey(
+      state.crossStoreLineageByChildKey,
+      newWorkspaceKey,
+      withCrossStoreChildKey(state.crossStoreLineageByChildKey[oldWorkspaceKey], newWorkspaceKey)
     )
-    delete state.crossStoreLineageByChildKey[oldWorkspaceKey]
+    deleteLineageRecordKey(state.crossStoreLineageByChildKey, oldWorkspaceKey)
     changed = true
   }
   for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
     if (lineage.parentWorkspaceKey === oldWorkspaceKey) {
-      state.workspaceLineageByChildKey[childKey as WorkspaceKey] = {
+      setLineageRecordKey(state.workspaceLineageByChildKey, childKey as WorkspaceKey, {
         ...lineage,
         parentWorkspaceKey: newWorkspaceKey
-      }
+      })
       changed = true
     }
   }

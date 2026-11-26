@@ -1,3 +1,4 @@
+import { deleteLineageRecordKey } from '../../../shared/worktree/lineage/lineage-record-census'
 import { preserveFolderLineageUncertainty } from '../../../shared/worktree/lineage/lineage-uncertainty'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import {
@@ -184,10 +185,10 @@ export function pruneSessionlessMissingLocalWorktreeMetadataForRepo(
     ) {
       continue
     }
-    delete state.worktreeLineageById[worktreeId]
+    deleteLineageRecordKey(state.worktreeLineageById, worktreeId)
     preserveFolderLineageUncertainty(state, worktreeWorkspaceKey(worktreeId))
-    delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(worktreeId)]
-    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(worktreeId)]
+    deleteLineageRecordKey(state.workspaceLineageByChildKey, worktreeWorkspaceKey(worktreeId))
+    deleteLineageRecordKey(state.crossStoreLineageByChildKey, worktreeWorkspaceKey(worktreeId))
     removedIds.push(worktreeId)
   }
   if (removedIds.length > 0) {

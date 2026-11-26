@@ -1,3 +1,4 @@
+import { deleteLineageRecordKey } from '../../../shared/worktree/lineage/lineage-record-census'
 import {
   type WorkspaceKey,
   parseWorkspaceKey
@@ -57,7 +58,7 @@ function removeRepoWorktreeMetadata(state: PersistedState, repoId: string): void
   }
   for (const [key, lineage] of Object.entries(state.worktreeLineageById)) {
     if (isRepoWorktreeId(repoId, key) || isRepoWorktreeId(repoId, lineage.parentWorktreeId)) {
-      delete state.worktreeLineageById[key]
+      deleteLineageRecordKey(state.worktreeLineageById, key)
     }
   }
   for (const [key, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
@@ -67,7 +68,7 @@ function removeRepoWorktreeMetadata(state: PersistedState, repoId: string): void
       (child?.type === 'worktree' && isRepoWorktreeId(repoId, child.worktreeId)) ||
       (parent?.type === 'worktree' && isRepoWorktreeId(repoId, parent.worktreeId))
     ) {
-      delete state.workspaceLineageByChildKey[key as WorkspaceKey]
+      deleteLineageRecordKey(state.workspaceLineageByChildKey, key as WorkspaceKey)
     }
   }
 }

@@ -1,3 +1,7 @@
+import {
+  deleteLineageRecordKey,
+  setLineageRecordKey
+} from '../../../../shared/worktree/lineage/lineage-record-census'
 import { validateAdoptionLineage, type AdoptionLineageSnapshot } from './adopt-lineage-guard'
 import type { WorkspaceLineage } from '../../../../shared/worktree/lineage-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -186,19 +190,19 @@ export function adoptExistingWorktree(
     }
   } catch {
     if (oldLegacy) {
-      legacy![child.id] = oldLegacy
+      setLineageRecordKey(legacy!, child.id, oldLegacy)
     } else {
-      delete legacy![child.id]
+      deleteLineageRecordKey(legacy!, child.id)
     }
     if (oldWorkspace) {
-      workspace![key] = oldWorkspace
+      setLineageRecordKey(workspace!, key, oldWorkspace)
     } else {
-      delete workspace![key]
+      deleteLineageRecordKey(workspace!, key)
     }
     if (oldCross) {
-      cross![key] = oldCross
+      setLineageRecordKey(cross!, key, oldCross)
     } else {
-      delete cross![key]
+      deleteLineageRecordKey(cross!, key)
     }
     store.updateRepo(repo, { importedExternalWorktreePaths: imported })
     fail('adopt_failed')

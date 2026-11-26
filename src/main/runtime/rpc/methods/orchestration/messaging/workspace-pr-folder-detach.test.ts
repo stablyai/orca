@@ -239,7 +239,35 @@ describe('ordinary detach or reparent of a cross-store folder link keeps the chi
     linkToOtherStore(child, 'child-instance', FOLDER_IN_OTHER_STORE)
     expect(store.getWorkspaceLineageUncertainty()).toEqual({})
     expect(await report(store)).toEqual(UNKNOWN)
+    await store.flushPendingOrThrowAsync()
+    expect(createStore().getWorkspaceLineageUncertainty()).toEqual({})
   })
+
+  // Same store and folder key is not the same association: the overwritten link was the only
+  // evidence for the child instance and parent instance it named.
+  it.each([
+    [
+      'a new child instance at the same key',
+      ['child-instance', FOLDER_IN_OTHER_STORE],
+      ['reused-instance', FOLDER_IN_OTHER_STORE]
+    ],
+    [
+      'a saved parent instance that disagrees with the new one',
+      ['child-instance', { ...FOLDER_IN_OTHER_STORE, instanceId: 'stale-folder-instance' }],
+      ['child-instance', FOLDER_IN_OTHER_STORE]
+    ]
+  ] as const)(
+    're-saving over %s keeps a marker through reload',
+    async (_name, [savedChild, savedParent], [nextChild, nextParent]) => {
+      linkToOtherStore(child, savedChild, savedParent)
+      linkToOtherStore(child, nextChild, nextParent)
+      expect(store.getAllCrossStoreWorkspaceLineage()).toMatchObject({
+        [worktreeWorkspaceKey(child)]: { childInstanceId: nextChild, parent: nextParent }
+      })
+      expect(store.getWorkspaceLineageUncertainty()).toEqual({ [marker()]: true })
+      await expectUnknownAfterReload()
+    }
+  )
 
   it('still warns for a checkout that never had a parent edge', async () => {
     expect(await report(store)).toEqual(WARNED)

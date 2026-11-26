@@ -8,6 +8,7 @@ import {
 import type { Repo } from '../repository/repo-types'
 import type { WorkspacePrSnapshot } from './workspace-pr-check'
 import { indexMatchesRecords, lineageRecordNode } from './lineage-child-index'
+import { boundedLineageRecordKeys } from '../worktree/lineage/lineage-record-census'
 
 type Edge = { parent: string }
 
@@ -38,7 +39,13 @@ export function possibleWorkspacePrRepositories(
     incomplete = true
   }
   const markedProjects = new Set<string>()
-  for (const key in markerRows) {
+  // The Store's maintained count admits the marker map before any key is read: markers are never
+  // pruned, so other hosts' can grow far past the budget, and enumeration would prepare them all.
+  const markerKeys = boundedLineageRecordKeys(markerRows, LINEAGE_SCAN_ROW_LIMIT)
+  if (!markerKeys) {
+    return { candidateRepos, incomplete: true }
+  }
+  for (const key of markerKeys) {
     if (!admit()) {
       break
     }
@@ -256,7 +263,11 @@ export function possibleWorkspacePrRepositories(
     return { candidateRepos, incomplete }
   }
   for (let i = 0; i < records.length; i++) {
-    for (const child in records[i]) {
+    const keys = boundedLineageRecordKeys(records[i], LINEAGE_SCAN_ROW_LIMIT - rawRows)
+    if (!keys) {
+      return { candidateRepos, incomplete: true }
+    }
+    for (const child of keys) {
       if (!admit()) {
         return { candidateRepos, incomplete }
       }

@@ -1,4 +1,9 @@
 import {
+  deleteLineageRecordKey,
+  setLineageRecordKey,
+  newLineageRecord
+} from '../../../../shared/worktree/lineage/lineage-record-census'
+import {
   markLineageUncertainty,
   preserveFolderLineageUncertainty
 } from '../../../../shared/worktree/lineage/lineage-uncertainty'
@@ -103,13 +108,13 @@ export class CrossStoreLineagePersistence {
     }
     const child = parseWorkspaceKey(lineage.childWorkspaceKey)
     if (child?.type === 'worktree') {
-      delete state.worktreeLineageById[child.worktreeId]
+      deleteLineageRecordKey(state.worktreeLineageById, child.worktreeId)
     }
     // A replaced folder link, here or to another store, is the child's only folder evidence.
-    preserveFolderLineageUncertainty(state, lineage.childWorkspaceKey, lineage.parent)
-    delete state.workspaceLineageByChildKey[lineage.childWorkspaceKey]
-    state.crossStoreLineageByChildKey ??= {}
-    state.crossStoreLineageByChildKey[lineage.childWorkspaceKey] = lineage
+    preserveFolderLineageUncertainty(state, lineage.childWorkspaceKey, { keep: lineage })
+    deleteLineageRecordKey(state.workspaceLineageByChildKey, lineage.childWorkspaceKey)
+    state.crossStoreLineageByChildKey ??= newLineageRecord()
+    setLineageRecordKey(state.crossStoreLineageByChildKey, lineage.childWorkspaceKey, lineage)
     scheduleSave(this[crossStoreLineagePersistenceContext].scheduling, WORKSPACE_LINEAGE_DOMAINS)
     return lineage
   }
