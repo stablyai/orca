@@ -11,7 +11,6 @@
     "hasWindowMarker": "place.windowMarkerLabel != null",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
     "inlineRepo": "repo != null && !place.hideRepoBadge && (!vars.folder || vars.classic) && !vars.pinnedRepo && !place.compactLine",
-    "showProjectName": "options.show.projectName && (vars.pinnedRepo || vars.inlineRepo)",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
     "hostLabel": "!vars.hasWindowMarker && options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
@@ -71,11 +70,10 @@
                 {
                   "el": "RepoChip",
                   "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
-                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
-                },
-                {
-                  "el": "ProjectName",
-                  "when": "vars.showProjectName"
+                  "props": {
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
+                    "showName": "=options.show.projectName"
+                  }
                 },
                 {
                   "el": "SshControl",
@@ -157,7 +155,10 @@
                       "children": [
                         {
                           "el": "RepoChip",
-                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                          "props": {
+                            "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
+                            "showName": "=options.show.projectName"
+                          }
                         }
                       ]
                     },
