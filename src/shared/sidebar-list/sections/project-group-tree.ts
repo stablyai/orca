@@ -16,6 +16,7 @@ import {
 } from './project-section-order'
 import { compareRootProjectEntries } from './root-project-order'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
+import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 
 type GroupedProjectEntry = ProjectSectionEntry<
   ActivityItem,
@@ -87,21 +88,61 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     )
   }
 
+  // Memoized: read before the walk drops a group's entries, by the twin filter and each header.
+  const subtreeCountByGroupId = new Map<string, number>()
   const getProjectGroupSubtreeCount = (groupId: string): number => {
+    const cached = subtreeCountByGroupId.get(groupId)
+    if (cached !== undefined) {
+      return cached
+    }
     const directCount = groupByProjectGroupId.get(groupId)?.length ?? 0
     const folderWorkspaceCount = folderCountByGroupId.get(groupId) ?? 0
     const children = childGroupsByParentId.get(groupId) ?? []
-    return children.reduce(
-      (count, child) => count + getProjectGroupSubtreeCount(child.id),
+    const count = children.reduce(
+      (total, child) => total + getProjectGroupSubtreeCount(child.id),
       directCount + folderWorkspaceCount
     )
+    subtreeCountByGroupId.set(groupId, count)
+    return count
+  }
+
+  // Why: hosts that folder-scanned one layout each own a same-name group, but a merged project
+  // row joins only one of them, so the other host's empty copy is hidden (#22022).
+  const withoutEmptyHostTwins = (groups: readonly ProjectGroup[]): readonly ProjectGroup[] => {
+    if (groups.every((group) => getProjectGroupSubtreeCount(group.id) > 0)) {
+      return groups
+    }
+    const shownHostsByName = new Map<string, Set<ExecutionHostId>>()
+    const showHost = (group: ProjectGroup): void => {
+      const hosts = shownHostsByName.get(group.name) ?? new Set<ExecutionHostId>()
+      hosts.add(getRepoExecutionHostId(group))
+      shownHostsByName.set(group.name, hosts)
+    }
+    for (const group of groups) {
+      if (getProjectGroupSubtreeCount(group.id) > 0) {
+        showHost(group)
+      }
+    }
+    return groups.filter((group) => {
+      if (getProjectGroupSubtreeCount(group.id) > 0) {
+        return true
+      }
+      const shownHosts = shownHostsByName.get(group.name)
+      if (shownHosts && !shownHosts.has(getRepoExecutionHostId(group))) {
+        return false
+      }
+      showHost(group)
+      return true
+    })
   }
 
   const walkProjectGroup = (projectGroup: ProjectGroup, depth: number): void => {
     const repoEntries = sortRepoEntriesWithinGroup(groupByProjectGroupId.get(projectGroup.id) ?? [])
     if (visit.group(projectGroup, depth, getProjectGroupSubtreeCount(projectGroup.id))) {
       visit.projects(withRepoSectionDisplayLabels(repoEntries), depth + 1)
-      for (const childGroup of childGroupsByParentId.get(projectGroup.id) ?? []) {
+      for (const childGroup of withoutEmptyHostTwins(
+        childGroupsByParentId.get(projectGroup.id) ?? []
+      )) {
         walkProjectGroup(childGroup, depth + 1)
       }
     }
@@ -117,7 +158,9 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     remainingRepoEntries.push(...list)
   }
   const rootEntries: ({ projectGroup: ProjectGroup } | { repoEntry: [string, V] })[] = [
-    ...(childGroupsByParentId.get(null) ?? []).map((projectGroup) => ({ projectGroup })),
+    ...withoutEmptyHostTwins(childGroupsByParentId.get(null) ?? []).map((projectGroup) => ({
+      projectGroup
+    })),
     ...withRepoSectionDisplayLabels(sortRepoEntriesWithinGroup(remainingRepoEntries)).map(
       (repoEntry) => ({ repoEntry })
     )
