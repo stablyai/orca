@@ -29,7 +29,8 @@ export type RenderableSourceControlNode = SubmoduleSectionTreeNode | SubmodulePl
 
 export type SubmoduleStatusState =
   | { status: 'loading' }
-  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean }
+  // A loaded state with an error keeps the last known rows beside a failed re-read.
+  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean; error?: string }
   | { status: 'error'; error: string }
 
 export function getSubmoduleExpansionKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
@@ -76,6 +77,18 @@ export function buildSubmoduleChildEntry(
   }
 }
 
+/** Every child path starts with the submodule path, so the tree opens with one folder per path segment. */
+function skipSubmodulePathFolders(
+  roots: SubmoduleSectionTreeNode[],
+  submodulePath: string
+): SubmoduleSectionTreeNode[] {
+  let nodes = roots
+  for (let depth = splitPathSegments(submodulePath).length; depth > 0; depth--) {
+    nodes = nodes[0]?.type === 'directory' ? nodes[0].children : []
+  }
+  return nodes
+}
+
 // Equal inner re-reads keep their entries array, so each folder tree is built once per result.
 const submoduleChildTreeCache = new WeakMap<
   readonly GitStatusEntry[],
@@ -95,10 +108,9 @@ export function buildSubmoduleChildNodes(
     const childEntries = innerEntries.map((innerEntry) =>
       buildSubmoduleChildEntry(submodulePath, innerEntry, parent.entry.area)
     )
-    // Every child sits under the submodule path, so skip that single-folder chain.
-    const roots = splitPathSegments(submodulePath).reduce<SubmoduleSectionTreeNode[]>(
-      (nodes) => (nodes[0]?.type === 'directory' ? nodes[0].children : []),
-      buildGitStatusSourceControlTree(parent.area, childEntries)
+    const roots = skipSubmodulePathFolders(
+      buildGitStatusSourceControlTree(parent.area, childEntries),
+      submodulePath
     )
     cached = {
       expansionKey,
@@ -144,7 +156,7 @@ export function injectExpandedSubmoduleEntries(
       })
       continue
     }
-    if (state.status === 'error') {
+    if (state.error !== undefined) {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${entry.area}::${submodulePath}`,
@@ -153,6 +165,8 @@ export function injectExpandedSubmoduleEntries(
         state: 'error',
         message: state.error
       })
+    }
+    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {
@@ -234,7 +248,7 @@ export function injectExpandedSubmoduleRows(
       })
       continue
     }
-    if (state.status === 'error') {
+    if (state.error !== undefined) {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${node.area}::${submodulePath}`,
@@ -243,6 +257,8 @@ export function injectExpandedSubmoduleRows(
         state: 'error',
         message: state.error
       })
+    }
+    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {

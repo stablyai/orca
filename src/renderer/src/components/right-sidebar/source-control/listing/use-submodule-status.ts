@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStatusEntry,
+  GitStatusResult
+} from '../../../../../../shared/git/status/git-status-types'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison,
+  resolveRuntimePath
+} from '../../../../../../shared/file-access/cross-platform-path'
 import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   sourceControlConnectionId,
@@ -9,7 +17,10 @@ import {
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
-import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import {
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '@/runtime/files/watching/worktree-file-change-event'
 import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
 import {
   getGitStatusReadRevision,
@@ -35,13 +46,12 @@ export type UseSourceControlSubmoduleStatusResult = {
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void
 }
 
-const subscribeNoStatusReads = (): (() => void) => () => {}
-
 // Equal re-reads keep state identity so unchanged parent polls do not rebuild child rows.
 function isSameSubmoduleStatus(a: SubmoduleStatusState, b: SubmoduleStatusState): boolean {
   if (a.status === 'loaded' && b.status === 'loaded') {
     return (
       Boolean(a.didHitLimit) === Boolean(b.didHitLimit) &&
+      a.error === b.error &&
       areGitStatusEntriesEqual(a.entries, b.entries)
     )
   }
@@ -49,6 +59,23 @@ function isSameSubmoduleStatus(a: SubmoduleStatusState, b: SubmoduleStatusState)
     return a.error === b.error
   }
   return a.status === 'loading' && b.status === 'loading'
+}
+
+/** Keep rows a failed read still returned (moved-gitlink range) or the last shown ones beside the error. */
+function withReadError(
+  previous: SubmoduleStatusState | undefined,
+  result: Pick<GitStatusResult, 'entries' | 'didHitLimit'>,
+  error: string
+): SubmoduleStatusState {
+  const shown = result.entries.length > 0 || previous?.status !== 'loaded' ? result : previous
+  return shown.entries.length > 0
+    ? {
+        status: 'loaded',
+        entries: shown.entries,
+        ...(shown.didHitLimit ? { didHitLimit: true } : {}),
+        error
+      }
+    : { status: 'error', error }
 }
 
 /** Load inner status only for expanded submodules so parent polling never recurses. */
@@ -74,6 +101,8 @@ export function useSourceControlSubmoduleStatus(
     setExpandedSubmoduleKeys(new Set())
   }
   const submoduleStatusByKey = submoduleStatusStore.byKey
+  // Edited or failed expanded submodules wait here for the next accepted parent status read.
+  const pendingRereadKeys = useRef(new Set<string>())
 
   const fetchSubmoduleStatus = useCallback(
     async (expansionKey: string): Promise<void> => {
@@ -95,12 +124,16 @@ export function useSourceControlSubmoduleStatus(
               byKey: { ...prev.byKey, [expansionKey]: { status: 'loading' } }
             }
       )
-      const publish = (next: SubmoduleStatusState, keepLoaded = false): void =>
+      const publish = (
+        resolve: (previous: SubmoduleStatusState | undefined) => SubmoduleStatusState
+      ): void =>
         setSubmoduleStatusStore((prev) => {
+          if (prev.scope !== scopeAtStart) {
+            return prev
+          }
           const previous = prev.byKey[expansionKey]
-          return prev.scope !== scopeAtStart ||
-            (keepLoaded && previous?.status === 'loaded') ||
-            (previous && isSameSubmoduleStatus(previous, next))
+          const next = resolve(previous)
+          return previous && isSameSubmoduleStatus(previous, next)
             ? prev
             : { ...prev, byKey: { ...prev.byKey, [expansionKey]: next } }
         })
@@ -117,20 +150,26 @@ export function useSourceControlSubmoduleStatus(
           submodulePath,
           area
         )
-        // A failed read resolves with empty entries, which must not read as a clean submodule.
-        if (result.readError !== undefined) {
-          throw new Error(result.readError)
+        const { readError } = result
+        if (readError !== undefined) {
+          // A failed read resolves with empty entries, which must not read as a clean submodule.
+          pendingRereadKeys.current.add(expansionKey)
+          publish((previous) => withReadError(previous, result, readError))
+          return
         }
-        publish({
+        publish(() => ({
           status: 'loaded',
           entries: result.entries,
           ...(result.didHitLimit ? { didHitLimit: true } : {})
-        })
+        }))
       } catch (error) {
-        publish(
-          { status: 'error', error: error instanceof Error ? error.message : String(error) },
+        pendingRereadKeys.current.add(expansionKey)
+        const message = error instanceof Error ? error.message : String(error)
+        publish((previous) =>
           // A poll refused for a stopped WSL distro keeps the children already shown.
-          isWslDistroNotRunningRefusal(error)
+          previous?.status === 'loaded' && isWslDistroNotRunningRefusal(error)
+            ? previous
+            : withReadError(previous, { entries: [] }, message)
         )
       }
     },
@@ -150,28 +189,84 @@ export function useSourceControlSubmoduleStatus(
     })
   }, [])
 
-  // Parent status cannot fingerprint inner edits, so re-read expanded children after every accepted parent read.
-  const statusReadRevision = useAppViewExternalStore(
-    sectionActive && expandedSubmoduleKeys.size > 0
-      ? subscribeGitStatusReadRevision
-      : subscribeNoStatusReads,
-    () => (activeWorktreeId ? getGitStatusReadRevision(activeWorktreeId) : 0)
-  )
-
   // Collapsed submodules incur no Git work.
   useEffect(() => {
     if (!sectionActive) {
       return
     }
-    const visibleExpandableKeys = new Set(
-      entries.filter(isExpandableSubmoduleEntry).map(getSubmoduleExpansionKey)
-    )
-    for (const expansionKey of expandedSubmoduleKeys) {
-      if (visibleExpandableKeys.has(expansionKey)) {
-        void fetchSubmoduleStatus(expansionKey)
+    const pending = pendingRereadKeys.current
+    const visibleExpandedKeys = entries
+      .filter(isExpandableSubmoduleEntry)
+      .map(getSubmoduleExpansionKey)
+      .filter((expansionKey) => expandedSubmoduleKeys.has(expansionKey))
+    for (const expansionKey of visibleExpandedKeys) {
+      pending.delete(expansionKey)
+      void fetchSubmoduleStatus(expansionKey)
+    }
+    if (visibleExpandedKeys.length === 0 || !activeWorktreeId || !worktreePath) {
+      return
+    }
+    // Staged children come from parent HEAD/index gitlinks, which parent entries already track.
+    const innerRootMatchers = new Map<string, (normalizedPath: string) => boolean>()
+    for (const expansionKey of visibleExpandedKeys) {
+      const parsed = parseSubmoduleExpansionKey(expansionKey)
+      if (parsed && parsed.area !== 'staged') {
+        innerRootMatchers.set(
+          expansionKey,
+          createNormalizedPathInsideOrEqualMatcher(resolveRuntimePath(worktreePath, parsed.path))
+        )
       }
     }
-  }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive, statusReadRevision])
+    const normalizedWorktreePath = normalizeRuntimePathForComparison(worktreePath)
+    const markEditedSubmodules = ({ detail }: CustomEvent<WorktreeFileChangeEventDetail>): void => {
+      if (
+        normalizeRuntimePathForComparison(detail.payload.worktreePath) !== normalizedWorktreePath
+      ) {
+        return
+      }
+      for (const event of detail.payload.events) {
+        if (event.isDirectory === true && event.kind !== 'overflow') {
+          continue
+        }
+        const changedPath =
+          event.kind === 'overflow' ? null : normalizeRuntimePathForComparison(event.absolutePath)
+        for (const [expansionKey, isInsideSubmodule] of innerRootMatchers) {
+          if (changedPath === null || isInsideSubmodule(changedPath)) {
+            pending.add(expansionKey)
+          }
+        }
+      }
+    }
+    // Parent status cannot fingerprint inner edits, so edited or failed children re-read at the parent read cadence.
+    let seenRevision = getGitStatusReadRevision(activeWorktreeId)
+    const rereadPendingSubmodules = (): void => {
+      const revision = getGitStatusReadRevision(activeWorktreeId)
+      if (revision === seenRevision) {
+        return
+      }
+      seenRevision = revision
+      for (const expansionKey of visibleExpandedKeys) {
+        if (pending.delete(expansionKey)) {
+          void fetchSubmoduleStatus(expansionKey)
+        }
+      }
+    }
+    if (innerRootMatchers.size > 0) {
+      window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, markEditedSubmodules)
+    }
+    const unsubscribe = subscribeGitStatusReadRevision(rereadPendingSubmodules)
+    return () => {
+      window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, markEditedSubmodules)
+      unsubscribe()
+    }
+  }, [
+    activeWorktreeId,
+    expandedSubmoduleKeys,
+    entries,
+    fetchSubmoduleStatus,
+    sectionActive,
+    worktreePath
+  ])
 
   return { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule }
 }

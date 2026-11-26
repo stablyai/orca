@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { injectExpandedSubmoduleRows, type SubmoduleSectionTreeNode } from './submodule-expansion'
+import {
+  injectExpandedSubmoduleEntries,
+  injectExpandedSubmoduleRows,
+  type SubmoduleSectionTreeNode
+} from './submodule-expansion'
 
 const gitlink: GitStatusEntry = {
   path: 'modules/widget',
@@ -38,5 +42,26 @@ it('keeps inner submodule folders so equal basenames stay distinguishable', () =
     ['file', 'unstaged::modules/widget/src/index.ts', 'index.ts', 3],
     ['directory', 'dir::unstaged::modules/widget/tests', 'tests', 2],
     ['file', 'unstaged::modules/widget/README.md', 'README.md', 2]
+  ])
+})
+
+it('shows a failed re-read beside the last known child rows', () => {
+  const rows = injectExpandedSubmoduleEntries(
+    [gitlink],
+    new Set(['unstaged::modules/widget']),
+    {
+      'unstaged::modules/widget': {
+        status: 'loaded',
+        entries: [{ path: 'src/a.ts', status: 'modified', area: 'unstaged' }],
+        error: 'rpc timed out'
+      }
+    },
+    'loading',
+    'empty'
+  )
+  expect(rows.map((row) => (row.type === 'entry' ? row.entry.path : row.message))).toEqual([
+    'modules/widget',
+    'rpc timed out',
+    'modules/widget/src/a.ts'
   ])
 })
