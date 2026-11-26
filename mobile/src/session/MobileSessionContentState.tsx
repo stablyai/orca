@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from 'expo-router'
 import { CircleAlert, SquareTerminal } from 'lucide-react-native'
 import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
 import { describeLoadError } from '../components/feedback/load-error-description'
@@ -7,6 +6,7 @@ import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { useLastSessionTabsAt } from './tabs/mobile-session-last-tabs'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { useDesktopLinkPairingCopy } from '../components/host-connection/desktop-link-pairing-copy'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
@@ -38,7 +38,7 @@ export function MobileSessionContentState({
   onNewTab: () => void
 }) {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   // A phone paired with a desktop link is shown no chats, so an empty workspace may still hold some.
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const chatsHiddenCopy = useDesktopLinkPairingCopy()
@@ -93,18 +93,22 @@ export function MobileSessionContentState({
   if (creating) {
     return <MobileStateView loading title={t('session.activeContent.creatingTab', 'Creating...')} />
   }
-  if (chatsHidden) {
-    return (
-      <MobileStateView
-        icon={CircleAlert}
-        title={chatsHiddenCopy.title}
-        message={chatsHiddenCopy.message}
-        action={{ label: chatsHiddenCopy.repair, onPress: () => router.push('/pair-scan') }}
-      />
-    )
-  }
   const createFailure = createError ? describeLoadError(createError, t) : null
-  return (
+  const newTab = {
+    label: t('session.sheets.newTab', 'New tab'),
+    onPress: onNewTab
+  }
+  // Terminals still work over a desktop link, so New tab stays beside Pair again.
+  return chatsHidden ? (
+    <MobileStateView
+      icon={CircleAlert}
+      title={chatsHiddenCopy.title}
+      message={createFailure?.message ?? chatsHiddenCopy.message}
+      details={createFailure?.details}
+      action={newTab}
+      secondaryAction={{ label: chatsHiddenCopy.repair, onPress: () => router.push('/pair-scan') }}
+    />
+  ) : (
     <MobileStateView
       icon={SquareTerminal}
       title={t('session.activeContent.noTabs', 'No tabs open')}
@@ -113,7 +117,7 @@ export function MobileSessionContentState({
         t('session.activeContent.noTabsStart', 'Start an agent or a terminal.')
       }
       details={createFailure?.details}
-      action={{ label: t('session.sheets.newTab', 'New tab'), onPress: onNewTab }}
+      action={newTab}
     />
   )
 }
