@@ -18,7 +18,7 @@ import {
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
+  answerSnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
@@ -133,7 +133,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredStatelessQueries(
+  answerSnapshotCoveredQueries(
     state,
     stream,
     pendingOutput,

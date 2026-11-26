@@ -20,6 +20,10 @@ import type {
   TerminalViewRgb
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalMultiplexConnection } from '../../rpc/methods/terminal/terminal-multiplex-connection'
+import { initializeMultiplexStream } from '../../rpc/methods/terminal/terminal-multiplex-stream-initialization'
+import { publishMultiplexInitialSnapshot } from '../../rpc/methods/terminal/terminal-multiplex-initial-snapshot'
+import { answerUndeliveredYieldedQueries } from '../../rpc/methods/terminal/terminal-multiplex-yielded-queries'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -246,6 +250,46 @@ describe('ingestion-time ownership capture', () => {
     await settle(runtime, 'pty-race')
 
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?1;2c'])
+  })
+
+  // #27311: output between a sole view's registration and its initial snapshot reaches neither live parser.
+  it('answers a cursor query the initial multiplex snapshot covers exactly once', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-attach')
+    // SAFETY: the attach path reads only the leaf's ptyId and the read's tail.
+    vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: 'pty-attach' } as never)
+    vi.spyOn(runtime, 'readTerminal').mockResolvedValue({ tail: [] } as never)
+    const viewerFrames: string[] = []
+    const connection = {
+      runtime,
+      connectionId: 'connection-1',
+      closed: false,
+      streams: new Map(),
+      registerBinaryStreamHandler: () => () => {},
+      emit: () => {},
+      sendFrame: () => true,
+      queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
+        viewerFrames.push(new TextDecoder().decode(chunk.bytes))
+      }
+    } as unknown as TerminalMultiplexConnection // SAFETY: stubs every member the attach path reads.
+    const request = {
+      streamId: 1,
+      terminal: 'terminal-1',
+      client: { type: 'desktop', id: 'desktop-1' }
+    } as const
+    const stream = await initializeMultiplexStream(connection, request, 'pty-attach', () => {})
+    runtime.onPtyData('pty-attach', '$ \x1b[6n', Date.now())
+    await publishMultiplexInitialSnapshot(connection, request, stream!)
+    await settle(runtime, 'pty-attach')
+    expect({ replies: replies.map((reply) => reply.data), viewerFrames }).toEqual({
+      replies: ['\x1b[1;3R'],
+      viewerFrames: []
+    })
+
+    // A later pause or detach hands back only queries still owed.
+    answerUndeliveredYieldedQueries(runtime, stream!)
+    await settle(runtime, 'pty-attach')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[1;3R'])
   })
 })
 

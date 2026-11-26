@@ -209,8 +209,8 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     )
   }
 
-  /** Answer stateless queries a sole remote view owned at ingestion but will never receive. */
-  answerYieldedTerminalQueries(ptyId: string, statelessQueryData: string): void {
+  /** Answer queries a sole remote view owned at ingestion but will never receive. */
+  answerYieldedTerminalQueries(ptyId: string, queryData: string): void {
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return
@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       .then(async () => {
         // Why drop, not retry: injecting mid-escape corrupts live parsing, and a deferred reply risks arriving after the query timed out.
         if (state.emulator.partialEscapeTailAnsi === '') {
-          await state.emulator.write(statelessQueryData, { forwardQueryReplies: true })
+          await state.emulator.write(queryData, { forwardQueryReplies: true })
         }
       })
       .catch(() => {})

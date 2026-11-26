@@ -1,4 +1,7 @@
-import { isStatelessRendererReplyCsiQuery } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import {
+  isStatefulRendererReplyCsiQuery,
+  isStatelessRendererReplyCsiQuery
+} from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
@@ -19,7 +22,7 @@ export type YieldedTerminalQuery = { seq: number; data: string; at: number; disc
 
 type ReplayedTerminalQuery = { seq: number; data: string }
 
-/** Record stateless queries main yielded solely to this stream at ingestion, so a later discard can hand them back. Returns whether `data` carried any reply query this view answers. */
+/** Record CSI queries main yielded solely to this stream at ingestion, so a later discard can hand them back. Returns whether `data` carried any reply query this view answers. */
 export function recordYieldedTerminalQueries(
   runtime: TerminalMultiplexConnection['runtime'],
   stream: TerminalMultiplexStream,
@@ -44,7 +47,10 @@ export function recordYieldedTerminalQueries(
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const at = Date.now()
   for (const query of queries) {
-    if (query.data.startsWith('\x1b[') && isStatelessRendererReplyCsiQuery(query.data)) {
+    if (
+      query.data.startsWith('\x1b[') &&
+      (isStatelessRendererReplyCsiQuery(query.data) || isStatefulRendererReplyCsiQuery(query.data))
+    ) {
       stream.yieldedQueries.push({ seq: mapsToSeq ? query.endSeq : meta.seq, data: query.data, at })
     }
   }
@@ -137,8 +143,9 @@ function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void 
   markYieldedQueriesDiscardedInFrames(stream, purged)
 }
 
-/** Snapshots preserve cells, not queries; replay covered stateless queries through the viewer's ordered parser. */
-export function replaySnapshotCoveredStatelessQueries(
+/** Snapshots preserve cells, not queries: replay covered stateless queries through the viewer's ordered parser.
+ * Main's model answers covered stateful ones (CPR, DECRQM) from the PTY's own state; a seeded viewer has only what the snapshot carries. */
+export function answerSnapshotCoveredQueries(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
   chunks: readonly TerminalOutputChunk[],
@@ -159,7 +166,7 @@ export function replaySnapshotCoveredStatelessQueries(
   stream.yieldedQueries = stream.yieldedQueries.filter(
     (query) => !isDiscardedCovered(query) || query.at >= cutoff
   )
-  const replays: ReplayedTerminalQuery[] = stream.yieldedQueries
+  const covered: ReplayedTerminalQuery[] = stream.yieldedQueries
     .filter(isDiscardedCovered)
     .map(({ seq, data }) => ({ seq, data }))
   const remainingQueries = stream.yieldedQueries.filter((query) => !isDiscardedCovered(query))
@@ -186,12 +193,23 @@ export function replaySnapshotCoveredStatelessQueries(
       const owedIndex = remainingQueries.findIndex(
         (owed) => owed.seq === querySeq && owed.data === query.data
       )
-      if (isStatelessRendererReplyCsiQuery(query.data) && owedIndex !== -1) {
+      if (owedIndex !== -1) {
         remainingQueries.splice(owedIndex, 1)
-        replays.push({ seq: querySeq, data: query.data })
+        covered.push({ seq: querySeq, data: query.data })
       }
     }
   }
+  const modelAnswered = covered.filter((query) => isStatefulRendererReplyCsiQuery(query.data))
+  if (modelAnswered.length > 0) {
+    for (const query of modelAnswered) {
+      settleReplayedYieldedQuery(stream, query)
+    }
+    connection.runtime.answerYieldedTerminalQueries(
+      stream.ptyId,
+      modelAnswered.map((query) => query.data).join('')
+    )
+  }
+  const replays = covered.filter((query) => !isStatefulRendererReplyCsiQuery(query.data))
   if (replays.length === 0) {
     return
   }
