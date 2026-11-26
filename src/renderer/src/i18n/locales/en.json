@@ -32619,7 +32619,11 @@
         "openChat": "Open chat",
         "onPr": "on PR #{{number}}",
         "reassignedFrom": "reassigned this from {{from}} to",
-        "reassignedTo": "reassigned this to"
+        "reassignedTo": "reassigned this to",
+        "withdrawnTimePassed": "Ask withdrawn — {{time}} passed",
+        "withdrawnWorkerFinished": "Ask withdrawn — worker {{name}} finished",
+        "withdrawnWorkerFailed": "Ask withdrawn — worker {{name}} failed",
+        "withdrawnWorkerStopped": "Ask withdrawn — worker {{name}} was stopped"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",

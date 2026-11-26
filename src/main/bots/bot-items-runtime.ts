@@ -32,6 +32,8 @@ import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { BotItemAskWithdrawals } from './bot-item-ask-withdrawals'
+import { botItemAskWhileWorker } from './bot-item-ask-while-worker'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -72,6 +74,7 @@ export class BotItemsHost {
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
   private readonly waitingCheckBacks: BotItemWaitingCheckBacks
+  private readonly askWithdrawals: BotItemAskWithdrawals
   private mailAgain = false
 
   constructor(private readonly deps: BotItemsHostDeps) {
@@ -102,6 +105,20 @@ export class BotItemsHost {
       automations: deps.automations,
       existingStore: () => this.existingStore(),
       changed: (items) => this.changed(items),
+      sendOwedMail: () => this.sendOwedMail()
+    })
+    this.askWithdrawals = new BotItemAskWithdrawals({
+      store: () => this.openedStore(),
+      worker: (ref) => botItemAskWhileWorker(db(), ref),
+      workerTitle: async (refs) => {
+        const workers = await this.join.readLinkedWorkers(refs, { pullRequests: false })
+        return new Map(
+          [...workers].flatMap(([ref, read]) =>
+            read.worker?.title ? [[ref, read.worker.title]] : []
+          )
+        )
+      },
+      changed: (items) => this.notifyChanged(items),
       sendOwedMail: () => this.sendOwedMail()
     })
   }
@@ -149,7 +166,13 @@ export class BotItemsHost {
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
     void this.existingStore()
-      .then((store) => store && this.sendOwedMail())
+      .then(async (store) => {
+        if (store) {
+          await this.sendOwedMail()
+          // An ask whose worker ended or time passed while Orca was closed is withdrawn now.
+          this.askWithdrawals.tick()
+        }
+      })
       .catch(warn)
   }
 
@@ -233,6 +256,7 @@ export class BotItemsHost {
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
+      this.askWithdrawals.itemsChanged()
     }
   }
 
@@ -256,9 +280,11 @@ export class BotItemsHost {
     }
   }
 
-  /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */
-  usageLimitTick(now: number): void {
+  /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends, and an ask whose
+   *  `--while` settled is withdrawn. */
+  minuteTick(now: number): void {
     this.usageLimitWaits.tick(now)
+    this.askWithdrawals.tick(now)
   }
 
   /** The scheduler's minute: note-only Waiting items past 3 days check back once (at most every 15 min). */
@@ -352,6 +378,7 @@ export class BotItemsHost {
       this.workerLinks.dispatchChanged(dispatchId)
       // A worker that finished can leave only stopped ones on its item.
       this.usageLimitWaits.recheck()
+      this.askWithdrawals.dispatchChanged()
     }
   }
 

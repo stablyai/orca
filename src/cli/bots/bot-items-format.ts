@@ -5,6 +5,7 @@ import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
+import { botItemAskWhileOf, botItemAskWhileWords } from '../../shared/bots/bot-item-ask-while'
 import { formatLocalTime } from '../output/local-time'
 import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
@@ -23,6 +24,8 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  /** What keeps the ask open, as the host kept it. */
+  askWhile?: unknown
 }
 
 export type BotItemListView = {
@@ -74,6 +77,10 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
+  const askWhile = botItemAskWhileOf(view.askWhile)
+  if (askWhile) {
+    lines.push(`Orca withdraws the question ${botItemAskWhileWords(askWhile)}.`)
+  }
   if (view.advice) {
     lines.push(view.advice.tip)
   }
