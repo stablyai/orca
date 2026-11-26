@@ -23,6 +23,7 @@ import { useAppStore } from './store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
+import { useSmoothSpinners } from './hooks/theme/use-smooth-spinners'
 import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
@@ -35,6 +36,7 @@ function SpaceWindowRoot(): React.JSX.Element {
   const settings = useAppStoreKey('settings')
   const activeModal = useAppStoreKey('activeModal')
   useReduceVisualEffects(settings?.reduceVisualEffects)
+  useSmoothSpinners(settings?.smoothSpinners)
   useAppThemePaint()
 
   useEffect(() => {

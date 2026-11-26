@@ -32,6 +32,7 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+import { useSmoothSpinners } from '@/hooks/theme/use-smooth-spinners'
 
 export function useDocumentAppearance(): void {
   const {
@@ -62,6 +63,7 @@ export function useDocumentAppearance(): void {
   const reduceEffects = useReduceVisualEffects(
     useAppStoreKey('settings', (settings) => settings?.reduceVisualEffects)
   )
+  useSmoothSpinners(useAppStoreKey('settings', (settings) => settings?.smoothSpinners))
   const surfaceOpacity = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalBackgroundOpacity ?? 1

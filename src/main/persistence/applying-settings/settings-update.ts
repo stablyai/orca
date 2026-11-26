@@ -87,6 +87,9 @@ export function updateSettings(
   if ('keepScreenOn' in updates) {
     sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
   }
+  if ('smoothSpinners' in updates) {
+    sanitizedUpdates.smoothSpinners = updates.smoothSpinners === true
+  }
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }

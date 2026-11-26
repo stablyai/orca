@@ -68,6 +68,11 @@ import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-as
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
+type AnimationSettings = {
+  /** Use continuous display-refresh rotation for spinners instead of 12 FPS stepped frames (#39119). */
+  smoothSpinners?: boolean
+}
+
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
@@ -116,6 +121,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   TerminalBoldBrightSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
+  AnimationSettings &
   DesktopWindowSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
