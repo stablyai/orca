@@ -6,7 +6,11 @@ import {
   ManagedRuntimeCancelParams
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
-import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
+import {
+  isBuiltinAcpAgent,
+  type AcpLaunchSpec,
+  type ManagedCopySettings
+} from '../../../../acp/launch/acp-launch-contract'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -127,9 +131,11 @@ function acpInstallation(
   revisions: RevisionClock
 ): ManagedRuntimeInstallation {
   const spec = acpLaunchSpecFor(agent)
-  if (!spec?.managedRuntime) {
+  // Only built-in agents ship a managed runtime.
+  if (!spec?.managedRuntime || !isBuiltinAcpAgent(spec.agent)) {
     throw noRuntimeError(agent)
   }
+  const builtin = spec.agent
   const dataDirectory = getProfileUserDataPath()
   const releases = spec.managedRuntime.root(dataDirectory)
   // Use the launch's own lookup to find external runtimes.
@@ -160,7 +166,7 @@ function acpInstallation(
     // New chats start on a ready host program instead, so it needs no install.
     findExternal: async () =>
       (await findExternalCommand()) || (await structuredAgentHostAlternativeReady(agent, runtime)),
-    ...managedRuntimeUpdatePolicy(runtime, spec.agent, spec),
+    ...managedRuntimeUpdatePolicy(runtime, builtin, spec),
     // Chats, starts, copies, sign-ins and children not proven gone all hold the gate's fence.
     fence: (work) =>
       launchGate

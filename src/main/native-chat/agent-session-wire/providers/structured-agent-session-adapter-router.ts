@@ -365,5 +365,6 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return registration
   }
 
-  private adapters = (): Adapter[] => this.agents.registrations().map((r) => r.adapter)
+  // Includes removed custom agents' adapters, so their running chats still close.
+  private adapters = (): Adapter[] => [...this.agents.adapters()]
 }
