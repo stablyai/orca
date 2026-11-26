@@ -46,20 +46,15 @@ export async function isClaudeJournalRowArchived(
   // A live transcript in any root keeps the chat visible, so an archived copy elsewhere never wins.
   let archivedCopy = false
   for (const rootDir of projectRootDirs) {
-    let found = false
     for (const bucket of row.cwd ? claudeProjectBuckets(row.cwd) : []) {
       const verdict = await verdictAt(join(rootDir, bucket, fileName))
       if (verdict === 'active') {
         return false
       }
       archivedCopy ||= verdict === 'archived'
-      found ||= verdict !== 'missing'
     }
-    if (found) {
-      continue
-    }
-    // A moved or copied transcript keeps its recorded cwd, so its bucket can differ. Only a row
-    // with no transcript in its own buckets pays for listing the root.
+    // A moved or copied transcript keeps its recorded cwd, so a live copy can sit in another
+    // bucket. An active row already returned above, so only unsettled rows list the root.
     try {
       const entries = await wslGatedReaddir(rootDir, 'scan', signal)
       for (const entry of entries) {

@@ -41,6 +41,32 @@ describe('Claude archives with an Orca journal row', () => {
     await disposeRealOrcaJournalWorker()
   })
 
+  it('lets a live copy in another bucket override an archived copy in the cwd bucket', async () => {
+    const roots = isolatedScanRoots(root)
+    const cwd = join(root, 'project')
+    const cwdBucket = join(roots.claudeProjectsDir, cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
+    const stamp = '2026-01-01T00:00:00.000Z'
+    const turn = {
+      type: 'user',
+      sessionId: id,
+      cwd,
+      timestamp: stamp,
+      message: { role: 'user', content: 'Active conversation' }
+    }
+    await writeJsonlFile(join(cwdBucket, `${id}.jsonl`), [turn])
+    await mkdir(join(cwdBucket, id), { recursive: true })
+    await writeFile(
+      join(cwdBucket, id, 'archived.json'),
+      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
+    )
+    // The live copy sits in a bucket the recorded cwd does not name.
+    await writeJsonlFile(join(roots.claudeProjectsDir, 'z-live', `${id}.jsonl`), [turn])
+    await expect(
+      isClaudeJournalRowArchived({ nativeId: id, cwd }, [roots.claudeProjectsDir])
+    ).resolves.toBe(false)
+  })
+
   it('lets a live relocated copy override an archived relocated copy in the same root', async () => {
     const roots = isolatedScanRoots(root)
     const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
