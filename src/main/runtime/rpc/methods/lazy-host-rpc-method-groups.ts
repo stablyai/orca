@@ -34,5 +34,14 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     [],
     async () => (await import('./sidebar-inputs/sidebar-repo-icons')).SIDEBAR_REPO_ICON_METHODS,
     { exactNames: ['sidebarInputs.repoIcons'] }
+  ),
+  prefixRpcMethodGroup(
+    ['workspaceCleanup.'],
+    async () => {
+      const { WORKSPACE_CLEANUP_SCAN_STREAM_METHOD, WORKSPACE_CLEANUP_CACHED_SCAN_METHOD } =
+        await import('./workspaces/workspace-cleanup-scan-method')
+      return [WORKSPACE_CLEANUP_SCAN_STREAM_METHOD, WORKSPACE_CLEANUP_CACHED_SCAN_METHOD]
+    },
+    { streamingNames: ['workspaceCleanup.scanStream'] }
   )
 ]
