@@ -21,12 +21,14 @@ import { scopeOnlyScan, scopeWalksAgentFiles } from '../scope/session-scope-cwd'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../session-scanner-types'
 import type { UnlimitedSessionIndex } from '../scan-paging/unlimited-session-index'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isClaudeSessionArchived } from '../scanners/claude/session-scanner-claude-archive'
 
 export async function discoverAiVaultSessionSources(args: {
   options: AiVaultScanOptions
   limitPerAgent: number
   issues: AiVaultScanIssue[]
   unlimitedIndex?: UnlimitedSessionIndex
+  excludeArchivedClaude?: boolean
 }): Promise<SessionFileDiscovery[]> {
   const { options, limitPerAgent, issues, unlimitedIndex } = args
   if (options.wslOpenCodeReaders) {
@@ -62,6 +64,7 @@ export async function discoverAiVaultSessionSources(args: {
                 wslHomeDirs,
                 limitPerAgent,
                 issues,
+                args.excludeArchivedClaude === true,
                 unlimitedIndex
               )
             ]
@@ -78,7 +81,8 @@ export async function discoverAiVaultSessionSources(args: {
     issues,
     native,
     streamedPaths,
-    preparedJournal
+    preparedJournal,
+    args.excludeArchivedClaude
   )
   return [...native, ...journal]
 }
@@ -90,6 +94,7 @@ async function agentDiscoveries(
   wslHomeDirs: readonly string[],
   limit: number,
   issues: AiVaultScanIssue[],
+  excludeArchivedClaude: boolean,
   unlimitedIndex?: UnlimitedSessionIndex
 ): Promise<SessionFileDiscovery[]> {
   const declaredRootDirs = source.rootDirs(options, wslHomeDirs)
@@ -123,6 +128,8 @@ async function agentDiscoveries(
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
       directoryPredicate: source.directoryPredicate,
+      excludeFile:
+        agent === 'claude' && excludeArchivedClaude ? isClaudeSessionArchived : undefined,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       overflow,
       statCache: options.statCache,

@@ -22,6 +22,9 @@ import {
   nativeSearchableCoverage
 } from './session-scanner-orca-journal-coverage'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
+import { isClaudeJournalRowArchived } from '../claude/session-scanner-claude-archive'
+import { claudeProjectsRootDirs } from '../../discovery/session-scanner-roots'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 // Embedded ACP sessions for these providers do not write searchable external transcript files.
 const JOURNAL_PRIMARY_AGENTS = new Set<AiVaultAgent>(['devin', 'cursor'])
@@ -87,7 +90,8 @@ export async function orcaJournalDiscoveries(
   nativeDiscoveries: readonly SessionFileDiscovery[],
   // Files an Unlimited scan streamed out of discovery instead of listing.
   streamedPaths?: ReadonlyMap<AiVaultAgent, readonly string[]>,
-  prepared?: PreparedOrcaJournalDiscovery | null
+  prepared?: PreparedOrcaJournalDiscovery | null,
+  excludeArchivedClaude?: boolean
 ): Promise<SessionFileDiscovery[]> {
   const resolved = prepared === undefined ? await prepareOrcaJournalDiscovery(options) : prepared
   if (!resolved) {
@@ -119,9 +123,31 @@ export async function orcaJournalDiscoveries(
   const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
     discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
   )
+  // Full-text indexing does not opt in, so it keeps skipping the archive lookup entirely.
+  const archivedClaudeRows = new Set<string>()
+  if (excludeArchivedClaude) {
+    const claudeProjectRoots = claudeProjectsRootDirs({
+      claudeProjectsDir: options.claudeProjectsDir,
+      wslHomeDirs: options.wslHomeDirs,
+      claudeProfileProjectsDirs: options.claudeProfileProjectsDirs
+    })
+    for (const sessionId of await mapWithConcurrency(rawRows, 4, async (row) =>
+      row.agent === 'claude' &&
+      (await isClaudeJournalRowArchived(row, claudeProjectRoots, options.signal))
+        ? row.sessionId
+        : null
+    )) {
+      if (sessionId !== null) {
+        archivedClaudeRows.add(sessionId)
+      }
+    }
+  }
   const rows = rawRows.filter((row) => {
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
     if (scopeOnly && !matchesScope) {
+      return false
+    }
+    if (archivedClaudeRows.has(row.sessionId)) {
       return false
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
