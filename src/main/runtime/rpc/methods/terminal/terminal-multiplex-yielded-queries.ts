@@ -22,7 +22,8 @@ export type YieldedTerminalQuery = { seq: number; data: string; at: number; disc
 
 type ReplayedTerminalQuery = { seq: number; data: string }
 
-/** Record CSI queries main yielded solely to this stream at ingestion, so a later discard can hand them back. Returns whether `data` carried any reply query this view answers. */
+/** Record CSI queries main yielded solely to this stream at ingestion, so a later discard can hand them back. Returns whether `data` carried any reply query this view answers.
+ * Stateful ones (CPR, DECRQM) only while a snapshot is pending: only a snapshot covering them answers them. */
 export function recordYieldedTerminalQueries(
   runtime: TerminalMultiplexConnection['runtime'],
   stream: TerminalMultiplexStream,
@@ -49,7 +50,8 @@ export function recordYieldedTerminalQueries(
   for (const query of queries) {
     if (
       query.data.startsWith('\x1b[') &&
-      (isStatelessRendererReplyCsiQuery(query.data) || isStatefulRendererReplyCsiQuery(query.data))
+      (isStatelessRendererReplyCsiQuery(query.data) ||
+        (stream.buffering && isStatefulRendererReplyCsiQuery(query.data)))
     ) {
       stream.yieldedQueries.push({ seq: mapsToSeq ? query.endSeq : meta.seq, data: query.data, at })
     }
@@ -144,7 +146,7 @@ function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void 
 }
 
 /** Snapshots preserve cells, not queries: replay covered stateless queries through the viewer's ordered parser.
- * Main's model answers covered stateful ones (CPR, DECRQM) from the PTY's own state; a seeded viewer has only what the snapshot carries. */
+ * Main's model answers buffered stateful ones (CPR, DECRQM) from the PTY's own state; a seeded viewer has only what the snapshot carries. */
 export function answerSnapshotCoveredQueries(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
@@ -162,9 +164,11 @@ export function answerSnapshotCoveredQueries(
   const isDiscardedCovered = (query: YieldedTerminalQuery): boolean =>
     query.discarded === true && query.seq <= snapshotSeq
   const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
-  // Late replies to long-dropped queries would land at a prompt as junk.
+  // Late replies to long-dropped queries would land at a prompt as junk; stateful ones may already have timed out.
   stream.yieldedQueries = stream.yieldedQueries.filter(
-    (query) => !isDiscardedCovered(query) || query.at >= cutoff
+    (query) =>
+      !isDiscardedCovered(query) ||
+      (query.at >= cutoff && !isStatefulRendererReplyCsiQuery(query.data))
   )
   const covered: ReplayedTerminalQuery[] = stream.yieldedQueries
     .filter(isDiscardedCovered)
@@ -199,17 +203,21 @@ export function answerSnapshotCoveredQueries(
       }
     }
   }
-  const modelAnswered = covered.filter((query) => isStatefulRendererReplyCsiQuery(query.data))
-  if (modelAnswered.length > 0) {
-    for (const query of modelAnswered) {
+  const isStateful = (query: ReplayedTerminalQuery): boolean =>
+    isStatefulRendererReplyCsiQuery(query.data)
+  // One path answers the batch: main and viewer replies are unordered, so a DA1 fence could overtake DECRQM's reply.
+  // A pending escape tail means main's parser would drop the batch, so fall back to viewer replays.
+  if (!pendingEscapeTailAnsi && covered.some(isStateful)) {
+    for (const query of covered) {
       settleReplayedYieldedQuery(stream, query)
     }
     connection.runtime.answerYieldedTerminalQueries(
       stream.ptyId,
-      modelAnswered.map((query) => query.data).join('')
+      covered.map((query) => query.data).join('')
     )
+    return
   }
-  const replays = covered.filter((query) => !isStatefulRendererReplyCsiQuery(query.data))
+  const replays = covered.filter((query) => !isStateful(query))
   if (replays.length === 0) {
     return
   }
@@ -252,8 +260,9 @@ export function answerUndeliveredYieldedQueries(
   stream: TerminalMultiplexStream
 ): void {
   const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
+  // Stateful replies this late may land after the app's own timeout.
   const data = stream.yieldedQueries
-    .filter((query) => query.at >= cutoff)
+    .filter((query) => query.at >= cutoff && isStatelessRendererReplyCsiQuery(query.data))
     .map((query) => query.data)
     .join('')
   stream.yieldedQueries = []

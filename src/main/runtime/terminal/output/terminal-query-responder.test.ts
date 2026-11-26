@@ -253,7 +253,7 @@ describe('ingestion-time ownership capture', () => {
   })
 
   // #27311: output between a sole view's registration and its initial snapshot reaches neither live parser.
-  it('answers a cursor query the initial multiplex snapshot covers exactly once', async () => {
+  async function attachHiddenPtyStream() {
     const { runtime, replies } = createResponderRuntime()
     markHiddenRendererPty('pty-attach')
     // SAFETY: the attach path reads only the leaf's ptyId and the read's tail.
@@ -277,19 +277,35 @@ describe('ingestion-time ownership capture', () => {
       terminal: 'terminal-1',
       client: { type: 'desktop', id: 'desktop-1' }
     } as const
-    const stream = await initializeMultiplexStream(connection, request, 'pty-attach', () => {})
-    runtime.onPtyData('pty-attach', '$ \x1b[6n', Date.now())
-    await publishMultiplexInitialSnapshot(connection, request, stream!)
+    const stream = (await initializeMultiplexStream(connection, request, 'pty-attach', () => {}))!
+    return { runtime, replies, viewerFrames, connection, request, stream }
+  }
+
+  it('answers queries the initial multiplex snapshot covers exactly once, in order', async () => {
+    const { runtime, replies, viewerFrames, connection, request, stream } =
+      await attachHiddenPtyStream()
+    runtime.onPtyData('pty-attach', '$ \x1b[6n\x1b[c', Date.now())
+    await publishMultiplexInitialSnapshot(connection, request, stream)
     await settle(runtime, 'pty-attach')
+    // Main answers the whole batch so the DA1 fence cannot overtake the CPR reply.
     expect({ replies: replies.map((reply) => reply.data), viewerFrames }).toEqual({
-      replies: ['\x1b[1;3R'],
+      replies: ['\x1b[1;3R', '\x1b[?1;2c'],
       viewerFrames: []
     })
 
     // A later pause or detach hands back only queries still owed.
-    answerUndeliveredYieldedQueries(runtime, stream!)
+    answerUndeliveredYieldedQueries(runtime, stream)
     await settle(runtime, 'pty-attach')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[1;3R'])
+    expect(replies).toHaveLength(2)
+  })
+
+  it('leaves a cursor query unanswered when the view detaches before its snapshot', async () => {
+    const { runtime, replies, stream } = await attachHiddenPtyStream()
+    runtime.onPtyData('pty-attach', '$ \x1b[6n', Date.now())
+    // A late cursor reply can land after the app's own timeout as stray input.
+    answerUndeliveredYieldedQueries(runtime, stream)
+    await settle(runtime, 'pty-attach')
+    expect(replies).toEqual([])
   })
 })
 
