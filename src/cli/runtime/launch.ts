@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -74,7 +74,7 @@ const STARTUP_ABORT_MS = 30_000
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    spawnDetached(overrideCommand, [], { shell: true })
+    spawnDetachedShellCommand(overrideCommand)
     return
   }
 
@@ -92,12 +92,8 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(executable, pinned.args, {
-      ...getExecutableSpawnOptions(executable),
-      // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
-      cwd: resolveAppChildCwd(userDataPath),
-      env: pinned.env
-    })
+    // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+    spawnDetached(executable, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -106,9 +102,7 @@ export function launchOrcaApp(): void {
       const appBundlePath = getMacAppBundlePath(process.execPath)
       if (appBundlePath) {
         // Launch the macOS bundle through Launch Services to preserve its app lifecycle.
-        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), {
-          env: appLaunchEnv()
-        })
+        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), appLaunchEnv())
         return
       }
     }
@@ -118,10 +112,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, {
-      cwd: resolveAppChildCwd(userDataPath),
-      env: pinned.env
-    })
+    spawnDetached(process.execPath, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -146,11 +137,26 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
   ]
 }
 
-function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
-  if (spawnOutsideWindowsJob(command, args, options)) {
+function spawnDetached(
+  program: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  cwd?: string
+): void {
+  // Why: an agent's kill-on-close job would end the app with the agent, so break away before spawning.
+  // `.cmd`/`.bat` shims need cmd.exe, which the breakaway helper cannot start directly.
+  if (!/\.(?:cmd|bat)$/i.test(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
     return
   }
-  const child = spawn(command, args, { detached: true, stdio: 'ignore', ...options })
+  // Windows .cmd/.bat shims need resolveSpawn's quoting; shell:true splits spaced arguments.
+  const child = spawnProcess({ program, args, env, cwd, detached: true, stdio: 'ignore' })
+  // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
+  child.once('error', () => {})
+  child.unref()
+}
+
+function spawnDetachedShellCommand(command: string): void {
+  const child = spawn(command, [], { detached: true, stdio: 'ignore', shell: true })
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()
@@ -318,8 +324,4 @@ function spawnElectronServe(
     }
     throw error
   })
-}
-
-function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {
-  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable) ? { shell: true } : {}
 }
