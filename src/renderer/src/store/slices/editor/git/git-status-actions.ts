@@ -11,6 +11,7 @@ import {
   getKnownGitHead
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
+import { bumpGitStatusReadRevision } from './git-status-read-revision'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function createGitStatusActions(
@@ -292,6 +293,7 @@ export function createGitStatusActions(
       if (ORCA_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
+      bumpGitStatusReadRevision(worktreeId)
     },
     setConflictOperation: (worktreeId, operation) =>
       set((s) => {

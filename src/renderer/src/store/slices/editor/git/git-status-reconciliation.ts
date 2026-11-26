@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type {
   GitConflictKind,
   GitStatusEntry,
+  GitSubmoduleStatus,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
 import type { BranchCompareLike, CommitCompareLike, OpenFile } from '../types/open-file'
@@ -95,8 +96,25 @@ export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatus
         entry.conflictStatus === next[index].conflictStatus &&
         entry.conflictStatusSource === next[index].conflictStatusSource &&
         entry.added === next[index].added &&
-        entry.removed === next[index].removed
+        entry.removed === next[index].removed &&
+        areSubmoduleStatusesEqual(entry.submodule, next[index].submodule)
     )
+  )
+}
+
+// Gitlink rows keep their status letter while inner dirtiness and commit movement change.
+function areSubmoduleStatusesEqual(
+  prev: GitSubmoduleStatus | undefined,
+  next: GitSubmoduleStatus | undefined
+): boolean {
+  return (
+    prev === next ||
+    (prev !== undefined &&
+      next !== undefined &&
+      prev.commitChanged === next.commitChanged &&
+      prev.trackedChanges === next.trackedChanges &&
+      prev.untrackedChanges === next.untrackedChanges &&
+      prev.restoreRecurses === next.restoreRecurses)
   )
 }
 

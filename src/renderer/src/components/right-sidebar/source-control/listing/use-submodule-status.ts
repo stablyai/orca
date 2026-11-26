@@ -9,6 +9,12 @@ import {
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
+import {
+  getGitStatusReadRevision,
+  subscribeGitStatusReadRevision
+} from '@/store/slices/editor/git/git-status-read-revision'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -20,7 +26,6 @@ export type UseSourceControlSubmoduleStatusInput = {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
   activeRepoTarget: RuntimeClientTarget | null
-  // Parent status refreshes invalidate expanded children so inner changes stay current.
   entries: readonly GitStatusEntry[]
 }
 
@@ -28,6 +33,22 @@ export type UseSourceControlSubmoduleStatusResult = {
   expandedSubmoduleKeys: Set<string>
   submoduleStatusByKey: Record<string, SubmoduleStatusState>
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void
+}
+
+const subscribeNoStatusReads = (): (() => void) => () => {}
+
+// Equal re-reads keep state identity so unchanged parent polls do not rebuild child rows.
+function isSameSubmoduleStatus(a: SubmoduleStatusState, b: SubmoduleStatusState): boolean {
+  if (a.status === 'loaded' && b.status === 'loaded') {
+    return (
+      Boolean(a.didHitLimit) === Boolean(b.didHitLimit) &&
+      areGitStatusEntriesEqual(a.entries, b.entries)
+    )
+  }
+  if (a.status === 'error' && b.status === 'error') {
+    return a.error === b.error
+  }
+  return a.status === 'loading' && b.status === 'loading'
 }
 
 /** Load inner status only for expanded submodules so parent polling never recurses. */
@@ -74,6 +95,15 @@ export function useSourceControlSubmoduleStatus(
               byKey: { ...prev.byKey, [expansionKey]: { status: 'loading' } }
             }
       )
+      const publish = (next: SubmoduleStatusState, keepLoaded = false): void =>
+        setSubmoduleStatusStore((prev) => {
+          const previous = prev.byKey[expansionKey]
+          return prev.scope !== scopeAtStart ||
+            (keepLoaded && previous?.status === 'loaded') ||
+            (previous && isSameSubmoduleStatus(previous, next))
+            ? prev
+            : { ...prev, byKey: { ...prev.byKey, [expansionKey]: next } }
+        })
       try {
         const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
         const result = await getRuntimeGitSubmoduleStatus(
@@ -87,37 +117,20 @@ export function useSourceControlSubmoduleStatus(
           submodulePath,
           area
         )
-        setSubmoduleStatusStore((prev) =>
-          prev.scope !== scopeAtStart
-            ? prev
-            : {
-                ...prev,
-                byKey: {
-                  ...prev.byKey,
-                  [expansionKey]: {
-                    status: 'loaded',
-                    entries: result.entries,
-                    ...(result.didHitLimit ? { didHitLimit: true } : {})
-                  }
-                }
-              }
-        )
+        // A failed read resolves with empty entries, which must not read as a clean submodule.
+        if (result.readError !== undefined) {
+          throw new Error(result.readError)
+        }
+        publish({
+          status: 'loaded',
+          entries: result.entries,
+          ...(result.didHitLimit ? { didHitLimit: true } : {})
+        })
       } catch (error) {
-        setSubmoduleStatusStore((prev) =>
-          prev.scope !== scopeAtStart ||
+        publish(
+          { status: 'error', error: error instanceof Error ? error.message : String(error) },
           // A poll refused for a stopped WSL distro keeps the children already shown.
-          (prev.byKey[expansionKey]?.status === 'loaded' && isWslDistroNotRunningRefusal(error))
-            ? prev
-            : {
-                ...prev,
-                byKey: {
-                  ...prev.byKey,
-                  [expansionKey]: {
-                    status: 'error',
-                    error: error instanceof Error ? error.message : String(error)
-                  }
-                }
-              }
+          isWslDistroNotRunningRefusal(error)
         )
       }
     },
@@ -137,7 +150,15 @@ export function useSourceControlSubmoduleStatus(
     })
   }, [])
 
-  // Refresh expanded children when parent entries change; collapsed submodules incur no Git work.
+  // Parent status cannot fingerprint inner edits, so re-read expanded children after every accepted parent read.
+  const statusReadRevision = useAppViewExternalStore(
+    sectionActive && expandedSubmoduleKeys.size > 0
+      ? subscribeGitStatusReadRevision
+      : subscribeNoStatusReads,
+    () => (activeWorktreeId ? getGitStatusReadRevision(activeWorktreeId) : 0)
+  )
+
+  // Collapsed submodules incur no Git work.
   useEffect(() => {
     if (!sectionActive) {
       return
@@ -150,7 +171,7 @@ export function useSourceControlSubmoduleStatus(
         void fetchSubmoduleStatus(expansionKey)
       }
     }
-  }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive])
+  }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive, statusReadRevision])
 
   return { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule }
 }
