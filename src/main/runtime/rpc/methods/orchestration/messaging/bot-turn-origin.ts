@@ -36,7 +36,8 @@ export async function readBotTurnStart(
   place: BotWakingPlace | null
   actsFor: BotRequestAsker[] | null
   /** The turn when this read alone settles the request it acts on, as the send path's wider read
-   *  would (a message or request opened the newest turn); null when only that read can tell. */
+   *  would (a message or request opened the newest turn, not Orca's own continue); null when only
+   *  that read can tell. */
   chainTurn: BotActingTurn | null
 }> {
   const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
@@ -62,6 +63,7 @@ export async function readBotTurnStart(
   return {
     place: turn.originPlace ?? null,
     actsFor: firm ? requestAskersOf(turn) : null,
-    chainTurn: turn.rootItemId !== null && turn.readBack !== true ? turn : null
+    chainTurn:
+      turn.rootItemId !== null && turn.readBack !== true && turn.openedByOrca !== true ? turn : null
   }
 }
