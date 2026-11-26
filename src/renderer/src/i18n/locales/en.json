@@ -1741,7 +1741,8 @@
         "save": "Save",
         "commandPlaceholder": "my-agent",
         "envNamePlaceholder": "NAME",
-        "envValuePlaceholder": "value"
+        "envValuePlaceholder": "value",
+        "availability": "{{value0}} availability"
       },
       "reasoningEffort": "Reasoning effort",
       "search": {
