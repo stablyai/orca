@@ -1,7 +1,8 @@
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { mainDeliveryBreadcrumbs } from './debug'
-import { mayContainDroppedPtyQuery, toDroppedOutputSentinel } from './pending'
+import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
 import {
   isHiddenRendererPty,
   markHiddenRendererPty,
@@ -86,13 +87,15 @@ export function dropHiddenPendingPtyData(
     sendPtyHiddenOutputActivity(session, id)
   }
   // Gated bytes never queue, so main's model left every queued query to the renderer at ingestion.
-  const sentinel =
+  // Only queries: a hidden pane only salvages them, and gate-managed panes ignore byte mode-2031.
+  const sentinel: PendingPtyData =
     pending.droppedOutput === true
       ? pending
-      : mayContainDroppedPtyQuery(pending.data)
-        ? toDroppedOutputSentinel(pending)
-        : undefined
-  if (sentinel?.data) {
+      : {
+          data: extractCompleteRendererQueryData(pending.data, DROPPED_QUERY_SALVAGE_MAX_CHARS),
+          droppedOutput: true
+        }
+  if (sentinel.data) {
     session.setPendingPtyData(id, sentinel)
     session.schedulePendingDataFlush(0)
   }

@@ -8,7 +8,6 @@ import {
 } from './pty-hidden-delivery-gate'
 import { PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS } from './constants'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
-import { extractDroppedPtyQueryBytes, mayContainDroppedPtyQuery } from './pending'
 import { shouldModelAnswerHiddenPtyQueries } from '../../../runtime/terminal/output/terminal-model-query-authority'
 
 const PTY_ID = 'pty-query-owner'
@@ -123,36 +122,5 @@ describe('queued renderer-owned queries across a hidden flip', () => {
     expect(sentAfterCreditWindow(send)).toEqual([
       expect.objectContaining({ data: `prompt ${QUERIES}` })
     ])
-  })
-})
-
-describe('mayContainDroppedPtyQuery', () => {
-  it('matches every query the salvage keeps', () => {
-    const queries = [
-      '\x1b[c',
-      '\x1b[0c',
-      '\x1b[>c',
-      '\x1b[=0c',
-      '\x1b[\nc',
-      '\x1b[5n',
-      '\x1b[6n',
-      '\x1b[>q',
-      '\x1b[14t',
-      '\x1b[16t',
-      '\x1b[?2026$p',
-      '\x1b]10;?\x07',
-      '\x1b]11;?\x1b\\'
-    ]
-    for (const query of queries) {
-      const data = `\x1b[1mout\x1b[0m${query}tail`
-      expect(extractDroppedPtyQueryBytes(data)).not.toBe('')
-      expect(mayContainDroppedPtyQuery(data)).toBe(true)
-    }
-  })
-
-  it('skips ordinary styled output', () => {
-    expect(
-      mayContainDroppedPtyQuery('\x1b[38;5;1mred\x1b[0m\x1b[2K\x1b[1G\x1b[?25l\x1b]0;title\x07')
-    ).toBe(false)
   })
 })

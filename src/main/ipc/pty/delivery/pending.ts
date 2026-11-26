@@ -1,4 +1,4 @@
-import { extractHiddenStartupRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   scanMode2031ReplyDecision,
@@ -19,22 +19,6 @@ import type { PtyIpcSession } from '../session'
 
 export function pendingDataCapChars(session: PtyIpcSession): number {
   return terminalOutputBacklogCapChars(session.getSettings?.().terminalScrollbackRows)
-}
-
-// Superset of the queries extractDroppedPtyQueryBytes keeps (CSI finals c/n/p/q/t, OSC 10/11): one regex pass instead of three scans.
-// oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
-const DROPPED_PTY_QUERY_CANDIDATE = /\x1b\[[^\x18\x1a\x1b@-~]*[cnpqt]|\x1b\]1[01];/
-
-export function mayContainDroppedPtyQuery(data: string): boolean {
-  return DROPPED_PTY_QUERY_CANDIDATE.test(data)
-}
-
-export function extractDroppedPtyQueryBytes(data: string): string {
-  if (!data.includes('\x1b')) {
-    return ''
-  }
-  const extracted = extractHiddenStartupRendererQueryData(data, '')
-  return extracted.statelessQueryData + extracted.statefulQueryData + extracted.oscColorQueryData
 }
 
 export function scanDroppedMode2031Data(
@@ -119,7 +103,7 @@ export function toDroppedOutputSentinel(pending: PendingPtyData): PendingPtyData
     INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE
   )
   return {
-    data: extractDroppedPtyQueryBytes(pending.data).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
+    data: extractCompleteRendererQueryData(pending.data, DROPPED_QUERY_SALVAGE_MAX_CHARS),
     droppedOutput: true,
     droppedMode2031Data: mode2031.data,
     droppedMode2031ScanState: mode2031.state,
@@ -153,7 +137,7 @@ export function appendPendingPtyData(
       0,
       DROPPED_QUERY_SALVAGE_MAX_CHARS - existing.data.length
     )
-    const salvaged = extractDroppedPtyQueryBytes(data).slice(0, remainingQueryCapacity)
+    const salvaged = extractCompleteRendererQueryData(data, remainingQueryCapacity)
     return {
       ...existing,
       data: existing.data + salvaged,

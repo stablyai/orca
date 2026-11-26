@@ -96,6 +96,43 @@ export function extractHiddenStartupRendererQueryData(
   return { statelessQueryData, statefulQueryData, oscColorQueryData, pending: '' }
 }
 
+// Every query above starts a match; a CSI match is the whole sequence because its body stops at any final byte or ESC/CAN/SUB.
+// oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+const RENDERER_QUERY_CANDIDATE = /\x1b\[[^\x18\x1a\x1b@-~]*[cnpqt]|\x1b\]1[01];/g
+
+/** Queries in complete data, grouped like extractHiddenStartupRendererQueryData; parses only regex candidates and stops at `maxChars`, so bulk output costs at most one pass. */
+export function extractCompleteRendererQueryData(data: string, maxChars: number): string {
+  if (maxChars <= 0 || !data.includes('\x1b')) {
+    return ''
+  }
+  let statelessQueryData = ''
+  let statefulQueryData = ''
+  let oscColorQueryData = ''
+  RENDERER_QUERY_CANDIDATE.lastIndex = 0
+  for (
+    let match = RENDERER_QUERY_CANDIDATE.exec(data);
+    match &&
+    statelessQueryData.length + statefulQueryData.length + oscColorQueryData.length < maxChars;
+    match = RENDERER_QUERY_CANDIDATE.exec(data)
+  ) {
+    const sequence = match[0]
+    if (sequence[1] === '[') {
+      if (isStatelessRendererReplyCsiQuery(sequence)) {
+        statelessQueryData += sequence
+      } else if (isStatefulRendererReplyCsiQuery(sequence)) {
+        statefulQueryData += sequence
+      }
+      continue
+    }
+    const query = parseTerminalOscColorQuery(data, match.index)
+    if (query.kind === 'match') {
+      oscColorQueryData += data.slice(match.index, query.endIndex)
+      RENDERER_QUERY_CANDIDATE.lastIndex = query.endIndex
+    }
+  }
+  return (statelessQueryData + statefulQueryData + oscColorQueryData).slice(0, maxChars)
+}
+
 export function containsCsiRendererQuery(data: string): boolean {
   let offset = data.indexOf('\x1b[')
   while (offset !== -1) {

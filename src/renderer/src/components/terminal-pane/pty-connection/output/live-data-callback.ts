@@ -80,7 +80,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Discarded sentinel bytes must not enter the PTY writer and consume pending restore; snapshot reset releases DEC 2026 when recovery arrives.
         if (data) {
-          // The sentinel can carry query bytes carved from the bulk drop (extractDroppedPtyQueryBytes in main); replies must still flow.
+          // The sentinel can carry query bytes carved from the bulk drop (extractCompleteRendererQueryData in main); replies must still flow.
           session.salvageRendererQueriesFromDiscardedRestoreData(data)
         }
         return
