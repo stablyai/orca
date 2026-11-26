@@ -355,16 +355,14 @@ function Row({
         <LinkRow
           icon={<BotItemLinkedItemIcon item={item} />}
           title={
-            item ? (
-              <TitleWithLabel title={item.title} label={botItemLinkedItemName(item)} />
-            ) : (
-              <span className="text-muted-foreground">
-                {t('bots.items.link.itemMissing', 'Item not found')}
-              </span>
-            )
+            <TitleWithLabel
+              title={item?.title ?? t('bots.items.link.itemMissing', 'Item not found')}
+              label={item && botItemLinkedItemName(item)}
+              muted={!item}
+            />
           }
           disabled={!item?.owner.name}
-          onClick={item ? () => openLinkedBotItem(bot, item.owner.botId, row.uid) : undefined}
+          onClick={item ? () => openLinkedBotItem(bot, item, row.uid) : undefined}
         />
       )
     }

@@ -31026,7 +31026,8 @@
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}",
-        "itemMissing": "Item not found"
+        "itemMissing": "Item not found",
+        "itemOpenFailed": "Couldn't open {{item}} yet."
       },
       "menu": {
         "waiting": "Waiting…"
