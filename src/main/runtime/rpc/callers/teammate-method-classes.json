@@ -898,6 +898,7 @@
     "browser.profileRefreshCookies",
     "browser.profileSetDefault",
     "browser.screencast.reclaimForDesktop",
+    "chat.close",
     "computer.capabilities",
     "computer.click",
     "computer.drag",
