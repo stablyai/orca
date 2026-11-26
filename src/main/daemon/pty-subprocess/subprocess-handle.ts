@@ -190,8 +190,8 @@ export function createDaemonPtySubprocessHandle(args: {
       try {
         proc.resize(cols, rows)
       } catch {
-        // ConPTY input has its own pipe; resize throws once the root exits while other clients still read it.
-        if (process.platform !== 'win32') {
+        // ConPTY throws only once the root exits; its input pipe stays open while clients remain.
+        if (process.platform !== 'win32' || runsOnWinpty(proc)) {
           failIo('resize')
         }
       }
