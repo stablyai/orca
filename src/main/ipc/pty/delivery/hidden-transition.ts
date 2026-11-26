@@ -1,7 +1,7 @@
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { mainDeliveryBreadcrumbs } from './debug'
-import { toDroppedOutputSentinel } from './pending'
+import { mayContainDroppedPtyQuery, toDroppedOutputSentinel } from './pending'
 import {
   isHiddenRendererPty,
   markHiddenRendererPty,
@@ -86,8 +86,13 @@ export function dropHiddenPendingPtyData(
     sendPtyHiddenOutputActivity(session, id)
   }
   // Gated bytes never queue, so main's model left every queued query to the renderer at ingestion.
-  const sentinel = pending.droppedOutput === true ? pending : toDroppedOutputSentinel(pending)
-  if (sentinel.data) {
+  const sentinel =
+    pending.droppedOutput === true
+      ? pending
+      : mayContainDroppedPtyQuery(pending.data)
+        ? toDroppedOutputSentinel(pending)
+        : undefined
+  if (sentinel?.data) {
     session.setPendingPtyData(id, sentinel)
     session.schedulePendingDataFlush(0)
   }

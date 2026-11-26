@@ -21,6 +21,14 @@ export function pendingDataCapChars(session: PtyIpcSession): number {
   return terminalOutputBacklogCapChars(session.getSettings?.().terminalScrollbackRows)
 }
 
+// Superset of the queries extractDroppedPtyQueryBytes keeps (CSI finals c/n/p/q/t, OSC 10/11): one regex pass instead of three scans.
+// oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+const DROPPED_PTY_QUERY_CANDIDATE = /\x1b\[[^\x18\x1a\x1b@-~]*[cnpqt]|\x1b\]1[01];/
+
+export function mayContainDroppedPtyQuery(data: string): boolean {
+  return DROPPED_PTY_QUERY_CANDIDATE.test(data)
+}
+
 export function extractDroppedPtyQueryBytes(data: string): string {
   if (!data.includes('\x1b')) {
     return ''
