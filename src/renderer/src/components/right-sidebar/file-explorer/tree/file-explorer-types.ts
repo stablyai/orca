@@ -80,6 +80,8 @@ export type UseFileExplorerTreeResult = {
   getLoadSession: () => number
   /** A restored snapshot whose own recheck settled without a verified full refresh. */
   hasUnverifiedRestore: () => boolean
+  /** Whether a read of this dir (compared as the platform does) is still outstanding. */
+  isDirLoadOutstanding: (dirPath: string) => boolean
   /** Supersedes reads under these dirs and clears their loading marks; returns those dirs. */
   invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
   /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */

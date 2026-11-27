@@ -61,6 +61,7 @@ type UseFileExplorerWatchParams = {
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
   invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  isDirLoadOutstanding: (dirPath: string) => boolean
   subscribeRestoreSettled: (listener: () => void) => () => void
   inlineInput: InlineInput | null
   dragSourcePath: string | null
@@ -129,6 +130,7 @@ export function useFileExplorerWatch({
   getLoadSession,
   hasUnverifiedRestore,
   invalidateDirLoads,
+  isDirLoadOutstanding,
   subscribeRestoreSettled,
   inlineInput,
   dragSourcePath,
@@ -268,7 +270,9 @@ export function useFileExplorerWatch({
           setSelectedPath,
           refreshDir: scheduler.requestDirRefresh,
           refreshTree: scheduler.requestFullRefresh,
-          invalidateDirLoads
+          invalidateDirLoads,
+          cancelDirRefreshes: scheduler.cancelSubtrees,
+          isDirLoadOutstanding
         })
         consumeCoverageDebt()
         return
@@ -395,7 +399,8 @@ export function useFileExplorerWatch({
             setSelectedPath,
             refreshDir: () => {},
             refreshTree: () => {},
-            invalidateDirLoads
+            invalidateDirLoads,
+            isDirLoadOutstanding
           })
         } else {
           applyUnownedFileExplorerCleanup(
@@ -430,6 +435,7 @@ export function useFileExplorerWatch({
     getLoadSession,
     hasUnverifiedRestore,
     invalidateDirLoads,
+    isDirLoadOutstanding,
     subscribeRestoreSettled
   ])
 

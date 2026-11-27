@@ -11,13 +11,17 @@ import type {
 
 type HeldRead = { dirPath: string; resolve: (listing: FileExplorerDirectoryListing) => void }
 const reads = vi.hoisted(() => {
-  const state: { pending: HeldRead[] } = { pending: [] }
+  const state: { pending: HeldRead[]; started: string[] } = { pending: [], started: [] }
   return state
 })
 vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
   ...(await importOriginal<typeof DirectoryListingModule>()),
-  readFileExplorerDirectory: (_worktreeId: unknown, _worktreePath: unknown, dirPath: string) =>
-    new Promise<FileExplorerDirectoryListing>((resolve) => reads.pending.push({ dirPath, resolve }))
+  readFileExplorerDirectory: (_worktreeId: unknown, _worktreePath: unknown, dirPath: string) => {
+    reads.started.push(dirPath)
+    return new Promise<FileExplorerDirectoryListing>((resolve) =>
+      reads.pending.push({ dirPath, resolve })
+    )
+  }
 }))
 
 import { useAppStore } from '@/store'
@@ -50,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   reads.pending.length = 0
+  reads.started.length = 0
   listeners.length = 0
   vi.useRealTimers()
   useAppStore.setState(initial, true)
@@ -72,6 +77,7 @@ function useWatchedTree(worktreeId: string, worktreePath: string) {
     getLoadSession: tree.getLoadSession,
     hasUnverifiedRestore: tree.hasUnverifiedRestore,
     invalidateDirLoads: tree.invalidateDirLoads,
+    isDirLoadOutstanding: tree.isDirLoadOutstanding,
     subscribeRestoreSettled: tree.subscribeRestoreSettled,
     inlineInput: null,
     dragSourcePath: null,
@@ -146,7 +152,7 @@ async function listNestedFolderWithReadsHeld() {
 }
 
 describe('a folder deleted and recreated in one watch batch', () => {
-  it('rereads the new folder and its expanded children, and drops the old reads', async () => {
+  it('rereads the new folder, collapses children the batch did not recreate, and drops old reads', async () => {
     const { hook, worktreeId, heldDir, heldSub } = await listNestedFolderWithReadsHeld()
 
     await emit('/r', [
@@ -154,14 +160,13 @@ describe('a folder deleted and recreated in one watch batch', () => {
       { kind: 'create', absolutePath: '/r/d', isDirectory: true }
     ])
     await answer(takeRead('/r'), ['d'])
-    await answer(takeRead('/r/d/sub'), ['new.ts'])
     await answer(takeRead('/r/d'), ['sub'])
     await answer(heldSub, ['stale.ts'])
     await answer(heldDir, ['gone'])
 
     expect(names(hook, '/r/d')).toEqual(['sub'])
-    expect(names(hook, '/r/d/sub')).toEqual(['new.ts'])
-    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/d', '/r/d/sub'])
+    expect(names(hook, '/r/d/sub')).toBeUndefined()
+    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/d'])
     expect(hook.result.current.loadingDirPaths.size).toBe(0)
     expect(reads.pending).toEqual([])
   })
@@ -353,6 +358,239 @@ describe('the batch’s final structure decides every scheduled read', () => {
     expect(reads.pending).toEqual([])
     await answer(oldCompletion, ['a.ts'])
 
+    expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
+    expect(reads.pending).toEqual([])
+  })
+})
+
+/** Delivers batches back to back, before the scheduler's next tick. */
+async function emitInOneTurn(worktreePath: string, batches: FsChangeEvent[][]): Promise<void> {
+  await act(async () => {
+    for (const events of batches) {
+      for (const listener of listeners) {
+        listener({ worktreePath, events })
+      }
+    }
+    await vi.advanceTimersByTimeAsync(0)
+  })
+}
+
+/** Lists `/r` with folders `d` and `e`, both cached and collapsed. */
+async function listTwoCollapsedFolders() {
+  const mounted = mountWorkspace('/r')
+  const { hook } = mounted
+  await answer(takeRead('/r'), ['d', 'e'])
+  for (const dir of ['/r/d', '/r/e']) {
+    act(() => {
+      void hook.result.current.loadDir(dir, 0)
+    })
+    await answer(takeRead(dir), ['a.ts'])
+  }
+  reads.started.length = 0
+  return mounted
+}
+
+describe('reads queued for a folder that a later batch deletes', () => {
+  it('drops a queued read before it starts, and still refreshes a surviving neighbor', async () => {
+    const { hook, worktreeId } = await listTwoCollapsedFolders()
+
+    await emitInOneTurn('/r', [
+      [
+        { kind: 'create', absolutePath: '/r/d/x.ts' },
+        { kind: 'create', absolutePath: '/r/e/y.ts' }
+      ],
+      [{ kind: 'delete', absolutePath: '/r/d' }]
+    ])
+    await answer(takeRead('/r'), ['e'])
+    await answer(takeRead('/r/e'), ['a.ts', 'y.ts'])
+
+    expect(reads.started).not.toContain('/r/d')
+    expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
+    expect(names(hook, '/r/e')).toEqual(['a.ts', 'y.ts'])
+    expect(useAppStore.getState().expandedDirs[worktreeId].size).toBe(0)
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+
+  it('drops a read drained into a running wave, waiting behind its full refresh', async () => {
+    const { hook } = await listTwoCollapsedFolders()
+
+    await emitInOneTurn('/r', [
+      [
+        { kind: 'create', absolutePath: '/r/d/x.ts' },
+        { kind: 'create', absolutePath: '/r/e/y.ts' }
+      ],
+      [{ kind: 'overflow', absolutePath: '/r' }]
+    ])
+    const fullRefreshRoot = takeRead('/r')
+    await emit('/r', [{ kind: 'delete', absolutePath: '/r/d' }])
+    await answer(fullRefreshRoot, ['e'])
+    await answer(takeRead('/r/e'), ['a.ts', 'y.ts'])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await answer(takeRead('/r'), ['e'])
+
+    expect(reads.started).not.toContain('/r/d')
+    expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
+    expect(names(hook, '/r/e')).toEqual(['a.ts', 'y.ts'])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+})
+
+/** Lists expanded `/r/p` with collapsed child `c` cached, and holds a read of `c`. */
+async function listReplacedFolderWithCollapsedChild() {
+  const mounted = mountWorkspace('/r', ['/r/p'])
+  const { hook } = mounted
+  await answer(takeRead('/r'), ['p'])
+  act(() => {
+    void hook.result.current.loadDir('/r/p', 0)
+  })
+  await answer(takeRead('/r/p'), ['c'])
+  act(() => {
+    void hook.result.current.loadDir('/r/p/c', 1)
+  })
+  await answer(takeRead('/r/p/c'), ['f.ts'])
+  act(() => {
+    void hook.result.current.refreshDir('/r/p/c')
+  })
+  const heldChild = takeRead('/r/p/c')
+  reads.started.length = 0
+  return { ...mounted, heldChild }
+}
+
+describe('a collapsed child of a replaced folder', () => {
+  const expectNeverReadThenExpandable = async (
+    hook: { result: { current: ReturnType<typeof useWatchedTree> } },
+    heldChild: HeldRead
+  ): Promise<void> => {
+    await answer(takeRead('/r'), ['p'])
+    await answer(takeRead('/r/p'), ['c'])
+    await answer(heldChild, ['stale.ts'])
+    expect(reads.started).not.toContain('/r/p/c')
+    expect(hook.result.current.dirCache['/r/p/c']).toBeUndefined()
+    expect(reads.pending).toEqual([])
+
+    // An ordinary expand later lists it, since no error entry blocks it.
+    act(() => {
+      void hook.result.current.loadDir('/r/p/c', 1)
+    })
+    await answer(takeRead('/r/p/c'), ['new.ts'])
+    expect(names(hook, '/r/p/c')).toEqual(['new.ts'])
+  }
+
+  it('is not reread after its own delete when the parent is then replaced', async () => {
+    const { hook, heldChild } = await listReplacedFolderWithCollapsedChild()
+    await emit('/r', [
+      { kind: 'delete', absolutePath: '/r/p/c' },
+      { kind: 'delete', absolutePath: '/r/p' },
+      { kind: 'create', absolutePath: '/r/p', isDirectory: true }
+    ])
+    await expectNeverReadThenExpandable(hook, heldChild)
+  })
+
+  it('is not refreshed as the parent of a deleted file when its parent is replaced', async () => {
+    const { hook, heldChild } = await listReplacedFolderWithCollapsedChild()
+    await emit('/r', [
+      { kind: 'delete', absolutePath: '/r/p/c/f.ts' },
+      { kind: 'delete', absolutePath: '/r/p' },
+      { kind: 'create', absolutePath: '/r/p', isDirectory: true }
+    ])
+    await expectNeverReadThenExpandable(hook, heldChild)
+  })
+
+  it('is not read when the deletes and the parent create arrive in separate batches', async () => {
+    const { hook, heldChild } = await listReplacedFolderWithCollapsedChild()
+    await emitInOneTurn('/r', [
+      [
+        { kind: 'delete', absolutePath: '/r/p/c/f.ts' },
+        { kind: 'delete', absolutePath: '/r/p' }
+      ],
+      [{ kind: 'create', absolutePath: '/r/p', isDirectory: true }]
+    ])
+    await answer(takeRead('/r'), ['p'])
+    await answer(heldChild, ['stale.ts'])
+    expect(reads.started).not.toContain('/r/p/c')
+    expect(hook.result.current.dirCache['/r/p/c']).toBeUndefined()
+    expect(reads.pending).toEqual([])
+  })
+})
+
+describe('siblings absent from a replaced folder', () => {
+  it('lose their expansion and are not read by a later full refresh', async () => {
+    const { hook, worktreeId } = mountWorkspace('/r', ['/r/p', '/r/p/a', '/r/p/b'])
+    await answer(takeRead('/r'), ['p'])
+    for (const [dir, depth] of [
+      ['/r/p', 0],
+      ['/r/p/a', 1],
+      ['/r/p/b', 1]
+    ] as const) {
+      act(() => {
+        void hook.result.current.loadDir(dir, depth)
+      })
+      await answer(takeRead(dir), dir === '/r/p' ? ['a', 'b'] : ['old.ts'])
+    }
+    reads.started.length = 0
+
+    await emit('/r', [
+      { kind: 'delete', absolutePath: '/r/p' },
+      { kind: 'create', absolutePath: '/r/p/a', isDirectory: true }
+    ])
+    await answer(takeRead('/r'), ['p'])
+    await answer(takeRead('/r/p'), ['a'])
+    await answer(takeRead('/r/p/a'), ['new.ts'])
+    await emit('/r', [{ kind: 'overflow', absolutePath: '/r' }])
+    await answer(takeRead('/r'), ['p'])
+    await answer(takeRead('/r/p'), ['a'])
+    await answer(takeRead('/r/p/a'), ['new.ts'])
+
+    expect(reads.started).not.toContain('/r/p/b')
+    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/p', '/r/p/a'])
+    expect(hook.result.current.dirCache['/r/p/b']).toBeUndefined()
+    expect(names(hook, '/r/p/a')).toEqual(['new.ts'])
+    expect(reads.pending).toEqual([])
+  })
+})
+
+describe('a rename onto a folder', () => {
+  it('replaces a destination whose first read is still outstanding, under other casing', async () => {
+    const { hook } = mountWorkspace('C:\\Repo')
+    await answer(takeRead('C:\\Repo'), ['a', 'b'])
+
+    await act(async () => {
+      void hook.result.current.loadDir('C:\\Repo\\b', 0)
+      for (const listener of listeners) {
+        listener({
+          worktreePath: 'c:\\repo',
+          events: [{ kind: 'rename', absolutePath: 'c:\\repo\\B', oldAbsolutePath: 'c:\\repo\\a' }]
+        })
+      }
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const replacementRead = takeRead('C:\\Repo\\b')
+    const firstRead = takeRead('C:\\Repo\\b')
+    await answer(takeRead('C:\\Repo'), ['b'])
+    await answer(replacementRead, ['moved.ts'])
+    await answer(firstRead, ['old.ts'])
+
+    expect(names(hook, 'C:\\Repo\\b')).toEqual(['moved.ts'])
+    expect(reads.pending).toEqual([])
+  })
+
+  it('rereads a listed destination, and drops an outstanding read of a renamed-away source', async () => {
+    const { hook } = await listTwoCollapsedFolders()
+    act(() => {
+      void hook.result.current.refreshDir('/r/d')
+    })
+    const heldSource = takeRead('/r/d')
+
+    await emit('/r', [{ kind: 'rename', absolutePath: '/r/e', oldAbsolutePath: '/r/d' }])
+    await answer(takeRead('/r'), ['e'])
+    await answer(takeRead('/r/e'), ['moved.ts'])
+    await answer(heldSource, ['gone.ts'])
+
+    expect(names(hook, '/r/e')).toEqual(['moved.ts'])
     expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
     expect(reads.pending).toEqual([])
   })

@@ -69,12 +69,14 @@ export function purgeDirCacheSubtrees(
 
 export function purgeExpandedDirsSubtrees(
   worktreeId: string,
-  deletedPaths: ReadonlySet<string>
+  deletedPaths: ReadonlySet<string>,
+  keep?: (dirPath: string) => boolean
 ): void {
   if (deletedPaths.size === 0) {
     return
   }
-  const shouldPurge = createSubtreeMatcher(deletedPaths)
+  const inSubtree = createSubtreeMatcher(deletedPaths)
+  const shouldPurge = (dirPath: string): boolean => inSubtree(dirPath) && !keep?.(dirPath)
   useAppStore.setState((state) => {
     const current = state.expandedDirs[worktreeId]
     if (!current) {
@@ -120,72 +122,125 @@ export type BatchStructure = {
   remove: (path: string) => void
   /** A create or rename-to: the path exists again, along with its ancestors. */
   create: (path: string) => void
-  /** Removed paths, split by whether they are still gone when the batch ends. */
+  /** Removed paths, split by whether the batch ends with them gone or back. */
   resolve: () => { removedRoots: Set<string>; recreatedRoots: Set<string> }
   /**
    * The path's state when the batch ends, in call order, comparing paths as the platform does.
-   * 'recreated' covers a path brought back after a removal, and the contents of a recreated dir.
+   * After a removal only what the batch creates again exists: a recreated folder's other contents
+   * are 'removed', since the events do not show them.
    */
   fateOf: (path: string) => BatchPathFate
+  /** True when a strict ancestor was removed and recreated in this batch (a replaced folder). */
+  isInsideReplacedFolder: (path: string) => boolean
 }
 
-function isWithin(path: string, ancestor: string): boolean {
-  return path === ancestor || path.startsWith(ancestor.endsWith('/') ? ancestor : `${ancestor}/`)
+/** Parent of a normalized path, or null at a filesystem root ('/', 'c:/'). */
+function parentPathKey(key: string): string | null {
+  const slash = key.lastIndexOf('/')
+  if (slash === -1 || key === '/' || (slash === 2 && key.length === 3 && key[1] === ':')) {
+    return null
+  }
+  if (slash === 0) {
+    return '/'
+  }
+  return slash === 2 && key[1] === ':' ? key.slice(0, 3) : key.slice(0, slash)
 }
 
-/** Batch order decides structure: a removal followed by a create of the same path is a new tree. */
+/**
+ * Batch order decides structure. Work is O(events x path depth): each create marks its ancestors,
+ * and each query walks its own ancestors, so 5,000 unrelated removals stay linear.
+ */
 export function createBatchStructure(): BatchStructure {
-  const ops: { removal: boolean; path: string; key: string }[] = []
+  let nextIndex = 0
+  const removals: { path: string; key: string }[] = []
+  const lastRemovalAt = new Map<string, number>()
+  // Latest create at or below each path: a created descendant means its ancestors exist.
+  const lastCreateWithin = new Map<string, number>()
+  type Resolution = {
+    removedRoots: Set<string>
+    recreatedRoots: Set<string>
+    recreatedKeys: Set<string>
+  }
+  let resolution: Resolution | null = null
+
+  const latestRemovalCovering = (key: string): number => {
+    let latest = -1
+    for (let current: string | null = key; current !== null; current = parentPathKey(current)) {
+      latest = Math.max(latest, lastRemovalAt.get(current) ?? -1)
+    }
+    return latest
+  }
   const fateOfKey = (key: string): BatchPathFate => {
-    const recreatedAncestors: string[] = []
-    for (let index = ops.length - 1; index >= 0; index--) {
-      const op = ops[index]
-      if (op.removal) {
-        if (isWithin(key, op.key)) {
-          // Only an ancestor removed with this subtree and then recreated brings its contents back.
-          return recreatedAncestors.some((ancestor) => isWithin(ancestor, op.key))
-            ? 'recreated'
-            : 'removed'
-        }
-      } else if (isWithin(op.key, key)) {
-        const removedEarlier = ops
-          .slice(0, index)
-          .some((earlier) => earlier.removal && isWithin(key, earlier.key))
-        return removedEarlier ? 'recreated' : 'untouched'
-      } else if (isWithin(key, op.key)) {
-        recreatedAncestors.push(op.key)
+    const removedAt = latestRemovalCovering(key)
+    if (removedAt === -1) {
+      return 'untouched'
+    }
+    return (lastCreateWithin.get(key) ?? -1) > removedAt ? 'recreated' : 'removed'
+  }
+  const resolve = (): Resolution => {
+    if (resolution) {
+      return resolution
+    }
+    const removedRoots = new Set<string>()
+    const recreatedRoots = new Set<string>()
+    const recreatedKeys = new Set<string>()
+    const seen = new Set<string>()
+    for (const { path, key } of removals) {
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      if (fateOfKey(key) === 'removed') {
+        removedRoots.add(path)
+      } else {
+        recreatedRoots.add(path)
+        recreatedKeys.add(key)
       }
     }
-    return 'untouched'
+    resolution = { removedRoots, recreatedRoots, recreatedKeys }
+    return resolution
   }
+
   return {
     remove: (path) => {
-      ops.push({ removal: true, path, key: normalizeRuntimePathForComparison(path) })
+      const key = normalizeRuntimePathForComparison(path)
+      lastRemovalAt.set(key, nextIndex++)
+      removals.push({ path, key })
+      resolution = null
     },
     create: (path) => {
-      ops.push({ removal: false, path, key: normalizeRuntimePathForComparison(path) })
+      const at = nextIndex++
+      for (
+        let current: string | null = normalizeRuntimePathForComparison(path);
+        current !== null;
+        current = parentPathKey(current)
+      ) {
+        lastCreateWithin.set(current, at)
+      }
+      resolution = null
     },
     resolve: () => {
-      const removedRoots = new Set<string>()
-      const recreatedRoots = new Set<string>()
-      const seen = new Set<string>()
-      for (const { removal, path, key } of ops) {
-        if (!removal || seen.has(key)) {
-          continue
-        }
-        seen.add(key)
-        if (fateOfKey(key) === 'removed') {
-          removedRoots.add(path)
-        } else {
-          recreatedRoots.add(path)
-        }
-      }
+      const { removedRoots, recreatedRoots } = resolve()
       return { removedRoots, recreatedRoots }
     },
     fateOf: (path) =>
-      ops.some((op) => op.removal)
-        ? fateOfKey(normalizeRuntimePathForComparison(path))
-        : 'untouched'
+      removals.length === 0 ? 'untouched' : fateOfKey(normalizeRuntimePathForComparison(path)),
+    isInsideReplacedFolder: (path) => {
+      if (removals.length === 0) {
+        return false
+      }
+      const replaced = resolve().recreatedKeys
+      for (
+        let current = parentPathKey(normalizeRuntimePathForComparison(path));
+        current !== null;
+        current = parentPathKey(current)
+      ) {
+        if (replaced.has(current)) {
+          return true
+        }
+      }
+      return false
+    }
   }
 }
 
@@ -218,7 +273,13 @@ export function applyUnownedFileExplorerCleanup(
       batch.create(path)
     }
   }
-  const { removedRoots: roots } = batch.resolve()
+  const { removedRoots: roots, recreatedRoots } = batch.resolve()
+  // A replaced folder keeps only what the batch recreated.
+  purgeExpandedDirsSubtrees(
+    worktreeId,
+    recreatedRoots,
+    (dirPath) => batch.fateOf(dirPath) === 'recreated'
+  )
   if (roots.size === 0) {
     return
   }

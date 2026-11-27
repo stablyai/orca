@@ -13,6 +13,8 @@ export type FileExplorerDirLoadTracker = {
   isSessionCurrent: (session: FileExplorerDirLoadSession) => boolean
   /** Marks a begun read settled, so its dir no longer counts as outstanding demand. */
   finish: (token: FileExplorerDirLoadToken) => void
+  /** Whether a read of a matching dir is still outstanding. */
+  hasOutstanding: (matches: (dirPath: string) => boolean) => boolean
   /** Supersedes every read of a matching dir; returns the dirs that had one outstanding. */
   invalidateSubtree: (matches: (dirPath: string) => boolean) => string[]
   reset: () => void
@@ -42,6 +44,14 @@ export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
       ) {
         outstandingRevisionByDir.delete(token.dirPath)
       }
+    },
+    hasOutstanding: (matches) => {
+      for (const dirPath of outstandingRevisionByDir.keys()) {
+        if (matches(dirPath)) {
+          return true
+        }
+      }
+      return false
     },
     invalidateSubtree: (matches) => {
       const outstanding: string[] = []

@@ -213,6 +213,7 @@ export function useFileExplorerTreePaneState({
     getLoadSession: tree.getLoadSession,
     hasUnverifiedRestore: tree.hasUnverifiedRestore,
     invalidateDirLoads: tree.invalidateDirLoads,
+    isDirLoadOutstanding: tree.isDirLoadOutstanding,
     subscribeRestoreSettled: tree.subscribeRestoreSettled,
     inlineInput: inlineInputState.inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,

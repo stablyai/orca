@@ -2,10 +2,13 @@ import type { FileExplorerTreeRefreshOutcome } from '../tree/file-explorer-types
 import type { FileExplorerFullRefreshSettlement } from './file-explorer-coverage-debt'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { createSubtreeMatcher } from './file-explorer-watcher-reconcile'
 
 export type FileExplorerWatchRefreshScheduler = {
   requestFullRefresh: () => void
   requestDirRefresh: (dirPath: string) => void
+  /** Drops dir reads under these roots that are queued or waiting in a running wave. */
+  cancelSubtrees: (roots: ReadonlySet<string>) => void
   /** True when cancellation discarded a received refresh or interrupted one in flight. */
   cancel: () => boolean
 }
@@ -48,6 +51,9 @@ export function createFileExplorerWatchRefreshScheduler({
   let timer: ReturnType<typeof setTimeout> | null = null
   let inFlight: Promise<void> | null = null
   let disposed = false
+  // Cancellations made while a wave runs; its drained dirs check them just before reading.
+  let fenceSeq = 0
+  const fences: { seq: number; matches: (dirPath: string) => boolean }[] = []
 
   function arm(): void {
     if (timer !== null) {
@@ -74,6 +80,9 @@ export function createFileExplorerWatchRefreshScheduler({
     }
     const waveSession = drainedSession
     const waveToken = getWaveToken()
+    const drainedAt = fenceSeq
+    const isFenced = (dirPath: string): boolean =>
+      fences.some((fence) => fence.seq > drainedAt && fence.matches(dirPath))
     // One fence for every read this wave starts: same session, not disposed, tree still owned.
     const canStartRead = (): boolean =>
       !disposed && getLoadSession() === waveSession && isAdmissible()
@@ -106,7 +115,7 @@ export function createFileExplorerWatchRefreshScheduler({
             : dirs
       // Stop queued reads on dispose before live refreshDir refs bind them to another worktree.
       await forEachWithConcurrency(outstanding, dirConcurrency, (dirPath) =>
-        canStartRead() ? refreshDir(dirPath) : Promise.resolve()
+        canStartRead() && !isFenced(dirPath) ? refreshDir(dirPath) : Promise.resolve()
       )
     })()
     inFlight = started
@@ -117,6 +126,7 @@ export function createFileExplorerWatchRefreshScheduler({
       .finally(() => {
         if (inFlight === started) {
           inFlight = null
+          fences.length = 0
         }
         if (!disposed && (pendingFull || pendingDirs.size > 0)) {
           arm()
@@ -151,6 +161,20 @@ export function createFileExplorerWatchRefreshScheduler({
       // Preserve pending reads for collapsed cached dirs, which full refresh does not cover.
       pendingFull = true
       arm()
+    },
+    cancelSubtrees: (roots) => {
+      if (roots.size === 0) {
+        return
+      }
+      const matches = createSubtreeMatcher(roots)
+      for (const [key, dirPath] of pendingDirs) {
+        if (matches(dirPath)) {
+          pendingDirs.delete(key)
+        }
+      }
+      if (inFlight !== null) {
+        fences.push({ seq: ++fenceSeq, matches })
+      }
     },
     requestDirRefresh: (dirPath: string) => {
       if (!admit()) {

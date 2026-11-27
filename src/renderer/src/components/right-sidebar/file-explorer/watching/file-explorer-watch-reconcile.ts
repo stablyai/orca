@@ -34,6 +34,10 @@ export type ProcessFileExplorerFsPayloadArgs = {
   refreshTree: () => void
   /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
   invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
+  /** Drops reads queued for these subtrees before they take a load token. */
+  cancelDirRefreshes?: (roots: ReadonlySet<string>) => void
+  /** Whether a dir has a read outstanding, so a dir whose row has not rendered still counts as listed. */
+  isDirLoadOutstanding?: (dirPath: string) => boolean
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
@@ -105,7 +109,14 @@ function recreatedTreeReads(
       candidates.push(dirPath)
     }
   }
-  return new Set(candidates.filter((dirPath) => batch.fateOf(dirPath) !== 'removed'))
+  // A replaced folder's collapsed children are never read; only what the batch recreated survives.
+  return new Set(
+    candidates.filter(
+      (dirPath) =>
+        batch.fateOf(dirPath) === 'recreated' &&
+        (expanded.has(dirPath) || !batch.isInsideReplacedFolder(dirPath))
+    )
+  )
 }
 
 export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadArgs): void {
@@ -114,11 +125,14 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     currentWorktreePath,
     worktreeId,
     cache,
+    expanded,
     setDirCache,
     setSelectedPath,
     refreshDir,
     refreshTree,
-    invalidateDirLoads
+    invalidateDirLoads,
+    cancelDirRefreshes,
+    isDirLoadOutstanding
   } = args
   if (
     normalizeRuntimePathForComparison(payload.worktreePath) !==
@@ -249,8 +263,11 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
           }
         }
 
-        // A rename onto a listed dir replaces that tree.
-        if (resolveCachedDirPath(cache, normalizedPath, currentWorktreePath, cachePathIndex)) {
+        // A rename onto a listed dir, or one still being read, replaces that tree.
+        if (
+          resolveCachedDirPath(cache, normalizedPath, currentWorktreePath, cachePathIndex) ||
+          isDirLoadOutstanding?.(normalizedPath)
+        ) {
           batch.remove(normalizedPath)
         }
         batch.create(normalizedPath)
@@ -279,6 +296,8 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
   }
 
   const { removedRoots, recreatedRoots } = batch.resolve()
+  // Reads queued for an old tree must not start once it is gone; this batch's own reads come after.
+  cancelDirRefreshes?.(new Set([...removedRoots, ...recreatedRoots]))
   const replacementReads = recreatedRoots.size
     ? recreatedTreeReads(recreatedRoots, batch, args, cachePathIndex)
     : null
@@ -291,6 +310,12 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     cachedDirKeys ? { cache, keys: cachedDirKeys } : undefined
   )
   purgeExpandedDirsSubtrees(worktreeId, removedRoots)
+  // A replaced folder keeps only the expansions of what the batch recreated.
+  purgeExpandedDirsSubtrees(
+    worktreeId,
+    recreatedRoots,
+    (dirPath) => batch.fateOf(dirPath) === 'recreated'
+  )
   if (replacementReads) {
     // Collapsed listings of the old tree go; the reread dirs keep theirs until replaced.
     const reread = new Set([...replacementReads].map(normalizeRuntimePathForComparison))
@@ -311,8 +336,14 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
   for (const dirPath of dirsToRefresh) {
     const isRoot =
       normalizeRuntimePathForComparison(dirPath) === normalizeRuntimePathForComparison(rootPath)
-    // The root's own read reports it missing; any other dir the batch ends without is not read.
-    if (isRoot || (dirPath in cache && batch.fateOf(dirPath) !== 'removed')) {
+    // The root's own read reports it missing; a dir the batch ends without, or a collapsed child
+    // of a replaced folder, is not read.
+    if (
+      isRoot ||
+      (dirPath in cache &&
+        batch.fateOf(dirPath) !== 'removed' &&
+        (expanded.has(dirPath) || !batch.isInsideReplacedFolder(dirPath)))
+    ) {
       refreshDir(dirPath)
     }
   }

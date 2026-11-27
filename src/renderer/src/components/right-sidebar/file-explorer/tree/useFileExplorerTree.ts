@@ -22,6 +22,7 @@ import { fileExplorerDirDepth, fileExplorerListingToDirCache } from './file-expl
 import { useFileExplorerLoadMoreDir } from './use-file-explorer-load-more'
 import { refreshFileExplorerExpandedDirs } from '../watching/file-explorer-expanded-dirs-refresh'
 import { createSubtreeMatcher } from '../watching/file-explorer-watcher-reconcile'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { collectStaleDirCachePaths } from '../watching/file-explorer-stale-dir-cache'
 import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -358,6 +359,12 @@ export function useFileExplorerTree(
       !!restore && restore.settled && restore.session === dirLoadTrackerRef.current.getSession()
     )
   }, [])
+  const isDirLoadOutstanding = useCallback((dirPath: string) => {
+    const key = normalizeRuntimePathForComparison(dirPath)
+    return dirLoadTrackerRef.current.hasOutstanding(
+      (tracked) => normalizeRuntimePathForComparison(tracked) === key
+    )
+  }, [])
   const invalidateDirLoads = useCallback(
     (roots: ReadonlySet<string>) => {
       const invalidated = dirLoadTrackerRef.current.invalidateSubtree(createSubtreeMatcher(roots))
@@ -393,6 +400,7 @@ export function useFileExplorerTree(
     getCacheOwner,
     getLoadSession,
     hasUnverifiedRestore,
+    isDirLoadOutstanding,
     invalidateDirLoads,
     subscribeRestoreSettled
   }
