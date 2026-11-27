@@ -513,10 +513,125 @@ async function switchWorkspaces({ page, windowMs }) {
 // Run by the runner before it resets the probes, so a window never counts its own setup.
 export const SCENARIO_SETUP = { typing: showTerminalWorkspace, switch: dismissOverlays }
 
+// Scratch rig: 25 native chats streaming deltas + 25 hidden terminals running a TUI-like agent that times its queries.
+const AGENT_CHATS = 25
+const AGENT_TERMINALS = 25
+
+async function startAgents({ page, simLogDir, simScript, seconds }) {
+  return page.evaluate(
+    async ({ chats, terminals, logDir, script, node, secs }) => {
+      const canon = (value) =>
+        value === null || typeof value !== 'object'
+          ? JSON.stringify(value ?? null)
+          : Array.isArray(value)
+            ? `[${value.map(canon).join(',')}]`
+            : `{${Object.entries(value)
+                .filter(([, entry]) => entry !== undefined)
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+                .map(([key, entry]) => `${JSON.stringify(key)}:${canon(entry)}`)
+                .join(',')}}`
+      const sha = async (value) =>
+        [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))]
+          .map((byte) => byte.toString(16).padStart(2, '0'))
+          .join('')
+      const list = await window.api.runtime.call({ method: 'worktree.list', params: { limit: 5000 } })
+      const worktrees = list.result.worktrees
+        .filter((worktree) => /\/wt\/wt-\d{4}$/.test(worktree.path))
+        .sort((a, b) => (a.path < b.path ? -1 : 1))
+      const chatReplies = await Promise.all(
+        worktrees.slice(400, 400 + chats).map(async (worktree) => {
+          const sessionId = crypto.randomUUID()
+          const firstMessage = {
+            clientMessageId: crypto.randomUUID(),
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'fgstream reply' }] }
+          }
+          const fields = { worktree: `id:${worktree.id}`, agent: 'claude', firstMessage }
+          const params = {
+            envelope: {
+              sessionId,
+              clientOperationId: `${Date.now()}-${crypto.randomUUID().replaceAll('-', '')}`,
+              expectedRuntimeFence: null,
+              payloadFingerprint: await sha(canon({ method: 'agentSession.create', sessionId, fields }))
+            },
+            ...fields
+          }
+          const reply = await window.api.runtime
+            .call({ method: 'agentSession.create', params })
+            .catch((error) => ({ ok: false, error: String(error?.message ?? error) }))
+          return reply.ok && reply.result?.ok !== false
+        })
+      )
+      let terminalsOk = 0
+      const terminalErrors = []
+      for (const [index, worktree] of worktrees.slice(600, 600 + terminals).entries()) {
+        const command = `${JSON.stringify(node)} ${JSON.stringify(script)} ${JSON.stringify(`${logDir}/sim-${index}.json`)} ${secs}`
+        const response = await window.api.runtime.call({
+          method: 'terminal.create',
+          params: { worktree: `id:${worktree.id}`, command, clientMutationId: crypto.randomUUID() }
+        })
+        if (response.ok) {
+          terminalsOk += 1
+        } else if (terminalErrors.length < 3) {
+          terminalErrors.push(JSON.stringify(response.error ?? response).slice(0, 200))
+        }
+      }
+      return { chatsOk: chatReplies.filter(Boolean).length, terminalsOk, terminalErrors }
+    },
+    { chats: AGENT_CHATS, terminals: AGENT_TERMINALS, logDir: simLogDir, script: simScript, node: process.execPath, secs: seconds }
+  )
+}
+
+function percentile(sorted, p) {
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] : null
+}
+
+export function readSimLogs(simLogDir) {
+  const out = {}
+  let files = 0
+  let pendingAtEnd = 0
+  for (const name of fs.existsSync(simLogDir) ? fs.readdirSync(simLogDir) : []) {
+    if (!name.startsWith('sim-')) {
+      continue
+    }
+    files += 1
+    const data = JSON.parse(fs.readFileSync(path.join(simLogDir, name), 'utf8'))
+    pendingAtEnd += data.pendingAtEnd ?? 0
+    for (const r of data.results) {
+      const row = (out[r.kind] ??= { n: 0, timeouts: 0, over1s: 0, ms: [] })
+      row.n += 1
+      if (r.ms === null) {
+        row.timeouts += 1
+      } else {
+        row.ms.push(r.ms)
+        if (r.ms > 1000) {
+          row.over1s += 1
+        }
+      }
+    }
+  }
+  for (const row of Object.values(out)) {
+    const sorted = row.ms.sort((a, b) => a - b)
+    Object.assign(row, { p50: percentile(sorted, 50), p95: percentile(sorted, 95), p99: percentile(sorted, 99), max: sorted.at(-1) ?? null })
+    delete row.ms
+  }
+  return { files, pendingAtEnd, ...out }
+}
+
 export const SCENARIOS = {
   idle: async ({ windowMs }) => {
     await sleep(windowMs)
     return { note: 'no input' }
+  },
+  agents: async ({ page, windowMs, agentRig }) => {
+    if (!agentRig) {
+      return { note: 'no agent rig', undriven: 'no agent rig' }
+    }
+    fs.mkdirSync(agentRig.simLogDir, { recursive: true })
+    const started = await startAgents({ page, ...agentRig, seconds: Math.ceil(windowMs / 1000) })
+    await sleep(windowMs + 8_000)
+    const sims = readSimLogs(agentRig.simLogDir)
+    console.log(`[main-prof] agents ${JSON.stringify({ started, sims })}`)
+    return { note: `agents ${JSON.stringify(started)} sims ${JSON.stringify(sims)}`, sims, started }
   },
   typing: typeIntoComposer,
   streaming: streamAgentStatus,

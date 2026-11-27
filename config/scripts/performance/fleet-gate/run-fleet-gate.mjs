@@ -22,6 +22,7 @@ import {
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
 import { waitForAppWindow } from './fleet-gate-app-ready.mjs'
 import { parseArgs } from './fleet-gate-args.mjs'
+import { PROFILE_DIR, startMainProfile, stopMainProfile } from './fleet-gate-main-cpu-profile.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
@@ -155,7 +156,7 @@ async function daemonsStopped(userDataDir) {
 }
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
-async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraEnv = {} }) {
+async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraEnv = {}, onLaunched = null }) {
   if (stopping) {
     throw new Error('gate is stopping')
   }
@@ -215,6 +216,7 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   }
   liveCleanups.add(close)
   launchesInFlight -= 1
+  await onLaunched?.(app)
   try {
     const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail })
     return { app, page, close, ownershipText: () => ownershipText }
@@ -234,7 +236,15 @@ async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot
   }
   const label = `burst-${arm}-${sha.slice(0, 11)}`
   const copy = (suffix) =>
-    launchCopy({ buildDir, runDir, userDataDir, label: `${label}-${suffix}`, outDir, extraEnv })
+    launchCopy({
+      buildDir,
+      runDir,
+      userDataDir,
+      label: `${label}-${suffix}`,
+      outDir,
+      extraEnv,
+      onLaunched: suffix === 'restart' ? (app) => startMainProfile(app) : null
+    })
   const result = { arm, sha, incomplete: [] }
   let stderrOwnership = ''
   const first = await copy('mid-turn')
@@ -254,7 +264,7 @@ async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot
     stderrOwnership += first.ownershipText()
     await first.close()
   }
-  const stopLoad = startCpuLoad(repoRoot, recordHelperLaunch(gateRunDir))
+  const stopLoad = PROFILE_DIR ? () => 0 : startCpuLoad(repoRoot, recordHelperLaunch(gateRunDir))
   liveCleanups.add(stopLoad)
   try {
     const second = await copy('restart')
@@ -274,6 +284,8 @@ async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot
       result.coldLaunched =
         (await waitForLaunches(stub.launchLog, coldBefore + result.cold.sessionIds.length)) -
         coldBefore
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+      result.profile = await stopMainProfile(second.app, 'burst-restart').catch((error) => String(error))
     } finally {
       stderrOwnership += second.ownershipText()
       await second.close()
@@ -347,8 +359,26 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
   copyProfile(seedDir, userDataDir)
   const result = { arm, sha, windows: {}, census: null, notes: [], incomplete: [] }
   const label = `${arm}-${sha.slice(0, 11)}`
-  const { app, page, close } = await launchCopy({ buildDir, runDir, userDataDir, label, outDir })
+  const stub = PROFILE_DIR ? writeClaudeStub(path.join(runDir, 'stub'), options.repoRoot) : null
+  const { app, page, close } = await launchCopy({
+    buildDir,
+    runDir,
+    userDataDir,
+    label,
+    outDir,
+    extraEnv: stub ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) } : {},
+    onLaunched: (launched) => startMainProfile(launched)
+  })
+  const agentRig = stub
+    ? {
+        simLogDir: path.join(PROFILE_DIR, `sims-${label}-${Date.now()}`),
+        simScript: path.join(options.repoRoot, 'config/scripts/performance/fleet-gate/fleet-gate-agent-sim.mjs')
+      }
+    : null
   try {
+    if (stub) {
+      await pointClaudeAtStub(page, stub.command)
+    }
     const probeState = await installMainProbeIn(app)
     if (probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
@@ -372,6 +402,7 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       result.notes.push(`agent statuses: ${JSON.stringify(agents)}`)
     }
     await new Promise((resolve) => setTimeout(resolve, options.settleMs))
+    result.startupProfile = await stopMainProfile(app, `${label}-startup`).catch((error) => String(error))
     await closeStartupDialogs(page, result.incomplete)
     const cards = await pinClassicWorktreeCards(page)
     if (cards !== 'classic') {
@@ -393,10 +424,18 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       await SCENARIO_SETUP[name]?.(page)
       await resetMainProbe(app)
       await renderer.reset()
+      await startMainProfile(app)
       const started = Date.now()
-      const driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
+      const driven = await SCENARIOS[name]({ page, userDataDir, windowMs, agentRig })
       const elapsed = Date.now() - started
       const main = await snapshotMainProbe(app)
+      const profile = await stopMainProfile(app, `${label}-${name}`).catch((error) => String(error))
+      if (PROFILE_DIR) {
+        fs.appendFileSync(
+          path.join(PROFILE_DIR, 'ipc.jsonl'),
+          `${JSON.stringify({ label, name, elapsed, profile: profile?.file, main })}\n`
+        )
+      }
       const rendererSnapshot = await renderer.snapshot()
       // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
       await driven.cleanup?.()
@@ -497,6 +536,7 @@ async function main() {
           seedDir: seed.seedDir,
           options: {
             ...options,
+            repoRoot,
             scenarios: windowScenarios,
             fullFleet: seed.receipt
               ? {
