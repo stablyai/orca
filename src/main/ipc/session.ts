@@ -36,6 +36,15 @@ import type {
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
 import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
+
+/** IPC forwards structured-cloned records; reject Date/Map/Set/typed arrays but keep plain `{}`. */
+function isPlainSessionPayload(value: unknown): value is WorkspaceSessionState {
+  if (!isWorkspaceSessionRecord(value)) {
+    return false
+  }
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
 import {
   applyWorkspaceSessionEntriesPatch,
   storedDifferently,
@@ -118,7 +127,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
       // A renderer settling a close can send no snapshot; a whole-field replace must never pass
       // nullish data to the save helpers, which call Object.keys on it (#18838).
-      if (!isWorkspaceSessionRecord(args)) {
+      if (!isPlainSessionPayload(args)) {
         console.warn('[session] ignored nullish session:set payload')
         return { status: 'skipped' }
       }
@@ -163,7 +172,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       return { status: 'skipped' }
     }
     const patch = toPatch(stored)
-    if (!isWorkspaceSessionRecord(patch)) {
+    if (!isPlainSessionPayload(patch)) {
       console.warn('[session] ignored nullish session patch payload')
       return { status: 'skipped' }
     }
@@ -224,7 +233,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
-      if (!isWorkspaceSessionRecord(args)) {
+      if (!isPlainSessionPayload(args)) {
         console.warn('[session] ignored nullish session:patch-entries payload')
         return { status: 'skipped' }
       }
