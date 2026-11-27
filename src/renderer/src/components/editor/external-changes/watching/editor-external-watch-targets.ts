@@ -1,5 +1,4 @@
 import type { AppState } from '@/store/types'
-import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -8,7 +7,9 @@ import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-conte
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isMacProtectedWatchRoot } from '@/app-shell/platform/passive-macos-app-data-access'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
@@ -155,10 +156,39 @@ function addWatchConsumer(
   consumers.set(`${consumer.owner ?? ''}::${consumer.hostId ?? ''}`, consumer)
 }
 
+/**
+ * The Explorer view the watch follows. A Files search keeps the watch, except on a positively local
+ * macOS app-data store root, or while the host is unresolved, where it fails closed as before.
+ */
+function getExplorerWatchView(
+  state: EditorExternalWatchTargetState
+): AppState['rightSidebarExplorerView'] {
+  const activeWorktreeId = state.activeWorktreeId
+  if (!activeWorktreeId || state.fileSearchStateByWorktree?.[activeWorktreeId]?.active !== true) {
+    return state.rightSidebarExplorerView
+  }
+  const consumer = getSidebarWatchConsumer(state, activeWorktreeId)
+  const rows = resolveEditorExternalWatchTargetRows(state, activeWorktreeId, consumer.hostId)
+  if (!rows || rows.connectionId === undefined) {
+    return 'search'
+  }
+  // A selected local workspace reports 'local'; FileExplorer classifies it local too.
+  const isLocalHost =
+    consumer.owner === null &&
+    (consumer.hostId === null || consumer.hostId === LOCAL_EXECUTION_HOST_ID) &&
+    rows.connectionId === null
+  const workspacePath = rows.worktree?.path ?? rows.folderWorkspace?.folderPath ?? null
+  // Any store segment on a local Mac is deliberate: a false positive only restores dropping the watch.
+  return isMacProtectedWatchRoot(workspacePath, isLocalHost)
+    ? 'search'
+    : state.rightSidebarExplorerView
+}
+
 export function selectEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState,
   sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS
 ): WatchedTargetsSnapshot {
+  const explorerWatchView = getExplorerWatchView(state)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   if (
@@ -172,7 +202,7 @@ export function selectEditorExternalWatchTargets(
     cachedRightSidebarOpen === state.rightSidebarOpen &&
     cachedRightSidebarTab === state.rightSidebarTab &&
     cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
-    cachedRightSidebarExplorerView === getExplorerTreeView(state) &&
+    cachedRightSidebarExplorerView === explorerWatchView &&
     cachedGitStatusHugeByWorktree === state.gitStatusHugeByWorktree &&
     cachedSshConnectionStates === state.sshConnectionStates &&
     cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
@@ -229,7 +259,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
     state.rightSidebarOpen &&
-    ((shownRightSidebarTab === 'explorer' && getExplorerTreeView(state) === 'files') ||
+    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
@@ -267,7 +297,7 @@ export function selectEditorExternalWatchTargets(
   cachedRightSidebarOpen = state.rightSidebarOpen
   cachedRightSidebarTab = state.rightSidebarTab
   cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
-  cachedRightSidebarExplorerView = getExplorerTreeView(state)
+  cachedRightSidebarExplorerView = explorerWatchView
   cachedGitStatusHugeByWorktree = state.gitStatusHugeByWorktree
   cachedSshConnectionStates = state.sshConnectionStates
   cachedFolderWorkspaces = selectFolderWorkspaces(state)

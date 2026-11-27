@@ -46,8 +46,8 @@ export function fileExplorerWorktreeSnapshotKey(
   ])
 }
 
-/** The workspace a tree's listings were read for. */
-export type FileExplorerTreeOwner = { key: string; rootPath: string }
+/** The workspace a tree's listings were read for; `key` adds the folder-link policy to `workspaceKey`. */
+export type FileExplorerTreeOwner = { key: string; rootPath: string; workspaceKey: string }
 
 const treeSnapshots = createFileExplorerWorktreeSnapshots<Record<string, DirCache>>()
 
@@ -60,12 +60,11 @@ export function fileExplorerTreeOwner(
   }
   // Followed folder links survive rereads, so a tree listed under the other setting is not reused.
   const followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false
+  const workspaceKey = fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath)
   return {
-    key: JSON.stringify([
-      fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath),
-      followSymlinks
-    ]),
-    rootPath: worktreePath
+    key: JSON.stringify([workspaceKey, followSymlinks]),
+    rootPath: worktreePath,
+    workspaceKey
   }
 }
 

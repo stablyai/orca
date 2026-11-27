@@ -21,6 +21,7 @@ import {
 import { fileExplorerDirDepth, fileExplorerListingToDirCache } from './file-explorer-dir-pages'
 import { useFileExplorerLoadMoreDir } from './use-file-explorer-load-more'
 import { refreshFileExplorerExpandedDirs } from '../watching/file-explorer-expanded-dirs-refresh'
+import { createSubtreeMatcher } from '../watching/file-explorer-watcher-reconcile'
 import { collectStaleDirCachePaths } from '../watching/file-explorer-stale-dir-cache'
 import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -77,6 +78,9 @@ export function useFileExplorerTree(
   const rootReadFailedRef = useRef(false)
   // The workspace dirCache was listed for, which trails worktreePath until the next reset.
   const treeOwnerRef = useRef<FileExplorerTreeOwner | null>(null)
+  // A restored snapshot is unverified until a full refresh of its session returns 'refreshed'.
+  const restoreVerificationRef = useRef<{ session: number; settled: boolean } | null>(null)
+  const restoreSettledListenersRef = useRef(new Set<() => void>())
 
   useEffect(() => {
     const tracker = dirLoadTrackerRef.current
@@ -233,6 +237,9 @@ export function useFileExplorerTree(
         // Callers handle root failure and supersession differently; neither verified the expanded dirs.
         return rootReadFailedRef.current ? 'root-unreadable' : 'superseded'
       }
+      if (options?.canStartRead?.() === false) {
+        return 'superseded'
+      }
       const allDirsCommitted = await refreshFileExplorerExpandedDirs({
         dirs: recheckedDirs.map((dirPath) => ({
           dirPath,
@@ -256,9 +263,14 @@ export function useFileExplorerTree(
           if (refreshGenerationRef.current === refreshGeneration) {
             staleDirsRef.current.delete(dirPath)
           }
-        }
+        },
+        canStartRead: options?.canStartRead
       })
-      return allDirsCommitted ? 'refreshed' : 'superseded'
+      const verified = allDirsCommitted && options?.canStartRead?.() !== false
+      if (verified && dirLoadTrackerRef.current.isSessionCurrent(refreshSession)) {
+        restoreVerificationRef.current = null
+      }
+      return verified ? 'refreshed' : 'superseded'
     },
     [activeWorktreeId, expanded, loadDir, updateLoadingDirPaths, worktreePath]
   )
@@ -306,14 +318,59 @@ export function useFileExplorerTree(
       updateLoadingDirPaths(() => EMPTY_FILE_EXPLORER_LOADING_DIRS)
       setRootError(null)
       if (snapshot) {
+        const session = dirLoadTrackerRef.current.getSession()
+        restoreVerificationRef.current = { session, settled: false }
+        const settleRestore = (outcome: FileExplorerTreeRefreshOutcome | 'failed'): void => {
+          const restore = restoreVerificationRef.current
+          if (!restore || restore.session !== session) {
+            return
+          }
+          restore.settled = true
+          // An unreadable root waits for reconnect or the next event; retrying it costs a dead timeout.
+          if (outcome !== 'root-unreadable') {
+            for (const listener of restoreSettledListenersRef.current) {
+              listener()
+            }
+          }
+        }
         // Nothing applied this workspace's file changes while it was away, so recheck the snapshot.
-        void refreshTree({ wakeWslDistro: options?.wakeWslDistro, restoredSnapshot: true })
+        void refreshTree({ wakeWslDistro: options?.wakeWslDistro, restoredSnapshot: true }).then(
+          settleRestore,
+          () => settleRestore('failed')
+        )
       } else if (worktreePath) {
+        restoreVerificationRef.current = null
         void loadDir(worktreePath, -1, { force: true, wakeWslDistro: options?.wakeWslDistro })
+      } else {
+        restoreVerificationRef.current = null
       }
     },
     [activeWorktreeId, worktreePath, loadDir, refreshTree, updateLoadingDirPaths]
   )
+
+  const getCacheOwner = useCallback(() => treeOwnerRef.current, [])
+  const getLoadSession = useCallback(() => dirLoadTrackerRef.current.getSession(), [])
+  const hasUnverifiedRestore = useCallback(() => {
+    const restore = restoreVerificationRef.current
+    return (
+      !!restore && restore.settled && restore.session === dirLoadTrackerRef.current.getSession()
+    )
+  }, [])
+  const invalidateDirLoads = useCallback(
+    (roots: ReadonlySet<string>) => {
+      const invalidated = dirLoadTrackerRef.current.invalidateSubtree(createSubtreeMatcher(roots))
+      // A superseded read never clears its own loading mark.
+      updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, invalidated))
+    },
+    [updateLoadingDirPaths]
+  )
+  const subscribeRestoreSettled = useCallback((listener: () => void) => {
+    const listeners = restoreSettledListenersRef.current
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
 
   return {
     dirCache,
@@ -329,6 +386,11 @@ export function useFileExplorerTree(
     refreshDir,
     loadMoreDir,
     isDirStale,
-    resetAndLoad
+    resetAndLoad,
+    getCacheOwner,
+    getLoadSession,
+    hasUnverifiedRestore,
+    invalidateDirLoads,
+    subscribeRestoreSettled
   }
 }

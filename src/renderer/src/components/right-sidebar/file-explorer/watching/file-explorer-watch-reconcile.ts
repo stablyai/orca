@@ -8,7 +8,8 @@ import {
 import {
   purgeDirCacheSubtrees,
   purgeExpandedDirsSubtrees,
-  clearStalePendingReveal
+  clearStalePendingReveal,
+  createBatchPurgeRoots
 } from './file-explorer-watcher-reconcile'
 import {
   canonicalizeFileExplorerWatchPath,
@@ -29,6 +30,8 @@ export type ProcessFileExplorerFsPayloadArgs = {
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
+  /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot. */
+  invalidateDirLoads?: (roots: ReadonlySet<string>) => void
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
@@ -75,7 +78,8 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     setDirCache,
     setSelectedPath,
     refreshDir,
-    refreshTree
+    refreshTree,
+    invalidateDirLoads
   } = args
   if (
     normalizeRuntimePathForComparison(payload.worktreePath) !==
@@ -90,17 +94,20 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
   let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
   const cachePathIndex = (): ReadonlyMap<string, string> =>
     (cachedDirPathIndex ??= createCachedDirPathIndex(cache, (cachedDirKeys ??= Object.keys(cache))))
-  const cachedDirsToPurge = new Set<string>()
+  const batch = createBatchPurgeRoots()
   const reconciledRenameSources = new Set<string>()
+  const rootKey = normalizeRuntimePathForComparison(
+    normalizeExplorerAbsolutePath(currentWorktreePath)
+  )
   let needsFullRefresh = false
 
-  const queueCachedDirPurge = (cachedDir: string | null): void => {
-    if (cachedDir) {
-      cachedDirsToPurge.add(cachedDir)
+  for (const [index, evt] of payload.events.entries()) {
+    const queueCachedDirPurge = (cachedDir: string | null): void => {
+      if (cachedDir) {
+        batch.purge(cachedDir, index)
+      }
     }
-  }
 
-  for (const evt of payload.events) {
     if (evt.kind === 'overflow') {
       needsFullRefresh = true
       break
@@ -139,11 +146,15 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
       )
       const wasDirectory = cachedDir !== null
 
-      if (wasDirectory && cachedDir) {
-        queueCachedDirPurge(cachedDir)
+      queueCachedDirPurge(cachedDir)
+      // Files are never dirCache or expandedDirs keys, so purging a deleted file path is a no-op.
+      batch.purge(normalizedPath, index)
+      if (normalizeRuntimePathForComparison(normalizedPath) === rootKey) {
+        // The root's own read relists it or reports it missing.
+        dirsToRefresh.add(currentWorktreePath)
       }
 
-      clearStalePendingReveal(normalizedPath)
+      clearStalePendingReveal(worktreeId, normalizedPath)
 
       setSelectedPath((prev) => {
         if (
@@ -167,6 +178,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
       if (cachedParent) {
         dirsToRefresh.add(cachedParent)
       }
+      batch.recreate(normalizedPath, index)
       if (evt.kind === 'rename') {
         const oldPath = evt.oldAbsolutePath
           ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
@@ -175,6 +187,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
           ? resolveCachedDirPath(cache, oldPath, currentWorktreePath, cachePathIndex)
           : null
         if (oldPath) {
+          batch.purge(oldPath, index)
           const oldParent = parentDirForWatchPath(oldPath)
           const cachedOldParent = resolveCachedDirPath(
             cache,
@@ -189,7 +202,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
           const sourceKey = normalizeRuntimePathForComparison(oldPath)
           if (!reconciledRenameSources.has(sourceKey)) {
             reconciledRenameSources.add(sourceKey)
-            clearStalePendingReveal(oldPath)
+            clearStalePendingReveal(worktreeId, oldPath)
             setSelectedPath((prev) => {
               if (!prev) {
                 return prev
@@ -235,12 +248,23 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     }
   }
 
+  const { roots: structuralPurgeRoots, superseded } = batch.resolve()
+  // A dir recreated later in this batch keeps its expansion and rereads its listing instead.
+  for (const path of superseded) {
+    const cachedDir = resolveCachedDirPath(cache, path, currentWorktreePath, cachePathIndex)
+    if (cachedDir) {
+      dirsToRefresh.add(cachedDir)
+    }
+  }
+  if (structuralPurgeRoots.size > 0) {
+    invalidateDirLoads?.(structuralPurgeRoots)
+  }
   purgeDirCacheSubtrees(
     setDirCache,
-    cachedDirsToPurge,
+    structuralPurgeRoots,
     cachedDirKeys ? { cache, keys: cachedDirKeys } : undefined
   )
-  purgeExpandedDirsSubtrees(worktreeId, cachedDirsToPurge)
+  purgeExpandedDirsSubtrees(worktreeId, structuralPurgeRoots)
 
   if (needsFullRefresh) {
     refreshTree()

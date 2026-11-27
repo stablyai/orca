@@ -1,12 +1,16 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { DirCache } from '../tree/file-explorer-types'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { useAppStore } from '@/store/index'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
 
 // dirCache is component-local; accept its setter without coupling the watch effect to Zustand (design §5.2).
 
-function createSubtreeMatcher(paths: ReadonlySet<string>): (candidatePath: string) => boolean {
+export function createSubtreeMatcher(
+  paths: ReadonlySet<string>
+): (candidatePath: string) => boolean {
   const normalizedRoots = new Set([...paths].map(normalizeRuntimePathForComparison))
   return (candidatePath) => {
     const candidate = normalizeRuntimePathForComparison(candidatePath)
@@ -96,14 +100,93 @@ export function purgeExpandedDirsSubtrees(
 
 // Drop deleted reveal targets so reveal cannot expand stale ancestors.
 
-export function clearStalePendingReveal(deletedPath: string): void {
+export function clearStalePendingReveal(worktreeId: string, deletedPath: string): void {
   useAppStore.setState((state) => {
     if (
-      state.pendingExplorerReveal &&
+      state.pendingExplorerReveal?.worktreeId === worktreeId &&
       isPathEqualOrDescendant(state.pendingExplorerReveal.filePath, deletedPath)
     ) {
       return { pendingExplorerReveal: null }
     }
     return state
   })
+}
+
+export type BatchPurgeRoots = {
+  /** Queues a structural purge of `path` at batch position `index`. */
+  purge: (path: string, index: number) => void
+  /** Records a create or rename-to of `path` at batch position `index`. */
+  recreate: (path: string, index: number) => void
+  /** Purge roots, plus queued roots a later create of the same path superseded. */
+  resolve: () => { roots: Set<string>; superseded: string[] }
+}
+
+/** Keeps batch order: a removal followed by a recreate of the same path must not purge the new listing. */
+export function createBatchPurgeRoots(): BatchPurgeRoots {
+  const queued: { path: string; index: number }[] = []
+  const lastRecreateByPath = new Map<string, number>()
+  return {
+    purge: (path, index) => {
+      queued.push({ path, index })
+    },
+    recreate: (path, index) => {
+      lastRecreateByPath.set(normalizeRuntimePathForComparison(path), index)
+    },
+    resolve: () => {
+      const roots = new Set<string>()
+      const superseded: string[] = []
+      for (const { path, index } of queued) {
+        const recreatedAt = lastRecreateByPath.get(normalizeRuntimePathForComparison(path))
+        if (recreatedAt !== undefined && recreatedAt > index) {
+          superseded.push(path)
+        } else {
+          roots.add(path)
+        }
+      }
+      return { roots, superseded: superseded.filter((path) => !roots.has(path)) }
+    }
+  }
+}
+
+/** Cleanup for events a cache that is not this workspace's cannot apply: store state and, when owned, selection. */
+export function applyUnownedFileExplorerCleanup(
+  worktreeId: string,
+  worktreePath: string,
+  events: readonly FsChangeEvent[],
+  setSelectedPath?: Dispatch<SetStateAction<string | null>>
+): void {
+  const batch = createBatchPurgeRoots()
+  events.forEach((event, index) => {
+    if (event.kind === 'overflow') {
+      return
+    }
+    const path = canonicalizeFileExplorerWatchPath(worktreePath, event.absolutePath)
+    if (event.kind === 'delete') {
+      if (path) {
+        batch.purge(path, index)
+      }
+      return
+    }
+    if (event.kind === 'rename' && event.oldAbsolutePath) {
+      const oldPath = canonicalizeFileExplorerWatchPath(worktreePath, event.oldAbsolutePath)
+      if (oldPath) {
+        batch.purge(oldPath, index)
+      }
+    }
+    if (path && (event.kind === 'create' || event.kind === 'rename')) {
+      batch.recreate(path, index)
+    }
+  })
+  const { roots } = batch.resolve()
+  if (roots.size === 0) {
+    return
+  }
+  purgeExpandedDirsSubtrees(worktreeId, roots)
+  for (const root of roots) {
+    clearStalePendingReveal(worktreeId, root)
+  }
+  if (setSelectedPath) {
+    const isRemoved = createSubtreeMatcher(roots)
+    setSelectedPath((prev) => (prev && isRemoved(prev) ? null : prev))
+  }
 }

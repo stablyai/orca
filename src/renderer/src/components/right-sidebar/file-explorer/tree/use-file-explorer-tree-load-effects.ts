@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { shouldResetFileExplorerForVisibleWorktree } from '../navigation/file-explorer-reset'
+import { decideFileExplorerReset } from '../navigation/file-explorer-reset'
+import {
+  fileExplorerTreeOwner,
+  fileExplorerWorktreeSnapshotKey
+} from './file-explorer-worktree-snapshots'
 import { decideExpandedDirLoad } from '../watching/file-explorer-stale-dir-cache'
 import { clearFileExplorerUndoHistory } from '../mutations/fileExplorerUndoRedo'
 import type { DirCache } from './file-explorer-types'
@@ -58,48 +62,48 @@ export function useFileExplorerTreeLoadEffects({
     }
   }, [visibleFilesWorktreePath])
   const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
-  const lastFollowSymlinks = useRef(followSymlinks)
-  useEffect(() => {
-    // Why: keep a change pending while search hides the tree, so the restored tree reloads.
-    if (!visibleFilesWorktreePath || lastFollowSymlinks.current === followSymlinks) {
-      return
-    }
-    lastFollowSymlinks.current = followSymlinks
-    resetAndLoad()
-  }, [followSymlinks, visibleFilesWorktreePath, resetAndLoad])
   const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
 
-  const lastResetWorktreePathRef = useRef<string | null>(null)
+  const lastWorkspaceOwnerKeyRef = useRef<string | null>(null)
+  const lastOwnerKeyRef = useRef<string | null>(null)
   useEffect(
     () => () => {
-      lastResetWorktreePathRef.current = null
+      lastWorkspaceOwnerKeyRef.current = null
+      lastOwnerKeyRef.current = null
     },
     []
   )
   useEffect(() => {
+    // The hidden sidebar stays mounted for caches; avoid probing every clicked workspace while closed.
+    // A policy flip while hidden stays pending, so the revealed tree relists once.
     if (!visibleFilesWorktreePath) {
       return
     }
-    // The hidden sidebar stays mounted for caches; avoid probing every clicked workspace while closed.
-    if (
-      !shouldResetFileExplorerForVisibleWorktree(
-        lastResetWorktreePathRef.current,
-        visibleFilesWorktreePath
-      )
-    ) {
+    const workspace = fileExplorerWorktreeSnapshotKey(workspaceKey, visibleFilesWorktreePath)
+    const owner = fileExplorerTreeOwner(workspaceKey, visibleFilesWorktreePath)?.key ?? workspace
+    const decision = decideFileExplorerReset(
+      { workspace: lastWorkspaceOwnerKeyRef.current, owner: lastOwnerKeyRef.current },
+      { workspace, owner }
+    )
+    lastWorkspaceOwnerKeyRef.current = workspace
+    lastOwnerKeyRef.current = owner
+    if (decision.kind === 'none') {
+      return
+    }
+    if (decision.kind === 'policy') {
+      resetAndLoad()
       return
     }
     // Why: the first load must keep a query seeded by the same commit (search selection on open).
-    if (lastResetWorktreePathRef.current !== null) {
+    if (!decision.firstLoad) {
       clearNameFilter()
     }
-    lastResetWorktreePathRef.current = visibleFilesWorktreePath
     resetSelection()
     // Only the user's own switch here may start its stopped WSL distro (E9), once per switch.
     const wake = workspaceKey !== null && takeRecentWorkspaceSwitchWake(workspaceKey, 'explorer')
     resetAndLoad(wake ? { wakeWslDistro: true } : undefined)
     clearFileExplorerUndoHistory()
-  }, [visibleFilesWorktreePath, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visibleFilesWorktreePath, workspaceKey, followSymlinks, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retry prior errors after SSH providers register; explorer startup may precede connection readiness.
   const sshGenRef = useRef(sshConnectedGeneration)
