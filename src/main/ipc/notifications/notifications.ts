@@ -177,14 +177,16 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-authorization-status'),
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
-        import('../../external-conversations/external-conversation-links')
+        import('../../external-conversations/external-conversation-links'),
+        import('./mic-active-status')
       ]).then(
         ([
           { createNotificationDeliveryService: createService },
           { readNotificationAuthorizationStatus },
           { recordNotificationDeliveryOutcome },
           { deliverNativeNotification },
-          { sessionRepliesInSlack }
+          { sessionRepliesInSlack },
+          { readMicActiveStatusForDelivery }
         ]) =>
           createService({
             readNotificationSettings: () => store.getSettings().notifications,
@@ -197,6 +199,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               ? (payload) => runtime.dispatchMobileNotification(payload)
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
+            readMicActiveStatus: readMicActiveStatusForDelivery,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
             deliverNative: deliverNativeNotification,
             platform: process.platform,
