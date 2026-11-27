@@ -30,8 +30,13 @@ import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarTagFilter } from './BotSidebarTagFilter'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
+import {
+  useBotHomeWorkers,
+  useBotSidebarArrangement,
+  useBotSidebarTagFilter
+} from './use-bot-sidebar-arrangement'
 import { botErrorMessage } from './bot-presentation'
 
 import {
@@ -136,14 +141,19 @@ export function SidebarBotsSection({
       ),
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const { availableTags, activeTags, searchableEntries } = useBotSidebarTagFilter(
+    bots,
+    savedEntries
+  )
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, activeTags)
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot })
   const searchOpen = search.open
   // Only the saved order can be dragged, as for workspaces.
-  const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
+  const draggable =
+    useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen && activeTags.size === 0
   const hasEntries = savedEntries.length > 0
   const cardHidden = useAppStore((s) => s.settings?.botsOnboardingCardHidden === true)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
@@ -283,6 +293,7 @@ export function SidebarBotsSection({
                   onToggle={search.toggleOpen}
                 />
               ) : null}
+              <BotSidebarTagFilter availableTags={availableTags} activeTags={activeTags} />
               {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
@@ -301,7 +312,7 @@ export function SidebarBotsSection({
         regionRef={search.regionRef}
         panel={{
           entries,
-          allEntries: savedEntries,
+          allEntries: searchableEntries,
           bots,
           onSelect: search.select,
           onSupersede: search.supersede,

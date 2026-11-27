@@ -1,12 +1,22 @@
 import { useAppStore } from '@/store'
+import {
+  activeBotSidebarTags,
+  botSidebarHiddenReason
+} from '../../../../shared/bots/bot-sidebar-view'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
+import { readBots } from '@/lib/bot-catalog-snapshot'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
+type RevealableEntry = {
+  kind: 'bot' | 'group'
+  paused: boolean
+  hostId: ExecutionHostId
+  tags?: readonly string[]
+}
 
 const READY_DEADLINE_MS = 500
 
@@ -117,19 +127,22 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  */
 export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
+  const { hidePausedBots, tagFilter } = state.botSidebarView
   return (
     state.sidebarOpen &&
     !state.collapsedGroups.has(BOTS_GROUP_KEY) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     readBotsEnabled() &&
-    !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(
       entry.kind === 'bot' &&
       state.botSidebarView.hideSharedBots &&
       isSharedBotHost(entry.hostId)
     ) &&
     botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
-    !sidebarSearchHasQuery
+    !sidebarSearchHasQuery &&
+    (entry.kind === 'group' ||
+      botSidebarHiddenReason(entry, hidePausedBots, activeBotSidebarTags(tagFilter, readBots())) ===
+        null)
   )
 }
 
