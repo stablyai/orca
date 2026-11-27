@@ -48,6 +48,8 @@ export type FileExplorerTreeRefreshOptions = {
   restoredSnapshot?: boolean
   /** Checked before every read after the root; false makes the refresh end 'superseded'. */
   canStartRead?: () => boolean
+  /** Expanded dirs the caller already purged but React has not rendered without yet. */
+  skipDir?: (dirPath: string) => boolean
 }
 
 export type UseFileExplorerTreeResult = {

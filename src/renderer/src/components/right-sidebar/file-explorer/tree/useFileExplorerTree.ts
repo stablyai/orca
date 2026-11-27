@@ -219,7 +219,12 @@ export function useFileExplorerTree(
       )) {
         staleDirsRef.current.add(dirPath)
       }
-      const capturedDirs = foldersToRecheck(expanded, worktreePath, dirCacheRef.current, options)
+      const capturedDirs = foldersToRecheck(
+        expanded,
+        worktreePath,
+        dirCacheRef.current,
+        options
+      ).filter((dirPath) => !options?.skipDir?.(dirPath))
       const refreshSession = dirLoadTrackerRef.current.getSession()
       rootReadFailedRef.current = false
       // Dirs captured here have no token while the root is read; a delete meanwhile must still drop them.

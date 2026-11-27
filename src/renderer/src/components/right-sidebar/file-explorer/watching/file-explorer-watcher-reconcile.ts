@@ -141,7 +141,8 @@ export type BatchStructure = {
  */
 export function createBatchStructure(): BatchStructure {
   let nextIndex = 0
-  const removals: { path: string; key: string }[] = []
+  // All per-path state lives in maps keyed by comparison key; the first removed spelling is kept.
+  const removedPathByKey = new Map<string, string>()
   const lastRemovalAt = new Map<string, number>()
   // Latest create at or below each path: a created descendant means its ancestors exist.
   const lastCreateWithin = new Map<string, number>()
@@ -173,12 +174,7 @@ export function createBatchStructure(): BatchStructure {
     const removedRoots = new Set<string>()
     const recreatedRoots = new Set<string>()
     const recreatedKeys = new Set<string>()
-    const seen = new Set<string>()
-    for (const { path, key } of removals) {
-      if (seen.has(key)) {
-        continue
-      }
-      seen.add(key)
+    for (const [key, path] of removedPathByKey) {
       if (fateOfKey(key) === 'removed') {
         removedRoots.add(path)
       } else {
@@ -194,7 +190,9 @@ export function createBatchStructure(): BatchStructure {
     remove: (path) => {
       const key = normalizeRuntimePathForComparison(path)
       lastRemovalAt.set(key, nextIndex++)
-      removals.push({ path, key })
+      if (!removedPathByKey.has(key)) {
+        removedPathByKey.set(key, path)
+      }
       resolution = null
     },
     create: (path) => {
@@ -209,9 +207,11 @@ export function createBatchStructure(): BatchStructure {
       return { removedRoots, recreatedRoots }
     },
     fateOf: (path) =>
-      removals.length === 0 ? 'untouched' : fateOfKey(normalizeRuntimePathForComparison(path)),
+      removedPathByKey.size === 0
+        ? 'untouched'
+        : fateOfKey(normalizeRuntimePathForComparison(path)),
     isInsideReplacedFolder: (path) => {
-      if (removals.length === 0) {
+      if (removedPathByKey.size === 0) {
         return false
       }
       const replaced = resolve().recreatedKeys

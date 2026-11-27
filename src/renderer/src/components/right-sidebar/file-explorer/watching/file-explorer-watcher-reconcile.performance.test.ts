@@ -55,14 +55,24 @@ function scalingBatch(events: number): Op[] {
   return ops.slice(0, events)
 }
 
-/** Candidate visits plus map work for applying, resolving and querying every op path. */
+// The resolver keeps all per-path state in maps, so any scan of it steps a map iterator.
+const mapIteratorPrototype: { next: () => IteratorResult<unknown> } = Object.getPrototypeOf(
+  new Map().entries()
+)
+
+/** Candidate visits plus every map lookup, write and iteration step while resolving the batch. */
 function measure(ops: Op[]): number {
   const batch = createBatchStructure()
   let mapWork = 0
-  const { get, set } = Map.prototype
+  const { get, set, has } = Map.prototype
+  const { next } = mapIteratorPrototype
   vi.spyOn(Map.prototype, 'get').mockImplementation(function (this: Map<unknown, unknown>, key) {
     mapWork++
     return get.call(this, key)
+  })
+  vi.spyOn(Map.prototype, 'has').mockImplementation(function (this: Map<unknown, unknown>, key) {
+    mapWork++
+    return has.call(this, key)
   })
   vi.spyOn(Map.prototype, 'set').mockImplementation(function (
     this: Map<unknown, unknown>,
@@ -71,6 +81,10 @@ function measure(ops: Op[]): number {
   ) {
     mapWork++
     return set.call(this, key, value)
+  })
+  vi.spyOn(mapIteratorPrototype, 'next').mockImplementation(function (this: unknown) {
+    mapWork++
+    return next.call(this)
   })
   visits.count = 0
   for (const [kind, path] of ops) {
@@ -115,6 +129,22 @@ function referenceFate(ops: Op[], path: string): BatchPathFate {
   })
   return removedAt === -1 ? 'untouched' : createdAt > removedAt ? 'recreated' : 'removed'
 }
+/** Every removed path, first spelling per comparison key, split by its fate at the batch end. */
+function referenceRoots(ops: Op[]): { removed: Set<string>; recreated: Set<string> } {
+  const firstSpelling = new Map<string, string>()
+  for (const [kind, opPath] of ops) {
+    const key = normalizeRuntimePathForComparison(opPath)
+    if (kind === 'remove' && !firstSpelling.has(key)) {
+      firstSpelling.set(key, opPath)
+    }
+  }
+  const removed = new Set<string>()
+  const recreated = new Set<string>()
+  for (const path of firstSpelling.values()) {
+    ;(referenceFate(ops, path) === 'removed' ? removed : recreated).add(path)
+  }
+  return { removed, recreated }
+}
 function referenceInsideReplaced(ops: Op[], path: string): boolean {
   const key = normalizeRuntimePathForComparison(path)
   return ops.some(
@@ -130,7 +160,13 @@ function referenceInsideReplaced(ops: Op[], path: string): boolean {
 function richBatch(): { ops: Op[]; paths: string[] } {
   const posix = ['/r/a', '/r/a/b', '/r/a/b/c', '/r/a/d', '/r/e', '/r/e/f', '/r/e/f/g', '/r/h']
   const windows = ['C:\\R\\X', 'c:\\r\\x\\Y', 'C:\\r\\X\\y\\Z', 'c:\\R\\w']
-  const paths = [...posix, ...windows, 'C:\\R\\x\\Y', 'c:\\r\\X\\Y\\z', '/r/a/b/c/deep']
+  // The distro name folds case; the Linux path after it does not.
+  const wsl = [
+    '//wsl.localhost/Ubuntu/home/u/A',
+    '//wsl.localhost/UBUNTU/home/u/A/b',
+    '//wsl.localhost/Ubuntu/home/u/a'
+  ]
+  const paths = [...posix, ...windows, ...wsl, 'C:\\R\\x\\Y', 'c:\\r\\X\\Y\\z', '/r/a/b/c/deep']
   let seed = 7
   const next = (bound: number): number => {
     seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
@@ -146,7 +182,8 @@ function richBatch(): { ops: Op[]; paths: string[] } {
       ops.push([next(2) === 0 ? 'remove' : 'create', path])
     }
   }
-  return { ops, paths }
+  // Queried but never touched by the batch.
+  return { ops, paths: [...paths, '/r/untouched', '/r/z/q', '//wsl.localhost/Ubuntu/home/u/B'] }
 }
 
 describe('watch batch final-state resolution', () => {
@@ -178,12 +215,13 @@ describe('watch batch final-state resolution', () => {
     expect(queried.map((path) => [path, batch.isInsideReplacedFolder(path)])).toEqual(
       queried.map((path) => [path, referenceInsideReplaced(ops, path)])
     )
-    for (const root of removedRoots) {
-      expect([root, referenceFate(ops, root)]).toEqual([root, 'removed'])
-    }
-    for (const root of recreatedRoots) {
-      expect([root, referenceFate(ops, root)]).toEqual([root, 'recreated'])
-    }
-    expect(removedRoots.size + recreatedRoots.size).toBeGreaterThan(0)
+    const expected = referenceRoots(ops)
+    expect(removedRoots).toEqual(expected.removed)
+    expect(recreatedRoots).toEqual(expected.recreated)
+    expect(expected.removed.size).toBeGreaterThan(0)
+    expect(expected.recreated.size).toBeGreaterThan(0)
+    expect(
+      queried.filter((path) => referenceFate(ops, path) === 'untouched').length
+    ).toBeGreaterThan(0)
   })
 })

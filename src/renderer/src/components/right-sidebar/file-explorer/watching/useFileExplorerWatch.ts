@@ -29,10 +29,7 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerRefreshConcurrency } from './file-explorer-refresh-concurrency'
 import { createFileExplorerWatchRefreshScheduler } from './file-explorer-watch-refresh-scheduler'
-import {
-  processFileExplorerFsPayload,
-  type FileExplorerPurgedListings
-} from './file-explorer-watch-reconcile'
+import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
 import { applyUnownedFileExplorerCleanup } from './file-explorer-watcher-reconcile'
 import { deferFileExplorerWatchEvents } from './file-explorer-deferred-events'
 import {
@@ -151,14 +148,18 @@ export function useFileExplorerWatch({
   const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
 
   // Keep handler values in refs to avoid listener resubscription on every render.
-  // Purges queued since the last rendered cache. Until React commits them, dirCacheRef and
-  // expandedRef still list the purged dirs, so a second batch must not read them back.
-  const purgedSinceRenderRef = useRef<FileExplorerPurgedListings[]>([])
+  // Keys purged since the last rendered cache. Until React commits them, dirCacheRef and
+  // expandedRef still list the purged dirs, so a later batch or full refresh must not read them.
+  const purgedSinceRenderRef = useRef(new Set<string>())
   const dirCacheRef = useRef(dirCache)
   if (dirCacheRef.current !== dirCache) {
-    purgedSinceRenderRef.current = []
+    purgedSinceRenderRef.current = new Set()
   }
   dirCacheRef.current = dirCache
+  useEffect(() => {
+    const purgedSinceRender = purgedSinceRenderRef
+    return () => purgedSinceRender.current.clear()
+  }, [])
 
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
@@ -228,7 +229,12 @@ export function useFileExplorerWatch({
     // Share one scheduler across transports and scope its lifetime to this worktree so navigation cannot refresh an old root.
     const owner = getFileExplorerOperationOwner(currentWorktreeId)
     const scheduler = createFileExplorerWatchRefreshScheduler({
-      refreshTree: (options) => refreshTreeRef.current(options),
+      // A full refresh that starts before the purge renders must not reread what it removed.
+      refreshTree: (options) =>
+        refreshTreeRef.current({
+          ...options,
+          skipDir: (dirPath) => purgedSinceRenderRef.current.has(dirPath)
+        }),
       refreshDir: (dirPath) => refreshDirRef.current(dirPath),
       // Expanded paths must exactly match resolved cache keys or full refresh may falsely claim coverage; normalize only the root.
       isCoveredByFullRefresh: (dirPath) =>
@@ -268,11 +274,11 @@ export function useFileExplorerWatch({
 
     /** The cache and expansion as of every purge applied so far, rendered or not. */
     const currentTreeView = (): { cache: Record<string, DirCache>; expanded: Set<string> } => {
-      const purges = purgedSinceRenderRef.current
-      if (purges.length === 0) {
+      const purgedKeys = purgedSinceRenderRef.current
+      if (purgedKeys.size === 0) {
         return { cache: dirCacheRef.current, expanded: expandedRef.current }
       }
-      const isPurged = (dirPath: string): boolean => purges.some((purged) => purged(dirPath))
+      const isPurged = (dirPath: string): boolean => purgedKeys.has(dirPath)
       const cache: Record<string, DirCache> = {}
       for (const [dirPath, listing] of Object.entries(dirCacheRef.current)) {
         if (!isPurged(dirPath)) {
@@ -302,7 +308,14 @@ export function useFileExplorerWatch({
           isDirLoadOutstanding
         })
         if (purged) {
-          purgedSinceRenderRef.current.push(purged)
+          const purgedKeys = purgedSinceRenderRef.current
+          for (const key of purged.removedKeys) {
+            purgedKeys.add(key)
+          }
+          // A dir this batch reads afresh is listed again once that read commits.
+          for (const key of purged.rereadKeys) {
+            purgedKeys.delete(key)
+          }
         }
         consumeCoverageDebt()
         return

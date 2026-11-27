@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
-import type { Dispatch, SetStateAction } from 'react'
+import { act, cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DirectoryListingModule from '../tree/file-explorer-directory-listing'
 import type { FileExplorerDirectoryListing } from '../tree/file-explorer-directory-listing'
@@ -25,30 +24,19 @@ vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
 }))
 
 import { useAppStore } from '@/store'
-import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import { useFileExplorerTree } from '../tree/useFileExplorerTree'
-import { useFileExplorerWatch } from './useFileExplorerWatch'
+import {
+  captureFsListeners,
+  mountWatchedWorkspace,
+  type useWatchedTree
+} from './file-explorer-watched-tree-test-harness'
 
 const initial = useAppStore.getState()
-const NO_EXPANDED = new Set<string>()
-const IGNORE_SELECTION: Dispatch<SetStateAction<string | null>> = () => {}
 const listeners: ((payload: FsChangedPayload) => void)[] = []
 
 beforeEach(() => {
   vi.useFakeTimers()
-  Object.assign(window, {
-    api: {
-      ...window.api,
-      fs: {
-        ...window.api?.fs,
-        onFsChanged: (listener: (payload: FsChangedPayload) => void) => {
-          listeners.push(listener)
-          return () => listeners.splice(listeners.indexOf(listener), 1)
-        }
-      }
-    }
-  })
+  captureFsListeners(listeners)
 })
 
 afterEach(() => {
@@ -60,48 +48,7 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-/** The Files pane's tree and watch, wired as the pane state wires them. */
-function useWatchedTree(worktreeId: string, worktreePath: string) {
-  const expanded = useAppStore((s) => s.expandedDirs[worktreeId]) ?? NO_EXPANDED
-  const tree = useFileExplorerTree(worktreePath, expanded, worktreeId)
-  useFileExplorerWatch({
-    worktreePath,
-    activeWorktreeId: worktreeId,
-    dirCache: tree.dirCache,
-    setDirCache: tree.setDirCache,
-    expanded,
-    setSelectedPath: IGNORE_SELECTION,
-    refreshDir: tree.refreshDir,
-    refreshTree: tree.refreshTree,
-    getCacheOwner: tree.getCacheOwner,
-    getLoadSession: tree.getLoadSession,
-    hasUnverifiedRestore: tree.hasUnverifiedRestore,
-    invalidateDirLoads: tree.invalidateDirLoads,
-    isDirLoadOutstanding: tree.isDirLoadOutstanding,
-    subscribeRestoreSettled: tree.subscribeRestoreSettled,
-    inlineInput: null,
-    dragSourcePath: null,
-    isNativeDragOver: false
-  })
-  return tree
-}
-
-let mounts = 0
-
-/** A fresh workspace per mount: kept tree snapshots are module state and must not cross tests. */
-function mountWorkspace(worktreePath: string, expanded: string[] = []) {
-  const repoId = `R${++mounts}`
-  const worktreeId = `${repoId}::${worktreePath}`
-  useAppStore.setState({
-    repos: [{ id: repoId, path: worktreePath, displayName: 'r', badgeColor: '#000', addedAt: 0 }],
-    worktreesByRepo: { [repoId]: [makeWorktree({ id: worktreeId, repoId, path: worktreePath })] },
-    activeWorktreeId: worktreeId,
-    expandedDirs: { [worktreeId]: new Set(expanded) }
-  })
-  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath))
-  act(() => hook.result.current.resetAndLoad())
-  return { hook, worktreeId }
-}
+const mountWorkspace = mountWatchedWorkspace
 
 function takeRead(dirPath: string): HeldRead {
   const index = reads.pending.findLastIndex((read) => read.dirPath === dirPath)
@@ -654,6 +601,71 @@ describe('a full refresh whose root read is pending', () => {
     expect(names(hook, '/r/d')).toEqual(['new.ts'])
     expect(hook.result.current.loadingDirPaths.size).toBe(0)
     expect(reads.pending).toEqual([])
+  })
+})
+
+/**
+ * Delivers batches and fires the scheduler in one synchronous turn, so the full refresh starts
+ * before React publishes the purged expansion (a render normally lands first, via a microtask).
+ */
+function emitAndStartRefreshBeforeRender(worktreePath: string, batches: FsChangeEvent[][]): void {
+  act(() => {
+    for (const events of batches) {
+      for (const listener of listeners) {
+        listener({ worktreePath, events })
+      }
+    }
+    vi.advanceTimersByTime(0)
+  })
+}
+
+describe('a delete delivered before a queued full refresh starts', () => {
+  const expectDeletedSkipped = async (hook: {
+    result: { current: ReturnType<typeof useWatchedTree> }
+  }): Promise<void> => {
+    await answer(takeRead('/r'), ['e'])
+    await answer(takeRead('/r/e'), ['a.ts', 'b.ts'])
+    expect(reads.started).not.toContain('/r/d')
+    expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
+    expect(names(hook, '/r/e')).toEqual(['a.ts', 'b.ts'])
+    expect(reads.pending).toEqual([])
+
+    await emit('/r', [{ kind: 'create', absolutePath: '/r/d', isDirectory: true }])
+    await answer(takeRead('/r'), ['d', 'e'])
+    act(() => {
+      void hook.result.current.loadDir('/r/d', 0)
+    })
+    await answer(takeRead('/r/d'), ['new.ts'])
+    expect(names(hook, '/r/d')).toEqual(['new.ts'])
+  }
+
+  it('skips the deleted sibling when the overflow arrives first', async () => {
+    const { hook } = await listTwoExpandedFolders()
+    emitAndStartRefreshBeforeRender('/r', [
+      [{ kind: 'overflow', absolutePath: '/r' }],
+      [{ kind: 'delete', absolutePath: '/r/d' }]
+    ])
+    await expectDeletedSkipped(hook)
+  })
+
+  it('skips the deleted sibling when the delete arrives first', async () => {
+    const { hook } = await listTwoExpandedFolders()
+    emitAndStartRefreshBeforeRender('/r', [
+      [{ kind: 'delete', absolutePath: '/r/d' }],
+      [{ kind: 'overflow', absolutePath: '/r' }]
+    ])
+    await expectDeletedSkipped(hook)
+  })
+
+  it('skips the deleted sibling when one payload deletes it before its overflow', async () => {
+    const { hook } = await listTwoExpandedFolders()
+    emitAndStartRefreshBeforeRender('/r', [
+      [
+        { kind: 'delete', absolutePath: '/r/d' },
+        { kind: 'overflow', absolutePath: '/r' }
+      ]
+    ])
+    await expectDeletedSkipped(hook)
   })
 })
 

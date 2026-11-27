@@ -119,13 +119,39 @@ function recreatedTreeReads(
   )
 }
 
-/** Dirs whose listings a reconcile purged; true until React commits the purge. */
-export type FileExplorerPurgedListings = (dirPath: string) => boolean
+/**
+ * The keys a batch actually removed from its snapshot. A delete of something neither listed nor
+ * expanded (a file, or a path already gone) removes nothing and costs no scan.
+ */
+function effectivePurge({
+  roots,
+  cache,
+  expanded,
+  isPurged,
+  touches,
+  rereadKeys
+}: {
+  roots: readonly string[]
+  cache: Record<string, DirCache>
+  expanded: ReadonlySet<string>
+  isPurged: (dirPath: string) => boolean
+  touches: (root: string) => boolean
+  rereadKeys: string[]
+}): FileExplorerBatchPurge | null {
+  if (!roots.some(touches)) {
+    return rereadKeys.length > 0 ? { removedKeys: [], rereadKeys } : null
+  }
+  const removedKeys = [...Object.keys(cache), ...expanded].filter(isPurged)
+  return { removedKeys, rereadKeys }
+}
+
+/** Cache and expansion keys a batch purged from its snapshot, and keys it is reading afresh. */
+export type FileExplorerBatchPurge = { removedKeys: string[]; rereadKeys: string[] }
 
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
 export function processFileExplorerFsPayload(
   args: ProcessFileExplorerFsPayloadArgs
-): FileExplorerPurgedListings | null {
+): FileExplorerBatchPurge | null {
   const {
     payload,
     currentWorktreePath,
@@ -154,6 +180,9 @@ export function processFileExplorerFsPayload(
   const cachePathIndex = (): ReadonlyMap<string, string> =>
     (cachedDirPathIndex ??= createCachedDirPathIndex(cache, (cachedDirKeys ??= Object.keys(cache))))
   const batch = createBatchStructure()
+  let expandedKeys: Set<string> | undefined
+  const expandedIndex = (): Set<string> =>
+    (expandedKeys ??= new Set([...args.expanded].map(normalizeRuntimePathForComparison)))
   const reconciledRenameSources = new Set<string>()
   const rootKey = normalizeRuntimePathForComparison(
     normalizeExplorerAbsolutePath(currentWorktreePath)
@@ -323,7 +352,7 @@ export function processFileExplorerFsPayload(
     (dirPath) => batch.fateOf(dirPath) === 'recreated'
   )
   const inRemovedTree = removedRoots.size > 0 ? createSubtreeMatcher(removedRoots) : null
-  let isReplacedListing: FileExplorerPurgedListings | null = null
+  let isReplacedListing: ((dirPath: string) => boolean) | null = null
   if (replacementReads) {
     // Collapsed listings of the old tree go; the reread dirs keep theirs until replaced.
     const reread = new Set([...replacementReads].map(normalizeRuntimePathForComparison))
@@ -335,10 +364,16 @@ export function processFileExplorerFsPayload(
       refreshDir(dirPath)
     }
   }
-  const purged: FileExplorerPurgedListings | null =
-    inRemovedTree || isReplacedListing
-      ? (dirPath) => Boolean(inRemovedTree?.(dirPath) || isReplacedListing?.(dirPath))
-      : null
+  const purged = effectivePurge({
+    roots: [...removedRoots, ...recreatedRoots],
+    cache,
+    expanded,
+    isPurged: (dirPath) => Boolean(inRemovedTree?.(dirPath) || isReplacedListing?.(dirPath)),
+    touches: (root) =>
+      resolveCachedDirPath(cache, root, currentWorktreePath, cachePathIndex) !== null ||
+      expandedIndex().has(normalizeRuntimePathForComparison(root)),
+    rereadKeys: replacementReads ? [...replacementReads] : []
+  })
 
   if (needsFullRefresh) {
     refreshTree()
