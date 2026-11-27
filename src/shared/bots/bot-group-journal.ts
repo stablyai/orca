@@ -118,6 +118,30 @@ export type BotGroupJournalLookup = Omit<
   'itemsForOperation'
 >
 
+export function botGroupJoinedTurns(
+  index: Pick<BotGroupJournalLookup, 'readOperation'>,
+  operationIds: readonly string[]
+): ReadonlySet<string> {
+  const owners = new Map<string, string>()
+  return new Set(
+    operationIds.filter((operationId) => {
+      const { submission, turnId } = index.readOperation(operationId)
+      if (submission?.answeredInTurn?.via === 'steer') {
+        return false
+      }
+      if (turnId === undefined) {
+        return false
+      }
+      const owner = owners.get(turnId)
+      if (owner === undefined) {
+        owners.set(turnId, operationId)
+        return false
+      }
+      return owner !== operationId
+    })
+  )
+}
+
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
 export function indexBotGroupJournal(
@@ -203,8 +227,9 @@ export function createBotGroupJournalIndexer() {
       }
     }
     const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(snapshot, turnAnchors)
+    const joined = botGroupJoinedTurns(lookup, operationIds)
     const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
-      const next = read(operationId, workers)
+      const next = joined.has(operationId) ? [] : read(operationId, workers)
       const previous = retained.get(operationId)
       if (
         previous?.length === next.length &&
@@ -215,9 +240,11 @@ export function createBotGroupJournalIndexer() {
       retained.set(operationId, next)
       return next
     }
-    return Object.assign(itemsForOperation, lookup)
+    return Object.assign(itemsForOperation, lookup, { joined })
   }
 }
+
+export type BotGroupJournalReader = ReturnType<ReturnType<typeof createBotGroupJournalIndexer>>
 
 /** A completed reply reads one operation from a fresh window. */
 export function botGroupTurnItems(

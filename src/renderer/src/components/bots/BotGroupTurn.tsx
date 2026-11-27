@@ -102,6 +102,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => canHide && isQuietBotGroupWake(turn, items, detached),
     [canHide, turn, items, detached]
   )
+  const joined = session?.joinedTurns.has(turn.operationId) === true
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const submission = submissions.find(
@@ -142,7 +143,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ),
     [projected.conversation, turn.operationId, turn.answer, turn.reply]
   )
-  useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : messages)
+  useBotGroupTranscriptRows(roomRows, turn.operationId, quiet || joined ? noItems : messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -252,7 +253,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : rejection
         ? t('bots.groups.notStarted', 'Not started')
         : undefined
-  if (quiet) {
+  if (quiet || joined) {
     return null
   }
   return (

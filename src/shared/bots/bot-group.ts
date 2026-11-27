@@ -6,6 +6,7 @@ import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
+  botGroupJoinedTurns,
   botGroupLatestOperation,
   botGroupOrcaContinue,
   botGroupOperationAdmitted,
@@ -14,7 +15,8 @@ export {
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
   indexBotGroupJournal,
-  type BotGroupJournalLookup
+  type BotGroupJournalLookup,
+  type BotGroupJournalReader
 } from './bot-group-journal'
 
 export {

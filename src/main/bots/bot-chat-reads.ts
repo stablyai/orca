@@ -1,6 +1,6 @@
 // What bot background work reads from a bot's chats: bounded journal windows, never a whole chat.
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { indexBotGroupJournal } from '../../shared/bots/bot-group'
+import { createBotGroupJournalIndexer } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/journal-domain-operation-window'
@@ -47,8 +47,10 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
     messagesSince: async (sessionId, since) =>
       (await window(sessionId, { observedSince: since })).items,
     turnItems: async (sessionId, turns) => {
-      const read = indexBotGroupJournal(
-        await window(sessionId, { operationIds: turns.map((turn) => turn.operationId) })
+      const operationIds = turns.map((turn) => turn.operationId)
+      const read = createBotGroupJournalIndexer()(
+        await window(sessionId, { operationIds }),
+        operationIds
       )
       return new Map(
         turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
