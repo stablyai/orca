@@ -111,6 +111,20 @@ describe('durable restart offers', () => {
     expect(await capsule.list(NOW)).toEqual([marker()])
   })
 
+  it('retains the original prompt when a retry of the same cut fails', async () => {
+    await capsule.record([marker()], NOW)
+    await fileFailure({ latestPrompt: 'original request' })
+    await capsule.beginResume([SESSION], 'retry', NOW + 1)
+    await capsule.failResume(
+      'retry',
+      [failure({ failedAt: NOW + 1, latestPrompt: 'continuation note' })],
+      NOW + 1
+    )
+    expect(await capsule.listFailed(NOW + 1)).toMatchObject([
+      { failedAt: NOW + 1, latestPrompt: 'original request' }
+    ])
+  })
+
   it('forgets a superseded failure only while it is the one that was read', async () => {
     await capsule.record([marker()], NOW)
     await fileFailure()

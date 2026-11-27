@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { continueStructuredAgentSessionsAtLaunch } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
+import { acceptedDispatch } from './structured-agent-session-rest-test-rig.test-fixture'
 
 // A run reserved a chat's restart offer and died before settling it. The next start's automatic
 // action must offer it again before reading what to continue, even when nothing else is offered.
@@ -18,15 +20,23 @@ afterEach(async () => {
 })
 
 async function abandonedLaunch(failFirstReclaim: boolean) {
-  rig = await createQueuedMessageTestRig({ recoveryCapsule: true })
+  let now = HOST_TEST_NOW
+  rig = await createQueuedMessageTestRig({
+    recoveryCapsule: true,
+    restartable: true,
+    now: () => now
+  })
   await rig.workingSend()
   await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
+  const previousRunStart = now + 60_000
+  now = previousRunStart
   rig.crashRestartHostProcess()
   const offers = await rig.restartOffers()
   expect(offers).toHaveLength(1)
   // The run that just ended reserved it automatically, then died (within the lease).
   const capsule = new AgentSessionRecoveryCapsule(rig.root)
-  expect(await capsule.beginResume(undefined, 'gone-run', HOST_TEST_NOW - 1, true)).toHaveLength(1)
+  expect(await capsule.beginResume(undefined, 'gone-run', now, true)).toHaveLength(1)
+  now += 60_000
   rig.crashRestartHostProcess()
   if (failFirstReclaim) {
     const real = AgentSessionRecoveryCapsule.prototype.reclaimResumes
@@ -36,13 +46,15 @@ async function abandonedLaunch(failFirstReclaim: boolean) {
         return real.apply(this, args)
       })
   }
-  const answer = await rig.host.restartResume.continueAfterRestart(
-    undefined,
-    'trusted-local:launch-continuation',
-    undefined,
-    { automatic: true }
-  )
-  expect(answer.resumed.map((outcome) => outcome.sessionId)).toEqual([offers[0]?.sessionId])
+  rig.dispatch.mockImplementationOnce(async () => acceptedDispatch())
+  const result = await continueStructuredAgentSessionsAtLaunch({
+    restartResume: rig.host.restartResume,
+    store: rig.store,
+    startedAt: now,
+    previousRunStartedAt: async () => previousRunStart,
+    resumeWorkOnRestart: () => true
+  })
+  expect([...result.continued]).toEqual([offers[0]?.sessionId])
 }
 
 it('takes a chat whose only offer a gone run left reserved', async () => {

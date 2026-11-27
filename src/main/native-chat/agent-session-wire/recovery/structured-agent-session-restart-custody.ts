@@ -13,30 +13,26 @@ export function createRestartCustody(deps: {
   /** When this process started: a live process's later reservations are left to their lease. */
   startedAt: number
 }) {
-  const ours = new Set<string>()
-  const gone = { ours: (operationId: string) => ours.has(operationId), before: deps.startedAt }
   return {
-    /** Before a reservation is written, so a reclaim running meanwhile never takes it. */
-    own: (operationId: string): void => {
-      ours.add(operationId)
-    },
     /** Before anything reads the offers. Never another action's reservation of this process; a
      *  failed attempt is tried once more, then the row waits for its lease. */
-    reclaim: async (): Promise<void> => {
+    reclaim: async (required = false): Promise<void> => {
       for (const attempt of [1, 2]) {
         try {
-          await deps.enqueue(async () => deps.capsule?.reclaimResumes(deps.now(), gone))
+          await deps.enqueue(async () => deps.capsule?.reclaimResumes(deps.now(), deps.startedAt))
           return
-        } catch {
+        } catch (error) {
           deps.logger.warn('reclaiming restart reservations failed', {
             scope: 'restart-offer-reclaim',
             attempt
           })
+          if (required && attempt === 2) {
+            throw error
+          }
         }
       }
     },
-    /** At the send's last cancellable point. Counting can fail open: an uncounted send only allows
-     *  one more (harmless) continuation later. */
+    /** Count toward the rate before admission. A failed write may allow a later duplicate. */
     take: (marker: AgentSessionResumeMarker): Promise<void> =>
       deps
         .enqueue(async () => deps.capsule?.recordAutomaticTake(marker, deps.now()))

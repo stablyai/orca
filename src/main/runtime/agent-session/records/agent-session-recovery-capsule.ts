@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import {
-  MAX_FAILURE_FIELD_LENGTH,
   normalizeState,
+  settledFailureRecord,
   shouldReplaceMarker,
   splitDismissedAll,
   type AgentSessionResumeFailureInput,
@@ -34,31 +34,37 @@ type StoredRecords = Pick<RecoveryCapsuleState, 'entries' | 'failed'>
 /** Durable, per-session restart offers. Listing never spends an offer. */
 export class AgentSessionRecoveryCapsule {
   private readonly filePath: string
+  private readonly activeOperations = new Set<string>()
 
   constructor(stateDirectory: string) {
     this.filePath = join(stateDirectory, AGENT_SESSION_RECOVERY_CAPSULE_FILE)
   }
 
+  /** A live in-process action keeps its reservation even if its persisted lease expires. */
+  holdResume(operationId: string): () => void {
+    this.activeOperations.add(operationId)
+    return () => this.activeOperations.delete(operationId)
+  }
+
   list(now: number): Promise<AgentSessionResumeMarker[]> {
     return withFileTransactionLock(this.filePath, async () => {
-      const { entries } = normalizeState(await this.readState(), now)
+      const { entries } = this.normalize(await this.readState(), now)
       return entries.filter((entry) => entry.state === 'pending').map((entry) => entry.marker)
     })
   }
 
   /** Read settled failed actions without consuming their records. */
-  listFailed(now: number): Promise<AgentSessionResumeFailureRecord[]> {
-    return withFileTransactionLock(
+  listFailed = (now: number): Promise<AgentSessionResumeFailureRecord[]> =>
+    withFileTransactionLock(
       this.filePath,
-      async () => normalizeState(await this.readState(), now).failed
+      async () => this.normalize(await this.readState(), now).failed
     )
-  }
 
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
   record(markers: readonly AgentSessionResumeMarker[], now: number): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const bySession = new Map(entries.map((entry) => [entry.marker.sessionId, entry]))
       const failedBySession = new Map(failed.map((failure) => [failure.marker.sessionId, failure]))
       const dismissedAt = state.dismissedAt
@@ -98,18 +104,16 @@ export class AgentSessionRecoveryCapsule {
 
   /** Reserve selected offers for one user action; failures retry only when named explicitly.
    * Preserve failure guidance until the retry settles. An automatic action reserves only what
-   * the ledger allows, failures included, and records the attempt under the same lock. */
+   * the ledger allows, failures included. */
   beginResume(
     sessionIds: readonly string[] | undefined,
     operationId: string,
     now: number,
-    /** An automatic action, with the first-take age bound (see automaticallyContinuable). */
-    automatic: false | true | { recordedSince?: number } = false
+    automatic = false
   ): Promise<AgentSessionResumeMarker[]> {
-    const recordedSince = typeof automatic === 'object' ? automatic.recordedSince : undefined
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const ledger = automatic ? await readAutomaticReservationLedger(this.filePath) : null
       if (automatic && !ledger) {
         return []
@@ -123,7 +127,7 @@ export class AgentSessionRecoveryCapsule {
       const next = entries.map((entry) =>
         entry.state === 'pending' &&
         (requested === null || requested.has(entry.marker.sessionId)) &&
-        (!ledger || automaticallyContinuable(ledger, entry.marker, now, recordedSince))
+        (!ledger || automaticallyContinuable(ledger, entry.marker, now))
           ? reserve(entry.marker)
           : entry
       )
@@ -132,34 +136,27 @@ export class AgentSessionRecoveryCapsule {
         // A person's unnamed action leaves failures alone; Orca's own retries what the ledger allows.
         const named = requested?.has(marker.sessionId) ?? false
         const take = ledger
-          ? (requested === null || named) &&
-            automaticallyContinuable(ledger, marker, now, recordedSince)
+          ? (requested === null || named) && automaticallyContinuable(ledger, marker, now)
           : named
         if (take && !held.has(marker.sessionId)) {
           next.push(reserve(marker))
         }
       }
-      // A reservation is not a take: the take is counted when its continuation is sent
-      // (recordAutomaticTake), so one that never reaches its send leaves the cut's budget intact.
+      // A queued reservation does not count against the send rate.
       await this.publish({ entries: next, failed }, now, state.dismissedAt)
       return selected
     })
   }
 
-  /** Offers again what a run that is gone left reserved, rather than after its lease: a
-   *  reservation this process did not make (`ours`) and made before it started (`before`); one a
-   *  live process made since then is left to its lease. A replacement witness becomes the offer. */
-  reclaimResumes(
-    now: number,
-    gone: { ours: (operationId: string) => boolean; before: number }
-  ): Promise<void> {
+  /** Reopens inactive reservations from before this host started. */
+  reclaimResumes(now: number, before: number): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const abandoned = (entry: RecoveryEntry) =>
         entry.state === 'in-progress' &&
-        !gone.ours(entry.operationId ?? '') &&
-        (entry.startedAt ?? 0) < gone.before
+        !this.activeOperations.has(entry.operationId ?? '') &&
+        (entry.startedAt ?? 0) < before
       if (entries.some(abandoned)) {
         const next = entries.map((entry): RecoveryEntry =>
           abandoned(entry) ? { state: 'pending', marker: entry.replacement ?? entry.marker } : entry
@@ -177,7 +174,7 @@ export class AgentSessionRecoveryCapsule {
     return withFileTransactionLock(this.filePath, async () => {
       const selected = new Set(sessionIds)
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const completed = new Set<string>()
       const next = entries.flatMap((entry) => {
         if (!this.owns(entry, operationId) || !selected.has(entry.marker.sessionId)) {
@@ -206,7 +203,8 @@ export class AgentSessionRecoveryCapsule {
     return withFileTransactionLock(this.filePath, async () => {
       const bySession = new Map(failures.map((failure) => [failure.sessionId, failure]))
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
+      const priorFailures = new Map(failed.map((failure) => [failure.marker.sessionId, failure]))
       const filed = new Map<string, AgentSessionResumeFailureRecord>()
       const next = entries.flatMap((entry) => {
         const failure = this.owns(entry, operationId)
@@ -215,13 +213,11 @@ export class AgentSessionRecoveryCapsule {
         if (!failure) {
           return [entry]
         }
-        const { sessionId, ...record } = failure
-        filed.set(sessionId, {
-          ...record,
-          marker: entry.marker,
-          reason: record.reason.slice(0, MAX_FAILURE_FIELD_LENGTH),
-          latestPrompt: record.latestPrompt.slice(0, MAX_FAILURE_FIELD_LENGTH)
-        })
+        const { sessionId } = failure
+        filed.set(
+          sessionId,
+          settledFailureRecord(entry.marker, failure, priorFailures.get(sessionId))
+        )
         // Newer teardown witnesses supersede action-failure verdicts.
         return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []
       })
@@ -250,7 +246,7 @@ export class AgentSessionRecoveryCapsule {
       const named = sessionIds === 'all' ? null : new Set(sessionIds)
       const state = await this.readState()
       const removal = removeOffers(
-        normalizeState(state, now),
+        this.normalize(state, now),
         (marker) => (named?.has(marker.sessionId) ?? true) && !keep(marker)
       )
       if (removal.recorded.length > 0) {
@@ -268,7 +264,7 @@ export class AgentSessionRecoveryCapsule {
   ): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const keptEntries = entries.filter(
         (entry) =>
           entry.state !== 'pending' ||
@@ -295,7 +291,7 @@ export class AgentSessionRecoveryCapsule {
   rollbackResume(operationId: string, now: number): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
+      const { entries, failed } = this.normalize(state, now)
       const next = entries.map((entry): RecoveryEntry =>
         this.owns(entry, operationId)
           ? { state: 'pending', marker: entry.replacement ?? entry.marker }
@@ -311,7 +307,7 @@ export class AgentSessionRecoveryCapsule {
     return withFileTransactionLock(this.filePath, async () => {
       let state: Pick<RecoveryCapsuleState, 'entries' | 'failed'>
       try {
-        state = normalizeState(await this.readState(), now)
+        state = this.normalize(await this.readState(), now)
       } catch {
         // Explicit dismiss may replace unreadable advisory data; fence it against late teardown resurrection.
         await this.publish({ entries: [], failed: [] }, now, now)
@@ -332,11 +328,14 @@ export class AgentSessionRecoveryCapsule {
     return readRecoveryCapsuleState(this.filePath)
   }
 
+  private normalize = (state: StoredRecords, now: number): StoredRecords =>
+    normalizeState(state, now, this.activeOperations)
+
   private publish(
     records: StoredRecords,
     now: number,
     dismissedAt: number | undefined
   ): Promise<void> {
-    return publishRecoveryCapsuleState(this.filePath, records, now, dismissedAt)
+    return publishRecoveryCapsuleState(this.filePath, this.normalize(records, now), dismissedAt)
   }
 }

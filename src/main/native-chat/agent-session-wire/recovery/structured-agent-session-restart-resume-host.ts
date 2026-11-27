@@ -58,13 +58,14 @@ export function createStructuredAgentSessionRestartResume(
   sessions: ReadonlyMap<string, LiveSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
 ): StructuredAgentSessionRestartResume {
+  const capsule = deps.recoveryCapsule
   const admission = new StructuredAgentSessionResumeAdmission()
   /** Offered prompts of reserved chats, for a failure filed as soon as its outcome is known. */
   const prompts = new Map<string, string>()
   const enqueueRecoveryOperation = createStructuredAgentSessionRestartOperationQueue()
 
   const custody = createRestartCustody({
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+    ...(capsule ? { capsule } : {}),
     enqueue: enqueueRecoveryOperation,
     logger: deps.logger,
     now: surfaces.now,
@@ -76,7 +77,7 @@ export function createStructuredAgentSessionRestartResume(
     getRecord: deps.store.getConversation,
     childWork: surfaces.readChildWork,
     childWorkOpen: surfaces.childWorkOpen,
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+    ...(capsule ? { capsule } : {}),
     teardownId: randomUUID(),
     now: surfaces.now,
     enqueue: enqueueRecoveryOperation,
@@ -84,7 +85,7 @@ export function createStructuredAgentSessionRestartResume(
   })
   const withdrawal = createStructuredAgentSessionRestartOfferWithdrawal({
     sessions,
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+    ...(capsule ? { capsule } : {}),
     logger: deps.logger,
     now: surfaces.now,
     enqueue: enqueueRecoveryOperation
@@ -99,7 +100,7 @@ export function createStructuredAgentSessionRestartResume(
     savedByNewerOrca: newerOrca.has
   })
   const failures = createStructuredAgentSessionRestartFailureLedger({
-    ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+    ...(capsule ? { capsule } : {}),
     getRecord: deps.store.getConversation,
     retryable: async (marker) => (await derive([marker], 'may-be-held')).candidates.length === 1,
     deliveredSince: withdrawal.deliveredSince,
@@ -111,7 +112,7 @@ export function createStructuredAgentSessionRestartResume(
 
   const { readMarkers, readActionMarkers, revealMarkers, revealEvery, retireSuperseded } =
     createStructuredAgentSessionRestartOfferRecords({
-      ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
+      ...(capsule ? { capsule } : {}),
       readFailed: failures.read,
       hasSession: (sessionId) => sessions.has(sessionId),
       reveal: async (sessionId) => {
@@ -156,10 +157,11 @@ export function createStructuredAgentSessionRestartResume(
     audience: StructuredAgentSessionRestartAudience | undefined,
     continueOne: RestartContinueOne,
     progress: ReturnType<typeof createRestartResumeProgress>,
-    automatic = false,
-    recordedSince = Number.NEGATIVE_INFINITY
+    operationId: string,
+    automatic: boolean
   ) => {
-    await custody.reclaim()
+    await custody.reclaim(automatic)
+    await failures.flushUnwritten()
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
     const markers = await readActionMarkers(sessionIds, automatic)
@@ -167,7 +169,7 @@ export function createStructuredAgentSessionRestartResume(
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
     const derived = await derive(markers, 'may-be-held')
     retireSuperseded(derived.superseded)
-    // An automatic action's age rule needs the ledger, so the capsule applies it when reserving.
+    // The capsule applies the automatic age and rate limits when reserving.
     const eligible = restartRowsFor(derived.candidates, audience).filter((candidate) =>
       requested.has(candidate.sessionId)
     )
@@ -176,22 +178,13 @@ export function createStructuredAgentSessionRestartResume(
       return null
     }
     const eligibleIds = eligible.map((candidate) => candidate.sessionId)
-    const operationId = randomUUID()
-    custody.own(operationId)
     const actionAt = surfaces.now()
     // Keep offer identity beyond ledger expiry to distinguish rejected continuations.
     const continuationFor = (marker: AgentSessionResumeMarker) =>
       restartContinuationId(marker, operationId, actionAt)
-    const reserved =
-      (await enqueueRecoveryOperation(
-        () =>
-          deps.recoveryCapsule?.beginResume(
-            eligibleIds,
-            operationId,
-            actionAt,
-            automatic ? { recordedSince } : false
-          ) ?? Promise.resolve([])
-      )) ?? []
+    const reserved = await enqueueRecoveryOperation(
+      async () => (await capsule?.beginResume(eligibleIds, operationId, actionAt, automatic)) ?? []
+    )
     const markersBySession = new Map(reserved.map((marker) => [marker.sessionId, marker]))
     const candidates = (await derive(reserved, 'may-be-held')).candidates
     candidates.forEach((candidate) => prompts.set(candidate.sessionId, candidate.latestPrompt))
@@ -220,11 +213,11 @@ export function createStructuredAgentSessionRestartResume(
         candidates,
         owner
       )
-      return { operationId, outcomes, candidates, markers: markersBySession }
+      return { outcomes, candidates, markers: markersBySession }
     } catch (error) {
-      if (deps.recoveryCapsule) {
+      if (capsule) {
         await enqueueRecoveryOperation(() =>
-          deps.recoveryCapsule!.rollbackResume(operationId, surfaces.now())
+          capsule.rollbackResume(operationId, surfaces.now())
         ).catch(() => {
           deps.logger.warn('rolling back a restart offer reservation failed', {
             scope: 'restart-offer-rollback',
@@ -243,6 +236,8 @@ export function createStructuredAgentSessionRestartResume(
     options
   ) => {
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
+    const operationId = randomUUID()
+    const releaseReservation = capsule?.holdResume(operationId)
     try {
       const continued: StructuredAgentSessionContinuationOutcome[] = []
       const verdicts: Promise<void>[] = []
@@ -259,12 +254,19 @@ export function createStructuredAgentSessionRestartResume(
         },
         verdicts
       })
-      const since = options?.recordedSince
-      const action = await run(sessionIds, owner, audience, continueOne, progress, automatic, since)
+      const action = await run(
+        sessionIds,
+        owner,
+        audience,
+        continueOne,
+        progress,
+        operationId,
+        automatic
+      )
       await Promise.all(verdicts)
       const resumed = action?.outcomes ?? []
       if (action) {
-        await failures.settle(action.operationId, resumed, {
+        await failures.settle(operationId, resumed, {
           candidates: action.candidates,
           markers: action.markers,
           failureAfterResume: (sessionId) => {
@@ -289,6 +291,7 @@ export function createStructuredAgentSessionRestartResume(
         ))
       }
     } finally {
+      releaseReservation?.()
       progress.clear()
     }
   }

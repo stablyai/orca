@@ -66,8 +66,7 @@ export function restartContinueOne(input: {
   }
 }
 
-/** A restart action's continuation of one chat. An automatic one counts its take at the send's last
- *  cancellable point (once the send goes ahead, not when reserved) and caps its own agent start. */
+/** Automatic actions count toward the send rate just before admission and cap their agent starts. */
 export function restartActionContinueOne(input: {
   host: StructuredAgentSessionContinuationHost
   automatic:

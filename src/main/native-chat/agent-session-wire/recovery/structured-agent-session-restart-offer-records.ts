@@ -1,4 +1,5 @@
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { withinAutomaticResumeWindow } from '../../../runtime/agent-session/records/agent-session-recovery-automatic-ledger'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
@@ -62,7 +63,11 @@ export function createStructuredAgentSessionRestartOfferRecords(deps: {
       const retried = (await readFailedMarkers()).filter(
         (marker) => named?.has(marker.sessionId) ?? true
       )
-      return [...pending, ...retried]
+      const offers = [...pending, ...retried]
+      const now = deps.now()
+      return automatic
+        ? offers.filter((marker) => withinAutomaticResumeWindow(marker, now))
+        : offers
     },
     revealMarkers,
     revealEvery: async () =>

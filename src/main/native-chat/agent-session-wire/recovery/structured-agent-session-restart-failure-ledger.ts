@@ -39,6 +39,7 @@ type FailureCapsule = Pick<
 
 export type StructuredAgentSessionRestartFailureLedger = {
   read: () => Promise<AgentSessionResumeFailureRecord[]>
+  flushUnwritten: () => Promise<void>
   /** Saved failure rows a surface can show; retry eligibility is checked separately. */
   list: () => Promise<StructuredAgentSessionResumeFailure[]>
   /** File failures or complete reservations, then reopen only rows still owned by this action. */
@@ -89,6 +90,29 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
   /** Share the capsule mutation lane with offer operations. */
   enqueue: <T>(operation: () => Promise<T>) => Promise<T>
 }): StructuredAgentSessionRestartFailureLedger {
+  const unwritten = new Map<string, Map<string, () => Promise<void>>>()
+
+  const flushUnwritten = async (): Promise<void> => {
+    if (unwritten.size === 0) {
+      return
+    }
+    await deps.enqueue(async () => {
+      for (const [operationId, writes] of unwritten) {
+        for (const [sessionId, write] of writes) {
+          try {
+            await write()
+            writes.delete(sessionId)
+          } catch {
+            // The next read can retry when storage is writable again.
+          }
+        }
+        if (writes.size === 0) {
+          unwritten.delete(operationId)
+        }
+      }
+    })
+  }
+
   const read = async (): Promise<AgentSessionResumeFailureRecord[]> => {
     try {
       return (await deps.capsule?.listFailed(deps.now())) ?? []
@@ -135,6 +159,7 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
   }
 
   const list = async (): Promise<StructuredAgentSessionResumeFailure[]> => {
+    await flushUnwritten()
     const failures = await read()
     const rows: StructuredAgentSessionResumeFailure[] = []
     for (const failure of failures) {
@@ -154,13 +179,9 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     }
     const completed: string[] = []
     const failures: AgentSessionResumeFailureInput[] = []
-    // Retry retains the original prompt; its rejected continuation may now be the newest message.
-    const promptBySession = new Map([
-      ...action.candidates.map(
-        (candidate) => [candidate.sessionId, candidate.latestPrompt] as const
-      ),
-      ...(await read()).map((filed) => [filed.marker.sessionId, filed.latestPrompt] as const)
-    ])
+    const promptBySession = new Map(
+      action.candidates.map((candidate) => [candidate.sessionId, candidate.latestPrompt])
+    )
     for (const outcome of outcomes) {
       const resumed = outcome.outcome === 'resumed'
       // Newer-chat refusal files nothing; rollback retains the offer for a compatible build.
@@ -213,7 +234,10 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
       })
     // Rollback reopens only still-owned rows, preserving already completed removals.
     await deps
-      .enqueue(() => capsule.rollbackResume(operationId, deps.now()))
+      .enqueue(async () => {
+        unwritten.delete(operationId)
+        await capsule.rollbackResume(operationId, deps.now())
+      })
       .catch(() => {
         deps.logger.warn('rolling back a restart offer failed', {
           scope: 'restart-offer-rollback',
@@ -233,37 +257,44 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
     }
     const failure = continuationFailureOutcome(outcome.outcome)
     const details = outcome.refusal?.details
-    await deps
-      .enqueue(() =>
-        failure === null
-          ? capsule.completeResume(operationId, [outcome.sessionId], deps.now())
-          : capsule.failResume(
-              operationId,
-              [
-                {
-                  sessionId: outcome.sessionId,
-                  failedAt: deps.now(),
-                  outcome: failure,
-                  reason: outcome.reason ?? outcome.outcome,
-                  ...(details ? { details } : {}),
-                  latestPrompt: offered.latestPrompt ?? '',
-                  latestUserItemId: offered.marker?.latestUserItemId ?? null
-                }
-              ],
-              deps.now()
-            )
-      )
-      .catch(() => {
+    const failedAt = deps.now()
+    const persist = () =>
+      failure === null
+        ? capsule.completeResume(operationId, [outcome.sessionId], deps.now())
+        : capsule.failResume(
+            operationId,
+            [
+              {
+                sessionId: outcome.sessionId,
+                failedAt,
+                outcome: failure,
+                reason: outcome.reason ?? outcome.outcome,
+                ...(details ? { details } : {}),
+                latestPrompt: offered.latestPrompt ?? '',
+                latestUserItemId: offered.marker?.latestUserItemId ?? null
+              }
+            ],
+            deps.now()
+          )
+    await deps.enqueue(async () => {
+      try {
+        await persist()
+      } catch {
         deps.logger.warn('settling a restart offer failed', {
           scope: 'restart-offer-settle-one',
           operationId,
           sessionId: outcome.sessionId
         })
-      })
+        const writes = unwritten.get(operationId) ?? new Map()
+        writes.set(outcome.sessionId, persist)
+        unwritten.set(operationId, writes)
+      }
+    })
   }
 
   return {
     read,
+    flushUnwritten,
     list,
     settle,
     settleOne,

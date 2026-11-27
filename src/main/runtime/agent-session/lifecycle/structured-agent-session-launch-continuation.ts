@@ -1,6 +1,4 @@
-// The runtime continues what the last run cut off, once per start, so a desktop, a headless server and
-// a paired server each act under their own setting and no window has to be open for it. What a start
-// tried and never got through, the next start takes again.
+// Each runtime makes one pass over recent, unaccepted offers on launch under its own setting.
 
 import type { StructuredAgentSessionRestartResume } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import type { StructuredAgentSessionResumeCandidate } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
@@ -155,14 +153,12 @@ async function continueColdChats(
   if (!deps.resumeWorkOnRestart()) {
     return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
   }
-  // Only the run that just ended cut what this start continues on its own; with that run unknown,
-  // only what this start itself recorded from a crash. A cut that run tried and never got through
-  // (its continuation was never accepted) is among them: it is taken again, which is harmless.
+  // The capsule uses offer age and the per-chat send rate to select this launch's attempts.
   const answer = await deps.restartResume.continueAfterRestart(
     undefined,
     STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
     undefined,
-    { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+    { automatic: true, onReserved }
   )
   const continued = new Set(
     answer.continued.flatMap((outcome) =>

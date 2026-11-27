@@ -151,9 +151,25 @@ function sameWitness(left: AgentSessionResumeMarker, right: AgentSessionResumeMa
   return left.teardownId === right.teardownId && left.recordedAt === right.recordedAt
 }
 
+export function settledFailureRecord(
+  marker: AgentSessionResumeMarker,
+  { sessionId: _sessionId, ...input }: AgentSessionResumeFailureInput,
+  prior: AgentSessionResumeFailureRecord | undefined
+): AgentSessionResumeFailureRecord {
+  const latestPrompt =
+    prior && sameWitness(prior.marker, marker) ? prior.latestPrompt : input.latestPrompt
+  return {
+    ...input,
+    marker,
+    reason: input.reason.slice(0, MAX_FAILURE_FIELD_LENGTH),
+    latestPrompt: latestPrompt.slice(0, MAX_FAILURE_FIELD_LENGTH)
+  }
+}
+
 export function normalizeState(
-  state: RecoveryCapsuleState,
-  now: number
+  state: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
+  now: number,
+  activeOperations: ReadonlySet<string>
 ): Pick<RecoveryCapsuleState, 'entries' | 'failed'> {
   const bySession = new Map<string, RecoveryEntry>()
   for (const entry of state.entries) {
@@ -164,6 +180,8 @@ export function normalizeState(
     // Only action reservations expire; offers do not. Reclaim crashed actions so they cannot strand offers.
     const reclaimed =
       entry.state === 'in-progress' &&
+      entry.operationId !== undefined &&
+      !activeOperations.has(entry.operationId) &&
       entry.startedAt !== undefined &&
       now - entry.startedAt > RESUME_ACTION_LEASE_TTL_MS
     const normalized: RecoveryEntry =

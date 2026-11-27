@@ -62,61 +62,73 @@ function provider(settled: (sessionId: string) => Promise<ContinuationSubmission
 }
 
 describe('settling each chat as its outcome is known', () => {
-  it("makes one chat's acceptance and another's refusal durable while a third waits", async () => {
-    await capsule.record([offer('a'), offer('b'), offer('c')], NOW)
-    const reserved = await capsule.beginResume(undefined, 'pass', NOW, true)
-    const markers = new Map(reserved.map((entry) => [entry.sessionId, entry]))
-    const ledger = failures()
-    const held = Promise.withResolvers<ContinuationSubmission>()
-    const verdicts: Promise<void>[] = []
-    const continueOne = restartContinueOne({
-      deps: provider((sessionId) =>
-        sessionId === 'a'
-          ? held.promise
-          : Promise.resolve(
-              sessionId === 'b'
-                ? { dispatchState: 'accepted' }
-                : { dispatchState: 'rejected', reason: 'hostStopped' }
-            )
-      ),
-      settled: (outcome, { operationId, marker: offered }) =>
-        ledger.settleOne(operationId, outcome, { marker: offered, latestPrompt: 'prompt' }),
-      verdicts
-    })
-    const running = resumeStructuredAgentSessionsFromRestart(
-      {
-        admission: new StructuredAgentSessionResumeAdmission(6),
-        consumeMarker: async (sessionId) => markers.has(sessionId),
-        resume: async (sessionId) => continueOne(markers.get(sessionId)!, `c-${sessionId}`, 'pass')
-      },
-      reserved.map((entry) => ({
-        sessionId: entry.sessionId,
-        workspaceId: 'w',
-        agent: 'codex' as const,
-        work: entry.work,
-        trigger: 'crash' as const,
-        recordedAt: NOW,
-        latestPrompt: 'prompt',
-        executionHostId: 'local' as const,
-        workspaceKind: 'git-worktree' as const
-      })),
-      'launch'
-    )
-    await running
-    await Promise.all(verdicts.slice(1))
-    await vi.waitFor(async () =>
+  it.each([false, true])(
+    "makes one chat's acceptance and another's refusal durable while a third waits (first writes fail: %s)",
+    async (writeFails) => {
+      await capsule.record([offer('a'), offer('b'), offer('c')], NOW)
+      const reserved = await capsule.beginResume(undefined, 'pass', NOW, true)
+      if (writeFails) {
+        vi.spyOn(capsule, 'completeResume').mockRejectedValueOnce(new Error('write failed'))
+        vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('write failed'))
+      }
+      const markers = new Map(reserved.map((entry) => [entry.sessionId, entry]))
+      const ledger = failures()
+      const held = Promise.withResolvers<ContinuationSubmission>()
+      const verdicts: Promise<void>[] = []
+      const continueOne = restartContinueOne({
+        deps: provider((sessionId) =>
+          sessionId === 'a'
+            ? held.promise
+            : Promise.resolve(
+                sessionId === 'b'
+                  ? { dispatchState: 'accepted' }
+                  : { dispatchState: 'rejected', reason: 'hostStopped' }
+              )
+        ),
+        settled: (outcome, { operationId, marker: offered }) =>
+          ledger.settleOne(operationId, outcome, { marker: offered, latestPrompt: 'prompt' }),
+        verdicts
+      })
+      const running = resumeStructuredAgentSessionsFromRestart(
+        {
+          admission: new StructuredAgentSessionResumeAdmission(6),
+          consumeMarker: async (sessionId) => markers.has(sessionId),
+          resume: async (sessionId) =>
+            continueOne(markers.get(sessionId)!, `c-${sessionId}`, 'pass')
+        },
+        reserved.map((entry) => ({
+          sessionId: entry.sessionId,
+          workspaceId: 'w',
+          agent: 'codex' as const,
+          work: entry.work,
+          trigger: 'crash' as const,
+          recordedAt: NOW,
+          latestPrompt: 'prompt',
+          executionHostId: 'local' as const,
+          workspaceKind: 'git-worktree' as const
+        })),
+        'launch'
+      )
+      await running
+      await Promise.all(verdicts.slice(1))
+      if (writeFails) {
+        expect(await capsule.listFailed(NOW)).toEqual([])
+      }
+      await ledger.flushUnwritten()
       expect((await capsule.listFailed(NOW)).map((f) => f.marker.sessionId)).toEqual(['c'])
-    )
-    // B is done (no longer offered); C can be retried by name; A still belongs to the pass.
-    expect(await capsule.list(NOW)).toEqual([])
-    expect((await capsule.beginResume(['c'], 'retry', NOW)).map((m) => m.sessionId)).toEqual(['c'])
-    held.resolve({ dispatchState: 'accepted' })
-    await Promise.all(verdicts)
-    // A run that dies now loses nothing: after reclaim only the retried C is offered.
-    await capsule.reclaimResumes(NOW, { ours: () => false, before: Number.POSITIVE_INFINITY })
-    expect((await capsule.list(NOW)).map((m) => m.sessionId)).toEqual([])
-    expect((await capsule.listFailed(NOW)).map((f) => f.marker.sessionId)).toEqual(['c'])
-  })
+      // B is done (no longer offered); C can be retried by name; A still belongs to the pass.
+      expect(await capsule.list(NOW)).toEqual([])
+      expect((await capsule.beginResume(['c'], 'retry', NOW)).map((m) => m.sessionId)).toEqual([
+        'c'
+      ])
+      held.resolve({ dispatchState: 'accepted' })
+      await Promise.all(verdicts)
+      // A run that dies now loses nothing: after reclaim only the retried C is offered.
+      await capsule.reclaimResumes(NOW, Number.POSITIVE_INFINITY)
+      expect((await capsule.list(NOW)).map((m) => m.sessionId)).toEqual([])
+      expect((await capsule.listFailed(NOW)).map((f) => f.marker.sessionId)).toEqual(['c'])
+    }
+  )
 })
 
 describe('restart reservation custody', () => {
@@ -129,15 +141,19 @@ describe('restart reservation custody', () => {
       startedAt: NOW
     })
     await capsule.record([offer('mine'), offer('gone'), offer('live')], NOW)
-    custody.own('my-action')
+    const release = capsule.holdResume('my-action')
     await capsule.beginResume(['mine'], 'my-action', NOW + 1)
     await capsule.beginResume(['gone'], 'dead-run', NOW - 1)
     await capsule.beginResume(['live'], 'other-process', NOW + 2)
     await custody.reclaim()
     expect((await capsule.list(NOW + 3)).map((m) => m.sessionId)).toEqual(['gone'])
-    // My action can still settle its own row.
-    await capsule.completeResume('my-action', ['mine'], NOW + 3)
-    expect((await capsule.list(NOW + 3)).map((m) => m.sessionId)).toEqual(['gone'])
+
+    const pastLease = NOW + 11 * 60_000
+    expect(await capsule.beginResume(['mine'], 'competing-action', pastLease)).toEqual([])
+    expect((await capsule.list(pastLease)).map((m) => m.sessionId)).toEqual(['gone', 'live'])
+    await capsule.completeResume('my-action', ['mine'], pastLease)
+    release()
+    expect((await capsule.list(pastLease)).map((m) => m.sessionId)).toEqual(['gone', 'live'])
   })
 
   it('tries a failed reclaim once more before giving the row to its lease', async () => {

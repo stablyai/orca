@@ -10,11 +10,7 @@ import {
   writeTempFileDurable
 } from '../../../filesystem/durable-file-write'
 import { storedAgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import {
-  normalizeState,
-  parseState,
-  type RecoveryCapsuleState
-} from './agent-session-recovery-capsule-entries'
+import { parseState, type RecoveryCapsuleState } from './agent-session-recovery-capsule-entries'
 
 const MAX_CAPSULE_BYTES = 4 * 1024 * 1024
 
@@ -50,11 +46,9 @@ export async function writeRecoveryFileDurable(
 
 export async function publishRecoveryCapsuleState(
   filePath: string,
-  records: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
-  now: number,
+  { entries, failed }: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
   dismissedAt: number | undefined
 ): Promise<void> {
-  const { entries, failed } = normalizeState(records, now)
   const { serialized } = stringifyJsonWithinByteLimit(
     {
       version: 2,
