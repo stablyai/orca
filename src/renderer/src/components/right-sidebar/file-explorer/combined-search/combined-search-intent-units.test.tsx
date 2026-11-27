@@ -216,6 +216,7 @@ describe('keyboard highlight after Search text', () => {
     act(() => result.current.activateRow({ type: 'search-text' }, 3))
     expect(openRow).toHaveBeenCalledTimes(1)
     act(() =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the fields this fake event sets.
       result.current.handleKeyDown({
         key: 'ArrowDown',
         nativeEvent: { isComposing: false },

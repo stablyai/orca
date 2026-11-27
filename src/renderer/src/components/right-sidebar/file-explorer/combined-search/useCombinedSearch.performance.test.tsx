@@ -64,7 +64,7 @@ function installPaired(): void {
         addedAt: 0,
         executionHostId: `runtime:${ENVIRONMENT_ID}`
       }
-    ] as never
+    ]
   })
   Object.assign(window, {
     api: {
@@ -156,6 +156,7 @@ function type(query: string): void {
 
 function keyDown(key: string, modifiers: Partial<Record<'shiftKey' | 'altKey', boolean>> = {}) {
   act(() =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the fields this fake event sets.
     field().field.onKeyDown({
       key,
       shiftKey: false,

@@ -133,6 +133,7 @@ function type(value: string): void {
 type Modifiers = Partial<Record<'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey', boolean>>
 function press(name: string, modifiers: Modifiers = {}): void {
   act(() =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the fields this fake event sets.
     field().field.onKeyDown({
       key: name,
       shiftKey: false,
@@ -493,7 +494,7 @@ describe('intent lifetime', () => {
   it('T-CLR-1: every clear ends an explicit request, while an active option keeps intent', async () => {
     render(<FieldHost />)
     for (const clear of [
-      () => key('Escape'),
+      () => press('Escape'),
       () => act(() => field().field.onClear()),
       () => type(''),
       () => act(() => field().clearQuery())
@@ -593,7 +594,7 @@ describe('intent lifetime', () => {
             addedAt: 0,
             executionHostId: 'runtime:env-other'
           }
-        ] as never
+        ]
       })
     )
     await pause(1000)

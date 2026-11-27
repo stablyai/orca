@@ -6,6 +6,11 @@ import type { SearchResult } from '../../../../../../shared/file-search/code-sea
 import { useFileSearchRunner } from './useFileSearchRunner'
 
 const WORKTREE_ID = 'wt-1'
+// Stable like the app's useCallback; a fresh callback per render would re-run the runner's cancel effect.
+const updateActiveSearchState: Parameters<
+  typeof useFileSearchRunner
+>[0]['updateActiveSearchState'] = (updates) =>
+  useAppStore.getState().updateFileSearchState(WORKTREE_ID, updates)
 const initial = useAppStore.getState()
 const pending: { query: string; resolve: (result: SearchResult) => void }[] = []
 
@@ -60,8 +65,7 @@ describe('text search runner publication', () => {
       useFileSearchRunner({
         activeWorktreeId: WORKTREE_ID,
         worktreePath: '/repo',
-        updateActiveSearchState: (updates) =>
-          useAppStore.getState().updateFileSearchState(WORKTREE_ID, updates)
+        updateActiveSearchState
       })
     )
 
