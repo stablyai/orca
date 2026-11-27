@@ -104,8 +104,10 @@ export class AgentSessionRecoveryCapsule {
     sessionIds: readonly string[] | undefined,
     operationId: string,
     now: number,
-    automatic = false
+    /** An automatic action, with the first-take age bound (see automaticallyContinuable). */
+    automatic: false | true | { recordedSince?: number } = false
   ): Promise<AgentSessionResumeMarker[]> {
+    const recordedSince = typeof automatic === 'object' ? automatic.recordedSince : undefined
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
       const { entries, failed } = normalizeState(state, now)
@@ -122,7 +124,7 @@ export class AgentSessionRecoveryCapsule {
       const next = entries.map((entry) =>
         entry.state === 'pending' &&
         (requested === null || requested.has(entry.marker.sessionId)) &&
-        (!ledger || automaticallyContinuable(ledger, entry.marker, now))
+        (!ledger || automaticallyContinuable(ledger, entry.marker, now, recordedSince))
           ? reserve(entry.marker)
           : entry
       )
@@ -131,23 +133,22 @@ export class AgentSessionRecoveryCapsule {
         // A person's unnamed action leaves failures alone; Orca's own retries what the ledger allows.
         const named = requested?.has(marker.sessionId) ?? false
         const take = ledger
-          ? (requested === null || named) && automaticallyContinuable(ledger, marker, now)
+          ? (requested === null || named) &&
+            automaticallyContinuable(ledger, marker, now, recordedSince)
           : named
         if (take && !held.has(marker.sessionId)) {
           next.push(reserve(marker))
         }
       }
-      await this.publish({ entries: next, failed }, now, state.dismissedAt)
+      // The take is written before the reservation: a crash between the two leaves an offer that
+      // was counted but never reserved (taken again as a retry), never a reservation no take counts.
       if (ledger && selected.length > 0) {
-        // Unrecorded, an automatic reservation is undone: its attempt must count toward the rate cap.
         await writeAutomaticRestartLedger(
           this.filePath,
           recordAutomaticContinuations(ledger, selected, now)
-        ).catch(async (error: unknown) => {
-          await this.publish({ entries, failed }, now, state.dismissedAt)
-          throw error
-        })
+        )
       }
+      await this.publish({ entries: next, failed }, now, state.dismissedAt)
       return selected
     })
   }

@@ -97,13 +97,75 @@ describe('automatic restart continuation across a crash loop', () => {
     expect(reserved(await capsule.beginResume(undefined, 'manual-all', NOW))).toEqual([])
   })
 
-  it('takes a chat at most three times in five minutes', async () => {
+  it('takes a cut twice at most: the launch that finds it and the next', async () => {
     await capsule.record([marker()], NOW)
+    expect(await launch(NOW, 'launch-a')).toEqual([SESSION])
+    expect(await launch(NOW + 6 * MINUTE, 'launch-b')).toEqual([SESSION])
+    // The run after that leaves it to a person.
+    expect(await launch(NOW + 12 * MINUTE, 'launch-c')).toEqual([])
+  })
+
+  it('takes a chat at most three times in five minutes across its cuts', async () => {
     for (const offset of [0, 1, 2]) {
+      // Each launch cut the chat again: a new cut each time.
+      await capsule.reclaimResumes(NOW + offset * MINUTE)
+      await capsule.record(
+        [
+          marker({
+            work: { kind: 'turn', id: `turn-${offset}` },
+            recordedAt: NOW + offset * MINUTE
+          })
+        ],
+        NOW + offset * MINUTE
+      )
       expect(await launch(NOW + offset * MINUTE, `launch-${offset}`)).toEqual([SESSION])
     }
+    await capsule.record(
+      [marker({ work: { kind: 'turn', id: 'turn-3' }, recordedAt: NOW + 3 * MINUTE })],
+      NOW + 3 * MINUTE
+    )
     expect(await launch(NOW + 3 * MINUTE, 'too-soon')).toEqual([])
     expect(await launch(NOW + 6 * MINUTE, 'later')).toEqual([SESSION])
+  })
+
+  it('retries next launch a cut a launch took and filed, though it predates that launch', async () => {
+    // A quit at T records the cut; the launch at T+1 takes it (it is the last run's) and files a
+    // failure with the original offer.
+    await capsule.record([marker()], NOW)
+    const first = NOW + MINUTE
+    await capsule.reclaimResumes(first)
+    expect(
+      reserved(await capsule.beginResume(undefined, 'launch-a', first, { recordedSince: NOW }))
+    ).toEqual([SESSION])
+    await capsule.failResume(
+      'launch-a',
+      [
+        {
+          sessionId: SESSION,
+          failedAt: first,
+          outcome: 'refused',
+          reason: 'agent_session_owner_restart_failed',
+          latestPrompt: '',
+          latestUserItemId: null
+        }
+      ],
+      first
+    )
+    // The next launch's previous run started at T+1, after the cut was recorded.
+    const second = NOW + 7 * MINUTE
+    await capsule.reclaimResumes(second)
+    expect(
+      reserved(await capsule.beginResume(undefined, 'launch-b', second, { recordedSince: first }))
+    ).toEqual([SESSION])
+  })
+
+  it('leaves an old offer Orca never took to a person', async () => {
+    await capsule.record([marker()], NOW)
+    expect(
+      reserved(
+        await capsule.beginResume(undefined, 'launch', NOW + MINUTE, { recordedSince: NOW + 1 })
+      )
+    ).toEqual([])
   })
 
   it('never takes a chat waiting on a person or whose agent may still run', async () => {

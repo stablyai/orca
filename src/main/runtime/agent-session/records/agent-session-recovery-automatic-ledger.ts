@@ -14,6 +14,8 @@ const LEDGER_FILE = 'agent-session-recovery-automatic.json'
 const MAX_LEDGER_BYTES = 1024 * 1024
 export const AUTOMATIC_CONTINUATION_LIMIT = 3
 export const AUTOMATIC_CONTINUATION_WINDOW_MS = 5 * 60_000
+/** The launch that finds a cut, and once more the next: what the run after that leaves is manual. */
+export const AUTOMATIC_TAKES_PER_CUT = 2
 /** Long enough to remember a cut across a crash loop; a day-old cut is no longer automatic anyway. */
 const TAKEN_RETENTION_MS = 24 * 60 * 60_000
 const DISMISSED_LIMIT = 500
@@ -122,19 +124,24 @@ export function writeAutomaticRestartLedger(
   )
 }
 
-/** Orca continues on its own a cut from the run that just ended (the caller filters by when it was
- *  recorded), whose agent was proven to have exited, that no person is being asked about, while it
- *  took fewer than three in five minutes. A cut it took before but never got through is taken again:
- *  a take counts as an attempt, not as done (an offer leaves the capsule once a continuation is
- *  accepted), and a repeated continuation is harmless (its prompt tells the agent to stop if it
- *  already continued). */
+/** Orca first takes on its own a cut recorded since the run that just ended started
+ *  (`recordedSince`), and takes a cut it already took once more, whenever it was recorded: a take
+ *  counts as an attempt, not as done (an offer leaves the capsule once a continuation is accepted),
+ *  and a repeat is harmless (the prompt tells the agent to stop if it already continued). Only a cut
+ *  whose agent was proven to have exited, that no person is being asked about, while Orca took fewer
+ *  than three of this chat's cuts in five minutes. A take whose history the ledger dropped (after a
+ *  day, or under size pressure) falls back to the first-take rule: an old cut stays manual. */
 export function automaticallyContinuable(
   ledger: AutomaticRestartLedger,
   marker: AgentSessionResumeMarker,
-  now: number
+  now: number,
+  recordedSince = Number.NEGATIVE_INFINITY
 ): boolean {
   const taken = ledger.taken[marker.sessionId] ?? []
+  const takesOfCut = taken.filter((entry) => entry.work === cutOf(marker)).length
   return (
+    (takesOfCut > 0 || marker.recordedAt >= recordedSince) &&
+    takesOfCut < AUTOMATIC_TAKES_PER_CUT &&
     marker.exitUnproven !== true &&
     !restartActivityWaitsOnPerson(marker.activity) &&
     taken.filter((entry) => now - entry.at <= AUTOMATIC_CONTINUATION_WINDOW_MS).length <

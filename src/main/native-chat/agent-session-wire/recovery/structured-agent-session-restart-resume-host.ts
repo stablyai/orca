@@ -147,6 +147,15 @@ export function createStructuredAgentSessionRestartResume(
     automatic = false,
     recordedSince = Number.NEGATIVE_INFINITY
   ) => {
+    // Every reservation already in the file is a gone run's: offer it again before anything is
+    // read, so a pass whose only offers were left reserved still finds them. Retried if it fails.
+    reclaimed ??= enqueueRecoveryOperation(async () => {
+      await deps.recoveryCapsule?.reclaimResumes(surfaces.now())
+    }).catch(() => {
+      reclaimed = undefined
+      deps.logger.warn('reclaiming restart reservations failed', { scope: 'restart-offer-reclaim' })
+    })
+    await reclaimed
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
     const markers = await readActionMarkers(sessionIds, automatic)
@@ -154,8 +163,9 @@ export function createStructuredAgentSessionRestartResume(
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
     const derived = await derive(markers, 'may-be-held')
     retireSuperseded(derived.superseded)
-    const eligible = restartRowsFor(derived.candidates, audience).filter(
-      (candidate) => requested.has(candidate.sessionId) && candidate.recordedAt >= recordedSince
+    // An automatic action's age rule needs the ledger, so the capsule applies it when reserving.
+    const eligible = restartRowsFor(derived.candidates, audience).filter((candidate) =>
+      requested.has(candidate.sessionId)
     )
     progress.skipExcluded(sessionIds ?? [], eligible)
     if (eligible.length === 0) {
@@ -167,18 +177,15 @@ export function createStructuredAgentSessionRestartResume(
     // Keep offer identity beyond ledger expiry to distinguish rejected continuations.
     const continuationFor = (marker: AgentSessionResumeMarker) =>
       restartContinuationId(marker, operationId, actionAt)
-    // Every reservation already in the file is a gone run's: offer it again before reserving.
-    reclaimed ??= enqueueRecoveryOperation(async () =>
-      deps.recoveryCapsule?.reclaimResumes(surfaces.now())
-    ).catch(() => {
-      deps.logger.warn('reclaiming restart reservations failed', { scope: 'restart-offer-reclaim' })
-    })
-    await reclaimed
     const reserved =
       (await enqueueRecoveryOperation(
         () =>
-          deps.recoveryCapsule?.beginResume(eligibleIds, operationId, actionAt, automatic) ??
-          Promise.resolve([])
+          deps.recoveryCapsule?.beginResume(
+            eligibleIds,
+            operationId,
+            actionAt,
+            automatic ? { recordedSince } : false
+          ) ?? Promise.resolve([])
       )) ?? []
     const markersBySession = new Map(reserved.map((marker) => [marker.sessionId, marker]))
     const candidates = (await derive(reserved, 'may-be-held')).candidates
