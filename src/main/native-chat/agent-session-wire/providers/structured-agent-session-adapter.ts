@@ -1,3 +1,4 @@
+import type { StructuredAgentAdapterControls as AdapterControls } from './structured-agent-session-adapter-controls'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -9,7 +10,6 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport

@@ -5,6 +5,7 @@ import {
   createStructuredAgentSessionCatalogReads,
   structuredAgentSessionCatalogScopeOwned
 } from '../options/structured-agent-session-catalog-reads'
+import { refreshStructuredAgentSessionHistory } from './structured-agent-session-history-refresh'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
 import { scheduleOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
@@ -49,11 +50,16 @@ type ReadContext = {
   >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'currentEventSink'>
+  trackRefresh: (operation: Promise<void>) => Promise<void>
+  runtimeState: Pick<
+    StructuredAgentSessionHostRuntimeState,
+    'startFlights' | 'currentEventSink' | 'acquireAborts'
+  >
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
 export function createStructuredAgentSessionConversationReads(context: () => ReadContext) {
+  const refreshes = new Map<string, Promise<void>>()
   const setUserConversationName: SetUserConversationName = (...args) =>
     context().deps.conversationNaming?.setUserName(...args) ?? Promise.resolve(null)
   const readModelCatalog = createStructuredAgentSessionCatalogReads(() => ({
@@ -216,7 +222,28 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
     ): Promise<() => void> =>
       atRestHistory.subscribe(input, (wrapped) => background.subscribe(wrapped)),
-    revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
+    revealSession: async (id: string) => {
+      const { deps, sessions, runtimeState, trackRefresh, publishStatus } = context()
+      const result = await revealStructuredAgentSession(deps, id, openForReveal)
+      if (result.readable && !refreshes.has(id)) {
+        const session = sessions.get(id)
+        const wait = runtimeState.acquireAborts.begin(id)
+        const operation = refreshStructuredAgentSessionHistory(
+          deps,
+          id,
+          session,
+          () => sessions.get(id) === session && !runtimeState.startFlights.has(id),
+          wait.signal,
+          () => publishStatus(id)
+        ).finally(() => {
+          wait.end()
+          refreshes.delete(id)
+        })
+        refreshes.set(id, operation)
+        trackRefresh(operation)
+      }
+      return result
+    },
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
     /** After an out-of-turn options write, so an open tab re-reads the chat's options. */
     publishStatus: (id: string) => context().publishStatus(id),
