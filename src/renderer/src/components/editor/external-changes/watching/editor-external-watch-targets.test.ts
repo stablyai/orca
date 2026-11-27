@@ -73,15 +73,28 @@ describe('Explorer watch targets during a Files search', () => {
     expect(watchedPaths()).toEqual([STORE_ROOT])
   })
 
-  it('fails closed for a workspace whose host is ambiguous', () => {
+  it('rejects an ambiguous twin at host resolution and judges a qualified twin by its own host', () => {
+    const setSearch = (active: boolean): void =>
+      useAppStore.getState().updateFileSearchState('twin', { active })
     searchIn(
       [
-        makeWorktree({ id: 'twin', repoId: 'R4', path: '/work/app', hostId: 'local' }),
-        makeWorktree({ id: 'twin', repoId: 'R5', path: '/work/app', hostId: 'ssh:c1' })
+        makeWorktree({ id: 'twin', repoId: 'R4', path: STORE_ROOT, hostId: 'local' }),
+        makeWorktree({ id: 'twin', repoId: 'R5', path: STORE_ROOT, hostId: 'ssh:c1' })
       ],
       [repo('R4'), repo('R5', { connectionId: 'c1', executionHostId: 'ssh:c1' })]
     )
+    // Unresolved: no row is chosen, so no watch exists whether or not a search is active.
     expect(watchedPaths()).toEqual([])
+    setSearch(false)
+    expect(watchedPaths()).toEqual([])
+
+    useAppStore.setState({ activeWorkspaceExecutionHostId: 'local' })
+    expect(watchedPaths()).toEqual([STORE_ROOT])
+    setSearch(true)
+    expect(watchedPaths()).toEqual([])
+
+    useAppStore.setState({ activeWorkspaceExecutionHostId: 'ssh:c1' })
+    expect(watchedPaths()).toEqual([STORE_ROOT])
   })
 
   it('keeps a normal local workspace without rebuilding when the search toggles', () => {

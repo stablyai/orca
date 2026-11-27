@@ -1,0 +1,250 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import type { Dispatch, SetStateAction } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as DirectoryListingModule from '../tree/file-explorer-directory-listing'
+import type { FileExplorerDirectoryListing } from '../tree/file-explorer-directory-listing'
+import type {
+  FsChangedPayload,
+  FsChangeEvent
+} from '../../../../../../shared/file-watch/filesystem-change-event'
+
+type HeldRead = { dirPath: string; resolve: (listing: FileExplorerDirectoryListing) => void }
+const reads = vi.hoisted(() => {
+  const state: { pending: HeldRead[] } = { pending: [] }
+  return state
+})
+vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
+  ...(await importOriginal<typeof DirectoryListingModule>()),
+  readFileExplorerDirectory: (_worktreeId: unknown, _worktreePath: unknown, dirPath: string) =>
+    new Promise<FileExplorerDirectoryListing>((resolve) => reads.pending.push({ dirPath, resolve }))
+}))
+
+import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useFileExplorerWatch } from './useFileExplorerWatch'
+
+const initial = useAppStore.getState()
+const NO_EXPANDED = new Set<string>()
+const IGNORE_SELECTION: Dispatch<SetStateAction<string | null>> = () => {}
+const listeners: ((payload: FsChangedPayload) => void)[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      fs: {
+        ...window.api?.fs,
+        onFsChanged: (listener: (payload: FsChangedPayload) => void) => {
+          listeners.push(listener)
+          return () => listeners.splice(listeners.indexOf(listener), 1)
+        }
+      }
+    }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  reads.pending.length = 0
+  listeners.length = 0
+  vi.useRealTimers()
+  useAppStore.setState(initial, true)
+})
+
+/** The Files pane's tree and watch, wired as the pane state wires them. */
+function useWatchedTree(worktreeId: string, worktreePath: string) {
+  const expanded = useAppStore((s) => s.expandedDirs[worktreeId]) ?? NO_EXPANDED
+  const tree = useFileExplorerTree(worktreePath, expanded, worktreeId)
+  useFileExplorerWatch({
+    worktreePath,
+    activeWorktreeId: worktreeId,
+    dirCache: tree.dirCache,
+    setDirCache: tree.setDirCache,
+    expanded,
+    setSelectedPath: IGNORE_SELECTION,
+    refreshDir: tree.refreshDir,
+    refreshTree: tree.refreshTree,
+    getCacheOwner: tree.getCacheOwner,
+    getLoadSession: tree.getLoadSession,
+    hasUnverifiedRestore: tree.hasUnverifiedRestore,
+    invalidateDirLoads: tree.invalidateDirLoads,
+    subscribeRestoreSettled: tree.subscribeRestoreSettled,
+    inlineInput: null,
+    dragSourcePath: null,
+    isNativeDragOver: false
+  })
+  return tree
+}
+
+function mountWorkspace(worktreePath: string, expanded: string[] = []) {
+  const worktreeId = `R1::${worktreePath}`
+  useAppStore.setState({
+    repos: [{ id: 'R1', path: worktreePath, displayName: 'r', badgeColor: '#000', addedAt: 0 }],
+    worktreesByRepo: { R1: [makeWorktree({ id: worktreeId, repoId: 'R1', path: worktreePath })] },
+    activeWorktreeId: worktreeId,
+    expandedDirs: { [worktreeId]: new Set(expanded) }
+  })
+  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath))
+  act(() => hook.result.current.resetAndLoad())
+  return { hook, worktreeId }
+}
+
+function takeRead(dirPath: string): HeldRead {
+  const index = reads.pending.findLastIndex((read) => read.dirPath === dirPath)
+  if (index === -1) {
+    throw new Error(`no pending read of ${dirPath}`)
+  }
+  return reads.pending.splice(index, 1)[0]
+}
+
+function answer(read: HeldRead, names: string[]): Promise<void> {
+  return act(async () =>
+    read.resolve({
+      entries: names.map((name) => ({ name, isDirectory: !name.includes('.'), isSymlink: false })),
+      operationOwner: { kind: 'local' }
+    })
+  )
+}
+
+async function emit(worktreePath: string, events: FsChangeEvent[]): Promise<void> {
+  await act(async () => {
+    for (const listener of listeners) {
+      listener({ worktreePath, events })
+    }
+    await vi.advanceTimersByTimeAsync(0)
+  })
+}
+
+const names = (hook: { result: { current: ReturnType<typeof useWatchedTree> } }, dir: string) =>
+  hook.result.current.dirCache[dir]?.children.map((node) => node.name)
+
+/** Lists `/r/d/sub` under expanded `/r/d`, then starts reads of both that stay held. */
+async function listNestedFolderWithReadsHeld() {
+  const { hook, worktreeId } = mountWorkspace('/r', ['/r/d', '/r/d/sub'])
+  await answer(takeRead('/r'), ['d'])
+  act(() => {
+    void hook.result.current.loadDir('/r/d', 0)
+  })
+  await answer(takeRead('/r/d'), ['sub'])
+  act(() => {
+    void hook.result.current.loadDir('/r/d/sub', 1)
+  })
+  await answer(takeRead('/r/d/sub'), ['old.ts'])
+  act(() => {
+    void hook.result.current.refreshDir('/r/d')
+    void hook.result.current.refreshDir('/r/d/sub')
+  })
+  return { hook, worktreeId, heldDir: takeRead('/r/d'), heldSub: takeRead('/r/d/sub') }
+}
+
+describe('a folder deleted and recreated in one watch batch', () => {
+  it('rereads the new folder and its expanded children, and drops the old reads', async () => {
+    const { hook, worktreeId, heldDir, heldSub } = await listNestedFolderWithReadsHeld()
+
+    await emit('/r', [
+      { kind: 'delete', absolutePath: '/r/d' },
+      { kind: 'create', absolutePath: '/r/d', isDirectory: true }
+    ])
+    await answer(takeRead('/r'), ['d'])
+    await answer(takeRead('/r/d/sub'), ['new.ts'])
+    await answer(takeRead('/r/d'), ['sub'])
+    await answer(heldSub, ['stale.ts'])
+    await answer(heldDir, ['gone'])
+
+    expect(names(hook, '/r/d')).toEqual(['sub'])
+    expect(names(hook, '/r/d/sub')).toEqual(['new.ts'])
+    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/d', '/r/d/sub'])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+
+  it('purges a folder created and then deleted, and drops the old reads', async () => {
+    const { hook, worktreeId, heldDir, heldSub } = await listNestedFolderWithReadsHeld()
+
+    await emit('/r', [
+      { kind: 'create', absolutePath: '/r/d', isDirectory: true },
+      { kind: 'delete', absolutePath: '/r/d' }
+    ])
+    await answer(takeRead('/r'), [])
+    await answer(heldSub, ['stale.ts'])
+    await answer(heldDir, ['gone'])
+
+    expect(names(hook, '/r/d')).toBeUndefined()
+    expect(names(hook, '/r/d/sub')).toBeUndefined()
+    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual([])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+
+  it('replaces an outstanding first read when Windows events differ in case', async () => {
+    const { hook } = mountWorkspace('C:\\Repo', ['C:\\Repo\\Src'])
+    await answer(takeRead('C:\\Repo'), ['Src'])
+    act(() => {
+      void hook.result.current.loadDir('C:\\Repo\\Src', 0)
+    })
+    const firstRead = takeRead('C:\\Repo\\Src')
+
+    await emit('c:\\repo', [
+      { kind: 'delete', absolutePath: 'c:\\repo\\src' },
+      { kind: 'create', absolutePath: 'c:\\repo\\SRC', isDirectory: true }
+    ])
+    await answer(takeRead('C:\\Repo'), ['Src'])
+    await answer(takeRead('C:\\Repo\\Src'), ['new.ts'])
+    await answer(firstRead, ['old.ts'])
+
+    expect(names(hook, 'C:\\Repo\\Src')).toEqual(['new.ts'])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+})
+
+describe('coverage debt across load sessions', () => {
+  it('verifies a newer restore that settles while an older session’s debt refresh is in flight', async () => {
+    const setFollowSymlinks = (followSymlinkedDirectories: boolean): void =>
+      useAppStore.setState({
+        settings: { ...getDefaultSettings('/home/u'), followSymlinkedDirectories }
+      })
+    setFollowSymlinks(false)
+    const { hook } = mountWorkspace('/r')
+    await answer(takeRead('/r'), ['a.ts'])
+    // Keep a tree listed under each folder-link policy, so each flip back restores a snapshot.
+    act(() => setFollowSymlinks(true))
+    act(() => hook.result.current.resetAndLoad())
+    await answer(takeRead('/r'), ['a.ts'])
+
+    const supersedeRestore = async (): Promise<void> => {
+      const restoreRead = takeRead('/r')
+      act(() => {
+        void hook.result.current.refreshDir('/r')
+      })
+      await answer(takeRead('/r'), ['a.ts'])
+      await answer(restoreRead, ['a.ts'])
+    }
+
+    act(() => setFollowSymlinks(false))
+    act(() => hook.result.current.resetAndLoad())
+    await supersedeRestore()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const olderSessionWave = takeRead('/r')
+
+    act(() => setFollowSymlinks(true))
+    act(() => hook.result.current.resetAndLoad())
+    await supersedeRestore()
+    expect(hook.result.current.hasUnverifiedRestore()).toBe(true)
+
+    await answer(olderSessionWave, ['a.ts'])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await answer(takeRead('/r'), ['a.ts'])
+
+    expect(hook.result.current.hasUnverifiedRestore()).toBe(false)
+    expect(reads.pending).toEqual([])
+  })
+})

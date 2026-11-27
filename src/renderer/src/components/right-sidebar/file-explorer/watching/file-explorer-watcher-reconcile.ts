@@ -43,18 +43,19 @@ export function createSubtreeMatcher(
 export function purgeDirCacheSubtrees(
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>,
   deletedPaths: ReadonlySet<string>,
-  snapshot?: { cache: Record<string, DirCache>; keys: readonly string[] }
+  snapshot?: { cache: Record<string, DirCache>; keys: readonly string[] },
+  keep?: (key: string) => boolean
 ): void {
   if (deletedPaths.size === 0) {
     return
   }
-  const shouldPurge = createSubtreeMatcher(deletedPaths)
+  const inSubtree = createSubtreeMatcher(deletedPaths)
   setDirCache((prev) => {
     let changed = false
     const next: Record<string, DirCache> = {}
     const keys = prev === snapshot?.cache ? snapshot.keys : Object.keys(prev)
     for (const key of keys) {
-      if (shouldPurge(key)) {
+      if (inSubtree(key) && !keep?.(key)) {
         changed = true
       } else {
         next[key] = prev[key]

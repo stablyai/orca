@@ -80,6 +80,8 @@ export function useFileExplorerReveal({
   useLayoutEffect(() => {
     gens.onContextChange()
     cancelRevealScroll()
+    // Unmount ends expansion ownership too: no awaited continuation may start an ancestor read.
+    return () => gens.onContextChange()
   }, [gens, worktreePath, activeWorktreeId, displayRootPath, cancelRevealScroll])
   useLayoutEffect(() => {
     gens.onRequestChange(pendingExplorerReveal)

@@ -47,9 +47,7 @@ function reconcile(
     setSelectedPath: () => {},
     refreshDir: () => {},
     refreshTree: () => {},
-    invalidateDirLoads: (roots) => {
-      tracker.invalidateSubtree(createSubtreeMatcher(roots))
-    }
+    invalidateDirLoads: (roots) => tracker.invalidateSubtree(createSubtreeMatcher(roots))
   })
   return {
     cache: () => cache,
@@ -58,6 +56,8 @@ function reconcile(
   }
 }
 
+// Batch order (delete then recreate, and the reverse) is covered through the real watch hook and
+// tree, where the replacement listing arrives via refreshDir: useFileExplorerWatch.test.ts.
 describe('structural purge roots', () => {
   it('purges a first read the render snapshot has not committed yet', () => {
     const snapshot = { '/r': dir('/r', ['src']), '/r/src': dir('/r/src', ['new']) }
@@ -80,34 +80,5 @@ describe('structural purge roots', () => {
 
     expect(result.cache()).toBe(snapshot)
     expect(result.expanded()).toBe(expanded)
-  })
-
-  it('keeps a folder deleted and then recreated in the same batch', () => {
-    const snapshot = { '/r': dir('/r', ['d']), '/r/d': dir('/r/d', ['old.ts']) }
-    const fresh = { ...snapshot, '/r/d': dir('/r/d', ['new.ts']) }
-    useAppStore.setState({ expandedDirs: { W: new Set(['/r/d']) } })
-
-    const result = reconcile(snapshot, fresh, [
-      { kind: 'delete', absolutePath: '/r/d' },
-      { kind: 'create', absolutePath: '/r/d', isDirectory: true }
-    ])
-
-    expect(result.cache()['/r/d']).toBe(fresh['/r/d'])
-    expect(result.isCurrent('/r/d')).toBe(true)
-    expect([...result.expanded()]).toEqual(['/r/d'])
-  })
-
-  it('purges a folder created and then deleted in the same batch', () => {
-    const snapshot = { '/r': dir('/r', ['d']), '/r/d': dir('/r/d', ['new.ts']) }
-    useAppStore.setState({ expandedDirs: { W: new Set(['/r/d']) } })
-
-    const result = reconcile(snapshot, snapshot, [
-      { kind: 'create', absolutePath: '/r/d', isDirectory: true },
-      { kind: 'delete', absolutePath: '/r/d' }
-    ])
-
-    expect(Object.keys(result.cache())).toEqual(['/r'])
-    expect(result.isCurrent('/r/d')).toBe(false)
-    expect([...result.expanded()]).toEqual([])
   })
 })

@@ -41,7 +41,8 @@ export function createFileExplorerCoverageDebtController({
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
 }): FileExplorerCoverageDebtController {
-  let requestedGeneration: number | null = null
+  // A request belongs to the load session it was made in; another session's wave cannot settle it.
+  let requested: { session: number; generation: number } | null = null
   let retryBudget = 0
   const currentDebt = (): FileExplorerCoverageDebtLedger['debt'] => {
     if (ledger.debt && ledger.debt.loadSession !== getLoadSession()) {
@@ -51,6 +52,9 @@ export function createFileExplorerCoverageDebtController({
   }
   const owed = (): boolean => currentDebt() !== null || hasUnverifiedRestore()
   const nextGeneration = (): number => ++ledger.generation
+  const request = (): void => {
+    requested = { session: getLoadSession(), generation: nextGeneration() }
+  }
 
   return {
     record: () => {
@@ -58,21 +62,25 @@ export function createFileExplorerCoverageDebtController({
     },
     has: owed,
     consume: (owned) => {
-      if (requestedGeneration !== null || !owned || !owed()) {
+      // An older session's request can never verify this session, so it must not block one.
+      if (requested && requested.session !== getLoadSession()) {
+        requested = null
+      }
+      if (requested || !owned || !owed()) {
         return false
       }
-      requestedGeneration = nextGeneration()
+      request()
       retryBudget = 1
       return true
     },
     waveToken: () => ledger.generation,
     settle: (outcome, session, admissible, waveToken) => {
-      const requested = requestedGeneration
-      // A wave that started before the debt refresh was asked for cannot settle that request.
-      if (requested !== null && waveToken < requested) {
+      const settling = requested
+      // A wave from another session, or one started before the request, cannot settle it.
+      if (settling && (session !== settling.session || waveToken < settling.generation)) {
         return false
       }
-      requestedGeneration = null
+      requested = null
       if (!admissible) {
         return false
       }
@@ -85,15 +93,15 @@ export function createFileExplorerCoverageDebtController({
         return false
       }
       // 'root-unreadable' and 'dropped' never retry: an unreadable root costs a dead timeout per try.
-      if (requested !== null && outcome === 'superseded' && retryBudget > 0 && owed()) {
+      if (settling && outcome === 'superseded' && retryBudget > 0 && owed()) {
         retryBudget--
-        requestedGeneration = nextGeneration()
+        request()
         return true
       }
       return false
     },
     dispose: () => {
-      requestedGeneration = null
+      requested = null
     }
   }
 }

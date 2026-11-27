@@ -60,7 +60,7 @@ type UseFileExplorerWatchParams = {
   getCacheOwner: () => FileExplorerTreeOwner | null
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
-  invalidateDirLoads: (roots: ReadonlySet<string>) => void
+  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
   subscribeRestoreSettled: (listener: () => void) => () => void
   inlineInput: InlineInput | null
   dragSourcePath: string | null
@@ -246,6 +246,8 @@ export function useFileExplorerWatch({
     const requestActiveResync = (): void => {
       if (ownsCache()) {
         scheduler.requestFullRefresh()
+      } else if (ownsCacheWorkspace()) {
+        debt.record()
       }
     }
     activeResyncByWatchKey.set(currentWatchKey, requestActiveResync)
@@ -304,6 +306,9 @@ export function useFileExplorerWatch({
         return
       }
       if (disposed) {
+        // Reachable only when Electron's emit, which calls a listener snapshot, reaches a removed
+        // IPC listener after its replacement's setup. The key is host-qualified and the debt is
+        // session-bound, so the replacement's resync can only record or refresh its own workspace.
         const requestReplacementResync = activeResyncByWatchKey.get(currentWatchKey)
         if (requestReplacementResync) {
           requestReplacementResync()

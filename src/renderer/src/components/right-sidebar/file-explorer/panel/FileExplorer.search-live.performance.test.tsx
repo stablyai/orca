@@ -92,21 +92,25 @@ describe('Files tree during a search', () => {
     await settle()
     reads.paths.length = 0
 
-    act(() => {
-      for (const listener of listeners) {
-        listener({
-          worktreePath: '/repo',
-          events: [
-            { kind: 'create', absolutePath: '/repo/src/b.ts' },
-            { kind: 'create', absolutePath: '/repo/src/c.ts' },
-            { kind: 'create', absolutePath: '/repo/src/d.ts' },
-            { kind: 'update', absolutePath: '/repo/src/a.ts' }
-          ]
-        })
-      }
-    })
-    await settle()
+    const emit = async (events: FsChangedPayload['events']): Promise<string[]> => {
+      reads.paths.length = 0
+      act(() => {
+        for (const listener of listeners) {
+          listener({ worktreePath: '/repo', events })
+        }
+      })
+      await settle()
+      return [...reads.paths]
+    }
 
-    expect(reads.paths).toEqual(['/repo/src'])
+    expect(
+      await emit([
+        { kind: 'create', absolutePath: '/repo/src/b.ts' },
+        { kind: 'create', absolutePath: '/repo/src/c.ts' },
+        { kind: 'create', absolutePath: '/repo/src/d.ts' }
+      ])
+    ).toEqual(['/repo/src'])
+    // Alone in its own interval, so a coalesced folder read cannot hide an update-driven one.
+    expect(await emit([{ kind: 'update', absolutePath: '/repo/src/a.ts' }])).toEqual([])
   })
 })

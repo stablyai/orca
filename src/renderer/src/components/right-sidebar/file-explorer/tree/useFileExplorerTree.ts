@@ -361,6 +361,7 @@ export function useFileExplorerTree(
       const invalidated = dirLoadTrackerRef.current.invalidateSubtree(createSubtreeMatcher(roots))
       // A superseded read never clears its own loading mark.
       updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, invalidated))
+      return invalidated
     },
     [updateLoadingDirPaths]
   )

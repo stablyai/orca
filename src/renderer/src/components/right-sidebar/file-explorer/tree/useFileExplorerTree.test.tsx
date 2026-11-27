@@ -137,10 +137,12 @@ describe('useFileExplorerTree refresh fences', () => {
 })
 
 describe('restored snapshot verification', () => {
-  it('stays owed after an unreadable restore until a full refresh verifies it', async () => {
-    const { hook } = await returnToRestoredSnapshot('restore-1', new Set())
+  it('stays owed, without a recovery notice, after an unreadable restore until a full refresh verifies it', async () => {
+    const { hook, seenAtSettle } = await returnToRestoredSnapshot('restore-1', new Set())
     await act(async () => takeRead('/repo').reject(new Error('EACCES')))
     expect(hook.result.current.hasUnverifiedRestore()).toBe(true)
+    // An unreadable root waits for reconnect or the next event instead of retrying a dead host.
+    expect(seenAtSettle).toEqual([])
 
     let outcome: Promise<FileExplorerTreeRefreshOutcome> | undefined
     act(() => {

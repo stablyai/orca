@@ -9,7 +9,8 @@ import {
   purgeDirCacheSubtrees,
   purgeExpandedDirsSubtrees,
   clearStalePendingReveal,
-  createBatchPurgeRoots
+  createBatchPurgeRoots,
+  createSubtreeMatcher
 } from './file-explorer-watcher-reconcile'
 import {
   canonicalizeFileExplorerWatchPath,
@@ -30,8 +31,8 @@ export type ProcessFileExplorerFsPayloadArgs = {
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
-  /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot. */
-  invalidateDirLoads?: (roots: ReadonlySet<string>) => void
+  /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
+  invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
@@ -67,6 +68,43 @@ function hasCachedDirectoryLink(
     }
   }
   return false
+}
+
+/**
+ * A dir deleted and recreated in one batch is a new tree. Every read of the old tree is fenced,
+ * and the dir (when cached or being read) and its expanded descendants are reread, whether or not
+ * the render snapshot lists them yet.
+ */
+function recreatedTreeReads(
+  recreatedPaths: readonly string[],
+  args: ProcessFileExplorerFsPayloadArgs,
+  cachePathIndex: () => ReadonlyMap<string, string>
+): Set<string> {
+  const { cache, currentWorktreePath, expanded, invalidateDirLoads } = args
+  const recreated = new Set(recreatedPaths)
+  // Keyed as the tree tracks them, so Windows casing drift in event paths cannot split a dir.
+  const fencedByPath = new Map(
+    (invalidateDirLoads?.(recreated) ?? []).map((key) => [
+      normalizeRuntimePathForComparison(key),
+      key
+    ])
+  )
+  const reads = new Set<string>()
+  for (const path of recreatedPaths) {
+    const trackedDir =
+      resolveCachedDirPath(cache, path, currentWorktreePath, cachePathIndex) ??
+      fencedByPath.get(normalizeRuntimePathForComparison(path))
+    if (trackedDir) {
+      reads.add(trackedDir)
+    }
+  }
+  const inRecreatedTree = createSubtreeMatcher(recreated)
+  for (const dirPath of expanded) {
+    if (inRecreatedTree(dirPath)) {
+      reads.add(dirPath)
+    }
+  }
+  return reads
 }
 
 export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadArgs): void {
@@ -249,13 +287,9 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
   }
 
   const { roots: structuralPurgeRoots, superseded } = batch.resolve()
-  // A dir recreated later in this batch keeps its expansion and rereads its listing instead.
-  for (const path of superseded) {
-    const cachedDir = resolveCachedDirPath(cache, path, currentWorktreePath, cachePathIndex)
-    if (cachedDir) {
-      dirsToRefresh.add(cachedDir)
-    }
-  }
+  const replacementReads = superseded.length
+    ? recreatedTreeReads(superseded, args, cachePathIndex)
+    : null
   if (structuralPurgeRoots.size > 0) {
     invalidateDirLoads?.(structuralPurgeRoots)
   }
@@ -265,6 +299,16 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     cachedDirKeys ? { cache, keys: cachedDirKeys } : undefined
   )
   purgeExpandedDirsSubtrees(worktreeId, structuralPurgeRoots)
+  if (replacementReads) {
+    // Collapsed listings of the old tree go; the reread dirs keep theirs until replaced.
+    const reread = new Set([...replacementReads].map(normalizeRuntimePathForComparison))
+    purgeDirCacheSubtrees(setDirCache, new Set(superseded), undefined, (key) =>
+      reread.has(normalizeRuntimePathForComparison(key))
+    )
+    for (const dirPath of replacementReads) {
+      refreshDir(dirPath)
+    }
+  }
 
   if (needsFullRefresh) {
     refreshTree()
