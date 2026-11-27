@@ -29,7 +29,10 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerRefreshConcurrency } from './file-explorer-refresh-concurrency'
 import { createFileExplorerWatchRefreshScheduler } from './file-explorer-watch-refresh-scheduler'
-import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
+import {
+  processFileExplorerFsPayload,
+  type FileExplorerPurgedListings
+} from './file-explorer-watch-reconcile'
 import { applyUnownedFileExplorerCleanup } from './file-explorer-watcher-reconcile'
 import { deferFileExplorerWatchEvents } from './file-explorer-deferred-events'
 import {
@@ -148,7 +151,13 @@ export function useFileExplorerWatch({
   const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
 
   // Keep handler values in refs to avoid listener resubscription on every render.
+  // Purges queued since the last rendered cache. Until React commits them, dirCacheRef and
+  // expandedRef still list the purged dirs, so a second batch must not read them back.
+  const purgedSinceRenderRef = useRef<FileExplorerPurgedListings[]>([])
   const dirCacheRef = useRef(dirCache)
+  if (dirCacheRef.current !== dirCache) {
+    purgedSinceRenderRef.current = []
+  }
   dirCacheRef.current = dirCache
 
   const expandedRef = useRef(expanded)
@@ -257,14 +266,32 @@ export function useFileExplorerWatch({
     consumeCoverageDebtRef.current = consumeCoverageDebt
     consumeCoverageDebt()
 
+    /** The cache and expansion as of every purge applied so far, rendered or not. */
+    const currentTreeView = (): { cache: Record<string, DirCache>; expanded: Set<string> } => {
+      const purges = purgedSinceRenderRef.current
+      if (purges.length === 0) {
+        return { cache: dirCacheRef.current, expanded: expandedRef.current }
+      }
+      const isPurged = (dirPath: string): boolean => purges.some((purged) => purged(dirPath))
+      const cache: Record<string, DirCache> = {}
+      for (const [dirPath, listing] of Object.entries(dirCacheRef.current)) {
+        if (!isPurged(dirPath)) {
+          cache[dirPath] = listing
+        }
+      }
+      return {
+        cache,
+        expanded: new Set([...expandedRef.current].filter((dirPath) => !isPurged(dirPath)))
+      }
+    }
+
     function processPayload(payload: FsChangedPayload): void {
       if (ownsCache()) {
-        processFileExplorerFsPayload({
+        const purged = processFileExplorerFsPayload({
           payload,
           currentWorktreePath,
           worktreeId: currentWorktreeId,
-          cache: dirCacheRef.current,
-          expanded: expandedRef.current,
+          ...currentTreeView(),
           followSymlinks: useAppStore.getState().settings?.followSymlinkedDirectories ?? false,
           setDirCache,
           setSelectedPath,
@@ -274,6 +301,9 @@ export function useFileExplorerWatch({
           cancelDirRefreshes: scheduler.cancelSubtrees,
           isDirLoadOutstanding
         })
+        if (purged) {
+          purgedSinceRenderRef.current.push(purged)
+        }
         consumeCoverageDebt()
         return
       }
@@ -393,8 +423,7 @@ export function useFileExplorerWatch({
             payload: { worktreePath: currentWorktreePath, events },
             currentWorktreePath,
             worktreeId: currentWorktreeId,
-            cache: dirCacheRef.current,
-            expanded: expandedRef.current,
+            ...currentTreeView(),
             setDirCache,
             setSelectedPath,
             refreshDir: () => {},

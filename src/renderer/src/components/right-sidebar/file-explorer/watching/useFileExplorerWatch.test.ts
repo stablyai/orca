@@ -596,6 +596,142 @@ describe('a rename onto a folder', () => {
   })
 })
 
+/** Lists `/r` with `d` and `e` expanded and cached. */
+async function listTwoExpandedFolders() {
+  const mounted = mountWorkspace('/r', ['/r/d', '/r/e'])
+  const { hook } = mounted
+  await answer(takeRead('/r'), ['d', 'e'])
+  for (const dir of ['/r/d', '/r/e']) {
+    act(() => {
+      void hook.result.current.loadDir(dir, 0)
+    })
+    await answer(takeRead(dir), ['a.ts'])
+  }
+  reads.started.length = 0
+  return mounted
+}
+
+describe('a full refresh whose root read is pending', () => {
+  it('does not read an expanded folder deleted while the root was read', async () => {
+    const { hook, worktreeId } = await listTwoExpandedFolders()
+    await emit('/r', [{ kind: 'overflow', absolutePath: '/r' }])
+    const heldRoot = takeRead('/r')
+
+    await emit('/r', [{ kind: 'delete', absolutePath: '/r/d' }])
+    await answer(heldRoot, ['e'])
+    await answer(takeRead('/r/e'), ['a.ts', 'b.ts'])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await answer(takeRead('/r'), ['e'])
+
+    expect(reads.started).not.toContain('/r/d')
+    expect(hook.result.current.dirCache['/r/d']).toBeUndefined()
+    expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/e'])
+    expect(names(hook, '/r/e')).toEqual(['a.ts', 'b.ts'])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+
+  it('reads a folder replaced while the root was read once, through its replacement read', async () => {
+    const { hook } = await listTwoExpandedFolders()
+    await emit('/r', [{ kind: 'overflow', absolutePath: '/r' }])
+    const heldRoot = takeRead('/r')
+
+    await emit('/r', [
+      { kind: 'delete', absolutePath: '/r/d' },
+      { kind: 'create', absolutePath: '/r/d', isDirectory: true }
+    ])
+    await answer(heldRoot, ['d', 'e'])
+    await answer(takeRead('/r/e'), ['a.ts'])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await answer(takeRead('/r/d'), ['new.ts'])
+    await answer(takeRead('/r'), ['d', 'e'])
+
+    expect(reads.started.filter((dir) => dir === '/r/d')).toEqual(['/r/d'])
+    expect(names(hook, '/r/d')).toEqual(['new.ts'])
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  })
+})
+
+/** Lists `/r/p` with its collapsed child `c` cached. */
+async function listCollapsedChildOfFolder() {
+  const mounted = mountWorkspace('/r')
+  const { hook } = mounted
+  await answer(takeRead('/r'), ['p'])
+  act(() => {
+    void hook.result.current.loadDir('/r/p', 0)
+  })
+  await answer(takeRead('/r/p'), ['c'])
+  act(() => {
+    void hook.result.current.loadDir('/r/p/c', 1)
+  })
+  await answer(takeRead('/r/p/c'), ['f.ts'])
+  reads.started.length = 0
+  return mounted
+}
+
+describe('successive batches before the cache renders', () => {
+  const expectChildNeverRead = (hook: {
+    result: { current: ReturnType<typeof useWatchedTree> }
+  }) => {
+    expect(reads.started).not.toContain('/r/p/c')
+    expect(hook.result.current.dirCache['/r/p/c']).toBeUndefined()
+    expect(hook.result.current.loadingDirPaths.size).toBe(0)
+    expect(reads.pending).toEqual([])
+  }
+
+  it('does not read a child the first batch purged when the second names a file in it', async () => {
+    const { hook } = await listCollapsedChildOfFolder()
+    await emitInOneTurn('/r', [
+      [{ kind: 'delete', absolutePath: '/r/p' }],
+      [{ kind: 'delete', absolutePath: '/r/p/c/f.ts' }]
+    ])
+    await answer(takeRead('/r'), [])
+    expectChildNeverRead(hook)
+  })
+
+  it('does not read the child when the file delete comes first', async () => {
+    const { hook } = await listCollapsedChildOfFolder()
+    await emitInOneTurn('/r', [
+      [{ kind: 'delete', absolutePath: '/r/p/c/f.ts' }],
+      [{ kind: 'delete', absolutePath: '/r/p' }]
+    ])
+    await answer(takeRead('/r'), [])
+    expectChildNeverRead(hook)
+  })
+
+  it('does not read the child when the cache renders between the batches', async () => {
+    const { hook } = await listCollapsedChildOfFolder()
+    await emit('/r', [{ kind: 'delete', absolutePath: '/r/p' }])
+    await emit('/r', [{ kind: 'delete', absolutePath: '/r/p/c/f.ts' }])
+    await answer(takeRead('/r'), [])
+    expectChildNeverRead(hook)
+  })
+
+  it('lists a genuinely recreated folder on its next ordinary expand', async () => {
+    const { hook } = await listCollapsedChildOfFolder()
+    await emitInOneTurn('/r', [
+      [{ kind: 'delete', absolutePath: '/r/p' }],
+      [
+        { kind: 'create', absolutePath: '/r/p', isDirectory: true },
+        { kind: 'create', absolutePath: '/r/p/c/g.ts' }
+      ]
+    ])
+    await answer(takeRead('/r'), ['p'])
+    expectChildNeverRead(hook)
+
+    act(() => {
+      void hook.result.current.loadDir('/r/p', 0)
+    })
+    await answer(takeRead('/r/p'), ['c'])
+    expect(names(hook, '/r/p')).toEqual(['c'])
+  })
+})
+
 describe('coverage debt', () => {
   it('verifies a newer restore that settles while an older session’s debt refresh is in flight', async () => {
     const setFollowSymlinks = (followSymlinkedDirectories: boolean): void =>

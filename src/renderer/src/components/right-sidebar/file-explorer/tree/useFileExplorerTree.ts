@@ -22,7 +22,6 @@ import { fileExplorerDirDepth, fileExplorerListingToDirCache } from './file-expl
 import { useFileExplorerLoadMoreDir } from './use-file-explorer-load-more'
 import { refreshFileExplorerExpandedDirs } from '../watching/file-explorer-expanded-dirs-refresh'
 import { createSubtreeMatcher } from '../watching/file-explorer-watcher-reconcile'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { collectStaleDirCachePaths } from '../watching/file-explorer-stale-dir-cache'
 import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -220,15 +219,24 @@ export function useFileExplorerTree(
       )) {
         staleDirsRef.current.add(dirPath)
       }
-      const recheckedDirs = foldersToRecheck(expanded, worktreePath, dirCacheRef.current, options)
+      const capturedDirs = foldersToRecheck(expanded, worktreePath, dirCacheRef.current, options)
       const refreshSession = dirLoadTrackerRef.current.getSession()
       rootReadFailedRef.current = false
-      // Propagate root failure before expanded waves; 200 dead dirs would otherwise impose about 50 sequential transport timeouts.
-      const rootLoadCompleted = await loadDir(worktreePath, -1, {
-        force: true,
-        failOnError: true,
-        wakeWslDistro: options?.wakeWslDistro
-      })
+      // Dirs captured here have no token while the root is read; a delete meanwhile must still drop them.
+      const invalidations = dirLoadTrackerRef.current.watchInvalidations()
+      let rootLoadCompleted: boolean
+      let recheckedDirs: string[]
+      try {
+        // Propagate root failure before expanded waves; 200 dead dirs would otherwise impose about 50 sequential transport timeouts.
+        rootLoadCompleted = await loadDir(worktreePath, -1, {
+          force: true,
+          failOnError: true,
+          wakeWslDistro: options?.wakeWslDistro
+        })
+        recheckedDirs = capturedDirs.filter((dirPath) => !invalidations.invalidatedSince(dirPath))
+      } finally {
+        invalidations.end()
+      }
       const sessionCurrent = dirLoadTrackerRef.current.isSessionCurrent(refreshSession)
       if (!rootLoadCompleted || !sessionCurrent) {
         // A watcher read superseded the restore's root; the stale-refresh effect rechecks these.
@@ -359,12 +367,10 @@ export function useFileExplorerTree(
       !!restore && restore.settled && restore.session === dirLoadTrackerRef.current.getSession()
     )
   }, [])
-  const isDirLoadOutstanding = useCallback((dirPath: string) => {
-    const key = normalizeRuntimePathForComparison(dirPath)
-    return dirLoadTrackerRef.current.hasOutstanding(
-      (tracked) => normalizeRuntimePathForComparison(tracked) === key
-    )
-  }, [])
+  const isDirLoadOutstanding = useCallback(
+    (dirPath: string) => dirLoadTrackerRef.current.findOutstanding(dirPath) !== undefined,
+    []
+  )
   const invalidateDirLoads = useCallback(
     (roots: ReadonlySet<string>) => {
       const invalidated = dirLoadTrackerRef.current.invalidateSubtree(createSubtreeMatcher(roots))

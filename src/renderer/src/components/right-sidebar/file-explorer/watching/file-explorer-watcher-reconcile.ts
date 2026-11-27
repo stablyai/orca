@@ -5,6 +5,7 @@ import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { useAppStore } from '@/store/index'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
+import { forEachPathPrefix, parentPathKey } from './file-explorer-path-prefixes'
 
 // dirCache is component-local; accept its setter without coupling the watch effect to Zustand (design §5.2).
 
@@ -134,18 +135,6 @@ export type BatchStructure = {
   isInsideReplacedFolder: (path: string) => boolean
 }
 
-/** Parent of a normalized path, or null at a filesystem root ('/', 'c:/'). */
-function parentPathKey(key: string): string | null {
-  const slash = key.lastIndexOf('/')
-  if (slash === -1 || key === '/' || (slash === 2 && key.length === 3 && key[1] === ':')) {
-    return null
-  }
-  if (slash === 0) {
-    return '/'
-  }
-  return slash === 2 && key[1] === ':' ? key.slice(0, 3) : key.slice(0, slash)
-}
-
 /**
  * Batch order decides structure. Work is O(events x path depth): each create marks its ancestors,
  * and each query walks its own ancestors, so 5,000 unrelated removals stay linear.
@@ -165,9 +154,9 @@ export function createBatchStructure(): BatchStructure {
 
   const latestRemovalCovering = (key: string): number => {
     let latest = -1
-    for (let current: string | null = key; current !== null; current = parentPathKey(current)) {
-      latest = Math.max(latest, lastRemovalAt.get(current) ?? -1)
-    }
+    forEachPathPrefix(key, (prefix) => {
+      latest = Math.max(latest, lastRemovalAt.get(prefix) ?? -1)
+    })
     return latest
   }
   const fateOfKey = (key: string): BatchPathFate => {
@@ -210,13 +199,9 @@ export function createBatchStructure(): BatchStructure {
     },
     create: (path) => {
       const at = nextIndex++
-      for (
-        let current: string | null = normalizeRuntimePathForComparison(path);
-        current !== null;
-        current = parentPathKey(current)
-      ) {
-        lastCreateWithin.set(current, at)
-      }
+      forEachPathPrefix(normalizeRuntimePathForComparison(path), (prefix) => {
+        lastCreateWithin.set(prefix, at)
+      })
       resolution = null
     },
     resolve: () => {
@@ -230,16 +215,12 @@ export function createBatchStructure(): BatchStructure {
         return false
       }
       const replaced = resolve().recreatedKeys
-      for (
-        let current = parentPathKey(normalizeRuntimePathForComparison(path));
-        current !== null;
-        current = parentPathKey(current)
-      ) {
-        if (replaced.has(current)) {
-          return true
-        }
-      }
-      return false
+      let inside = false
+      forEachPathPrefix(parentPathKey(normalizeRuntimePathForComparison(path)), (prefix) => {
+        inside = replaced.has(prefix)
+        return inside
+      })
+      return inside
     }
   }
 }

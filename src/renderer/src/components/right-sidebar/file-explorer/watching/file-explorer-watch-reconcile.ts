@@ -119,7 +119,13 @@ function recreatedTreeReads(
   )
 }
 
-export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadArgs): void {
+/** Dirs whose listings a reconcile purged; true until React commits the purge. */
+export type FileExplorerPurgedListings = (dirPath: string) => boolean
+
+/** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
+export function processFileExplorerFsPayload(
+  args: ProcessFileExplorerFsPayloadArgs
+): FileExplorerPurgedListings | null {
   const {
     payload,
     currentWorktreePath,
@@ -138,7 +144,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     normalizeRuntimePathForComparison(payload.worktreePath) !==
     normalizeRuntimePathForComparison(currentWorktreePath)
   ) {
-    return
+    return null
   }
 
   const dirsToRefresh = new Set<string>()
@@ -316,20 +322,27 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     recreatedRoots,
     (dirPath) => batch.fateOf(dirPath) === 'recreated'
   )
+  const inRemovedTree = removedRoots.size > 0 ? createSubtreeMatcher(removedRoots) : null
+  let isReplacedListing: FileExplorerPurgedListings | null = null
   if (replacementReads) {
     // Collapsed listings of the old tree go; the reread dirs keep theirs until replaced.
     const reread = new Set([...replacementReads].map(normalizeRuntimePathForComparison))
-    purgeDirCacheSubtrees(setDirCache, recreatedRoots, undefined, (key) =>
-      reread.has(normalizeRuntimePathForComparison(key))
-    )
+    const keep = (key: string): boolean => reread.has(normalizeRuntimePathForComparison(key))
+    purgeDirCacheSubtrees(setDirCache, recreatedRoots, undefined, keep)
+    const inReplacedTree = createSubtreeMatcher(recreatedRoots)
+    isReplacedListing = (dirPath) => inReplacedTree(dirPath) && !keep(dirPath)
     for (const dirPath of replacementReads) {
       refreshDir(dirPath)
     }
   }
+  const purged: FileExplorerPurgedListings | null =
+    inRemovedTree || isReplacedListing
+      ? (dirPath) => Boolean(inRemovedTree?.(dirPath) || isReplacedListing?.(dirPath))
+      : null
 
   if (needsFullRefresh) {
     refreshTree()
-    return
+    return purged
   }
 
   const rootPath = normalizeExplorerAbsolutePath(currentWorktreePath)
@@ -347,4 +360,5 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
       refreshDir(dirPath)
     }
   }
+  return purged
 }

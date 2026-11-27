@@ -21,4 +21,25 @@ describe('invalidateSubtree', () => {
     expect(tracker.isCurrent(sibling)).toBe(true)
     expect(tracker.isCurrent(tracker.begin('/r/src'))).toBe(true)
   })
+
+  it('keeps an equivalent spelling outstanding until its own read finishes', () => {
+    const tracker = createFileExplorerDirLoadTracker()
+    const upper = tracker.begin('C:\\R\\B')
+    const lower = tracker.begin('C:\\R\\b')
+
+    tracker.finish(upper)
+    expect(tracker.findOutstanding('c:\\r\\B')).toBe('C:\\R\\b')
+    tracker.finish(lower)
+    expect(tracker.findOutstanding('c:\\r\\B')).toBeUndefined()
+  })
+
+  it('keeps case-sensitive WSL tails apart while folding the distro name', () => {
+    const tracker = createFileExplorerDirLoadTracker()
+    tracker.begin('//wsl.localhost/Ubuntu/home/u/Data')
+
+    expect(tracker.findOutstanding('//wsl.localhost/UBUNTU/home/u/Data')).toBe(
+      '//wsl.localhost/Ubuntu/home/u/Data'
+    )
+    expect(tracker.findOutstanding('//wsl.localhost/Ubuntu/home/u/data')).toBeUndefined()
+  })
 })
