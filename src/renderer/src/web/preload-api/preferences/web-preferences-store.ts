@@ -68,6 +68,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.terminalCustomThemes !== migratedStored.terminalCustomThemes ||
       stored.terminalColorOverridesSplit !== migratedStored.terminalColorOverridesSplit ||
       stored.uiLanguage !== migratedStored.uiLanguage ||
+      stored.timeFormat !== migratedStored.timeFormat ||
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
@@ -93,13 +94,7 @@ export function getStoredSettings(): GlobalSettings {
       // localStorage must not stop the web client. The next settings read retries it.
     }
   }
-  const settings = mergeSettings(
-    {
-      ...defaults,
-      activeRuntimeEnvironmentId: null
-    },
-    migratedStored
-  )
+  const settings = mergeSettings({ ...defaults, activeRuntimeEnvironmentId: null }, migratedStored)
   delete settings.nativeChatAutoContinueAfterUsageLimit
   delete settings.zcodePlanSite
   settings.floatingTerminalEnabled = false // A browser tab cannot host it, whatever was stored (#40268).

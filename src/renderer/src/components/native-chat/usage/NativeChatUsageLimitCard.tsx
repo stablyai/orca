@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
+import { localeHourCycle } from '../../../../../shared/i18n/time-format-preference'
 import { validResetAt } from '@/components/status-bar/usage/usage-reset-caption'
 import { NativeChatDockJoinedCardFrame } from '../pane/dock/native-chat-dock-joined-card'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
@@ -58,7 +59,7 @@ async function copyUsageLimitError(
 function formatCardClock(at: number, copyKey: string, short = false): string {
   const locale = getIntlLocaleForCopy(copyKey)
   return formatUsageLimitResetClock(at, undefined, locale, {
-    hour24: locale.toLowerCase().startsWith('zh'),
+    hour24: locale.toLowerCase().startsWith('zh') && localeHourCycle(locale) !== 'h12',
     short
   })
 }
