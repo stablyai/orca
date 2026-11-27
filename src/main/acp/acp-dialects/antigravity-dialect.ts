@@ -329,6 +329,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   compactionUsageIsStale: true,
   familyEfforts,
   modelEfforts: antigravityModelEfforts,
+  // agy accepts --effort independently of the model; the CLI clamps levels a model does not support.
+  clampsUnlistedEffort: true,
   listedSelection: antigravityListedFamilySelection
 }
 
