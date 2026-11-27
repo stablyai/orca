@@ -4,7 +4,6 @@
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { isRestartContinuationOf } from './structured-agent-session-restart-continuation-envelope'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -50,14 +49,13 @@ export function createStructuredAgentSessionRestartOfferWithdrawal(deps: {
     if (!session) {
       return false
     }
-    // Own queued/rejected continuations allow retry; handover may have delivered despite no answer.
+    // Orca's own continuation of this offer moves the chat on only once accepted: one handed over
+    // but unconfirmed, queued or rejected leaves it retryable (a repeat is harmless, e44695).
     const accepted = await sentSince(
       marker,
       (submission) =>
-        !(
-          (isQueuedAgentJournalSubmission(submission) || submission.dispatchState === 'rejected') &&
-          isRestartContinuationOf(marker, submission.clientMessageId)
-        )
+        !isRestartContinuationOf(marker, submission.clientMessageId) ||
+        submission.dispatchState === 'accepted'
     )
     // Require proven startup and its immutable opening-send identity, even after rejection.
     const started =

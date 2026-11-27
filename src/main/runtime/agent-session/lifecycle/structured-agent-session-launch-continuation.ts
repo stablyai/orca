@@ -1,5 +1,6 @@
 // The runtime continues what the last run cut off, once per start, so a desktop, a headless server and
-// a paired server each act under their own setting and no window has to be open for it.
+// a paired server each act under their own setting and no window has to be open for it. What a start
+// tried and never got through, the next start takes again.
 
 import type { StructuredAgentSessionRestartResume } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import type { StructuredAgentSessionResumeCandidate } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
@@ -41,7 +42,7 @@ export type StructuredAgentSessionLaunchContinuation = {
 export type StructuredAgentSessionLaunchContinuationDeps = {
   restartResume: Pick<
     StructuredAgentSessionRestartResume,
-    'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
+    'adoptCrashCuts' | 'continueAfterRestart' | 'list' | 'listFailures'
   >
   store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'>
   /** When this process started: what settlement wrote since then is this start's reading of the crash. */
@@ -136,7 +137,6 @@ async function continueColdChats(
   if (cuts.length > 0) {
     await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt)
   }
-  const recordedBy = Date.now()
   // A crash offer is recorded by this start, so it is always newer than the run it read.
   const since = await deps.previousRunStartedAt()
   const cutByLastRun = async (continued: ReadonlySet<string> = new Set()) => {
@@ -152,37 +152,30 @@ async function continueColdChats(
       })
     return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
   }
-  try {
-    if (!deps.resumeWorkOnRestart()) {
-      return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
-    }
-    const answer = await deps.restartResume.continueAfterRestart(
-      undefined,
-      STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
-      undefined,
-      // Only the run that just ended cut what this start may continue on its own; with that run
-      // unknown, only what this start itself recorded from a crash.
-      { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
-    )
-    const continued = new Set(
-      answer.continued.flatMap((outcome) =>
-        outcome.outcome === 'continued' ? [outcome.sessionId] : []
-      )
-    )
-    // A handoff its provider has not confirmed may already be running: not known to be cut.
-    const handedOff = new Set(
-      answer.continued.flatMap((outcome) =>
-        outcome.outcome === 'refused' ? [] : [outcome.sessionId]
-      )
-    )
-    return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff) }
-  } finally {
-    // Only this launch continues on its own what the last run cut; later launches leave it to a
-    // person. A failure here must not hide what this launch already continued.
-    await deps.restartResume.passOverAutomatic(recordedBy).catch((error: unknown) => {
-      console.warn('[agent-session] passing over restart offers failed', error)
-    })
+  if (!deps.resumeWorkOnRestart()) {
+    return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
   }
+  // Only the run that just ended cut what this start continues on its own; with that run unknown,
+  // only what this start itself recorded from a crash. A cut that run tried and never got through
+  // (its continuation was never accepted) is among them: it is taken again, which is harmless.
+  const answer = await deps.restartResume.continueAfterRestart(
+    undefined,
+    STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
+    undefined,
+    { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+  )
+  const continued = new Set(
+    answer.continued.flatMap((outcome) =>
+      outcome.outcome === 'continued' ? [outcome.sessionId] : []
+    )
+  )
+  // A handoff its provider has not confirmed may already be running: not known to be cut.
+  const handedOff = new Set(
+    answer.continued.flatMap((outcome) =>
+      outcome.outcome === 'refused' ? [] : [outcome.sessionId]
+    )
+  )
+  return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff) }
 }
 
 /** What an installed host continues with; no host means nothing to continue this start. */

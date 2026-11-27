@@ -118,7 +118,8 @@ export class StructuredAgentSessionHost {
       ...structuredAgentSessionRestartResumeSurfaces(this, this.now),
       readChildWork: this.clientDelivery.readChildWork,
       childWorkOpen: this.clientDelivery.childWorkOpen,
-      publishStatus: this.clientDelivery.publishStatusAndSettlement
+      publishStatus: this.clientDelivery.publishStatusAndSettlement,
+      capStartCeiling: this.runtimeState.startupAttempts.caps.cap
     })
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
       context: () => this.lifetimeContext(),

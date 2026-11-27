@@ -18,7 +18,6 @@ import {
 import {
   automaticallyContinuable,
   dismissedOffer,
-  passOverAutomaticOffers,
   recordDismissedOffers,
   readAutomaticReservationLedger,
   recordAutomaticContinuations,
@@ -100,7 +99,7 @@ export class AgentSessionRecoveryCapsule {
 
   /** Reserve selected offers for one user action; failures retry only when named explicitly.
    * Preserve failure guidance until the retry settles. An automatic action reserves only what
-   * the ledger allows, and records it under the same lock. */
+   * the ledger allows, failures included, and records the attempt under the same lock. */
   beginResume(
     sessionIds: readonly string[] | undefined,
     operationId: string,
@@ -128,18 +127,19 @@ export class AgentSessionRecoveryCapsule {
           : entry
       )
       const held = new Set(entries.map((entry) => entry.marker.sessionId))
-      for (const failure of failed) {
-        if (
-          !ledger &&
-          requested?.has(failure.marker.sessionId) &&
-          !held.has(failure.marker.sessionId)
-        ) {
-          next.push(reserve(failure.marker))
+      for (const { marker } of failed) {
+        // A person's unnamed action leaves failures alone; Orca's own retries what the ledger allows.
+        const named = requested?.has(marker.sessionId) ?? false
+        const take = ledger
+          ? (requested === null || named) && automaticallyContinuable(ledger, marker, now)
+          : named
+        if (take && !held.has(marker.sessionId)) {
+          next.push(reserve(marker))
         }
       }
       await this.publish({ entries: next, failed }, now, state.dismissedAt)
       if (ledger && selected.length > 0) {
-        // Unrecorded, an automatic reservation is undone: a later launch must not take it again.
+        // Unrecorded, an automatic reservation is undone: its attempt must count toward the rate cap.
         await writeAutomaticRestartLedger(
           this.filePath,
           recordAutomaticContinuations(ledger, selected, now)
@@ -152,17 +152,20 @@ export class AgentSessionRecoveryCapsule {
     })
   }
 
-  /** Ends a launch's automatic turn: what it saw that still waits is left to a person from now on.
-   *  A quit during the turn records offers after `recordedBy`; those are the next launch's. */
-  passOverAutomatic(recordedBy: number, now: number): Promise<void> {
+  /** Before this process reserves anything, every reservation in the file belongs to a run that is
+   *  gone (only one process reserves in its state directory): offer each again now rather than after
+   *  its lease. Called once, ahead of the first reservation on either path, so no clock is compared. */
+  reclaimResumes(now: number): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
-      const { entries } = normalizeState(await this.readState(), now)
-      const ledger = await readAutomaticReservationLedger(this.filePath)
-      if (ledger) {
-        await writeAutomaticRestartLedger(
-          this.filePath,
-          passOverAutomaticOffers(ledger, entries, recordedBy)
+      const state = await this.readState()
+      const { entries, failed } = normalizeState(state, now)
+      if (entries.some((entry) => entry.state === 'in-progress')) {
+        const next = entries.map((entry): RecoveryEntry =>
+          entry.state === 'in-progress'
+            ? { state: 'pending', marker: entry.replacement ?? entry.marker }
+            : entry
         )
+        await this.publish({ entries: next, failed }, now, state.dismissedAt)
       }
     })
   }

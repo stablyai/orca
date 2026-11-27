@@ -30,6 +30,8 @@ export type StructuredAgentSessionTrackedStartup = {
   child: StructuredAgentSessionProviderChildIdentity | null
   /** Absolute ceiling starts before any startup wait. */
   registeredAt: number
+  /** This start's ceiling, fixed when it registered (ordinary, or a cap for its own send). */
+  ceilingMs: number
   spawnedAt: number | null
   timer: ReturnType<typeof setTimeout> | null
   expired: boolean
@@ -46,9 +48,11 @@ export type StructuredAgentSessionTrackedStartup = {
 
 export function trackedStartup(
   attemptId: string,
-  registeredAt: number
+  registeredAt: number,
+  ceilingMs: number
 ): StructuredAgentSessionTrackedStartup {
   return {
+    ceilingMs,
     attemptId,
     attempt: null,
     child: null,

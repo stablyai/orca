@@ -27,8 +27,6 @@ export type StructuredAgentSessionRestartWitnesses = {
     cuts: readonly { sessionId: string; crashedRuntime: string }[],
     settledSince: number
   ) => Promise<number>
-  /** Ends a launch's automatic turn; what still waits is left to a person from then on. */
-  passOverAutomatic: (recordedBy: number) => Promise<void>
   cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf'>
   /** Explicit actions supersede unwritten witnesses only for readable agents in their audience. */
   clear: (audience?: (agent: string) => boolean) => void
@@ -44,10 +42,7 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
   > | null
   childWork: WorkingAtStopInput['childWork']
   childWorkOpen: WorkingAtStopInput['childWorkOpen']
-  capsule?: Pick<
-    AgentSessionRecoveryCapsule,
-    'record' | 'passOverAutomatic' | 'list' | 'listFailed'
-  >
+  capsule?: Pick<AgentSessionRecoveryCapsule, 'record' | 'list' | 'listFailed'>
   /** Opening a chat whose run died settles it. */
   open: (sessionId: string) => Promise<{ readable: boolean }>
   teardownId: string
@@ -171,9 +166,6 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
         const turnId = readAgentJournalTurn(turn?.body)?.turnId
         return cut && turnId ? { cause: cut.cause, turnId } : null
       }
-    },
-    passOverAutomatic: async (recordedBy) => {
-      await deps.enqueue(async () => deps.capsule?.passOverAutomatic(recordedBy, deps.now()))
     },
     clear
   }

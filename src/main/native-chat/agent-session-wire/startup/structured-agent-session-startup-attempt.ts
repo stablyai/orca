@@ -25,6 +25,7 @@ import {
 } from './structured-agent-session-startup-tracking'
 
 import { awakeNow } from '../../../power/awake-clock'
+import { StructuredAgentSessionStartupCeilingCaps } from './structured-agent-session-startup-ceiling-caps'
 import './structured-agent-session-startup-attempt-mint'
 
 type Tracked = StructuredAgentSessionTrackedStartup
@@ -34,6 +35,8 @@ export class StructuredAgentSessionStartupAttempts {
   /** The open settling each starting child's outcome; while it runs, the child's end waits for it. */
   private readonly owners = new Map<string, StructuredAgentSessionProviderChildIdentity>()
   private disposed = false
+  /** Shorter ceilings some sessions hold, e.g. an automatic restart continuation's start. */
+  readonly caps = new StructuredAgentSessionStartupCeilingCaps()
   private readonly limits: StructuredAgentSessionStartupLimits
   private readonly now: () => number
 
@@ -55,18 +58,26 @@ export class StructuredAgentSessionStartupAttempts {
   }
 
   /** A start registered before its first wait: its ceiling runs from now. */
-  begin(sessionId: string, attemptId: string, registeredAt = this.now()) {
-    const result = this.register(sessionId, attemptId, registeredAt)
+  begin(sessionId: string, attemptId: string, registeredAt = this.now(), startedFor?: string) {
+    const result = this.register(sessionId, attemptId, registeredAt, startedFor)
     return { ended: result.readiness.promise, result, registeredAt }
   }
 
-  pastCeiling(registeredAt: number): boolean {
-    return this.now() - registeredAt >= this.limits.ceilingMs
+  /** `ceilingMs`: the start's own, as it registered (see `begin`'s result). */
+  pastCeiling(registeredAt: number, ceilingMs = this.limits.ceilingMs): boolean {
+    return this.now() - registeredAt >= ceilingMs
   }
 
-  private register(sessionId: string, attemptId: string, registeredAt = this.now()): Tracked {
+  private register(
+    sessionId: string,
+    attemptId: string,
+    registeredAt = this.now(),
+    startedFor?: string
+  ): Tracked {
     this.end(sessionId)
-    const tracked = trackedStartup(attemptId, registeredAt)
+    // Bound to this start when it registers; releasing the cap later never changes it.
+    const cap = this.caps.ceilingFor(sessionId, startedFor) ?? Infinity
+    const tracked = trackedStartup(attemptId, registeredAt, Math.min(cap, this.limits.ceilingMs))
     this.open.set(sessionId, tracked)
     if (!this.disposed) {
       this.schedule(sessionId, tracked)
@@ -262,7 +273,7 @@ export class StructuredAgentSessionStartupAttempts {
   }
 
   private schedule(sessionId: string, tracked: Tracked): void {
-    const due = startupDue(tracked, this.limits.ceilingMs)
+    const due = startupDue(tracked, tracked.ceilingMs)
     tracked.timer = setTimeout(() => this.check(sessionId, tracked), Math.max(0, due - this.now()))
     tracked.timer.unref?.()
   }
@@ -272,7 +283,7 @@ export class StructuredAgentSessionStartupAttempts {
     if (this.open.get(sessionId) !== tracked || this.disposed) {
       return
     }
-    if (this.now() - tracked.registeredAt >= this.limits.ceilingMs) {
+    if (this.now() - tracked.registeredAt >= tracked.ceilingMs) {
       this.expire(sessionId, tracked, 'ceiling')
     } else if (
       tracked.rootExitAt !== null &&

@@ -1,14 +1,33 @@
 // Use one explicit prompt for both providers: Claude lacks promptless resume, and the wording requires verifying the last action before repeating it.
+// Orca may send it more than once (it retries until one is accepted), so a repeat must cost no more than a one-line reply.
 // Send only after opt-in through Resume or resume-automatically, with a chat attribution note. Reattach without sending remains separate.
 
 import type { AgentSessionResumeMarker } from '../resume/agent-session-resume-marker'
 
-export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
+/** Earlier builds sent the prompts without it; recognizing a prompt reads the part before it. */
+const RESTART_CONTINUATION_REPEAT_CLAUSE =
+  ' If you already finished or already continued after this restart, say so in one line and stop.'
+
+const RESTART_CONTINUATION_LEAD =
   "Orca restarted, so your previous reply was cut off partway through. Before continuing, check whether your most recent action completed — don't repeat it if it did. Then carry on."
 
+export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
+  RESTART_CONTINUATION_LEAD + RESTART_CONTINUATION_REPEAT_CLAUSE
+
 /** For interrupted children/prompts too; name no activity because providers restate it and journal-dependent wording would change retry fingerprints. */
-export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
+const RESTART_WORK_CONTINUATION_LEAD =
   "Orca restarted. Resume the original unfinished user task with existing commitments and authorization. Check what's completed or still running before repeating actions. Recover needed interrupted work, re-ask only necessary unanswered questions, and continue until done or genuinely blocked."
+
+export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
+  RESTART_WORK_CONTINUATION_LEAD + RESTART_CONTINUATION_REPEAT_CLAUSE
+
+/** Orca's own continuation prompt, this build's or an earlier one's. */
+export function isAgentSessionRestartContinuationPrompt(prompt: string): boolean {
+  return (
+    prompt.startsWith(RESTART_CONTINUATION_LEAD) ||
+    prompt.startsWith(RESTART_WORK_CONTINUATION_LEAD)
+  )
+}
 
 /** Derive only from the marker to keep retry fingerprints stable; legacy working-lead markers retain original wording. */
 export function restartContinuationMessage(

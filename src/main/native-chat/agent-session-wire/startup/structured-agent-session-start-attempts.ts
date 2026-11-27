@@ -43,7 +43,7 @@ export function registerStructuredAgentSessionStart(
   const { startFlights: flights, startupAttempts: attempts, acquireAborts } = context.runtimeState
   const acquire = acquireAborts.begin(sessionId)
   let attemptId = randomUUID()
-  let handle = attempts.begin(sessionId, attemptId)
+  let handle = attempts.begin(sessionId, attemptId, undefined, startedFor)
   const registeredAt = handle.registeredAt
   const children: NonNullable<ReturnType<typeof flights.get>>['children'] = []
   const register = () =>
@@ -59,7 +59,7 @@ export function registerStructuredAgentSessionStart(
       let result: StructuredAgentSessionResumeOutcome = failedStructuredAgentSessionStart()
       for (let number = 0; number < 5; number++) {
         throwIfSignalAborted(acquire.signal)
-        if (attempts.pastCeiling(registeredAt)) {
+        if (attempts.pastCeiling(registeredAt, handle.result.ceilingMs)) {
           result = { ...failedStructuredAgentSessionStart(), expired: true }
           break
         }
@@ -102,7 +102,7 @@ export function registerStructuredAgentSessionStart(
         await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
         throwIfSignalAborted(acquire.signal)
         attemptId = randomUUID()
-        handle = attempts.begin(sessionId, attemptId, registeredAt)
+        handle = attempts.begin(sessionId, attemptId, registeredAt, startedFor)
         register()
       }
       return result

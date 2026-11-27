@@ -4,9 +4,11 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 
 export type StructuredAgentSessionRestartOfferRecords = {
   readMarkers: () => Promise<AgentSessionResumeMarker[]>
-  /** Retry failures only when explicitly named; unselective actions use pending offers alone. */
+  /** Retry failures only when explicitly named; unselective actions use pending offers alone,
+   *  except automatic ones, which retry failures too. */
   readActionMarkers: (
-    sessionIds: readonly string[] | undefined
+    sessionIds: readonly string[] | undefined,
+    automatic?: boolean
   ) => Promise<AgentSessionResumeMarker[]>
   revealMarkers: (markers: readonly AgentSessionResumeMarker[]) => Promise<void>
   revealEvery: () => Promise<void>
@@ -44,14 +46,14 @@ export function createStructuredAgentSessionRestartOfferRecords(deps: {
   }
   return {
     readMarkers,
-    readActionMarkers: async (sessionIds) => {
+    readActionMarkers: async (sessionIds, automatic = false) => {
       const pending = await readMarkers()
-      if (sessionIds === undefined) {
+      if (sessionIds === undefined && !automatic) {
         return pending
       }
-      const named = new Set(sessionIds)
-      const retried = (await deps.readFailedMarkers()).filter((marker) =>
-        named.has(marker.sessionId)
+      const named = sessionIds === undefined ? null : new Set(sessionIds)
+      const retried = (await deps.readFailedMarkers()).filter(
+        (marker) => named?.has(marker.sessionId) ?? true
       )
       return [...pending, ...retried]
     },

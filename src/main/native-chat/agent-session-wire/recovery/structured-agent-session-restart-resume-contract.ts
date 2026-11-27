@@ -47,8 +47,6 @@ export type StructuredAgentSessionRestartResume = {
     cuts: readonly { sessionId: string; crashedRuntime: string }[],
     settledSince: number
   ) => Promise<number>
-  /** Ends this launch's automatic turn: offers recorded by then that still wait are left to a person. */
-  passOverAutomatic: (recordedBy: number) => Promise<void>
   /** Every chat's offered cut, from one read of the offers. */
   offeredCuts: () => Promise<ReadonlyMap<string, StructuredAgentSessionRestartCut>>
   /** The cut a restart left in this chat: its offer (from `offered` when read already), else the

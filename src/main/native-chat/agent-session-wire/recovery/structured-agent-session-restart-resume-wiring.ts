@@ -36,6 +36,8 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   readChildWork: (sessionId: string) => readonly AgentChildWorkView[] | undefined
   childWorkOpen: (sessionId: string) => boolean
   publishStatus?: (sessionId: string) => void
+  /** Caps the agent start that `startedFor` (a send) causes at `ceilingMs` until released. */
+  capStartCeiling?: (sessionId: string, startedFor: string, ceilingMs: number) => () => void
   now: () => number
 }
 

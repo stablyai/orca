@@ -12,7 +12,6 @@ function deps(resumeWorkOnRestart: boolean) {
     restartResume: {
       adoptCrashCuts: async () => 1,
       continueAfterRestart,
-      passOverAutomatic: async () => {},
       list: async () => [],
       listFailures: async () => []
     },
