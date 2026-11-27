@@ -10,7 +10,12 @@ import {
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
+import {
+  pendingAcpResolution,
+  type AcpAdvertisedEfforts,
+  type AcpDialect,
+  type AcpRequestPresentation
+} from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
@@ -20,9 +25,23 @@ import {
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
 import {
+  ANTIGRAVITY_EFFORT_CHOICES,
   ANTIGRAVITY_EFFORT_LEVELS,
   ANTIGRAVITY_LEVEL_SUFFIX
 } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+
+/** agy accepts --effort for these ids even though their model names carry no level suffix (#50508). */
+const ANTIGRAVITY_ORCHESTRATOR_MODEL = /^gemini-pro-orchestrator(?:-|$)/
+
+function antigravityModelEfforts(model: Pick<ModelInfo, 'modelId'>): AcpAdvertisedEfforts {
+  if (!ANTIGRAVITY_ORCHESTRATOR_MODEL.test(model.modelId)) {
+    return { efforts: [], effortsKnown: false }
+  }
+  return {
+    efforts: ANTIGRAVITY_EFFORT_CHOICES.map((choice) => ({ ...choice })),
+    defaultEffort: 'high'
+  }
+}
 
 // The server's question forms open with only a count; each field's title is the real question.
 const QUESTION_FORM_MESSAGE = /^The agent has (?:a question|\d+ questions)\.$/
@@ -309,6 +328,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   familyEfforts,
+  modelEfforts: antigravityModelEfforts,
   listedSelection: antigravityListedFamilySelection
 }
 
