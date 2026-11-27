@@ -25,6 +25,7 @@ const firstShare: SkillCloudOwnedShare = {
 const secondShare: SkillCloudOwnedShare = {
   ...firstShare,
   id: 'second',
+  packageId: 'other-skills',
   url: 'https://example.com/second'
 }
 const inventory: ShareInventory = {
@@ -60,61 +61,44 @@ it('keeps a revoked share out of a refresh that started before the revoke comple
   expect(result.current.loading).toBe(false)
 })
 
-it('ignores an inventory error that arrives after a successful revoke', async () => {
-  const refresh = Promise.withResolvers<ShareInventory>()
-  const result = await renderLoadedShares({
-    listOwnedShares: vi
-      .fn()
-      .mockResolvedValueOnce(inventory)
-      .mockReturnValueOnce(refresh.promise)
-      .mockResolvedValueOnce(reconnectRequired),
-    revokeShare: async () => revokeSuccess
-  })
-
-  act(() => result.current.refresh())
-  await act(() => result.current.revoke(firstShare))
-  await act(async () => refresh.resolve(reconnectRequired))
-  expect(result.current.shares).toEqual([secondShare])
-  expect(result.current.error).toBeNull()
-  expect(result.current.loading).toBe(false)
-
-  act(() => result.current.refresh())
-  await waitFor(() => expect(result.current.error).not.toBeNull())
-})
-
-it.each([
-  [
-    'an error status',
-    (refresh: PromiseWithResolvers<ShareInventory>) => refresh.resolve(reconnectRequired)
-  ],
-  [
-    'a rejection',
-    (refresh: PromiseWithResolvers<ShareInventory>) => refresh.reject(new Error('Offline'))
-  ]
-] as const)(
-  'clears an overlapping inventory error after successful revoke (%s)',
-  async (_, fail) => {
-    const refresh = Promise.withResolvers<ShareInventory>()
+it.each(['refresh', 'revoke'] as const)(
+  'keeps a failed post-delete refresh visible when the %s settles first',
+  async (firstToSettle) => {
+    const postDeleteRefresh = Promise.withResolvers<ShareInventory>()
+    const retry = Promise.withResolvers<ShareInventory>()
     const revoke = Promise.withResolvers<SkillCloudOperation<void>>()
     const result = await renderLoadedShares({
       listOwnedShares: vi
         .fn()
         .mockResolvedValueOnce(inventory)
-        .mockReturnValueOnce(refresh.promise),
+        .mockReturnValueOnce(postDeleteRefresh.promise)
+        .mockReturnValueOnce(retry.promise),
       revokeShare: () => revoke.promise
     })
 
     act(() => {
-      result.current.refresh()
       void result.current.revoke(firstShare)
+      result.current.refresh()
     })
-    await act(async () => fail(refresh))
-    expect(result.current.error).not.toBeNull()
+    const settle = {
+      refresh: async () => postDeleteRefresh.resolve(reconnectRequired),
+      revoke: async () => revoke.resolve(revokeSuccess)
+    }
+    await act(settle[firstToSettle])
+    await act(settle[firstToSettle === 'refresh' ? 'revoke' : 'refresh'])
 
-    await act(async () => revoke.resolve(revokeSuccess))
     expect(result.current.shares).toEqual([secondShare])
-    expect(result.current.error).toBeNull()
+    const error = result.current.error
+    expect(error).not.toBeNull()
     expect(result.current.loading).toBe(false)
+
+    act(() => result.current.refresh())
+    expect(result.current.error).toBe(error)
+    expect(result.current.loading).toBe(true)
+    await act(async () => retry.resolve({ status: 'ok', value: [] }))
+    expect(result.current.shares).toEqual([])
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBeNull()
   }
 )
 

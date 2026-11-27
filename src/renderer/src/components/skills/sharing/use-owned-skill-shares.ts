@@ -24,7 +24,7 @@ export type OwnedSkillShares = {
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
-type SharedLinksError = { source: 'inventory' | 'revoke'; message: string }
+type SharedLinksError = { generation: number; message: string }
 
 export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
@@ -40,15 +40,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     const revokedIds = new Set<string>()
     revokedDuringLoad.current = revokedIds
     const reportError = (status: string): void => {
-      if (generation.current === current && revokedIds.size === 0) {
+      if (generation.current === current) {
         const message = inventoryError(status)
         setError((previous) =>
-          previous?.source === 'revoke' ? previous : { source: 'inventory', message }
+          previous?.generation === current ? previous : { generation: current, message }
         )
       }
     }
     setLoading(true)
-    setError(null)
     try {
       const operation = await window.api.skills.listOwnedShares()
       if (generation.current !== current) {
@@ -59,6 +58,8 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
+      // A revoke that failed during this refresh still needs a newer inventory read.
+      setError((previous) => (previous && previous.generation < current ? null : previous))
     } catch {
       reportError('unavailable')
     } finally {
@@ -84,20 +85,18 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     }
     pending.add(share.id)
     setBusyShareIds(new Set(pending))
-    setError(null)
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        setError({ source: 'revoke', message: inventoryError(operation.status) })
+        setError({ generation: generation.current, message: inventoryError(operation.status) })
         return
       }
       revokedDuringLoad.current?.add(share.id)
       setShares((current) => current.filter((candidate) => candidate.id !== share.id))
-      setError((current) => (current?.source === 'inventory' ? null : current))
       toast.success(translate('auto.components.settings.shareSkills.linkRevoked', 'Link revoked'))
     } catch {
       setError({
-        source: 'revoke',
+        generation: generation.current,
         message: translate(
           'auto.components.settings.shareSkills.revokeFailed',
           'Orca could not revoke this link.'
