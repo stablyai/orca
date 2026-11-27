@@ -8,6 +8,7 @@ import {
   SESSION
 } from '../../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
+import { parseState } from './agent-session-recovery-capsule-entries'
 import {
   AUTOMATIC_CONTINUATION_WINDOW_MS,
   readAutomaticReservationLedger
@@ -170,11 +171,11 @@ describe('automatic restart continuation across a crash loop', () => {
     const ledger = await readAutomaticReservationLedger(
       join(directory, 'agent-session-recovery.json')
     )
-    const stored = JSON.parse(
+    const stored = parseState(
       await readFile(join(directory, 'agent-session-recovery.json'), 'utf8')
     )
-    const offer = stored.entries[0].marker as AgentSessionResumeMarker
-    expect(ledger && olderBuildTakes(ledger, offer, NOW + 10 * MINUTE)).toBe(false)
+    const offer = stored.entries[0]?.marker
+    expect(ledger && offer && olderBuildTakes(ledger, offer, NOW + 10 * MINUTE)).toBe(false)
     // A person's Resume skips the ledger, in any build.
     await capsule.reclaimResumes(NOW + 10 * MINUTE, GONE)
     expect(reserved(await capsule.beginResume([SESSION], 'manual', NOW + 10 * MINUTE))).toEqual([
