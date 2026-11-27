@@ -22,7 +22,7 @@ export const NO_RUN_OWNERSHIPS: NativeChatRunOwnerships = new Map()
 /** Records made a few pages back; one whose run is folded away keeps its id until it opens. */
 const MAX_RUN_OWNERSHIPS = 64
 
-/** A row's named tool calls; an unnamed or blank call can't be followed. */
+/** A row's named tool calls; an unnamed or blank call can't be followed. For recording only. */
 export function nativeChatNamedCallIds(message: NativeChatMessage): string[] {
   return message.blocks.flatMap((block) =>
     block.type === 'tool-call' && block.callId !== undefined && block.callId.trim() !== ''
@@ -51,97 +51,125 @@ export function nativeChatRecordRunOwnership(
   return next
 }
 
+/** Record ids by a key, held as one id (the usual case) or a short list. */
+type IdIndex = Map<string, string | string[]>
+
+function addTo(index: IdIndex, key: string, id: string): void {
+  const held = index.get(key)
+  index.set(key, held === undefined ? id : typeof held === 'string' ? [held, id] : [...held, id])
+}
+
+/** The ids an index holds under a key, as a list; only called for a key it holds. */
+function idsOf(held: string | string[]): readonly string[] {
+  return typeof held === 'string' ? [held] : held
+}
+
+/** Whether `row` holds every one of `calls`. */
+function holdsAll(row: NativeChatMessage, calls: readonly string[]): boolean {
+  return calls.every((callId) =>
+    row.blocks.some((block) => block.type === 'tool-call' && block.callId === callId)
+  )
+}
+
+export type NativeChatRunOwnershipEvidence = {
+  /** Called for each loaded row, folded or quiet ones included, in the build's own row pass. */
+  observe: (row: NativeChatMessage) => void
+  /** After that pass: each record's owner row, by record id. */
+  resolve: () => ReadonlyMap<string, string>
+  /** In the build's drawn-slot pass: gives the slot the id its earliest owning member keeps. */
+  assign: (slot: NativeChatTranscriptSlot) => void
+}
+
 /**
- * Each record's owner among the loaded `rows`, in this order: the row whose id is the record's
- * id; else its cached owner, while that still holds all its calls; else the one row holding all
- * its calls; else none. Its index is sized by the records alone.
+ * Ownership evidence for one structural build, gathered inside the build's existing passes; null
+ * when nothing is kept. Each record's owner, in this order: the row whose id is the record's id;
+ * else its cached owner, while that still holds all its calls; else the one row holding all its
+ * calls; else none. Its index is sized by the records alone, and a row that is no candidate costs
+ * only Map lookups.
  */
-function resolveOwners(
-  rows: readonly NativeChatMessage[],
-  owned: NativeChatRunOwnerships
-): Map<string, string> {
-  const byFirstCall = new Map<string, string[]>()
-  const byCachedOwner = new Map<string, string[]>()
+export function nativeChatRunOwnershipEvidence(
+  owned: NativeChatRunOwnerships | undefined
+): NativeChatRunOwnershipEvidence | null {
+  if (!owned || owned.size === 0) {
+    return null
+  }
+  const byFirstCall: IdIndex = new Map()
+  const byCachedOwner: IdIndex = new Map()
   for (const [id, record] of owned) {
     const first = record.calls[0]
     if (first !== undefined) {
-      byFirstCall.set(first, [...(byFirstCall.get(first) ?? []), id])
+      addTo(byFirstCall, first, id)
     }
     if (record.owner !== undefined) {
-      byCachedOwner.set(record.owner, [...(byCachedOwner.get(record.owner) ?? []), id])
+      addTo(byCachedOwner, record.owner, id)
     }
   }
   const exact = new Set<string>()
   const cached = new Map<string, string>()
   // A record two rows both hold all the calls of leads nowhere (null).
   const holding = new Map<string, string | null>()
-  for (const row of rows) {
-    if (owned.has(row.id)) {
-      exact.add(row.id)
-    }
-    const viaCache = byCachedOwner.get(row.id)
-    const viaCalls = nativeChatNamedCallIds(row).flatMap((callId) => byFirstCall.get(callId) ?? [])
-    if (!viaCache && viaCalls.length === 0) {
-      continue
-    }
-    const calls = new Set(nativeChatNamedCallIds(row))
-    const holds = (id: string) => owned.get(id)!.calls.every((callId) => calls.has(callId))
-    for (const id of viaCache ?? []) {
-      if (holds(id)) {
-        cached.set(id, row.id)
-      }
-    }
-    for (const id of viaCalls) {
-      if (holds(id)) {
-        const seen = holding.get(id)
-        holding.set(id, seen === undefined || seen === row.id ? row.id : null)
-      }
-    }
-  }
-  const owners = new Map<string, string>()
-  for (const id of owned.keys()) {
-    const owner = exact.has(id) ? id : (cached.get(id) ?? holding.get(id) ?? undefined)
-    if (owner !== undefined) {
-      owners.set(id, owner)
-    }
-  }
-  return owners
-}
-
-/**
- * Gives each drawn run the id of its earliest member that owns a record, if any (else it keeps its
- * head's id), and returns where every resolved record is owned. For the structural build, on the
- * slots it just made; `rows` are all the loaded rows, folded ones included.
- */
-export function nativeChatDrawRunOwnership(
-  drawn: readonly NativeChatTranscriptSlot[],
-  rows: readonly NativeChatMessage[],
-  owned: NativeChatRunOwnerships | undefined
-): ReadonlyMap<string, string> | undefined {
-  if (!owned || owned.size === 0) {
-    return undefined
-  }
-  const owners = resolveOwners(rows, owned)
-  // A row owning two records gives the one named after it, else the oldest.
   const byRow = new Map<string, string>()
-  for (const [id, row] of owners) {
-    if (id === row || !byRow.has(row)) {
-      byRow.set(row, id)
+  return {
+    observe: (row) => {
+      if (owned.has(row.id)) {
+        exact.add(row.id)
+      }
+      const viaCache = byCachedOwner.get(row.id)
+      if (viaCache !== undefined) {
+        for (const id of idsOf(viaCache)) {
+          if (holdsAll(row, owned.get(id)!.calls)) {
+            cached.set(id, row.id)
+          }
+        }
+      }
+      for (const block of row.blocks) {
+        if (block.type !== 'tool-call' || block.callId === undefined) {
+          continue
+        }
+        const viaCall = byFirstCall.get(block.callId)
+        if (viaCall === undefined) {
+          continue
+        }
+        for (const id of idsOf(viaCall)) {
+          if (holdsAll(row, owned.get(id)!.calls)) {
+            const seen = holding.get(id)
+            holding.set(id, seen === undefined || seen === row.id ? row.id : null)
+          }
+        }
+      }
+    },
+    resolve: () => {
+      const owners = new Map<string, string>()
+      for (const id of owned.keys()) {
+        const owner = exact.has(id) ? id : (cached.get(id) ?? holding.get(id) ?? undefined)
+        if (owner !== undefined) {
+          owners.set(id, owner)
+          // A row owning two records gives the one named after it, else the oldest.
+          if (id === owner || !byRow.has(owner)) {
+            byRow.set(owner, id)
+          }
+        }
+      }
+      return owners
+    },
+    assign: (slot) => {
+      if (slot.kind !== 'message' || byRow.size === 0) {
+        return
+      }
+      let id = byRow.get(slot.message.id)
+      if (id === undefined && slot.workRun) {
+        for (const member of slot.workRun) {
+          id = byRow.get(member.id)
+          if (id !== undefined) {
+            break
+          }
+        }
+      }
+      if (id !== undefined && id !== slot.message.id) {
+        slot.disclosureId = id
+      }
     }
   }
-  const used = new Set<string>()
-  for (const slot of drawn) {
-    if (slot.kind !== 'message') {
-      continue
-    }
-    const member = (slot.workRun ?? [slot.message]).find((each) => byRow.has(each.id))
-    const id = member ? byRow.get(member.id) : undefined
-    if (id !== undefined && id !== slot.message.id && !used.has(id)) {
-      slot.disclosureId = id
-    }
-    used.add(slot.disclosureId ?? slot.message.id)
-  }
-  return owners
 }
 
 /** `owned` after a build that used it: records it found no owner for go, cached owners follow

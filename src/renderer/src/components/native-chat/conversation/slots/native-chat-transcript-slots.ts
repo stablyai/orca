@@ -37,7 +37,7 @@ import {
 } from '../../messages/rows/native-chat-message-row-words'
 
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
-import { nativeChatDrawRunOwnership } from './native-chat-run-ownership'
+import { nativeChatRunOwnershipEvidence } from './native-chat-run-ownership'
 import {
   nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
@@ -198,7 +198,10 @@ export function buildNativeChatTranscript(
       })
     }
   }
+  // Kept run ids resolve from evidence gathered in this pass and the drawn-slot pass below.
+  const ownership = nativeChatRunOwnershipEvidence(input.ownedRuns)
   for (const [index, message] of messages.entries()) {
+    ownership?.observe(message)
     if (quiet.rows.has(index)) {
       continue
     }
@@ -264,13 +267,14 @@ export function buildNativeChatTranscript(
     typography
   )
   // Set here, in the structural build, so streamed frames patch these slots like any other.
-  const runOwners = nativeChatDrawRunOwnership(drawn, input.messages, input.ownedRuns)
+  const runOwners = ownership?.resolve()
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
   const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
   for (const slot of drawn) {
+    ownership?.assign(slot)
     if (slot.kind !== 'message') {
       continue
     }
