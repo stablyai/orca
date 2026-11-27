@@ -24,11 +24,13 @@ export type OwnedSkillShares = {
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
+type SharedLinksError = { source: 'inventory' | 'revoke'; message: string }
+
 export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
   const [loading, setLoading] = useState(true)
   const [busyShareIds, setBusyShareIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<SharedLinksError | null>(null)
   const generation = useRef(0)
   const revokedDuringLoad = useRef<Set<string> | null>(null)
   const pendingRevokes = useRef(new Set<string>())
@@ -37,6 +39,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     const current = ++generation.current
     const revokedIds = new Set<string>()
     revokedDuringLoad.current = revokedIds
+    const reportError = (status: string): void => {
+      if (generation.current === current && revokedIds.size === 0) {
+        const message = inventoryError(status)
+        setError((previous) =>
+          previous?.source === 'revoke' ? previous : { source: 'inventory', message }
+        )
+      }
+    }
     setLoading(true)
     setError(null)
     try {
@@ -45,16 +55,12 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       if (operation.status !== 'ok') {
-        if (revokedIds.size === 0) {
-          setError(inventoryError(operation.status))
-        }
+        reportError(operation.status)
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
     } catch {
-      if (generation.current === current && revokedIds.size === 0) {
-        setError(inventoryError('unavailable'))
-      }
+      reportError('unavailable')
     } finally {
       if (generation.current === current) {
         revokedDuringLoad.current = null
@@ -82,19 +88,21 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        setError(inventoryError(operation.status))
+        setError({ source: 'revoke', message: inventoryError(operation.status) })
         return
       }
       revokedDuringLoad.current?.add(share.id)
       setShares((current) => current.filter((candidate) => candidate.id !== share.id))
+      setError((current) => (current?.source === 'inventory' ? null : current))
       toast.success(translate('auto.components.settings.shareSkills.linkRevoked', 'Link revoked'))
     } catch {
-      setError(
-        translate(
+      setError({
+        source: 'revoke',
+        message: translate(
           'auto.components.settings.shareSkills.revokeFailed',
           'Orca could not revoke this link.'
         )
-      )
+      })
     } finally {
       pending.delete(share.id)
       setBusyShareIds(new Set(pending))
@@ -104,7 +112,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   return {
     shares,
     loading,
-    error,
+    error: error?.message ?? null,
     busyShareIds,
     refresh: () => void load(),
     revoke
