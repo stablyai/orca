@@ -23,6 +23,14 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import {
+  applyTimeFormatHourCycle,
+  DEFAULT_TIME_FORMAT_PREFERENCE,
+  normalizeTimeFormatPreference,
+  timeFormatHourCycle,
+  type TimeFormatHourCycle,
+  type TimeFormatPreference
+} from '../../../shared/i18n/time-format-preference'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -181,6 +189,38 @@ export async function setRendererUiLanguage(language: UiLanguage): Promise<void>
   }
 }
 
+let rendererTimeFormat: TimeFormatPreference = DEFAULT_TIME_FORMAT_PREFERENCE
+let hourCycleCache = { locale: '', timeFormat: rendererTimeFormat, result: '' }
+
+export function setRendererTimeFormat(timeFormat: TimeFormatPreference): void {
+  const next = normalizeTimeFormatPreference(timeFormat)
+  if (next === rendererTimeFormat) {
+    return
+  }
+  rendererTimeFormat = next
+  notifyTranslationScope()
+}
+
+export function getRendererHourCycle(): TimeFormatHourCycle | undefined {
+  return timeFormatHourCycle(rendererTimeFormat)
+}
+
+function withRendererHourCycle(locale: string): string {
+  if (hourCycleCache.locale !== locale || hourCycleCache.timeFormat !== rendererTimeFormat) {
+    hourCycleCache = {
+      locale,
+      timeFormat: rendererTimeFormat,
+      result: applyTimeFormatHourCycle(locale, rendererTimeFormat)
+    }
+  }
+  return hourCycleCache.result
+}
+
+/** getUiIntlLocale() with the Time format `hc` extension. */
+export function getIntlLocale(): string {
+  return withRendererHourCycle(getUiIntlLocale())
+}
+
 /** Active UI language as a BCP-47 tag: plugin pack resources map to the pack’s declared tag. */
 export function getUiLanguageTag(): string {
   const active = i18n.language
@@ -188,15 +228,17 @@ export function getUiLanguageTag(): string {
   return pack?.locale ?? active
 }
 
-/** getUiLanguageTag() when Intl supports it, else the default locale. */
-export function getIntlLocale(): string {
+/** getUiLanguageTag() when Intl supports it, else the default locale; no Time format `hc` extension. */
+export function getUiIntlLocale(): string {
   return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
 }
 
 /** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */
 export function getIntlLocaleForCopy(key: string): string {
   const copy = i18n.getResource(i18n.language, 'translation', key)
-  return typeof copy === 'string' && copy !== '' ? getIntlLocale() : DEFAULT_UI_LOCALE
+  return typeof copy === 'string' && copy !== ''
+    ? getIntlLocale()
+    : withRendererHourCycle(DEFAULT_UI_LOCALE)
 }
 
 export function setRendererPluginLanguagePacks(
