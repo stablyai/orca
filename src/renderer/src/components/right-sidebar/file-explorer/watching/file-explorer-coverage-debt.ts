@@ -84,18 +84,27 @@ export function createFileExplorerCoverageDebtController({
       if (!admissible) {
         return false
       }
+      // Debt recorded while this wave ran (its consume was refused as in flight) is newer than it.
+      const missedNewerDebt = (): boolean => {
+        const debt = currentDebt()
+        return !!debt && debt.loadSession === session && debt.generation > waveToken
+      }
       if (outcome === 'refreshed') {
         retryBudget = 0
         const debt = currentDebt()
         if (debt && debt.loadSession === session && waveToken >= debt.generation) {
           ledger.debt = null
         }
-        return false
       }
       // 'root-unreadable' and 'dropped' never retry: an unreadable root costs a dead timeout per try.
       if (settling && outcome === 'superseded' && retryBudget > 0 && owed()) {
         retryBudget--
         request()
+        return true
+      }
+      if (settling && (outcome === 'refreshed' || outcome === 'superseded') && missedNewerDebt()) {
+        request()
+        retryBudget = 1
         return true
       }
       return false

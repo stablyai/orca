@@ -193,6 +193,7 @@ export function useFileExplorerWatch({
     const deferred = deferredRef.current
     const ledger = (debtLedgerRef.current ??= createFileExplorerCoverageDebtLedger())
     const activeResyncByWatchKey = activeResyncByWatchKeyRef.current
+    // The Files pane is keyed by operation owner (FileExplorer.tsx), so a host switch remounts this hook.
     const currentWatchKey = JSON.stringify([
       currentWorktreeId,
       normalizeRuntimePathForComparison(currentWorktreePath),

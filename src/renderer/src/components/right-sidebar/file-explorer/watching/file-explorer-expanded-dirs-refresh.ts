@@ -182,6 +182,9 @@ export async function refreshFileExplorerExpandedDirs({
   } finally {
     // Clear every remaining owned mark, including reads skipped after supersession or commit failure.
     clearOwnedLoadingMarks(uniqueDirPaths)
+    for (const token of loadTokens.values()) {
+      dirLoadTracker.finish(token)
+    }
   }
 
   return committedDirs === uniqueDirs.length

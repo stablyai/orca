@@ -166,6 +166,8 @@ export function useFileExplorerTree(
         )
         updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
         return !options?.failOnError
+      } finally {
+        dirLoadTrackerRef.current.finish(loadToken)
       }
     },
     [activeWorktreeId, updateLoadingDirPaths, worktreePath]

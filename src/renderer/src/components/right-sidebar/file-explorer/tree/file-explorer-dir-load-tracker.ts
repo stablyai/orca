@@ -11,38 +11,54 @@ export type FileExplorerDirLoadTracker = {
   isCurrent: (token: FileExplorerDirLoadToken) => boolean
   getSession: () => FileExplorerDirLoadSession
   isSessionCurrent: (session: FileExplorerDirLoadSession) => boolean
-  /** Supersedes every tracked read whose dir matches, returning those dirs. */
+  /** Marks a begun read settled, so its dir no longer counts as outstanding demand. */
+  finish: (token: FileExplorerDirLoadToken) => void
+  /** Supersedes every read of a matching dir; returns the dirs that had one outstanding. */
   invalidateSubtree: (matches: (dirPath: string) => boolean) => string[]
   reset: () => void
 }
 
 export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
   let session = 0
+  // Revisions outlive their reads so late completions are rejected; only outstanding reads are demand.
   const revisionsByDir = new Map<string, number>()
+  const outstandingRevisionByDir = new Map<string, number>()
 
   return {
     begin: (dirPath) => {
       const revision = (revisionsByDir.get(dirPath) ?? 0) + 1
       revisionsByDir.set(dirPath, revision)
+      outstandingRevisionByDir.set(dirPath, revision)
       return { dirPath, revision, session }
     },
     isCurrent: (token) =>
       token.session === session && revisionsByDir.get(token.dirPath) === token.revision,
     getSession: () => session,
     isSessionCurrent: (snapshot) => snapshot === session,
+    finish: (token) => {
+      if (
+        token.session === session &&
+        outstandingRevisionByDir.get(token.dirPath) === token.revision
+      ) {
+        outstandingRevisionByDir.delete(token.dirPath)
+      }
+    },
     invalidateSubtree: (matches) => {
-      const invalidated: string[] = []
+      const outstanding: string[] = []
       for (const [dirPath, revision] of revisionsByDir) {
         if (matches(dirPath)) {
           revisionsByDir.set(dirPath, revision + 1)
-          invalidated.push(dirPath)
+          if (outstandingRevisionByDir.delete(dirPath)) {
+            outstanding.push(dirPath)
+          }
         }
       }
-      return invalidated
+      return outstanding
     },
     reset: () => {
       session += 1
       revisionsByDir.clear()
+      outstandingRevisionByDir.clear()
     }
   }
 }
