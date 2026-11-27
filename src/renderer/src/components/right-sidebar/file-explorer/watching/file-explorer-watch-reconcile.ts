@@ -11,6 +11,7 @@ import {
   clearStalePendingReveal,
   createBatchStructure,
   createSubtreeMatcher,
+  type BatchPathFate,
   type BatchStructure
 } from './file-explorer-watcher-reconcile'
 import {
@@ -27,7 +28,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
   worktreeId: string
   cache: Record<string, DirCache>
   expanded: Set<string>
-  previouslyPurgedKeys?: ReadonlySet<string>
+  derivedDisplayRoot?: string | null
   followSymlinks?: boolean
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSelectedPath: Dispatch<SetStateAction<string | null>>
@@ -88,7 +89,7 @@ function recreatedTreeReads(
   args: ProcessFileExplorerFsPayloadArgs,
   cachePathIndex: () => ReadonlyMap<string, string>
 ): Set<string> {
-  const { cache, currentWorktreePath, expanded, invalidateDirLoads } = args
+  const { cache, currentWorktreePath, expanded, derivedDisplayRoot, invalidateDirLoads } = args
   // Keyed as the tree tracks them, so Windows casing drift in event paths cannot split a dir.
   const fencedByPath = new Map(
     (invalidateDirLoads?.(recreatedRoots) ?? []).map((key) => [
@@ -111,22 +112,26 @@ function recreatedTreeReads(
       candidates.push(dirPath)
     }
   }
+  if (derivedDisplayRoot && inRecreatedTree(derivedDisplayRoot)) {
+    candidates.push(derivedDisplayRoot)
+  }
   // A replaced folder's collapsed children are never read; only what the batch recreated survives.
   return new Set(
     candidates.filter(
       (dirPath) =>
         batch.fateOf(dirPath) === 'recreated' &&
-        (expanded.has(dirPath) || !batch.isInsideReplacedFolder(dirPath))
+        (expanded.has(dirPath) ||
+          dirPath === derivedDisplayRoot ||
+          !batch.isInsideReplacedFolder(dirPath))
     )
   )
 }
 
-/** Snapshot keys purged or admitted for a fresh read by this batch. */
+/** Removed snapshot keys and the independent fate of the derived display root. */
 export type FileExplorerBatchPurge = {
   purgedCacheKeys: ReadonlySet<string>
-  purgedExpandedKeys: ReadonlySet<string>
-  rereadKeys: ReadonlySet<string>
-  recreatedKeys: readonly string[]
+  purgedStoredExpandedKeys: ReadonlySet<string>
+  derivedRootFate: BatchPathFate
 }
 
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
@@ -139,7 +144,7 @@ export function processFileExplorerFsPayload(
     worktreeId,
     cache,
     expanded,
-    previouslyPurgedKeys,
+    derivedDisplayRoot,
     setDirCache,
     setSelectedPath,
     refreshDir,
@@ -318,11 +323,16 @@ export function processFileExplorerFsPayload(
   if (removedRoots.size > 0) {
     invalidateDirLoads?.(removedRoots)
   }
-  const recreatedKeys = previouslyPurgedKeys?.size
-    ? batch.recreatedPathsAmong(previouslyPurgedKeys)
-    : []
+  let derivedRootFate = derivedDisplayRoot ? batch.fateOf(derivedDisplayRoot) : 'untouched'
+  if (
+    derivedRootFate === 'untouched' &&
+    derivedDisplayRoot &&
+    batch.creationCovers(derivedDisplayRoot)
+  ) {
+    derivedRootFate = 'recreated'
+  }
   let purgedCacheKeys = EMPTY_PURGED_KEYS
-  let purgedExpandedKeys = EMPTY_PURGED_KEYS
+  let purgedStoredExpandedKeys = EMPTY_PURGED_KEYS
   if (removedRoots.size || recreatedRoots.size) {
     const inRemovedTree = removedRoots.size > 0 ? createSubtreeMatcher(removedRoots) : null
     const inReplacedTree = recreatedRoots.size > 0 ? createSubtreeMatcher(recreatedRoots) : null
@@ -337,7 +347,7 @@ export function processFileExplorerFsPayload(
       { cache, keys: cachedDirKeys ?? Object.keys(cache) }
     )
     // A replaced folder keeps only the expansions of what the batch recreated.
-    purgedExpandedKeys = purgeExpandedDirs(
+    purgedStoredExpandedKeys = purgeExpandedDirs(
       worktreeId,
       (key) =>
         Boolean(
@@ -350,8 +360,8 @@ export function processFileExplorerFsPayload(
     }
   }
   const purged: FileExplorerBatchPurge | null =
-    purgedCacheKeys.size || purgedExpandedKeys.size || rereadKeys.size || recreatedKeys.length
-      ? { purgedCacheKeys, purgedExpandedKeys, rereadKeys, recreatedKeys }
+    purgedCacheKeys.size || purgedStoredExpandedKeys.size || derivedRootFate !== 'untouched'
+      ? { purgedCacheKeys, purgedStoredExpandedKeys, derivedRootFate }
       : null
 
   if (needsFullRefresh) {
@@ -369,7 +379,9 @@ export function processFileExplorerFsPayload(
       isRoot ||
       (dirPath in cache &&
         batch.fateOf(dirPath) !== 'removed' &&
-        (expanded.has(dirPath) || !batch.isInsideReplacedFolder(dirPath)))
+        (expanded.has(dirPath) ||
+          dirPath === derivedDisplayRoot ||
+          !batch.isInsideReplacedFolder(dirPath)))
     ) {
       refreshDir(dirPath)
     }

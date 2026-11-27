@@ -54,6 +54,7 @@ type UseFileExplorerWatchParams = {
   dirCache: Record<string, DirCache>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   expanded: Set<string>
+  derivedDisplayRoot: string | null
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => Promise<void>
   refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
@@ -123,6 +124,7 @@ export function useFileExplorerWatch({
   dirCache,
   setDirCache,
   expanded,
+  derivedDisplayRoot,
   setSelectedPath,
   refreshDir,
   refreshTree,
@@ -148,15 +150,17 @@ export function useFileExplorerWatch({
   const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
 
   // Keep handler values in refs to avoid listener resubscription on every render.
-  // A purge can publish cache and expansion independently.
   const purgedCacheKeysRef = useRef(new Set<string>())
-  const purgedExpandedKeysRef = useRef(new Set<string>())
+  const purgedStoredExpandedKeysRef = useRef(new Set<string>())
+  const suppressedDerivedDisplayRootRef = useRef<{ path: string; coalescing: boolean } | null>(null)
   const dirCacheRef = useRef(dirCache)
-  const expandedRef = useRef(expanded)
+  const storedExpandedRef = useRef(expanded)
+  const derivedDisplayRootRef = useRef(derivedDisplayRoot)
   useEffect(
     () => () => {
       purgedCacheKeysRef.current.clear()
-      purgedExpandedKeysRef.current.clear()
+      purgedStoredExpandedKeysRef.current.clear()
+      suppressedDerivedDisplayRootRef.current = null
     },
     []
   )
@@ -179,9 +183,17 @@ export function useFileExplorerWatch({
       purgedCacheKeysRef.current.clear()
       dirCacheRef.current = dirCache
     }
-    if (expandedRef.current !== expanded) {
-      purgedExpandedKeysRef.current.clear()
-      expandedRef.current = expanded
+    if (storedExpandedRef.current !== expanded) {
+      purgedStoredExpandedKeysRef.current.clear()
+      storedExpandedRef.current = expanded
+    }
+    if (
+      derivedDisplayRootRef.current !== derivedDisplayRoot ||
+      committedRef.current.activeWorktreeId !== activeWorktreeId ||
+      committedRef.current.worktreePath !== worktreePath
+    ) {
+      suppressedDerivedDisplayRootRef.current = null
+      derivedDisplayRootRef.current = derivedDisplayRoot
     }
     committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen }
     refreshTreeRef.current = refreshTree
@@ -233,21 +245,23 @@ export function useFileExplorerWatch({
     })
     // Share one scheduler across transports and scope its lifetime to this worktree so navigation cannot refresh an old root.
     const owner = getFileExplorerOperationOwner(currentWorktreeId)
-    const isExpandedPurged = (dirPath: string): boolean =>
-      purgedExpandedKeysRef.current.has(dirPath)
+    const skipExpandedDir = (dirPath: string): boolean =>
+      purgedStoredExpandedKeysRef.current.has(dirPath) ||
+      suppressedDerivedDisplayRootRef.current?.path === dirPath
     const scheduler = createFileExplorerWatchRefreshScheduler({
       // A full refresh that starts before the purge renders must not reread what it removed.
       refreshTree: (options) =>
         refreshTreeRef.current({
           ...options,
-          skipDir: isExpandedPurged
+          skipDir: skipExpandedDir
         }),
       refreshDir: (dirPath) => refreshDirRef.current(dirPath),
       // Expanded paths must exactly match resolved cache keys or full refresh may falsely claim coverage; normalize only the root.
       isCoveredByFullRefresh: (dirPath) =>
         normalizeRuntimePathForComparison(dirPath) ===
           normalizeRuntimePathForComparison(currentWorktreePath) ||
-        (expandedRef.current.has(dirPath) && !isExpandedPurged(dirPath)),
+        ((storedExpandedRef.current.has(dirPath) || derivedDisplayRootRef.current === dirPath) &&
+          !skipExpandedDir(dirPath)),
       dirConcurrency: fileExplorerRefreshConcurrency(owner),
       getLoadSession,
       isAdmissible: () =>
@@ -268,8 +282,14 @@ export function useFileExplorerWatch({
         scheduler.requestFullRefresh()
       }
     }
+    const allowDerivedRootCatchUp = (): void => {
+      if (suppressedDerivedDisplayRootRef.current?.coalescing === false && ownsCache()) {
+        suppressedDerivedDisplayRootRef.current = null
+      }
+    }
     const requestActiveResync = (): void => {
       if (ownsCache()) {
+        allowDerivedRootCatchUp()
         scheduler.requestFullRefresh()
       } else if (ownsCacheWorkspace()) {
         debt.record()
@@ -282,7 +302,7 @@ export function useFileExplorerWatch({
     /** The cache and expansion as of every purge applied so far, rendered or not. */
     const currentTreeView = (): { cache: Record<string, DirCache>; expanded: Set<string> } => {
       const purgedCacheKeys = purgedCacheKeysRef.current
-      const purgedExpandedKeys = purgedExpandedKeysRef.current
+      const purgedExpandedKeys = purgedStoredExpandedKeysRef.current
       return {
         cache: purgedCacheKeys.size
           ? Object.fromEntries(
@@ -290,23 +310,20 @@ export function useFileExplorerWatch({
             )
           : dirCacheRef.current,
         expanded: purgedExpandedKeys.size
-          ? new Set([...expandedRef.current].filter((key) => !purgedExpandedKeys.has(key)))
-          : expandedRef.current
+          ? new Set([...storedExpandedRef.current].filter((key) => !purgedExpandedKeys.has(key)))
+          : storedExpandedRef.current
       }
     }
 
     function processPayload(payload: FsChangedPayload): void {
       if (ownsCache()) {
-        const purgedCacheKeys = purgedCacheKeysRef.current
-        const purgedExpandedKeys = purgedExpandedKeysRef.current
+        const derivedRoot = derivedDisplayRootRef.current
         const purged = processFileExplorerFsPayload({
           payload,
           currentWorktreePath,
           worktreeId: currentWorktreeId,
           ...currentTreeView(),
-          previouslyPurgedKeys: purgedCacheKeys.size
-            ? new Set([...purgedCacheKeys, ...purgedExpandedKeys])
-            : purgedExpandedKeys,
+          derivedDisplayRoot: derivedRoot,
           followSymlinks: useAppStore.getState().settings?.followSymlinkedDirectories ?? false,
           setDirCache,
           setSelectedPath,
@@ -317,21 +334,23 @@ export function useFileExplorerWatch({
           isDirLoadOutstanding
         })
         if (purged) {
-          // Derived expansion can keep its identity across deletion and recreation.
-          for (const key of purged.recreatedKeys) {
-            purgedCacheKeys.delete(key)
-            purgedExpandedKeys.delete(key)
-          }
           for (const key of purged.purgedCacheKeys) {
-            purgedCacheKeys.add(key)
+            purgedCacheKeysRef.current.add(key)
           }
-          for (const key of purged.purgedExpandedKeys) {
-            purgedExpandedKeys.add(key)
+          for (const key of purged.purgedStoredExpandedKeys) {
+            purgedStoredExpandedKeysRef.current.add(key)
           }
-          // A dir this batch reads afresh is listed again once that read commits.
-          for (const key of purged.rereadKeys) {
-            purgedCacheKeys.delete(key)
-            purgedExpandedKeys.delete(key)
+          if (derivedRoot && derivedDisplayRootRef.current === derivedRoot) {
+            if (purged.derivedRootFate === 'removed') {
+              const suppression = { path: derivedRoot, coalescing: true }
+              suppressedDerivedDisplayRootRef.current = suppression
+              // An overflow coalesced with this removal still belongs to its refresh.
+              queueMicrotask(() => {
+                suppression.coalescing = false
+              })
+            } else if (purged.derivedRootFate === 'recreated') {
+              suppressedDerivedDisplayRootRef.current = null
+            }
           }
         }
         consumeCoverageDebt()
@@ -381,6 +400,9 @@ export function useFileExplorerWatch({
           debt.record()
         }
         return
+      }
+      if (payload.events.length > 0 && payload.events.every((event) => event.kind === 'overflow')) {
+        allowDerivedRootCatchUp()
       }
       // Defer during inline input and both drag types so reconciliation cannot shift rows.
       if (

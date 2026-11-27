@@ -43,6 +43,16 @@ const DELETE_CHILD_FILE = {
   absolutePath: `${DISPLAY_ROOT}/old.ts`
 } satisfies FsChangeEvent
 const OVERFLOW = { kind: 'overflow', absolutePath: ROOT } satisfies FsChangeEvent
+const CREATE_ANCESTOR = {
+  kind: 'create',
+  absolutePath: ANCESTOR,
+  isDirectory: true
+} satisfies FsChangeEvent
+const CREATE_DISPLAY_ROOT = {
+  kind: 'create',
+  absolutePath: DISPLAY_ROOT,
+  isDirectory: true
+} satisfies FsChangeEvent
 const initial = useAppStore.getState()
 const listeners: ((payload: FsChangedPayload) => void)[] = []
 
@@ -88,14 +98,16 @@ function deliver(...batches: FsChangeEvent[][]): void {
 
 it.each([
   {
+    finding: 'C7-01',
     change: 'sparse ancestor deletion and child creation',
     remove: [DELETE_ANCESTOR],
     oldRootContents: ['e'],
-    recreate: { kind: 'create', absolutePath: DISPLAY_ROOT, isDirectory: true }
+    recreate: CREATE_DISPLAY_ROOT
   },
   {
+    finding: 'C7-01',
     change: 'sparse ancestor replacement and later ancestor rename-to',
-    remove: [DELETE_ANCESTOR, { kind: 'create', absolutePath: ANCESTOR, isDirectory: true }],
+    remove: [DELETE_ANCESTOR, CREATE_ANCESTOR],
     oldRootContents: ['p', 'e'],
     recreate: {
       kind: 'rename',
@@ -103,14 +115,22 @@ it.each([
       absolutePath: ANCESTOR,
       isDirectory: true
     }
+  },
+  {
+    finding: 'C8-01',
+    change: 'a standalone overflow after an unreported recreation',
+    remove: [DELETE_ANCESTOR],
+    oldRootContents: ['e'],
+    recreate: null
   }
 ] satisfies {
+  finding: string
   change: string
   remove: FsChangeEvent[]
   oldRootContents: string[]
-  recreate: FsChangeEvent
+  recreate: FsChangeEvent | null
 }[])(
-  'C7-01 recovers a derived display root after $change',
+  '$finding recovers a derived display root after $change',
   async ({ remove, oldRootContents, recreate }) => {
     const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [SIBLING], {
       displayRootPath: DISPLAY_ROOT
@@ -155,7 +175,7 @@ it.each([
     reads.started.length = 0
 
     act(() => {
-      deliver([recreate, OVERFLOW])
+      deliver(recreate ? [recreate, OVERFLOW] : [OVERFLOW])
       vi.advanceTimersByTime(0)
     })
     await answer(takeRead(ROOT), ['p', 'e'])
@@ -169,7 +189,10 @@ it.each([
   }
 )
 
-it('C7-01 relists an uncached display root after fencing its outstanding first read without publication', async () => {
+it.each([
+  { finding: 'C7-01', recovery: 'ancestor creation', events: [CREATE_ANCESTOR, OVERFLOW] },
+  { finding: 'C8-01', recovery: 'standalone overflow', events: [OVERFLOW] }
+])('$finding recovers an uncached first read with $recovery', async ({ events }) => {
   const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [], { displayRootPath: DISPLAY_ROOT })
   await answer(takeRead(ROOT), ['p'])
   const cache = hook.result.current.dirCache
@@ -195,7 +218,7 @@ it('C7-01 relists an uncached display root after fencing its outstanding first r
   expect(reads.started).toEqual([ROOT, DISPLAY_ROOT])
 
   act(() => {
-    deliver([{ kind: 'create', absolutePath: ANCESTOR, isDirectory: true }, OVERFLOW])
+    deliver(events)
     vi.advanceTimersByTime(0)
   })
   await answer(takeRead(ROOT), ['p'])
@@ -205,4 +228,67 @@ it('C7-01 relists an uncached display root after fencing its outstanding first r
     'fresh.ts'
   ])
   expect(hook.result.current.loadingDirPaths.size).toBe(0)
+})
+
+it('C8-02 holds the stale cached child across delete, create and an old file event', async () => {
+  const { hook } = mountWatchedWorkspace(ROOT)
+  await answer(takeRead(ROOT), ['p'])
+  act(() => {
+    void hook.result.current.loadDir(DISPLAY_ROOT, 1)
+  })
+  await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
+  const cache = hook.result.current.dirCache
+  expect(cache[ANCESTOR]).toBeUndefined()
+  reads.started.length = 0
+
+  act(() => {
+    deliver([DELETE_ANCESTOR], [CREATE_ANCESTOR], [DELETE_CHILD_FILE])
+    expect(hook.result.current.dirCache).toBe(cache)
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), ['p'])
+  expect(reads.started).toEqual([ROOT])
+  expect(reads.pending.size).toBe(0)
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+  expect(hook.result.current.loadingDirPaths.size).toBe(0)
+})
+
+it('C8-02 holds the removed stored expansion until explicit re-expansion', async () => {
+  const heldExpansion = new Set([DISPLAY_ROOT])
+  const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [DISPLAY_ROOT], { heldExpansion })
+  await answer(takeRead(ROOT), ['p'])
+  act(() => {
+    void hook.result.current.loadDir(DISPLAY_ROOT, 1)
+  })
+  await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
+  reads.started.length = 0
+
+  act(() => {
+    deliver([DELETE_ANCESTOR])
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), [])
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+  expect(hook.result.current.effectiveExpanded).toBe(heldExpansion)
+  expect(useAppStore.getState().expandedDirs[worktreeId].has(DISPLAY_ROOT)).toBe(false)
+
+  act(() => {
+    deliver([CREATE_ANCESTOR, CREATE_DISPLAY_ROOT, OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), ['p'])
+  expect(reads.started).toEqual([ROOT, ROOT])
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+
+  act(() => {
+    useAppStore.setState({ expandedDirs: { [worktreeId]: new Set([DISPLAY_ROOT]) } })
+  })
+  hook.rerender({})
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), ['p'])
+  await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+  expect(reads.started).toEqual([ROOT, ROOT, ROOT, DISPLAY_ROOT])
 })

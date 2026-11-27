@@ -35,10 +35,10 @@ export function useWatchedTree(
   { heldExpansion, displayRootPath }: WatchedTreeOptions = {}
 ) {
   const storeExpanded = useAppStore((s) => s.expandedDirs[worktreeId])
-  const expanded = storeExpanded ?? NO_EXPANDED
+  const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
   const effectiveExpanded = useMemo(
-    () => heldExpansion ?? getExplorerEffectiveExpanded(expanded, displayRootPath ?? null),
-    [displayRootPath, expanded, heldExpansion]
+    () => getExplorerEffectiveExpanded(expanded, displayRootPath ?? null),
+    [displayRootPath, expanded]
   )
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, worktreeId)
   useFileExplorerWatch({
@@ -46,7 +46,8 @@ export function useWatchedTree(
     activeWorktreeId: worktreeId,
     dirCache: tree.dirCache,
     setDirCache: tree.setDirCache,
-    expanded: effectiveExpanded,
+    expanded,
+    derivedDisplayRoot: effectiveExpanded === expanded ? null : (displayRootPath ?? null),
     setSelectedPath: IGNORE_SELECTION,
     refreshDir: tree.refreshDir,
     refreshTree: tree.refreshTree,
@@ -79,7 +80,9 @@ export function mountWatchedWorkspace(
     activeWorktreeId: worktreeId,
     expandedDirs: { [worktreeId]: new Set(expanded) }
   })
-  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath, options))
+  const hook = renderHook((props) => useWatchedTree(worktreeId, worktreePath, props), {
+    initialProps: options
+  })
   act(() => hook.result.current.resetAndLoad())
   return { hook, worktreeId }
 }
