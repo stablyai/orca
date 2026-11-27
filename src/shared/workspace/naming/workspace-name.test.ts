@@ -72,9 +72,9 @@ describe('slugifyForWorkspaceName', () => {
     ['Cafe\u0301’s menu', 'cafes-menu'],
     ['Straße cleanup', 'strasse-cleanup'],
     ['Łódź parser', 'lodz-parser'],
-    ['Fix 日本語 bug', 'fix-bug'],
-    ['Fix й bug', 'fix-bug'],
-    ['Исправить баг', '']
+    ['Fix 日本語 bug', 'fix-日本語-bug'],
+    ['Fix й bug', 'fix-й-bug'],
+    ['Исправить баг', 'исправить-баг']
   ])('%s -> %s', (input, slug) => {
     expect(slugifyForWorkspaceName(input)).toBe(slug)
   })
