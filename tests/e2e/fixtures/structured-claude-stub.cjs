@@ -88,6 +88,10 @@ function startTurn(frame) {
     })
     return
   }
+  if (prompt.includes('fgstream')) {
+    streamTurn()
+    return
+  }
   turnTimer = setTimeout(
     () => {
       turnTimer = null
@@ -133,11 +137,53 @@ function startTurn(frame) {
   )
 }
 
+// Scratch rig: a long streamed text turn (partial-message deltas ~20/s), like a real agent writing a reply.
+function streamTurn() {
+  const messageId = randomUUID()
+  const ev = (event) =>
+    write({ type: 'stream_event', event, session_id: sessionId, parent_tool_use_id: null, uuid: randomUUID() })
+  ev({
+    type: 'message_start',
+    message: { model: 'claude-fake', id: messageId, type: 'message', role: 'assistant', content: [], stop_reason: null, usage: { input_tokens: 2, output_tokens: 1 } }
+  })
+  ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+  const until = Date.now() + Number(process.env.FG_STREAM_MS ?? 150_000)
+  let text = ''
+  let n = 0
+  const tick = setInterval(() => {
+    n += 1
+    const delta = `word${n} streamed text chunk. `
+    text += delta
+    ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: delta } })
+    if (Date.now() < until) {
+      return
+    }
+    clearInterval(tick)
+    turnTimer = null
+    ev({ type: 'content_block_stop', index: 0 })
+    ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: n } })
+    ev({ type: 'message_stop' })
+    write({
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: { id: messageId, role: 'assistant', model: 'claude-fake', content: [{ type: 'text', text }] }
+    })
+    write({ type: 'result', subtype: 'success', uuid: randomUUID(), session_id: sessionId, is_error: false, terminal_reason: 'completed', result: 'done' })
+  }, 50)
+  turnTimer = { stream: tick }
+}
+
 function interruptTurn() {
   if (!turnTimer) {
     return
   }
-  clearTimeout(turnTimer)
+  if (turnTimer.stream) {
+    clearInterval(turnTimer.stream)
+  } else {
+    clearTimeout(turnTimer)
+  }
   turnTimer = null
   write({
     type: 'result',
