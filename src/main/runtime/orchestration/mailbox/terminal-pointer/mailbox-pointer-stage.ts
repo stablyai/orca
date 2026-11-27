@@ -54,7 +54,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       db,
       args.mailboxHandle,
       args.messages,
-      args.deps.getMessageWaiters(args.mailboxHandle)
+      args.deps.waiters.get(args.mailboxHandle)
     )
   ) {
     return
