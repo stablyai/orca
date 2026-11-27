@@ -148,21 +148,18 @@ export function useFileExplorerWatch({
   const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
 
   // Keep handler values in refs to avoid listener resubscription on every render.
-  // Keys purged since the last rendered cache. Until React commits them, dirCacheRef and
-  // expandedRef still list the purged dirs, so a later batch or full refresh must not read them.
-  const purgedSinceRenderRef = useRef(new Set<string>())
+  // A purge can publish cache and expansion independently.
+  const purgedCacheKeysRef = useRef(new Set<string>())
+  const purgedExpandedKeysRef = useRef(new Set<string>())
   const dirCacheRef = useRef(dirCache)
-  if (dirCacheRef.current !== dirCache) {
-    purgedSinceRenderRef.current = new Set()
-  }
-  dirCacheRef.current = dirCache
-  useEffect(() => {
-    const purgedSinceRender = purgedSinceRenderRef
-    return () => purgedSinceRender.current.clear()
-  }, [])
-
   const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
+  useEffect(
+    () => () => {
+      purgedCacheKeysRef.current.clear()
+      purgedExpandedKeysRef.current.clear()
+    },
+    []
+  )
 
   const inlineInputRef = useRef(inlineInput)
   inlineInputRef.current = inlineInput
@@ -173,11 +170,19 @@ export function useFileExplorerWatch({
   const isNativeDragOverRef = useRef(isNativeDragOver)
   isNativeDragOverRef.current = isNativeDragOver
 
-  // Committed values only: a discarded render must not let an old wave pass admission.
+  // A discarded render must not retire purge keys or let an old wave pass admission.
   const committedRef = useRef({ activeWorktreeId, worktreePath, rightSidebarOpen })
   const refreshDirRef = useRef(refreshDir)
   const refreshTreeRef = useRef(refreshTree)
   useLayoutEffect(() => {
+    if (dirCacheRef.current !== dirCache) {
+      purgedCacheKeysRef.current.clear()
+      dirCacheRef.current = dirCache
+    }
+    if (expandedRef.current !== expanded) {
+      purgedExpandedKeysRef.current.clear()
+      expandedRef.current = expanded
+    }
     committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen }
     refreshTreeRef.current = refreshTree
     refreshDirRef.current = refreshDir
@@ -233,14 +238,14 @@ export function useFileExplorerWatch({
       refreshTree: (options) =>
         refreshTreeRef.current({
           ...options,
-          skipDir: (dirPath) => purgedSinceRenderRef.current.has(dirPath)
+          skipDir: (dirPath) => purgedExpandedKeysRef.current.has(dirPath)
         }),
       refreshDir: (dirPath) => refreshDirRef.current(dirPath),
       // Expanded paths must exactly match resolved cache keys or full refresh may falsely claim coverage; normalize only the root.
       isCoveredByFullRefresh: (dirPath) =>
         normalizeRuntimePathForComparison(dirPath) ===
           normalizeRuntimePathForComparison(currentWorktreePath) ||
-        expandedRef.current.has(dirPath),
+        (expandedRef.current.has(dirPath) && !purgedExpandedKeysRef.current.has(dirPath)),
       dirConcurrency: fileExplorerRefreshConcurrency(owner),
       getLoadSession,
       isAdmissible: () =>
@@ -274,20 +279,17 @@ export function useFileExplorerWatch({
 
     /** The cache and expansion as of every purge applied so far, rendered or not. */
     const currentTreeView = (): { cache: Record<string, DirCache>; expanded: Set<string> } => {
-      const purgedKeys = purgedSinceRenderRef.current
-      if (purgedKeys.size === 0) {
-        return { cache: dirCacheRef.current, expanded: expandedRef.current }
-      }
-      const isPurged = (dirPath: string): boolean => purgedKeys.has(dirPath)
-      const cache: Record<string, DirCache> = {}
-      for (const [dirPath, listing] of Object.entries(dirCacheRef.current)) {
-        if (!isPurged(dirPath)) {
-          cache[dirPath] = listing
-        }
-      }
+      const purgedCacheKeys = purgedCacheKeysRef.current
+      const purgedExpandedKeys = purgedExpandedKeysRef.current
       return {
-        cache,
-        expanded: new Set([...expandedRef.current].filter((dirPath) => !isPurged(dirPath)))
+        cache: purgedCacheKeys.size
+          ? Object.fromEntries(
+              Object.entries(dirCacheRef.current).filter(([key]) => !purgedCacheKeys.has(key))
+            )
+          : dirCacheRef.current,
+        expanded: purgedExpandedKeys.size
+          ? new Set([...expandedRef.current].filter((key) => !purgedExpandedKeys.has(key)))
+          : expandedRef.current
       }
     }
 
@@ -308,13 +310,16 @@ export function useFileExplorerWatch({
           isDirLoadOutstanding
         })
         if (purged) {
-          const purgedKeys = purgedSinceRenderRef.current
-          for (const key of purged.removedKeys) {
-            purgedKeys.add(key)
+          for (const key of purged.purgedCacheKeys) {
+            purgedCacheKeysRef.current.add(key)
+          }
+          for (const key of purged.purgedExpandedKeys) {
+            purgedExpandedKeysRef.current.add(key)
           }
           // A dir this batch reads afresh is listed again once that read commits.
           for (const key of purged.rereadKeys) {
-            purgedKeys.delete(key)
+            purgedCacheKeysRef.current.delete(key)
+            purgedExpandedKeysRef.current.delete(key)
           }
         }
         consumeCoverageDebt()

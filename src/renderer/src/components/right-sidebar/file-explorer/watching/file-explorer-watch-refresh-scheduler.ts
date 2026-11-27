@@ -51,9 +51,7 @@ export function createFileExplorerWatchRefreshScheduler({
   let timer: ReturnType<typeof setTimeout> | null = null
   let inFlight: Promise<void> | null = null
   let disposed = false
-  // Cancellations made while a wave runs; its drained dirs check them just before reading.
-  let fenceSeq = 0
-  const fences: { seq: number; matches: (dirPath: string) => boolean }[] = []
+  let activeWaveWaitingDirs: Set<string> | null = null
 
   function arm(): void {
     if (timer !== null) {
@@ -70,7 +68,7 @@ export function createFileExplorerWatchRefreshScheduler({
 
   function run(): void {
     const full = pendingFull
-    const dirs = Array.from(pendingDirs.values())
+    const waitingDirs = new Set(pendingDirs.values())
     const drainedSession = pendingSession
     pendingFull = false
     pendingDirs.clear()
@@ -80,9 +78,6 @@ export function createFileExplorerWatchRefreshScheduler({
     }
     const waveSession = drainedSession
     const waveToken = getWaveToken()
-    const drainedAt = fenceSeq
-    const isFenced = (dirPath: string): boolean =>
-      fences.some((fence) => fence.seq > drainedAt && fence.matches(dirPath))
     // One fence for every read this wave starts: same session, not disposed, tree still owned.
     const canStartRead = (): boolean =>
       !disposed && getLoadSession() === waveSession && isAdmissible()
@@ -93,9 +88,10 @@ export function createFileExplorerWatchRefreshScheduler({
       return
     }
 
+    activeWaveWaitingDirs = waitingDirs
     const started = (async () => {
       // Snapshot coverage before refreshTree reads the live expanded set; later expansions still need pending reads.
-      const covered = full ? new Set(dirs.filter(isCoveredByFullRefresh)) : null
+      const covered = full ? Array.from(waitingDirs).filter(isCoveredByFullRefresh) : []
       let outcome: FileExplorerTreeRefreshOutcome | null = null
       if (full) {
         let settlement: FileExplorerFullRefreshSettlement = 'dropped'
@@ -107,15 +103,17 @@ export function createFileExplorerWatchRefreshScheduler({
         }
       }
       // Retry covered dirs after supersession, but drop them after root transport failure to avoid dead timeouts blocking recovery.
-      const outstanding =
-        outcome === 'root-unreadable'
-          ? []
-          : covered && outcome === 'refreshed'
-            ? dirs.filter((dirPath) => !covered.has(dirPath))
-            : dirs
+      if (outcome === 'root-unreadable') {
+        return
+      }
+      if (outcome === 'refreshed') {
+        for (const dirPath of covered) {
+          waitingDirs.delete(dirPath)
+        }
+      }
       // Stop queued reads on dispose before live refreshDir refs bind them to another worktree.
-      await forEachWithConcurrency(outstanding, dirConcurrency, (dirPath) =>
-        canStartRead() && !isFenced(dirPath) ? refreshDir(dirPath) : Promise.resolve()
+      await forEachWithConcurrency(Array.from(waitingDirs), dirConcurrency, (dirPath) =>
+        waitingDirs.delete(dirPath) && canStartRead() ? refreshDir(dirPath) : Promise.resolve()
       )
     })()
     inFlight = started
@@ -126,7 +124,8 @@ export function createFileExplorerWatchRefreshScheduler({
       .finally(() => {
         if (inFlight === started) {
           inFlight = null
-          fences.length = 0
+          waitingDirs.clear()
+          activeWaveWaitingDirs = null
         }
         if (!disposed && (pendingFull || pendingDirs.size > 0)) {
           arm()
@@ -172,8 +171,12 @@ export function createFileExplorerWatchRefreshScheduler({
           pendingDirs.delete(key)
         }
       }
-      if (inFlight !== null) {
-        fences.push({ seq: ++fenceSeq, matches })
+      if (activeWaveWaitingDirs) {
+        for (const dirPath of activeWaveWaitingDirs) {
+          if (matches(dirPath)) {
+            activeWaveWaitingDirs.delete(dirPath)
+          }
+        }
       }
     },
     requestDirRefresh: (dirPath: string) => {
@@ -194,6 +197,7 @@ export function createFileExplorerWatchRefreshScheduler({
       pendingFull = false
       pendingDirs.clear()
       pendingSession = null
+      activeWaveWaitingDirs?.clear()
       return discardedWork
     }
   }

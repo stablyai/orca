@@ -26,8 +26,13 @@ export function captureFsListeners(listeners: ((payload: FsChangedPayload) => vo
 }
 
 /** The Files pane's tree and watch, wired as the pane state wires them. */
-export function useWatchedTree(worktreeId: string, worktreePath: string) {
-  const expanded = useAppStore((s) => s.expandedDirs[worktreeId]) ?? NO_EXPANDED
+export function useWatchedTree(
+  worktreeId: string,
+  worktreePath: string,
+  heldExpansion?: Set<string>
+) {
+  const storeExpanded = useAppStore((s) => s.expandedDirs[worktreeId])
+  const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
   const tree = useFileExplorerTree(worktreePath, expanded, worktreeId)
   useFileExplorerWatch({
     worktreePath,
@@ -54,7 +59,11 @@ export function useWatchedTree(worktreeId: string, worktreePath: string) {
 let mounts = 0
 
 /** A fresh local workspace per mount: kept tree snapshots are module state and must not cross tests. */
-export function mountWatchedWorkspace(worktreePath: string, expanded: string[] = []) {
+export function mountWatchedWorkspace(
+  worktreePath: string,
+  expanded: string[] = [],
+  heldExpansion?: Set<string>
+) {
   const repoId = `R${++mounts}`
   const worktreeId = `${repoId}::${worktreePath}`
   useAppStore.setState({
@@ -63,7 +72,7 @@ export function mountWatchedWorkspace(worktreePath: string, expanded: string[] =
     activeWorktreeId: worktreeId,
     expandedDirs: { [worktreeId]: new Set(expanded) }
   })
-  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath))
+  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath, heldExpansion))
   act(() => hook.result.current.resetAndLoad())
   return { hook, worktreeId }
 }

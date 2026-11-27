@@ -25,21 +25,18 @@ export type FileExplorerDirLoadTracker = {
   findOutstanding: (dirPath: string) => string | undefined
   /** Supersedes every read of a matching dir; returns the dirs that had one outstanding. */
   invalidateSubtree: (matches: (dirPath: string) => boolean) => string[]
-  /** Records invalidations until `end()`, so dirs captured before an await can be dropped. */
-  watchInvalidations: () => FileExplorerDirInvalidationWatch
+  /** Tracks invalidations of the dirs captured before an await, until `end()`. */
+  watchInvalidations: (candidatePaths: readonly string[]) => FileExplorerDirInvalidationWatch
   reset: () => void
 }
 
 export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
   let session = 0
-  // Revisions outlive their reads so late completions are rejected; only outstanding reads are demand.
-  const revisionsByDir = new Map<string, number>()
+  let nextRevision = 0
   const outstandingRevisionByDir = new Map<string, number>()
   // Outstanding dirs by comparison key: equivalent spellings (Windows case) share one entry.
   const outstandingByKey = new Map<string, Set<string>>()
-  let invalidationSeq = 0
-  let activeWatches = 0
-  const invalidations: { seq: number; matches: (dirPath: string) => boolean }[] = []
+  const activeWatches = new Map<Set<string>, Set<string>>()
 
   const markOutstanding = (dirPath: string, revision: number): void => {
     outstandingRevisionByDir.set(dirPath, revision)
@@ -51,28 +48,24 @@ export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
       outstandingByKey.set(key, new Set([dirPath]))
     }
   }
-  const clearOutstanding = (dirPath: string): boolean => {
-    if (!outstandingRevisionByDir.delete(dirPath)) {
-      return false
-    }
+  const clearOutstanding = (dirPath: string): void => {
+    outstandingRevisionByDir.delete(dirPath)
     const key = normalizeRuntimePathForComparison(dirPath)
     const spellings = outstandingByKey.get(key)
     spellings?.delete(dirPath)
     if (spellings?.size === 0) {
       outstandingByKey.delete(key)
     }
-    return true
   }
 
   return {
     begin: (dirPath) => {
-      const revision = (revisionsByDir.get(dirPath) ?? 0) + 1
-      revisionsByDir.set(dirPath, revision)
+      const revision = ++nextRevision
       markOutstanding(dirPath, revision)
       return { dirPath, revision, session }
     },
     isCurrent: (token) =>
-      token.session === session && revisionsByDir.get(token.dirPath) === token.revision,
+      token.session === session && outstandingRevisionByDir.get(token.dirPath) === token.revision,
     getSession: () => session,
     isSessionCurrent: (snapshot) => snapshot === session,
     finish: (token) => {
@@ -88,46 +81,48 @@ export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
       return spellings?.values().next().value
     },
     invalidateSubtree: (matches) => {
-      invalidationSeq++
-      if (activeWatches > 0) {
-        invalidations.push({ seq: invalidationSeq, matches })
+      for (const [candidates, invalidated] of activeWatches) {
+        for (const dirPath of candidates) {
+          if (matches(dirPath)) {
+            candidates.delete(dirPath)
+            invalidated.add(dirPath)
+          }
+        }
       }
       const outstanding: string[] = []
-      for (const [dirPath, revision] of revisionsByDir) {
+      for (const dirPath of outstandingRevisionByDir.keys()) {
         if (matches(dirPath)) {
-          revisionsByDir.set(dirPath, revision + 1)
-          if (clearOutstanding(dirPath)) {
-            outstanding.push(dirPath)
-          }
+          clearOutstanding(dirPath)
+          outstanding.push(dirPath)
         }
       }
       return outstanding
     },
-    watchInvalidations: () => {
-      activeWatches++
-      const since = invalidationSeq
-      let ended = false
+    watchInvalidations: (candidatePaths) => {
+      const candidates = new Set(candidatePaths)
+      const invalidated = new Set<string>()
+      if (candidates.size > 0) {
+        activeWatches.set(candidates, invalidated)
+      }
       return {
-        invalidatedSince: (dirPath) =>
-          invalidations.some((entry) => entry.seq > since && entry.matches(dirPath)),
+        invalidatedSince: (dirPath) => invalidated.has(dirPath),
         end: () => {
-          if (ended) {
-            return
-          }
-          ended = true
-          activeWatches--
-          // Kept only while some watch may still ask; a quiet tree holds none.
-          if (activeWatches === 0) {
-            invalidations.length = 0
-          }
+          activeWatches.delete(candidates)
+          candidates.clear()
+          invalidated.clear()
         }
       }
     },
     reset: () => {
       session += 1
-      revisionsByDir.clear()
+      nextRevision = 0
       outstandingRevisionByDir.clear()
       outstandingByKey.clear()
+      for (const [candidates, invalidated] of activeWatches) {
+        candidates.clear()
+        invalidated.clear()
+      }
+      activeWatches.clear()
     }
   }
 }

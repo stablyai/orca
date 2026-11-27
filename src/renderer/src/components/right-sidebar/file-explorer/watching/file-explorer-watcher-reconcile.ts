@@ -41,22 +41,22 @@ export function createSubtreeMatcher(
   }
 }
 
-export function purgeDirCacheSubtrees(
+export function purgeDirCacheEntries(
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>,
-  deletedPaths: ReadonlySet<string>,
-  snapshot?: { cache: Record<string, DirCache>; keys: readonly string[] },
-  keep?: (key: string) => boolean
-): void {
-  if (deletedPaths.size === 0) {
-    return
-  }
-  const inSubtree = createSubtreeMatcher(deletedPaths)
+  shouldPurge: (dirPath: string) => boolean,
+  snapshot: { cache: Record<string, DirCache>; keys: readonly string[] }
+): Set<string> {
+  const purged = new Set(snapshot.keys.filter(shouldPurge))
   setDirCache((prev) => {
+    if (prev === snapshot.cache && purged.size === 0) {
+      return prev
+    }
     let changed = false
     const next: Record<string, DirCache> = {}
-    const keys = prev === snapshot?.cache ? snapshot.keys : Object.keys(prev)
+    const fromSnapshot = prev === snapshot.cache
+    const keys = fromSnapshot ? snapshot.keys : Object.keys(prev)
     for (const key of keys) {
-      if (inSubtree(key) && !keep?.(key)) {
+      if (fromSnapshot ? purged.has(key) : shouldPurge(key)) {
         changed = true
       } else {
         next[key] = prev[key]
@@ -64,30 +64,27 @@ export function purgeDirCacheSubtrees(
     }
     return changed ? next : prev
   })
+  return purged
 }
 
 // Purge expanded descendants from Zustand after external deletion to prevent phantom folders.
 
-export function purgeExpandedDirsSubtrees(
+export function purgeExpandedDirs(
   worktreeId: string,
-  deletedPaths: ReadonlySet<string>,
-  keep?: (dirPath: string) => boolean
-): void {
-  if (deletedPaths.size === 0) {
-    return
-  }
-  const inSubtree = createSubtreeMatcher(deletedPaths)
-  const shouldPurge = (dirPath: string): boolean => inSubtree(dirPath) && !keep?.(dirPath)
+  shouldPurge: (dirPath: string) => boolean,
+  snapshot?: ReadonlySet<string>
+): Set<string> {
+  const purged = new Set(snapshot ? [...snapshot].filter(shouldPurge) : [])
   useAppStore.setState((state) => {
     const current = state.expandedDirs[worktreeId]
-    if (!current) {
+    if (!current || (current === snapshot && purged.size === 0)) {
       return state
     }
 
     const next = new Set<string>()
     let changed = false
     for (const dirPath of current) {
-      if (shouldPurge(dirPath)) {
+      if (current === snapshot ? purged.has(dirPath) : shouldPurge(dirPath)) {
         changed = true
       } else {
         next.add(dirPath)
@@ -100,6 +97,7 @@ export function purgeExpandedDirsSubtrees(
 
     return { expandedDirs: { ...state.expandedDirs, [worktreeId]: next } }
   })
+  return purged
 }
 
 // Drop deleted reveal targets so reveal cannot expand stale ancestors.
@@ -256,20 +254,22 @@ export function applyUnownedFileExplorerCleanup(
   }
   const { removedRoots: roots, recreatedRoots } = batch.resolve()
   // A replaced folder keeps only what the batch recreated.
-  purgeExpandedDirsSubtrees(
-    worktreeId,
-    recreatedRoots,
-    (dirPath) => batch.fateOf(dirPath) === 'recreated'
-  )
+  const isRemoved = createSubtreeMatcher(roots)
+  if (roots.size || recreatedRoots.size) {
+    const inRecreatedTree = createSubtreeMatcher(recreatedRoots)
+    purgeExpandedDirs(
+      worktreeId,
+      (dirPath) =>
+        isRemoved(dirPath) || (inRecreatedTree(dirPath) && batch.fateOf(dirPath) !== 'recreated')
+    )
+  }
   if (roots.size === 0) {
     return
   }
-  purgeExpandedDirsSubtrees(worktreeId, roots)
   for (const root of roots) {
     clearStalePendingReveal(worktreeId, root)
   }
   if (setSelectedPath) {
-    const isRemoved = createSubtreeMatcher(roots)
     setSelectedPath((prev) => (prev && isRemoved(prev) ? null : prev))
   }
 }

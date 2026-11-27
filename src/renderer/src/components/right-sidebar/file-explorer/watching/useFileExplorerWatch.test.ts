@@ -742,6 +742,90 @@ describe('successive batches before the cache renders', () => {
     await answer(takeRead('/r/p'), ['c'])
     expect(names(hook, '/r/p')).toEqual(['c'])
   })
+
+  it.each([
+    ['deletion', [{ kind: 'delete', absolutePath: '/r/p' }]],
+    [
+      'replacement',
+      [
+        { kind: 'delete', absolutePath: '/r/p' },
+        { kind: 'create', absolutePath: '/r/p', isDirectory: true }
+      ]
+    ]
+  ] satisfies [string, FsChangeEvent[]][])(
+    'suppresses a sparse ancestor %s before publication and reads a recreated descendant',
+    async (_, firstBatch) => {
+      const { hook, worktreeId } = mountWorkspace('/r', ['/r/p/c', '/r/e'])
+      await answer(takeRead('/r'), ['p', 'e'])
+      act(() => {
+        void hook.result.current.loadDir('/r/p/c', 1)
+        void hook.result.current.loadDir('/r/e', 0)
+      })
+      await answer(takeRead('/r/p/c'), ['old.ts'])
+      await answer(takeRead('/r/e'), ['sibling.ts'])
+      expect(hook.result.current.dirCache['/r/p']).toBeUndefined()
+      reads.started.length = 0
+
+      await emitInOneTurn('/r', [firstBatch, [{ kind: 'delete', absolutePath: '/r/p/c/old.ts' }]])
+      await answer(takeRead('/r'), ['e'])
+      expectChildNeverRead(hook)
+      expect(names(hook, '/r/e')).toEqual(['sibling.ts'])
+      expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/e'])
+
+      await emit('/r', [
+        { kind: 'create', absolutePath: '/r/p', isDirectory: true },
+        { kind: 'create', absolutePath: '/r/p/c', isDirectory: true }
+      ])
+      await answer(takeRead('/r'), ['p', 'e'])
+      act(() => {
+        void hook.result.current.loadDir('/r/p/c', 1)
+      })
+      await answer(takeRead('/r/p/c'), ['new.ts'])
+      expect(names(hook, '/r/p/c')).toEqual(['new.ts'])
+    }
+  )
+})
+
+describe('independent cache and expansion publications', () => {
+  it('reads a recreated and re-expanded directory after an expansion-only purge publishes', async () => {
+    const path = '/r/p/c'
+    const { hook, worktreeId } = mountWorkspace('/r', [path])
+    await answer(takeRead('/r'), ['p'])
+    const cache = hook.result.current.dirCache
+
+    await emit('/r', [{ kind: 'delete', absolutePath: path }])
+    expect(hook.result.current.dirCache).toBe(cache)
+    expect(useAppStore.getState().expandedDirs[worktreeId].has(path)).toBe(false)
+
+    await emit('/r', [{ kind: 'create', absolutePath: path, isDirectory: true }])
+    act(() => {
+      useAppStore.setState({ expandedDirs: { [worktreeId]: new Set([path]) } })
+    })
+    expect(hook.result.current.dirCache).toBe(cache)
+    await emit('/r', [{ kind: 'overflow', absolutePath: '/r' }])
+    await answer(takeRead('/r'), ['p'])
+    await answer(takeRead(path), ['new.ts'])
+    expect(names(hook, path)).toEqual(['new.ts'])
+  })
+
+  it('skips stale expansion after the cache alone publishes the purge', async () => {
+    const path = '/r/p/c'
+    const { hook, worktreeId } = mountWorkspace('/r', [path], new Set([path]))
+    await answer(takeRead('/r'), ['p'])
+    act(() => {
+      void hook.result.current.loadDir(path, 1)
+    })
+    await answer(takeRead(path), ['old.ts'])
+    reads.started.length = 0
+
+    await emit('/r', [{ kind: 'delete', absolutePath: path }])
+    expect(hook.result.current.dirCache[path]).toBeUndefined()
+    expect(useAppStore.getState().expandedDirs[worktreeId].has(path)).toBe(false)
+    await emit('/r', [{ kind: 'overflow', absolutePath: '/r' }])
+    await answer(takeRead('/r'), ['p'])
+    expect(reads.started).toEqual(['/r'])
+    expect(hook.result.current.dirCache[path]).toBeUndefined()
+  })
 })
 
 describe('coverage debt', () => {

@@ -287,7 +287,7 @@
 2 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerSelection.ts
 2 src/renderer/src/components/right-sidebar/file-explorer/tree/useFileExplorerTree.ts
 2 src/renderer/src/components/right-sidebar/file-explorer/tree/useFileExplorerVisibleRowProjection.ts
-7 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts
+4 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/creation/use-create-pull-request-field-generation.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/creation/useCreatePullRequestDialogFields.ts
 1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions.tsx

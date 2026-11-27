@@ -228,7 +228,7 @@ export function useFileExplorerTree(
       const refreshSession = dirLoadTrackerRef.current.getSession()
       rootReadFailedRef.current = false
       // Dirs captured here have no token while the root is read; a delete meanwhile must still drop them.
-      const invalidations = dirLoadTrackerRef.current.watchInvalidations()
+      const invalidations = dirLoadTrackerRef.current.watchInvalidations(capturedDirs)
       let rootLoadCompleted: boolean
       let recheckedDirs: string[]
       try {
