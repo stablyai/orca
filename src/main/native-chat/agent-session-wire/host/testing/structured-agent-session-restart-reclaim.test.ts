@@ -28,15 +28,17 @@ async function abandonedLaunch(failFirstReclaim: boolean) {
   })
   await rig.workingSend()
   await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
-  const previousRunStart = now + 60_000
-  now = previousRunStart
+  const previousRunStart = ++now
   rig.crashRestartHostProcess()
-  const offers = await rig.restartOffers()
+  const offers = await rig.host.restartResume.list()
   expect(offers).toHaveLength(1)
+  expect(offers[0]?.recordedAt).toBeLessThan(previousRunStart)
   // The run that just ended reserved it automatically, then died (within the lease).
   const capsule = new AgentSessionRecoveryCapsule(rig.root)
   expect(await capsule.beginResume(undefined, 'gone-run', now, true)).toHaveLength(1)
-  now += 60_000
+  // Replacing the test host does not kill the old host's in-process lease timer.
+  await rig.host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
+  now += 1
   rig.crashRestartHostProcess()
   if (failFirstReclaim) {
     const real = AgentSessionRecoveryCapsule.prototype.reclaimResumes
