@@ -35,6 +35,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
+import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
 import {
   applyWorkspaceSessionEntriesPatch,
   storedDifferently,
@@ -115,6 +116,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       options?: WindowSessionSetOptions
     ): WorkspaceSessionSetResult => {
       const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
+      // A renderer settling a close can send no snapshot; a whole-field replace must never pass
+      // nullish data to the save helpers, which call Object.keys on it (#18838).
+      if (!isWorkspaceSessionRecord(args)) {
+        console.warn('[session] ignored nullish session:set payload')
+        return { status: 'skipped' }
+      }
       const own = stored && windowSessionWrite(hostId, args, stored)
       if (!stored || !own) {
         return { status: 'skipped' }
@@ -152,11 +159,19 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     unkept?: Record<string, string[]>
   } => {
     const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
-    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored)
-    if (!stored || !own) {
+    if (!stored) {
       return { status: 'skipped' }
     }
-    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
+    const patch = toPatch(stored)
+    if (!isWorkspaceSessionRecord(patch)) {
+      console.warn('[session] ignored nullish session patch payload')
+      return { status: 'skipped' }
+    }
+    const own = windowSessionWrite(hostId, patch, stored)
+    if (!own) {
+      return { status: 'skipped' }
+    }
+    const args = windowSaveKeepingRelayOwnership(stored, patch, 'patch')
     const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries, withoutTeammateWindowView(view))
       : {
@@ -195,7 +210,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ipcMain.handle(
     'session:patch',
     (_event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
-      patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
+      return patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
     }
   )
 
@@ -209,6 +224,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
+      if (!isWorkspaceSessionRecord(args)) {
+        console.warn('[session] ignored nullish session:patch-entries payload')
+        return { status: 'skipped' }
+      }
       const { unkept, ...result } = patchWindowSession(
         (stored) => applyWorkspaceSessionEntriesPatch(stored, args),
         hostId,
