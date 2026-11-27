@@ -192,7 +192,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('../../../shared/bots/core/bot-lookup-index'),
         import('../../../shared/bots/groups/bot-group'),
         import('../../../shared/agent-session/view/chat-pane-address'),
-        import('../../../shared/workspace/identity/person-workspace-key')
+        import('../../../shared/workspace/identity/person-workspace-key'),
+        import('./mic-active-status')
       ]).then(
         ([
           { createNotificationDeliveryService: createService },
@@ -203,7 +204,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           { createBotLookupIndex },
           { isBotGroupMemberSession },
           { chatPaneKeySessionId },
-          { physicalWorkspaceOf }
+          { physicalWorkspaceOf },
+          { readMicActiveStatusForDelivery }
         ]) => {
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
@@ -217,9 +219,16 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               ? (payload) => runtime.dispatchMobileNotification(payload)
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
+            readMicActiveStatus: readMicActiveStatusForDelivery,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: (args, notificationOptions, settings) =>
-              deliverNativeNotification(args, notificationOptions, settings, runtime),
+            deliverNative: (args, notificationOptions, settings, deliveryOptions) =>
+              deliverNativeNotification(
+                args,
+                notificationOptions,
+                settings,
+                runtime,
+                deliveryOptions
+              ),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
