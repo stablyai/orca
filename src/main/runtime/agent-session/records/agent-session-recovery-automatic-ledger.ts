@@ -62,30 +62,46 @@ async function readLedger(capsulePath: string): Promise<AutomaticRestartLedger |
   }
 }
 
-function takenEntries(taken: AutomaticRestartLedger['taken']) {
-  return Object.entries(taken).flatMap(([sessionId, list]) =>
-    list.map((entry) => ({ sessionId, entry }))
-  )
+type TakenGroup = { sessionId: string; entries: AutomaticRestartLedger['taken'][string] }
+
+/** One cut's takes together: they expire and are shed as one, so a cut never keeps part of its
+ *  count (which would let it be taken again) while losing the rest. */
+function takenGroups(taken: AutomaticRestartLedger['taken']): TakenGroup[] {
+  const groups = new Map<string, TakenGroup>()
+  for (const [sessionId, list] of Object.entries(taken)) {
+    for (const entry of list) {
+      const key = `${sessionId}\u0000${entry.work}`
+      const group = groups.get(key) ?? { sessionId, entries: [] }
+      group.entries.push(entry)
+      groups.set(key, group)
+    }
+  }
+  return [...groups.values()]
 }
 
-/** Drops the oldest tenth; with `outsideWindowOnly`, never an entry that still counts toward the rate limit. */
+const newestOf = (group: TakenGroup) => Math.max(...group.entries.map((entry) => entry.at))
+
+function takenFrom(groups: readonly TakenGroup[]): AutomaticRestartLedger['taken'] {
+  const taken: AutomaticRestartLedger['taken'] = {}
+  for (const { sessionId, entries } of groups) {
+    taken[sessionId] = [...(taken[sessionId] ?? []), ...entries]
+  }
+  return taken
+}
+
+/** Drops the oldest tenth of cuts; with `outsideWindowOnly`, never a cut taken inside the
+ *  rate-limit window. A dropped cut has no takes left, so it falls back to the first-take rule. */
 function dropOldestTaken(
   taken: AutomaticRestartLedger['taken'],
   outsideWindowOnly: boolean
 ): AutomaticRestartLedger['taken'] {
-  const entries = takenEntries(taken).sort((a, b) => a.entry.at - b.entry.at)
-  const newest = entries.at(-1)?.entry.at ?? 0
+  const groups = takenGroups(taken).sort((a, b) => newestOf(a) - newestOf(b))
+  const newest = Math.max(0, ...groups.map(newestOf))
   const droppable = outsideWindowOnly
-    ? entries.filter(({ entry }) => newest - entry.at > AUTOMATIC_CONTINUATION_WINDOW_MS)
-    : entries
+    ? groups.filter((group) => newest - newestOf(group) > AUTOMATIC_CONTINUATION_WINDOW_MS)
+    : groups
   const dropped = new Set(droppable.slice(0, Math.ceil(droppable.length / 10)))
-  const kept: AutomaticRestartLedger['taken'] = {}
-  for (const item of entries) {
-    if (!dropped.has(item)) {
-      kept[item.sessionId] = [...(kept[item.sessionId] ?? []), item.entry]
-    }
-  }
-  return kept
+  return takenFrom(groups.filter((group) => !dropped.has(group)))
 }
 
 /** Offer ids can be 512 characters; shed the least harmful records first until the file fits well inside its read limit. Entries still inside the rate-limit window go last, so a crash loop stays bounded. */
@@ -94,9 +110,9 @@ function fitLedgerToReadLimit(ledger: AutomaticRestartLedger): AutomaticRestartL
   const exceeds = (limit: number): boolean => Buffer.byteLength(JSON.stringify(fitted)) > limit
   const tooLarge = (): boolean => exceeds(MAX_LEDGER_BYTES / 2)
   const oldTaken = (): boolean => {
-    const entries = takenEntries(fitted.taken)
-    const newest = Math.max(0, ...entries.map((item) => item.entry.at))
-    return entries.some(({ entry }) => newest - entry.at > AUTOMATIC_CONTINUATION_WINDOW_MS)
+    const groups = takenGroups(fitted.taken)
+    const newest = Math.max(0, ...groups.map(newestOf))
+    return groups.some((group) => newest - newestOf(group) > AUTOMATIC_CONTINUATION_WINDOW_MS)
   }
   while (tooLarge()) {
     if (oldTaken()) {
@@ -138,7 +154,9 @@ export function automaticallyContinuable(
   recordedSince = Number.NEGATIVE_INFINITY
 ): boolean {
   const taken = ledger.taken[marker.sessionId] ?? []
-  const takesOfCut = taken.filter((entry) => entry.work === cutOf(marker)).length
+  const ofCut = taken.filter((entry) => entry.work === cutOf(marker))
+  // A cut's takes expire together, with its newest.
+  const takesOfCut = ofCut.some((entry) => now - entry.at <= TAKEN_RETENTION_MS) ? ofCut.length : 0
   return (
     (takesOfCut > 0 || marker.recordedAt >= recordedSince) &&
     takesOfCut < AUTOMATIC_TAKES_PER_CUT &&
@@ -149,22 +167,37 @@ export function automaticallyContinuable(
   )
 }
 
+/** Records one automatic take of each marker's cut. A cut's takes are kept while its newest is
+ *  inside the retention, and expire together. */
 export function recordAutomaticContinuations(
   ledger: AutomaticRestartLedger,
   markers: readonly AgentSessionResumeMarker[],
   now: number
 ): AutomaticRestartLedger {
-  const taken: AutomaticRestartLedger['taken'] = {}
-  for (const [sessionId, entries] of Object.entries(ledger.taken)) {
-    const kept = entries.filter((entry) => now - entry.at <= TAKEN_RETENTION_MS)
-    if (kept.length > 0) {
-      taken[sessionId] = kept
-    }
-  }
+  const live = takenGroups(ledger.taken).filter(
+    (group) => now - newestOf(group) <= TAKEN_RETENTION_MS
+  )
+  const taken = takenFrom(live)
   for (const marker of markers) {
     taken[marker.sessionId] = [...(taken[marker.sessionId] ?? []), { at: now, work: cutOf(marker) }]
   }
   return { ...ledger, taken }
+}
+
+/** Call under the capsule's lock: counts one take of this cut, at the moment its continuation is
+ *  about to be sent. An unreadable ledger takes nothing (and nothing was reserved automatically). */
+export async function recordAutomaticTake(
+  capsulePath: string,
+  marker: AgentSessionResumeMarker,
+  now: number
+): Promise<void> {
+  const ledger = await readAutomaticReservationLedger(capsulePath)
+  if (ledger) {
+    await writeAutomaticRestartLedger(
+      capsulePath,
+      recordAutomaticContinuations(ledger, [marker], now)
+    )
+  }
 }
 
 /** A crash cut is read again while its chat stays held, giving the same offer; a dismissed one stays gone. */

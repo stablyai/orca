@@ -10,7 +10,8 @@ import {
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import {
   AUTOMATIC_CONTINUATION_WINDOW_MS,
-  readAutomaticReservationLedger
+  readAutomaticReservationLedger,
+  writeAutomaticRestartLedger
 } from './agent-session-recovery-automatic-ledger'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 
@@ -30,12 +31,27 @@ afterEach(async () => {
 })
 
 const MINUTE = 60_000
+/** Every reservation in these tests belongs to a gone run. */
+const GONE = { ours: () => false, before: Number.POSITIVE_INFINITY }
 const reserved = (markers: readonly { sessionId: string }[]) => markers.map((m) => m.sessionId)
 
-/** One launch: reclaim what a gone run reserved, then take what the ledger allows. */
-async function launch(startedAt: number, operationId: string) {
-  await capsule.reclaimResumes(startedAt)
-  return reserved(await capsule.beginResume(undefined, operationId, startedAt, true))
+/** One launch: reclaim what a gone run reserved, take what the ledger allows and, unless the run
+ *  dies first, send each (a take is counted at its send). */
+async function launch(startedAt: number, operationId: string, sends = true) {
+  await capsule.reclaimResumes(startedAt, GONE)
+  const taken = await capsule.beginResume(undefined, operationId, startedAt, true)
+  if (sends) {
+    for (const offer of taken) {
+      await capsule.recordAutomaticTake(offer, startedAt)
+    }
+  }
+  return reserved(taken)
+}
+
+async function send(markers: readonly AgentSessionResumeMarker[], at: number) {
+  for (const offer of markers) {
+    await capsule.recordAutomaticTake(offer, at)
+  }
 }
 
 describe('automatic restart continuation across a crash loop', () => {
@@ -108,7 +124,7 @@ describe('automatic restart continuation across a crash loop', () => {
   it('takes a chat at most three times in five minutes across its cuts', async () => {
     for (const offset of [0, 1, 2]) {
       // Each launch cut the chat again: a new cut each time.
-      await capsule.reclaimResumes(NOW + offset * MINUTE)
+      await capsule.reclaimResumes(NOW + offset * MINUTE, GONE)
       await capsule.record(
         [
           marker({
@@ -133,10 +149,10 @@ describe('automatic restart continuation across a crash loop', () => {
     // failure with the original offer.
     await capsule.record([marker()], NOW)
     const first = NOW + MINUTE
-    await capsule.reclaimResumes(first)
-    expect(
-      reserved(await capsule.beginResume(undefined, 'launch-a', first, { recordedSince: NOW }))
-    ).toEqual([SESSION])
+    await capsule.reclaimResumes(first, GONE)
+    const takenA = await capsule.beginResume(undefined, 'launch-a', first, { recordedSince: NOW })
+    expect(reserved(takenA)).toEqual([SESSION])
+    await send(takenA, first)
     await capsule.failResume(
       'launch-a',
       [
@@ -153,10 +169,62 @@ describe('automatic restart continuation across a crash loop', () => {
     )
     // The next launch's previous run started at T+1, after the cut was recorded.
     const second = NOW + 7 * MINUTE
-    await capsule.reclaimResumes(second)
+    await capsule.reclaimResumes(second, GONE)
     expect(
       reserved(await capsule.beginResume(undefined, 'launch-b', second, { recordedSince: first }))
     ).toEqual([SESSION])
+  })
+
+  it('does not spend the owed retry on a take that never reached its send', async () => {
+    await capsule.record([marker()], NOW)
+    // Launch A sends take one; launch B reserves take two but dies while it is still queued.
+    expect(await launch(NOW, 'launch-a')).toEqual([SESSION])
+    expect(await launch(NOW + 6 * MINUTE, 'launch-b', false)).toEqual([SESSION])
+    // Launch C, whose previous run started after the cut, still owes it its second take.
+    const c = NOW + 12 * MINUTE
+    await capsule.reclaimResumes(c, GONE)
+    expect(
+      reserved(
+        await capsule.beginResume(undefined, 'launch-c', c, { recordedSince: NOW + 6 * MINUTE })
+      )
+    ).toEqual([SESSION])
+  })
+
+  it("expires a cut's takes together, never leaving part of its count", async () => {
+    await capsule.record([marker()], NOW)
+    const DAY = 24 * 60 * MINUTE
+    expect(await launch(NOW, 'first')).toEqual([SESSION])
+    expect(await launch(NOW + DAY - MINUTE, 'second')).toEqual([SESSION])
+    // The first take is a day old, the second is not: both still count.
+    expect(await launch(NOW + DAY + 6 * MINUTE, 'third')).toEqual([])
+    // A day after the last, neither counts: the cut falls back to the first-take rule.
+    const later = NOW + 2 * DAY
+    await capsule.reclaimResumes(later, GONE)
+    expect(
+      reserved(await capsule.beginResume(undefined, 'old', later, { recordedSince: NOW + 1 }))
+    ).toEqual([])
+  })
+
+  it("keeps or drops a cut's takes as one when the ledger is trimmed for size", async () => {
+    const big = 'x'.repeat(400)
+    const taken: Record<string, { at: number; work: string }[]> = {}
+    for (let index = 0; index < 1600; index++) {
+      taken[`chat-${index}`] = [
+        { at: NOW + index, work: `turn:${big}${index}` },
+        { at: NOW + index + 1, work: `turn:${big}${index}` }
+      ]
+    }
+    await writeAutomaticRestartLedger(join(directory, 'agent-session-recovery.json'), {
+      taken,
+      passed: [],
+      dismissed: []
+    })
+    const kept = await readAutomaticReservationLedger(
+      join(directory, 'agent-session-recovery.json')
+    )
+    const counts = Object.values(kept?.taken ?? {}).map((list) => list.length)
+    expect(counts.length).toBeLessThan(1600)
+    expect(new Set(counts)).toEqual(new Set([2]))
   })
 
   it('leaves an old offer Orca never took to a person', async () => {
@@ -197,7 +265,7 @@ describe('automatic restart continuation across a crash loop', () => {
     const offer = stored.entries[0].marker as AgentSessionResumeMarker
     expect(ledger && olderBuildTakes(ledger, offer, NOW + 10 * MINUTE)).toBe(false)
     // A person's Resume skips the ledger, in any build.
-    await capsule.reclaimResumes(NOW + 10 * MINUTE)
+    await capsule.reclaimResumes(NOW + 10 * MINUTE, GONE)
     expect(reserved(await capsule.beginResume([SESSION], 'manual', NOW + 10 * MINUTE))).toEqual([
       SESSION
     ])

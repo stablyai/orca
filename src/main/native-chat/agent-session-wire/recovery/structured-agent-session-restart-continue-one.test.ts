@@ -53,7 +53,7 @@ describe('a restart continuation whose agent start hangs', () => {
         expect(startedFor).toBe(`continuation:${sessionId}`)
         return () => released.push(sessionId)
       },
-      settled: (outcome) => {
+      settled: async (outcome) => {
         outcomes.push(outcome)
       },
       verdicts
@@ -61,7 +61,7 @@ describe('a restart continuation whose agent start hangs', () => {
     const run = (sessionId: string) =>
       admission
         .run(sessionId, 'launch', () =>
-          continueOne(marker({ sessionId }), `continuation:${sessionId}`)
+          continueOne(marker({ sessionId }), `continuation:${sessionId}`, 'operation')
         )
         .catch(() => undefined)
     const hungRun = run('hung')

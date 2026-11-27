@@ -18,7 +18,7 @@ export type StructuredAgentSessionRestartOfferRecords = {
 
 export function createStructuredAgentSessionRestartOfferRecords(deps: {
   capsule?: Pick<AgentSessionRecoveryCapsule, 'list' | 'forgetSuperseded'>
-  readFailedMarkers: () => Promise<AgentSessionResumeMarker[]>
+  readFailed: () => Promise<{ marker: AgentSessionResumeMarker; failedAt: number }[]>
   hasSession: (sessionId: string) => boolean
   reveal: (sessionId: string) => Promise<void>
   logger: StructuredAgentSessionLogger
@@ -37,6 +37,13 @@ export function createStructuredAgentSessionRestartOfferRecords(deps: {
       return []
     }
   }
+  /** When each failure read for an action was filed, so retiring it as superseded can name it. */
+  const failedAtOf = new WeakMap<AgentSessionResumeMarker, number>()
+  const readFailedMarkers = async (): Promise<AgentSessionResumeMarker[]> =>
+    (await deps.readFailed()).map(({ marker, failedAt }) => {
+      failedAtOf.set(marker, failedAt)
+      return marker
+    })
   const revealMarkers = async (markers: readonly AgentSessionResumeMarker[]): Promise<void> => {
     for (const marker of markers) {
       if (!deps.hasSession(marker.sessionId)) {
@@ -52,22 +59,24 @@ export function createStructuredAgentSessionRestartOfferRecords(deps: {
         return pending
       }
       const named = sessionIds === undefined ? null : new Set(sessionIds)
-      const retried = (await deps.readFailedMarkers()).filter(
+      const retried = (await readFailedMarkers()).filter(
         (marker) => named?.has(marker.sessionId) ?? true
       )
       return [...pending, ...retried]
     },
     revealMarkers,
     revealEvery: async () =>
-      revealMarkers([...(await readMarkers()), ...(await deps.readFailedMarkers())]),
+      revealMarkers([...(await readMarkers()), ...(await readFailedMarkers())]),
     retireSuperseded: (superseded) => {
       const capsule = deps.capsule
       if (!capsule || superseded.length === 0) {
         return
       }
+      // A superseded failure is removed by its own failedAt; without it only offers would match.
       const gone = superseded.map((marker) => ({
         sessionId: marker.sessionId,
-        recordedAt: marker.recordedAt
+        recordedAt: marker.recordedAt,
+        ...(failedAtOf.has(marker) ? { failedAt: failedAtOf.get(marker) } : {})
       }))
       void deps
         .enqueue(() => capsule.forgetSuperseded(gone, deps.now()))

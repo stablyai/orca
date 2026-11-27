@@ -20,8 +20,7 @@ import {
   dismissedOffer,
   recordDismissedOffers,
   readAutomaticReservationLedger,
-  recordAutomaticContinuations,
-  writeAutomaticRestartLedger
+  recordAutomaticTake as countAutomaticTake
 } from './agent-session-recovery-automatic-ledger'
 import {
   publishRecoveryCapsuleState,
@@ -140,36 +139,39 @@ export class AgentSessionRecoveryCapsule {
           next.push(reserve(marker))
         }
       }
-      // The take is written before the reservation: a crash between the two leaves an offer that
-      // was counted but never reserved (taken again as a retry), never a reservation no take counts.
-      if (ledger && selected.length > 0) {
-        await writeAutomaticRestartLedger(
-          this.filePath,
-          recordAutomaticContinuations(ledger, selected, now)
-        )
-      }
+      // A reservation is not a take: the take is counted when its continuation is sent
+      // (recordAutomaticTake), so one that never reaches its send leaves the cut's budget intact.
       await this.publish({ entries: next, failed }, now, state.dismissedAt)
       return selected
     })
   }
 
-  /** Before this process reserves anything, every reservation in the file belongs to a run that is
-   *  gone (only one process reserves in its state directory): offer each again now rather than after
-   *  its lease. Called once, ahead of the first reservation on either path, so no clock is compared. */
-  reclaimResumes(now: number): Promise<void> {
+  /** Offers again what a run that is gone left reserved, rather than after its lease: a
+   *  reservation this process did not make (`ours`) and made before it started (`before`); one a
+   *  live process made since then is left to its lease. A replacement witness becomes the offer. */
+  reclaimResumes(
+    now: number,
+    gone: { ours: (operationId: string) => boolean; before: number }
+  ): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {
       const state = await this.readState()
       const { entries, failed } = normalizeState(state, now)
-      if (entries.some((entry) => entry.state === 'in-progress')) {
+      const abandoned = (entry: RecoveryEntry) =>
+        entry.state === 'in-progress' &&
+        !gone.ours(entry.operationId ?? '') &&
+        (entry.startedAt ?? 0) < gone.before
+      if (entries.some(abandoned)) {
         const next = entries.map((entry): RecoveryEntry =>
-          entry.state === 'in-progress'
-            ? { state: 'pending', marker: entry.replacement ?? entry.marker }
-            : entry
+          abandoned(entry) ? { state: 'pending', marker: entry.replacement ?? entry.marker } : entry
         )
         await this.publish({ entries: next, failed }, now, state.dismissedAt)
       }
     })
   }
+
+  /** Counts one automatic take of this cut, as its continuation is sent. */
+  readonly recordAutomaticTake = (marker: AgentSessionResumeMarker, now: number) =>
+    withFileTransactionLock(this.filePath, () => countAutomaticTake(this.filePath, marker, now))
 
   completeResume(operationId: string, sessionIds: readonly string[], now: number): Promise<void> {
     return withFileTransactionLock(this.filePath, async () => {

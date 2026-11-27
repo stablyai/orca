@@ -54,6 +54,14 @@ export type StructuredAgentSessionRestartFailureLedger = {
       failureReason: (sessionId: string) => string
     }
   ) => Promise<void>
+  /** One chat's continuation outcome as soon as it is known, for this operation's own reservation:
+   *  accepted completes the offer, anything else files a failure with its retry guidance. The
+   *  action's final `settle` leaves rows settled here alone. */
+  settleOne: (
+    operationId: string,
+    outcome: StructuredAgentSessionContinuationOutcome,
+    offered: { latestPrompt?: string; marker?: AgentSessionResumeMarker }
+  ) => Promise<void>
   /** Dismiss only visible agents/records; unnamed dismissal preserves newer chats and adds no fence. */
   dismiss: (
     sessionIds: readonly string[] | undefined,
@@ -214,10 +222,51 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
       })
   }
 
+  const settleOne: StructuredAgentSessionRestartFailureLedger['settleOne'] = async (
+    operationId,
+    outcome,
+    offered
+  ) => {
+    const capsule = deps.capsule
+    if (!capsule) {
+      return
+    }
+    const failure = continuationFailureOutcome(outcome.outcome)
+    const details = outcome.refusal?.details
+    await deps
+      .enqueue(() =>
+        failure === null
+          ? capsule.completeResume(operationId, [outcome.sessionId], deps.now())
+          : capsule.failResume(
+              operationId,
+              [
+                {
+                  sessionId: outcome.sessionId,
+                  failedAt: deps.now(),
+                  outcome: failure,
+                  reason: outcome.reason ?? outcome.outcome,
+                  ...(details ? { details } : {}),
+                  latestPrompt: offered.latestPrompt ?? '',
+                  latestUserItemId: offered.marker?.latestUserItemId ?? null
+                }
+              ],
+              deps.now()
+            )
+      )
+      .catch(() => {
+        deps.logger.warn('settling a restart offer failed', {
+          scope: 'restart-offer-settle-one',
+          operationId,
+          sessionId: outcome.sessionId
+        })
+      })
+  }
+
   return {
     read,
     list,
     settle,
+    settleOne,
     dismiss: (sessionIds, beforeClearAll, audience) =>
       deps.enqueue(async () => {
         if (audience) {
