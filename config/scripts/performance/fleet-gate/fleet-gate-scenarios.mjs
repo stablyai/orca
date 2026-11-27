@@ -563,19 +563,31 @@ async function startAgents({ page, simLogDir, simScript, seconds }) {
       )
       let terminalsOk = 0
       const terminalErrors = []
+      const createMs = []
       for (const [index, worktree] of worktrees.slice(600, 600 + terminals).entries()) {
         const command = `${JSON.stringify(node)} ${JSON.stringify(script)} ${JSON.stringify(`${logDir}/sim-${index}.json`)} ${secs}`
+        const t0 = performance.now()
         const response = await window.api.runtime.call({
           method: 'terminal.create',
           params: { worktree: `id:${worktree.id}`, command, clientMutationId: crypto.randomUUID() }
         })
+        createMs.push(Math.round(performance.now() - t0))
         if (response.ok) {
           terminalsOk += 1
         } else if (terminalErrors.length < 3) {
           terminalErrors.push(JSON.stringify(response.error ?? response).slice(0, 200))
         }
       }
-      return { chatsOk: chatReplies.filter(Boolean).length, terminalsOk, terminalErrors }
+      const activateMs = []
+      for (const worktree of worktrees.slice(800, 812)) {
+        const t0 = performance.now()
+        await window.api.runtime
+          .call({ method: 'worktree.activate', params: { worktree: `id:${worktree.id}`, notifyClients: false, navigation: 'caller' } })
+          .catch(() => null)
+        activateMs.push(Math.round(performance.now() - t0))
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+      }
+      return { chatsOk: chatReplies.filter(Boolean).length, terminalsOk, terminalErrors, createMs, activateMs }
     },
     { chats: AGENT_CHATS, terminals: AGENT_TERMINALS, logDir: simLogDir, script: simScript, node: process.execPath, secs: seconds }
   )
