@@ -226,6 +226,7 @@ export function TerminalPaneLazyOverlays({
           <AgentSessionContinuationDialog
             open
             request={agentSessionContinuation}
+            interruptOriginal={agentSessionContinuation.interruptOriginal}
             onOpenChange={(open) => !open && setAgentSessionContinuation(null)}
           />
         </Suspense>

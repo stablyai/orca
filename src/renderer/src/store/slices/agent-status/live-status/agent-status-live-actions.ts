@@ -26,6 +26,10 @@ import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
 } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+import {
+  extractTerminalHandoffSubmission,
+  recordTerminalHandoffSubmission
+} from '../../../../lib/agent-session/launch/continuation/terminal-handoff-submission-receipts'
 
 export function createAgentStatusLiveActions(
   runtime: AgentStatusRuntime
@@ -34,6 +38,7 @@ export function createAgentStatusLiveActions(
     projectConversation,
     get,
     set,
+    runAfterCommit,
     applyGeneratedTabTitleUpdate,
     requestFreshness,
     transactAgentStatuses
@@ -130,6 +135,10 @@ export function createAgentStatusLiveActions(
       return
     }
     const { entry } = builtResult
+    const handoffSubmission = extractTerminalHandoffSubmission(get().terminalLayoutsByTabId, entry)
+    if (handoffSubmission) {
+      runAfterCommit(() => recordTerminalHandoffSubmission(handoffSubmission))
+    }
     const shouldReplaceGeneratedTitle = generatedTitleReplacesExisting(entry)
     const mayWriteGeneratedTitle =
       get().settings?.tabAutoGenerateTitle === true &&
