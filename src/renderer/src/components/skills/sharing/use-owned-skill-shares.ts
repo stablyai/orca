@@ -30,9 +30,12 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   const [busyShareId, setBusyShareId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
+  const revokedDuringLoad = useRef<Set<string> | null>(null)
 
   const load = useCallback(async (): Promise<void> => {
     const current = ++generation.current
+    const revokedIds = new Set<string>()
+    revokedDuringLoad.current = revokedIds
     setLoading(true)
     setError(null)
     try {
@@ -44,13 +47,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         setError(inventoryError(operation.status))
         return
       }
-      setShares(operation.value)
+      setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
     } catch {
       if (generation.current === current) {
         setError(inventoryError('unavailable'))
       }
     } finally {
       if (generation.current === current) {
+        revokedDuringLoad.current = null
         setLoading(false)
       }
     }
@@ -60,6 +64,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     void load()
     return () => {
       generation.current += 1
+      revokedDuringLoad.current = null
     }
   }, [load])
 
@@ -72,6 +77,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         setError(inventoryError(operation.status))
         return
       }
+      revokedDuringLoad.current?.add(share.id)
       setShares((current) => current.filter((candidate) => candidate.id !== share.id))
       toast.success(translate('auto.components.settings.shareSkills.linkRevoked', 'Link revoked'))
     } catch {
