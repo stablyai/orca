@@ -8,6 +8,10 @@ import {
   removePaneKeysByTabPrefix
 } from '../pane-authority/agent-status-pane-keyed-records'
 import { agentProcessRetirementPatch } from './agent-status-process-retirement'
+import {
+  clearTerminalHandoffSubmissionsByTabPrefix,
+  clearTerminalHandoffSubmissionsForPane
+} from '../../../../lib/agent-session/launch/continuation/terminal-handoff-submission-receipts'
 
 /** Actions for removing transient rows and migration-era cache entries. */
 export function createAgentStatusCleanupActions(
@@ -55,6 +59,7 @@ export function createAgentStatusCleanupActions(
     },
 
     removeAgentStatus: (paneKey) => {
+      clearTerminalHandoffSubmissionsForPane(paneKey)
       const current = get()
       // Transient PTY loss removes occupancy; conversation identity survives until explicit pane retirement.
       if (
@@ -100,6 +105,7 @@ export function createAgentStatusCleanupActions(
     },
 
     removeAgentStatusByTabPrefix: (tabIdPrefix) => {
+      clearTerminalHandoffSubmissionsByTabPrefix(tabIdPrefix)
       const prefix = `${tabIdPrefix}:`
       const current = get()
       const toRemove = Array.from(current.agentStatusByPaneKey.keys()).filter((key) =>
