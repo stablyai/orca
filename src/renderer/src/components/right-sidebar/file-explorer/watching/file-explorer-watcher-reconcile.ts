@@ -129,8 +129,8 @@ export type BatchStructure = {
    * are 'removed', since the events do not show them.
    */
   fateOf: (path: string) => BatchPathFate
-  /** Whether a creation at or above this path makes it eligible for a fresh read. */
-  creationCovers: (path: string) => boolean
+  /** Whether a creation at, above or below this path makes it eligible for a fresh read. */
+  creationTouches: (path: string) => boolean
   /** True when a strict ancestor was removed and recreated in this batch (a replaced folder). */
   isInsideReplacedFolder: (path: string) => boolean
 }
@@ -213,12 +213,16 @@ export function createBatchStructure(): BatchStructure {
       removedPathByKey.size === 0
         ? 'untouched'
         : fateOfKey(normalizeRuntimePathForComparison(path)),
-    creationCovers: (path) => {
+    creationTouches: (path) => {
       if (createdKeys.size === 0) {
         return false
       }
+      const key = normalizeRuntimePathForComparison(path)
+      if (lastCreateWithin.has(key)) {
+        return true
+      }
       let covered = false
-      forEachPathPrefix(normalizeRuntimePathForComparison(path), (prefix) => {
+      forEachPathPrefix(key, (prefix) => {
         covered = createdKeys.has(prefix)
         return covered
       })

@@ -5,7 +5,8 @@ import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map
 import { createSubtreeMatcher } from './file-explorer-watcher-reconcile'
 
 export type FileExplorerWatchRefreshScheduler = {
-  requestFullRefresh: () => void
+  /** True when the request starts a new queued full refresh. */
+  requestFullRefresh: () => boolean
   requestDirRefresh: (dirPath: string) => void
   /** Drops dir reads under these roots that are queued or waiting in a running wave. */
   cancelSubtrees: (roots: ReadonlySet<string>) => void
@@ -155,11 +156,13 @@ export function createFileExplorerWatchRefreshScheduler({
   return {
     requestFullRefresh: () => {
       if (!admit()) {
-        return
+        return false
       }
       // Preserve pending reads for collapsed cached dirs, which full refresh does not cover.
+      const newlyQueued = !pendingFull
       pendingFull = true
       arm()
+      return newlyQueued
     },
     cancelSubtrees: (roots) => {
       if (roots.size === 0) {

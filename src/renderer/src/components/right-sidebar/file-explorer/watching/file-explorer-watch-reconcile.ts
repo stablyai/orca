@@ -28,7 +28,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
   worktreeId: string
   cache: Record<string, DirCache>
   expanded: Set<string>
-  derivedDisplayRoot?: string | null
+  displayRootPath?: string | null
   followSymlinks?: boolean
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSelectedPath: Dispatch<SetStateAction<string | null>>
@@ -89,7 +89,7 @@ function recreatedTreeReads(
   args: ProcessFileExplorerFsPayloadArgs,
   cachePathIndex: () => ReadonlyMap<string, string>
 ): Set<string> {
-  const { cache, currentWorktreePath, expanded, derivedDisplayRoot, invalidateDirLoads } = args
+  const { cache, currentWorktreePath, expanded, displayRootPath, invalidateDirLoads } = args
   // Keyed as the tree tracks them, so Windows casing drift in event paths cannot split a dir.
   const fencedByPath = new Map(
     (invalidateDirLoads?.(recreatedRoots) ?? []).map((key) => [
@@ -112,8 +112,8 @@ function recreatedTreeReads(
       candidates.push(dirPath)
     }
   }
-  if (derivedDisplayRoot && inRecreatedTree(derivedDisplayRoot)) {
-    candidates.push(derivedDisplayRoot)
+  if (displayRootPath && inRecreatedTree(displayRootPath)) {
+    candidates.push(displayRootPath)
   }
   // A replaced folder's collapsed children are never read; only what the batch recreated survives.
   return new Set(
@@ -121,7 +121,7 @@ function recreatedTreeReads(
       (dirPath) =>
         batch.fateOf(dirPath) === 'recreated' &&
         (expanded.has(dirPath) ||
-          dirPath === derivedDisplayRoot ||
+          dirPath === displayRootPath ||
           !batch.isInsideReplacedFolder(dirPath))
     )
   )
@@ -131,7 +131,7 @@ function recreatedTreeReads(
 export type FileExplorerBatchPurge = {
   purgedCacheKeys: ReadonlySet<string>
   purgedStoredExpandedKeys: ReadonlySet<string>
-  derivedRootFate: BatchPathFate
+  displayRootFate: BatchPathFate
 }
 
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
@@ -144,7 +144,7 @@ export function processFileExplorerFsPayload(
     worktreeId,
     cache,
     expanded,
-    derivedDisplayRoot,
+    displayRootPath,
     setDirCache,
     setSelectedPath,
     refreshDir,
@@ -323,13 +323,13 @@ export function processFileExplorerFsPayload(
   if (removedRoots.size > 0) {
     invalidateDirLoads?.(removedRoots)
   }
-  let derivedRootFate = derivedDisplayRoot ? batch.fateOf(derivedDisplayRoot) : 'untouched'
+  let displayRootFate = displayRootPath ? batch.fateOf(displayRootPath) : 'untouched'
   if (
-    derivedRootFate === 'untouched' &&
-    derivedDisplayRoot &&
-    batch.creationCovers(derivedDisplayRoot)
+    displayRootFate === 'untouched' &&
+    displayRootPath &&
+    batch.creationTouches(displayRootPath)
   ) {
-    derivedRootFate = 'recreated'
+    displayRootFate = 'recreated'
   }
   let purgedCacheKeys = EMPTY_PURGED_KEYS
   let purgedStoredExpandedKeys = EMPTY_PURGED_KEYS
@@ -360,8 +360,8 @@ export function processFileExplorerFsPayload(
     }
   }
   const purged: FileExplorerBatchPurge | null =
-    purgedCacheKeys.size || purgedStoredExpandedKeys.size || derivedRootFate !== 'untouched'
-      ? { purgedCacheKeys, purgedStoredExpandedKeys, derivedRootFate }
+    purgedCacheKeys.size || purgedStoredExpandedKeys.size || displayRootFate !== 'untouched'
+      ? { purgedCacheKeys, purgedStoredExpandedKeys, displayRootFate }
       : null
 
   if (needsFullRefresh) {
@@ -380,7 +380,7 @@ export function processFileExplorerFsPayload(
       (dirPath in cache &&
         batch.fateOf(dirPath) !== 'removed' &&
         (expanded.has(dirPath) ||
-          dirPath === derivedDisplayRoot ||
+          dirPath === displayRootPath ||
           !batch.isInsideReplacedFolder(dirPath)))
     ) {
       refreshDir(dirPath)

@@ -10,7 +10,11 @@ import { useFileExplorerWatch } from './useFileExplorerWatch'
 const NO_EXPANDED = new Set<string>()
 const IGNORE_SELECTION: Dispatch<SetStateAction<string | null>> = () => {}
 
-type WatchedTreeOptions = { heldExpansion?: Set<string>; displayRootPath?: string }
+type WatchedTreeOptions = {
+  heldExpansion?: Set<string>
+  displayRootPath?: string
+  isNativeDragOver?: boolean
+}
 
 /** Routes the IPC watch listener into `listeners`, as the preload bridge would deliver events. */
 export function captureFsListeners(listeners: ((payload: FsChangedPayload) => void)[]): void {
@@ -32,7 +36,7 @@ export function captureFsListeners(listeners: ((payload: FsChangedPayload) => vo
 export function useWatchedTree(
   worktreeId: string,
   worktreePath: string,
-  { heldExpansion, displayRootPath }: WatchedTreeOptions = {}
+  { heldExpansion, displayRootPath, isNativeDragOver = false }: WatchedTreeOptions = {}
 ) {
   const storeExpanded = useAppStore((s) => s.expandedDirs[worktreeId])
   const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
@@ -47,7 +51,7 @@ export function useWatchedTree(
     dirCache: tree.dirCache,
     setDirCache: tree.setDirCache,
     expanded,
-    derivedDisplayRoot: effectiveExpanded === expanded ? null : (displayRootPath ?? null),
+    displayRootPath: displayRootPath ?? null,
     setSelectedPath: IGNORE_SELECTION,
     refreshDir: tree.refreshDir,
     refreshTree: tree.refreshTree,
@@ -59,7 +63,7 @@ export function useWatchedTree(
     subscribeRestoreSettled: tree.subscribeRestoreSettled,
     inlineInput: null,
     dragSourcePath: null,
-    isNativeDragOver: false
+    isNativeDragOver
   })
   return { ...tree, effectiveExpanded }
 }

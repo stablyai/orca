@@ -206,7 +206,8 @@ export function useFileExplorerTreePaneState({
     dirCache,
     setDirCache,
     expanded,
-    derivedDisplayRoot: effectiveExpanded === expanded ? null : displayRootPath,
+    displayRootPath:
+      visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
     refreshTree,

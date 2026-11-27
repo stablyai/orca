@@ -2,6 +2,7 @@
 import { act, cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type {
   FsChangeEvent,
   FsChangedPayload
@@ -95,6 +96,140 @@ function deliver(...batches: FsChangeEvent[][]): void {
     }
   }
 }
+
+const DISPLAY_OPTIONS = { displayRootPath: DISPLAY_ROOT }
+const CREATE_DESCENDANT = {
+  kind: 'create',
+  absolutePath: `${DISPLAY_ROOT}/fresh.ts`,
+  isDirectory: false
+} satisfies FsChangeEvent
+
+async function listDisplayRoot(stored: string[] = [SIBLING]) {
+  const mounted = mountWatchedWorkspace(ROOT, stored, DISPLAY_OPTIONS)
+  const { hook } = mounted
+  await answer(takeRead(ROOT), ['p', 'e'])
+  act(() => {
+    void hook.result.current.loadDir(DISPLAY_ROOT, 1)
+    void hook.result.current.loadDir(SIBLING, 0)
+  })
+  await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  reads.started.length = 0
+  return mounted
+}
+
+async function expectFreshDisplayRoot(hook: Awaited<ReturnType<typeof listDisplayRoot>>['hook']) {
+  await answer(takeRead(ROOT), ['p', 'e'])
+  await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  expect(reads.started).toEqual([ROOT, SIBLING, DISPLAY_ROOT])
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]?.error).toBeUndefined()
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+    'fresh.ts'
+  ])
+  expect(hook.result.current.dirCache[SIBLING]?.children.map((node) => node.name)).toEqual([
+    'sibling.ts'
+  ])
+}
+
+async function cacheMissingDisplayRoot(hook: Awaited<ReturnType<typeof listDisplayRoot>>['hook']) {
+  act(() => {
+    void hook.result.current.refreshDir(DISPLAY_ROOT)
+  })
+  const failed = takeRead(DISPLAY_ROOT)
+  await act(async () => failed.reject(new Error('missing directory')))
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]?.error).toBeDefined()
+  reads.started.length = 0
+}
+
+it.each(['deferred flush', 'coverage debt', 'descendant creation'] as const)(
+  'C9 recovers the cached display-root error through %s',
+  async (recovery) => {
+    const setPolicy = (followSymlinkedDirectories: boolean): void =>
+      useAppStore.setState({
+        settings: { ...getDefaultSettings('/home/u'), followSymlinkedDirectories }
+      })
+    setPolicy(false)
+    const { hook } = await listDisplayRoot()
+    const effective = hook.result.current.effectiveExpanded
+    act(() => {
+      deliver([DELETE_ANCESTOR, OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    await answer(takeRead(ROOT), ['e'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    expect(reads.started).toEqual([ROOT, SIBLING])
+    await cacheMissingDisplayRoot(hook)
+    expect(hook.result.current.effectiveExpanded).toBe(effective)
+
+    if (recovery === 'deferred flush') {
+      hook.rerender({ ...DISPLAY_OPTIONS, isNativeDragOver: true })
+      act(() => {
+        deliver([CREATE_DISPLAY_ROOT, OVERFLOW])
+        vi.advanceTimersByTime(0)
+      })
+      expect(reads.started).toEqual([])
+      hook.rerender(DISPLAY_OPTIONS)
+    } else if (recovery === 'coverage debt') {
+      act(() => setPolicy(true))
+      act(() => {
+        deliver([CREATE_DESCENDANT])
+        vi.advanceTimersByTime(0)
+      })
+      expect(reads.started).toEqual([])
+      act(() => setPolicy(false))
+    } else {
+      act(() => deliver([CREATE_DESCENDANT, OVERFLOW]))
+    }
+    act(() => vi.advanceTimersByTime(0))
+    expect(hook.result.current.effectiveExpanded).toBe(effective)
+    await expectFreshDisplayRoot(hook)
+  }
+)
+
+it.each([
+  { kind: 'initially derived', stored: [SIBLING] },
+  { kind: 'stored then derived', stored: [SIBLING, DISPLAY_ROOT] }
+])(
+  'C9 keeps a queued deletion refresh separate from recovery for a $kind root',
+  async ({ stored }) => {
+    const { hook, worktreeId } = await listDisplayRoot(stored)
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+      void hook.result.current.refreshDir(DISPLAY_ROOT)
+    })
+    const earlierRoot = takeRead(ROOT)
+    const staleChild = takeRead(DISPLAY_ROOT)
+
+    await act(async () => deliver([DELETE_ANCESTOR, OVERFLOW]))
+    expect(useAppStore.getState().expandedDirs[worktreeId].has(DISPLAY_ROOT)).toBe(false)
+    expect(hook.result.current.effectiveExpanded.has(DISPLAY_ROOT)).toBe(true)
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    expect(reads.started).toEqual([ROOT, DISPLAY_ROOT])
+    await answer(staleChild, ['stale.ts'])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+
+    await answer(earlierRoot, ['e'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    expect(reads.started).toEqual([ROOT, DISPLAY_ROOT, SIBLING])
+    act(() => vi.advanceTimersByTime(0))
+    await answer(takeRead(ROOT), ['e'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    expect(reads.started).toEqual([ROOT, DISPLAY_ROOT, SIBLING, ROOT, SIBLING])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+    await cacheMissingDisplayRoot(hook)
+
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    await expectFreshDisplayRoot(hook)
+  }
+)
 
 it.each([
   {
