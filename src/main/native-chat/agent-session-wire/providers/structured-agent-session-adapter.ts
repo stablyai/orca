@@ -1,3 +1,4 @@
+import type { StructuredAgentAdapterControls as AdapterControls } from './structured-agent-session-adapter-controls'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -11,7 +12,6 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport

@@ -90,6 +90,12 @@ async function isDirectoryPresent(dirPath: string): Promise<boolean> {
   }
 }
 
+export async function resolveHiddenProbeCwdAsync(options?: {
+  userDataPath?: string | null
+}): Promise<string> {
+  return ensureSafeHiddenProbeCwdAsync(targetHiddenProbeCwd(options))
+}
+
 async function ensureSafeHiddenProbeCwdAsync(cwd: string): Promise<string> {
   await mkdir(cwd, { recursive: true })
   const realCwd = await realpath(cwd)
