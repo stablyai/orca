@@ -29,6 +29,7 @@ import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
+import { normalizeTimeFormatPreference } from '../../../../../shared/i18n/time-format-preference'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
@@ -47,6 +48,9 @@ export function migrateStoredWebSettings(
     terminalCustomThemes: normalizeTerminalCustomThemes(stored.terminalCustomThemes),
     ...splitLegacyTerminalColorOverrides(stored),
     ...migratePortugueseUiLanguageOnLoad(stored),
+    ...(Object.hasOwn(stored, 'timeFormat')
+      ? { timeFormat: normalizeTimeFormatPreference(stored.timeFormat) }
+      : {}),
     ...(hasLegacyMatchTerminalSidebar(stored) ? syncLegacyMatchTerminalSidebar(stored, true) : {})
   }
 }
@@ -181,7 +185,10 @@ export function mergeSettings(
         : base.experimentalAppRail === true) &&
       (Object.hasOwn(updates, 'experimentalActivityCenter')
         ? updates.experimentalActivityCenter === true
-        : base.experimentalActivityCenter === true)
+        : base.experimentalActivityCenter === true),
+    timeFormat: normalizeTimeFormatPreference(
+      Object.hasOwn(updates, 'timeFormat') ? updates.timeFormat : base.timeFormat
+    )
   }
   return {
     ...merged,
