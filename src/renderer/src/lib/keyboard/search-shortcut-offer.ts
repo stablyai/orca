@@ -26,6 +26,9 @@ export type SearchShortcutOfferState = {
   legacyKeyLabel: string
 }
 
+// These labels sit inside sentences and on the Settings toggle, so Windows/Linux read "Ctrl+Shift+J".
+const KEY_LABEL_OPTIONS = { spellShiftOffMac: true } as const
+
 // Both keys are store-owned and replaced only on change, so palette opens and keystrokes reuse one plan.
 const statesBySnapshot = new WeakMap<
   KeybindingFileSnapshot,
@@ -47,10 +50,11 @@ function buildOfferState(
     offer,
     platform: snapshot.platform,
     dismissed: snapshot.searchShortcut?.choice === 'dismissed',
-    searchKeyLabel: formatKeybindingList(['Mod+K'], snapshot.platform),
+    searchKeyLabel: formatKeybindingList(['Mod+K'], snapshot.platform, KEY_LABEL_OPTIONS),
     legacyKeyLabel: formatKeybindingList(
       getLegacySearchBindings(snapshot.platform)['worktree.palette'] ?? [],
-      snapshot.platform
+      snapshot.platform,
+      KEY_LABEL_OPTIONS
     )
   }
 }

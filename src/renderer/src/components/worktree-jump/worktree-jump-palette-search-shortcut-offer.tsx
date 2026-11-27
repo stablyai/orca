@@ -142,11 +142,13 @@ function SearchShortcutOfferCard({
           onClick={() => void choose('accepted')}
         >
           {t('searchShortcutOptIn.switch', 'Switch')}
-          {modEnterFree ? (
-            <span className="text-3xs font-normal opacity-60">
-              {formatKeybindingList(['Mod+Enter'], state.platform)}
-            </span>
-          ) : null}
+          {/* Hidden, not removed, while a task row owns Mod+Enter so the button keeps its width. */}
+          <span
+            aria-hidden={!modEnterFree}
+            className={cn('text-3xs font-normal opacity-60', !modEnterFree && 'invisible')}
+          >
+            {formatKeybindingList(['Mod+Enter'], state.platform)}
+          </span>
         </Button>
       </div>
       <div className="col-span-full min-w-0 text-xs text-muted-foreground" aria-live="polite">

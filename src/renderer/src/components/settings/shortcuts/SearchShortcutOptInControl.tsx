@@ -156,24 +156,17 @@ function describeOffer(
         "Your keybindings file couldn't be read. Fix it or restart Orca, then try again."
       )
     case 'eligible': {
+      // Same copy as the palette card, so both surfaces describe the switch identically.
       const cost = mac
-        ? t(
-            'searchShortcutOptIn.settingsCostMac',
-            'If you choose {{key}}, it no longer clears the terminal.',
-            keys
-          )
+        ? t('searchShortcutOptIn.costMac', '{{key}} will no longer clear the terminal.', keys)
         : t(
-            'searchShortcutOptIn.settingsCostOther',
-            'If you choose {{key}}, it no longer cuts lines in the terminal unless Shortcuts in terminal is Terminal first.',
+            'searchShortcutOptIn.costOther',
+            '{{key}} will no longer cut lines in the terminal.',
             keys
           )
-      const legacy = state.offer.keepsLegacyKey
-        ? ` ${t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', keys)}`
-        : ''
-      return `${cost}${legacy} ${t(
-        'searchShortcutOptIn.profileOnly',
-        'Only this profile changes; your custom shortcuts are kept.'
-      )}`
+      return state.offer.keepsLegacyKey
+        ? `${cost} ${t('searchShortcutOptIn.legacyKeeps', '{{legacyKey}} keeps working.', keys)}`
+        : cost
     }
   }
 }

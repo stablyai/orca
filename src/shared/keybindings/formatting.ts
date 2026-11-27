@@ -36,14 +36,27 @@ function formatModifierGlyph(modifier: ModifierToken, isMac: boolean): string {
   }
 }
 
-export function formatKeybinding(binding: string, platform: NodeJS.Platform): string[] {
+export type KeybindingLabelOptions = {
+  /** Spell Shift out off macOS so labels inside sentences read "Ctrl+Shift+J", not "Ctrl+⇧+J". */
+  spellShiftOffMac?: boolean
+}
+
+export function formatKeybinding(
+  binding: string,
+  platform: NodeJS.Platform,
+  options?: KeybindingLabelOptions
+): string[] {
   const parsed = parseKeybinding(binding)
   if (!parsed) {
     return [binding]
   }
   const isMac = platform === 'darwin'
+  const shiftLabel = !isMac && options?.spellShiftOffMac ? 'Shift' : '⇧'
   if (parsed.doubleTapModifier) {
-    const glyph = formatModifierGlyph(parsed.doubleTapModifier, isMac)
+    const glyph =
+      parsed.doubleTapModifier === 'Shift'
+        ? shiftLabel
+        : formatModifierGlyph(parsed.doubleTapModifier, isMac)
     return [glyph, glyph]
   }
   const parts: string[] = []
@@ -60,7 +73,7 @@ export function formatKeybinding(binding: string, platform: NodeJS.Platform): st
     parts.push(isMac ? '⌥' : 'Alt')
   }
   if (parsed.shift) {
-    parts.push('⇧')
+    parts.push(shiftLabel)
   }
   parts.push(formatKeyToken(parsed.key, isMac))
   return parts
@@ -68,7 +81,8 @@ export function formatKeybinding(binding: string, platform: NodeJS.Platform): st
 
 export function formatKeybindingList(
   bindings: readonly string[],
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  options?: KeybindingLabelOptions
 ): string {
   if (bindings.length === 0) {
     return 'Unassigned'
@@ -76,7 +90,7 @@ export function formatKeybindingList(
   return bindings
     .map((binding) => {
       const separator = isDoubleTapBinding(binding) ? ' ' : platform === 'darwin' ? '' : '+'
-      return formatKeybinding(binding, platform).join(separator)
+      return formatKeybinding(binding, platform, options).join(separator)
     })
     .join(', ')
 }
