@@ -33,6 +33,7 @@ const gitlink: GitStatusEntry = {
 }
 const KEY = 'unstaged::modules/widget'
 const LOCAL_TARGET = { kind: 'local' } as const
+const NO_ENTRIES: GitStatusEntry[] = []
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -65,7 +66,7 @@ function changeFile(absolutePath: string): void {
   )
 }
 
-async function acceptEqualParentRead(entries: GitStatusEntry[]): Promise<void> {
+async function acceptParentRead(entries: GitStatusEntry[]): Promise<void> {
   act(() => {
     useAppStore.getState().setGitStatus(WORKTREE_ID, { entries, conflictOperation: 'unknown' })
   })
@@ -113,43 +114,56 @@ it('re-reads only submodules with inner file changes and keeps rows on a failed 
   expect(client.submoduleStatus).toHaveBeenCalledTimes(1)
 
   changeFile('/repo/src/parent-only.ts')
-  await acceptEqualParentRead(entries)
+  await acceptParentRead(entries)
   expect(client.submoduleStatus).toHaveBeenCalledTimes(1)
 
   changeFile('/repo/modules/widget/src/a.ts')
-  await acceptEqualParentRead(entries)
+  await acceptParentRead(entries)
   expect(client.submoduleStatus).toHaveBeenCalledTimes(2)
   // An equal re-read keeps state identity so the child tree is not rebuilt.
   expect(hook.result.current.submoduleStatusByKey[KEY]).toBe(loaded)
 
   client.submoduleStatus.mockRejectedValue(new Error('rpc timed out'))
   changeFile('/repo/modules/widget/src/b.ts')
-  await acceptEqualParentRead(entries)
+  await acceptParentRead(entries)
   expect(hook.result.current.submoduleStatusByKey[KEY]).toEqual({
     status: 'loaded',
     entries: shown,
     error: 'rpc timed out'
   })
 
-  // A failed read retries on the next accepted parent read without a new file change.
+  // A failed read waits for the next inner edit instead of re-running on every parent read.
   const next: GitStatusEntry[] = [{ path: 'src/new.ts', status: 'untracked', area: 'untracked' }]
   client.submoduleStatus.mockResolvedValue({ entries: next, conflictOperation: 'unknown' })
-  await acceptEqualParentRead(entries)
+  await acceptParentRead(entries)
+  expect(client.submoduleStatus).toHaveBeenCalledTimes(3)
+  changeFile('/repo/modules/widget/src/new.ts')
+  await acceptParentRead(entries)
+  expect(client.submoduleStatus).toHaveBeenCalledTimes(4)
   expect(hook.result.current.submoduleStatusByKey[KEY]).toEqual({ status: 'loaded', entries: next })
 })
 
-it('treats a gitlink flag flip with the same status letter as a parent change', () => {
-  useAppStore.getState().setGitStatus(WORKTREE_ID, {
-    entries: [gitlink],
-    conflictOperation: 'unknown'
+it('reads an edited submodule once when the same parent read also changes entries', async () => {
+  client.submoduleStatus.mockResolvedValue({ entries: [], conflictOperation: 'unknown' })
+  act(() => {
+    useAppStore
+      .getState()
+      .setGitStatus(WORKTREE_ID, { entries: [gitlink], conflictOperation: 'unknown' })
   })
-  const flipped: GitStatusEntry = {
-    ...gitlink,
-    submodule: { commitChanged: true, trackedChanges: true, untrackedChanges: false }
-  }
-  useAppStore.getState().setGitStatus(WORKTREE_ID, {
-    entries: [flipped],
-    conflictOperation: 'unknown'
-  })
-  expect(useAppStore.getState().gitStatusByWorktree[WORKTREE_ID]).toEqual([flipped])
+  const hook = renderHook(() =>
+    useSourceControlSubmoduleStatus({
+      activeWorktreeId: WORKTREE_ID,
+      worktreePath: '/repo',
+      activeRepoTarget: LOCAL_TARGET,
+      entries: useAppStore((s) => s.gitStatusByWorktree[WORKTREE_ID] ?? NO_ENTRIES)
+    })
+  )
+  act(() => hook.result.current.toggleSubmodule(gitlink))
+  await flush()
+  expect(client.submoduleStatus).toHaveBeenCalledTimes(1)
+
+  changeFile('/repo/modules/widget/src/a.ts')
+  const parentEdit: GitStatusEntry = { path: 'src/parent.ts', status: 'modified', area: 'unstaged' }
+  await acceptParentRead([gitlink, parentEdit])
+  expect(client.submoduleStatus).toHaveBeenCalledTimes(2)
 })

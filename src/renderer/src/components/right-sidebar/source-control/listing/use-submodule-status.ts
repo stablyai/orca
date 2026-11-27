@@ -21,6 +21,7 @@ import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
 } from '@/runtime/files/watching/worktree-file-change-event'
+import { useAppStore } from '@/store/index'
 import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
 import {
   getGitStatusReadRevision,
@@ -101,7 +102,7 @@ export function useSourceControlSubmoduleStatus(
     setExpandedSubmoduleKeys(new Set())
   }
   const submoduleStatusByKey = submoduleStatusStore.byKey
-  // Edited or failed expanded submodules wait here for the next accepted parent status read.
+  // Edited expanded submodules wait here for the next accepted parent status read.
   const pendingRereadKeys = useRef(new Set<string>())
 
   const fetchSubmoduleStatus = useCallback(
@@ -153,7 +154,6 @@ export function useSourceControlSubmoduleStatus(
         const { readError } = result
         if (readError !== undefined) {
           // A failed read resolves with empty entries, which must not read as a clean submodule.
-          pendingRereadKeys.current.add(expansionKey)
           publish((previous) => withReadError(previous, result, readError))
           return
         }
@@ -163,7 +163,6 @@ export function useSourceControlSubmoduleStatus(
           ...(result.didHitLimit ? { didHitLimit: true } : {})
         }))
       } catch (error) {
-        pendingRereadKeys.current.add(expansionKey)
         const message = error instanceof Error ? error.message : String(error)
         publish((previous) =>
           // A poll refused for a stopped WSL distro keeps the children already shown.
@@ -206,7 +205,7 @@ export function useSourceControlSubmoduleStatus(
     if (visibleExpandedKeys.length === 0 || !activeWorktreeId || !worktreePath) {
       return
     }
-    // Staged children come from parent HEAD/index gitlinks, which parent entries already track.
+    // Staged children read parent HEAD/index gitlinks, which no worktree file event covers.
     const innerRootMatchers = new Map<string, (normalizedPath: string) => boolean>()
     for (const expansionKey of visibleExpandedKeys) {
       const parsed = parseSubmoduleExpansionKey(expansionKey)
@@ -219,7 +218,13 @@ export function useSourceControlSubmoduleStatus(
     }
     const normalizedWorktreePath = normalizeRuntimePathForComparison(worktreePath)
     const markEditedSubmodules = ({ detail }: CustomEvent<WorktreeFileChangeEventDetail>): void => {
+      const unmarked = new Map(innerRootMatchers)
+      for (const expansionKey of pending) {
+        unmarked.delete(expansionKey)
+      }
+      // Watcher storms can carry thousands of paths; stop once every expanded submodule is marked.
       if (
+        unmarked.size === 0 ||
         normalizeRuntimePathForComparison(detail.payload.worktreePath) !== normalizedWorktreePath
       ) {
         return
@@ -230,21 +235,32 @@ export function useSourceControlSubmoduleStatus(
         }
         const changedPath =
           event.kind === 'overflow' ? null : normalizeRuntimePathForComparison(event.absolutePath)
-        for (const [expansionKey, isInsideSubmodule] of innerRootMatchers) {
+        for (const [expansionKey, isInsideSubmodule] of unmarked) {
           if (changedPath === null || isInsideSubmodule(changedPath)) {
             pending.add(expansionKey)
+            unmarked.delete(expansionKey)
           }
+        }
+        if (unmarked.size === 0) {
+          return
         }
       }
     }
-    // Parent status cannot fingerprint inner edits, so edited or failed children re-read at the parent read cadence.
+    // Parent status cannot fingerprint inner edits, so edited children re-read at the parent read cadence.
     let seenRevision = getGitStatusReadRevision(activeWorktreeId)
+    let seenEntries = useAppStore.getState().gitStatusByWorktree[activeWorktreeId]
     const rereadPendingSubmodules = (): void => {
       const revision = getGitStatusReadRevision(activeWorktreeId)
       if (revision === seenRevision) {
         return
       }
       seenRevision = revision
+      const currentEntries = useAppStore.getState().gitStatusByWorktree[activeWorktreeId]
+      if (currentEntries !== seenEntries) {
+        // New parent entries re-run this effect, which re-reads every expanded submodule.
+        seenEntries = currentEntries
+        return
+      }
       for (const expansionKey of visibleExpandedKeys) {
         if (pending.delete(expansionKey)) {
           void fetchSubmoduleStatus(expansionKey)

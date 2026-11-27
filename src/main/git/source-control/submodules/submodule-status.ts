@@ -15,7 +15,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import type { GetStatusOptions } from '../status/get-status-options'
-import { getStatus } from '../status/status-read'
+import { describeStatusReadError, getStatus } from '../status/status-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -48,14 +48,17 @@ export async function getSubmoduleStatus(
       : readWorkingSubmoduleHead(submoduleWorktreePath, options)
   ])
   if (fromOid && toOid && fromOid !== toOid) {
-    const rangeEntries = await computeSubmoduleRangeEntries(
+    const { entries: rangeEntries, readError: rangeReadError } = await computeSubmoduleRangeEntries(
       submoduleWorktreePath,
       fromOid,
       toOid,
       options
     )
+    // An undiffable range (gitlink commit not fetched yet) must not read as a clean submodule.
+    const readError = workingResult.readError ?? rangeReadError
+    const errorFields = readError !== undefined ? { readError } : {}
     if (options.staged) {
-      return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit) }
+      return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit), ...errorFields }
     }
     const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
     // Range rows win on overlap so the diff matches getDiff's commit-range route.
@@ -65,7 +68,8 @@ export async function getSubmoduleStatus(
     ]
     return {
       ...workingResult,
-      ...capGitStatusEntries(entries, limit, workingResult)
+      ...capGitStatusEntries(entries, limit, workingResult),
+      ...errorFields
     }
   }
   if (options.staged) {
@@ -79,15 +83,18 @@ async function computeSubmoduleRangeEntries(
   fromOid: string,
   toOid: string,
   options: GitRuntimeOptions = {}
-): Promise<GitStatusEntry[]> {
+): Promise<{ entries: GitStatusEntry[]; readError?: string }> {
   const gitOptions = {
     ...gitOptionsForWorktree(submoduleWorktreePath, options),
     env: gitOptionalLocksDisabledEnv()
   }
   try {
     const { stdout } = await gitExecFileAsync(gitChangeListArgs(fromOid, toOid), gitOptions)
-    return parseGitChangeList(stdout).map((entry) => ({ ...entry, area: 'unstaged' }))
-  } catch {
-    return []
+    return { entries: parseGitChangeList(stdout).map((entry) => ({ ...entry, area: 'unstaged' })) }
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    return { entries: [], readError: describeStatusReadError(error) }
   }
 }
