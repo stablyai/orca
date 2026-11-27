@@ -1,10 +1,12 @@
 import type React from 'react'
 import { useId } from 'react'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
+import { formatUsageResetClock } from '../../status-bar/usage/usage-format-template'
+import { localeHourCycle } from '#shared/i18n/time-format-preference'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
@@ -22,6 +24,7 @@ export function StatusBarUsageFormatSetting({
   onChange
 }: StatusBarUsageFormatSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const hintId = useId()
   const placeholders: readonly [string, string][] = [
     [
@@ -51,10 +54,21 @@ export function StatusBarUsageFormatSetting({
     ],
     [
       '{5h.resetAt}',
-      t(
-        'auto.components.settings.StatusBarUsageFormatSetting.placeholder.resetAt',
-        'reset clock time, e.g. 20:50'
-      )
+      localeHourCycle(locale) === 'h12'
+        ? t(
+            'auto.components.settings.StatusBarUsageFormatSetting.placeholder.resetAtClock',
+            'reset clock time, e.g. {{time}}',
+            {
+              time: formatUsageResetClock(Date.UTC(2026, 0, 1, 20, 50), {
+                locale,
+                timeZone: 'UTC'
+              })
+            }
+          )
+        : t(
+            'auto.components.settings.StatusBarUsageFormatSetting.placeholder.resetAt',
+            'reset clock time, e.g. 20:50'
+          )
     ],
     [
       '{buckets}',
