@@ -1,5 +1,5 @@
-import { homedir } from 'node:os'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import { expandIfHomeRelativePath } from './home-relative-local-path'
 import { stat } from 'node:fs/promises'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
@@ -44,13 +44,8 @@ export async function resolveDesktopAuthorizedPath(
 
 /** User-named absolute or home-relative paths require no root and grant no persistent access. */
 function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
-  if (typeof targetPath !== 'string') {
-    throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
-  }
   const normalizedTarget =
-    targetPath.startsWith('~/') || targetPath.startsWith('~\\')
-      ? resolve(homedir(), targetPath.slice(2))
-      : targetPath
+    typeof targetPath === 'string' ? expandIfHomeRelativePath(targetPath) : ''
   // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
   if (!isAbsolute(normalizedTarget)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
@@ -278,17 +273,20 @@ export async function resolveLocalRequestPath(
   if (typeof targetPath !== 'string') {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
+  // Expand home-relative user-file paths before project authorization so cwd inside a root never hijacks `~/...`.
+  const effectiveTargetPath =
+    fileAccess.kind === 'user-file' ? expandIfHomeRelativePath(targetPath) : targetPath
   // Device names must be refused before any automatic load, even inside projects.
   const automaticLoad = fileAccess.kind === 'document-resource' || fileAccess.kind === 'chat-image'
-  if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
+  if (automaticLoad && isRefusedAutomaticLoadPath(resolve(effectiveTargetPath))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   // The default textual root check refuses outside paths without contacting shares.
-  const insideRoots = await resolveDesktopAuthorizedPath(targetPath, store, options).catch(
+  const insideRoots = await resolveDesktopAuthorizedPath(effectiveTargetPath, store, options).catch(
     () => undefined
   )
   if (insideRoots === undefined) {
-    return kindRule(targetPath)
+    return kindRule(effectiveTargetPath)
   }
   if (automaticLoad && isRefusedAutomaticLoadPath(insideRoots)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
