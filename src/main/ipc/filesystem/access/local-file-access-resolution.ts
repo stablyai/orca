@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -41,15 +42,22 @@ export async function resolveDesktopAuthorizedPath(
   })
 }
 
-/** User-named absolute paths require no root and grant no persistent access. */
+/** User-named absolute or home-relative paths require no root and grant no persistent access. */
 function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
-  // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
-  if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
+  if (typeof targetPath !== 'string') {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
   }
-  const resolvedTarget = resolve(targetPath)
+  const normalizedTarget =
+    targetPath.startsWith('~/') || targetPath.startsWith('~\\')
+      ? resolve(homedir(), targetPath.slice(2))
+      : targetPath
+  // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
+  if (!isAbsolute(normalizedTarget)) {
+    throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
+  }
+  const resolvedTarget = resolve(normalizedTarget)
   // Device namespace and Windows reserved device names never allow unprompted or user-named I/O.
-  if (isRefusedAutomaticLoadPath(targetPath) || isRefusedAutomaticLoadPath(resolvedTarget)) {
+  if (isRefusedAutomaticLoadPath(normalizedTarget) || isRefusedAutomaticLoadPath(resolvedTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   // External SMB shares require an explicit approved host (registered SMB roots already passed above).
