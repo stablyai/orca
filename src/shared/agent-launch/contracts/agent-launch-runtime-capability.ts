@@ -69,6 +69,9 @@ export const AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY = 'agent.launch.pi-model.v
 
 // Host-advertised: supports DSH --model/--effort in Chat mode and refuses terminal launches.
 export const AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY = 'agent.launch.dsh-model.v1' as const
+// Why: older hosts can silently drop Vibe model and effort overrides.
+export const AGENT_LAUNCH_MISTRAL_VIBE_MODEL_RUNTIME_CAPABILITY =
+  'agent.launch.mistral-vibe-model.v1' as const
 
 // Host-advertised: accepts a reserved chat ID in any Orca ID spelling; older hosts refuse one not
 // spelled `<agent>_…`.
@@ -103,6 +106,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_MISTRAL_VIBE_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY
