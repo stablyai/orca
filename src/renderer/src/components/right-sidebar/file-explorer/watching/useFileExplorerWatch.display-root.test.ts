@@ -104,6 +104,87 @@ const CREATE_DESCENDANT = {
   isDirectory: false
 } satisfies FsChangeEvent
 
+it.each([
+  { signal: 'deferred creation and overflow', stored: false },
+  { signal: 'bare overflow', stored: false },
+  { signal: 'bare overflow', stored: true }
+])(
+  'C10-01 retains $signal joined to deletion (stored expansion $stored)',
+  async ({ signal, stored }) => {
+    const callers: string[] = []
+    const options = {
+      displayRootPath: DISPLAY_ROOT,
+      loadEffects: true,
+      onRead: (source: string, path: string) => callers.push(`${source} ${path}`)
+    }
+    const { hook, worktreeId } = mountWatchedWorkspace(
+      ROOT,
+      stored ? [SIBLING, DISPLAY_ROOT] : [SIBLING],
+      options
+    )
+    await answer(takeRead(ROOT), ['p', 'e'])
+    await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    callers.length = 0
+    reads.started.length = 0
+
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+      void hook.result.current.refreshDir(DISPLAY_ROOT)
+    })
+    const firstRoot = takeRead(ROOT)
+    const staleChild = takeRead(DISPLAY_ROOT)
+    await act(async () => deliver([DELETE_ANCESTOR, OVERFLOW]))
+    expect(useAppStore.getState().expandedDirs[worktreeId].has(DISPLAY_ROOT)).toBe(false)
+    expect(hook.result.current.effectiveExpanded.has(DISPLAY_ROOT)).toBe(true)
+
+    const absentChild = takeRead(DISPLAY_ROOT)
+    await act(async () => absentChild.reject(new Error('missing directory')))
+    const cachedError = hook.result.current.dirCache[DISPLAY_ROOT]?.error
+    expect(cachedError).toBeDefined()
+    await answer(staleChild, ['stale.ts'])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]).toEqual({ children: [], error: cachedError })
+
+    if (signal === 'deferred creation and overflow') {
+      hook.rerender({ ...options, isNativeDragOver: true })
+      act(() => deliver([CREATE_DISPLAY_ROOT, OVERFLOW], [OVERFLOW]))
+      hook.rerender(options)
+    } else {
+      act(() => deliver([OVERFLOW], [OVERFLOW], [OVERFLOW]))
+    }
+    expect(callers).toEqual([`watch-full ${ROOT}`, `load-effect ${DISPLAY_ROOT}`])
+    expect(reads.started).toEqual([ROOT, DISPLAY_ROOT, DISPLAY_ROOT])
+
+    await answer(firstRoot, ['e'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    act(() => vi.advanceTimersByTime(0))
+    await answer(takeRead(ROOT), ['p', 'e'])
+    await answer(takeRead(SIBLING), ['sibling.ts'])
+    expect(callers).toEqual([
+      `watch-full ${ROOT}`,
+      `load-effect ${DISPLAY_ROOT}`,
+      `watch-full ${ROOT}`,
+      `watch-dir ${DISPLAY_ROOT}`
+    ])
+    await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+    expect(reads.started).toEqual([
+      ROOT,
+      DISPLAY_ROOT,
+      DISPLAY_ROOT,
+      SIBLING,
+      ROOT,
+      SIBLING,
+      DISPLAY_ROOT
+    ])
+    expect(reads.pending.size).toBe(0)
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.error).toBeUndefined()
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+      'fresh.ts'
+    ])
+  }
+)
+
 async function listDisplayRoot(stored: string[] = [SIBLING]) {
   const mounted = mountWatchedWorkspace(ROOT, stored, DISPLAY_OPTIONS)
   const { hook } = mounted

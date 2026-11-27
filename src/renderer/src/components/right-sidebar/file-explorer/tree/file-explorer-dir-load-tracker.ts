@@ -126,3 +126,24 @@ export function createFileExplorerDirLoadTracker(): FileExplorerDirLoadTracker {
     }
   }
 }
+
+/** Fence captured directories while the root reads, before expanded reads have their own tokens. */
+export function trackFileExplorerExpandedRefresh(
+  tracker: FileExplorerDirLoadTracker,
+  capturedDirs: readonly string[]
+): { finish: () => string[]; abandon: (error: unknown) => never } {
+  const invalidations = tracker.watchInvalidations(capturedDirs)
+  return {
+    finish: () => {
+      const recheckedDirs = capturedDirs.filter(
+        (dirPath) => !invalidations.invalidatedSince(dirPath)
+      )
+      invalidations.end()
+      return recheckedDirs
+    },
+    abandon: (error) => {
+      invalidations.end()
+      throw error
+    }
+  }
+}

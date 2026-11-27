@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
@@ -9,10 +9,7 @@ import { getRevealTarget } from './file-explorer-paths'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
-import {
-  createRevealGenerations,
-  type FileExplorerRevealGenerations
-} from './file-explorer-reveal-generations'
+import { createRevealGenerations } from './file-explorer-reveal-generations'
 
 type UseFileExplorerRevealParams = {
   onRevealOutsideRoot?: () => void
@@ -73,9 +70,7 @@ export function useFileExplorerReveal({
     }
   }, [])
 
-  const gensRef = useRef<FileExplorerRevealGenerations | null>(null)
-  gensRef.current ??= createRevealGenerations()
-  const gens = gensRef.current
+  const [gens] = useState(createRevealGenerations)
   // Layout effects run before the passive effects below, so a new context or request bumps first.
   useLayoutEffect(() => {
     gens.onContextChange()
