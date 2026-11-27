@@ -25368,7 +25368,14 @@
       "placeholder": "검색",
       "placeholderScoped": "{{path}}에서 검색",
       "textInWorkspace": "워크스페이스의 텍스트",
-      "refine": "일치하는 항목이 너무 많음"
+      "refine": "일치하는 항목이 너무 많음",
+      "searchText": "텍스트 검색",
+      "searching": "검색 중…",
+      "noFiles": "파일 없음",
+      "noMatches": "일치 항목 없음",
+      "textMatchCountTruncated": "텍스트 일치 {{count}}+개",
+      "textMatchCount_one": "텍스트 일치 {{count}}개",
+      "textMatchCount_other": "텍스트 일치 {{count}}개"
     }
   },
   "sparsePreset": {
@@ -25820,7 +25827,8 @@
       "includeSummary": "포함: {{patterns}}",
       "excludeSummary": "제외: {{patterns}}"
     },
-    "unavailable": "여기서는 사용할 수 없음"
+    "unavailable": "여기서는 사용할 수 없음",
+    "textTooLong": "검색 텍스트가 너무 깁니다"
   },
   "csv": {
     "detectingDelimiter": "구분 기호 감지 중…",

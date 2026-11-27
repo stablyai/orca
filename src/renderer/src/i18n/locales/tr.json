@@ -25577,6 +25577,15 @@
       "titleRecycleBin": "'{{name}}' geri dönüşüm kutusuna taşınamadı. Kalıcı olarak silinsin mi?",
       "titleTrash": "'{{name}}' çöp kutusuna taşınamadı. Kalıcı olarak silinsin mi?",
       "description": "Bu işlem geri alınamaz."
+    },
+    "combinedSearch": {
+      "searchText": "Metinde ara",
+      "searching": "Aranıyor…",
+      "noFiles": "Dosya yok",
+      "noMatches": "Eşleşme yok",
+      "textMatchCountTruncated": "{{count}}+ metin eşleşmesi",
+      "textMatchCount_one": "{{count}} metin eşleşmesi",
+      "textMatchCount_other": "{{count}} metin eşleşmesi"
     }
   },
   "sparsePreset": {
@@ -25898,7 +25907,7 @@
       "includeSummary": "Dahil et: {{patterns}}",
       "excludeSummary": "Hariç tut: {{patterns}}"
     },
-    "noResults": "Sonuç yok. Farklı bir arama yapın veya filtrelerinizi ayarlayın."
+    "textTooLong": "Arama metni çok uzun"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Silme tercihi kaydedilemedi",

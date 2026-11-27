@@ -25162,6 +25162,14 @@
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
       "titleTrash": "无法将“{{name}}”移到废纸篓。是否永久删除？",
       "description": "此操作无法撤销"
+    },
+    "combinedSearch": {
+      "searchText": "搜索文本",
+      "searching": "正在搜索…",
+      "noFiles": "没有文件",
+      "noMatches": "无匹配项",
+      "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
+      "textMatchCount_other": "{{count}} 个文本匹配项"
     }
   },
   "sparsePreset": {
@@ -25610,7 +25618,7 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "没有结果。请尝试其他搜索或调整筛选条件"
+    "textTooLong": "搜索文本过长"
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",

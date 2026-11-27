@@ -63,13 +63,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   const [query, setQuery] = useState(initial.text)
   const hasQuery = query.trim().length > 0
 
-  const { nameFilterFiles, nameMatches, showAllNameMatches } = useFileExplorerNameFilter({
-    query,
-    activeWorktreeId,
-    worktreePath,
-    displayRootPath,
-    showDotfiles
-  })
+  const { nameFilterFiles, nameMatches, nameQuerySkipped, showAllNameMatches } =
+    useFileExplorerNameFilter({
+      query,
+      activeWorktreeId,
+      worktreePath,
+      displayRootPath,
+      showDotfiles
+    })
   const operationOwner = nameFilterFiles.operationOwner
 
   // Check-ignore runs over the rendered rows only, never the whole match set.
@@ -127,13 +128,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     query,
     setQuery,
     nameMatches: visibleNameMatches,
+    nameQuerySkipped,
     namesLoading: nameFilterFiles.loading,
     namesError: nameFilterFiles.loadError,
     onOpenName: handleOpenName,
     onShowAllNames: showAllNameMatches,
     initial
   })
-  const { clearQuery, inputRef } = search
+  const { clearQuery, retireLatch, inputRef } = search
   // The row menu keeps focus where it was (the tree relies on that), so hand it back to the field.
   const restoreFieldFocus = useCallback(() => {
     requestAnimationFrame(() => {
@@ -143,7 +145,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     })
   }, [inputRef])
   useImperativeHandle(controlRef, () => ({ clear: clearQuery }), [clearQuery])
-  useClearNameFilterForReveal({ activeWorktreeId, hasQuery, clearQuery })
+  useClearNameFilterForReveal({ activeWorktreeId, hasQuery, clearQuery, retireLatch })
 
   return (
     <>

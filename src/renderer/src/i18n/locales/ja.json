@@ -25028,6 +25028,14 @@
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "titleTrash": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "description": "この操作は取り消せません。"
+    },
+    "combinedSearch": {
+      "searchText": "テキストを検索",
+      "searching": "検索中…",
+      "noFiles": "ファイルなし",
+      "noMatches": "一致なし",
+      "textMatchCountTruncated": "テキストの一致 {{count}}+ 件",
+      "textMatchCount_other": "テキストの一致 {{count}} 件"
     }
   },
   "sparsePreset": {
@@ -25476,7 +25484,7 @@
       "includeSummary": "含める: {{patterns}}",
       "excludeSummary": "除外: {{patterns}}"
     },
-    "noResults": "結果がありません。別の検索を試すか、フィルターを調整してください。"
+    "textTooLong": "検索テキストが長すぎます"
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",

@@ -134,6 +134,7 @@ describe('combined search text state', () => {
   it('never keeps the previous query rows while the next scan runs', async () => {
     const { result } = renderField('wt-stale')
     act(() => result.current.field.onQueryChange('cart'))
+    act(() => result.current.field.onSearchText())
     await advanceFakeClock()
     await act(async () => pending[0].resolve(resultFor('cart')))
     expect(textRowKeys(result)).toHaveLength(2)
@@ -150,6 +151,7 @@ describe('combined search text state', () => {
     // FileExplorer keys the pane by route owner, so an owner change replaces the field in one commit.
     const { rerender } = render(<FieldHost key="local" worktreeId="wt-remount" />)
     act(() => field().field.onQueryChange('cart'))
+    act(() => field().field.onSearchText())
     await advanceFakeClock()
     await act(async () => pending[0].resolve(resultFor('cart')))
     act(() => field().field.onQueryChange('cars'))
@@ -162,6 +164,7 @@ describe('combined search text state', () => {
   it('renders no global miss between a scan settling and its rows arriving', async () => {
     render(<FieldHost worktreeId="wt-deferred" />)
     act(() => field().field.onQueryChange('cart'))
+    act(() => field().field.onSearchText())
     await advanceFakeClock()
     await act(async () => pending[0].resolve(resultFor('cart')))
     expect(mounted.renders.filter((keys) => keys.includes('no-results'))).toEqual([])
@@ -206,11 +209,14 @@ describe('combined search text state', () => {
     })
     render(<FieldHost worktreeId="wt-a" />)
     expect(field().field.query).toBe('')
+    // Typing names alone never asked for file text.
+    expect(pending).toEqual([])
   })
 
   it('says text search is unavailable instead of No results when the scan is skipped', async () => {
     render(<FieldHost worktreeId="wt-skip" worktreePath={null} />)
     act(() => field().field.onQueryChange('cart'))
+    act(() => field().field.onSearchText())
     await advanceFakeClock()
     const keys = mounted.renders.at(-1) ?? ''
     expect(keys).toContain('error:text')

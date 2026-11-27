@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
-import { Copy } from 'lucide-react'
+import { Copy, Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
@@ -20,6 +21,7 @@ import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { getCombinedSearchOptionId, type CombinedSearchRow } from './combined-search-rows'
 import type { CombinedSearchResultsState } from './combined-search-types'
+import type { CombinedSearchAnnouncement } from './combined-search-announcement'
 
 const OVERSCAN = 12
 const ROW_HEIGHT = 24
@@ -233,14 +235,18 @@ const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         </div>
       )
     case 'error':
-      // A known limit reads like No results; only real failures are red.
+      // A known limit reads like No results; only real failures are red. Text outcomes are
+      // announced once by the results' live region, so their virtualized rows carry no role.
       return row.muted ? (
-        <div role="status" className="flex h-6 items-center px-2 text-xs text-muted-foreground">
+        <div
+          role={row.section === 'files' ? 'status' : undefined}
+          className="flex h-6 items-center px-2 text-xs text-muted-foreground"
+        >
           {row.message}
         </div>
       ) : (
         <div
-          role="alert"
+          role={row.section === 'files' ? 'alert' : undefined}
           className="whitespace-pre-wrap break-words px-2 py-1 text-xs text-destructive"
         >
           {row.message}
@@ -248,14 +254,64 @@ const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       )
     case 'refine':
       return (
-        <div role="status" className="flex h-6 items-center px-2 text-xs text-muted-foreground">
+        <div
+          role={row.section === 'files' ? 'status' : undefined}
+          className="flex h-6 items-center px-2 text-xs text-muted-foreground"
+        >
           {t('fileExplorer.combinedSearch.refine', 'Too many matches')}
         </div>
       )
     case 'no-results':
       return (
-        <div role="status" className="flex h-6 items-center px-2 text-xs text-muted-foreground">
+        <div className="flex h-6 items-center px-2 text-xs text-muted-foreground">
           {t('fileExplorer.combinedSearch.noResults', 'No results')}
+        </div>
+      )
+    case 'empty':
+      return (
+        <div
+          role={row.section === 'files' ? 'status' : undefined}
+          className="flex h-6 items-center px-2 text-xs text-muted-foreground"
+          data-combined-search-empty={row.section}
+        >
+          {row.section === 'files'
+            ? t('fileExplorer.combinedSearch.noFiles', 'No files')
+            : t('fileExplorer.combinedSearch.noMatches', 'No matches')}
+        </div>
+      )
+    case 'search-text':
+      // Same height, padding and icon column as a file row, so the label lines up with file names.
+      return (
+        <div
+          {...optionProps}
+          className={cn(optionClassName(active), '@container h-6 gap-1.5')}
+          onContextMenu={(event) => event.preventDefault()}
+          data-combined-search-search-text=""
+        >
+          <Search className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-foreground" data-combined-search-label="">
+            {t('fileExplorer.combinedSearch.searchText', 'Search text')}
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden shrink-0 text-2xs text-muted-foreground @[244px]:inline"
+            data-combined-search-shortcut-hint=""
+          >
+            ⇧↵
+          </span>
+        </div>
+      )
+    case 'text-pending':
+      // Takes the Search text row's slot: the label starts at the same x, at the same height.
+      return (
+        <div
+          className="flex h-6 w-full items-center gap-1.5 rounded-sm px-2 text-xs text-muted-foreground"
+          data-combined-search-text-pending=""
+        >
+          <span aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate" data-combined-search-label="">
+            {t('fileExplorer.combinedSearch.searching', 'Searching…')}
+          </span>
         </div>
       )
     case 'file': {
@@ -323,6 +379,9 @@ export function CombinedSearchResults({
   activeIndex,
   listboxId,
   onActivateRow,
+  announcement,
+  announcementRevision,
+  announcementWorktreeId,
   scopeLabel,
   rowActions,
   toNode,
@@ -375,41 +434,109 @@ export function CombinedSearchResults({
   }, [activeIndex, virtualizer])
 
   return (
-    <div
-      ref={scrollRef}
-      className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
-      data-combined-search-results=""
-    >
-      <div id={listboxId} role="listbox" className="relative w-full" style={{ height: totalSize }}>
-        {virtualRows.map((item) => {
-          const row = model.getRow(item.index)
-          if (!row) {
-            return null
-          }
-          return (
-            <div
-              key={item.key}
-              // A wrapped error must push later rows down, so rows are measured, not only estimated.
-              ref={virtualizer.measureElement}
-              data-index={item.index}
-              className="absolute left-2 right-2 top-0"
-              style={{ transform: `translateY(${item.start}px)` }}
-            >
-              <CombinedSearchRowView
-                row={row}
-                index={item.index}
-                active={item.index === activeIndex}
-                onActivate={activate}
-                scopeLabel={scopeLabel}
-                rowActions={rowActions}
-                toNode={toNode}
-                workspaceId={workspaceId}
-                onMenuClosed={onMenuClosed}
-              />
-            </div>
-          )
-        })}
+    <>
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
+        data-combined-search-results=""
+      >
+        <div
+          id={listboxId}
+          role="listbox"
+          className="relative w-full"
+          style={{ height: totalSize }}
+        >
+          {virtualRows.map((item) => {
+            const row = model.getRow(item.index)
+            if (!row) {
+              return null
+            }
+            return (
+              <div
+                key={item.key}
+                // A wrapped error must push later rows down, so rows are measured, not only estimated.
+                ref={virtualizer.measureElement}
+                data-index={item.index}
+                className="absolute left-2 right-2 top-0"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                <CombinedSearchRowView
+                  row={row}
+                  index={item.index}
+                  active={item.index === activeIndex}
+                  onActivate={activate}
+                  scopeLabel={scopeLabel}
+                  rowActions={rowActions}
+                  toNode={toNode}
+                  workspaceId={workspaceId}
+                  onMenuClosed={onMenuClosed}
+                />
+              </div>
+            )
+          })}
+        </div>
       </div>
+      <TextSearchAnnouncer
+        announcement={announcement}
+        revision={announcementRevision}
+        worktreeId={announcementWorktreeId}
+      />
+    </>
+  )
+}
+
+/**
+ * The one polite live region for text outcomes. It clears, then sets the message a frame later, so
+ * an equal message from a newer scan is announced again; an edit, option write, owner change or seed
+ * in between cancels it.
+ */
+export function TextSearchAnnouncer({
+  announcement,
+  revision,
+  worktreeId
+}: {
+  announcement: CombinedSearchAnnouncement | null
+  /** The render's own search revision and workspace, rechecked against the store before speaking. */
+  revision: number | undefined
+  worktreeId: string | null
+}): React.JSX.Element {
+  const [text, setText] = useState('')
+  const key = announcement?.key ?? null
+  const message = announcement?.message ?? null
+  useEffect(() => {
+    if (key === null || message === null) {
+      return
+    }
+    let second: number | null = null
+    const first = requestAnimationFrame(() => {
+      setText('')
+      second = requestAnimationFrame(() => {
+        second = null
+        // A seed between the frames, or a purged workspace, makes this outcome stale.
+        const live = worktreeId
+          ? useAppStore.getState().fileSearchStateByWorktree[worktreeId]
+          : undefined
+        if (!live || live.searchRevision !== revision) {
+          return
+        }
+        setText(message)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      if (second !== null) {
+        cancelAnimationFrame(second)
+      }
+    }
+  }, [key, message, revision, worktreeId])
+  return (
+    <div
+      className="sr-only"
+      aria-live="polite"
+      aria-atomic="true"
+      data-combined-search-announcer=""
+    >
+      {text}
     </div>
   )
 }

@@ -35,7 +35,14 @@ export function CombinedSearchStrip({
     .filter(Boolean)
     .join(', ')
   // A set filter stays visible at rest so it never silently narrows text results.
-  const showToolbar = showOptions || filtersOpen || activeFilterCount > 0
+  // A text toggle stays visible too: any active one makes typing search file contents.
+  const showToolbar =
+    showOptions ||
+    filtersOpen ||
+    activeFilterCount > 0 ||
+    field.caseSensitive ||
+    field.wholeWord ||
+    field.useRegex
   const hasQuery = field.query.trim().length > 0
   const searchLabel = t('fileExplorer.combinedSearch.placeholder', 'Search')
 
@@ -48,6 +55,7 @@ export function CombinedSearchStrip({
         const next = event.relatedTarget
         if (!(next instanceof Node && event.currentTarget.contains(next))) {
           setFocused(false)
+          field.onLeave()
         }
       }}
     >

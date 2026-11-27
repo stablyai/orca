@@ -21,4 +21,6 @@ export type FileSearchWorktreeState = {
   active?: boolean
   /** In memory: identifies the field that set `active`, so only its own draft can be restored. */
   draftToken?: number
+  /** In memory: advances on every seed and is never reused, so a scan admitted before it never publishes. */
+  searchRevision?: number
 }

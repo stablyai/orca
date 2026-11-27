@@ -4,6 +4,9 @@ import type { NameMatch, NameMatchResults } from './name-match-results'
 
 export const TEXT_MATCH_COUNT_CAP = 1000
 export const COMBINED_SEARCH_LISTBOX_ID = 'file-explorer-combined-search-results'
+/** Highlights the first text result once it arrives, after the Search text row started the scan. */
+export const TEXT_FIRST_ACTIVE_KEY = 'text-first'
+export const SEARCH_TEXT_ROW_KEY = 'search-text'
 
 export function getCombinedSearchOptionId(index: number): string {
   return `${COMBINED_SEARCH_LISTBOX_ID}-${index}`
@@ -17,6 +20,12 @@ export type CombinedSearchHeadRow =
   | { type: 'error'; section: 'files' | 'text'; message: string; muted?: boolean }
   /** A capped source returned no rows it can show; more specific text would find them. */
   | { type: 'refine'; section: 'files' | 'text' }
+  /** Starts the text scan; typing alone never does. */
+  | { type: 'search-text' }
+  /** Holds the Search text row's slot while its scan runs. */
+  | { type: 'text-pending' }
+  /** One section settled without matches while the other may still have some. */
+  | { type: 'empty'; section: 'files' | 'text' }
 
 export type CombinedSearchRow = CombinedSearchHeadRow | SearchRow
 
@@ -38,6 +47,9 @@ export function formatTextMatchCount(
 /** Names lead; text rows stay in their own array so a keystroke never copies thousands of match rows. */
 export function createCombinedSearchRows({
   names,
+  nameQuerySkipped = false,
+  textIntent = true,
+  canSearchText = false,
   textResult,
   textRows,
   textPending,
@@ -47,6 +59,12 @@ export function createCombinedSearchRows({
 }: {
   /** null while the name listing is still loading. */
   names: (NameMatchResults & { truncated?: boolean }) | null
+  /** The name query was too large to list, so its zero is not a miss. */
+  nameQuerySkipped?: boolean
+  /** The user asked for text matches; without it no text outcome is shown. */
+  textIntent?: boolean
+  /** The query is long enough for the Search text row. */
+  canSearchText?: boolean
   /** null when text search has nothing current to show. */
   textResult: SearchResult | null
   textRows: readonly SearchRow[]
@@ -58,9 +76,29 @@ export function createCombinedSearchRows({
   textNotice?: string | null
 }): CombinedSearchRowModel {
   const head: CombinedSearchHeadRow[] = []
+  const namesSettledEmpty =
+    names !== null && !nameQuerySkipped && !namesError && names.total === 0 && !names.truncated
+  // Pending dominates: no earlier generation's rows or messages show while a scan runs.
+  const textMessage = textPending ? null : (textError ?? textNotice)
+  const tail = !textPending && !textMessage && textResult && textRows.length > 0 ? textRows : []
+  const textSettledEmpty =
+    !textPending &&
+    !textMessage &&
+    textResult !== null &&
+    textRows.length === 0 &&
+    textResult.totalMatches === 0 &&
+    !textResult.truncated
+  // A complete miss on both halves; without text intent the text half never ran, so it is no miss.
+  if (textIntent && namesSettledEmpty && textSettledEmpty) {
+    head.push({ type: 'no-results' })
+    return createModel(head, [])
+  }
+
   if (namesError) {
     head.push({ type: 'section', section: 'files', count: '' })
     head.push({ type: 'error', section: 'files', message: namesError })
+  } else if (nameQuerySkipped) {
+    // The listing never ran for this query, so the Files section has nothing true to say.
   } else if (names && names.total === 0 && names.truncated) {
     // An empty section shows no count; '0+' would read as nonsense next to the refine hint.
     head.push({ type: 'section', section: 'files', count: '' })
@@ -77,25 +115,43 @@ export function createCombinedSearchRows({
     if (names.total > names.matches.length) {
       head.push({ type: 'show-all', total: names.total })
     }
+  } else if (namesSettledEmpty) {
+    head.push({ type: 'section', section: 'files', count: '' })
+    head.push({ type: 'empty', section: 'files' })
   }
-  const textMessage = textError ?? textNotice
-  const tail = !textMessage && textResult && textRows.length > 0 ? textRows : []
-  if (textMessage) {
+
+  if (textPending) {
+    head.push({ type: 'section', section: 'text', count: '' })
+    head.push({ type: 'text-pending' })
+  } else if (textMessage) {
     head.push({ type: 'section', section: 'text', count: '' })
     head.push({ type: 'error', section: 'text', message: textMessage, muted: !textError })
+    // A notice is a deterministic limit, so only a real failure offers a retry.
+    if (textError && canSearchText) {
+      head.push({ type: 'search-text' })
+    }
   } else if (tail.length > 0 && textResult) {
     head.push({ type: 'section', section: 'text', count: formatTextMatchCount(textResult) })
   } else if (textResult?.truncated) {
     head.push({ type: 'section', section: 'text', count: '' })
     head.push({ type: 'refine', section: 'text' })
-  } else if (textPending) {
-    // Keep the header while a scan runs so the section never vanishes and nudges rows below it.
+    if (canSearchText) {
+      head.push({ type: 'search-text' })
+    }
+  } else if (textSettledEmpty) {
     head.push({ type: 'section', section: 'text', count: '' })
+    head.push({ type: 'empty', section: 'text' })
+  } else if (canSearchText) {
+    head.push({ type: 'section', section: 'text', count: '' })
+    head.push({ type: 'search-text' })
   }
-  // A capped or still-loading source may hide matches, so only a settled, complete miss says No results.
-  if (head.length === 0 && names !== null && !names.truncated && !textPending) {
-    head.push({ type: 'no-results' })
-  }
+  return createModel(head, tail)
+}
+
+function createModel(
+  head: readonly CombinedSearchHeadRow[],
+  tail: readonly SearchRow[]
+): CombinedSearchRowModel {
   const headCount = head.length
   return {
     count: headCount + tail.length,
@@ -121,6 +177,12 @@ export function getCombinedSearchRowKey(row: CombinedSearchRow): string {
       return `error:${row.section}`
     case 'refine':
       return `refine:${row.section}`
+    case 'search-text':
+      return SEARCH_TEXT_ROW_KEY
+    case 'text-pending':
+      return 'text-pending'
+    case 'empty':
+      return `empty:${row.section}`
     case 'file':
       return `file:${row.fileResult.filePath}`
     case 'match':
@@ -131,28 +193,55 @@ export function getCombinedSearchRowKey(row: CombinedSearchRow): string {
 export function isSelectableCombinedSearchRow(row: CombinedSearchRow | undefined): boolean {
   return (
     row !== undefined &&
-    (row.type === 'name' || row.type === 'show-all' || row.type === 'file' || row.type === 'match')
+    (row.type === 'name' ||
+      row.type === 'show-all' ||
+      row.type === 'search-text' ||
+      row.type === 'file' ||
+      row.type === 'match')
   )
 }
 
 export function findSelectableCombinedSearchIndex(
   model: CombinedSearchRowModel,
   from: number,
-  direction: 1 | -1
+  direction: 1 | -1,
+  skipSearchText = false
 ): number {
   for (let index = from; index >= 0 && index < model.count; index += direction) {
-    if (isSelectableCombinedSearchRow(model.getRow(index))) {
+    const row = model.getRow(index)
+    if (isSelectableCombinedSearchRow(row) && !(skipSearchText && row?.type === 'search-text')) {
       return index
     }
   }
   return -1
 }
 
-/** Resolves the highlighted row: the remembered key while it still exists, else the first result. */
+function findFirstRowIndex(
+  model: CombinedSearchRowModel,
+  types: readonly CombinedSearchRow['type'][]
+): number {
+  for (let index = 0; index < model.count; index += 1) {
+    const row = model.getRow(index)
+    if (row && types.includes(row.type)) {
+      return index
+    }
+  }
+  return -1
+}
+
+/**
+ * Resolves the highlighted row: the remembered key while it still exists, else the first result.
+ * While names load, the fallback never lands on Search text, so Enter cannot pre-empt the top name.
+ */
 export function resolveActiveCombinedSearchIndex(
   model: CombinedSearchRowModel,
-  activeKey: string | null
+  activeKey: string | null,
+  { namesLoading = false }: { namesLoading?: boolean } = {}
 ): number {
+  if (activeKey === TEXT_FIRST_ACTIVE_KEY) {
+    const firstText = findFirstRowIndex(model, ['file', 'match'])
+    return firstText !== -1 ? firstText : findFirstRowIndex(model, ['name'])
+  }
   if (activeKey !== null) {
     for (let index = 0; index < model.count; index += 1) {
       if (model.getKey(index) === activeKey) {
@@ -160,7 +249,7 @@ export function resolveActiveCombinedSearchIndex(
       }
     }
   }
-  return findSelectableCombinedSearchIndex(model, 0, 1)
+  return findSelectableCombinedSearchIndex(model, 0, 1, namesLoading)
 }
 
 /** Arrow keys stop at either end instead of wrapping, matching the tree. */

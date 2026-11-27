@@ -26005,6 +26005,16 @@
       "titleRecycleBin": "Não foi possível mover '{{name}}' para a Lixeira. Excluir permanentemente?",
       "titleTrash": "Não foi possível mover '{{name}}' para a Lixeira. Excluir permanentemente?",
       "description": "Isso não pode ser desfeito."
+    },
+    "combinedSearch": {
+      "searchText": "Pesquisar texto",
+      "searching": "Pesquisando…",
+      "noFiles": "Nenhum arquivo",
+      "noMatches": "Nenhuma correspondência",
+      "textMatchCountTruncated": "{{count}}+ correspondências de texto",
+      "textMatchCount_one": "{{count}} correspondência de texto",
+      "textMatchCount_many": "{{count}} correspondências de texto",
+      "textMatchCount_other": "{{count}} correspondências de texto"
     }
   },
   "sparsePreset": {
@@ -26333,7 +26343,7 @@
       "includeSummary": "Incluir: {{patterns}}",
       "excludeSummary": "Excluir: {{patterns}}"
     },
-    "noResults": "Nenhum resultado. Tente outra busca ou ajuste os filtros."
+    "textTooLong": "O texto da pesquisa é longo demais"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Não foi possível salvar a preferência de exclusão",

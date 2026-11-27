@@ -25234,7 +25234,13 @@
       "placeholder": "搜尋",
       "placeholderScoped": "搜尋 {{path}}",
       "textInWorkspace": "工作區中的文字",
-      "refine": "符合項目過多"
+      "refine": "符合項目過多",
+      "searchText": "搜尋文字",
+      "searching": "搜尋中…",
+      "noFiles": "沒有檔案",
+      "noMatches": "沒有相符項目",
+      "textMatchCountTruncated": "{{count}}+ 個文字相符項目",
+      "textMatchCount_other": "{{count}} 個文字相符項目"
     }
   },
   "sparsePreset": {
@@ -25549,7 +25555,8 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "unavailable": "此處無法使用"
+    "unavailable": "此處無法使用",
+    "textTooLong": "搜尋文字過長"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "無法儲存刪除偏好設定",

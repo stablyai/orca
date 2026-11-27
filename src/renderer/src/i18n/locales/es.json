@@ -25007,6 +25007,16 @@
       "titleRecycleBin": "No se pudo mover '{{name}}' a la Papelera de reciclaje. ¿Eliminarlo permanentemente?",
       "titleTrash": "No se pudo mover '{{name}}' a la Papelera. ¿Eliminarlo permanentemente?",
       "description": "Esto no se puede deshacer."
+    },
+    "combinedSearch": {
+      "searchText": "Buscar texto",
+      "searching": "Buscando…",
+      "noFiles": "No hay archivos",
+      "noMatches": "Sin coincidencias",
+      "textMatchCountTruncated": "{{count}}+ coincidencias de texto",
+      "textMatchCount_one": "{{count}} coincidencia de texto",
+      "textMatchCount_many": "{{count}} coincidencias de texto",
+      "textMatchCount_other": "{{count}} coincidencias de texto"
     }
   },
   "sparsePreset": {
@@ -26275,7 +26285,7 @@
       "includeSummary": "Incluir: {{patterns}}",
       "excludeSummary": "Excluir: {{patterns}}"
     },
-    "noResults": "No hay resultados. Prueba otra búsqueda o ajusta los filtros."
+    "textTooLong": "El texto de búsqueda es demasiado largo"
   },
   "resourceManager": {
     "pty": {

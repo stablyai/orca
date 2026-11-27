@@ -26433,6 +26433,17 @@
       "titleRecycleBin": "Не удалось переместить «{{name}}» в Корзину. Удалить безвозвратно?",
       "titleTrash": "Не удалось переместить «{{name}}» в Корзину. Удалить безвозвратно?",
       "description": "Это действие нельзя отменить."
+    },
+    "combinedSearch": {
+      "searchText": "Искать текст",
+      "searching": "Поиск…",
+      "noFiles": "Нет файлов",
+      "noMatches": "Нет совпадений",
+      "textMatchCountTruncated": "{{count}}+ совпадений в тексте",
+      "textMatchCount_one": "{{count}} совпадение в тексте",
+      "textMatchCount_few": "{{count}} совпадения в тексте",
+      "textMatchCount_many": "{{count}} совпадений в тексте",
+      "textMatchCount_other": "{{count}} совпадения в тексте"
     }
   },
   "sparsePreset": {
@@ -26768,7 +26779,7 @@
       "includeSummary": "Включить: {{patterns}}",
       "excludeSummary": "Исключить: {{patterns}}"
     },
-    "noResults": "Нет результатов. Попробуйте другой запрос или измените фильтры."
+    "textTooLong": "Текст поиска слишком длинный"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Не удалось сохранить настройку удаления",

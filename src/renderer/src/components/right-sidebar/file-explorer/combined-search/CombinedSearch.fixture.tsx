@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -135,13 +135,20 @@ const ROW_ACTIONS: NameMatchRowActions = {
   runtimeDownloadContext: null
 }
 
+type TextOutcome = 'live' | 'timeout-local' | 'timeout-paired'
+const PENDING_MS = 700
+
 /** Drives the real field, row model, keyboard model and list over an in-memory repo; no IPC. */
 function CombinedSearchHarness({
   initialQuery,
   initialInclude = '',
   initialExclude = '',
   cappedNames = false,
-  textUnavailable = false
+  textUnavailable = false,
+  initialLatched = false,
+  stayPending = false,
+  nameQuerySkipped = false,
+  textOutcome = 'live'
 }: {
   initialQuery: string
   initialInclude?: string
@@ -150,9 +157,38 @@ function CombinedSearchHarness({
   cappedNames?: boolean
   /** Simulates a workspace whose text scan is skipped (two hosts publish it). */
   textUnavailable?: boolean
+  /** Opens as if Search text, Find, or a search seed already asked for file contents. */
+  initialLatched?: boolean
+  /** Keeps the text scan running, to show the Searching row. */
+  stayPending?: boolean
+  /** Simulates a name query too large to list. */
+  nameQuerySkipped?: boolean
+  /** Simulates a scan that hit the local time limit or the paired request deadline. */
+  textOutcome?: TextOutcome
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(initialQuery)
+  const [editGeneration, setEditGeneration] = useState(0)
+  const [latched, setLatched] = useState(initialLatched)
+  const [pending, setPending] = useState(stayPending)
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (pendingTimerRef.current) {
+        clearTimeout(pendingTimerRef.current)
+      }
+    },
+    []
+  )
+  const startScan = useCallback(() => {
+    setPending(true)
+    if (pendingTimerRef.current) {
+      clearTimeout(pendingTimerRef.current)
+    }
+    if (!stayPending) {
+      pendingTimerRef.current = setTimeout(() => setPending(false), PENDING_MS)
+    }
+  }, [stayPending])
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const [options, setOptions] = useState({ caseSensitive: false, wholeWord: false, regex: false })
   const [filters, setFilters] = useState({
@@ -176,28 +212,90 @@ function CombinedSearchHarness({
         : null,
     [hasQuery, query, showAllQuery]
   )
-  const text = useMemo(
-    () => searchText(query, options.caseSensitive, options.wholeWord, options.regex),
-    [options, query]
-  )
+  const intent =
+    latched ||
+    options.caseSensitive ||
+    options.wholeWord ||
+    options.regex ||
+    Boolean(filters.includePattern.trim() || filters.excludePattern.trim())
+  const canSearchText = query.trim().length >= 2
+  const textActive = intent && canSearchText
+  const text = useMemo(() => {
+    if (textOutcome === 'timeout-local') {
+      return { files: [], totalMatches: 0, truncated: true } satisfies SearchResult
+    }
+    return searchText(query, options.caseSensitive, options.wholeWord, options.regex)
+  }, [options, query, textOutcome])
+  const settled = textActive && !pending
   const model = useMemo(
     () =>
       createCombinedSearchRows({
-        names: cappedNames ? { total: 0, matches: [], truncated: true } : names,
-        textResult: cappedNames || textUnavailable ? null : text,
-        textRows: buildSearchRows(text, collapsed),
-        textPending: false,
-        textNotice: textUnavailable ? 'Not available here' : null
+        names: nameQuerySkipped
+          ? { total: 0, matches: [] }
+          : cappedNames
+            ? { total: 0, matches: [], truncated: true }
+            : names,
+        nameQuerySkipped,
+        textIntent: textActive,
+        canSearchText,
+        textResult:
+          !settled || cappedNames || textUnavailable || textOutcome === 'timeout-paired'
+            ? null
+            : text,
+        textRows: settled ? buildSearchRows(text, collapsed) : [],
+        textPending: textActive && pending,
+        textError:
+          settled && textOutcome === 'timeout-paired'
+            ? 'Runtime request timed out before files.search completed'
+            : null,
+        textNotice: settled && textUnavailable ? 'Not available here' : null
       }),
-    [cappedNames, collapsed, names, text, textUnavailable]
+    [
+      canSearchText,
+      cappedNames,
+      collapsed,
+      nameQuerySkipped,
+      names,
+      pending,
+      settled,
+      text,
+      textActive,
+      textOutcome,
+      textUnavailable
+    ]
   )
-  const clearQuery = useCallback(() => setQuery(''), [])
+  const clearQuery = useCallback(() => {
+    setQuery('')
+    setLatched(false)
+    setEditGeneration((generation) => generation + 1)
+  }, [])
+  const onSearchText = useCallback(() => {
+    if (query.trim().length < 2) {
+      return
+    }
+    setLatched(true)
+    startScan()
+  }, [query, startScan])
+  const onQueryChange = useCallback(
+    (value: string) => {
+      setEditGeneration((generation) => generation + 1)
+      setQuery(value)
+      if (!value.trim()) {
+        setLatched(false)
+      } else if (intent && value.trim().length >= 2) {
+        startScan()
+      }
+    },
+    [intent, startScan]
+  )
   const openRow = useCallback(
     (row: CombinedSearchRow) => {
       if (row.type === 'name') {
         setOpened(row.match.relativePath)
       } else if (row.type === 'show-all') {
         setShowAllQuery(query)
+      } else if (row.type === 'search-text') {
+        onSearchText()
       } else if (row.type === 'match') {
         setOpened(`${row.fileResult.relativePath}:${row.match.line}`)
       } else if (row.type === 'file') {
@@ -211,14 +309,19 @@ function CombinedSearchHarness({
         })
       }
     },
-    [query]
+    [onSearchText, query]
   )
+  const retireLatch = useCallback(() => setLatched(false), [])
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
+    editGeneration,
     model,
+    namesLoading: false,
     inputRef,
     clearQuery,
-    openRow
+    retireLatch,
+    openRow,
+    onSearchText
   })
   const toNode = useCallback(
     (match: NameMatch): TreeNode => ({
@@ -232,7 +335,11 @@ function CombinedSearchHarness({
   )
 
   return (
-    <div className="flex h-[460px] flex-col bg-sidebar text-foreground" data-opened={opened}>
+    <div
+      className="flex h-[460px] flex-col bg-sidebar text-foreground"
+      data-opened={opened}
+      data-text-latched={latched ? 'true' : 'false'}
+    >
       <CombinedSearchStrip
         inputRef={inputRef}
         field={{
@@ -243,9 +350,15 @@ function CombinedSearchHarness({
           useRegex: options.regex,
           activeDescendantId:
             hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
-          onQueryChange: setQuery,
+          onQueryChange,
           onKeyDown: handleKeyDown,
           onClear: clearQuery,
+          onLeave: () => {
+            if (!query.trim()) {
+              retireLatch()
+            }
+          },
+          onSearchText,
           onToggleCaseSensitive: () =>
             setOptions((current) => ({ ...current, caseSensitive: !current.caseSensitive })),
           onToggleWholeWord: () =>
@@ -269,6 +382,9 @@ function CombinedSearchHarness({
               activeIndex={activeIndex}
               listboxId="file-explorer-combined-search-results"
               onActivateRow={activateRow}
+              announcement={null}
+              announcementRevision={undefined}
+              announcementWorktreeId={null}
               rowActions={ROW_ACTIONS}
               toNode={toNode}
               workspaceId={null}
@@ -342,9 +458,83 @@ export const longFilterNarrow = defineFixture({
 })
 export const textUnavailable = defineFixture({
   width: 300,
-  render: () => <CombinedSearchHarness initialQuery="cart" textUnavailable />
+  render: () => <CombinedSearchHarness initialQuery="cart" textUnavailable initialLatched />
 })
 export const textUnavailableNarrow = defineFixture({
   width: 220,
-  render: () => <CombinedSearchHarness initialQuery="cart" textUnavailable />
+  render: () => <CombinedSearchHarness initialQuery="cart" textUnavailable initialLatched />
+})
+
+// Explicit content intent: typing lists names, and text runs only once the user asks for it.
+export const searchTextNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="cart" />
+})
+export const noFilesNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="zebra42" />
+})
+export const oneChar = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="z" />
+})
+export const oneCharNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="z" />
+})
+export const searching = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched stayPending />
+})
+export const searchingNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched stayPending />
+})
+export const textResults = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched />
+})
+export const textResultsNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched />
+})
+export const namesNoTextMatches = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="favicon" initialLatched />
+})
+export const namesNoTextMatchesNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="favicon" initialLatched />
+})
+export const nameQueryTooLarge = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery={'cart'.repeat(70)} nameQuerySkipped />
+})
+export const nameQueryTooLargeNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery={'cart'.repeat(70)} nameQuerySkipped />
+})
+export const timeoutLocal = defineFixture({
+  width: 300,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="timeout-local" />
+  )
+})
+export const timeoutLocalNarrow = defineFixture({
+  width: 220,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="timeout-local" />
+  )
+})
+export const timeoutPaired = defineFixture({
+  width: 300,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="timeout-paired" />
+  )
+})
+export const timeoutPairedNarrow = defineFixture({
+  width: 220,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="timeout-paired" />
+  )
 })

@@ -17,6 +17,8 @@ type UseFileExplorerNameFilterResult = {
   nameFilterFiles: RuntimeFileListState
   /** null while the listing for this query is loading. */
   nameMatches: NameMatchResults | null
+  /** Too large to list here or on the host, so an empty result describes no search. */
+  nameQuerySkipped: boolean
   showAllNameMatches: () => void
 }
 
@@ -76,5 +78,7 @@ export function useFileExplorerNameFilter({
   ])
   const showAllNameMatches = useCallback(() => setShowAllQuery(query), [query])
 
-  return { hasNameFilterQuery, nameFilterFiles, nameMatches, showAllNameMatches }
+  const nameQuerySkipped =
+    hasNameFilterQuery && (queryTooLarge || nameFilterFiles.querySkipped === true)
+  return { hasNameFilterQuery, nameFilterFiles, nameMatches, nameQuerySkipped, showAllNameMatches }
 }

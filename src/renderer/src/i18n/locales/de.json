@@ -25577,6 +25577,15 @@
       "titleRecycleBin": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden. Endgültig löschen?",
       "titleTrash": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden. Endgültig löschen?",
       "description": "Dies kann nicht rückgängig gemacht werden."
+    },
+    "combinedSearch": {
+      "searchText": "Text suchen",
+      "searching": "Suche läuft…",
+      "noFiles": "Keine Dateien",
+      "noMatches": "Keine Treffer",
+      "textMatchCountTruncated": "{{count}}+ Texttreffer",
+      "textMatchCount_one": "{{count}} Texttreffer",
+      "textMatchCount_other": "{{count}} Texttreffer"
     }
   },
   "sparsePreset": {
@@ -25898,7 +25907,7 @@
       "includeSummary": "Einschließen: {{patterns}}",
       "excludeSummary": "Ausschließen: {{patterns}}"
     },
-    "noResults": "Keine Ergebnisse. Eine andere Suche versuchen oder die Filter anpassen."
+    "textTooLong": "Suchtext ist zu lang"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Die Löscheinstellung konnte nicht gespeichert werden",

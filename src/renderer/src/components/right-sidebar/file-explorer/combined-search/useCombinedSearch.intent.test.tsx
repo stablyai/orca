@@ -1,0 +1,604 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react'
+import type React from 'react'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import { getCombinedSearchOptionId } from './combined-search-rows'
+import { findNameMatches, type NameMatchResults } from './name-match-results'
+import { getInitialSearchDraft } from './use-search-draft-lifecycle'
+import { useCombinedSearch } from './useCombinedSearch'
+
+const initial = useAppStore.getState()
+const WT = 'wt-intent'
+const requests: { query: string; caseSensitive: boolean; resolve: (r: SearchResult) => void }[] = []
+const NO_NAMES: NameMatchResults = { total: 0, matches: [] }
+
+function resultFor(query: string, hits = 1): SearchResult {
+  return {
+    totalMatches: hits,
+    truncated: false,
+    files:
+      hits === 0
+        ? []
+        : [
+            {
+              filePath: `/repo/${query}.ts`,
+              relativePath: `${query}.ts`,
+              matches: [{ line: 1, column: 1, matchLength: query.length, lineContent: query }]
+            }
+          ]
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  requests.length = 0
+  useAppStore.setState({ activeWorktreeId: WT })
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      fs: {
+        search: (options: { query: string; caseSensitive: boolean }) =>
+          new Promise<SearchResult>((resolve) =>
+            requests.push({ query: options.query, caseSensitive: options.caseSensitive, resolve })
+          ),
+        cancelSearch: async () => undefined
+      }
+    }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  mounted.field = null
+  vi.useRealTimers()
+  useAppStore.setState(initial, true)
+})
+
+type Host = { names?: 'hits' | 'none'; worktreePath?: string | null; nameQuerySkipped?: boolean }
+const mounted: { field: ReturnType<typeof useCombinedSearch> | null } = { field: null }
+
+function FieldHost({ names = 'hits', worktreePath = '/repo', nameQuerySkipped }: Host): null {
+  const [start] = useState(() => getInitialSearchDraft(WT))
+  const [query, setQuery] = useState(start.text)
+  const nameMatches = !query.trim()
+    ? null
+    : names === 'none'
+      ? NO_NAMES
+      : findNameMatches({
+          relativePaths: ['src/cart/cart.ts', 'src/cart/carts.ts'],
+          query: 'cart',
+          worktreePath: '/repo',
+          displayRootPath: '/repo',
+          showDotfiles: true,
+          limit: 5
+        })
+  mounted.field = useCombinedSearch({
+    activeWorktreeId: WT,
+    worktreePath,
+    query,
+    setQuery,
+    nameMatches,
+    nameQuerySkipped,
+    namesLoading: false,
+    namesError: null,
+    onOpenName: () => undefined,
+    onShowAllNames: () => undefined,
+    initial: start
+  })
+  return null
+}
+
+function field(): ReturnType<typeof useCombinedSearch> {
+  if (!mounted.field) {
+    throw new Error('field not mounted')
+  }
+  return mounted.field
+}
+
+function rowKeys(): string[] {
+  const { model } = field().results
+  return Array.from({ length: model.count }, (_, index) => model.getKey(index))
+}
+
+function activeKey(): string | undefined {
+  const { model, activeIndex } = field().results
+  return activeIndex === -1 ? undefined : model.getKey(activeIndex)
+}
+
+function stored() {
+  return useAppStore.getState().fileSearchStateByWorktree[WT]
+}
+
+async function pause(ms = 300): Promise<void> {
+  await act(async () => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+async function resolveLast(hits = 1): Promise<void> {
+  const request = requests.at(-1)
+  if (!request) {
+    throw new Error('no request')
+  }
+  await act(async () => request.resolve(resultFor(request.query, hits)))
+}
+
+function type(value: string): void {
+  act(() => field().field.onQueryChange(value))
+}
+
+type Modifiers = Partial<Record<'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey', boolean>>
+function press(name: string, modifiers: Modifiers = {}): void {
+  act(() =>
+    field().field.onKeyDown({
+      key: name,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      ...modifiers,
+      nativeEvent: { isComposing: false },
+      preventDefault: () => undefined,
+      stopPropagation: () => undefined
+    } as unknown as React.KeyboardEvent<HTMLInputElement>)
+  )
+}
+
+/** Lets a resolved scan run its publish before act flushes the seed's passive effect. */
+async function drainMicrotasks(): Promise<void> {
+  for (let turn = 0; turn < 12; turn += 1) {
+    await Promise.resolve()
+  }
+}
+
+/** Every results object the store ever held, to prove a stale scan never published. */
+function recordStoredResults(): { seen: (SearchResult | null)[]; stop: () => void } {
+  const seen: (SearchResult | null)[] = []
+  const stop = useAppStore.subscribe((state) => {
+    seen.push(state.fileSearchStateByWorktree[WT]?.results ?? null)
+  })
+  return { seen, stop }
+}
+
+describe('seeds invalidate scans admitted before them', () => {
+  it('T-SEED-1: a filters seed clears a stale error before its rerun settles', async () => {
+    render(<FieldHost worktreePath={null} />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    expect(rowKeys()).toContain('error:text')
+    act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
+    expect(stored()?.error).toBeNull()
+    expect(rowKeys()).not.toContain('error:text')
+  })
+
+  it('T-SEED-2: a query seed drops the previous query scan still in flight', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    const scanA = requests[0]
+    const record = recordStoredResults()
+    const staleA = resultFor('cart')
+    await act(async () => {
+      useAppStore.getState().showRightSidebarSearch({ query: 'cars' })
+      scanA.resolve(staleA)
+      await drainMicrotasks()
+    })
+    record.stop()
+    expect(record.seen).not.toContain(staleA)
+    expect(rowKeys().some((key) => key.includes('/repo/cart.ts'))).toBe(false)
+  })
+
+  it('T-SEED-3: a filters seed drops the scan it replaces', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    const record = recordStoredResults()
+    const staleA = resultFor('cart')
+    await act(async () => {
+      useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' })
+      requests[0].resolve(staleA)
+      await drainMicrotasks()
+    })
+    record.stop()
+    expect(record.seen).not.toContain(staleA)
+  })
+
+  it('T-SEED-4a: an identical query seed drops the identical scan in flight', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    const record = recordStoredResults()
+    const staleA = resultFor('cart')
+    await act(async () => {
+      useAppStore.getState().showRightSidebarSearch({ query: 'cart' })
+      requests[0].resolve(staleA)
+      await drainMicrotasks()
+    })
+    expect(record.seen).not.toContain(staleA)
+    await pause()
+    expect(requests.map((request) => request.query)).toEqual(['cart', 'cart'])
+    const fresh = resultFor('cart')
+    await act(async () => requests[1].resolve(fresh))
+    record.stop()
+    expect(stored()?.results).toBe(fresh)
+    expect(rowKeys()).toContain('file:/repo/cart.ts')
+  })
+
+  it('T-SEED-4b: an identical Find in Folder drops the scan the first one started', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
+    await pause()
+    expect(requests).toHaveLength(1)
+    const record = recordStoredResults()
+    const staleB = resultFor('cart')
+    await act(async () => {
+      useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' })
+      requests[0].resolve(staleB)
+      await drainMicrotasks()
+    })
+    record.stop()
+    expect(record.seen).not.toContain(staleB)
+    await pause()
+    expect(requests).toHaveLength(2)
+  })
+
+  it('T-SEED-4c: a seed after a consume, reusing its id, still drops the older scan', async () => {
+    render(<FieldHost />)
+    act(() => useAppStore.getState().showRightSidebarSearch({ query: 'cart' }))
+    await pause()
+    await resolveLast()
+    expect(stored()?.seedRequestId).toBeUndefined()
+    type('carts')
+    await pause()
+    const record = recordStoredResults()
+    const stale = resultFor('carts')
+    await act(async () => {
+      useAppStore.getState().showRightSidebarSearch({ query: 'cars' })
+      requests.at(-1)?.resolve(stale)
+      await drainMicrotasks()
+    })
+    record.stop()
+    expect(record.seen).not.toContain(stale)
+  })
+
+  it('T-SEED-4d: a debounce armed before a seed never fires into it', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    const writes: (string | undefined)[] = []
+    const stop = useAppStore.subscribe((state) =>
+      writes.push(state.fileSearchStateByWorktree[WT]?.query)
+    )
+    act(() => {
+      useAppStore.getState().showRightSidebarSearch({ query: 'cars' })
+      // The pre-seed timer fires before the seed effect runs.
+      vi.advanceTimersByTime(300)
+    })
+    expect(requests).toEqual([])
+    await pause()
+    stop()
+    expect(writes).not.toContain('cart')
+    expect(requests.map((request) => request.query)).toEqual(['cars'])
+    await resolveLast()
+    expect(rowKeys()).toContain('file:/repo/cars.ts')
+  })
+})
+
+describe('skipped searches are never described as misses', () => {
+  it('T-SKIP-1: a name query too large to list shows no No files and no No results', () => {
+    render(<FieldHost names="none" nameQuerySkipped />)
+    type('c'.repeat(300))
+    expect(rowKeys()).not.toContain('empty:files')
+    expect(rowKeys()).not.toContain('no-results')
+    expect(rowKeys()).toContain('search-text')
+  })
+
+  it('T-SKIP-3: a text query too long to search settles a notice, and Shift+Enter does not retry it', async () => {
+    render(<FieldHost />)
+    type('x'.repeat(9000))
+    press('Enter', { shiftKey: true })
+    await pause()
+    expect(requests).toEqual([])
+    expect(stored()?.error).toBe('Search text is too long')
+    const keys = rowKeys()
+    expect(keys).toContain('error:text')
+    expect(keys).not.toContain('search-text')
+    expect(keys).not.toContain('empty:text')
+    expect(keys).not.toContain('no-results')
+    press('Enter', { shiftKey: true })
+    expect(field().field.loading).toBe(false)
+    await pause()
+    expect(requests).toEqual([])
+  })
+
+  it('T-SKIP-3b: Shift+Enter still retries a "Not available here" notice', async () => {
+    render(<FieldHost worktreePath={null} />)
+    type('cart')
+    press('Enter', { shiftKey: true })
+    await pause()
+    expect(stored()?.error).toBe('Not available here')
+    press('Enter', { shiftKey: true })
+    expect(field().field.loading).toBe(true)
+  })
+})
+
+describe('text options read intent after their own write', () => {
+  it('T-OPT-1: turning on the first option scans an unlatched draft', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    expect(requests.map((request) => request.caseSensitive)).toEqual([true])
+  })
+
+  it('T-OPT-2: turning off the last option cancels and never scans', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    expect(requests).toHaveLength(1)
+    expect(field().field.loading).toBe(false)
+    expect(rowKeys()).toContain('search-text')
+  })
+
+  it('T-OPT-3: with an explicit request, turning off the option reruns instead', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    expect(requests.map((request) => request.caseSensitive)).toEqual([true, false])
+  })
+
+  it('T-OPT-4: an include pattern set then cleared scans once, then cancels', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().filters.onIncludeChange('src/**'))
+    await pause()
+    act(() => field().filters.onIncludeChange(''))
+    await pause()
+    expect(requests).toHaveLength(1)
+    expect(field().field.loading).toBe(false)
+  })
+})
+
+describe('explicit activation', () => {
+  it('T-DUP-1: activation admits once while its request is pending, and again after it settles', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => {
+      field().field.onSearchText()
+      field().field.onSearchText()
+    })
+    act(() => field().field.onSearchText())
+    await pause()
+    act(() => field().field.onSearchText())
+    await pause()
+    expect(requests).toHaveLength(1)
+    await resolveLast()
+    act(() => field().field.onSearchText())
+    await pause()
+    expect(requests).toHaveLength(2)
+  })
+
+  it('T-DUP-2: Shift+Enter during an option scan still keeps the explicit request', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    press('Enter', { shiftKey: true })
+    await pause()
+    expect(requests).toHaveLength(1)
+    act(() => field().field.onToggleCaseSensitive())
+    await pause()
+    expect(requests.map((request) => request.caseSensitive)).toEqual([true, false])
+    await resolveLast()
+    expect(rowKeys()).toContain('file:/repo/cart.ts')
+  })
+})
+
+describe('keyboard', () => {
+  it('Enter opens the top name; Enter with no names runs Search text', async () => {
+    render(<FieldHost />)
+    type('cart')
+    expect(activeKey()).toBe('name:src/cart/cart.ts')
+    cleanup()
+    render(<FieldHost names="none" />)
+    type('zebra')
+    expect(activeKey()).toBe('search-text')
+    press('Enter')
+    await pause()
+    expect(requests.map((request) => request.query)).toEqual(['zebra'])
+  })
+
+  it('T-KEY-1: the text-first highlight never revives after editing away and back', async () => {
+    render(<FieldHost />)
+    type('cart')
+    press('ArrowDown')
+    press('ArrowDown')
+    press('ArrowDown')
+    expect(activeKey()).toBe('search-text')
+    press('Enter')
+    await pause()
+    await resolveLast()
+    expect(activeKey()).toBe('file:/repo/cart.ts')
+    type('carx')
+    type('cart')
+    await pause()
+    await resolveLast()
+    expect(activeKey()).toBe('name:src/cart/cart.ts')
+  })
+
+  it('T-KEY-3: Shift+Enter on a highlighted Search text follows the text results', async () => {
+    render(<FieldHost />)
+    type('cart')
+    press('ArrowDown')
+    press('ArrowDown')
+    press('ArrowDown')
+    press('Enter', { shiftKey: true })
+    await pause()
+    expect(activeKey()).toBe('name:src/cart/cart.ts')
+    await resolveLast()
+    expect(activeKey()).toBe('file:/repo/cart.ts')
+  })
+
+  it('T-KEY-4: Cmd or Ctrl+Enter never runs Search text', async () => {
+    render(<FieldHost names="none" />)
+    type('zebra')
+    press('Enter', { metaKey: true })
+    press('Enter', { ctrlKey: true })
+    await pause()
+    expect(requests).toEqual([])
+  })
+
+  it('T-KEY-5: Alt+Enter and Alt+Shift+Enter never run Search text or set intent', async () => {
+    render(<FieldHost names="none" />)
+    type('zebra')
+    press('Enter', { altKey: true })
+    press('Enter', { altKey: true, shiftKey: true })
+    type('zebras')
+    await pause()
+    expect(requests).toEqual([])
+  })
+
+  it('Shift+F10 on Search text opens no menu', () => {
+    render(<FieldHost names="none" />)
+    type('zebra')
+    expect(activeKey()).toBe('search-text')
+    const option = document.createElement('div')
+    option.id = getCombinedSearchOptionId(field().results.activeIndex)
+    document.body.append(option)
+    const contextMenus = vi.fn()
+    option.addEventListener('contextmenu', contextMenus)
+    press('F10', { shiftKey: true })
+    press('ContextMenu')
+    option.remove()
+    expect(contextMenus).not.toHaveBeenCalled()
+  })
+})
+
+describe('intent lifetime', () => {
+  it('T-CLR-1: every clear ends an explicit request, while an active option keeps intent', async () => {
+    render(<FieldHost />)
+    for (const clear of [
+      () => key('Escape'),
+      () => act(() => field().field.onClear()),
+      () => type(''),
+      () => act(() => field().clearQuery())
+    ]) {
+      type('cart')
+      act(() => field().field.onSearchText())
+      clear()
+      type('carts')
+      await pause()
+    }
+    expect(requests.map((request) => request.query)).toEqual([])
+    act(() => field().field.onToggleWholeWord())
+    type('cart')
+    act(() => field().field.onClear())
+    type('carts')
+    await pause()
+    expect(requests.map((request) => request.query)).toEqual(['carts'])
+  })
+
+  it('T-RST-1: a latched draft with current results does not rescan on remount', async () => {
+    const first = render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    await resolveLast()
+    first.unmount()
+    render(<FieldHost />)
+    await pause(1000)
+    expect(requests).toHaveLength(1)
+    expect(rowKeys()).toContain('file:/repo/cart.ts')
+  })
+
+  it('T-RST-2: a latched draft whose results belong to another owner rescans once', async () => {
+    const first = render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    await resolveLast()
+    first.unmount()
+    render(<FieldHost worktreePath="/elsewhere" />)
+    await pause(1000)
+    expect(requests).toHaveLength(2)
+  })
+
+  it('T-RST-3: every option write clears stored results at once', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    await resolveLast()
+    expect(stored()?.results).not.toBeNull()
+    for (const write of [
+      () => field().field.onToggleRegex(),
+      () => field().field.onToggleRegex(),
+      () => field().filters.onExcludeChange('dist/**')
+    ]) {
+      act(write)
+      expect(stored()?.results).toBeNull()
+      await pause()
+      await resolveLast()
+    }
+  })
+
+  it('T-ROW-UX1: asked-for text with no hits says No matches, and Search text returns only after intent ends', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    await resolveLast(0)
+    expect(rowKeys().slice(-2)).toEqual(['section:text', 'empty:text'])
+    expect(rowKeys()).not.toContain('search-text')
+    act(() => field().field.onClear())
+    type('cart')
+    expect(rowKeys()).toContain('search-text')
+    act(() => field().field.onToggleCaseSensitive())
+    expect(rowKeys()).toContain('text-pending')
+    await pause()
+    await resolveLast(0)
+    expect(rowKeys()).toContain('empty:text')
+    expect(rowKeys()).not.toContain('search-text')
+  })
+
+  it('T-OWN-1: an owner change without remount falls back to Search text and scans nothing', async () => {
+    render(<FieldHost />)
+    type('cart')
+    act(() => field().field.onSearchText())
+    await pause()
+    await resolveLast()
+    act(() =>
+      useAppStore.setState({
+        repos: [
+          {
+            id: WT,
+            path: '/repo',
+            displayName: 'repo',
+            badgeColor: '#000',
+            addedAt: 0,
+            executionHostId: 'runtime:env-other'
+          }
+        ] as never
+      })
+    )
+    await pause(1000)
+    expect(requests).toHaveLength(1)
+    expect(field().field.loading).toBe(false)
+    expect(rowKeys()).toContain('search-text')
+  })
+})

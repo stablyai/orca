@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { CombinedSearchAnnouncement } from './combined-search-announcement'
 import type { CombinedSearchRow, CombinedSearchRowModel } from './combined-search-rows'
 
 export type CombinedSearchFieldState = {
@@ -11,6 +12,10 @@ export type CombinedSearchFieldState = {
   onQueryChange: (value: string) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   onClear: () => void
+  /** Focus left the search strip for another part of the app. */
+  onLeave: () => void
+  /** Runs the text search for the live query (Search text row, Shift+Enter). */
+  onSearchText: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void
   onToggleRegex: () => void
@@ -21,4 +26,8 @@ export type CombinedSearchResultsState = {
   activeIndex: number
   listboxId: string
   onActivateRow: (row: CombinedSearchRow, index: number, permanent?: boolean) => void
+  announcement: CombinedSearchAnnouncement | null
+  /** The search revision and workspace of the render that produced the announcement. */
+  announcementRevision: number | undefined
+  announcementWorktreeId: string | null
 }

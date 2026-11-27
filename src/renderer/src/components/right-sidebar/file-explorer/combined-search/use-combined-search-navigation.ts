@@ -4,9 +4,11 @@ import {
   getCombinedSearchOptionId,
   moveActiveCombinedSearchIndex,
   resolveActiveCombinedSearchIndex,
+  TEXT_FIRST_ACTIVE_KEY,
   type CombinedSearchRow,
   type CombinedSearchRowModel
 } from './combined-search-rows'
+import { isTextSearchQuery } from '../content-search/useFileSearchRunner'
 
 /** Opens the highlighted row's context menu from the keyboard, as a right click on it would. */
 function openActiveRowMenu(activeIndex: number): void {
@@ -29,37 +31,62 @@ function openActiveRowMenu(activeIndex: number): void {
 /** Focus stays in the field; ↑/↓ move a highlighted row tracked by key so arriving results never shift it. */
 export function useCombinedSearchNavigation({
   query,
+  editGeneration,
   model,
+  namesLoading,
   inputRef,
   clearQuery,
-  openRow
+  retireLatch,
+  openRow,
+  onSearchText
 }: {
   query: string
+  /** Advances on every edit, so a remembered row never revives after editing away and back. */
+  editGeneration: number
   model: CombinedSearchRowModel
+  namesLoading: boolean
   inputRef: React.RefObject<HTMLInputElement | null>
   clearQuery: () => void
+  /** Escape on an empty field leaves search, so an earlier Find no longer implies text intent. */
+  retireLatch: () => void
   openRow: (row: CombinedSearchRow, permanent: boolean) => void
+  onSearchText: () => void
 }): {
   activeIndex: number
   activateRow: (row: CombinedSearchRow, index: number, permanent?: boolean) => void
   handleKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
 } {
-  const [active, setActive] = useState<{ query: string; key: string | null }>({
+  const [active, setActive] = useState<{ query: string; edit: number; key: string | null }>({
     query: '',
+    edit: -1,
     key: null
   })
-  const activeKey = active.query === query ? active.key : null
+  const activeKey = active.query === query && active.edit === editGeneration ? active.key : null
   const activeIndex = useMemo(
-    () => resolveActiveCombinedSearchIndex(model, activeKey),
-    [activeKey, model]
+    () => resolveActiveCombinedSearchIndex(model, activeKey, { namesLoading }),
+    [activeKey, model, namesLoading]
+  )
+  const remember = useCallback(
+    (key: string | null) => setActive({ query, edit: editGeneration, key }),
+    [editGeneration, query]
   )
 
   const activateRow = useCallback(
     (row: CombinedSearchRow, index: number, permanent = false) => {
-      setActive({ query, key: model.getKey(index) })
+      if (row.type === 'search-text') {
+        // Search text never opens anything, so a permanent-open gesture is not a request to search.
+        if (permanent) {
+          return
+        }
+        // The row turns into a non-selectable pending row; the highlight follows the text results.
+        remember(TEXT_FIRST_ACTIVE_KEY)
+        openRow(row, false)
+        return
+      }
+      remember(model.getKey(index))
       openRow(row, permanent)
     },
-    [model, openRow, query]
+    [model, openRow, remember]
   )
 
   const handleKeyDown = useCallback(
@@ -73,6 +100,7 @@ export function useCombinedSearchNavigation({
         if (query) {
           clearQuery()
         } else {
+          retireLatch()
           inputRef.current?.blur()
         }
         return
@@ -80,9 +108,12 @@ export function useCombinedSearchNavigation({
       if (!query.trim()) {
         return
       }
+      const activeRow = activeIndex === -1 ? undefined : model.getRow(activeIndex)
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
         event.preventDefault()
-        openActiveRowMenu(activeIndex)
+        if (activeRow?.type !== 'search-text') {
+          openActiveRowMenu(activeIndex)
+        }
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -93,19 +124,50 @@ export function useCombinedSearchNavigation({
           event.key === 'ArrowDown' ? 1 : -1
         )
         if (next !== -1) {
-          setActive({ query, key: model.getKey(next) })
+          remember(model.getKey(next))
+        } else if (activeKey === TEXT_FIRST_ACTIVE_KEY) {
+          remember(null)
         }
+        return
+      }
+      if (
+        event.key === 'Enter' &&
+        event.shiftKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        isTextSearchQuery(query)
+      ) {
+        event.preventDefault()
+        if (activeRow?.type === 'search-text') {
+          remember(TEXT_FIRST_ACTIVE_KEY)
+        }
+        onSearchText()
         return
       }
       if (event.key === 'Enter') {
         event.preventDefault()
-        const row = activeIndex === -1 ? undefined : model.getRow(activeIndex)
-        if (row) {
-          activateRow(row, activeIndex, event.metaKey || event.ctrlKey)
+        if (!activeRow) {
+          return
         }
+        if (activeRow.type === 'search-text' && (event.altKey || event.metaKey || event.ctrlKey)) {
+          return
+        }
+        activateRow(activeRow, activeIndex, event.metaKey || event.ctrlKey)
       }
     },
-    [activateRow, activeIndex, clearQuery, inputRef, model, query]
+    [
+      activateRow,
+      activeIndex,
+      activeKey,
+      clearQuery,
+      inputRef,
+      model,
+      onSearchText,
+      query,
+      remember,
+      retireLatch
+    ]
   )
 
   return { activeIndex, activateRow, handleKeyDown }

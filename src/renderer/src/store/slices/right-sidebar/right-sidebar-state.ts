@@ -6,6 +6,10 @@ import type {
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 
+// Why: never reset or reused, so a scan admitted before any seed can always tell it is stale,
+// even after the seed is consumed or the workspace's search state is purged and recreated.
+let lastFileSearchRevision = 0
+
 export type RightSidebarState = {
   rightSidebarOpen: boolean
   rightSidebarWidth: number
@@ -110,7 +114,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
         const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
-        const shouldSeed = Boolean(query || (includePattern && current.query.trim()))
+        // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
+        const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed
         const nextSearchState = {
           ...current,
@@ -120,7 +125,9 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
             ? {
                 results: null,
                 resultOwner: null,
+                error: null,
                 loading: false,
+                searchRevision: ++lastFileSearchRevision,
                 collapsedFiles: new Set<string>(),
                 seedRequestId: (current.seedRequestId ?? 0) + 1,
                 // A filters-only seed must not demote a still-pending query seed.
@@ -128,8 +135,9 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
                   query || (current.seedRequestId !== undefined && current.seedKind === 'query')
                     ? ('query' as const)
                     : ('filters' as const),
-                // Why: results cover the tree from this commit, so the hidden tree never loads first.
-                active: true
+                // Why: a query covers the tree from this commit, so the hidden tree never loads first;
+                // a filters seed leaves `active` to the field, which owns whether a query is shown.
+                ...(query ? { active: true } : {})
               }
             : {}),
           ...(shouldFocus ? { focusRequestId: (current.focusRequestId ?? 0) + 1 } : {})
