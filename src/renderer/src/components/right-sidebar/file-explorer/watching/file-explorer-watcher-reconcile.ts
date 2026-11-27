@@ -129,6 +129,8 @@ export type BatchStructure = {
    * are 'removed', since the events do not show them.
    */
   fateOf: (path: string) => BatchPathFate
+  /** Previously purged paths a creation at or above them makes eligible for a fresh read. */
+  recreatedPathsAmong: (candidates: ReadonlySet<string>) => string[]
   /** True when a strict ancestor was removed and recreated in this batch (a replaced folder). */
   isInsideReplacedFolder: (path: string) => boolean
 }
@@ -144,6 +146,7 @@ export function createBatchStructure(): BatchStructure {
   const lastRemovalAt = new Map<string, number>()
   // Latest create at or below each path: a created descendant means its ancestors exist.
   const lastCreateWithin = new Map<string, number>()
+  const createdKeys = new Set<string>()
   type Resolution = {
     removedRoots: Set<string>
     recreatedRoots: Set<string>
@@ -195,7 +198,9 @@ export function createBatchStructure(): BatchStructure {
     },
     create: (path) => {
       const at = nextIndex++
-      forEachPathPrefix(normalizeRuntimePathForComparison(path), (prefix) => {
+      const key = normalizeRuntimePathForComparison(path)
+      createdKeys.add(key)
+      forEachPathPrefix(key, (prefix) => {
         lastCreateWithin.set(prefix, at)
       })
       resolution = null
@@ -208,6 +213,24 @@ export function createBatchStructure(): BatchStructure {
       removedPathByKey.size === 0
         ? 'untouched'
         : fateOfKey(normalizeRuntimePathForComparison(path)),
+    recreatedPathsAmong: (candidates) => {
+      const recreated: string[] = []
+      if (createdKeys.size === 0) {
+        return recreated
+      }
+      for (const path of candidates) {
+        const key = normalizeRuntimePathForComparison(path)
+        let covered = false
+        forEachPathPrefix(key, (prefix) => {
+          covered = createdKeys.has(prefix)
+          return covered
+        })
+        if (covered && fateOfKey(key) !== 'removed') {
+          recreated.push(path)
+        }
+      }
+      return recreated
+    },
     isInsideReplacedFolder: (path) => {
       if (removedPathByKey.size === 0) {
         return false

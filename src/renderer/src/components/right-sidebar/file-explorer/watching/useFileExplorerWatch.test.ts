@@ -810,7 +810,7 @@ describe('independent cache and expansion publications', () => {
 
   it('skips stale expansion after the cache alone publishes the purge', async () => {
     const path = '/r/p/c'
-    const { hook, worktreeId } = mountWorkspace('/r', [path], new Set([path]))
+    const { hook, worktreeId } = mountWorkspace('/r', [path], { heldExpansion: new Set([path]) })
     await answer(takeRead('/r'), ['p'])
     act(() => {
       void hook.result.current.loadDir(path, 1)

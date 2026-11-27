@@ -1,0 +1,208 @@
+// @vitest-environment happy-dom
+import { act, cleanup } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type {
+  FsChangeEvent,
+  FsChangedPayload
+} from '../../../../../../shared/file-watch/filesystem-change-event'
+import type * as DirectoryListingModule from '../tree/file-explorer-directory-listing'
+import type { FileExplorerDirectoryListing } from '../tree/file-explorer-directory-listing'
+import {
+  captureFsListeners,
+  mountWatchedWorkspace
+} from './file-explorer-watched-tree-test-harness'
+
+type DirectoryRead = {
+  resolve: (listing: FileExplorerDirectoryListing) => void
+  reject: (error: Error) => void
+}
+
+const reads = vi.hoisted(() => {
+  const started: string[] = []
+  const pending = new Map<string, DirectoryRead>()
+  return { started, pending }
+})
+vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
+  ...(await importOriginal<typeof DirectoryListingModule>()),
+  readFileExplorerDirectory: (_owner: unknown, _root: unknown, dirPath: string) => {
+    reads.started.push(dirPath)
+    const { promise, resolve, reject } = Promise.withResolvers<FileExplorerDirectoryListing>()
+    reads.pending.set(dirPath, { resolve, reject })
+    return promise
+  }
+}))
+
+const ROOT = '/r'
+const ANCESTOR = '/r/p'
+const DISPLAY_ROOT = '/r/p/c'
+const SIBLING = '/r/e'
+const DELETE_ANCESTOR = { kind: 'delete', absolutePath: ANCESTOR } satisfies FsChangeEvent
+const DELETE_CHILD_FILE = {
+  kind: 'delete',
+  absolutePath: `${DISPLAY_ROOT}/old.ts`
+} satisfies FsChangeEvent
+const OVERFLOW = { kind: 'overflow', absolutePath: ROOT } satisfies FsChangeEvent
+const initial = useAppStore.getState()
+const listeners: ((payload: FsChangedPayload) => void)[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  captureFsListeners(listeners)
+})
+
+afterEach(() => {
+  cleanup()
+  reads.started.length = 0
+  reads.pending.clear()
+  listeners.length = 0
+  vi.useRealTimers()
+  useAppStore.setState(initial, true)
+})
+
+function takeRead(dirPath: string): DirectoryRead {
+  const read = reads.pending.get(dirPath)
+  if (!read) {
+    throw new Error(`no pending read of ${dirPath}`)
+  }
+  reads.pending.delete(dirPath)
+  return read
+}
+
+function answer(read: DirectoryRead, names: string[]): Promise<void> {
+  return act(async () => {
+    read.resolve({
+      entries: names.map((name) => ({ name, isDirectory: !name.includes('.'), isSymlink: false })),
+      operationOwner: { kind: 'local' }
+    })
+  })
+}
+
+function deliver(...batches: FsChangeEvent[][]): void {
+  for (const events of batches) {
+    for (const listener of listeners) {
+      listener({ worktreePath: ROOT, events })
+    }
+  }
+}
+
+it.each([
+  {
+    change: 'sparse ancestor deletion and child creation',
+    remove: [DELETE_ANCESTOR],
+    oldRootContents: ['e'],
+    recreate: { kind: 'create', absolutePath: DISPLAY_ROOT, isDirectory: true }
+  },
+  {
+    change: 'sparse ancestor replacement and later ancestor rename-to',
+    remove: [DELETE_ANCESTOR, { kind: 'create', absolutePath: ANCESTOR, isDirectory: true }],
+    oldRootContents: ['p', 'e'],
+    recreate: {
+      kind: 'rename',
+      oldAbsolutePath: '/r/incoming',
+      absolutePath: ANCESTOR,
+      isDirectory: true
+    }
+  }
+] satisfies {
+  change: string
+  remove: FsChangeEvent[]
+  oldRootContents: string[]
+  recreate: FsChangeEvent
+}[])(
+  'C7-01 recovers a derived display root after $change',
+  async ({ remove, oldRootContents, recreate }) => {
+    const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [SIBLING], {
+      displayRootPath: DISPLAY_ROOT
+    })
+    const stored = useAppStore.getState().expandedDirs[worktreeId]
+    const effective = hook.result.current.effectiveExpanded
+    expect([...stored]).toEqual([SIBLING])
+    expect([...effective]).toEqual([SIBLING, DISPLAY_ROOT])
+    await answer(takeRead(ROOT), ['p', 'e'])
+    act(() => {
+      void hook.result.current.loadDir(DISPLAY_ROOT, 1)
+      void hook.result.current.loadDir(SIBLING, 0)
+    })
+    await answer(takeRead(DISPLAY_ROOT), ['old.ts'])
+    await answer(takeRead(SIBLING), ['before.ts'])
+    const cache = hook.result.current.dirCache
+    expect(cache[ANCESTOR]).toBeUndefined()
+    reads.started.length = 0
+
+    act(() => {
+      deliver(remove, [DELETE_CHILD_FILE], [OVERFLOW])
+      expect(hook.result.current.dirCache).toBe(cache)
+      vi.advanceTimersByTime(0)
+    })
+    await answer(takeRead(ROOT), oldRootContents)
+    await answer(takeRead(SIBLING), ['after.ts'])
+    expect(reads.started).toEqual([ROOT, SIBLING])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+    expect(hook.result.current.dirCache[SIBLING]?.children.map((node) => node.name)).toEqual([
+      'after.ts'
+    ])
+
+    // A direct retry while the directory is missing can leave an error without changing expansion.
+    act(() => {
+      void hook.result.current.refreshDir(DISPLAY_ROOT)
+    })
+    const failed = takeRead(DISPLAY_ROOT)
+    await act(async () => failed.reject(new Error('missing directory')))
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.error).toBeDefined()
+    expect(useAppStore.getState().expandedDirs[worktreeId]).toBe(stored)
+    expect(hook.result.current.effectiveExpanded).toBe(effective)
+    reads.started.length = 0
+
+    act(() => {
+      deliver([recreate, OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    await answer(takeRead(ROOT), ['p', 'e'])
+    await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+    await answer(takeRead(SIBLING), ['after.ts'])
+    expect(reads.started).toEqual([ROOT, SIBLING, DISPLAY_ROOT])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.error).toBeUndefined()
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+      'fresh.ts'
+    ])
+  }
+)
+
+it('C7-01 relists an uncached display root after fencing its outstanding first read without publication', async () => {
+  const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [], { displayRootPath: DISPLAY_ROOT })
+  await answer(takeRead(ROOT), ['p'])
+  const cache = hook.result.current.dirCache
+  const stored = useAppStore.getState().expandedDirs[worktreeId]
+  const effective = hook.result.current.effectiveExpanded
+
+  act(() => {
+    void hook.result.current.loadDir(DISPLAY_ROOT, 1)
+    // Keep the placeholder out of the cache while the underlying first read remains outstanding.
+    hook.result.current.setDirCache(cache)
+  })
+  const firstRead = takeRead(DISPLAY_ROOT)
+  expect(hook.result.current.isDirLoadOutstanding(DISPLAY_ROOT)).toBe(true)
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+
+  act(() => deliver([DELETE_ANCESTOR], [DELETE_CHILD_FILE]))
+  expect(hook.result.current.dirCache).toBe(cache)
+  expect(useAppStore.getState().expandedDirs[worktreeId]).toBe(stored)
+  expect(hook.result.current.effectiveExpanded).toBe(effective)
+  expect(hook.result.current.isDirLoadOutstanding(DISPLAY_ROOT)).toBe(false)
+  await answer(firstRead, ['stale.ts'])
+  expect(hook.result.current.dirCache).toBe(cache)
+  expect(reads.started).toEqual([ROOT, DISPLAY_ROOT])
+
+  act(() => {
+    deliver([{ kind: 'create', absolutePath: ANCESTOR, isDirectory: true }, OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), ['p'])
+  await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+  expect(reads.started).toEqual([ROOT, DISPLAY_ROOT, ROOT, DISPLAY_ROOT])
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+    'fresh.ts'
+  ])
+  expect(hook.result.current.loadingDirPaths.size).toBe(0)
+})

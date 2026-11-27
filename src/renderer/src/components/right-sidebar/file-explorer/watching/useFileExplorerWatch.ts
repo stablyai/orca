@@ -233,19 +233,21 @@ export function useFileExplorerWatch({
     })
     // Share one scheduler across transports and scope its lifetime to this worktree so navigation cannot refresh an old root.
     const owner = getFileExplorerOperationOwner(currentWorktreeId)
+    const isExpandedPurged = (dirPath: string): boolean =>
+      purgedExpandedKeysRef.current.has(dirPath)
     const scheduler = createFileExplorerWatchRefreshScheduler({
       // A full refresh that starts before the purge renders must not reread what it removed.
       refreshTree: (options) =>
         refreshTreeRef.current({
           ...options,
-          skipDir: (dirPath) => purgedExpandedKeysRef.current.has(dirPath)
+          skipDir: isExpandedPurged
         }),
       refreshDir: (dirPath) => refreshDirRef.current(dirPath),
       // Expanded paths must exactly match resolved cache keys or full refresh may falsely claim coverage; normalize only the root.
       isCoveredByFullRefresh: (dirPath) =>
         normalizeRuntimePathForComparison(dirPath) ===
           normalizeRuntimePathForComparison(currentWorktreePath) ||
-        (expandedRef.current.has(dirPath) && !purgedExpandedKeysRef.current.has(dirPath)),
+        (expandedRef.current.has(dirPath) && !isExpandedPurged(dirPath)),
       dirConcurrency: fileExplorerRefreshConcurrency(owner),
       getLoadSession,
       isAdmissible: () =>
@@ -295,11 +297,16 @@ export function useFileExplorerWatch({
 
     function processPayload(payload: FsChangedPayload): void {
       if (ownsCache()) {
+        const purgedCacheKeys = purgedCacheKeysRef.current
+        const purgedExpandedKeys = purgedExpandedKeysRef.current
         const purged = processFileExplorerFsPayload({
           payload,
           currentWorktreePath,
           worktreeId: currentWorktreeId,
           ...currentTreeView(),
+          previouslyPurgedKeys: purgedCacheKeys.size
+            ? new Set([...purgedCacheKeys, ...purgedExpandedKeys])
+            : purgedExpandedKeys,
           followSymlinks: useAppStore.getState().settings?.followSymlinkedDirectories ?? false,
           setDirCache,
           setSelectedPath,
@@ -310,16 +317,21 @@ export function useFileExplorerWatch({
           isDirLoadOutstanding
         })
         if (purged) {
+          // Derived expansion can keep its identity across deletion and recreation.
+          for (const key of purged.recreatedKeys) {
+            purgedCacheKeys.delete(key)
+            purgedExpandedKeys.delete(key)
+          }
           for (const key of purged.purgedCacheKeys) {
-            purgedCacheKeysRef.current.add(key)
+            purgedCacheKeys.add(key)
           }
           for (const key of purged.purgedExpandedKeys) {
-            purgedExpandedKeysRef.current.add(key)
+            purgedExpandedKeys.add(key)
           }
           // A dir this batch reads afresh is listed again once that read commits.
           for (const key of purged.rereadKeys) {
-            purgedCacheKeysRef.current.delete(key)
-            purgedExpandedKeysRef.current.delete(key)
+            purgedCacheKeys.delete(key)
+            purgedExpandedKeys.delete(key)
           }
         }
         consumeCoverageDebt()

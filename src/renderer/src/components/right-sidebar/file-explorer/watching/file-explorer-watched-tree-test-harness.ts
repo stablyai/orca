@@ -1,13 +1,16 @@
 import { act, renderHook } from '@testing-library/react'
-import type { Dispatch, SetStateAction } from 'react'
+import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { getExplorerEffectiveExpanded } from '../navigation/file-explorer-display-root'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { useFileExplorerWatch } from './useFileExplorerWatch'
 
 const NO_EXPANDED = new Set<string>()
 const IGNORE_SELECTION: Dispatch<SetStateAction<string | null>> = () => {}
+
+type WatchedTreeOptions = { heldExpansion?: Set<string>; displayRootPath?: string }
 
 /** Routes the IPC watch listener into `listeners`, as the preload bridge would deliver events. */
 export function captureFsListeners(listeners: ((payload: FsChangedPayload) => void)[]): void {
@@ -29,17 +32,21 @@ export function captureFsListeners(listeners: ((payload: FsChangedPayload) => vo
 export function useWatchedTree(
   worktreeId: string,
   worktreePath: string,
-  heldExpansion?: Set<string>
+  { heldExpansion, displayRootPath }: WatchedTreeOptions = {}
 ) {
   const storeExpanded = useAppStore((s) => s.expandedDirs[worktreeId])
-  const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
-  const tree = useFileExplorerTree(worktreePath, expanded, worktreeId)
+  const expanded = storeExpanded ?? NO_EXPANDED
+  const effectiveExpanded = useMemo(
+    () => heldExpansion ?? getExplorerEffectiveExpanded(expanded, displayRootPath ?? null),
+    [displayRootPath, expanded, heldExpansion]
+  )
+  const tree = useFileExplorerTree(worktreePath, effectiveExpanded, worktreeId)
   useFileExplorerWatch({
     worktreePath,
     activeWorktreeId: worktreeId,
     dirCache: tree.dirCache,
     setDirCache: tree.setDirCache,
-    expanded,
+    expanded: effectiveExpanded,
     setSelectedPath: IGNORE_SELECTION,
     refreshDir: tree.refreshDir,
     refreshTree: tree.refreshTree,
@@ -53,7 +60,7 @@ export function useWatchedTree(
     dragSourcePath: null,
     isNativeDragOver: false
   })
-  return tree
+  return { ...tree, effectiveExpanded }
 }
 
 let mounts = 0
@@ -62,7 +69,7 @@ let mounts = 0
 export function mountWatchedWorkspace(
   worktreePath: string,
   expanded: string[] = [],
-  heldExpansion?: Set<string>
+  options?: WatchedTreeOptions
 ) {
   const repoId = `R${++mounts}`
   const worktreeId = `${repoId}::${worktreePath}`
@@ -72,7 +79,7 @@ export function mountWatchedWorkspace(
     activeWorktreeId: worktreeId,
     expandedDirs: { [worktreeId]: new Set(expanded) }
   })
-  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath, heldExpansion))
+  const hook = renderHook(() => useWatchedTree(worktreeId, worktreePath, options))
   act(() => hook.result.current.resetAndLoad())
   return { hook, worktreeId }
 }

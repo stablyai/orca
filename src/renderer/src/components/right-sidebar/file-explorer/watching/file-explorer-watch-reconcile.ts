@@ -27,6 +27,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
   worktreeId: string
   cache: Record<string, DirCache>
   expanded: Set<string>
+  previouslyPurgedKeys?: ReadonlySet<string>
   followSymlinks?: boolean
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSelectedPath: Dispatch<SetStateAction<string | null>>
@@ -41,6 +42,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
+const EMPTY_PURGED_KEYS: ReadonlySet<string> = new Set()
 
 function cachedDirectoryChild(
   cache: Record<string, DirCache>,
@@ -119,11 +121,12 @@ function recreatedTreeReads(
   )
 }
 
-/** Cache and expansion keys a batch purged from its snapshot, and keys it is reading afresh. */
+/** Snapshot keys purged or admitted for a fresh read by this batch. */
 export type FileExplorerBatchPurge = {
   purgedCacheKeys: ReadonlySet<string>
   purgedExpandedKeys: ReadonlySet<string>
   rereadKeys: ReadonlySet<string>
+  recreatedKeys: readonly string[]
 }
 
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
@@ -136,6 +139,7 @@ export function processFileExplorerFsPayload(
     worktreeId,
     cache,
     expanded,
+    previouslyPurgedKeys,
     setDirCache,
     setSelectedPath,
     refreshDir,
@@ -314,12 +318,16 @@ export function processFileExplorerFsPayload(
   if (removedRoots.size > 0) {
     invalidateDirLoads?.(removedRoots)
   }
-  let purged: FileExplorerBatchPurge | null = null
+  const recreatedKeys = previouslyPurgedKeys?.size
+    ? batch.recreatedPathsAmong(previouslyPurgedKeys)
+    : []
+  let purgedCacheKeys = EMPTY_PURGED_KEYS
+  let purgedExpandedKeys = EMPTY_PURGED_KEYS
   if (removedRoots.size || recreatedRoots.size) {
     const inRemovedTree = removedRoots.size > 0 ? createSubtreeMatcher(removedRoots) : null
     const inReplacedTree = recreatedRoots.size > 0 ? createSubtreeMatcher(recreatedRoots) : null
     const reread = new Set([...rereadKeys].map(normalizeRuntimePathForComparison))
-    const purgedCacheKeys = purgeDirCacheEntries(
+    purgedCacheKeys = purgeDirCacheEntries(
       setDirCache,
       (key) =>
         Boolean(
@@ -329,7 +337,7 @@ export function processFileExplorerFsPayload(
       { cache, keys: cachedDirKeys ?? Object.keys(cache) }
     )
     // A replaced folder keeps only the expansions of what the batch recreated.
-    const purgedExpandedKeys = purgeExpandedDirs(
+    purgedExpandedKeys = purgeExpandedDirs(
       worktreeId,
       (key) =>
         Boolean(
@@ -337,13 +345,14 @@ export function processFileExplorerFsPayload(
         ),
       expanded
     )
-    if (purgedCacheKeys.size || purgedExpandedKeys.size || rereadKeys.size) {
-      purged = { purgedCacheKeys, purgedExpandedKeys, rereadKeys }
-    }
     for (const dirPath of rereadKeys) {
       refreshDir(dirPath)
     }
   }
+  const purged: FileExplorerBatchPurge | null =
+    purgedCacheKeys.size || purgedExpandedKeys.size || rereadKeys.size || recreatedKeys.length
+      ? { purgedCacheKeys, purgedExpandedKeys, rereadKeys, recreatedKeys }
+      : null
 
   if (needsFullRefresh) {
     refreshTree()
