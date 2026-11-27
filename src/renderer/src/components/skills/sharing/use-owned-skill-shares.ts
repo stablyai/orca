@@ -19,7 +19,7 @@ export type OwnedSkillShares = {
   shares: SkillCloudOwnedShare[]
   loading: boolean
   error: string | null
-  busyShareId: string | null
+  busyShareIds: ReadonlySet<string>
   refresh: () => void
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
@@ -27,10 +27,11 @@ export type OwnedSkillShares = {
 export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
   const [loading, setLoading] = useState(true)
-  const [busyShareId, setBusyShareId] = useState<string | null>(null)
+  const [busyShareIds, setBusyShareIds] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
   const revokedDuringLoad = useRef<Set<string> | null>(null)
+  const pendingRevokes = useRef(new Set<string>())
 
   const load = useCallback(async (): Promise<void> => {
     const current = ++generation.current
@@ -44,12 +45,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       if (operation.status !== 'ok') {
-        setError(inventoryError(operation.status))
+        if (revokedIds.size === 0) {
+          setError(inventoryError(operation.status))
+        }
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
     } catch {
-      if (generation.current === current) {
+      if (generation.current === current && revokedIds.size === 0) {
         setError(inventoryError('unavailable'))
       }
     } finally {
@@ -69,7 +72,12 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   }, [load])
 
   const revoke = useCallback(async (share: SkillCloudOwnedShare): Promise<void> => {
-    setBusyShareId(share.id)
+    const pending = pendingRevokes.current
+    if (pending.has(share.id)) {
+      return
+    }
+    pending.add(share.id)
+    setBusyShareIds(new Set(pending))
     setError(null)
     try {
       const operation = await window.api.skills.revokeShare(share.id)
@@ -88,7 +96,8 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         )
       )
     } finally {
-      setBusyShareId(null)
+      pending.delete(share.id)
+      setBusyShareIds(new Set(pending))
     }
   }, [])
 
@@ -96,7 +105,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     shares,
     loading,
     error,
-    busyShareId,
+    busyShareIds,
     refresh: () => void load(),
     revoke
   }

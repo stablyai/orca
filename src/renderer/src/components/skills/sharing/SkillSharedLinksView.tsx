@@ -9,7 +9,7 @@ function matchesQuery(name: string, query: string): boolean {
 
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareId, revoke, refresh }
+  shares: { shares, loading, error, busyShareIds, revoke, refresh }
 }: {
   query: string
   shares: OwnedSkillShares
@@ -68,7 +68,7 @@ export function SkillSharedLinksView({
           <SkillSharedLinkRow
             key={share.id}
             share={share}
-            busy={busyShareId === share.id}
+            busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
             onDeleted={refresh}
           />
