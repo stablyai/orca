@@ -30,7 +30,7 @@ export function createTabsLabelActions(
   | 'setTabCustomLabel'
   | 'setUnifiedTabColor'
 > {
-  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+  function drawTabViewModeInStore(tabId: string, mode: 'terminal' | 'chat'): void {
     set((state) => {
       const tabPatch = patchTab(state.unifiedTabsByWorktree, tabId, { viewMode: mode })
       const rowPatch = patchTerminalTabRow(state.tabsByWorktree, tabId, { viewMode: mode })
@@ -43,6 +43,10 @@ export function createTabsLabelActions(
         ...rowPatch
       }
     })
+  }
+
+  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+    drawTabViewModeInStore(tabId, mode)
     mirrorTabViewModeToHost(get(), tabId, mode)
   }
 
@@ -119,6 +123,7 @@ export function createTabsLabelActions(
         local()
       },
       {
+        drawAhead: () => drawTabViewModeInStore(tabId, mode),
         shown: () => {
           settle()
           shown?.()

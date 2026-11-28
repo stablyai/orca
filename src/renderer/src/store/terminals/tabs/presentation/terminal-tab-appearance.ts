@@ -6,6 +6,92 @@ import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../te
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
 
+/** Pure local store patch for a drawn-ahead rename while main applies it. */
+export function drawTabCustomTitleInStore(
+  set: TerminalStoreSet,
+  tabId: string,
+  title: string | null
+): void {
+  set((s) => {
+    const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
+    const tabsByWorktree =
+      owners.length > 0
+        ? replaceTabBuckets(
+            s.tabsByWorktree,
+            owners.map(
+              (wId) =>
+                [
+                  wId,
+                  s.tabsByWorktree[wId].map((t) =>
+                    t.id === tabId ? { ...t, customTitle: title } : t
+                  )
+                ] as const
+            )
+          )
+        : null
+    const item = findRenamableUnifiedTab(s.unifiedTabsByWorktree, tabId)
+    const unifiedTabsByWorktree = item
+      ? replaceTabBuckets(s.unifiedTabsByWorktree, [
+          [
+            item.worktreeId,
+            (s.unifiedTabsByWorktree[item.worktreeId] ?? []).map((entry) =>
+              entry.id === item.id ? { ...entry, customLabel: title } : entry
+            )
+          ]
+        ])
+      : null
+    if (!tabsByWorktree && !unifiedTabsByWorktree) {
+      return s
+    }
+    return {
+      ...(tabsByWorktree ? { tabsByWorktree } : {}),
+      ...(unifiedTabsByWorktree ? { unifiedTabsByWorktree } : {})
+    }
+  })
+}
+
+/** Pure local store patch for a drawn-ahead tab color change while main applies it. */
+export function drawTabColorInStore(
+  set: TerminalStoreSet,
+  tabId: string,
+  color: string | null
+): void {
+  set((s) => {
+    const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
+    const tabsByWorktree =
+      owners.length > 0
+        ? replaceTabBuckets(
+            s.tabsByWorktree,
+            owners.map(
+              (wId) =>
+                [
+                  wId,
+                  s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, color } : t))
+                ] as const
+            )
+          )
+        : null
+    const item = findRenamableUnifiedTab(s.unifiedTabsByWorktree, tabId)
+    const unifiedTabsByWorktree = item
+      ? replaceTabBuckets(s.unifiedTabsByWorktree, [
+          [
+            item.worktreeId,
+            (s.unifiedTabsByWorktree[item.worktreeId] ?? []).map((entry) =>
+              entry.id === item.id ? { ...entry, color } : entry
+            )
+          ]
+        ])
+      : null
+    if (!tabsByWorktree && !unifiedTabsByWorktree) {
+      return s
+    }
+    return {
+      ...(tabsByWorktree ? { tabsByWorktree } : {}),
+      ...(unifiedTabsByWorktree ? { unifiedTabsByWorktree } : {})
+    }
+  })
+}
+
 export function createTerminalTabAppearanceActions(
   set: TerminalStoreSet,
   get: TerminalStoreGet
