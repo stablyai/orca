@@ -6,6 +6,7 @@ import type {
   AvatarKeyframedAnimation,
   AvatarPackCatalogIndex
 } from './avatar-pack-types'
+import { isAvatarKeyframedAnimation, isAvatarPackCatalogIndex } from './avatar-pack-validation'
 
 const MAX_CACHED_ANIMATIONS = 128
 
@@ -17,8 +18,8 @@ let snapshotRevision = 0
 let trackedPacksDir: string | undefined
 
 const animationCache = new Map<string, AvatarKeyframedAnimation>()
+const pendingAnimationCache = new Map<string, Promise<AvatarKeyframedAnimation | null>>()
 const listeners = new Set<() => void>()
-
 function emitCatalogChange(): void {
   snapshotRevision += 1
   for (const listener of listeners) {
@@ -42,20 +43,9 @@ export function invalidateAvatarPackCatalogCache(): void {
   catalogSettled = false
   catalogPromise = null
   animationCache.clear()
+  pendingAnimationCache.clear()
   catalogVersion += 1
   emitCatalogChange()
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isAvatarPackCatalogIndex(value: unknown): value is AvatarPackCatalogIndex {
-  return isRecord(value)
-}
-
-function isAvatarKeyframedAnimation(value: unknown): value is AvatarKeyframedAnimation {
-  return isRecord(value) && Array.isArray(value.nodes)
 }
 
 function settleCatalog(requestVersion: number, next: AvatarPackCatalogIndex | null): void {
@@ -267,25 +257,34 @@ export async function loadAvatarPackAnimation(
   if (hit) {
     return hit
   }
-  try {
-    const url = avatarPackAssetUrl(`packs/${pack}/animations_json/${fileName}`)
-    const resp = await fetch(url)
-    if (!resp.ok) {
-      return null
-    }
-    const raw: unknown = await resp.json()
-    if (!isAvatarKeyframedAnimation(raw)) {
-      return null
-    }
-    animationCache.set(key, raw)
-    if (animationCache.size > MAX_CACHED_ANIMATIONS) {
-      const oldest = animationCache.keys().next()
-      if (!oldest.done) {
-        animationCache.delete(oldest.value)
-      }
-    }
-    return raw
-  } catch {
-    return null
+  const pending = pendingAnimationCache.get(key)
+  if (pending) {
+    return pending
   }
+  const request = (async (): Promise<AvatarKeyframedAnimation | null> => {
+    try {
+      const resp = await fetch(avatarPackAssetUrl(`packs/${pack}/animations_json/${fileName}`))
+      if (!resp.ok) {
+        return null
+      }
+      const raw: unknown = await resp.json()
+      if (!isAvatarKeyframedAnimation(raw)) {
+        return null
+      }
+      animationCache.set(key, raw)
+      if (animationCache.size > MAX_CACHED_ANIMATIONS) {
+        const oldest = animationCache.keys().next()
+        if (!oldest.done) {
+          animationCache.delete(oldest.value)
+        }
+      }
+      return raw
+    } catch {
+      return null
+    } finally {
+      pendingAnimationCache.delete(key)
+    }
+  })()
+  pendingAnimationCache.set(key, request)
+  return request
 }

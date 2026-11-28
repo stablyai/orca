@@ -171,12 +171,17 @@ export function useNewBotPicture(
 
   const showingAnimatedPack = resolvedAnimatedAvatar !== null
 
+  const clearAnimatedPack = (): void => {
+    setPackChoice({ kind: 'explicit', avatar: null })
+  }
+
   return {
     value,
     custom,
     descriptionDraft: { value: description, onChange: setDescription },
     onChange: (next) => {
       noteBotPictureChoice(choiceKey)
+      clearAnimatedPack()
       setValue(next)
     },
     onUpload: (png, after) => {
@@ -194,6 +199,7 @@ export function useNewBotPicture(
     onColorChange: host.colors
       ? (next) => {
           noteBotPictureChoice(choiceKey)
+          clearAnimatedPack()
           setColor(next)
         }
       : undefined,
@@ -201,6 +207,7 @@ export function useNewBotPicture(
     onOutfitChange: host.outfits
       ? (next) => {
           noteBotPictureChoice(choiceKey)
+          clearAnimatedPack()
           setOutfit(next)
         }
       : undefined,
@@ -208,6 +215,9 @@ export function useNewBotPicture(
     setAnimatedAvatar: (nextAvatar) => {
       noteBotPictureChoice(choiceKey)
       setPackChoice({ kind: 'explicit', avatar: nextAvatar })
+      if (nextAvatar) {
+        setValue(firstMascot(undefined))
+      }
     },
     src: showingUpload && custom ? custom.src : mascotLook.src,
     outfitArt: showingUpload ? null : mascotLook.outfit,

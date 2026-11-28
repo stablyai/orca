@@ -3,7 +3,7 @@ export const AVATAR_PACK_ASSET_PREFIX = `${AVATAR_PACK_SCHEME}://asset/`
 
 export function avatarPackAssetUrl(relativePath: string): string {
   const clean = relativePath.replace(/^\/+/, '')
-  return `${AVATAR_PACK_ASSET_PREFIX}${clean}`
+  return `${AVATAR_PACK_ASSET_PREFIX}${clean.split('/').map(encodeURIComponent).join('/')}`
 }
 
 export function avatarPackAssetRelativePath(url: string): string | null {

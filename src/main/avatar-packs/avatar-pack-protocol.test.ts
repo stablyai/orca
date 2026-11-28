@@ -86,7 +86,7 @@ describe('avatar-pack-protocol', () => {
     ).toBe(customTwo)
   })
 
-  it('blocks sibling-prefix and symlink path traversal while serving valid pack assets', async () => {
+  it('blocks sibling-prefix traversal while serving valid pack assets', async () => {
     const sandbox = await makeTempDir('orca-avatar-packs-security-')
     const rootDir = join(sandbox, 'bar')
     const siblingEvilDir = join(sandbox, 'bar-evil')
@@ -98,7 +98,6 @@ describe('avatar-pack-protocol', () => {
 
     await fs.mkdir(siblingEvilDir, { recursive: true })
     await fs.writeFile(join(siblingEvilDir, 'secret.json'), '{"secret":true}', 'utf8')
-    await fs.symlink(join(siblingEvilDir, 'secret.json'), join(rootDir, 'escaped.json'))
 
     const options = {
       homeDir: join(sandbox, 'home'),
@@ -119,11 +118,30 @@ describe('avatar-pack-protocol', () => {
       new Request('orca-avatar-pack://asset/..%2fbar-evil%2fsecret.json'),
       new Request('orca-avatar-pack://asset/packs/..%2f..%2fbar-evil%2fsecret.json'),
       new Request('orca-avatar-pack://asset/%2fetc%2fpasswd'),
-      new Request('orca-avatar-pack://asset/escaped.json'),
       { url: 'orca-avatar-pack://asset/../bar-evil/secret.json', method: 'GET' }
     ]) {
       const blocked = await handleAvatarPackAssetRequest(maliciousRequest, options)
       expect(blocked.status, maliciousRequest.url).toBe(403)
     }
+  })
+
+  it.skipIf(process.platform === 'win32')('blocks symlink path traversal', async () => {
+    const sandbox = await makeTempDir('orca-avatar-packs-symlink-')
+    const rootDir = join(sandbox, 'bar')
+    const secretDir = join(sandbox, 'secret')
+    await writeCatalog(rootDir)
+    await fs.mkdir(secretDir, { recursive: true })
+    await fs.writeFile(join(secretDir, 'secret.json'), '{"secret":true}', 'utf8')
+    await fs.symlink(join(secretDir, 'secret.json'), join(rootDir, 'escaped.json'))
+    const blocked = await handleAvatarPackAssetRequest(
+      new Request('orca-avatar-pack://asset/escaped.json'),
+      {
+        homeDir: join(sandbox, 'home'),
+        userDataDir: join(sandbox, 'user-data'),
+        env: {},
+        getSettings: () => ({ avatarPacksDir: rootDir })
+      }
+    )
+    expect(blocked.status).toBe(403)
   })
 })

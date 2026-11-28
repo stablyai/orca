@@ -54,7 +54,7 @@ export function AnimatedBotAvatar({
     }
   }, [pack, fileName, targetKey])
 
-  const anim = targetKey && animState?.pack === pack ? animState.anim : null
+  const anim = targetKey && animState?.key === targetKey ? animState.anim : null
 
   if (!anim) {
     if (fallback !== undefined) {

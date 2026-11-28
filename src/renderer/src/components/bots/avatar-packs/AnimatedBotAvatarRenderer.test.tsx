@@ -127,4 +127,26 @@ describe('AnimatedBotAvatarRenderer', () => {
     unmount()
     expect(cancelSpy).toHaveBeenCalledWith(42)
   })
+
+  it('does not mount executable SVG content from a pack', () => {
+    const malicious = {
+      ...SAMPLE_ANIMATION,
+      nodes: [
+        ...SAMPLE_ANIMATION.nodes,
+        {
+          id: '__proto__',
+          tag: 'g',
+          parent: 'root',
+          slot: 4,
+          attrs: { onload: 'window.__pwned = true' }
+        },
+        { id: 'script', tag: 'script', parent: 'root', slot: 5, attrs: {} }
+      ]
+    }
+    const { container } = render(
+      <AnimatedBotAvatarRenderer animation={malicious} pack="chromahair" />
+    )
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('[onload]')).toBeNull()
+  })
 })

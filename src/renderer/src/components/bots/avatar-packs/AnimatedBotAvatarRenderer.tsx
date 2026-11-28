@@ -4,6 +4,17 @@ import type { AvatarKeyframedAnimation, AvatarKeyframedNode } from './avatar-pac
 
 type FrameCallback = (now: number) => boolean
 
+function isPackAttributeAllowed(tag: string, name: string, value: string): boolean {
+  const lower = name.toLowerCase()
+  if (lower.startsWith('on')) {
+    return false
+  }
+  if (lower === 'href' || lower === 'xlink:href') {
+    return tag === 'image' || value.startsWith('#')
+  }
+  return true
+}
+
 const activeFrames = new Set<FrameCallback>()
 let sharedRafId: number | null = null
 
@@ -168,6 +179,9 @@ export function AnimatedBotAvatarRenderer({
 
     const svgElem = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     for (const [k, v] of Object.entries(svgNode.attrs || {})) {
+      if (!isPackAttributeAllowed('svg', k, v)) {
+        continue
+      }
       svgElem.setAttribute(
         k,
         k === 'id' ? (scopedIds.get(v) ?? v) : rewriteScopedAttribute(v, scopedIds)
@@ -180,16 +194,22 @@ export function AnimatedBotAvatarRenderer({
     svgElem.style.height = '100%'
     svgElem.style.overflow = 'visible'
 
-    const nodeMap: Record<string, { elem: SVGElement; node: AvatarKeyframedNode }> = {
-      [svgNode.id]: { elem: svgElem, node: svgNode }
-    }
+    const nodeMap = new Map<string, { elem: SVGElement; node: AvatarKeyframedNode }>([
+      [svgNode.id, { elem: svgElem, node: svgNode }]
+    ])
 
     for (const n of nodes) {
       if (n.tag === 'svg') {
         continue
       }
+      if (n.tag === 'script' || n.tag === 'foreignObject') {
+        continue
+      }
       const elem = document.createElementNS('http://www.w3.org/2000/svg', n.tag)
       for (const [k, v] of Object.entries(n.attrs || {})) {
+        if (!isPackAttributeAllowed(n.tag, k, v)) {
+          continue
+        }
         if (n.tag === 'image' && (k === 'href' || k === 'xlink:href')) {
           const texUrl = avatarPackAssetUrl(`packs/${pack}/textures/${v}`)
           elem.setAttributeNS('http://www.w3.org/1999/xlink', 'href', texUrl)
@@ -203,15 +223,15 @@ export function AnimatedBotAvatarRenderer({
           elem.setAttribute(k, rewriteScopedAttribute(v, scopedIds))
         }
       }
-      nodeMap[n.id] = { elem, node: n }
+      nodeMap.set(n.id, { elem, node: n })
     }
 
     for (const n of nodes) {
       if (n.tag === 'svg') {
         continue
       }
-      const parentNode = nodeMap[n.parent || '']
-      const currentElem = nodeMap[n.id]?.elem
+      const parentNode = nodeMap.get(n.parent || '')
+      const currentElem = nodeMap.get(n.id)?.elem
       if (currentElem) {
         if (parentNode) {
           parentNode.elem.appendChild(currentElem)
@@ -223,7 +243,7 @@ export function AnimatedBotAvatarRenderer({
 
     container.appendChild(svgElem)
 
-    const animatedNodes = Object.values(nodeMap).filter(
+    const animatedNodes = Array.from(nodeMap.values()).filter(
       (item) => item.node.tracks && Object.keys(item.node.tracks).length > 0
     )
 

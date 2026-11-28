@@ -5,7 +5,10 @@ import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
 import { useBotMascotLayers } from '../bot-mascot-look'
-import { useResolvedAvatarPack } from '../avatar-packs/use-resolved-avatar-pack'
+import {
+  useAvatarPackCatalog,
+  resolveAvatarPackCharacterKey
+} from '../avatar-packs/avatar-pack-catalog'
 import {
   BotGroupFacePicturesContext,
   BotItemFaceFolded,
@@ -40,8 +43,14 @@ function BotPanelFace({
   pictures: BotGroupFacePictures
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
-  const animatedPack = useResolvedAvatarPack(bot)
   const folded = useContext(BotItemFaceFolded)
+  const parsedPack = parsed?.kind === 'avatar-pack' ? parsed : null
+  const { catalog } = useAvatarPackCatalog(Boolean(parsedPack))
+  const animatedActive = Boolean(
+    parsedPack &&
+    catalog &&
+    resolveAvatarPackCharacterKey(catalog, parsedPack.pack, parsedPack.charIndex)
+  )
   const handle = parsed?.kind === 'upload' ? pictures.faceOf(bot, parsed.version) : NO_UPLOAD
   const picture = folded ? (handle.folded ?? handle) : handle
   const upload = useSyncExternalStore(picture.subscribe, picture.read, picture.read)
@@ -50,7 +59,7 @@ function BotPanelFace({
     bot.avatarColor,
     wornBotOutfit(bot.avatarOutfit)
   )
-  if (!folded && animatedPack?.active) {
+  if (!folded && animatedActive) {
     return <BotAvatar bot={bot} className={FACE_CLASS} />
   }
   return (
