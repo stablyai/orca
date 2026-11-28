@@ -1,11 +1,15 @@
 import { getDaemonSocketPath, getDaemonTokenPath } from '../../launch/daemon-spawner'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonClient } from '../../transport/client/daemon-client'
+import { providerRelayChannelBound } from '../../../provider-relay/provider-relay-channel'
 import {
   writeRefused,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { heldNewerDaemonGenerations } from './daemon-newer-protocol-hold'
+import {
+  heldNewerDaemonGenerations,
+  installNewerDaemonRelayingCheck
+} from './daemon-newer-protocol-hold'
 
 /**
  * What an older app may ask a newer daemon: the frozen relay set, so a chat it kept reattaches after
@@ -48,6 +52,12 @@ type NewerGeneration = { client: NewerDaemonRelayClient; instance: string | null
 
 /** By protocol; bounded by the newer generations held at launch. */
 const generations = new Map<number, NewerGeneration>()
+
+// "Reopen terminals" must not stop a newer daemon while an agent this app attached reads through it.
+installNewerDaemonRelayingCheck((protocolVersion) => {
+  const client = generations.get(protocolVersion)?.client
+  return client !== undefined && providerRelayChannelBound(client)
+})
 
 /**
  * A relay-only client per newer daemon still held; one stopped since is disconnected and dropped.

@@ -94,7 +94,18 @@ async function stopNewerProtocolDaemon(
   )
 }
 
-/** Release held terminals only after every newer daemon is confirmed exited; this build cannot use their RPCs. */
+/** A newer daemon this app relays chats through; installed by its relay clients. */
+let relayingChats: (protocolVersion: number) => boolean = () => false
+
+export function installNewerDaemonRelayingCheck(check: typeof relayingChats): void {
+  relayingChats = check
+}
+
+/**
+ * Release held terminals only after every newer daemon is confirmed exited; this build cannot use
+ * their terminal RPCs. One this app relays chats through stays (and its terminals stay held):
+ * stopping it would end those chats' agents.
+ */
 export function reopenNewerDaemonTerminals(
   runtimeDir = getDaemonRuntimeDir()
 ): Promise<NewerDaemonReopenResult> {
@@ -102,7 +113,10 @@ export function reopenNewerDaemonTerminals(
     try {
       const remaining: number[] = []
       for (const protocolVersion of heldProtocols) {
-        if (!(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))) {
+        if (
+          relayingChats(protocolVersion) ||
+          !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
+        ) {
           remaining.push(protocolVersion)
         }
       }
