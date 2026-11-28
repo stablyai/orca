@@ -29,6 +29,7 @@ export function bindGoogleTriggersToAutomations(
   let checker: GoogleTriggerChecker | null = null
   let loading: Promise<GoogleTriggerChecker> | null = null
   let stopped = false
+  let reconciledIdleState = false
   const loadChecker = (): Promise<GoogleTriggerChecker> => {
     if (checker) {
       return Promise.resolve(checker)
@@ -93,6 +94,19 @@ export function bindGoogleTriggersToAutomations(
       return
     }
     if (!hasEnabledGoogleRule(store)) {
+      if (!reconciledIdleState && !loading) {
+        reconciledIdleState = true
+        // The eager checker pruned saved history on its first no-listener tick ("the next one
+        // starts from now"); without this, a later re-enable would replay mail from the gap.
+        void import('./google-trigger-state')
+          .then(({ readGoogleTriggerState, writeGoogleTriggerState }) => {
+            const state = readGoogleTriggerState()
+            if (Object.keys(state.accounts).length > 0 || Object.keys(state.listeners).length > 0) {
+              writeGoogleTriggerState({ accounts: {}, listeners: {} })
+            }
+          })
+          .catch(() => undefined)
+      }
       return
     }
     void loadChecker()
