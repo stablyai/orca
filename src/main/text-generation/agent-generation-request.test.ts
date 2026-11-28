@@ -8,11 +8,11 @@ const SESSION_FLAG = '--no-session-persistence'
 const UNKNOWN_SESSION_FLAG = "error: unknown option '--no-session-persistence'"
 
 function closedClaude(stderr: string, code: number, stdout = ''): SpawnedSourceControlAgentProcess {
-  const child = new EventEmitter() as SpawnedSourceControlAgentProcess
   const stdin = new PassThrough()
   const stdoutStream = new PassThrough()
   const stderrStream = new PassThrough()
-  Object.assign(child, {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the local runner only reads these fields and the close event's exit code; this double is not a real ChildProcess.
+  const child = Object.assign(new EventEmitter(), {
     stdin,
     stdout: stdoutStream,
     stderr: stderrStream,
@@ -23,7 +23,7 @@ function closedClaude(stderr: string, code: number, stdout = ''): SpawnedSourceC
     leaderExited: Promise.resolve(),
     ready: Promise.resolve(),
     outcomeLost: false
-  })
+  }) as SpawnedSourceControlAgentProcess
   setImmediate(() => {
     if (stdout) {
       stdoutStream.write(stdout)
@@ -31,7 +31,6 @@ function closedClaude(stderr: string, code: number, stdout = ''): SpawnedSourceC
     if (stderr) {
       stderrStream.write(stderr)
     }
-    child.exitCode = code
     child.emit('exit', code, null)
     child.emit('close', code)
   })
