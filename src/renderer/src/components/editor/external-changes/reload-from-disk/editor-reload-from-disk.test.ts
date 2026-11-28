@@ -42,7 +42,11 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner-index', () => ({
 vi.mock('@/store/workspaces/catalog/workspace-record-fields', () => ({
   selectWorktreesByRepo: () => ({})
 }))
-vi.mock('../../autosave/editor-autosave', () => ({ notifyEditorExternalFileChange: mocks.notify }))
+// The event name too: the dirty model listens for it when a window global exists (a shared test pool may leave one).
+vi.mock('../../autosave/editor-autosave', () => ({
+  ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT: 'orca:editor-external-file-change',
+  notifyEditorExternalFileChange: mocks.notify
+}))
 vi.mock('../editor-changed-on-disk-mark', () => ({ markFileChangedOnDisk: mocks.markChanged }))
 vi.mock('../editor-conflict-report-count', () => ({
   noteEditorConflictReport: () => {},

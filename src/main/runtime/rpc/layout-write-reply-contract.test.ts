@@ -16,6 +16,7 @@ import {
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from './callers/rpc-caller-identity'
 import { RpcDispatcher } from './dispatcher'
+import { noteRequestWrite } from '../../persistence/request-write-scope'
 import {
   defineMethod,
   eraseRpcMethods,
@@ -519,6 +520,36 @@ describe('RPC dispatch', () => {
     )
     expect(response.ok).toBe(true)
     expect(fixture.session().tabsByWorktree[WS]![0]!.customTitle).toBe('queued')
+  })
+})
+
+describe('nested answers', () => {
+  it('a queued step that applies a layout command does not wait for itself', async () => {
+    const fixture = await setupMainOwnedWorkspace({ split: true })
+    const watch = watchFrames(fixture.runtime)
+    const method = eraseRpcMethods([
+      defineLayoutWriteMethod({
+        name: 'test.queuedStep',
+        permission: 'workspace',
+        params: null,
+        handler: async () => {
+          // As the chat tab queue: a noted step whose own apply answers through the same scope.
+          const step = Promise.resolve().then(() =>
+            fixture.runtime.applyLayoutCommand({
+              type: 'renameTab',
+              workspace: WS,
+              tabId: TAB_ID,
+              kind: 'custom',
+              title: 'stepped'
+            })
+          )
+          noteRequestWrite(step)
+          return { queued: true }
+        }
+      })
+    ])[0]!
+    const reply = await call(method, undefined, fixture.runtime)
+    expect(JSON.stringify([...watch.shownAt(frameOf(reply))])).toContain('stepped')
   })
 })
 
