@@ -5,7 +5,7 @@
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isLiveBotItemWorker } from '../../shared/bots/bot-items'
-import { usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
+import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -294,7 +294,8 @@ export class BotItemUsageLimitWaits {
   private refreshNextCutExpiry(): void {
     let soonest = Number.POSITIVE_INFINITY
     for (const cut of this.cuts.values()) {
-      soonest = Math.min(soonest, cut.at)
+      // Mirrors usageLimitStopOf: an auto stop holds through its grace, so expiring sooner rescans every cut per event.
+      soonest = Math.min(soonest, cut.at + (cut.auto ? AUTO_CONTINUE_GRACE_MS : 0))
     }
     this.nextCutExpiryAt = soonest
   }
