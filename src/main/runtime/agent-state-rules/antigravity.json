@@ -51,7 +51,7 @@
     {
       "id": "composer_ready_custom_status_line",
       "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer, which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
-      "priority": 400,
+      "priority": 480,
       "when": {
         "region": "screen",
         "rows": [
@@ -85,6 +85,139 @@
             ]
           }
         ]
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "stacked_invalid_footer",
+      "why": "Holds whenever any of the 1 to 3 rows below agy's native `? for shortcuts` hint row is another native busy/idle hint row (`esc to cancel` or `? for shortcuts`). Sits strictly below composer_ready_custom_status_line so non-stacked replacement statusLines are unaffected, while allowing decorative divider lines in custom footers.",
+      "priority": 479,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?$",
+            "ignoreCase": true
+          },
+          {
+            "optional": {
+              "none": [
+                {
+                  "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?$",
+                  "ignoreCase": true
+                }
+              ]
+            }
+          },
+          {
+            "optional": {
+              "none": [
+                {
+                  "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?$",
+                  "ignoreCase": true
+                }
+              ]
+            }
+          },
+          {
+            "regex": "^(?:esc to cancel|\\? for shortcuts)(?:\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?)?$",
+            "ignoreCase": true
+          }
+        ],
+        "endsWithinBottom": 3
+      },
+      "answer": { "state": "hold" }
+    },
+    {
+      "id": "stacked_newer_composer_below_hint",
+      "why": "Holds when a newer composer box (`RULE`, `>...`, `RULE`, such as a fresh draft whose footer was erased) sits immediately below an earlier native `? for shortcuts` hint row, without blocking decorative divider lines inside custom footers.",
+      "priority": 478,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?$",
+            "ignoreCase": true
+          },
+          { "regex": "^─{8,}$" },
+          { "regex": "^>(?:$|\\s)" },
+          { "regex": "^─{8,}$" }
+        ]
+      },
+      "answer": { "state": "hold" }
+    },
+    {
+      "id": "composer_ready_stacked_status_line",
+      "why": "With statusLine and `stack_with_default: true`, agy keeps its full native `? for shortcuts ... model · effort` hint row above 1 to 3 custom status rows. As in composer_ready, the native hint row decides idle vs. busy (`esc to cancel`), drafts (hidden), and pickers (drawn above it), so completed replies starting with braille stay idle; custom rows may include decorative dividers and only reject native hints.",
+      "priority": 475,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^─{8,}$" },
+          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          { "regex": "^─{8,}$" },
+          {
+            "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)$",
+            "ignoreCase": true
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [
+                {
+                  "regex": "^(?:esc to cancel|\\? for shortcuts)(?:\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?)?$",
+                  "ignoreCase": true
+                }
+              ]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [
+                {
+                  "regex": "^(?:esc to cancel|\\? for shortcuts)(?:\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?)?$",
+                  "ignoreCase": true
+                }
+              ]
+            }
+          },
+          {
+            "all": [{ "regex": "\\S" }],
+            "none": [
+              {
+                "regex": "^(?:esc to cancel|\\? for shortcuts)(?:\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?)?$",
+                "ignoreCase": true
+              }
+            ]
+          }
+        ]
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_background_tasks_stacked_status_line",
+      "why": "Combines agy 1.4's 1 to 6 running background task rows under the composer with a `stack_with_default: true` custom statusLine (1 to 3 custom rows below the native hint row via `endsWithinBottom: 4`). Symmetric with composer_ready_background_tasks: the native hint row decides idle vs. busy (`esc to cancel`) and drafts, gated by stacked_invalid_footer and stacked_newer_composer_below_hint.",
+      "priority": 470,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^─{8,}$" },
+          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          { "regex": "^─{8,}$" },
+          { "optional": { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" } },
+          { "optional": { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" } },
+          { "optional": { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" } },
+          { "optional": { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" } },
+          { "optional": { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" } },
+          { "regex": "^●\\s+\\[\\d{1,2}:\\d{2}:\\d{2}\\]\\s+\\S" },
+          { "regex": "^─{8,}$" },
+          {
+            "regex": "^\\? for shortcuts\\s+(?:[a-z][a-z-]* · )?[^·\\s][^·]* · (?:low|medium|high)(?: · \\d+ task\\(s\\) · /tasks)?$",
+            "ignoreCase": true
+          }
+        ],
+        "endsWithinBottom": 4
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
