@@ -71,29 +71,26 @@ function isRunnableFile(candidate) {
 }
 
 // A login shell can put this launcher ahead of the session's own CLI of the same name on PATH; run
-// the one the session names. Runs by path or with a dev profile/entry stay here: handing those to a
-// release session's CLI writes to the real app. ORCA_CLI_HANDOFF marks the hop so the named CLI
-// never hands back. Windows shells keep the session's directory first, and a .cmd target would
-// need cmd.exe.
+// the one the session names. Anything else stays here: a run by path, or with its own dev profile or
+// CLI entry, must never reach another runtime (from a release session, the real app).
+// ORCA_CLI_HANDOFF marks the hop so the named CLI never hands back. Windows shells keep the
+// session's directory first, and a .cmd target would need cmd.exe.
 function handOffToSessionCli() {
   const sessionCli = process.env.ORCA_CLI_COMMAND
-  const invokedAs = path.basename(process.argv[1] ?? '')
   const handOff =
     process.platform !== 'win32' &&
     sessionCli &&
     path.isAbsolute(sessionCli) &&
     process.env.ORCA_CLI_HANDOFF !== sessionCli &&
-    invokedAs === path.basename(sessionCli) &&
-    !process.env.ORCA_DEV_USER_DATA_PATH &&
-    !process.env.ORCA_DEV_PROFILE &&
-    !process.env.ORCA_DEV_CLI_ENTRY_PATH &&
+    !hasOwnDevTarget() &&
     isRunnableFile(sessionCli) &&
-    realpathSync(sessionCli) !== scriptPath
+    realpathSync(sessionCli) !== scriptPath &&
+    pathShadows(sessionCli)
   delete process.env.ORCA_CLI_HANDOFF
   if (!handOff) {
     return
   }
-  console.error(`${invokedAs}: running this session's CLI, ${sessionCli}`)
+  console.error(`${path.basename(sessionCli)}: running this session's CLI, ${sessionCli}`)
   const result = spawnSync(sessionCli, process.argv.slice(2), {
     stdio: 'inherit',
     env: { ...process.env, ORCA_CLI_HANDOFF: sessionCli }
@@ -102,4 +99,38 @@ function handOffToSessionCli() {
     process.kill(process.pid, result.signal)
   }
   process.exit(result.status ?? (result.error ? 1 : 0))
+}
+
+// A dev app exports its own profile as ORCA_DEV_USER_DATA_PATH to its sessions; only a different
+// one was chosen for this run.
+function hasOwnDevTarget() {
+  const devUserData = process.env.ORCA_DEV_USER_DATA_PATH
+  const sessionUserData = process.env.ORCA_USER_DATA_PATH
+  return (
+    Boolean(process.env.ORCA_DEV_CLI_ENTRY_PATH) ||
+    Boolean(
+      devUserData &&
+      (!sessionUserData || path.resolve(devUserData) !== path.resolve(sessionUserData))
+    )
+  )
+}
+
+// True only when this run came through the first PATH entry for the session CLI's name and that
+// CLI sits later on the same PATH, which is what a bare-name lookup does when it is shadowed.
+function pathShadows(sessionCli) {
+  const invoked = path.resolve(process.argv[1] ?? '')
+  const name = path.basename(sessionCli)
+  if (path.basename(invoked) !== name) {
+    return false
+  }
+  const hits = (process.env.PATH ?? '')
+    .split(path.delimiter)
+    .filter((dir) => path.isAbsolute(dir))
+    .map((dir) => path.join(dir, name))
+    .filter((candidate) => isRunnableFile(candidate))
+  const sessionReal = realpathSync(sessionCli)
+  return (
+    path.resolve(hits[0] ?? '') === invoked &&
+    hits.slice(1).some((candidate) => realpathSync(candidate) === sessionReal)
+  )
 }
