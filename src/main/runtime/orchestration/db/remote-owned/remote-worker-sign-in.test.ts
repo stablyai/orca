@@ -21,7 +21,14 @@ afterEach(() => {
 })
 
 /** A report sent by a worker on the paired server, imported here as mail delivery reads it. */
-function importReport(payload: Record<string, unknown>): string {
+function importReport(
+  payload: Record<string, unknown>,
+  body = 'Error: Claude is not signed in.'
+): string {
+  return importReportMail(payload, body).body
+}
+
+function importReportMail(payload: Record<string, unknown>, body: string) {
   const home = new OrchestrationDb(':memory:')
   const server = new OrchestrationDb(':memory:')
   open.push(home, server)
@@ -55,7 +62,7 @@ function importReport(payload: Record<string, unknown>): string {
     from: 'term_worker',
     to: `run:${peerRunId}`,
     subject: 'Worker hit an error',
-    body: 'Error: Claude is not signed in.',
+    body,
     type: 'escalation',
     payload: JSON.stringify({ dispatchId, ...payload }),
     runId: peerRunId,
@@ -76,7 +83,8 @@ function importReport(payload: Record<string, unknown>): string {
       conversationId: link.conversation_id
     })
   }
-  return home.getMessageById(sent.id)!.body
+  const mail = home.getMessageById(sent.id)!
+  return { body: mail.body, payload: JSON.parse(mail.payload ?? '{}') }
 }
 
 it("names the paired server a worker's agent needs signing in on", () => {
@@ -89,4 +97,25 @@ it('leaves every other report as the server wrote it', () => {
   expect(importReport({ agent: 'claude', failureKind: 'usageLimitReached' })).toBe(
     'Error: Claude is not signed in.'
   )
+})
+
+const STOPPED = 'Error: Claude never finished starting, so Orca stopped it.'
+
+it('names the paired server, as this Orca calls it, where a start never finished', () => {
+  const mail = importReportMail(
+    { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' },
+    `${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+  )
+  expect(mail.body).toBe(
+    `${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.`
+  )
+  expect(mail.payload).toMatchObject({ failureKind: 'hostStopped', computer: 'g16' })
+})
+
+it('adds the paired server to a start-stopped report from an older server', () => {
+  const mail = importReportMail({ agent: 'claude', failureKind: 'hostStopped' }, STOPPED)
+  expect(mail.body).toBe(
+    `It was starting on g16. Orca could not tell why it didn't finish.\n${STOPPED}`
+  )
+  expect(mail.payload).toMatchObject({ computer: 'g16' })
 })

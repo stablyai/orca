@@ -25,7 +25,10 @@ import {
   noteRemoteRunLinkPeerRun
 } from './remote-placements'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
-import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
+import {
+  workerReportSignInMessage,
+  workerReportStartStoppedOn
+} from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -190,22 +193,24 @@ function importWorkerMail(
     from: mail.message.from,
     body: mail.message.body
   })
-  // The server can only say "this computer"; here it has the name this Orca paired it under.
-  const signIn = workerReportSignInMessage(
-    mail.message.payload,
-    link.server_name ?? link.environment_id
+  // The server can only name itself; here it has the name this Orca paired it under.
+  const computer = link.server_name ?? link.environment_id
+  const signIn = workerReportSignInMessage(mail.message.payload, computer)
+  const report = workerReportStartStoppedOn(
+    { body: presented.body, payload: mail.message.payload ?? null },
+    computer
   )
   db.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
     subject: mail.message.subject,
-    body: signIn ? `${signIn}\n${presented.body}` : presented.body,
+    body: signIn ? `${signIn}\n${report.body}` : report.body,
     type: mail.message.type,
     priority: mail.message.priority,
     threadId: mail.message.threadId ?? undefined,
     replyTo: mail.message.replyTo ?? undefined,
-    payload: mail.message.payload ?? undefined,
+    payload: report.payload ?? undefined,
     runId: link.run_id
   })
   if (mail.dispatchId && mail.taskId) {

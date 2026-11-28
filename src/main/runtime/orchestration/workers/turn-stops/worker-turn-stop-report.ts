@@ -95,6 +95,8 @@ export type WorkerRequestError = {
   usageLimit?: { resetsAt?: number; continuesAt?: number; continues?: boolean }
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
+  /** For a start Orca stopped: the computer it ran on, as this Orca names it. */
+  computer?: string
   /** What the coordinator's mail carries about the failed request. */
   facts: Record<string, unknown>
 }
@@ -116,6 +118,8 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** This computer's name; empty or absent reads as "this computer". */
+  machineName?: () => string
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
