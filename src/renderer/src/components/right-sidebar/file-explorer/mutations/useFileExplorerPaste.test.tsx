@@ -1,0 +1,445 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FileWriteRefusedError } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import type { ImportItemResult } from '../../../../../../shared/file-import/filesystem-import-result'
+import {
+  resolvePasteDestination,
+  useFileExplorerPaste
+} from './useFileExplorerPaste'
+
+const runImportMock = vi.fn()
+vi.mock('./file-explorer-import-executor', () => ({
+  runFileExplorerExternalImport: (...args: unknown[]) => runImportMock(...args)
+}))
+
+const commitOpMock = vi.fn()
+vi.mock('./fileExplorerUndoRedo', () => ({
+  commitFileExplorerOp: (...args: unknown[]) => commitOpMock(...args)
+}))
+
+const deleteRuntimePathMock = vi.fn()
+vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
+  deleteRuntimePath: (...args: unknown[]) => deleteRuntimePathMock(...args)
+}))
+
+const deleteWithPermanentFallbackMock = vi.fn()
+vi.mock('./file-explorer-trash-fallback', () => ({
+  deleteWithPermanentFallback: (...args: unknown[]) => deleteWithPermanentFallbackMock(...args)
+}))
+
+const captureGuardMock = vi.fn()
+vi.mock('../navigation/file-explorer-operation-owner', () => ({
+  captureFileExplorerOperationGuard: (...args: unknown[]) => captureGuardMock(...args)
+}))
+
+const isWebMock = vi.fn()
+vi.mock('@/app-shell/platform/web-client-location', () => ({
+  isWebClientLocation: () => isWebMock()
+}))
+
+vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+  useConfirmationDialog: () => vi.fn()
+}))
+
+const toastErrorMock = vi.fn()
+vi.mock('sonner', () => ({
+  toast: { error: (...args: unknown[]) => toastErrorMock(...args) }
+}))
+
+const readFilePathsMock = vi.fn()
+const saveImageAsTempFileMock = vi.fn()
+
+const GUARD_ROUTE = {
+  target: { kind: 'local' },
+  connectionId: undefined,
+  expectedExecutionHostId: 'local'
+} as const
+
+const guardMock = {
+  route: GUARD_ROUTE,
+  assertCurrent: vi.fn(() => GUARD_ROUTE)
+}
+
+function importedResult(sourcePath: string, destPath: string, kind: 'file' | 'directory' = 'file'): ImportItemResult {
+  return { sourcePath, status: 'imported', destPath, kind, renamed: false }
+}
+
+function renderPasteHook(overrides: Partial<Parameters<typeof useFileExplorerPaste>[0]> = {}) {
+  const props = {
+    worktreeId: 'wt-1',
+    worktreePath: '/repo',
+    displayRootPath: '/repo',
+    selectedNode: null,
+    refreshDir: vi.fn(),
+    setSelectedPath: vi.fn(),
+    operationOwner: { kind: 'local' },
+    ...overrides
+  }
+  return renderHook(() => useFileExplorerPaste(props))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  isWebMock.mockReturnValue(false)
+  readFilePathsMock.mockResolvedValue([])
+  saveImageAsTempFileMock.mockResolvedValue(null)
+  window.api = {
+    ui: {
+      readClipboardFilePaths: readFilePathsMock,
+      saveClipboardImageAsTempFile: saveImageAsTempFileMock
+    }
+  } as unknown as typeof window.api
+  captureGuardMock.mockReturnValue(guardMock)
+  runImportMock.mockResolvedValue([])
+  deleteRuntimePathMock.mockResolvedValue(undefined)
+  deleteWithPermanentFallbackMock.mockImplementation(
+    async ({ deletePath }: { deletePath: (options?: { permanent?: boolean }) => Promise<void> }) => {
+      await deletePath()
+      return { permanent: false }
+    }
+  )
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('resolvePasteDestination', () => {
+  it('returns the selected directory itself', () => {
+    const node = {
+      name: 'src',
+      path: '/repo/src',
+      relativePath: 'src',
+      isDirectory: true,
+      depth: 1
+    }
+    expect(resolvePasteDestination(node, '/repo')).toBe('/repo/src')
+  })
+
+  it('returns the parent directory for a selected file', () => {
+    const node = {
+      name: 'a.ts',
+      path: '/repo/src/a.ts',
+      relativePath: 'src/a.ts',
+      isDirectory: false,
+      depth: 2
+    }
+    expect(resolvePasteDestination(node, '/repo')).toBe('/repo/src')
+  })
+
+  it('returns the display root when nothing is selected', () => {
+    expect(resolvePasteDestination(null, '/repo')).toBe('/repo')
+  })
+
+  it('returns null when the display root is missing', () => {
+    expect(resolvePasteDestination(null, null)).toBeNull()
+    const node = {
+      name: 'src',
+      path: '/repo/src',
+      relativePath: 'src',
+      isDirectory: true,
+      depth: 1
+    }
+    expect(resolvePasteDestination(node, null)).toBeNull()
+  })
+
+  it('does not crash when the selected file path has no parent segment', () => {
+    const node = {
+      name: 'a.ts',
+      path: 'a.ts',
+      relativePath: 'a.ts',
+      isDirectory: false,
+      depth: 1
+    }
+    expect(typeof resolvePasteDestination(node, '/repo')).toBe('string')
+  })
+})
+
+describe('useFileExplorerPaste pasteInto', () => {
+  it('imports clipboard file paths through the shared executor and registers undo', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png', '/os/b.txt'])
+    runImportMock.mockResolvedValue([importedResult('/os/a.png', '/repo/a.png')])
+    const refreshDir = vi.fn()
+    const setSelectedPath = vi.fn()
+    const { result } = renderHook(() =>
+      useFileExplorerPaste({
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        displayRootPath: '/repo',
+        selectedNode: null,
+        refreshDir,
+        setSelectedPath,
+        operationOwner: { kind: 'local' }
+      })
+    )
+
+    await result.current.pasteInto('/repo')
+
+    expect(readFilePathsMock).toHaveBeenCalled()
+    expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
+    expect(runImportMock).toHaveBeenCalledTimes(1)
+    const args = runImportMock.mock.calls[0][0] as Record<string, unknown>
+    expect(args.worktreeId).toBe('wt-1')
+    expect(args.worktreePath).toBe('/repo')
+    expect(args.destinationDir).toBe('/repo')
+    expect(args.guard).toBe(guardMock)
+    expect(args.sourcePaths).toEqual(['/os/a.png', '/os/b.txt'])
+    expect(args.refreshDir).toBe(refreshDir)
+    expect(args.setSelectedPath).toBe(setSelectedPath)
+    expect(commitOpMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to the clipboard bitmap as a temp file when no file paths exist', async () => {
+    readFilePathsMock.mockResolvedValue([])
+    saveImageAsTempFileMock.mockResolvedValue('/tmp/orca-clipboard.png')
+    runImportMock.mockResolvedValue([importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(saveImageAsTempFileMock).toHaveBeenCalledTimes(1)
+    expect(runImportMock).toHaveBeenCalledTimes(1)
+    expect((runImportMock.mock.calls[0][0] as Record<string, unknown>).sourcePaths).toEqual([
+      '/tmp/orca-clipboard.png'
+    ])
+  })
+
+  it('is a silent no-op when the clipboard has neither file paths nor an image', async () => {
+    readFilePathsMock.mockResolvedValue([])
+    saveImageAsTempFileMock.mockResolvedValue(null)
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(runImportMock).not.toHaveBeenCalled()
+    expect(commitOpMock).not.toHaveBeenCalled()
+    expect(toastErrorMock).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the display root is missing', async () => {
+    const { result } = renderHook(() =>
+      useFileExplorerPaste({
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        displayRootPath: null,
+        selectedNode: null,
+        refreshDir: vi.fn(),
+        setSelectedPath: vi.fn(),
+        operationOwner: { kind: 'local' }
+      })
+    )
+
+    await result.current.pasteInto('/repo')
+
+    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(runImportMock).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the destination is outside the display root', async () => {
+    const { result } = renderPasteHook({ displayRootPath: '/repo' })
+
+    await result.current.pasteInto('/elsewhere')
+
+    expect(runImportMock).not.toHaveBeenCalled()
+  })
+
+  it('reports an import failure toast when the guard capture fails', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    captureGuardMock.mockImplementation(() => {
+      throw new Error('owner unresolved')
+    })
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(runImportMock).not.toHaveBeenCalled()
+    expect(toastErrorMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reads the clipboard or imports on the web client', async () => {
+    isWebMock.mockReturnValue(true)
+    const { result } = renderPasteHook()
+
+    expect(result.current.canPasteUI).toBe(false)
+    await result.current.pasteInto('/repo')
+
+    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
+    expect(runImportMock).not.toHaveBeenCalled()
+  })
+
+  it('exposes canPasteUI true on desktop', () => {
+    const { result } = renderPasteHook()
+    expect(result.current.canPasteUI).toBe(true)
+  })
+})
+
+describe('useFileExplorerPaste pasteFromClipboard', () => {
+  it('resolves the destination from the current selection', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    runImportMock.mockResolvedValue([])
+    const dirNode = {
+      name: 'src',
+      path: '/repo/src',
+      relativePath: 'src',
+      isDirectory: true,
+      depth: 1
+    }
+    const { result } = renderHook(() =>
+      useFileExplorerPaste({
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        displayRootPath: '/repo',
+        selectedNode: dirNode,
+        refreshDir: vi.fn(),
+        setSelectedPath: vi.fn(),
+        operationOwner: { kind: 'local' }
+      })
+    )
+
+    result.current.pasteFromClipboard()
+
+    await waitFor(() => {
+      expect(runImportMock).toHaveBeenCalledTimes(1)
+    })
+    expect((runImportMock.mock.calls[0][0] as Record<string, unknown>).destinationDir).toBe('/repo/src')
+  })
+
+  it('is a no-op when the display root is missing', () => {
+    const { result } = renderHook(() =>
+      useFileExplorerPaste({
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        displayRootPath: null,
+        selectedNode: null,
+        refreshDir: vi.fn(),
+        setSelectedPath: vi.fn(),
+        operationOwner: { kind: 'local' }
+      })
+    )
+
+    result.current.pasteFromClipboard()
+
+    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(runImportMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('useFileExplorerPaste undo/redo op', () => {
+  it('deletes every imported destPath on undo and refreshes the destination', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png', '/os/dir'])
+    runImportMock.mockResolvedValue([
+      importedResult('/os/a.png', '/repo/a.png', 'file'),
+      importedResult('/os/dir', '/repo/dir', 'directory')
+    ])
+    const refreshDir = vi.fn()
+    const { result } = renderHook(() =>
+      useFileExplorerPaste({
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        displayRootPath: '/repo',
+        selectedNode: null,
+        refreshDir,
+        setSelectedPath: vi.fn(),
+        operationOwner: { kind: 'local' }
+      })
+    )
+
+    await result.current.pasteInto('/repo')
+
+    expect(commitOpMock).toHaveBeenCalledTimes(1)
+    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+
+    await act(async () => {
+      await op.undo()
+    })
+
+    expect(deleteWithPermanentFallbackMock).toHaveBeenCalledTimes(2)
+    expect(deleteRuntimePathMock).toHaveBeenCalledTimes(2)
+    const firstContext = deleteRuntimePathMock.mock.calls[0]
+    expect(firstContext[1]).toBe('/repo/a.png')
+    expect(firstContext[2]).toBe(false)
+    const secondContext = deleteRuntimePathMock.mock.calls[1]
+    expect(secondContext[1]).toBe('/repo/dir')
+    expect(secondContext[2]).toBe(true)
+    expect(refreshDir).toHaveBeenCalledWith('/repo')
+  })
+
+  it('does not register an undo op when nothing was imported', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    runImportMock.mockResolvedValue([])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(commitOpMock).not.toHaveBeenCalled()
+  })
+
+  it('re-runs the import on redo and tracks the freshly imported paths for the next undo', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+
+    await act(async () => {
+      await op.undo()
+    })
+    expect(deleteRuntimePathMock).toHaveBeenCalledTimes(1)
+    expect(deleteRuntimePathMock.mock.calls[0][1]).toBe('/repo/a.png')
+
+    // Redo re-runs deconflict, so a rename must replace the deletable set.
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a-1.png')])
+    await act(async () => {
+      await op.redo()
+    })
+    expect(runImportMock).toHaveBeenCalledTimes(2)
+
+    deleteRuntimePathMock.mockClear()
+    await act(async () => {
+      await op.undo()
+    })
+    expect(deleteRuntimePathMock).toHaveBeenCalledTimes(1)
+    expect(deleteRuntimePathMock.mock.calls[0][1]).toBe('/repo/a-1.png')
+  })
+
+  it('redo stays a silent no-op when the sources no longer exist', async () => {
+    readFilePathsMock.mockResolvedValue(['/tmp/orca-clipboard.png'])
+    runImportMock.mockResolvedValueOnce([
+      importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')
+    ])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+
+    // The temp image was cleaned up by the OS, so the re-import yields nothing.
+    runImportMock.mockResolvedValueOnce([])
+    await act(async () => {
+      await op.redo()
+    })
+
+    deleteRuntimePathMock.mockClear()
+    await act(async () => {
+      await op.undo()
+    })
+    expect(deleteRuntimePathMock).not.toHaveBeenCalled()
+  })
+
+  it('propagates a refused undo deletion so the explorer undo stack keeps the op', async () => {
+    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
+    deleteWithPermanentFallbackMock.mockRejectedValue(new FileWriteRefusedError())
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+
+    await expect(op.undo()).rejects.toBeInstanceOf(FileWriteRefusedError)
+  })
+})
