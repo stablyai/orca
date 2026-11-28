@@ -92,28 +92,31 @@ export async function writeFolderContextFile(
   agentName: string,
   text: string
 ): Promise<boolean> {
-  return writeFolderContextFileResolved(
+  const result = await writeFolderContextFileResolved(
     await realpath(cwd).catch(() => resolve(cwd)),
     path,
     agentName,
     text
   )
+  return result === 'published'
 }
 
-/** Same, for a cwd already resolved with realpath, to skip the redundant resolution per open. */
+/** Same, for a cwd already resolved with realpath, to skip the redundant resolution per open.
+ *  Resolves 'published' | 'untouched' | 'raced' so a caller can tell a deliberate no-op from a
+ *  touchable file that lost every race to a concurrent saver. */
 export async function writeFolderContextFileResolved(
   realCwd: string,
   path: string,
   agentName: string,
   text: string
-): Promise<boolean> {
+): Promise<'published' | 'untouched' | 'raced'> {
   assertInsideFolder(path)
   // A linked folder on the way would carry the bot's instructions somewhere else: no-op.
   if (!(await isFolderPathReal(realCwd, path))) {
-    return false
+    return 'untouched'
   }
   const target = join(realCwd, path)
-  return replaceWhileUnchanged(
+  const result = await replaceWhileUnchanged(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
@@ -135,6 +138,7 @@ export async function writeFolderContextFileResolved(
     (existing) => withOrcaText(existing, text, agentName),
     () => assertFolderPathReal(realCwd, path)
   )
+  return result
 }
 
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
@@ -178,25 +182,40 @@ export async function removeFolderContextFileResolved(
       existing === null ? undefined : withoutOrcaText(existing, agentName, placedBlock),
     () => assertFolderPathReal(realCwd, path)
   )
+  return !(await readableBlock(target, agentName, placedBlock))
+}
+
+/** Whether an Orca block is still readable in `target`. A symlink is checked through: the agent
+ *  reads through it, so a block in the link's target is still live — but only a regular-file
+ *  target is read, so a link to a FIFO cannot hang the check. A file that is not UTF-8 is
+ *  checked at byte level instead of claimed clean: the markers are ASCII, so a block can hide
+ *  behind invalid bytes elsewhere in the file. */
+async function readableBlock(
+  target: string,
+  agentName: string,
+  placedBlock?: string
+): Promise<boolean> {
   const info = await lstat(target).catch(() => null)
-  // Absent, or not a file Orca could have written, leaves nothing of ours behind. A symlink is
-  // checked through: the agent reads through it, so a block in the link's target is still live —
-  // but only a regular-file target is read, so a link to a FIFO cannot hang the undo.
+  // Absent, or not a file Orca could have written, leaves nothing of ours behind.
   if (!info || (!info.isFile() && !info.isSymbolicLink())) {
-    return true
+    return false
   }
   const followed = info.isSymbolicLink() ? await stat(target).catch(() => null) : info
   if (!followed?.isFile()) {
-    return true
+    return false
   }
   const current = await readUtf8(target).catch(() => undefined)
-  if (current === undefined) {
-    return true
+  if (current !== undefined) {
+    return placedBlock !== undefined
+      ? normalizeEol(current).includes(placedBlock)
+      : isOrcaOwned(current, agentName) || orcaBlockRange(current) !== null
   }
-  if (placedBlock !== undefined) {
-    return !normalizeEol(current).includes(placedBlock)
+  const bytes = await readFile(target).catch(() => null)
+  if (bytes === null) {
+    return false
   }
-  return !(isOrcaOwned(current, agentName) || orcaBlockRange(current))
+  const raw = bytes.toString('latin1')
+  return raw.includes(BLOCK_START) || raw.includes(header(agentName))
 }
 
 /** Orca's own file goes whole (null). From a file the user wrote only Orca's block goes, with the
@@ -251,31 +270,32 @@ const UPDATE_PASSES = 3
  *  text it was made from, so a save landing meanwhile is never replaced; the next pass starts from
  *  that save. `read` returns null for no file and undefined for a file to leave alone; `next`
  *  returns undefined when there is nothing to change; `beforePublish` runs right before each
- *  publish, so a folder swapped for a symlink meanwhile is caught. Resolves true when a pass
- *  published, false when the file was left alone or every pass lost the race. The result is
- *  readable only by this host's user, since it carries the bot's instructions. */
+ *  publish, so a folder swapped for a symlink meanwhile is caught. Resolves 'published' when a pass
+ *  published, 'untouched' when the file was left alone or had nothing to change, 'raced' when
+ *  every pass lost to a concurrent saver. The result is readable only by this host's user, since
+ *  it carries the bot's instructions. */
 async function replaceWhileUnchanged(
   target: string,
   read: () => Promise<string | null | undefined>,
   next: (current: string | null) => string | null | undefined,
   beforePublish?: () => Promise<void>
-): Promise<boolean> {
+): Promise<'published' | 'untouched' | 'raced'> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
     const current = await read()
     if (current === undefined) {
-      return false
+      return 'untouched'
     }
     // Rewritten even when equal, so a file made readable by others again goes back to 0600.
     const content = next(current)
     if (content === undefined) {
-      return false
+      return 'untouched'
     }
     await beforePublish?.()
     if (await publishIfUnchanged(target, current, content)) {
-      return true
+      return 'published'
     }
   }
-  return false
+  return 'raced'
 }
 
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing

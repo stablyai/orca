@@ -104,6 +104,35 @@ describe('deliverVibeInstructions', () => {
     expect(after).not.toContain('rules')
   })
 
+  it('a nested open clears a stale block in an ancestor AGENTS.md', async () => {
+    const sub = join(dir, 'sub')
+    await mkdir(sub)
+    await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'stale parent rules')
+    const launch = await launchFor('child rules')
+    const undo = await launch.aroundSessionOpen!(sub)
+    // The ancestor's stale block is gone (its file was Orca-written, so deleted whole) and the
+    // child's own block is placed.
+    await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()
+    expect(await readFile(join(sub, 'AGENTS.md'), 'utf8')).toContain('child rules')
+    await undo()
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'a nested open refuses while a stale ancestor block is readable through a symlink',
+    async () => {
+      const sub = join(dir, 'sub')
+      await mkdir(sub)
+      const real = join(dir, 'real.md')
+      await writeFolderContextFile(dir, 'real.md', 'Mistral Vibe', 'stale parent rules')
+      await symlink(real, join(dir, 'AGENTS.md'))
+      const launch = await launchFor('child rules')
+      // Vibe walks up from the cwd, so the block behind the ancestor's symlink would become this
+      // chat's instructions: the open must refuse.
+      await expect(launch.aroundSessionOpen!(sub)).rejects.toThrow('could not be removed')
+      expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    }
+  )
+
   it('serializes opens in nested folders on the shared parent AGENTS.md slot', async () => {
     const sub = join(dir, 'sub')
     await mkdir(sub)

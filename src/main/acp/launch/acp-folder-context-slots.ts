@@ -1,5 +1,4 @@
-import { realpath } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -7,13 +6,7 @@ import {
 
 const folderContextSlots = new Map<string, Promise<void>>()
 
-/** The per-folder slot primitive acquireFolderContextSlotChain builds on: holds the slot for one
- *  folder-context file until the returned release runs. */
-export async function acquireFolderContextSlot(cwd: string, path: string): Promise<() => void> {
-  const target = join(await realpath(cwd).catch(() => resolve(cwd)), path)
-  return slotForTarget(target)
-}
-
+/** Holds the slot for one folder-context file until the returned release runs. */
 async function slotForTarget(target: string): Promise<() => void> {
   const previous = folderContextSlots.get(target) ?? Promise.resolve()
   let release!: () => void
@@ -32,26 +25,14 @@ async function slotForTarget(target: string): Promise<() => void> {
 }
 
 /** Serializes a folder-context file across the whole chain of folders an agent walking up from
- *  `cwd` would read it in: holds the slot for `path` in `cwd` and in every ancestor, acquired
- *  deepest first so concurrent chains cannot deadlock. The chain must reach the filesystem root —
- *  the agent reads AGENTS.md from any ancestor up to it, so the root slot is what keeps two opens
- *  in unrelated folders from overlapping; that global serialization is deliberate, and each open
- *  is bounded by ACP_SESSION_OPEN_TIMEOUT_MS, so a hung open delays others by at most that bound.
- *  Release runs the releases in reverse. On `signal` abort the slots taken so far are released
- *  and the error is thrown. */
-export async function acquireFolderContextSlotChain(
-  cwd: string,
-  path: string,
-  signal?: AbortSignal
-): Promise<() => void> {
-  return acquireFolderContextSlotChainResolved(
-    await realpath(cwd).catch(() => resolve(cwd)),
-    path,
-    signal
-  )
-}
-
-/** Same, for a cwd already resolved with realpath: ancestors of a resolved path are canonical. */
+ *  `realCwd` would read it in: holds the slot for `path` in `realCwd` and in every ancestor,
+ *  acquired deepest first so concurrent chains cannot deadlock. The chain must reach the
+ *  filesystem root — the agent reads AGENTS.md from any ancestor up to it, so the root slot is
+ *  what keeps two opens in unrelated folders from overlapping; that global serialization is
+ *  deliberate, and each open is bounded by ACP_SESSION_OPEN_TIMEOUT_MS, so a hung open delays
+ *  others by at most that bound. `realCwd` must already be realpath-resolved: ancestors of a
+ *  resolved path are canonical. Release runs the releases in reverse. On `signal` abort the
+ *  slots taken so far are released and the error is thrown. */
 export async function acquireFolderContextSlotChainResolved(
   realCwd: string,
   path: string,

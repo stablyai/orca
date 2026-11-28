@@ -20,7 +20,7 @@ import {
   writeFolderContextFile,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
-import { acquireFolderContextSlot, acquireFolderContextSlotChain } from './acp-folder-context-slots'
+import { acquireFolderContextSlotChainResolved } from './acp-folder-context-slots'
 
 // Runs once right after the next read of the context file, as a user's editor saving meanwhile.
 let saveAfterNextRead: (() => Promise<void>) | null = null
@@ -295,6 +295,32 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it('reports raced when a save lands on every write pass', async () => {
+  const path = join(dir, 'AGENTS.md')
+  await writeFile(path, 'user file\n')
+  let saves = 0
+  const arm = () => {
+    saveAfterNextRead = () => writeFile(path, `user file #${++saves}\n`).then(arm)
+  }
+  arm()
+  await expect(
+    writeFolderContextFileResolved(await realpath(dir), 'AGENTS.md', 'Mistral Vibe', 'rules')
+  ).resolves.toBe('raced')
+  // The user's saves were never replaced.
+  expect(await readFile(path, 'utf8')).toContain('user file')
+  saveAfterNextRead = null
+})
+
+it('reports not-clean when a non-UTF-8 file still carries an ASCII block', async () => {
+  const path = join(dir, 'AGENTS.md')
+  const text = 'notes \xff\xfe\n<!-- orca:begin -->\nstale\n<!-- orca:end -->\n'
+  await writeFile(
+    path,
+    Uint8Array.from(text, (char) => char.charCodeAt(0))
+  )
+  await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe')).resolves.toBe(false)
+})
+
 it('write no-ops when the chat folder no longer exists', async () => {
   await rm(dir, { recursive: true, force: true })
   await expect(writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'rules')).resolves.toBe(
@@ -383,11 +409,15 @@ it.each([
   expect(await readdir(dir)).toEqual(['GEMINI.md'])
 })
 
-describe('acquireFolderContextSlot', () => {
+// The production entry point takes a realpath-resolved cwd; tests resolve theirs the same way.
+const acquireChain = async (cwd: string, path: string, signal?: AbortSignal) =>
+  acquireFolderContextSlotChainResolved(await realpath(cwd), path, signal)
+
+describe('folder context slots', () => {
   it('serializes slots for one file until the holder releases', async () => {
     let secondAcquired = false
-    const first = await acquireFolderContextSlot(dir, 'AGENTS.md')
-    const second = acquireFolderContextSlot(dir, 'AGENTS.md').then((release) => {
+    const first = await acquireChain(dir, 'AGENTS.md')
+    const second = acquireChain(dir, 'AGENTS.md').then((release) => {
       secondAcquired = true
       return release
     })
@@ -401,55 +431,55 @@ describe('acquireFolderContextSlot', () => {
   })
 
   it('does not block slots for a different file in the same folder', async () => {
-    const first = await acquireFolderContextSlot(dir, 'AGENTS.md')
-    const second = await acquireFolderContextSlot(dir, '.hermes.md')
+    const first = await acquireChain(dir, 'AGENTS.md')
+    const second = await acquireChain(dir, '.hermes.md')
     first()
     second()
   })
 })
 
-describe('acquireFolderContextSlotChain', () => {
-  it('holds the slot for the file in every ancestor folder, so a nested chat cannot read a parent write', async () => {
-    const nested = join(dir, 'repo', 'sub')
-    await mkdir(nested, { recursive: true })
-    const release = await acquireFolderContextSlotChain(nested, 'AGENTS.md')
-    try {
-      // A chat in the parent folder must wait on the same AGENTS.md slot the chain holds.
-      let parentAcquired = false
-      const parent = acquireFolderContextSlot(join(dir, 'repo'), 'AGENTS.md').then((r) => {
-        parentAcquired = true
-        return r
-      })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(parentAcquired).toBe(false)
-      release()
-      const parentRelease = await parent
-      expect(parentAcquired).toBe(true)
-      parentRelease()
-    } finally {
-      release()
-    }
-  })
-
-  it('releases every slot in the chain', async () => {
-    const nested = join(dir, 'a', 'b')
-    await mkdir(nested, { recursive: true })
-    const release = await acquireFolderContextSlotChain(nested, 'AGENTS.md')
+it('holds the slot for the file in every ancestor folder, so a nested chat cannot read a parent write', async () => {
+  const nested = join(dir, 'repo', 'sub')
+  await mkdir(nested, { recursive: true })
+  const release = await acquireChain(nested, 'AGENTS.md')
+  try {
+    // A chat in the parent folder must wait on the same AGENTS.md slot the chain holds.
+    let parentAcquired = false
+    const parent = acquireChain(join(dir, 'repo'), 'AGENTS.md').then((r) => {
+      parentAcquired = true
+      return r
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(parentAcquired).toBe(false)
     release()
-    // After release, both the nested and the ancestor slot are free again.
-    const nestedAgain = await acquireFolderContextSlot(nested, 'AGENTS.md')
-    const rootAgain = await acquireFolderContextSlot(dir, 'AGENTS.md')
-    nestedAgain()
-    rootAgain()
-  })
+    const parentRelease = await parent
+    expect(parentAcquired).toBe(true)
+    parentRelease()
+  } finally {
+    release()
+  }
+})
 
-  it('releases a contended slot when the signal aborts while the chain waits on it', async () => {
-    const nested = join(dir, 'a', 'b')
-    await mkdir(nested, { recursive: true })
-    // Hold the leaf slot, so the chain blocks on its very first slot.
-    const holder = await acquireFolderContextSlot(nested, 'AGENTS.md')
+it('releases every slot in the chain', async () => {
+  const nested = join(dir, 'a', 'b')
+  await mkdir(nested, { recursive: true })
+  const release = await acquireChain(nested, 'AGENTS.md')
+  release()
+  // After release, both the nested and the ancestor slot are free again.
+  const nestedAgain = await acquireChain(nested, 'AGENTS.md')
+  nestedAgain()
+  const rootAgain = await acquireChain(dir, 'AGENTS.md')
+  rootAgain()
+})
+
+it('releases a contended slot when the signal aborts while the chain waits on it', async () => {
+  const nested = join(dir, 'a', 'b')
+  await mkdir(nested, { recursive: true })
+  // Hold the leaf slot, so the chain blocks on its very first slot.
+  const holder = await acquireChain(nested, 'AGENTS.md')
+  try {
     const controller = new AbortController()
-    const pending = acquireFolderContextSlotChain(nested, 'AGENTS.md', controller.signal)
+    const pending = acquireChain(nested, 'AGENTS.md', controller.signal)
     // Let the chain reach the held leaf slot, then abort while it waits.
     await new Promise((resolve) => setTimeout(resolve, 50))
     controller.abort(new Error('stop'))
@@ -457,18 +487,20 @@ describe('acquireFolderContextSlotChain', () => {
     // Once the holder releases, the abandoned slot must resolve and release itself:
     // a fresh acquire must succeed, not hang until test timeout.
     holder()
-    const again = await acquireFolderContextSlot(nested, 'AGENTS.md')
+    const again = await acquireChain(nested, 'AGENTS.md')
     again()
-  })
-
-  it.skipIf(process.platform === 'win32')(
-    'reports not-clean when a stale block is readable through a symlinked context file',
-    async () => {
-      const real = join(dir, 'real.md')
-      await writeFile(real, 'user notes\n<!-- orca:begin -->\nstale bot text\n<!-- orca:end -->\n')
-      await symlink(real, join(dir, 'AGENTS.md'))
-      // The removal leaves the symlink alone, but the block behind it is still readable.
-      await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Gemini')).resolves.toBe(false)
-    }
-  )
+  } finally {
+    holder()
+  }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'reports not-clean when a stale block is readable through a symlinked context file',
+  async () => {
+    const real = join(dir, 'real.md')
+    await writeFile(real, 'user notes\n<!-- orca:begin -->\nstale bot text\n<!-- orca:end -->\n')
+    await symlink(real, join(dir, 'AGENTS.md'))
+    // The removal leaves the symlink alone, but the block behind it is still readable.
+    await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Gemini')).resolves.toBe(false)
+  }
+)

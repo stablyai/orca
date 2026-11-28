@@ -21,6 +21,7 @@ import {
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   abortSignalReason,
+  isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
@@ -75,12 +76,14 @@ export async function withAcpSessionOpen<T>(
     : signal
   throwIfSignalAborted(bounded)
   // The caller's own cancel always wins, even when the bound fired in the same window: report a
-  // branded timeout only when the bound fired alone.
+  // branded timeout only when the rejection IS the bound's abort, not a real error that raced it.
   const rethrow = (error: unknown): never => {
     if (signal?.aborted) {
       throw abortSignalReason(signal)
     }
-    throw bounded?.aborted ? new AcpRequestTimeoutError('session open', timeoutMs) : error
+    throw isAbortSignalReason(bounded, error)
+      ? new AcpRequestTimeoutError('session open', timeoutMs)
+      : error
   }
   const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, bounded))
   let undo: (() => Promise<void>) | undefined

@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { ACP_SESSION_OPEN_TIMEOUT_MS, type AcpInstructionsDelivery } from './acp-instructions'
 import {
   removeFolderContextFileResolved,
@@ -13,9 +13,10 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 // $VIBE_HOME/AGENTS.md) and keeps it with the session; new_session discards extra kwargs, so
 // sessionMeta cannot carry the text. Every open takes the slot chain for AGENTS.md — in the cwd
 // and every ancestor, even with no text — and holds it until the open's undo runs, so two chats
-// whose folders nest cannot read each other's instructions. No open proceeds while a stale Orca
-// block is still readable in the folder's AGENTS.md, with or without text: Vibe reads the file
-// now, through a symlink included, so it would become this chat's instructions.
+// whose folders nest cannot read each other's instructions. While the whole chain is held no
+// other open is mid-flight, so any Orca block still readable in an ancestor's AGENTS.md is
+// stale; the open clears the chain deepest-first and refuses to proceed while one remains,
+// because Vibe would read it now, through a symlink included, as this chat's instructions.
 export const deliverVibeInstructions: AcpInstructionsDelivery = {
   eachStart: false,
   runsWithoutText: true,
@@ -31,21 +32,31 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
       // The in-flight placement, kept so an abort can still finish and undo it before releasing.
       let pending: Promise<unknown> | null = null
       try {
-        if (text) {
-          pending = writeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME, text)
-          const wrote = await waitForPromiseWithSignal(pending, signal)
-          // A symlinked or unreadable AGENTS.md stays untouched; refuse while a stale block in it
-          // is still readable, because Vibe would read it through the link at open.
-          if (!wrote) {
-            pending = removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME)
+        // Deepest-first over the same chain the slots were taken on: place the text in the cwd,
+        // and everywhere else clear a stale block, refusing while one is still readable.
+        for (let folder = realCwd; ; folder = dirname(folder)) {
+          if (folder === realCwd && text) {
+            pending = writeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME, text)
+            const wrote = await waitForPromiseWithSignal(pending, signal)
+            // A symlinked or unreadable AGENTS.md stays untouched, and a touchable file that
+            // lost every race to a concurrent saver must not open instruction-less.
+            if (wrote === 'raced') {
+              throw new Error('a save landed on every pass while placing AGENTS.md')
+            }
+            if (wrote === 'untouched') {
+              pending = removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME)
+              if (!(await waitForPromiseWithSignal(pending, signal))) {
+                throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
+              }
+            }
+          } else {
+            pending = removeFolderContextFileResolved(folder, 'AGENTS.md', VIBE_AGENT_NAME)
             if (!(await waitForPromiseWithSignal(pending, signal))) {
               throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
             }
           }
-        } else {
-          pending = removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME)
-          if (!(await waitForPromiseWithSignal(pending, signal))) {
-            throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
+          if (dirname(folder) === folder) {
+            break
           }
         }
       } catch (error) {
