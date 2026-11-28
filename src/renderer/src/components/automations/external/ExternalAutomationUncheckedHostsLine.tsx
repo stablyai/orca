@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { MoreHorizontal, Trash2 } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -56,7 +56,7 @@ export function ExternalAutomationUncheckedHostsLine({
       </span>
       <Button
         type="button"
-        variant="link-muted-quiet"
+        variant="link-quiet"
         size="inlineText"
         className="shrink-0"
         onClick={onRetry}
@@ -80,17 +80,15 @@ export function ExternalAutomationUncheckedHostsLine({
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-w-72">
+          <DropdownMenuContent align="end" className="max-w-60">
             {removable.map((host) => (
               <DropdownMenuItem
                 key={host.key}
-                variant="destructive"
                 onSelect={() => {
                   setRemoveHost(host)
                   setRemoveOpen(true)
                 }}
               >
-                <Trash2 className="size-3.5" />
                 <span className="min-w-0 truncate">
                   {nameEachHost
                     ? t(

@@ -1,6 +1,13 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { RailPage, RailPageBody, RAIL_PAGE_GUTTER_X } from '@/components/rail-page/RailPage'
+import {
+  RailPage,
+  RailPageBody,
+  RAIL_PAGE_GUTTER_X,
+  RailPageScroll
+} from '@/components/rail-page/RailPage'
 import { RailPageNav, RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
+import { makeAutomation, makeAutomationListRow } from '../automations-page-fixtures'
+import { AutomationListLocalRow } from '../listing/AutomationListLocalRow'
 import { AutomationListTableHeader } from '../listing/AutomationListTableHeader'
 import type {
   ExternalAutomationUncheckedHost,
@@ -40,10 +47,59 @@ const three: ExternalAutomationUncheckedSummary = {
   hosts: [devbox, longHost, laptop]
 }
 
-// The Automations page around the line: tabs above, the list's header below, on the page's gutters.
-function Page({ summary }: { summary: ExternalAutomationUncheckedSummary }): React.JSX.Element {
+const NOW = Date.UTC(2026, 10, 28, 12)
+const HOUR = 60 * 60 * 1000
+const rows = [
+  { id: 'a-1', name: 'Nightly dependency audit', hostLabel: 'This computer', next: 9 },
+  { id: 'a-2', name: 'Triage new issues', hostLabel: 'This computer', next: 1 },
+  { id: 'a-3', name: 'Weekly release notes draft', hostLabel: 'This computer', next: 30 },
+  { id: 'a-4', name: 'Flaky test sweep', hostLabel: 'This computer', next: 4 }
+].map(({ id, name, hostLabel, next }) =>
+  makeAutomationListRow({
+    automation: makeAutomation({ id, name, nextRunAt: NOW + next * HOUR }),
+    hostLabel
+  })
+)
+
+function Rows(): React.JSX.Element {
   return (
-    <div className="h-64">
+    <>
+      {rows.map((row) => (
+        <AutomationListLocalRow
+          key={row.key}
+          row={row}
+          selectedRowKey={null}
+          isSelectedLocal={false}
+          lastRunByAutomationId={new Map()}
+          relativeNow={NOW}
+          repoMap={new Map()}
+          worktreeMap={new Map()}
+          projectHostSetups={[]}
+          sshConnectionStates={new Map()}
+          runtimeStatusByEnvironmentId={new Map()}
+          hostTargetFor={() => null}
+          showHost
+          onSelect={noop}
+          onRunNow={noop}
+          onEdit={noop}
+          onToggle={noop}
+          onDelete={noop}
+        />
+      ))}
+    </>
+  )
+}
+
+// The Automations page around the line: tabs above, the list (optionally with rows) below, on the page's gutters.
+function Page({
+  summary,
+  withRows = false
+}: {
+  summary: ExternalAutomationUncheckedSummary
+  withRows?: boolean
+}): React.JSX.Element {
+  return (
+    <div className={withRows ? 'h-80' : 'h-64'}>
       <RailPage>
         <RailPageToolbar
           start={
@@ -60,7 +116,12 @@ function Page({ summary }: { summary: ExternalAutomationUncheckedSummary }): Rea
           <ExternalAutomationUncheckedHostsLine summary={summary} onRetry={logRetry} />
         </div>
         <RailPageBody>
-          <AutomationListTableHeader showHost />
+          <RailPageScroll className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
+            <div className="w-fit min-w-full">
+              <AutomationListTableHeader showHost />
+              {withRows ? <Rows /> : null}
+            </div>
+          </RailPageScroll>
         </RailPageBody>
       </RailPage>
     </div>
@@ -108,4 +169,12 @@ export const threeHostsMenuOpenNarrow = defineFixture({
 export const thisComputerOnly = defineFixture({
   width: 1000,
   render: () => <Page summary={one(thisComputer)} />
+})
+export const rowsWide = defineFixture({
+  width: 1000,
+  render: () => <Page summary={one(devbox)} withRows />
+})
+export const rowsNarrow = defineFixture({
+  width: 360,
+  render: () => <Page summary={three} withRows />
 })
