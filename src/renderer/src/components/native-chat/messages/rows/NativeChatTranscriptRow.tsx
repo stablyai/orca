@@ -162,6 +162,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
+      ruleless={slot.barMeetsCompaction === true}
       expanded={expanded === true}
       onToggleExpanded={
         slot.turnFolds && turnKey ? () => context.onToggleExpandedTurn(turnKey) : undefined
