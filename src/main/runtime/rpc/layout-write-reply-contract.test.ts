@@ -14,6 +14,7 @@ import {
   setupMainOwnedWorkspace
 } from '../terminal/layout/main-owned-workspace-runtime-fixture'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from './callers/rpc-caller-identity'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext, type RpcMethod } from './core'
 import { defineLayoutWriteMethod } from './layout-write-method'
 import { LAYOUT_APPLY_METHODS } from './methods/workspace-layout/workspace-layout'
@@ -240,8 +241,11 @@ function watchFrames(runtime: Awaited<ReturnType<typeof setupMainOwnedWorkspace>
   }
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the runtime and optional caller fields.
-const contextOf = (runtime: RpcContext['runtime']) => ({ runtime }) as RpcContext
+function contextOf(runtime: RpcContext['runtime'], caller?: RpcCallerIdentity): RpcContext {
+  const context = { runtime, ...(caller ? { caller } : {}) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the runtime and optional caller fields.
+  return context as RpcContext
+}
 
 const Reply = z.looseObject({
   frameSeq: z.number().int().optional(),
@@ -252,14 +256,20 @@ const Reply = z.looseObject({
 async function callRaw(
   method: RpcMethod,
   params: unknown,
-  runtime: RpcContext['runtime']
+  runtime: RpcContext['runtime'],
+  caller?: RpcCallerIdentity
 ): Promise<unknown> {
   const parsed = method.params ? method.params.parse(params) : undefined
-  return method.handler(parsed, contextOf(runtime))
+  return method.handler(parsed, contextOf(runtime, caller))
 }
 
-async function call(method: RpcMethod, params: unknown, runtime: RpcContext['runtime']) {
-  return Reply.parse(await callRaw(method, params, runtime))
+async function call(
+  method: RpcMethod,
+  params: unknown,
+  runtime: RpcContext['runtime'],
+  caller?: RpcCallerIdentity
+) {
+  return Reply.parse(await callRaw(method, params, runtime, caller))
 }
 
 /** The frame a reply names; every layout-write reply must name one. */
@@ -406,6 +416,40 @@ describe('RPC methods on the layout surfaces', () => {
     const watch = watchFrames(fixture.runtime)
     const reply = await call(byName(name), params(fixture.handleOf(PTY_A)), fixture.runtime)
     expect(watch.shownAt(frameOf(reply))).toEqual(watch.committed())
+  })
+
+  it.each([
+    ['terminal.close', (handle: string) => ({ terminal: handle })],
+    ['terminal.closeTab', (handle: string) => ({ terminal: handle })],
+    ['terminal.rename', (handle: string) => ({ terminal: handle, title: 'renamed' })]
+  ] as const)('%s keeps its CLI JSON shape: committed, no frameSeq', async (name, params) => {
+    const shapeFor = async (caller?: RpcCallerIdentity) => {
+      const fixture = await setupMainOwnedWorkspace({ split: true })
+      const watch = watchFrames(fixture.runtime)
+      const before = watch.committed()
+      const reply = await call(
+        byName(name),
+        params(fixture.handleOf(PTY_A)),
+        fixture.runtime,
+        caller
+      )
+      // The CLI's answer still waits for the commit.
+      expect(watch.committed()).not.toEqual(before)
+      return reply
+    }
+    const window = await shapeFor()
+    for (const caller of [
+      LOCAL_CLI_RPC_CALLER,
+      { kind: 'paired-device' as const, deviceId: 'd', agent: true as const }
+    ]) {
+      const cli = await shapeFor(caller)
+      expect(cli).not.toHaveProperty('frameSeq')
+      expect(Object.keys(cli).sort()).toEqual(
+        Object.keys(window)
+          .filter((key) => key !== 'frameSeq')
+          .sort()
+      )
+    }
   })
 
   it('session.tabs.setTabProps names a frame showing the pin', async () => {
