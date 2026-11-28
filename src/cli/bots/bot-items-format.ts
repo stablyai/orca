@@ -210,6 +210,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
+    ...(item.openAsk ? [`Open question: ${item.openAsk}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),
     ...shownLinkLines(item.links),

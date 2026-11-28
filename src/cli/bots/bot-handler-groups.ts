@@ -27,6 +27,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot item add',
       'bot item set',
       'bot item ask',
+      'bot item ask withdraw',
       'bot item comment',
       'bot item done',
       'bot item cancel',

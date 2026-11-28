@@ -1,5 +1,6 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 
 // Hidden until the bot preamble teaches them; the owner's panel comes with it.
 const ITEM_NOTES = [
@@ -110,6 +111,20 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...WRITE_FLAGS, 'id', 'reason', 'reason-file'],
     positionalArgs: ['id'],
     notes: ITEM_NOTES
+  },
+  {
+    path: ['bot', 'item', 'ask', 'withdraw'],
+    hidden: true,
+    summary: 'Take back your open question on an item once what it asked for is no longer needed',
+    usage: 'orca bot item ask withdraw <id> --ask <ask id> --reason <text> [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'ask', 'reason', 'reason-file'],
+    positionalArgs: ['id'],
+    notes: [
+      ...ITEM_NOTES,
+      '--ask is the open question\'s ask id, like e41: `orca bot item show <id>` prints it as "Open question". A question already answered, replaced or closed is refused and nothing changes.',
+      `--reason is one plain sentence for your owner about what is true now, up to ${BOT_ITEM_LIMITS.withdrawReason} characters, e.g. --reason "Antigravity is signed in again". No commands, exit codes, paths or output.`,
+      'Re-run the check that made you ask before withdrawing; an earlier result is not a check. The item moves back to In progress with your reason as its line.'
+    ]
   },
   {
     path: ['bot', 'item', 'link'],

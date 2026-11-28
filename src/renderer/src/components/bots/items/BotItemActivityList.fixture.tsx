@@ -94,3 +94,29 @@ export const stoppedWorker = defineFixture({
     </div>
   )
 })
+
+// A bot took its question back: the line names it and its reason, at the 140-character limit with a
+// long unbroken token, which wraps inside the row.
+const WITHDRAW_REASON =
+  'Signed in again; agy models listed gemini-4-neon-high-preview-experimental-build-20261128-x86_64-linux-gnu-release at 14:58 today, all fine.'
+const withdrawnEvents: BotItemEvent[] = [
+  { id: 'e1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'e2',
+    kind: 'status',
+    actor: by,
+    data: { from: 'needs_you', to: 'working', cause: 'withdrawn', note: WITHDRAW_REASON, ask: 2 },
+    at: minutes(62)
+  }
+]
+
+function Withdrawn(): React.JSX.Element {
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={withdrawnEvents} />
+    </div>
+  )
+}
+
+export const withdrawn = defineFixture({ width: 340, render: () => <Withdrawn /> })
+export const withdrawnWide = defineFixture({ width: 700, render: () => <Withdrawn /> })

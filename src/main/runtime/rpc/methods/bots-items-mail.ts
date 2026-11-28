@@ -1,6 +1,7 @@
 // What one write changed on a chat's items, when that chat didn't make it: owner and other-agent changes
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
-// note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
+// note; same-bot sibling-chat changes only show the passive chat note without waking the bot,
+// except a withdrawn question, which wakes the item's chat to pick its work back up.
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
@@ -104,10 +105,17 @@ async function claimItemMailUploads(
 
 const notedSelfEchoes = new WeakMap<object, Set<number>>()
 
-function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
+/** Every change is this bot's own, from another of its chats, so that chat only notes it. A
+ *  withdrawn question is no echo: the work it held waits in the item's chat, which wakes for it. */
+export function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.actor.kind === 'bot' &&
+        event.actor.botId === botId &&
+        event.data.cause !== 'withdrawn'
+    )
   )
 }
 

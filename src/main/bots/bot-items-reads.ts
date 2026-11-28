@@ -199,7 +199,9 @@ export class BotItemsReads extends BotItemsTables {
   viewRows(
     uids: readonly string[],
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
-    withWaitingAsks = false
+    withWaitingAsks = false,
+    /** Also each Needs you item's open ask, as a withdraw names it: for `bot item show`. */
+    withOpenAsks = false
   ): {
     items: BotItemRecord[]
     links: Record<string, BotItemLinkRecord[]>
@@ -208,6 +210,7 @@ export class BotItemsReads extends BotItemsTables {
     waits: Record<string, BotItemEventRecord>
     othersLast: Record<string, number>
     waitingAsks: Record<string, string>
+    openAsks: Record<string, string>
   } {
     const ids = JSON.stringify(uids)
     const rows = this.db
@@ -252,7 +255,14 @@ export class BotItemsReads extends BotItemsTables {
         waitingAsks[item.uid] = botItemEventId(ask)
       }
     }
-    return { items, links, questions, waits, othersLast, waitingAsks }
+    const openAsks: Record<string, string> = {}
+    for (const item of withOpenAsks ? items : []) {
+      const ask = this.openAskOf(item)
+      if (ask !== null) {
+        openAsks[item.uid] = botItemEventId(ask)
+      }
+    }
+    return { items, links, questions, waits, othersLast, waitingAsks, openAsks }
   }
 
   showRows(
@@ -266,7 +276,7 @@ export class BotItemsReads extends BotItemsTables {
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
     try {
-      return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
+      return { rows: this.viewRows([uid], false, true), events: this.events(uid, afterId, limit) }
     } finally {
       this.db.exec('ROLLBACK')
     }

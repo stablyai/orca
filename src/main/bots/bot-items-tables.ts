@@ -9,7 +9,7 @@ import {
 import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, linkRecordOf, optionalInteger } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -130,6 +130,32 @@ export class BotItemsTables {
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
     return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing)
+  }
+
+  /** The owning bot's question a Needs you item waits on, as a withdraw names it: the waiting
+   *  ask, else the Needs you comment that asked nothing, else the newest move to Needs you. Null
+   *  for any other status, and when the owner, not the bot, put it on Needs you. */
+  protected openAskOf(item: BotItemRecord): number | null {
+    if (item.status !== 'needs_you') {
+      return null
+    }
+    const anchor = this.waitingAsk(item) ?? item.questionEvent ?? this.latestNeedsYouMove(item.uid)
+    if (anchor === null) {
+      return null
+    }
+    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(anchor)
+    const by = row === undefined ? null : eventRecordOf(row).actor
+    return by?.kind === 'bot' && by.botId === item.ownerBotId ? anchor : null
+  }
+
+  private latestNeedsYouMove(uid: string): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM item_events WHERE item_uid = ? AND kind = 'status'
+           AND json_extract(data, '$.to') = 'needs_you' ORDER BY id DESC LIMIT 1`
+      )
+      .get(uid)
+    return row ? optionalInteger(row, 'id') : null
   }
 
   /** This file keeps each item's waiting ask, and this build may write it. */
