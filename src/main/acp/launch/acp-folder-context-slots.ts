@@ -6,12 +6,15 @@ import {
 
 const folderContextSlots = new Map<string, Promise<void>>()
 
-/** Slot keys are case-folded on macOS, where the default filesystem is case-insensitive but
- *  realpath preserves the input's case: two case-variant spellings of one folder must share a
- *  slot or their opens would not be serialized. Elsewhere realpath already returns on-disk
- *  case, so the key is used as-is. */
+/** Slot keys are case- and normalization-folded on macOS, where the default APFS volume is
+ *  both-insensitive but realpath preserves the input's form: case- or NFC/NFD-variant
+ *  spellings of one folder must share a slot or their opens would not be serialized.
+ *  Elsewhere realpath already returns on-disk form, so the key is used as-is. Residuals,
+ *  both safe-direction: a case/normalization-sensitive volume may over-merge two distinct
+ *  folders into one slot (over-serialization only), and code points whose full case fold
+ *  differs from toLowerCase (e.g. U+0130) may under-merge exotic spellings. */
 const slotKey = (target: string): string =>
-  process.platform === 'darwin' ? target.toLowerCase() : target
+  process.platform === 'darwin' ? target.normalize('NFD').toLowerCase() : target
 
 /** Holds the slot for one folder-context file until the returned release runs. */
 async function slotForTarget(target: string): Promise<() => void> {

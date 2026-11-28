@@ -446,16 +446,21 @@ describe('folderChainDirs', () => {
     } else {
       expect(cased).toContain(dir.toUpperCase())
     }
-    // NFC vs NFD variants are distinct strings and must order by code units, never compare equal.
+    // NFC vs NFD spellings of one folder share a slot key on darwin; elsewhere they are
+    // distinct keys and must order by code units, never compare equal.
     const nfc = join(dir, 'caf\u00e9')
     const nfd = join(dir, 'cafe\u0301')
     const withVariants = folderChainDirs(nested, [nfc, nfd])
-    const sorted = [...withVariants].sort(
-      (a, b) =>
-        b.split(/[\\/]/).filter(Boolean).length - a.split(/[\\/]/).filter(Boolean).length ||
-        (a < b ? -1 : a > b ? 1 : 0)
-    )
-    expect(withVariants).toEqual(sorted)
+    if (process.platform === 'darwin') {
+      expect(withVariants.filter((entry) => entry === nfc || entry === nfd)).toHaveLength(1)
+    } else {
+      const sorted = [...withVariants].sort(
+        (a, b) =>
+          b.split(/[\\/]/).filter(Boolean).length - a.split(/[\\/]/).filter(Boolean).length ||
+          (a < b ? -1 : a > b ? 1 : 0)
+      )
+      expect(withVariants).toEqual(sorted)
+    }
   })
 })
 
