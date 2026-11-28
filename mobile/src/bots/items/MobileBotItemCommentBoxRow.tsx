@@ -10,12 +10,13 @@ import {
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotItemCompactTextMeasure } from './MobileBotItemCompactTextMeasure'
+import type { CompactTextMeasurement } from './bot-item-comment-box-expansion'
 
 export function MobileBotItemCommentBoxRow({
   open,
   inputRef,
   text,
-  onCompactTextHeight,
+  onCompactMeasure,
   field,
   lead,
   trail
@@ -24,8 +25,8 @@ export function MobileBotItemCommentBoxRow({
   open: boolean
   inputRef: RefObject<TextInputInstance | null>
   text: string
-  /** Reports entered text height measured at the compact (one-row) field width. */
-  onCompactTextHeight: (height: number) => void
+  /** Reports entered text and single-line reference heights at the compact (one-row) field width. */
+  onCompactMeasure: (measurement: CompactTextMeasurement) => void
   field: ReactNode
   /** The attach button, if the comment takes photos. */
   lead: ReactNode | null
@@ -58,7 +59,7 @@ export function MobileBotItemCommentBoxRow({
         inputRef={inputRef}
         text={text}
         width={compactWidth}
-        onHeight={onCompactTextHeight}
+        onMeasure={onCompactMeasure}
       />
       <View
         style={

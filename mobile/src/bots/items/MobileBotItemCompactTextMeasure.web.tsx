@@ -1,24 +1,29 @@
-// Measures entered text at the compact (one-row) field width via a hidden mirror textarea so layout
-// expansion is derived purely from current inputs with no width-toggle feedback loop.
+// Measures entered text and a single-line reference at the compact (one-row) field width via hidden
+// mirror textareas so expansion adapts to font/line-height scaling with no width-toggle feedback loop.
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import type { CompactTextMeasurement } from './bot-item-comment-box-expansion'
 
 export function MobileBotItemCompactTextMeasure({
   inputRef,
   text,
   width,
-  onHeight
+  onMeasure
 }: {
   inputRef: RefObject<TextInputInstance | null>
   text: string
   width: number
-  onHeight: (height: number) => void
+  onMeasure: (measurement: CompactTextMeasurement) => void
 }): null {
-  const height = useTextInputContentHeight(inputRef, text, width)
-  const report = useEffectEvent(onHeight)
+  const oneLineHeight = useTextInputContentHeight(inputRef, 'M', Math.max(width, 120))
+  const textHeight = useTextInputContentHeight(inputRef, text, width)
+  const report = useEffectEvent(onMeasure)
   useEffect(() => {
-    report(text === '' ? 0 : (height ?? 0))
-  }, [text, height])
+    report({
+      compactTextHeight: text === '' ? 0 : (textHeight ?? 0),
+      oneLineHeight: oneLineHeight ?? 0
+    })
+  }, [text, textHeight, oneLineHeight])
   return null
 }

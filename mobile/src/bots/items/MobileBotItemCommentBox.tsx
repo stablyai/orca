@@ -48,7 +48,11 @@ import {
   MobileBotItemCommentBoxRow,
   MobileBotItemCommentBoxSlot
 } from './MobileBotItemCommentBoxRow'
-import { isCommentBoxExpanded } from './bot-item-comment-box-expansion'
+import {
+  clearCompactTextHeight,
+  isCommentBoxExpanded,
+  ZERO_COMPACT_TEXT_MEASUREMENT
+} from './bot-item-comment-box-expansion'
 import { useBotDraftImages } from '../use-bot-draft-images'
 import {
   botItemCommentDraftKey,
@@ -117,11 +121,15 @@ export function MobileBotItemCommentBox({
   const [error, setError] = useState<string | null>(null)
   const cancelRef = useRef<HostInstance>(null)
   const { uid } = item
+  const [compactMeasure, setCompactMeasure] = useState(ZERO_COMPACT_TEXT_MEASUREMENT)
   const setText = useCallback(
     (next: string) => {
       setTextState(next)
       setError(null)
       writeBotItemCommentDraft(key, next)
+      if (next === '') {
+        setCompactMeasure(clearCompactTextHeight)
+      }
     },
     [key]
   )
@@ -196,10 +204,9 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
-  const [compactTextHeight, setCompactTextHeight] = useState(0)
   const forceOpen =
     photos.images.length > 0 || micActive || Boolean(mic?.micStarting || mic?.micProcessing)
-  const open = isCommentBoxExpanded({ forceOpen, text, compactTextHeight })
+  const open = isCommentBoxExpanded({ forceOpen, text, ...compactMeasure })
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
     online &&
@@ -291,7 +298,7 @@ export function MobileBotItemCommentBox({
         open={open}
         inputRef={input}
         text={text}
-        onCompactTextHeight={setCompactTextHeight}
+        onCompactMeasure={setCompactMeasure}
         field={
           <MobileNativeChatComposerField
             ref={input}
@@ -406,11 +413,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill
   },
-  card: {
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-    borderRadius: radii.surface
-  },
+  card: { paddingVertical: spacing.sm, borderRadius: radii.surface },
   quote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   quoteText: { flex: 1, minWidth: 0 },
   dictation: { flexDirection: 'row', alignItems: 'center' },
