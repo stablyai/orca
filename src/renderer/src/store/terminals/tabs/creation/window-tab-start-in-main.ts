@@ -1,5 +1,5 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
-// Main starts window-drawn tabs under their IDs after recording them; panes wait (D1b-1). Inputs main cannot carry retain window spawn (L252).
+// Main starts window-drawn tabs under their IDs after recording them; panes wait (D1b-1). A saved resume keeps the window's spawn (L251).
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -9,6 +9,12 @@ import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/
 import type { AppState } from '../../../types'
 import type { TerminalPaneStart } from '../../terminal-state'
 import { getRemoteConnectionIdForWorktree, worktreeUsesWslPath } from './terminal-workspace-routing'
+import { forgetMainStartedPane } from './main-started-pane-view'
+import {
+  startupNeedsWindowSpawn,
+  takeStartupBackFromMain,
+  windowTabStartupParams
+} from './window-tab-start-request'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
@@ -16,25 +22,6 @@ type StartStore = {
   getState: () => AppState
   setState: (patch: Partial<AppState>) => void
   subscribe: (listener: (state: AppState) => void) => () => void
-}
-
-/** Window spawn carries startup fields main’s create still lacks; remove this predicate when L252 moves them. */
-export function startupNeedsWindowSpawn(startup: TabStartup | undefined): boolean {
-  if (!startup) {
-    return false
-  }
-  return (
-    // Start inputs that move into main's create.
-    startup.delivery === 'terminal-paste' ||
-    startup.agentLaunch !== undefined ||
-    startup.agentArgsOverride !== undefined ||
-    startup.draftPrompt !== undefined ||
-    startup.sessionOptions !== undefined ||
-    // View effects of the start the window shows once it attaches.
-    startup.initialAgentStatus !== undefined ||
-    startup.showSessionRestoredBanner !== undefined ||
-    startup.telemetry !== undefined
-  )
 }
 
 /** Whether main starts this tab's first terminal: a local, plain tab with no terminal yet. */
@@ -88,6 +75,7 @@ export function startWindowTabInMain(
   const startup = state.pendingStartupByTabId[tab.id]
   if (startupNeedsWindowSpawn(startup)) {
     // A caller gave the tab a startup only the window's spawn carries since it was drawn.
+    takeStartupBackFromMain(tab.worktreeId, tab.id, paneKey, startup)
     clearWindowTabMark(store, paneKey, mark)
     return
   }
@@ -107,24 +95,13 @@ export function startWindowTabInMain(
     leafId,
     ...(cwd ? { cwd } : {}),
     ...(tab.shellOverride ? { shell: tab.shellOverride } : {}),
-    ...(startup?.command ? { command: startup.command } : {}),
-    ...(startup?.startupCommandDelivery
-      ? { startupCommandDelivery: startup.startupCommandDelivery }
-      : {}),
-    ...(startup?.env ? { env: startup.env } : {}),
-    ...(startup?.envToDelete ? { envToDelete: startup.envToDelete } : {}),
-    ...(startup?.launchConfig ? { launchConfig: startup.launchConfig } : {}),
-    ...(startup?.resumeProviderSession
-      ? { resumeProviderSession: startup.resumeProviderSession }
-      : {}),
-    ...(startup?.launchToken ? { launchToken: startup.launchToken } : {}),
-    ...(startup?.launchAgent ? { launchAgent: startup.launchAgent } : {}),
-    ...(startup?.trustWorktreeId ? { trustWorktreeId: startup.trustWorktreeId } : {})
+    ...windowTabStartupParams(startup)
   }).then(
     (reply) => releaseOnceDrawn(store, tab.id, leafId, reply?.terminal?.ptyId ?? null, mark),
     (error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       if (message === 'host_not_owned') {
+        takeStartupBackFromMain(tab.worktreeId, tab.id, paneKey, startup)
         // Restore startup only if main started nothing and the tab remains open; closed tabs cannot consume it.
         if (startup && store.getState().terminalLayoutsByTabId[tab.id]) {
           const pending = store.getState().pendingStartupByTabId
@@ -136,7 +113,8 @@ export function startWindowTabInMain(
         return
       }
       if (message === 'terminal_pane_owner_changed') {
-        // Another owner's terminal runs in the pane; it attaches to that one.
+        // Another owner's terminal runs in the pane; it attaches to that one, which never ran this.
+        forgetMainStartedPane(paneKey)
         clearWindowTabMark(store, paneKey, mark)
         return
       }

@@ -78,6 +78,7 @@ export function waitsForMainPaneStart(
     heldCards.get(session)?.()
     heldCards.delete(session)
     adoptMainBinding(session, state)
+    session.reclaimStartupDraftFromMain?.()
     unsubscribe()
     waiting.delete(session)
     const index = session.waitTeardowns.indexOf(unsubscribe)

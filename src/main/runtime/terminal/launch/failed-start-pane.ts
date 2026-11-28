@@ -23,6 +23,13 @@ import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
+import {
+  startWindowTabWithInputs,
+  type WindowTabCreateOptions,
+  type WindowTabStartInputs
+} from './window-tab-start-inputs'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 export type FailedStartPane = { tabId: string; leafId: string }
 
@@ -167,9 +174,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   /** Start the window's saved first pane under its ids; host_not_owned preserves window starts when the switch is off or main does not own the tab. */
   startWindowTabTerminal(
+    // The launch lifecycle runs as main's agent launches do, against the whole service.
+    this: OrcaRuntimeService,
     worktreeId: string,
     pane: { tabId: string; leafId: string },
-    opts: Omit<TerminalCreateOptions, 'tabId' | 'leafId' | 'presentation'>
+    opts: WindowTabCreateOptions & WindowTabStartInputs
   ): Promise<RuntimeTerminalCreate> {
     if (
       !ORCA_LAYOUT_OWNER_IS_MAIN ||
@@ -177,15 +186,29 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ) {
       return Promise.reject(new Error('host_not_owned'))
     }
-    // Background: the window already shows the tab, so main reveals nothing.
-    return this.createTerminal(`id:${worktreeId}`, {
-      ...opts,
-      ...pane,
-      presentation: 'background',
-      keepPaneOnStartFailure: true,
-      // The window's own new tab: a user act, as New Terminal is for a window spawn.
-      wslUserAct: true
-    })
+    const draftNotPasted = (draft: { agent: TuiAgent }): void =>
+      this.notifier?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
+    return startWindowTabWithInputs(
+      {
+        runtime: this,
+        store: this.store,
+        pasteDraft: (handle, draft) =>
+          this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
+        draftNotPasted
+      },
+      { worktreeId, ...pane },
+      opts,
+      (createOpts) =>
+        // Background: the window already shows the tab, so main reveals nothing.
+        this.createTerminal(`id:${worktreeId}`, {
+          ...createOpts,
+          ...pane,
+          presentation: 'background',
+          keepPaneOnStartFailure: true,
+          // The window's own new tab: a user act, as New Terminal is for a window spawn.
+          wslUserAct: true
+        })
+    )
   }
 
   protected notePaneSleeping(paneKey: string): void {

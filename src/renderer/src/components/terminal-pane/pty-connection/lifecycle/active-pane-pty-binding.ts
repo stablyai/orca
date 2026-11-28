@@ -5,6 +5,8 @@ import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import { setRendererPtyVisibilityClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../reattach/pane-pty-layout-binding'
+import { takeMainStartedPaneView } from '@/store/terminals/tabs/creation/main-started-pane-view'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installActivePanePtyBinding(session: ConnectPanePtySession): void {
@@ -109,6 +111,16 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     if (options.seedInitialAgentStatus) {
       session.applyInitialAgentStatus()
+    } else if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      // Switch point: attaching to the terminal main started seeds what its spawn would have.
+      const view = takeMainStartedPaneView(session.cacheKey)
+      if (view) {
+        session.mainStartedPaneView = view
+        // A late attach must not undo what the agent's hook already reported for this new pane.
+        if (!useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)) {
+          session.applyInitialAgentStatus()
+        }
+      }
     }
     // Sync again at concrete binding because the frame-level sync may have run before async spawn/attach resolved.
     scheduleRuntimeGraphSync()

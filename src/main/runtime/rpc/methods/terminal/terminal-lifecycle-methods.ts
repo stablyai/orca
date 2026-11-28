@@ -1,3 +1,4 @@
+import { windowTabStartOptions } from '../../../terminal/launch/window-tab-start-inputs'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -76,6 +77,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
               ...(params.launchToken ? { launchToken: params.launchToken } : {}),
               ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
               ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
+              ...windowTabStartOptions(params),
               terminalImageViewerSupported: terminalImageViewerSupported(context)
             }
           )

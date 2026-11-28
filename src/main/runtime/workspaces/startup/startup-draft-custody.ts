@@ -19,12 +19,15 @@ export type StartupDraftCustodyHost = {
 export function pasteStartupDraftInCustody(
   host: StartupDraftCustodyHost,
   handle: string,
-  draft: WorktreeStartupDraftPaste
+  draft: WorktreeStartupDraftPaste,
+  /** Hears when the draft never landed, so the user learns it was not sent. */
+  onNotPasted?: () => void
 ): void {
   const ptyId = host.readiness.getPtyId(handle)
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
     console.warn('[worktree-create] agent did not become ready for draft paste')
+    onNotPasted?.()
     return
   }
   void holdTerminalInputCustody(
@@ -46,6 +49,7 @@ export function pasteStartupDraftInCustody(
       if (!readyPtyId) {
         assertLive()
         console.warn('[worktree-create] agent did not become ready for draft paste')
+        onNotPasted?.()
         return
       }
       assertOriginal()
@@ -54,5 +58,8 @@ export function pasteStartupDraftInCustody(
       }
       host.readiness.write(target.ptyId, `\x1b[200~${draft.content}\x1b[201~`, 'launch')
     }
-  ).catch((error) => console.warn('[worktree-create] failed to paste startup draft:', error))
+  ).catch((error) => {
+    console.warn('[worktree-create] failed to paste startup draft:', error)
+    onNotPasted?.()
+  })
 }
