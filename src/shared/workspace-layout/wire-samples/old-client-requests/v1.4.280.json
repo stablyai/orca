@@ -1,0 +1,257 @@
+{
+  "reorder-past-a-git-graph-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": [
+        "tab-api",
+        "tab-pinned",
+        "tab-shell",
+        "tab-docs",
+        "tab-shared",
+        "agent-session:session-1"
+      ]
+    }
+  },
+  "reorder-past-hidden-tabs": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": ["tab-api", "tab-pinned", "tab-shell", "tab-docs", "agent-session:session-1"]
+    }
+  },
+  "reorder-chat-to-front-past-hidden-tabs": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "agent-session:session-1",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": ["tab-api", "tab-pinned", "agent-session:session-1", "tab-docs", "tab-shell"]
+    }
+  },
+  "reorder-from-a-client-without-chats": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": ["tab-api", "tab-pinned", "tab-shell", "tab-docs"]
+    }
+  },
+  "reorder-naming-a-hidden-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": [
+        "tab-api",
+        "tab-pinned",
+        "tab-shared",
+        "tab-shell",
+        "tab-docs",
+        "agent-session:session-1"
+      ]
+    }
+  },
+  "reorder-missing-a-shown-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": ["tab-api", "tab-shell", "tab-docs", "agent-session:session-1"]
+    }
+  },
+  "reorder-repeating-a-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": ["tab-api", "tab-pinned", "tab-docs", "tab-docs", "agent-session:session-1"]
+    }
+  },
+  "move-a-hidden-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-shared",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "move-to-group",
+      "index": 0
+    }
+  },
+  "drop-before-a-row-main-does-not-hold": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "move-to-group",
+      "index": 6
+    }
+  },
+  "drop-past-the-end": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "move-to-group",
+      "index": 8
+    }
+  },
+  "reorder-naming-a-row-main-does-not-hold": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": [
+        "tab-api",
+        "tab-pinned",
+        "tab-shell",
+        "tab-shared",
+        "tab-early",
+        "agent-session:session-1",
+        "tab-docs"
+      ]
+    }
+  },
+  "reorder-dropping-a-row-main-does-not-hold": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": [
+        "tab-api",
+        "tab-pinned",
+        "tab-shell",
+        "tab-shared",
+        "agent-session:session-1",
+        "tab-docs"
+      ]
+    }
+  },
+  "close-a-pane-of-a-pinned-split-tab": {
+    "sender": "desktop (web-runtime-session-tab-lifecycle)",
+    "method": "session.tabs.close",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-api::00000000-0000-4000-8000-0000000000a1",
+      "reason": "user"
+    }
+  },
+  "close-a-pinned-split-tab": {
+    "sender": "desktop (web-runtime-session-tab-lifecycle)",
+    "method": "session.tabs.close",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-api",
+      "reason": "user"
+    }
+  },
+  "close-the-only-pane-of-a-pinned-tab": {
+    "sender": "phone (use-mobile-session-close-actions)",
+    "method": "session.tabs.close",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-pinned::00000000-0000-4000-8000-0000000000a2",
+      "reason": "user"
+    }
+  },
+  "close-a-terminal-tab": {
+    "sender": "phone (use-mobile-session-close-actions)",
+    "method": "session.tabs.close",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-shell::00000000-0000-4000-8000-0000000000a4",
+      "reason": "user"
+    }
+  },
+  "create-the-pane-main-holds": {
+    "sender": "desktop pane transport (remote-runtime-pty-transport)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "clientMutationId": "create-1",
+      "tabId": "tab-shell",
+      "leafId": "00000000-0000-4000-8000-0000000000a4",
+      "focus": false,
+      "presentation": "background"
+    }
+  },
+  "create-a-pane-the-held-tab-lacks": {
+    "sender": "desktop pane transport (remote-runtime-pty-transport)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "clientMutationId": "create-2",
+      "tabId": "tab-shell",
+      "leafId": "00000000-0000-4000-8000-0000000000b1",
+      "focus": false,
+      "presentation": "background"
+    }
+  },
+  "create-a-pane-closed-in-flight": {
+    "sender": "desktop pane transport (remote-runtime-pty-transport)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "clientMutationId": "create-4",
+      "tabId": "tab-api",
+      "leafId": "00000000-0000-4000-8000-0000000000a1",
+      "focus": false,
+      "presentation": "background"
+    }
+  },
+  "create-a-new-tab": {
+    "sender": "desktop window tab (window-tab-start-in-main)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "windowTab": true,
+      "tabId": "tab-new",
+      "leafId": "00000000-0000-4000-8000-0000000000b2"
+    }
+  },
+  "create-a-pane-another-tab-holds": {
+    "sender": "desktop pane transport (remote-runtime-pty-transport)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "clientMutationId": "create-3",
+      "tabId": "tab-shell",
+      "leafId": "00000000-0000-4000-8000-0000000000a2",
+      "focus": false,
+      "presentation": "background"
+    }
+  }
+}
