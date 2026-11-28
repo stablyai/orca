@@ -7,6 +7,8 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { announceSessionWrites } from '../../../terminal/layout/profile-session-store.test-fixture'
+import type { RuntimeWorktreeScanResult } from '../../../workspaces/catalog/repo-worktree-resolution-scan'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
 import type {
   RestoredPane,
@@ -92,6 +94,17 @@ class MailboxRuntime extends OrcaRuntimeService {
     return this.tuiIdleEvidenceSource
   }
 
+  /** The fixture repo's one checkout, as Git would list it: main's real starts resolve it. */
+  protected override async readRepoWorktreeCatalog(): Promise<RuntimeWorktreeScanResult> {
+    const checkout = {
+      head: 'HEAD',
+      branch: 'refs/heads/main',
+      isBare: false,
+      isMainWorktree: true
+    }
+    return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
+  }
+
   /** The one resume every slept-pane wake takes. */
   resumeSleptPaneForTest(
     worktreeId: string,
@@ -125,7 +138,7 @@ const MAILBOX_REPO = {
 
 /** Keep main-owned pane bindings in the fixture's session layout. */
 function mailboxLayoutStore(): RuntimeStore {
-  return {
+  const store: RuntimeStore = {
     getRepos: () => [MAILBOX_REPO],
     getRepo: (id) => (id === MAILBOX_REPO.id ? MAILBOX_REPO : undefined),
     addRepo: vi.fn<RuntimeStore['addRepo']>(),
@@ -143,6 +156,9 @@ function mailboxLayoutStore(): RuntimeStore {
       branchPrefixCustom: ''
     })
   }
+  // Session writes notify main, as the profile store does, so saved sleep records reach it.
+  announceSessionWrites(store)
+  return store
 }
 
 export async function createRuntime(
@@ -157,10 +173,13 @@ export async function createRuntime(
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string
+    /** A restart of that runtime's host: its saved session, no running terminal, no window. */
+    restartOf?: MailboxRuntime
   } = {}
 ): Promise<MailboxNotificationHarness> {
+  const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
   const runtime = new MailboxRuntime(
-    ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null,
+    restartedStore ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null),
     undefined,
     {
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,
@@ -182,6 +201,10 @@ export async function createRuntime(
     getForegroundProcess: async () => options.foregroundProcess ?? null,
     requestRepaint
   })
+  if (options.restartOf) {
+    publishHeadlessRuntimeGraph(runtime)
+    return { runtime, write, requestRepaint }
+  }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
   runtime.registerPty(
     PTY_ID,

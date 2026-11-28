@@ -11,6 +11,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
+import { storedPaneBindingIn } from './stored-pane-binding'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -126,6 +127,11 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     }
   }
 
+  /** The pane's stored terminal; undefined while unbound, null once main no longer holds it. */
+  protected storedPaneBinding(pane: RestoredPane): string | null | undefined {
+    return storedPaneBindingIn(this.getWorkspaceSessionForWorktree(pane.worktreeId), pane)
+  }
+
   protected mainHoldsSleptPane(worktreeId: string, paneKey: string): boolean {
     return mainHoldsSleptPane(this.sleptPaneLayout, worktreeId, paneKey)
   }
@@ -192,22 +198,6 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       // Why: history is best effort; the pane still starts, only without what it showed before.
       return undefined
     }
-  }
-
-  /** The pane's stored terminal; undefined while unbound, null once main no longer holds it. */
-  protected storedPaneBinding({
-    worktreeId,
-    tabId,
-    leafId
-  }: RestoredPane): string | null | undefined {
-    const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    const row = session?.tabsByWorktree?.[worktreeId]?.find((candidate) => candidate.id === tabId)
-    if (!row) {
-      return null
-    }
-    const layout = session?.terminalLayoutsByTabId?.[tabId]
-    // Why: a tab saved with no layout is one pane, the one the projection lists for it.
-    return layout ? layout.ptyIdsByLeafId?.[leafId] : (row.ptyId ?? undefined)
   }
 
   /** Starts a pending terminal row in its own pane, resuming the agent the host recorded there. */
