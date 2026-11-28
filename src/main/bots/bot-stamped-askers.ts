@@ -19,7 +19,8 @@ export function stampedPerson(
     // Another Slack app is no person: never the owner, nor a member with their rights.
     role: asker.app ? null : asker.role,
     placeKind: asker.place.kind,
-    ...(asker.viaAccount ? { viaAccount: asker.viaAccount } : {})
+    // Nor is it anyone's linked login.
+    ...(asker.viaAccount && !asker.app ? { viaAccount: asker.viaAccount } : {})
   }
 }
 

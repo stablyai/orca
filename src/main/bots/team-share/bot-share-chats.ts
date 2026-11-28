@@ -47,8 +47,9 @@ function botShareAccountAsker(bot: Pick<Bot, 'shares'>, accountId: string): BotR
 
 /** Whom a person's new chat in an agent's Home acts for, written as it is created, before it
  *  starts: the owner for his own, a teammate (as their share row names them now) for theirs. It is
- *  the one stamp its tab's person, and the person of the work it starts, are read from. Any other
- *  workspace has one list and needs none. */
+ *  the one stamp its tab's person, and the person of the work it starts, are read from. Written only
+ *  for a chat that does not exist yet: attaching to one that does (an old owner chat with no record
+ *  included) never names whose it is. Any other workspace has one list and needs none. */
 export function stampHomeChatActsFor(
   runtime: Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'>,
   workspaceId: string,
@@ -59,7 +60,8 @@ export function stampHomeChatActsFor(
     .list()
     .find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
   const teammate = person === 'owner' ? null : tabListTeammate(person)
-  if (!bot || (teammate && teammate.botId !== bot.id)) {
+  const exists = getStructuredAgentSessionHost()?.deps.store.selectWritableRecord(sessionId).kind
+  if (!bot || (teammate && teammate.botId !== bot.id) || exists !== 'missing') {
     return
   }
   runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, {

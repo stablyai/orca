@@ -40,7 +40,8 @@ export function withAttachPerson(
   person: TabPerson,
   stampsActsFor: true | undefined
 ): AgentSessionAttachParams {
-  if (stampsActsFor) {
+  // Only a call that may found a chat (no fence) can make a new one to stamp.
+  if (stampsActsFor && attachParams.envelope.expectedRuntimeFence === null) {
     stampHomeChatActsFor(runtime, workspaceId, attachParams.envelope.sessionId, person)
   }
   return runtime.teammateChatList(person, workspaceId)

@@ -271,4 +271,41 @@ it('stamps a Slack thread’s chat as it is opened, so a linked teammate’s thr
   expect(r.mine().chats).toEqual([mateWork])
   expect(r.host.isSessionTabVisible(mateWork)).toBe(false)
   expect(await r.hostChats()).toEqual([O, ownerWork, outsiderWork])
+
+  // Another Slack app is no one's login, whatever account the cloud names beside it.
+  const app = (
+    await bots.open(
+      { kind: 'bot', botId: TEAMMATE.botId },
+      {
+        key: { source: 'slack', externalId: 'T1:C1:B-app' },
+        asker: ConnectorAsker.parse({
+          userId: 'B-app',
+          role: 'member',
+          place: { kind: 'public_channel', id: 'C1' },
+          text: 'deploy',
+          context: [],
+          app: true,
+          viaAccount: TEAMMATE.accountId
+        })
+      }
+    )
+  ).sessionId
+  expect(readBotConversationActsFor(r.runtime, app)?.actsFor).toEqual([
+    expect.not.objectContaining({ viaAccount: expect.anything() })
+  ])
+  // A delivery the cloud stamped no asker on is someone Orca can't name; a memory source's, the owner's.
+  const unnamed = (
+    await bots.open(
+      { kind: 'bot', botId: TEAMMATE.botId },
+      { key: { source: 'slack', externalId: 'T1:C1:none' } }
+    )
+  ).sessionId
+  const memory = (
+    await bots.open(
+      { kind: 'bot', botId: TEAMMATE.botId },
+      { key: { source: 'slack', externalId: 'T1:C1:memory' }, memorySource: 'channel-digest' }
+    )
+  ).sessionId
+  expect(readBotConversationActsFor(r.runtime, unnamed)?.actsFor).toEqual([{ kind: 'unknown' }])
+  expect(readBotConversationActsFor(r.runtime, memory)?.actsFor).toEqual([...OWNER_ACTS_FOR])
 })

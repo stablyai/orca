@@ -143,3 +143,34 @@ it('stamps a teammate’s chat attached at a location they name, so its workers 
     expect(await r.hostChats(), method).toEqual([O])
   }
 })
+
+it('never stamps an owner’s old Home chat a teammate attaches to, so its workers stay his', async () => {
+  const r = await rig()
+  await r.reveal('owner-desk', O)
+  stubUserData()
+  const worktree = `id:${r.workspace}`
+
+  // O has no record (it predates stamping); each call names it, and each is refused or attaches.
+  await r.call('mate-desk', 'agentSession.ensure', attachAt(O, r.workspace))
+  await r.call('mate-desk', 'agentSession.create', attachAt(O, r.workspace))
+  await r.call('mate-desk', 'agentSession.create', {
+    envelope: {
+      sessionId: O,
+      clientOperationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`,
+      expectedRuntimeFence: null,
+      payloadFingerprint: structuredAgentSessionCreateFingerprint({
+        sessionId: O,
+        worktree,
+        agent: 'codex'
+      })
+    },
+    worktree,
+    agent: 'codex'
+  })
+
+  expect(readBotConversationActsFor(r.runtime, O)).toBeUndefined()
+  const worker = (await startWorker(r, sessionCreator(O))).sessionId
+  expect(await r.hostChats()).toContain(worker)
+  expect(r.host.isSessionTabVisible(worker)).toBe(true)
+  expect(r.mine().chats).not.toContain(worker)
+})
