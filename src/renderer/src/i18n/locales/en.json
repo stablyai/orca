@@ -28359,7 +28359,9 @@
         "agent": "Generate with {{agent}}",
         "checking": "Looking for {{first}} or {{second}}…",
         "noneLinked": "To generate a picture, install <first>{{first}}</first> or <second>{{second}}</second> on this computer and sign in.",
-        "checkAgain": "Check again"
+        "checkAgain": "Check again",
+        "rechecking": "Checking…",
+        "ready": "{{agent}} is ready."
       }
     },
     "linear": {

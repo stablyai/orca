@@ -30105,7 +30105,9 @@
         "failedFor": "无法为 {{name}} 生成头像",
         "checking": "正在查找 {{first}} 或 {{second}}…",
         "noneLinked": "要生成头像，请在这台电脑上安装 <first>{{first}}</first> 或 <second>{{second}}</second> 并登录",
-        "checkAgain": "重新检查"
+        "checkAgain": "重新检查",
+        "rechecking": "正在检查…",
+        "ready": "{{agent}} 已就绪"
       }
     },
     "section": {

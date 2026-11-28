@@ -83,19 +83,40 @@ function useNudge(nudge: number): {
   return { emphasized, actionRef }
 }
 
+/** Check again, or while a check is out its progress: the same button either way, so focus (and the
+ *  nudge's target) stays put. Still focusable while checking; a press then does nothing. */
 function CheckAgain({
   actionRef,
   describedBy,
+  checking,
+  checkingLabel,
   onRecheck
 }: {
   actionRef: React.RefObject<HTMLButtonElement | null>
   describedBy: string
+  checking: boolean
+  checkingLabel?: string
   onRecheck: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <LineAction ref={actionRef} aria-describedby={describedBy} onClick={onRecheck}>
-      {t('bots.avatar.generate.checkAgain', 'Check again')}
+    <LineAction
+      ref={actionRef}
+      aria-describedby={checking ? undefined : describedBy}
+      aria-disabled={checking || undefined}
+      onClick={checking ? undefined : onRecheck}
+      className={
+        checking ? 'inline-flex cursor-default items-center gap-1.5 no-underline' : undefined
+      }
+    >
+      {checking ? (
+        <>
+          <LoadingSpinner className="size-3 shrink-0" />
+          {checkingLabel ?? t('bots.avatar.generate.rechecking', 'Checking…')}
+        </>
+      ) : (
+        t('bots.avatar.generate.checkAgain', 'Check again')
+      )}
     </LineAction>
   )
 }
@@ -103,10 +124,13 @@ function CheckAgain({
 export function FieldNoteLine({
   note,
   nudge = 0,
+  checking = false,
   onRecheck
 }: {
   note: FieldNote
   nudge?: number
+  /** A check is out, so Check again shows its progress. */
+  checking?: boolean
   /** Offered on a sign-in note: signing in elsewhere shows here only once checked again. */
   onRecheck?: () => void
 }): React.JSX.Element {
@@ -130,7 +154,12 @@ export function FieldNoteLine({
         {recheck ? (
           <>
             {' '}
-            <CheckAgain actionRef={actionRef} describedBy={id} onRecheck={recheck} />
+            <CheckAgain
+              actionRef={actionRef}
+              describedBy={id}
+              checking={checking}
+              onRecheck={recheck}
+            />
           </>
         ) : null}
       </span>
@@ -184,34 +213,74 @@ export function GeneratorLine({
     'mt-1.5 rounded-sm px-0.5 text-xs leading-snug transition-colors',
     emphasized ? 'bg-muted text-foreground' : 'text-muted-foreground'
   )
-  if (state === 'checking') {
-    return (
-      <p role="status" className={cn(line, 'flex items-center gap-1.5')}>
-        <LoadingSpinner className="size-3 shrink-0" />
-        {t('bots.avatar.generate.checking', 'Looking for {{first}} or {{second}}…', {
+  const checking = state === 'checking'
+  // The same children either way, so Check again's button stays mounted (and focused) as it turns
+  // into the check's progress and back.
+  return (
+    <p className={line}>
+      <span id={id}>
+        {checking ? null : (
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'bots.avatar.generate.noneLinked',
+              'To generate a picture, install <first>{{first}}</first> or <second>{{second}}</second> on this computer and sign in.',
+              { first: first?.label, second: second?.label }
+            )}
+            components={{
+              first: <AgentDocsLink href={first?.href} />,
+              second: <AgentDocsLink href={second?.href} />
+            }}
+          />
+        )}
+      </span>
+      {checking ? null : ' '}
+      <CheckAgain
+        actionRef={actionRef}
+        describedBy={id}
+        checking={checking}
+        checkingLabel={t('bots.avatar.generate.checking', 'Looking for {{first}} or {{second}}…', {
           first: first?.label,
           second: second?.label
         })}
-      </p>
-    )
-  }
-  return (
-    <p role="status" className={line}>
-      <span id={id}>
-        <Trans
-          i18n={i18n}
-          defaults={t(
-            'bots.avatar.generate.noneLinked',
-            'To generate a picture, install <first>{{first}}</first> or <second>{{second}}</second> on this computer and sign in.',
-            { first: first?.label, second: second?.label }
-          )}
-          components={{
-            first: <AgentDocsLink href={first?.href} />,
-            second: <AgentDocsLink href={second?.href} />
-          }}
-        />
-      </span>{' '}
-      <CheckAgain actionRef={actionRef} describedBy={id} onRecheck={onRecheck} />
+        onRecheck={onRecheck}
+      />
     </p>
+  )
+}
+
+/** Tells assistive tech that a check of the image agents started, and how it settled. */
+export function AgentCheckStatus({
+  checking,
+  agent,
+  ready
+}: {
+  checking: boolean
+  agent: AvatarImageAgent | null
+  ready: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const failureMessage = useFailureMessage()
+  // Only a check seen settling here is announced, not the answer already in at mount.
+  const [wasChecking, setWasChecking] = useState(checking)
+  const [settled, setSettled] = useState(false)
+  if (checking !== wasChecking) {
+    setWasChecking(checking)
+    setSettled(!checking)
+  }
+  const label = agent ? getAgentLabel(agent) : ''
+  const message = checking
+    ? t('bots.avatar.generate.rechecking', 'Checking…')
+    : !settled
+      ? ''
+      : ready
+        ? t('bots.avatar.generate.ready', '{{agent}} is ready.', { agent: label })
+        : agent
+          ? failureMessage('signed-out', label)
+          : t('bots.avatar.generate.unavailable', 'No installed agent can make images.')
+  return (
+    <span role="status" className="sr-only">
+      {message}
+    </span>
   )
 }

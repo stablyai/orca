@@ -11,6 +11,7 @@ import { MAX_AVATAR_DESCRIPTION_CHARS } from '../../../../shared/avatar-generati
 import { BOT_EDIT_HINT } from './bot-edit-hint'
 import { AgentMenu } from './AvatarGenerateAgentMenu'
 import {
+  AgentCheckStatus,
   FieldNoteLine,
   GeneratorLine,
   sameNote,
@@ -356,21 +357,25 @@ export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Eleme
     setLastGenerator(generator)
   }
   const shownGenerator = generator ?? lastGenerator
-  // Folding makes the field's row inert, which drops focus from a field still focused (a picture just
-  // landed, or Esc). Inside a dialog its focus trap would then pull focus out and close the picker,
-  // so focus stays here, before the browser drops it.
+  // Folding makes a row inert, which drops focus from inside it: the field as a picture lands (or
+  // Esc), or Check again as a check finds an agent. Inside a dialog its focus trap would then pull
+  // focus out and close the picker, so focus moves to the field (or here), before the browser drops it.
   const rootRef = useRef<HTMLDivElement>(null)
+  const lineShown = generator !== null ? 'generator' : note !== null ? 'note' : null
   useLayoutEffect(() => {
     const root = rootRef.current
     const active = document.activeElement
-    if (face.folded && root && active instanceof HTMLElement && active.closest('[inert]')) {
-      if (root.contains(active)) {
-        root.focus({ preventScroll: true })
-      }
+    if (!root || !(active instanceof HTMLElement) || !root.contains(active)) {
+      return
     }
-  }, [face.folded])
+    if (active.closest('[inert]')) {
+      const field = face.folded ? null : root.querySelector('textarea')
+      ;(field ?? root).focus({ preventScroll: true })
+    }
+  }, [face.folded, lineShown])
   return (
     <div ref={rootRef} tabIndex={-1} className="outline-none">
+      <AgentCheckStatus checking={face.checking} agent={face.agent} ready={face.agentReady} />
       <BotPictureRowFold open={face.folded}>
         <p className="flex min-h-7 items-center justify-center px-2 py-1">
           {/* Up to two lines; the full description shows on hover. */}
@@ -402,7 +407,12 @@ export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Eleme
         </BotPictureRowFold>
         <BotPictureRowFold open={note !== null && generator === null}>
           {shownNote ? (
-            <FieldNoteLine note={shownNote} nudge={face.nudge} onRecheck={face.recheck} />
+            <FieldNoteLine
+              note={shownNote}
+              nudge={face.nudge}
+              checking={face.checking}
+              onRecheck={face.recheck}
+            />
           ) : null}
         </BotPictureRowFold>
       </BotPictureRowFold>
