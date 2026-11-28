@@ -147,7 +147,7 @@ export function stableJson(value: unknown): string {
       return inner
     }
     keys.sort()
-    const sorted: Record<string, unknown> = {}
+    const sorted: Record<string, unknown> = Object.create(null)
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!
       sorted[key] = inner[key]
