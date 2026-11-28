@@ -227,20 +227,16 @@ export class CodexSharedServerPool {
     }
   }
 
-  /** Stopped when Codex reports nothing open on it; otherwise its work, kept chats' too, goes on
-   *  under its daemon. */
+  /** Goes back to its daemon with the work Codex reports (none, often), which stops it once nothing
+   *  runs. Never stopped here: the read is a snapshot, and only the daemon counts each start the
+   *  read couldn't see (acks are held from its first read). */
   private async retireRelayed(server: CodexSharedServer): Promise<void> {
     const open = await server.keep.fencedOpenWork()
     if (server.leases.size > 0 || providerRelayQuitting() || server.exited) {
       server.keep.unfence()
       return
     }
-    if (open && Object.values(open).every((keys) => keys.length === 0)) {
-      server.keep.unfence()
-      this.stop(server)
-    } else {
-      this.handBack(server, open)
-    }
+    this.handBack(server, open)
   }
 
   /** Its daemon idle-stops it once nothing runs; a later open of one of its chats reattaches it. */
