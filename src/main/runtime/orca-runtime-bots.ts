@@ -27,6 +27,7 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
+import { watchCodexToolCheckArgs } from '../bots/bot-tools-codex-args'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -236,6 +237,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
   protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
+    this.botChangeNotices.changed({ kinds: ['settings'] })
+  )
+  // A bot's Tools check loads the Codex Arguments its chats do, so one from before a change is old.
+  protected readonly stopCodexToolArgsWatch = watchCodexToolCheckArgs(this.store, () =>
     this.botChangeNotices.changed({ kinds: ['settings'] })
   )
 
