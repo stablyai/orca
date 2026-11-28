@@ -29,7 +29,7 @@ describe('e2e repo seeding under an inherited git env', () => {
     await import('../playwright.config')
     const { seedTestRepository } = await import('./global-setup')
     const seeded = seedTestRepository()
-    for (const line of git(seeded, 'worktree', 'list', '--porcelain').split('\n')) {
+    for (const line of git(seeded, 'worktree', 'list', '--porcelain').split(/\r?\n/)) {
       if (line.startsWith('worktree ')) {
         dirs.push(line.slice('worktree '.length))
       }
@@ -45,6 +45,8 @@ describe('e2e repo seeding under an inherited git env', () => {
     execFileSync('git', ['init', '-q', main])
     git(
       main,
+      '-c',
+      'core.hooksPath=/dev/null',
       '-c',
       'user.name=a',
       '-c',
