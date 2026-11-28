@@ -127,6 +127,7 @@ export function ConfirmationDialogSurface({
   const t = useTranslate()
   const contentRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
@@ -143,6 +144,7 @@ export function ConfirmationDialogSurface({
   // Why Cancel: the "Don't ask again" checkbox now comes first, and Enter must not confirm by accident.
   const initialFocus = options?.initialFocus ?? (options?.fields ? undefined : 'cancel')
   const scrollable = options?.scrollable ?? false
+  const returnFocus = options?.returnFocus ?? false
   const activeRequestId = activeRequest?.id
 
   // Reset per-request form inputs whenever the active request changes (including abort).
@@ -150,6 +152,21 @@ export function ConfirmationDialogSurface({
     setDontAskAgain(false)
     setFieldValues({})
   }, [activeRequestId])
+
+  // Before the effect below moves focus in: where focus was, to return it there on close. A queued
+  // request, or a reopen while the last one fades out, starts inside the dialog and keeps the first.
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (
+      returnFocus &&
+      activeRequestId !== undefined &&
+      active instanceof HTMLElement &&
+      active !== active.ownerDocument.body &&
+      !contentRef.current?.contains(active)
+    ) {
+      openerRef.current = active
+    }
+  }, [activeRequestId, returnFocus])
 
   useLayoutEffect(() => {
     if (activeRequestId === undefined) {
@@ -204,6 +221,16 @@ export function ConfirmationDialogSurface({
         onInteractOutside={(event) => {
           if (openingGesture === true) {
             event.preventDefault()
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          // Why: Radix returns focus only to a DialogTrigger, and a confirm has none, so it would
+          // fall to the page body.
+          const opener = openerRef.current
+          openerRef.current = null
+          if (returnFocus && opener?.isConnected) {
+            event.preventDefault()
+            opener.focus({ preventScroll: true })
           }
         }}
         onOpenAutoFocus={(event) => {

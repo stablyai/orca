@@ -30,6 +30,9 @@ export type ConfirmationDialogOptions = {
    *  opening at the top. When it overflows, focus starts on the title, never an unseen button;
    *  Tab scrolls each button into view. When it fits, focus starts as `initialFocus` says. */
   scrollable?: boolean
+  /** On close, focus goes back to where it was when the dialog opened (e.g. the button that opened
+   *  it), when that is still on the page. Without it, focus falls to the page as Radix leaves it. */
+  returnFocus?: boolean
   /** Asked while a menu stays open under it, e.g. a picker that commits on a tab, so it sits above menus. */
   aboveMenus?: boolean
   /** A notice, not a question: only the confirm button shows, and it settles true. */
