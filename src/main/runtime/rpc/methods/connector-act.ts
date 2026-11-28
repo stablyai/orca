@@ -22,7 +22,9 @@ import type { BotActingTurn } from '../../../bots/bot-request-asker'
 import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
+import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { connectorActionIntoThread } from '../../../connector-cloud/connector-action-into-thread'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -87,6 +89,12 @@ export function actFailure(
       return new ConnectorActError(
         'connector_post_unknown',
         `Orca Cloud didn't answer, so the ${verb === 'post' ? 'post' : 'file'} may have gone. Read ${ref ?? (verb === 'reply' ? 'the thread that woke you' : 'the place')} before trying again.`
+      )
+    }
+    if (verb === 'canvas' || verb === 'list') {
+      return new ConnectorActError(
+        'connector_post_unknown',
+        `Orca Cloud didn't answer, so the ${verb} may have been created. Check ${ref ?? 'the channel'} before trying again.`
       )
     }
     return new ConnectorActError(
@@ -220,7 +228,7 @@ export async function actAsBot(
   const actsFor = await botTurnFor(
     runtime,
     sessionId,
-    sessionCallerOf(context.orchestrationCaller)?.sessionId,
+    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
     turn
   )
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
@@ -238,6 +246,13 @@ export async function actAsBot(
     )
   }
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
+  // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
+  // and a staged file or scheduled post hasn't posted yet.
+  const scheduled = verb === 'post' && args.postAt !== undefined
+  const intoThread = connectorActionIntoThread({ verb, args, ref, conversation })
+  const refused = intoThread
+    ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
+    : () => {}
   const answer = await postConnectorAction(
     cloud,
     {
@@ -251,13 +266,21 @@ export async function actAsBot(
     },
     signal
   )
+  // Refused outright, by the source or the cloud: nothing reached the thread. An uncertain post
+  // may have, so it stays counted.
+  const certain = answer.ok
+    ? !answer.value.ok && answer.value.refusal !== 'post_uncertain'
+    : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
+  if (certain) {
+    refused()
+  }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
       server: orcaSignInServer(runtime),
       botName: bot.name
     })
   }
-  if (verb === 'post' && answer.value.ok) {
+  if (verb === 'post' && !scheduled && answer.value.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
