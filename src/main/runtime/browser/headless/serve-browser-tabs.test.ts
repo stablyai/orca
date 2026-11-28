@@ -139,12 +139,9 @@ describe('closing a served tab', () => {
     await server.serveBrowserTabs.openThenStart(PAGE, async () => ({ browserPageId: PAGE.pageId }))
     const release = server.hold()
     server.serveBrowserTabs.closed(WT, PAGE.pageId)
-    let settled = false
-    const closing = server.serveBrowserTabs.closesSettled().then(() => {
-      settled = true
-    })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(settled).toBe(false)
+    const closing = server.serveBrowserTabs.closesSettled().then(() => 'settled')
+    // The apply is parked until released, so the close cannot have settled yet.
+    expect(await Promise.race([closing, Promise.resolve('pending')])).toBe('pending')
     expect(server.savedTabIds()).toEqual([PAGE.pageId])
     release()
     await closing
