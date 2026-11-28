@@ -23,6 +23,7 @@ import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
+import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
 export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
@@ -97,10 +98,12 @@ async function decide(
   if (client && listing) {
     const info = listing.get(placement.relayId)
     if (info && keptProviderRelayOutstanding(info)) {
-      if (ask !== null) {
-        noteKeptProviderRelayUnderNewerOrca(record.sessionId, false)
+      // A relay needing what this build can't serve stays kept for a newer app; its refusal says so.
+      const usable = providerRelayRequirementsMet(info)
+      if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
+        noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
-      if (!info.attached && ask !== null) {
+      if (usable && !info.attached && ask !== null) {
         await placeKeptProviderRelay(
           record.sessionId,
           { channel: providerRelayChannel(client), info },
@@ -130,7 +133,7 @@ async function decide(
     return 'gone'
   }
   if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
-    // Its refusal says why: a newer Orca's daemon only answers once this app is updated.
+    // Its refusal says why: a newer Orca's daemon this app can't connect to needs an update.
     noteKeptProviderRelayUnderNewerOrca(
       record.sessionId,
       route.heldByNewerOrca?.(placement.daemon.instance) === true

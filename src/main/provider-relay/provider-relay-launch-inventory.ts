@@ -3,6 +3,7 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { readFile } from 'node:fs/promises'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import {
   forgetProviderRelayRunVerdict,
@@ -99,9 +100,16 @@ export function keptProviderRelayAttachable(
  * agent beside the kept one.
  */
 async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) {
+  // A newer Orca's daemon keeps its own integrations' agents for that Orca, not for this build to end.
+  const newer = isNewerDaemonRelayClient(channel.client)
   for (const info of relays) {
     // A daemon from before agents were named lists none (undefined): its relays stay listed.
-    if (!info.attached && typeof info.agent === 'string' && !reattachableAgents.has(info.agent)) {
+    if (
+      !newer &&
+      !info.attached &&
+      typeof info.agent === 'string' &&
+      !reattachableAgents.has(info.agent)
+    ) {
       await channel.close(info.relayId).catch(() => {})
       continue
     }

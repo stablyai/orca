@@ -50,40 +50,57 @@ class NewerDaemonRelayClient extends DaemonClient {
   }
 }
 
-/** By protocol; bounded by the newer generations held at launch. */
-const clients = new Map<number, NewerDaemonRelayClient>()
+type NewerGeneration = { client: NewerDaemonRelayClient; instance: string | null }
 
-/** A relay-only client per newer daemon still held; one stopped since is disconnected and dropped. */
-export function newerDaemonRelayClients(runtimeDir = getDaemonRuntimeDir()): DaemonClient[] {
-  const held = new Set(heldNewerDaemonProtocols())
-  for (const [protocolVersion, client] of clients) {
-    if (!held.has(protocolVersion)) {
-      client.disconnect()
-      clients.delete(protocolVersion)
+/** By protocol; bounded by the newer generations held at launch. */
+const generations = new Map<number, NewerGeneration>()
+let runtimeDirOnce: string | null = null
+
+/**
+ * A relay-only client per newer daemon still held; one stopped since is disconnected and dropped.
+ * Connected only when a chat's run names it (the run gate connects unanswered clients), so a newer
+ * daemon no chat here uses stays free to retire.
+ */
+export function newerDaemonRelayClients(): DaemonClient[] {
+  const held = heldNewerDaemonProtocols()
+  if (held.length === 0 && generations.size === 0) {
+    return []
+  }
+  for (const [protocolVersion, generation] of generations) {
+    if (!held.includes(protocolVersion)) {
+      generation.client.disconnect()
+      generations.delete(protocolVersion)
     }
   }
   for (const protocolVersion of held) {
-    if (!clients.has(protocolVersion)) {
-      const client = new NewerDaemonRelayClient({
-        socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
-        tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
-        protocolVersion
+    if (!generations.has(protocolVersion)) {
+      runtimeDirOnce ??= getDaemonRuntimeDir()
+      generations.set(protocolVersion, {
+        client: new NewerDaemonRelayClient({
+          socketPath: getDaemonSocketPath(runtimeDirOnce, protocolVersion),
+          tokenPath: getDaemonTokenPath(runtimeDirOnce, protocolVersion),
+          protocolVersion
+        }),
+        instance:
+          readDaemonPidRecord(getDaemonPidPath(runtimeDirOnce, protocolVersion))?.launchNonce ??
+          null
       })
-      clients.set(protocolVersion, client)
-      // Connected once here so launch listing can read its relays; later asks reconnect it.
-      void client.ensureConnected().catch(() => {})
     }
   }
-  return [...clients.values()]
+  return [...generations.values()].map((generation) => generation.client)
 }
 
-/** The daemon start this instance names is a held newer generation's, by its pid record. */
-export function newerDaemonHoldsInstance(
-  instance: string,
-  runtimeDir = getDaemonRuntimeDir()
-): boolean {
-  return heldNewerDaemonProtocols().some(
-    (protocolVersion) =>
-      readDaemonPidRecord(getDaemonPidPath(runtimeDir, protocolVersion))?.launchNonce === instance
-  )
+/** This daemon start is a held newer generation's that this app couldn't connect to. */
+export function newerDaemonUnreachable(instance: string): boolean {
+  newerDaemonRelayClients()
+  for (const generation of generations.values()) {
+    if (generation.instance === instance) {
+      return !generation.client.isConnected()
+    }
+  }
+  return false
+}
+
+export function isNewerDaemonRelayClient(client: DaemonClient): boolean {
+  return client instanceof NewerDaemonRelayClient
 }

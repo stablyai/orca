@@ -2,9 +2,9 @@ import { providerDiagnostic } from '../../shared/agent-session/failures/agent-se
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
 const KEPT_UNDER_NEWER_ORCA_START_DETAIL =
-  "This chat's agent is still running under a newer version of Orca, which this version can't reach, so it won't start a second one. Update Orca to reconnect to it."
+  "This chat's agent may still be running under a newer version of Orca, so this version won't start a second one. Update Orca to reconnect to it."
 
-/** Chats whose last unanswered run is held by a newer Orca's daemon; bounded by open chats. */
+/** Chats whose run a newer Orca holds out of this build's reach; cleared with their run verdict. */
 const underNewerOrca = new Set<string>()
 
 export function noteKeptProviderRelayUnderNewerOrca(chatKey: string, held: boolean): void {

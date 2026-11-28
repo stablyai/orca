@@ -289,6 +289,18 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set()
+
+export function providerRelayRequirementsMet(info: Pick<ProviderRelayInfo, 'requires'>): boolean {
+  return (info.requires ?? []).every((entry) => SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry))
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
