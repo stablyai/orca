@@ -140,8 +140,12 @@ export function killLocalPrecheckProcessTree(
 
   try {
     process.kill(-pid, 'SIGTERM')
-  } catch {
+  } catch (error) {
     child.kill()
+    // The group is already gone, so its id may name another group by the first check.
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH') {
+      return
+    }
   }
 
   // A member that ignored SIGTERM gets SIGKILL, but a group already gone never does: its id may name another group by then.

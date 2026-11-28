@@ -1,9 +1,10 @@
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { processGroupExists } from '@orca/process-host/process-tree-termination'
-import { runAutomationPrecheck } from './precheck-runner'
+import { killLocalPrecheckProcessTree, runAutomationPrecheck } from './precheck-runner'
 
 const directories: string[] = []
 const strays: number[] = []
@@ -88,10 +89,8 @@ it.skipIf(process.platform === 'win32')(
       precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 5 },
       target: { type: 'local', cwd: tmpdir() }
     })
+    // Not a stray to kill later: the test proves it gone, and its own 60 s lifetime bounds a failure.
     const pid = Number(/member:(\d+)/.exec(JSON.stringify(result))?.[1])
-    if (pid) {
-      strays.push(pid)
-    }
 
     expect(pid).toBeGreaterThan(0)
     expect(JSON.stringify(result)).toContain('Precheck timed out after 5s.')
@@ -100,19 +99,19 @@ it.skipIf(process.platform === 'win32')(
   30_000
 )
 
-// A member of the root's group ignores SIGTERM and keeps the pipes, then leaves on its own once
-// released. Paths are passed as arguments, so the script needs no escaping.
+// A member of the root's group ignores SIGTERM and keeps the pipes. It leaves on its own once its
+// ready file is gone (released, or the test folder removed), and within 30 s regardless.
 const GROUP_MEMBER_LEAVING_ON_RELEASE = `
 const { spawn } = require('node:child_process')
-const [ready, release] = process.argv.slice(2)
 const member = spawn(
   process.execPath,
   ['-e', [
     "const fs = require('node:fs')",
     "process.on('SIGTERM', () => {})",
     'fs.writeFileSync(process.argv[1], "")',
-    'setInterval(() => fs.existsSync(process.argv[2]) && process.exit(0), 20)'
-  ].join(';'), ready, release],
+    'setInterval(() => fs.existsSync(process.argv[1]) || process.exit(0), 20)',
+    'setTimeout(() => process.exit(0), 30000)'
+  ].join(';'), process.argv[2]],
   { stdio: 'inherit' }
 )
 member.unref()
@@ -124,16 +123,14 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
     directories.push(directory)
-    const [script, ready, release] = ['member.cjs', 'ready', 'release'].map((name) =>
-      join(directory, name)
-    )
+    const [script, ready] = ['member.cjs', 'ready'].map((name) => join(directory, name))
     writeFileSync(script, GROUP_MEMBER_LEAVING_ON_RELEASE)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const kill = vi.spyOn(process, 'kill')
     try {
       const result = runAutomationPrecheck({
         precheck: {
-          command: `"${process.execPath}" "${script}" "${ready}" "${release}"`,
+          command: `"${process.execPath}" "${script}" "${ready}"`,
           timeoutSeconds: 60
         },
         target: { type: 'local', cwd: tmpdir() }
@@ -142,10 +139,9 @@ it.skipIf(process.platform === 'win32')(
       vi.advanceTimersByTime(60_000)
       expect(JSON.stringify(await result)).toContain('Precheck timed out after 60s.')
       const group = Number(kill.mock.calls.find(([, signal]) => signal === 'SIGTERM')?.[0])
-      strays.push(group)
       expect(group).toBeLessThan(0)
 
-      writeFileSync(release, '')
+      rmSync(ready)
       await vi.waitFor(() => expect(processGroupExists(-group)).toBe(false), { timeout: 10_000 })
       vi.advanceTimersByTime(5_000)
       expect(kill).not.toHaveBeenCalledWith(group, 'SIGKILL')
@@ -156,3 +152,44 @@ it.skipIf(process.platform === 'win32')(
   },
   30_000
 )
+
+const hostPlatform = process.platform
+const noSuchGroup = (): Error => Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+
+// Simulated signals: whether each group check finds the id, after SIGTERM's own answer. An id
+// found again after the group was seen gone stands for a reused id.
+it.each([
+  ['SIGTERM finds the group already gone', { sigtermGone: true, checks: [] }, false],
+  [
+    'a check sees the group gone before its id is reused',
+    { sigtermGone: false, checks: [true, false] },
+    false
+  ],
+  ['the group outlives SIGTERM', { sigtermGone: false, checks: [] }, true]
+])('POSIX escalation: %s', (_case, { sigtermGone, checks }, sigkilled) => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  vi.useFakeTimers()
+  const found = [...checks]
+  const kill = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+    if ((signal === 'SIGTERM' && sigtermGone) || (signal === 0 && found.shift() === false)) {
+      throw noSuchGroup()
+    }
+    return true
+  })
+  try {
+    const child = Object.assign(new EventEmitter(), {
+      pid: 4242,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true
+    })
+    killLocalPrecheckProcessTree(child)
+    vi.advanceTimersByTime(5_000)
+
+    expect(kill.mock.calls.some(([, signal]) => signal === 'SIGKILL')).toBe(sigkilled)
+  } finally {
+    kill.mockRestore()
+    vi.useRealTimers()
+    Object.defineProperty(process, 'platform', { configurable: true, value: hostPlatform })
+  }
+})
