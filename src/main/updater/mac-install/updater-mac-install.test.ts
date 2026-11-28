@@ -42,11 +42,14 @@ const jsUpdater = Object.assign(new EventEmitter(), {
     jsUpdater.emit('update-available', { version: offeredVersion })
   },
   downloadUpdate: vi.fn(async (): Promise<string[]> => []),
+  // Production writes this when pinning or restoring the release feed.
+  allowDowngrade: false,
   quitAndInstall: vi.fn()
 })
 
 afterEach(() => {
   offeredVersion = version
+  jsUpdater.allowDowngrade = false
   vi.mocked(app.quit).mockClear()
   jsUpdater.setFeedURL.mockClear()
   jsUpdater.quitAndInstall.mockClear()
@@ -289,7 +292,7 @@ describe.runIf(process.platform === 'darwin').each([
     const updater = await stageOlderPin()
     updater.checkForUpdatesFromMenu()
     await vi.advanceTimersByTimeAsync(0)
-    expect(Reflect.get(jsUpdater, 'allowDowngrade')).toBe(false)
+    expect(jsUpdater.allowDowngrade).toBe(false)
     expect(updater.getUpdateStatus()).not.toMatchObject({ state: 'available' })
   })
 })
