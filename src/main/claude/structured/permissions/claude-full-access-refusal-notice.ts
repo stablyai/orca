@@ -14,6 +14,7 @@ import {
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
 import { claudeChildPermissionCut } from './claude-permission-dispatch-authority'
+import { withholdClaudeOpeningNotice } from './claude-opening-notice-hold'
 import {
   CLAUDE_REFUSAL_NOTICE_PREFIX,
   CLAUDE_REFUSAL_NOTICE_TIMED
@@ -152,7 +153,8 @@ function claimClaudePermissionRestored(
 
 export function claimClaudeFullAccessRefusalNotice(
   session: ClaudeSession,
-  fallback?: ClaudeFullAccessFallback
+  fallback?: ClaudeFullAccessFallback,
+  scope?: () => AgentJournalTurnScope
 ): ClaudeFullAccessRefusalNotice | null {
   // A settings reply or late frame after the child's cut speaks for no live child.
   if (claudeChildPermissionCut(session)) {
@@ -177,7 +179,14 @@ export function claimClaudeFullAccessRefusalNotice(
     ) {
       return null
     }
-    return notice && claimClaudePermissionNotice(session, notice)
+    if (
+      !notice ||
+      notice.id === session.fullAccessRefusalNoticeId ||
+      withholdClaudeOpeningNotice(session, scope)
+    ) {
+      return null
+    }
+    return claimClaudePermissionNotice(session, notice)
   }
   const applied = session.appliedInputOptions.get('buildPermissionMode')
   if (
@@ -239,7 +248,7 @@ export function journalClaudeFullAccessRefusal(
   deps: Pick<ClaudeJournalTranslatorDeps, 'sink' | 'fullAccessRefusalNotice'>,
   turnScope: () => AgentJournalTurnScope
 ): void {
-  const notice = deps.fullAccessRefusalNotice?.()
+  const notice = deps.fullAccessRefusalNotice?.(turnScope)
   if (!notice) {
     return
   }
@@ -260,7 +269,8 @@ export function journalClaudeSessionPermissionNotice(
     journalClaudeFullAccessRefusal(
       {
         sink: session.events,
-        fullAccessRefusalNotice: () => claimClaudeFullAccessRefusalNotice(session, fallback)
+        fullAccessRefusalNotice: (scope) =>
+          claimClaudeFullAccessRefusalNotice(session, fallback, scope)
       },
       () => turnScope
     )

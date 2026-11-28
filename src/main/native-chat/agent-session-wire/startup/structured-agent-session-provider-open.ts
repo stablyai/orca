@@ -2,6 +2,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import {
   settleStructuredAgentSessionProviderStarted,
   type StructuredAgentSessionProviderStartedContext
@@ -99,12 +100,15 @@ async function openAndSettle(
   if (acquisitionGeneration === null) {
     throw new Error('An unopened provider child has no acquisition generation')
   }
+  const opening = context.sessions.get(sessionId)?.child
+  const startedFor = opening && sameProviderChild(opening, child) ? opening.startedFor : undefined
   const result = await waitForPromiseWithSignal(
     context.deps.adapter.open({
       sessionId,
       fence: child.fence,
       acquisitionGeneration,
       signal,
+      ...(startedFor === undefined ? {} : { startedFor }),
       permissionMode: () => {
         const record = context.deps.store.getRecord(sessionId)
         return record ? structuredAgentSessionImmediatePermission(context.deps, record) : null

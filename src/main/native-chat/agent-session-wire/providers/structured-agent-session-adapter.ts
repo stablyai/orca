@@ -309,6 +309,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
    *  child-ending Stop, sleep or quit, so none still queued may reach it; false gives them back
    *  when that end failed and the child is still live. */
   setPermissionDispatchRevoked?(id: string, fence: number, gen: string, revoked: boolean): void
+  /** Synchronous: the host settled the send this exact child was started for without sending it,
+   *  so a startup notice the child held for that send may post now. */
+  releaseOpeningNotice?(id: string, fence: number, gen: string, clientMessageId: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
   atRestCommands?: StructuredAgentSessionAtRestCommands

@@ -16,6 +16,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { StructuredAgentSessionUnsentRejection } from './structured-agent-session-opening-notice'
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
@@ -104,5 +105,30 @@ export async function assertStructuredAgentSessionInputReady(input: {
         { surface: 'rejection' }
       )
     })
+  }
+}
+
+/** A refusal before handover settles the input there, then tells its exact child it ended unsent. */
+export async function settleUnreadyInput(
+  validate: () => Promise<void>,
+  journal: Pick<StructuredAgentSessionHostSession['journal'], 'resolveDispatch'>,
+  next: AgentJournalSubmission,
+  fence: number,
+  settledUnsent: (rejection: StructuredAgentSessionUnsentRejection) => void
+): Promise<boolean> {
+  try {
+    await validate()
+    return false
+  } catch (error) {
+    if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
+      throw error
+    }
+    await journal.resolveDispatch({
+      clientMessageId: next.clientMessageId,
+      fence,
+      ...error.outcome
+    })
+    settledUnsent(error.outcome)
+    return true
   }
 }

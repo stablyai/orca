@@ -49,12 +49,16 @@ export async function beginSubmissionHandover(
   const { clientMessageId } = submission
   const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
   if (body?.kind !== 'message') {
+    const rejection = agentSessionFailureWords(agentSessionFailureFact('hostFault'), {
+      surface: 'rejection'
+    })
     await ctx.journal.resolveDispatch({
       clientMessageId,
       state: 'rejected',
-      ...agentSessionFailureWords(agentSessionFailureFact('hostFault'), { surface: 'rejection' }),
+      ...rejection,
       fence: ctx.fence
     })
+    ctx.settledUnsent?.(rejection)
     return null
   }
   if (body.command) {
@@ -202,6 +206,9 @@ export async function beginSubmissionHandover(
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
           await resolveHandover(ctx, clientMessageId, outcome)
+          if (outcome?.state === 'rejected') {
+            ctx.settledUnsent?.(outcome)
+          }
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {

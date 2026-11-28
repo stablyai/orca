@@ -16,7 +16,11 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import { assertStructuredAgentSessionInputReady } from './structured-agent-session-input-readiness'
+import {
+  assertStructuredAgentSessionInputReady,
+  settleUnreadyInput
+} from './structured-agent-session-input-readiness'
+import { structuredOpeningSendRelease } from './structured-agent-session-opening-notice'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
@@ -60,17 +64,8 @@ export async function beginStructuredAgentSessionInputHandover(
       disposed: isDisposed(),
       signal
     })
-  try {
-    await validate()
-  } catch (error) {
-    if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
-      throw error
-    }
-    await session.journal.resolveDispatch({
-      clientMessageId: next.clientMessageId,
-      fence: binding.fence,
-      ...error.outcome
-    })
+  const settledUnsent = structuredOpeningSendRelease(deps.adapter, sessionId, () => binding, next)
+  if (await settleUnreadyInput(validate, session.journal, next, binding.fence, settledUnsent)) {
     return null
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
@@ -300,6 +295,7 @@ export async function beginStructuredAgentSessionInputHandover(
       workChanged: () => deps.workChanged?.(sessionId),
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      settledUnsent,
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

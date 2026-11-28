@@ -50,9 +50,9 @@ export function createClaudeSessionJournalTranslator(
         bindPromptItemId: (itemId, promptKey) =>
           attempt.prompts.bindJournalItemId(itemId, promptKey),
         acceptStartupFailure,
-        fullAccessRefusalNotice: () => {
+        fullAccessRefusalNotice: (scope) => {
           const session = currentSession()
-          return session ? claimClaudeFullAccessRefusalNotice(session) : null
+          return session ? claimClaudeFullAccessRefusalNotice(session, undefined, scope) : null
         },
         steerAwaitingEcho: () =>
           currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false

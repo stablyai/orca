@@ -1,6 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeBypassRefusal } from '../claude-structured-session-state'
 import type { ClaudeAutoUnsettled } from './claude-full-access-refusal'
+import type { ClaudeOpeningNoticeHold } from './claude-opening-notice-hold'
 
 /** What this Claude process showed, accepted and refused about permission modes, and the
  *  bookkeeping that keeps a late answer from landing over a newer request. */
@@ -17,6 +18,7 @@ export type ClaudeSessionPermissionFacts = {
   /** The latest permission notice, including a warning or Auto recovery from an earlier process. */
   fullAccessRefusalNoticeId?: string
   fullAccessRefusalNotices?: { process: string; count: number; after?: number }
+  openingNotice?: ClaudeOpeningNoticeHold
   /** This child ended (closed, exited): its permission writes have no owner. */
   permissionDispatchRevoked?: boolean
   /** Host cuts of this child still held (an admitted close, sleep, quit or ending Stop). */

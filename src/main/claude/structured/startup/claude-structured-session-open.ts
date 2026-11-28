@@ -13,6 +13,7 @@ import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pa
 import { journalClaudeSessionPermissionNotice } from '../permissions/claude-full-access-refusal-notice'
 import { readClaudeEarlierRefusalNotice } from '../permissions/claude-permission-notice-history'
 import { startClaudeStartupFallback } from '../permissions/claude-permission-startup'
+import { holdClaudeOpeningNotice } from '../permissions/claude-opening-notice-hold'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
@@ -63,6 +64,7 @@ async function openStartingClaudeSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { request, session, sessions, deps, emit } = input
   const { proof, account, resumesTranscript, onLateRefusal, startup } = session.initialization
+  holdClaudeOpeningNotice(session, request.startedFor)
   const opened = openClaudeSession({
     session,
     facts:

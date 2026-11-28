@@ -47,7 +47,7 @@ import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
-import { revokeClaudePermissionDispatch } from './permissions/claude-permission-dispatch-authority'
+import * as openingNotice from './permissions/claude-opening-notice-release'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ClaudeSession>()
@@ -124,11 +124,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   }
 
   promptSuggestionInterestChanged(sessionId: string, wanted: boolean): void {
-    if (wanted) {
-      this.suggestionReaders.add(sessionId)
-    } else {
-      this.suggestionReaders.delete(sessionId)
-    }
+    this.suggestionReaders[wanted ? 'add' : 'delete'](sessionId)
     const session = this.sessions.get(sessionId)
     if (session) {
       syncClaudePromptSuggestionPause(session, wanted)
@@ -258,7 +254,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   acknowledgeSessionRelease = (sessionId: string) => void this.settledExitErrors.delete(sessionId)
   startupEnding = (sessionId: string, generation: string) => this.endings.get(sessionId, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
-  setPermissionDispatchRevoked = revokeClaudePermissionDispatch(this.sessions)
+  setPermissionDispatchRevoked = openingNotice.cutClaudePermissionDispatch(this.sessions)
+  releaseOpeningNotice = openingNotice.releaseClaudeOpeningNoticeUnsent(this.sessions)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined ||
     this.sessions.has(sessionId) ||

@@ -47,6 +47,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { releaseClaudeOpeningNotice } from '../permissions/claude-opening-notice-release'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -158,7 +159,9 @@ export async function dispatchClaudeTurn(
         )
       : randomUUID())
   const renamesSession = claudeDispatchRenamesSession(content)
+  // Runs only at admission (or right before a command's write): its prompt is placed by now.
   const arm = () => {
+    releaseClaudeOpeningNotice(session)
     session.historyCatchUp?.abort()
     ++session.dispatchSequence
     const replay = waitForReplay(

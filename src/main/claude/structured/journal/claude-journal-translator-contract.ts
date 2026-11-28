@@ -41,8 +41,11 @@ export type ClaudeJournalTranslatorDeps = {
   acceptStartupFailure?: (message: Record<string, unknown>) => boolean
   /** True while a send written with priority `now` has not been echoed. */
   steerAwaitingEcho?: () => boolean
-  /** The Full access refusal warning this chat is due and has not had yet, else null. */
-  fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** The Full access refusal warning this chat is due and has not had yet, else null. The scope
+   *  is read only for a warning an opening send's hold withholds. */
+  fullAccessRefusalNotice?: (
+    scope: () => AgentJournalTurnScope
+  ) => ClaudeFullAccessRefusalNotice | null
 }
 
 export type ClaudeJournalTranslator = {

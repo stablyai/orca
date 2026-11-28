@@ -10,6 +10,8 @@ export type StructuredAgentSessionProviderOpenInput = {
   signal: AbortSignal
   /** The chat's saved permission pick now, which may be newer than the one this child launched with. */
   permissionMode?: () => AgentChatPermissionChoice | null
+  /** The send this exact child was started for (memory only), absent for an idle or kept attach. */
+  startedFor?: string
 }
 
 export type StructuredAgentSessionProviderOpenResult = {

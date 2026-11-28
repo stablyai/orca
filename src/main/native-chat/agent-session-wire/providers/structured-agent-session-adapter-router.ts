@@ -104,11 +104,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
 
   // Every adapter, so a session still starting hears it; only one that holds the session acts.
-  promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void => {
-    for (const adapter of this.adapters()) {
+  promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void =>
+    this.adapters().forEach((adapter) =>
       adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
-    }
-  }
+    )
 
   renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
     this.capabilityOwner(
@@ -187,6 +186,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   // By exact child, like retireStartup: a revoked child's route may already be gone.
   setPermissionDispatchRevoked: NonNullable<Adapter['setPermissionDispatchRevoked']> = (...cut) =>
     this.adapters().forEach((each) => each.setPermissionDispatchRevoked?.(...cut))
+
+  releaseOpeningNotice: NonNullable<Adapter['releaseOpeningNotice']> = (...send) =>
+    this.adapters().forEach((each) => each.releaseOpeningNotice?.(...send))
 
   awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
     this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)

@@ -22,6 +22,7 @@ import { waitsForCodexTurnOptions } from '../options/structured-agent-session-me
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { DeliveryProgress } from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
+import { StructuredAgentSessionPreparingHandover as PreparingHandover } from './structured-agent-session-opening-notice'
 
 type Prepared =
   | 'stop'
@@ -86,6 +87,7 @@ export class StructuredAgentSessionDeliveryLoop {
       this.deps.serialize(sessionId, async () =>
         this.running.get(sessionId) === progress ? task() : ('stop' as const)
       )
+    const preparing = new PreparingHandover(this.deps.adapter, sessionId)
     try {
       for (;;) {
         const prepared = await this.deps.trackStart(owned(() => this.prepare(sessionId, progress)))
@@ -130,7 +132,8 @@ export class StructuredAgentSessionDeliveryLoop {
             sessionId,
             prepared.awaited,
             prepared.clientMessageId,
-            prepared.readiness !== null
+            prepared.readiness !== null,
+            preparing
           )
         )
         if (handed === 'stop') {
@@ -155,6 +158,7 @@ export class StructuredAgentSessionDeliveryLoop {
           const session = this.deps.sessions.get(sessionId)
           const selected = session && (await oldestQueuedSubmission(session))
           await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
+          preparing.failed(selected)
         } finally {
           this.stop(sessionId)
         }
@@ -217,7 +221,8 @@ export class StructuredAgentSessionDeliveryLoop {
     sessionId: string,
     awaited: StructuredAgentSessionProviderChildIdentity,
     clientMessageId: string,
-    waited: boolean
+    waited: boolean,
+    preparing: PreparingHandover
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
@@ -286,6 +291,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild) {
       return 'continue'
     }
+    preparing.begin(awaitedChild, next)
     const pending = await beginStructuredAgentSessionInputHandover(
       this.deps,
       sessionId,
@@ -294,6 +300,7 @@ export class StructuredAgentSessionDeliveryLoop {
       next,
       () => this.disposed
     )
+    preparing.end()
     return pending ?? 'continue'
   }
 
