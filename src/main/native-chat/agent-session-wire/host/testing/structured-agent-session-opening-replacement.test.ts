@@ -33,13 +33,12 @@ async function replacing(...texts: string[]) {
 
 /** The card's committed state, read from storage while the handover still awaits its write. */
 function savedStateOf(card: string) {
-  return withTestAgentSessionDatabase(
-    f.rig.root,
-    (db) =>
-      db.prepare('SELECT state FROM journal_queue_cards WHERE message_id=?').get(card)?.state as
-        | string
-        | undefined
-  )
+  return withTestAgentSessionDatabase(f.rig.root, (db) => {
+    const state = db
+      .prepare('SELECT state FROM journal_queue_cards WHERE message_id=?')
+      .get(card)?.state
+    return typeof state === 'string' ? state : undefined
+  })
 }
 
 const replacement = () => {
