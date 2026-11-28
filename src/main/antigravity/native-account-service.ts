@@ -7,7 +7,9 @@ import {
 import { fetchGoogleIdentity } from './google-userinfo-identity'
 import {
   AntigravityRewrittenLoginIdentity,
-  updateLoginSnapshot
+  takeOverReplacedSelection,
+  updateLoginSnapshot,
+  type AntigravityLoginSaveOptions
 } from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
@@ -108,8 +110,7 @@ export class AntigravityAccountService {
     return this.serialize(async () => this.state(await this.reconcile()))
   }
 
-  /** `keepUnidentified`: saves a login Google won't name, without an email. */
-  addCurrentAccount(options?: { keepUnidentified?: boolean }): Promise<AntigravityAccountState> {
+  addCurrentAccount(options?: AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()
       if (!current) {
@@ -137,6 +138,8 @@ export class AntigravityAccountService {
         })
       }
       this.updateSnapshot(latest, identified)
+      const saved = latest.accounts.find((entry) => this.matches(entry, identified))
+      takeOverReplacedSelection(latest, saved?.id, options?.replacing)
       await this.store.write(latest)
       return this.state({ vault: latest, current: identified })
     })

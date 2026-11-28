@@ -436,6 +436,21 @@ describe('protected Antigravity account snapshots', () => {
     })
   })
 
+  it('moves the selection to a login signed in over the selected one, so launches keep it', async () => {
+    const h = harness(credential('a'))
+    const { accounts } = await h.service.addCurrentAccount()
+    await h.service.selectAccount(accounts[0].id)
+    h.setNative(credential('b', 2))
+    const saved = await h.service.addCurrentAccount({ replacing: accounts[0].id })
+    const b = saved.accounts.find((account) => account.subject === 'b')
+    expect(saved.selectedAccountId).toBe(b?.id)
+    // An account selected apart from the one signed in over keeps its selection.
+    h.setNative(credential('c', 3))
+    expect(
+      (await h.service.addCurrentAccount({ replacing: accounts[0].id })).selectedAccountId
+    ).toBe(b?.id)
+  })
+
   it.skipIf(process.platform === 'win32')(
     'refuses a broadly readable persisted snapshot',
     async () => {

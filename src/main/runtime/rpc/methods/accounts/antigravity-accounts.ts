@@ -117,26 +117,17 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
   }
 })
 
-// The selected account a sign-in in progress replaces in agy's login, which the new login takes
-// over so launches don't restore the one signed in over.
-let selectionSignedInOver: string | null = null
+// The selected account the accepted sign-in replaces in agy's login, which the new login takes over
+// so launches don't restore the one signed in over.
+let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
 
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
  *  signed out has nothing to save. */
 async function saveCurrentAgyLogin(): Promise<void> {
-  const replaced = selectionSignedInOver
+  const replacing = selectionSignedInOver?.replacing ?? undefined
   selectionSignedInOver = null
   try {
-    const accounts = await getAntigravityAccountService({ runtime: 'host' })
-    const saved = await accounts.addCurrentAccount()
-    if (
-      replaced &&
-      saved.selectedAccountId === replaced &&
-      saved.activeAccountId &&
-      saved.activeAccountId !== replaced
-    ) {
-      await accounts.selectAccount(saved.activeAccountId)
-    }
+    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
   } catch (error) {
     console.warn("[antigravity] agy's current login wasn't saved:", error)
   }
@@ -228,13 +219,19 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       if (intent === 'changeAccount') {
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
-        selectionSignedInOver = null
+        let replacing: string | null = null
         if ((await accounts.listAccounts()).currentAccount) {
           const held = await accounts.addCurrentAccount({ keepUnidentified: true })
           if (held.activeAccountId && held.activeAccountId === held.selectedAccountId) {
-            selectionSignedInOver = held.activeAccountId
+            replacing = held.activeAccountId
           }
         }
+        const started = startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
+        // A refused request throws above, and one that rejoins the running flow keeps its record.
+        if (selectionSignedInOver?.flowId !== started.flowId) {
+          selectionSignedInOver = { flowId: started.flowId, replacing }
+        }
+        return started
       }
       return startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
     }
