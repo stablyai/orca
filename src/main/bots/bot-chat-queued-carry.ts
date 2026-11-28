@@ -48,8 +48,8 @@ function carriedOptions(
 export type QueuedCarryOutcome = {
   /** Cards queued in the new Chat. */
   moved: number
-  /** Cards still unsettled in the old Chat, including one an editor held. */
-  remaining: number
+  /** Cards still unsettled in the old Chat, including one an editor held; null when the carry threw. */
+  remaining: number | null
   complete: boolean
 }
 
@@ -99,7 +99,7 @@ export async function carryQueuedMessages(
     return { moved, remaining, complete: remaining === 0 }
   } catch (error) {
     console.warn('[bots] could not move queued messages to the new Chat', error)
-    return { moved, remaining: -1, complete: false }
+    return { moved, remaining: null, complete: false }
   }
 }
 

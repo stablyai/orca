@@ -43,7 +43,7 @@ export async function promoteBotChat(input: {
       'Only the bot’s own Home Chat can make another chat its Home Chat.'
     )
   }
-  const live = resolveTarget(bot, sessionId)
+  const live = resolveTarget(bot, root(sessionId))
   if (!live) {
     throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
   }
