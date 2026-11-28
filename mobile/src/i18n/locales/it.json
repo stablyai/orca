@@ -771,7 +771,7 @@
     },
     "stats": {
       "heading": "Le tue statistiche",
-      "agentsSpawned": "Agents avviati",
+      "agentsSpawned": "Agenti avviati",
       "agentTime": "Tempo degli agenti",
       "prsCreated": "PR create",
       "days": "{{days}}g",
