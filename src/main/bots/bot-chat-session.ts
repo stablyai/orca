@@ -156,9 +156,9 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
 
   /** Makes an existing chat the Home Chat; the one it replaces stops and stays in history. */
-  const promote = (botId: string, sessionId: string): Promise<string> =>
+  const promote = (botId: string, sessionId: string, caller: string | null): Promise<string> =>
     underLock(botId, async (host, bot) =>
-      promoteBotChat({ deps, host, bot, sessionId, show: shown })
+      promoteBotChat({ deps, host, bot, sessionId, callerSessionId: caller, show: shown })
     )
 
   const deliver = async (

@@ -10,9 +10,16 @@ export async function promoteBotChat(input: {
   host: BotChatHost
   bot: Bot
   sessionId: string
+  /** The chat this call came from, when it came from one; checked again under the bot's lock. */
+  callerSessionId: string | null
   show: (bot: Bot, sessionId: string) => Promise<string>
 }): Promise<string> {
-  const { deps, host, bot, sessionId, show } = input
+  const { deps, host, bot, sessionId, callerSessionId, show } = input
+  if (callerSessionId !== null && callerSessionId !== bot.chatSessionId) {
+    throw new InvalidArgumentError(
+      'Only the bot’s own Home Chat can make another chat its Home Chat.'
+    )
+  }
   if (bot.chatSessionId === sessionId) {
     return show(bot, sessionId)
   }
