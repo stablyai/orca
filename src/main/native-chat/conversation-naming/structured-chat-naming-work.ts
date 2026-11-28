@@ -119,7 +119,12 @@ export function createStructuredChatNamingWork(deps: {
       const pending = job.desired ?? job.executing
       const explicitRequestSupersedesPendingAutomatic =
         !automatic && pending?.automatic === true && pending.firstPrompt === undefined
+      // Person-asked naming replaces an automatic run. An automatic run never replaces it.
+      if (automatic && pending && !pending.automatic) {
+        return
+      }
       if (
+        automatic &&
         pending &&
         deps.applicable(pending) &&
         contextId(pending.record) === contextId(record) &&
