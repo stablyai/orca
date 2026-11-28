@@ -50,14 +50,19 @@ export function ConfirmationDontAskAgain({
 
 function ConfirmationHeader({
   options,
-  className
+  className,
+  titleRef
 }: {
   options: ConfirmationDialogOptions | undefined
   className?: string
+  /** Scrollable only: the title can hold focus while a tall dialog's buttons are off screen. */
+  titleRef?: React.Ref<HTMLHeadingElement>
 }): React.JSX.Element {
   return (
     <DialogHeader className={className}>
-      <DialogTitle>{options?.title}</DialogTitle>
+      <DialogTitle ref={titleRef} focusable={titleRef !== undefined}>
+        {options?.title}
+      </DialogTitle>
       {options?.subtitle ? (
         <div className="min-w-0 text-[13px] leading-normal text-muted-foreground">
           {options.subtitle}
@@ -88,6 +93,25 @@ function pickInitialFocus(
       : input.current
 }
 
+/** Where a scrollable confirm starts, decided only as a request opens or the queue advances, so
+ *  focus never moves after that. It starts at the top. Taller than the window, focus rests on the
+ *  title: the usual Cancel would sit off screen, where a fresh Space or Enter answers unseen, and
+ *  Tab still reaches each button and scrolls it into view. When it fits, the usual target; taller
+ *  without a title, the usual target scrolled into view. */
+function focusScrollableStart(
+  content: HTMLElement,
+  title: HTMLElement | null,
+  fallback: HTMLElement | null
+): void {
+  content.scrollTop = 0
+  const overflows = content.scrollHeight > content.clientHeight + 1
+  if (overflows && title) {
+    title.focus({ preventScroll: true })
+  } else {
+    fallback?.focus({ preventScroll: !overflows })
+  }
+}
+
 export function ConfirmationDialogSurface({
   activeRequest,
   onSettle
@@ -102,6 +126,7 @@ export function ConfirmationDialogSurface({
 }): React.JSX.Element {
   const t = useTranslate()
   const contentRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
@@ -130,14 +155,21 @@ export function ConfirmationDialogSurface({
     if (activeRequestId === undefined) {
       return
     }
-    if (scrollable && contentRef.current) {
-      // A queued request reuses the open dialog: start it at its title, not where the last one was.
-      contentRef.current.scrollTop = 0
+    const fallback = pickInitialFocus(
+      initialFocus,
+      confirmButtonRef,
+      cancelButtonRef,
+      firstInputRef
+    )
+    if (!scrollable) {
+      fallback?.focus({ preventScroll: false })
+      return
     }
-    // Why preventScroll: focusing the footer would scroll a tall dialog past its title.
-    pickInitialFocus(initialFocus, confirmButtonRef, cancelButtonRef, firstInputRef)?.focus({
-      preventScroll: scrollable
-    })
+    // Not mounted yet on a first open (the portal mounts after this render): onOpenAutoFocus
+    // decides once it is. Mounted: a queued request, or a reopen while the last one fades out.
+    if (contentRef.current) {
+      focusScrollableStart(contentRef.current, titleRef.current, fallback)
+    }
   }, [activeRequestId, initialFocus, scrollable])
 
   const openingGesture = displayedRequest?.options.ignoresOpeningGesture
@@ -175,26 +207,30 @@ export function ConfirmationDialogSurface({
           }
         }}
         onOpenAutoFocus={(event) => {
-          if (activeRequest?.options.initialFocus === 'confirm') {
+          if (scrollable && contentRef.current) {
             event.preventDefault()
-            confirmButtonRef.current?.focus({ preventScroll: scrollable })
-          } else if (scrollable) {
-            event.preventDefault()
-            pickInitialFocus(initialFocus, confirmButtonRef, cancelButtonRef, firstInputRef)?.focus(
-              {
-                preventScroll: true
-              }
+            focusScrollableStart(
+              contentRef.current,
+              titleRef.current,
+              pickInitialFocus(initialFocus, confirmButtonRef, cancelButtonRef, firstInputRef)
             )
+          } else if (activeRequest?.options.initialFocus === 'confirm') {
+            event.preventDefault()
+            confirmButtonRef.current?.focus({ preventScroll: false })
           }
         }}
       >
         {options?.media ? (
           <div className="flex min-w-0 items-center gap-3">
             {options.media}
-            <ConfirmationHeader options={options} className="min-w-0 flex-1" />
+            <ConfirmationHeader
+              options={options}
+              className="min-w-0 flex-1"
+              titleRef={scrollable ? titleRef : undefined}
+            />
           </div>
         ) : (
-          <ConfirmationHeader options={options} />
+          <ConfirmationHeader options={options} titleRef={scrollable ? titleRef : undefined} />
         )}
         {options?.details}
         {options?.fields ? (
