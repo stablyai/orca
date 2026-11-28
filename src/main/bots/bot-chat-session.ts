@@ -12,7 +12,8 @@ import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-s
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome } from './bot-home-chat-name'
-import { assertCallerIsHome, promoteBotChat } from './bot-chat-promote'
+import { promoteBotChat } from './bot-chat-promote'
+import { assertCallerIsHome } from './bot-home-rule'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -106,6 +107,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   /** The current Chat, or a new one when it is gone or runs another agent than the bot's. */
   const open = (host: BotChatHost, bot: Bot): Promise<string> | string => {
     const record = bot.chatSessionId ? host.deps.store.getConversation(bot.chatSessionId) : null
+    // The bot's own mail path, not a person: no caller to recheck before retiring a stale Chat.
     return record?.provider === bot.agent ? record.sessionId : replace(host, bot)
   }
 

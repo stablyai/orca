@@ -99,7 +99,12 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   if (caller && callerBot && callerBot.id !== bot.id) {
     throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
   }
-  return { sessionId: await runtimeBotChats(runtime).reset(bot.id, caller ?? null) }
+  return {
+    sessionId: await runtimeBotChats(runtime).reset(
+      bot.id,
+      callerBot?.id === bot.id ? (caller ?? null) : null
+    )
+  }
 }
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
