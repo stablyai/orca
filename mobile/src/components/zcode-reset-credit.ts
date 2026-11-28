@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { translate } from '../i18n/mobile-i18n'
-import { formatResetCountdown } from '../../../src/shared/rate-limit-reset-format'
+import { formatResetCountdown } from '../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   decodeAccountsSnapshot,
   type AccountsSnapshot,
   type ProviderRateLimits
-} from './accounts-snapshot'
-import type { CodexResetCreditSummary } from './codex-reset-credit'
+} from '../accounts/accounts-snapshot'
+import type { CodexResetCreditSummary } from '../accounts/usage/codex-reset-credit'
 import {
   zcodeResetCreditConsume,
   type MobileZcodeResetCreditRpcSender

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { ProviderRateLimits } from './accounts-snapshot'
+import type { ProviderRateLimits } from '../accounts/accounts-snapshot'
 import {
   getZcodeResetCreditSuccessCopy,
   getZcodeResetCreditSummary,

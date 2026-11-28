@@ -3,19 +3,19 @@ import type {
   ZcodeResetCreditAttempts,
   ZcodeResetCreditPendingAttempt
 } from '../../shared/zcode-reset-credit-attempts'
-import { profileStateWriterFailureOutcome } from '../persistence/profile-state/profile-state-writer-errors'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 import type { Store } from '../persistence/loading-store/store'
-import type { RateLimitService } from '../rate-limits/service'
-import { zcodeCredentialStorePath } from '../rate-limits/zcode-usage-credentials'
+import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
+import { zcodeCredentialStorePath } from '../rate-limits/providers/zcode/zcode-usage-credentials'
 import { readZcodeResetAccountId, type ZcodeResetType } from './zcode-reset-credits'
 
 type ZcodeResetCreditCoordinatorDependencies = {
   store: Pick<Store, 'getZcodeResetCreditAttempts' | 'replaceZcodeResetCreditAttemptsAndFlush'>
   rateLimits: Pick<RateLimitService, 'consumeZcodeResetCredit'>
-  readAccountId?: () => string | null
+  readAccountId?: () => string | null | Promise<string | null>
 }
 
-const readCurrentAccountId = (): string | null =>
+const readCurrentAccountId = (): Promise<string | null> =>
   readZcodeResetAccountId(zcodeCredentialStorePath())
 
 /** Serializes zcode reset-credit (重置卡) redemptions and owns their idempotency keys. The pending
@@ -31,12 +31,12 @@ export class ZcodeResetCreditCoordinator {
 
   constructor(private readonly dependencies: ZcodeResetCreditCoordinatorDependencies) {}
 
-  consumeCurrent(
+  async consumeCurrent(
     resetType: ZcodeResetType
   ): Promise<Awaited<ReturnType<RateLimitService['consumeZcodeResetCredit']>>> {
-    const accountId = (this.dependencies.readAccountId ?? readCurrentAccountId)()
+    const accountId = await (this.dependencies.readAccountId ?? readCurrentAccountId)()
     if (!accountId) {
-      return Promise.reject(new Error('zcode reset-credit account identity is unavailable'))
+      throw new Error('zcode reset-credit account identity is unavailable')
     }
     // Why: a second window (or a double click) on the same account joins the in-flight
     // redemption, while an account switch must never inherit another account's result.
@@ -70,7 +70,7 @@ export class ZcodeResetCreditCoordinator {
     }
     const attempts = this.readAttempts()
     const pending = attempts.pending.find((attempt) => attempt.resetType === resetType)
-    const accountId = (this.dependencies.readAccountId ?? readCurrentAccountId)()
+    const accountId = await (this.dependencies.readAccountId ?? readCurrentAccountId)()
     if (!accountId) {
       throw new Error('zcode reset-credit account identity is unavailable')
     }

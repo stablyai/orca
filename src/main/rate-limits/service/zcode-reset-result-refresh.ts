@@ -1,7 +1,7 @@
-import type { ProviderRateLimits } from './service-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { toErrorMessage } from './service-types'
-import { fetchZcodeRateLimits } from '../zcode-usage-fetcher'
-import { zcodeCredentialStorePath } from '../zcode-usage-credentials'
+import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
+import { zcodeCredentialStorePath } from '../providers/zcode/zcode-usage-credentials'
 import { readZcodeResetAccountId } from '../../zcode/zcode-reset-credits'
 
 const RESET_REFRESH_RETRIES = 3
@@ -49,7 +49,7 @@ export async function fetchZcodeResetResult(input: {
     if (attempt > 0) {
       await waitForResetRefresh()
     }
-    assertZcodeResetAccount(credentialStorePath, input.accountId)
+    await assertZcodeResetAccount(credentialStorePath, input.accountId)
     const controller = input.beginFetch()
     try {
       fresh = await fetchZcodeRateLimits({ signal: controller.signal, planCredential: null })
@@ -65,7 +65,7 @@ export async function fetchZcodeResetResult(input: {
     } finally {
       input.finishFetch(controller)
     }
-    assertZcodeResetAccount(credentialStorePath, input.accountId)
+    await assertZcodeResetAccount(credentialStorePath, input.accountId)
     if (zcodeResetUsageVisible(fresh, input.previous, input.resetType)) {
       break
     }
@@ -73,8 +73,11 @@ export async function fetchZcodeResetResult(input: {
   return fresh
 }
 
-function assertZcodeResetAccount(credentialStorePath: string, accountId: string): void {
-  if (readZcodeResetAccountId(credentialStorePath) !== accountId) {
+async function assertZcodeResetAccount(
+  credentialStorePath: string,
+  accountId: string
+): Promise<void> {
+  if ((await readZcodeResetAccountId(credentialStorePath)) !== accountId) {
     throw new Error('zcode reset-credit CLI account changed during refresh')
   }
 }

@@ -1,8 +1,9 @@
+import { useThemedStyles } from '../theme/themed-styles'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { RpcClient } from '../transport/rpc-client'
-import type { AccountsSnapshot } from '../components/account-usage-state'
-import { getActiveProviderRateLimits, hasActiveProviderUsage } from '../components/AccountUsage'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { AccountsSnapshot } from './accounts-snapshot'
+import { getActiveProviderRateLimits, hasActiveProviderUsage } from './usage/usage-selectors'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import {
@@ -11,8 +12,8 @@ import {
 } from '../components/zcode-reset-credit'
 import { ResetCreditAction } from '../components/reset-credit-action'
 import { useZcodeResetCreditAction } from '../components/use-zcode-reset-credit-action'
-import { ConfirmModal } from '../components/ConfirmModal'
-import { styles } from './mobile-accounts-screen-styles'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { stylesSheet } from './mobile-accounts-screen-styles'
 
 /**
  * The GLM Coding Plan's own usage plus its rate-limit reset action. Why not a renderProviderSection
@@ -37,6 +38,7 @@ export function ZcodeUsageSection({
   onNotice: (notice: { title: string; message: string }) => void
 }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const { supported, resetting, confirmReset, confirmation, acceptReset, cancelReset } =
     useZcodeResetCreditAction({
       client,

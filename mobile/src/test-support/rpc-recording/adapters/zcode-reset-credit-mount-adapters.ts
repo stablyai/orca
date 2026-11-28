@@ -1,7 +1,7 @@
-import { mountFixture } from '../recorder-fixture-shape'
-import type { operationModuleLoader } from '../operation-module-loader'
-import type { MountAdapter } from '../recording-scenario'
-import type { AccountsSnapshot } from '../../../components/accounts-snapshot'
+import { mountFixture } from '../react-mounting/recorder-fixture-shape'
+import type { operationModuleLoader } from '../module-mounting/operation-module-loader'
+import type { MountAdapter } from '../scenarios/recording-scenario'
+import type { AccountsSnapshot } from '../../../accounts/accounts-snapshot'
 
 const ACCOUNT_REVISION = 1_700_000_000_000
 
@@ -40,7 +40,7 @@ export function zcodeResetCreditMountAdapters(
       )
       // Why: decode here too — a fixture the product's own reader refuses must not record.
       modules
-        .load<typeof import('../../../components/accounts-snapshot')>(
+        .load<typeof import('../../../accounts/accounts-snapshot')>(
           'mobile/src/components/accounts-snapshot.ts'
         )
         .decodeAccountsSnapshot(ZCODE_ACCOUNTS)

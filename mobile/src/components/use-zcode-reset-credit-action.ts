@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { RpcClient } from '../transport/rpc-client'
-import type { AccountsSnapshot } from './account-usage-state'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   getZcodeResetCreditSuccessCopy,
   requestZcodeResetCredit,

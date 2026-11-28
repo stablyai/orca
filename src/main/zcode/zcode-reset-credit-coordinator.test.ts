@@ -6,9 +6,9 @@ import {
   EMPTY_ZCODE_RESET_CREDIT_ATTEMPTS,
   type ZcodeResetCreditAttempts
 } from '../../shared/zcode-reset-credit-attempts'
-import { createEmptyRateLimitState } from '../../shared/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { Store } from '../persistence/loading-store/store'
-import type { RateLimitService } from '../rate-limits/service'
+import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { ZcodeResetType } from './zcode-reset-credits'
 import { ZcodeResetCreditCoordinator } from './zcode-reset-credit-coordinator'
 

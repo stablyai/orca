@@ -15,11 +15,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../store'
-import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './status-bar-context-menu-policy'
-import { formatResetCreditExpiry } from './tooltip'
+import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { formatResetCreditExpiry } from './usage/provider-usage-panel'
 
 type ResetCreditType = 'FIVE_HOUR' | 'WEEK'
 
@@ -55,6 +56,7 @@ export function ZcodeResetCreditAction({
 }: {
   zcode: ProviderRateLimits
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const consumeZcodeResetCredit = useAppStore((s) => s.consumeZcodeResetCredit)
   const skipConfirm = useAppStore((s) => s.settings?.skipZcodeResetCreditConfirm)
   const updateSettings = useAppStore((s) => s.updateSettings)
@@ -84,10 +86,9 @@ export function ZcodeResetCreditAction({
       await consumeZcodeResetCredit(resetType)
     } catch (error) {
       console.error('Failed to use a zcode rate-limit reset from the status bar:', error)
-    } finally {
-      if (mountedRef.current) {
-        setIsRedeeming(false)
-      }
+    }
+    if (mountedRef.current) {
+      setIsRedeeming(false)
     }
   }
 
@@ -109,7 +110,11 @@ export function ZcodeResetCreditAction({
   return (
     <>
       <Dialog open={confirming} onOpenChange={(open) => !open && setPendingType(null)}>
-        <DialogContent className="sm:max-w-[420px]" {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}>
+        <DialogContent
+          surface="security"
+          className="sm:max-w-[420px]"
+          {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+        >
           <DialogHeader>
             <DialogTitle>{confirmCopy?.title}</DialogTitle>
             <DialogDescription>{confirmCopy?.body}</DialogDescription>
@@ -119,13 +124,11 @@ export function ZcodeResetCreditAction({
               checked={skipFuture}
               onCheckedChange={(checked) => setSkipFuture(checked === true)}
             />
-            <span>
-              {translate('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}
-            </span>
+            <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
           </label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingType(null)}>
-              {translate('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
+              {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
             </Button>
             <Button
               onClick={() => {
@@ -155,8 +158,8 @@ export function ZcodeResetCreditAction({
                 <RotateCcw className="size-4" />
               )}
               {isRedeeming
-                ? translate('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-                : translate('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
+                ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
+                : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -164,11 +167,11 @@ export function ZcodeResetCreditAction({
       <DropdownMenuLabel>
         <div>
           {count === 1
-            ? translate(
+            ? t(
                 'auto.components.status.bar.StatusBar.zcode.oneFiveHourCard',
                 '1 five-hour rate-limit reset available'
               )
-            : translate(
+            : t(
                 'auto.components.status.bar.StatusBar.zcode.fiveHourCards',
                 '{{value0}} five-hour rate-limit resets available',
                 { value0: count }
@@ -181,11 +184,11 @@ export function ZcodeResetCreditAction({
           <>
             <div>
               {weekCount === 1
-                ? translate(
+                ? t(
                     'auto.components.status.bar.StatusBar.zcode.oneWeekCard',
                     '1 weekly rate-limit reset available'
                   )
-                : translate(
+                : t(
                     'auto.components.status.bar.StatusBar.zcode.weekCards',
                     '{{value0}} weekly rate-limit resets available',
                     { value0: weekCount }
@@ -207,8 +210,8 @@ export function ZcodeResetCreditAction({
         >
           {isRedeeming ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
           {isRedeeming
-            ? translate('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-            : translate('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
+            ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
+            : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
         </DropdownMenuItem>
       ) : null}
       {weekCount > 0 ? (
@@ -220,7 +223,7 @@ export function ZcodeResetCreditAction({
           }}
         >
           {isRedeeming ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
-          {translate('auto.components.status.bar.StatusBar.zcode.useWeekCard', 'Use weekly reset')}
+          {t('auto.components.status.bar.StatusBar.zcode.useWeekCard', 'Use weekly reset')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
