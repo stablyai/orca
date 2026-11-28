@@ -130,6 +130,20 @@ describe('a served page while it starts', () => {
     await server.serveBrowserTabs.closesSettled()
     expect(server.savedTabIds()).toEqual([])
   })
+  it('cancels when its tab closes while main is still writing it, and never starts', async () => {
+    const server = windowlessServer()
+    const { start } = manualStart()
+    const release = server.hold()
+    const opening = server.serveBrowserTabs.openThenStart(PAGE, start)
+    expect(server.serveBrowserTabs.isStarting(PAGE.pageId)).toBe(true)
+    // Nothing is saved yet to close, so the close is kept for when the write lands.
+    server.serveBrowserTabs.closed(WT, PAGE.pageId)
+    release()
+    await expect(opening).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+    expect(start).not.toHaveBeenCalled()
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual([])
+  })
 })
 
 describe('closing a served tab', () => {

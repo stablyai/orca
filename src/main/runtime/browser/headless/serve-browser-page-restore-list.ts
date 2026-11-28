@@ -45,6 +45,17 @@ export function startableSavedPages(
 
 export type SavedPartition = { worktreeId: string; session: WorkspaceSessionState }
 
+/** Each named workspace's saved partition, once. */
+export function savedPartitionsOf(
+  worktreeIds: Iterable<string>,
+  session: (worktreeId: string) => WorkspaceSessionState | null
+): SavedPartition[] {
+  return [...new Set(worktreeIds)].flatMap((worktreeId) => {
+    const saved = session(worktreeId)
+    return saved ? [{ worktreeId, session: saved }] : []
+  })
+}
+
 /** Saved web pages, started or not and active or not, whose tab names this profile. */
 export function savedPagesInProfile(
   saved: readonly SavedPartition[],

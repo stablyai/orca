@@ -22,6 +22,7 @@ import {
   type ServeBrowserPageProfile,
   type ServeBrowserPageState
 } from './serve-browser-tab-layout'
+import { StartingServeBrowserPages } from './serve-browser-page-starts'
 import {
   serveBrowserOpenCommand,
   serveBrowserOpenRefusal,
@@ -29,6 +30,7 @@ import {
 } from './serve-browser-page-open'
 import {
   savedPagesInProfile,
+  savedPartitionsOf,
   savedTabProfileIds,
   startableSavedPages,
   unstartedTabInfos,
@@ -58,7 +60,7 @@ export class ServeBrowserTabs {
   ) {}
 
   /** Pages whose tab main wrote and whose page is still starting: listed nowhere until they run. */
-  private readonly starting = new Map<string, Promise<unknown>>()
+  private readonly starting = new StartingServeBrowserPages()
   private readonly closes = new PendingLayoutApplies()
 
   /** Switch-off only: the tab is saved after its page started. */
@@ -92,28 +94,19 @@ export class ServeBrowserTabs {
     }
     if (findSavedBrowserPage(saved, worktreeId, pageId)) {
       // Another screen drew this page from the frame before it ran: it is this page, started once.
-      if (!(await this.start(worktreeId, pageId)) && !this.isRunning(worktreeId, pageId)) {
+      const started = await this.start(worktreeId, pageId)
+      if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
         throw new BrowserError('browser_tab_not_found', `Browser page ${pageId} could not start.`)
       }
       return { browserPageId: pageId }
     }
     // Registered before the write, so no second caller starts it between the write and the start.
-    const running = this.openAndStart(page, applyLayout, start)
-    this.starting.set(pageId, running)
-    try {
-      return await running
-    } finally {
-      this.starting.delete(pageId)
-    }
+    return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start))
   }
 
   /** Whether a page is opening now: it is listed nowhere yet, but callers wait for it. */
   isStarting(pageId: string): boolean {
     return this.starting.has(pageId)
-  }
-
-  private isRunning(worktreeId: string, pageId: string): boolean {
-    return this.deps.livePageIds(worktreeId).has(pageId)
   }
 
   private async openAndStart(
@@ -129,18 +122,28 @@ export class ServeBrowserTabs {
     this.write(worktreeId, (_hostId, next) =>
       withServeBrowserPageRecord(next, page, page.browserTabId ?? pageId)
     )
+    // Closed while main wrote it: the close found nothing to close then, so it closes now.
+    if (this.starting.isCancelled(pageId)) {
+      this.closed(worktreeId, pageId)
+      throw closedWhileOpening()
+    }
     const started = await start().catch(async (error: unknown) => {
       this.closed(worktreeId, pageId)
       throw error
     })
     const session = this.deps.session(worktreeId)
-    if (!session || !findSavedBrowserPage(session, worktreeId, pageId)) {
+    if (
+      this.starting.isCancelled(pageId) ||
+      !session ||
+      !findSavedBrowserPage(session, worktreeId, pageId)
+    ) {
       // Closed while it started: the page goes too, so nothing runs that no tab shows.
+      this.closed(worktreeId, pageId)
       await this.deps
         .backend()
         ?.closeTab(pageId)
         .catch(() => {})
-      throw new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')
+      throw closedWhileOpening()
     }
     return started
   }
@@ -168,6 +171,7 @@ export class ServeBrowserTabs {
 
   /** A closed page's tab, true when one was saved; a page destroyed with the process is not a close. */
   closed(worktreeId: string, pageId: string): boolean {
+    this.starting.cancel(pageId)
     // Drop page facts before main closes the tab layout.
     if (ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.applyLayout) {
       return this.closeThroughLayout(worktreeId, pageId, this.deps.applyLayout)
@@ -232,10 +236,7 @@ export class ServeBrowserTabs {
   }
 
   private savedPartitions(): SavedPartition[] {
-    return [...new Set(this.deps.savedWorktreeIds())].flatMap((worktreeId) => {
-      const session = this.deps.session(worktreeId)
-      return session ? [{ worktreeId, session }] : []
-    })
+    return savedPartitionsOf(this.deps.savedWorktreeIds(), this.deps.session)
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
@@ -358,4 +359,8 @@ export class ServeBrowserTabs {
       return false
     }
   }
+}
+
+function closedWhileOpening(): BrowserError {
+  return new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')
 }
