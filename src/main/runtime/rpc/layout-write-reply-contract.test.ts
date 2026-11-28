@@ -268,22 +268,15 @@ function frameOf(reply: z.infer<typeof Reply>): number {
   return reply.frameSeq ?? -1
 }
 
-/** The reply names a frame that shows everything main committed before it, or is a refusal that changed nothing. */
+/** The reply names a frame that shows everything main committed before it, or is a refusal code that changed nothing. */
 async function expectAnsweredAfterCommit(
   run: (runtime: RpcContext['runtime']) => Promise<unknown>
 ): Promise<'committed' | 'refused'> {
   const fixture = await setupMainOwnedWorkspace({ split: true })
   const watch = watchFrames(fixture.runtime)
   const before = watch.committed()
-  let raw: unknown
-  try {
-    raw = await run(fixture.runtime)
-  } catch (error) {
-    // A thrown refusal is an error the client receives; it must have committed nothing.
-    expect(error).toBeInstanceOf(Error)
-    expect(watch.committed()).toEqual(before)
-    return 'refused'
-  }
+  // layout.apply answers a refusal as a value; a throw is a failed call, never a refusal.
+  const raw = await run(fixture.runtime)
   const reply = Reply.parse(raw)
   expect(watch.shownAt(frameOf(reply))).toEqual(watch.committed())
   if (reply.ok === false) {

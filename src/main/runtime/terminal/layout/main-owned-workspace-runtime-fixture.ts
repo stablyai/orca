@@ -2,7 +2,11 @@
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  CommandOf,
+  LayoutCommand,
+  LayoutRefusalCode
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
@@ -91,6 +95,21 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
             write(change.session)
           }
           return { value: change.value, persist: false }
+        }),
+      applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
+        store.runDurableMutation(() => {
+          const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
+          for (const { hostId, renames } of batches) {
+            for (const rename of renames) {
+              const change = applyCommandToSession(resolveHostId(hostId), current, rename)
+              if (change.session) {
+                write(change.session)
+              } else if (!change.value.ok) {
+                refused.push({ rename, code: change.value.code })
+              }
+            }
+          }
+          return { value: refused, persist: false }
         }),
       getSettings: () => ({}),
       persistPtyBinding: () => true,
