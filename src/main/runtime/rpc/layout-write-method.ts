@@ -7,16 +7,19 @@ import { defineMethod, type RpcTypedMethod } from './core'
 export function defineLayoutWriteMethod<
   TName extends string,
   TSchema extends ZodType | null,
-  TResult extends object
+  TResult extends Promise<object>
 >(
-  spec: Omit<RpcTypedMethod<TName, TSchema, Promise<TResult>>, 'answersLayoutWrite'>
-): RpcTypedMethod<TName, TSchema, Promise<TResult & { frameSeq?: number }>> {
+  spec: Omit<RpcTypedMethod<TName, TSchema, TResult>, 'answersLayoutWrite'>
+): RpcTypedMethod<TName, TSchema, TResult> {
+  const { handler } = spec
   return defineMethod({
     ...spec,
     answersLayoutWrite: true,
     // Switch point: a window-owned build answers as before.
     handler: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (params, ctx) => ctx.runtime.answerLayoutWrite(spec.handler(params, ctx))
-      : spec.handler
+      ? (params, ctx) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply is the handler's result plus frameSeq, which the wire carries and callers may ignore.
+          ctx.runtime.answerLayoutWrite(handler(params, ctx)) as TResult
+      : handler
   })
 }

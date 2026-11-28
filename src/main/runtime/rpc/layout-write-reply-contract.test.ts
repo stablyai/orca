@@ -1,5 +1,6 @@
 // Contract: a reply to a client's layout-changing request names a frame that already shows every committed write, or is a refusal.
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { LayoutApplyParams } from '../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { applyWorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -192,13 +193,10 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
 
 /** The command types `layout.apply` accepts, read from its schema so a new one must be added above. */
 function wireCommandTypes(): string[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema is z.object({ command: z.discriminatedUnion('type', [...]) }); zod records each option's literal in propValues.
-  const command = (
-    LayoutApplyParams as unknown as {
-      shape: { command: { options: { _zod: { propValues: { type: Set<string> } } }[] } }
-    }
-  ).shape.command
-  return command.options.flatMap((option) => [...option._zod.propValues.type]).sort()
+  return LayoutApplyParams.shape.command.options
+    .flatMap((option) => [...(option._zod.propValues?.type ?? [])])
+    .map(String)
+    .sort()
 }
 
 type Layouts = Map<string, PublishedWorkspaceLayout>
@@ -245,29 +243,49 @@ function watchFrames(runtime: Awaited<ReturnType<typeof setupMainOwnedWorkspace>
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the runtime and optional caller fields.
 const contextOf = (runtime: RpcContext['runtime']) => ({ runtime }) as RpcContext
 
-async function call(method: RpcMethod, params: unknown, runtime: RpcContext['runtime']) {
+const Reply = z.looseObject({
+  frameSeq: z.number().int().optional(),
+  ok: z.boolean().optional(),
+  code: z.string().optional()
+})
+
+async function callRaw(
+  method: RpcMethod,
+  params: unknown,
+  runtime: RpcContext['runtime']
+): Promise<unknown> {
   const parsed = method.params ? method.params.parse(params) : undefined
-  return (await method.handler(parsed, contextOf(runtime))) as Record<string, unknown>
+  return method.handler(parsed, contextOf(runtime))
+}
+
+async function call(method: RpcMethod, params: unknown, runtime: RpcContext['runtime']) {
+  return Reply.parse(await callRaw(method, params, runtime))
+}
+
+/** The frame a reply names; every layout-write reply must name one. */
+function frameOf(reply: z.infer<typeof Reply>): number {
+  expect(reply.frameSeq).toBeTypeOf('number')
+  return reply.frameSeq ?? -1
 }
 
 /** The reply names a frame that shows everything main committed before it, or is a refusal that changed nothing. */
 async function expectAnsweredAfterCommit(
-  run: (runtime: RpcContext['runtime']) => Promise<Record<string, unknown>>
+  run: (runtime: RpcContext['runtime']) => Promise<unknown>
 ): Promise<'committed' | 'refused'> {
   const fixture = await setupMainOwnedWorkspace({ split: true })
   const watch = watchFrames(fixture.runtime)
   const before = watch.committed()
-  let reply: Record<string, unknown>
+  let raw: unknown
   try {
-    reply = await run(fixture.runtime)
+    raw = await run(fixture.runtime)
   } catch (error) {
     // A thrown refusal is an error the client receives; it must have committed nothing.
     expect(error).toBeInstanceOf(Error)
     expect(watch.committed()).toEqual(before)
     return 'refused'
   }
-  expect(typeof reply.frameSeq).toBe('number')
-  expect(watch.shownAt(reply.frameSeq as number)).toEqual(watch.committed())
+  const reply = Reply.parse(raw)
+  expect(watch.shownAt(frameOf(reply))).toEqual(watch.committed())
   if (reply.ok === false) {
     expect(typeof reply.code).toBe('string')
     expect(watch.committed()).toEqual(before)
@@ -290,7 +308,7 @@ describe('layout.apply replies', () => {
   it.each(Object.entries(COMMANDS))(
     '%s: names a frame showing the commit, or answers a refusal code',
     async (_type, command) => {
-      await expectAnsweredAfterCommit((runtime) => call(layoutApply, { command }, runtime))
+      await expectAnsweredAfterCommit((runtime) => callRaw(layoutApply, { command }, runtime))
     }
   )
 
@@ -299,7 +317,7 @@ describe('layout.apply replies', () => {
       (['splitPane', 'closePane', 'renameTab', 'setTabProps', 'createTerminalTab'] as const).map(
         (type) =>
           expectAnsweredAfterCommit((runtime) =>
-            call(layoutApply, { command: COMMANDS[type] }, runtime)
+            callRaw(layoutApply, { command: COMMANDS[type] }, runtime)
           )
       )
     )
@@ -394,8 +412,7 @@ describe('RPC methods on the layout surfaces', () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const watch = watchFrames(fixture.runtime)
     const reply = await call(byName(name), params(fixture.handleOf(PTY_A)), fixture.runtime)
-    expect(typeof reply.frameSeq).toBe('number')
-    expect(watch.shownAt(reply.frameSeq as number)).toEqual(watch.committed())
+    expect(watch.shownAt(frameOf(reply))).toEqual(watch.committed())
   })
 
   it('session.tabs.setTabProps names a frame showing the pin', async () => {
@@ -406,9 +423,7 @@ describe('RPC methods on the layout surfaces', () => {
       { worktree: `id:${WS}`, tabId: TAB_ID, isPinned: true },
       fixture.runtime
     )
-    expect(JSON.stringify([...watch.shownAt(reply.frameSeq as number)])).toContain(
-      '"isPinned":true'
-    )
+    expect(JSON.stringify([...watch.shownAt(frameOf(reply))])).toContain('"isPinned":true')
   })
 
   it('a refused request comes back as an error, not a frame', async () => {
@@ -452,7 +467,7 @@ describe('defineLayoutWriteMethod', () => {
       })
     ])[0]!
     const reply = await call(method, undefined, fixture.runtime)
-    expect(JSON.stringify([...watch.shownAt(reply.frameSeq as number)])).toContain('queued')
+    expect(JSON.stringify([...watch.shownAt(frameOf(reply))])).toContain('queued')
   })
 
   it('passes a refusal through as the error it threw', async () => {
