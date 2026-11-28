@@ -16,6 +16,7 @@ import {
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
+import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeRefusal } from './wsl-move-scope'
 
@@ -34,12 +35,8 @@ const RECORD_READS_AT_ONCE = 8
 
 const isWindowsLink = (link: string): boolean => isForeignLink(link, true)
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
 function isMissing(error: unknown): boolean {
-  return errorCode(error) === 'ENOENT'
+  return getErrorCode(error) === 'ENOENT'
 }
 
 /** A worktree record's link; null for an entry Git itself ignores or prunes (no `gitdir`). */
@@ -48,7 +45,7 @@ async function recordLink(entry: string, signal: AbortSignal | undefined): Promi
     return (await readFile(join(entry, 'gitdir'), { encoding: 'utf8', signal })).trim()
   } catch (error) {
     // A stray file in `worktrees/` (ENOTDIR) or an entry with no `gitdir` (ENOENT).
-    if (isMissing(error) || errorCode(error) === 'ENOTDIR') {
+    if (isMissing(error) || getErrorCode(error) === 'ENOTDIR') {
       return null
     }
     throw error
@@ -125,10 +122,11 @@ export async function windowsGitWorktreeVerdict(
   }
   const admin = join(found.commonDir, 'worktrees')
   const entries = await readdir(admin).catch((error: unknown) => {
-    if (isMissing(error)) {
-      return []
+    // Only a listable common directory makes a missing folder a repo without linked worktrees.
+    if (!isMissing(error)) {
+      throw error
     }
-    throw error
+    return readdir(found.commonDir).then(() => [])
   })
   for (let start = 0; start < entries.length; start += RECORD_READS_AT_ONCE) {
     signal?.throwIfAborted()
