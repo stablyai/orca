@@ -1,4 +1,4 @@
-import { tabListOfPty, windowOwns } from '../person/person-workspace-target'
+import { tabListOfPty, toWireTabList, windowOwns } from '../person/person-workspace-target'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
 import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
 import type {
@@ -218,14 +218,23 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       tabs: []
     }
     const changeSequence = ++this.mobileSessionTabsChangeSequence
-    for (const subscription of this.selectMobileSessionTabsListeners(worktreeId)) {
+    // A teammate's own workspace goes out as their Home, to their devices alone.
+    const wire = toWireTabList(removed)
+    const listeners = this.selectMobileSessionTabsListeners(
+      wire.frame.worktree,
+      undefined,
+      undefined,
+      wire.list
+    )
+    for (const subscription of listeners) {
       if (!this.mobileSessionTabListeners.has(subscription)) {
         continue
       }
-      subscription.listener(
-        this.clientSessionTabSelections.project(removed, subscription.clientNavigationId),
-        changeSequence
+      const projected = this.clientSessionTabSelections.project(
+        removed,
+        subscription.clientNavigationId
       )
+      subscription.listener(toWireTabList(projected).frame, changeSequence)
     }
     this.clientHostedPageReconciliation.forgetWorktree(worktreeId)
     this.clientSessionTabSelections.forgetWorktree(worktreeId)

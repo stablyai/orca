@@ -2,6 +2,7 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
 
+import { stampTeammateHomeChat } from '../../../../bots/team-share/bot-share-chats'
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -73,6 +74,8 @@ export function agentLaunchSurfaceFactory(
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
             true)
+      // A teammate's chat in their agent's Home is theirs, as agentSession.create stamps it.
+      await stampTeammateHomeChat(context, `id:${worktreeId}`, sessionId)
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
         ensureHost: async () => {

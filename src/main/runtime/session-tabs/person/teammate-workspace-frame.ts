@@ -77,8 +77,23 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     return ptyId ? this.ptysById.get(ptyId)?.holder : undefined
   }
 
-  /** A worker started in `worktreeId` from a teammate's terminal there joins their own workspace. */
-  terminalHolderIn(handle: string | undefined, worktreeId: string): TeammateTabListKey | undefined {
+  /** A worker started in `worktreeId` from a teammate's chat or terminal there joins their own
+   *  workspace: the chat's person, else the terminal's holder. */
+  workerHolderIn(
+    asker: { person: TabPerson | null; handle: string | undefined },
+    worktreeId: string
+  ): TeammateTabListKey | undefined {
+    const ofChat = asker.person
+      ? holderOfTabList(personTabListOf(this.store?.getBots?.() ?? [], worktreeId, asker.person))
+          .holder
+      : undefined
+    return ofChat ?? this.terminalHolderIn(asker.handle, worktreeId)
+  }
+
+  private terminalHolderIn(
+    handle: string | undefined,
+    worktreeId: string
+  ): TeammateTabListKey | undefined {
     let ptyId: string | null = null
     try {
       ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null

@@ -289,7 +289,7 @@ function workerSurfaceFactory(
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
         effects: args.effects,
-        ...(args.params.from ? { askerHandle: args.params.from } : {})
+        asker: { person: args.coordinatorPerson, handle: args.params.from }
       })
       onTerminalCreation(terminal)
       return {
