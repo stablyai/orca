@@ -46,6 +46,10 @@ function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
   return null
 }
 
+function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
+
 export const graphState = {
   syncScheduled: false,
   syncInFlight: false,
@@ -82,7 +86,7 @@ export const graphState = {
   /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
-  windowViewSources: null as readonly unknown[] | null
+  windowViewSources: noWindowViewSources()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
