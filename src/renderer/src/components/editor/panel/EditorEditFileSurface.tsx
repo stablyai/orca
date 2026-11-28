@@ -364,11 +364,11 @@ export function EditorEditFileSurface({
     />
   ) : isNotebook && mdViewMode === 'rich' ? (
     <IpynbViewer
-      key={activeFile.id}
+      key={JSON.stringify([activeFile.id, viewStateScopeId])}
+      viewId={viewStateScopeId}
+      disk={fileContent}
       content={currentContent}
-      fileId={activeFile.id}
-      filePath={activeFile.filePath}
-      worktreeId={activeFile.worktreeId}
+      file={activeFile}
       scrollCacheKey={`${editorViewStateKey}:notebook`}
       onContentChange={handleContentChange}
       onDirtyStateHint={handleDirtyStateHint}

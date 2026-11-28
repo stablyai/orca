@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
@@ -8,6 +8,7 @@ import {
   monacoTypographyOptions
 } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
+import { EditorCommandOwnerContext } from '../../commands/editor-command-owner-context'
 import { cn } from '@/lib/class-names'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
@@ -45,9 +46,11 @@ export function IpynbMarkdownCell({ source }: { source: string }): React.JSX.Ele
 type IpynbCellSourceProps = {
   /** Null for cells without a stable id, whose position-based key can move to another cell. */
   modelKey: string | null
+  viewId: string
+  activeEditor: React.RefObject<editor.IStandaloneCodeEditor | null>
   cell: IpynbCell
   source: string
-  active: boolean
+  active: { viewState?: editor.ICodeEditorViewState } | null
   onActivate: () => void
   onDeactivate: () => void
   onChange: (source: string) => void
@@ -174,12 +177,16 @@ function IpynbCodePreview({
 
 function IpynbSourceEditor({
   modelKey,
+  viewId,
+  active,
+  activeEditor: editorRef,
   cell,
   source,
   press,
   onDeactivate,
   onChange
 }: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
+  const ownsPane = useContext(EditorCommandOwnerContext)
   const monacoTheme = useMonacoTheme()
   const typography = useEditorTypography()
   // Monaco gets the CSS stack so cells match their DOM previews.
@@ -192,16 +199,12 @@ function IpynbSourceEditor({
     [typography]
   )
   const containerRef = useRef<HTMLDivElement>(null)
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
-  const callbacksRef = useRef({ onChange, onDeactivate })
+  const changeSource = useEffectEvent(onChange)
+  const deactivate = useEffectEvent(onDeactivate)
   const syncingSourceRef = useRef(false)
   const fitHeightRef = useRef<(() => void) | null>(null)
   // The mount-once fit closure must cap height with the live line height, which typography can change.
   const lineHeightRef = useRef(typographyOptions.lineHeight)
-
-  useLayoutEffect(() => {
-    callbacksRef.current = { onChange, onDeactivate }
-  }, [onChange, onDeactivate])
 
   useLayoutEffect(() => {
     monaco.editor.setTheme(monacoTheme)
@@ -268,14 +271,22 @@ function IpynbSourceEditor({
       fitHeight()
     })
     // Restoring view state marks visible lines stable and forces tokenization before the first paint.
-    editorInstance.restoreViewState(editorInstance.saveViewState())
+    editorInstance.restoreViewState(active?.viewState ?? editorInstance.saveViewState())
     const target = press && editorInstance.getTargetAtClientPoint(press.x, press.y)
     if (target?.position) {
       editorInstance.setPosition(target.position)
       // Focus scrolls the notebook to Monaco's hidden input, which stays on line 1 until the caret is rendered.
       editorInstance.render()
     }
-    editorInstance.focus()
+    const focused = document.activeElement
+    if (
+      !active?.viewState ||
+      (ownsPane &&
+        container.checkVisibility({ visibilityProperty: true }) &&
+        (focused === document.body || focused?.getAttribute('data-tab-id') === viewId))
+    ) {
+      editorInstance.focus()
+    }
     if (press?.replayMousePress) {
       // Monaco counts clicks and starts drags from mousedown, so replay the press once the editor has its final size.
       queueMicrotask(() => {
@@ -300,14 +311,18 @@ function IpynbSourceEditor({
     }
     model.onDidChangeContent(() => {
       if (!syncingSourceRef.current) {
-        callbacksRef.current.onChange(model.getValue())
+        changeSource(model.getValue())
       }
     })
-    editorInstance.onDidBlurEditorWidget(() => callbacksRef.current.onDeactivate())
+    editorInstance.onDidBlurEditorWidget(() => {
+      if (document.hasFocus() && !document.activeElement?.hasAttribute('data-tab-id')) {
+        deactivate()
+      }
+    })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
-      () => callbacksRef.current.onDeactivate(),
+      deactivate,
       '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
