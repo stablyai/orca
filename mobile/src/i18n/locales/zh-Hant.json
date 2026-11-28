@@ -2807,11 +2807,8 @@
       "silentName": "Orca 靜音通知"
     },
     "watchPrompt": {
-      "approve": "核准",
-      "deny": "拒絕",
-      "placeholder": "訊息",
-      "reply": "回覆",
-      "send": "傳送"
+      "approve": "僅允許一次",
+      "deny": "拒絕"
     },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "僅在代理程式需要我時",

@@ -2888,11 +2888,8 @@
       "silentName": "Notificaciones silenciosas de Orca"
     },
     "watchPrompt": {
-      "approve": "Aprobar",
-      "deny": "Denegar",
-      "placeholder": "Mensaje",
-      "reply": "Responder",
-      "send": "Enviar"
+      "approve": "Permitir una vez",
+      "deny": "Denegar"
     },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Solo cuando un agente me necesite",
