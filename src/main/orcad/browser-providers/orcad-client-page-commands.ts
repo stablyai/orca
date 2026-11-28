@@ -82,6 +82,11 @@ export function orcadClientPageCommand(
       orcadProfileLabel,
       engineAvailable() ? engineTabs(forward) : null
     )
+  if (name === 'browserOwnListTabs') {
+    // A teammate's own list never reaches the engine.
+    return (...args: Parameters<RuntimeBrowserCommands['browserOwnListTabs']>) =>
+      logicalTabs().browserOwnListTabs(args[0])
+  }
   if (name === 'browserOpenUrlOnClient') {
     return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
       openBrowserUrlOnClient(host, args[0], args[1]?.signal)

@@ -1,3 +1,4 @@
+import { clientPageTab } from './browser-tab-catalog'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import type {
   BrowserTabAnnotationsResult,
@@ -50,6 +51,12 @@ export class RuntimeBrowserTabQueries {
       | 'describeClientHostedBrowserTab'
     >
   ) {}
+
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return { tabs: pages.map((page, index) => ({ ...clientPageTab(page), index })) }
+  }
 
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
     return { tabs: await this.tabsOf({ worktree: params.worktree }) }

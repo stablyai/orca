@@ -2,7 +2,7 @@
 // a paired computer's read and move a server's: the owner's tabs, selection and window never move.
 // Through the real dispatcher, runtime and browser registry; the host's engine and the computer
 // hosting a page are the only stand-ins.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
@@ -198,6 +198,51 @@ describe('a teammate’s tab commands never reach the owner’s tabs', () => {
     expect(
       await answer('mate-desk', 'browser.tabSwitch', { worktree, index: 0, focus: true })
     ).toBe('forbidden')
+    expect(await owners()).toBe(before)
+  })
+
+  it('shows a page of their own list, and its profile, at its index there', async () => {
+    const { worktree, answer, owners, before, opened } = await homeWithEngine(1)
+    for (const params of [{ page: opened[0] }, { worktree, page: opened[0] }]) {
+      expect(JSON.parse(await answer('mate-desk', 'browser.tabShow', params)).tab).toMatchObject({
+        browserPageId: opened[0],
+        index: 0
+      })
+      expect(JSON.parse(await answer('mate-desk', 'browser.tabProfileShow', params))).toMatchObject(
+        { browserPageId: opened[0], profileId: 'default' }
+      )
+    }
+    expect(await owners()).toBe(before)
+  })
+
+  it('reads the notes of the page they name, not their current one', async () => {
+    const { r, worktree, answer, owners, before, opened } = await homeWithEngine(2)
+    await answer('mate-desk', 'browser.tabSwitch', { worktree, index: 0 })
+    const notes = await r
+      .call('mate-desk', 'browser.tabAnnotations', { worktree, page: opened[1] })
+      .then(JSON.stringify, String)
+    expect(notes).toContain('browser_annotations_unavailable')
+    expect(notes).toContain(opened[1])
+    expect(await owners()).toBe(before)
+  })
+
+  it('redraws their own list when they switch', async () => {
+    const { r, worktree, answer, owners, before } = await homeWithEngine(2)
+    const matesFrames = await r.subscribe('mate-phone')
+    const framesBefore = matesFrames.length
+    await answer('mate-desk', 'browser.tabSwitch', { worktree, index: 1 })
+    await chatTabCommandsSettled()
+    expect(matesFrames.length).toBeGreaterThan(framesBefore)
+    expect(await owners()).toBe(before)
+  })
+
+  it('has no current page, never the owner’s, when their list cannot be found', async () => {
+    const { r, answer, owners, before } = await homeWithEngine(1)
+    vi.spyOn(r.runtime['store']!, 'getBots').mockReturnValue([])
+    const current = await answer('mate-desk', 'browser.tabCurrent', {})
+    expect(current).not.toContain('owner-engine')
+    expect(current).toBe('browser_no_tab')
+    vi.restoreAllMocks()
     expect(await owners()).toBe(before)
   })
 })

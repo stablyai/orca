@@ -8,6 +8,8 @@ import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { TEAMMATE_METHOD_CLASS_TABLE, TEAMMATE_METHOD_CLASSES } from './teammate-rules'
 import { TEAMMATE_HANDLER_FILTERED, TEAMMATE_LISTED_METHODS } from './teammate-workspace-lists'
 import { TEAMMATE_CLIENT_EVENT_DECISIONS } from './teammate-client-events'
+import { TEAMMATE_BROWSER_METHODS, teammateBrowserBucket } from './teammate-browser-methods'
+import { OWN_LIST_ANSWERED } from '../../runtime/browser/tabs/teammate-own-tab-list'
 
 const classified = TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
   TEAMMATE_METHOD_CLASS_TABLE[kind].map((name: string) => ({ name, kind }))
@@ -217,5 +219,40 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
     const ambient =
       /getActiveTeammate|runWithActiveTeammate|TeammateHostTabWriteError|admitWritesBy/
     expect(files.filter(({ text }) => ambient.test(text)).map(({ file }) => file)).toEqual([])
+  })
+})
+
+describe('a teammate’s browser methods', () => {
+  const bucketed: string[] = Object.values(TEAMMATE_BROWSER_METHODS).flat()
+
+  it('puts every registered browser method in exactly one bucket, and nothing else', () => {
+    const registered: string[] = ALL_RPC_METHODS.map((method) => method.name).filter((name) =>
+      name.startsWith('browser.')
+    )
+    expect(
+      registered.filter((name) => !bucketed.includes(name)),
+      'bucket these in teammate-browser-methods.ts'
+    ).toEqual([])
+    expect(bucketed.filter((name) => !registered.includes(name))).toEqual([])
+    expect(new Set(bucketed).size).toBe(bucketed.length)
+  })
+
+  it('refuses a browser method the table does not name', () => {
+    expect(teammateBrowserBucket('browser.notYetBucketed')).toBe('refused')
+    expect(teammateBrowserBucket('terminal.list')).toBeUndefined()
+  })
+
+  it('answers every own-list method from the list alone, unary, and refuses what the table does', () => {
+    const ownList: readonly string[] = TEAMMATE_BROWSER_METHODS.ownList
+    expect([...OWN_LIST_ANSWERED].sort()).toEqual([...ownList].sort())
+    const streaming = ALL_RPC_METHODS.filter(
+      (method) => ownList.includes(method.name) && 'stream' in method && method.stream === true
+    )
+    expect(streaming).toEqual([])
+    // Whatever the workspace tier refuses, the browser table refuses too.
+    const refused: readonly string[] = TEAMMATE_BROWSER_METHODS.refused
+    expect(
+      bucketed.filter((name) => classOf.get(name) === 'refused' && !refused.includes(name))
+    ).toEqual([])
   })
 })

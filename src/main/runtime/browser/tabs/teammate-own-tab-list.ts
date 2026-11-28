@@ -1,62 +1,74 @@
-// A teammate's tab commands in their own list in their agent's Home (`browserTabListOf`), answered
-// here alone: the list holds only pages on their computers, which no engine or window holds, so no
-// answer reaches either. Selection moves as a paired computer's does on a server's list; an empty list
-// answers as an empty paired one.
+// A teammate's `ownList` browser methods (`TEAMMATE_BROWSER_METHODS`), answered here alone from their
+// own list in their agent's Home (`browserTabListOf`): it holds only pages on their computers, which no
+// engine or window holds, so no answer reaches either. A list that cannot be resolved answers empty,
+// never the owner's. Selection moves as a paired computer's does on a server's list.
 import { z } from 'zod'
 import type { RpcMethod, RpcStreamingMethod } from '../../rpc/core'
 import { isStreamingMethod } from '../../rpc/core'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
+import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
-import { clientPageTab } from './browser-tab-catalog'
 import { readBrowserTabAnnotations } from './browser-tab-annotations'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 
-type OwnListHost = WeakKey & { notifyBrowserPageList(page: ClientPageList): void }
+type OwnListHost = WeakKey & {
+  /** The list's rows, as this host renders client pages (`RuntimeBrowserCommands`). */
+  browserOwnListTabs(list: string): Promise<BrowserTabListResult>
+  notifyBrowserPageList(page: ClientPageList): void
+}
+type Tab = BrowserTabListResult['tabs'][number]
 
 const Target = z.looseObject({ page: z.string().optional(), index: z.number().optional() })
 
-function listed(host: OwnListHost, list: string) {
-  return getRuntimeBrowserPageRegistry(host)
-    .pagesOf(list)
-    .map((page, index) => ({ page, tab: { ...clientPageTab(page), index } }))
+async function listed(host: OwnListHost, list: string | null): Promise<readonly Tab[]> {
+  return list === null ? [] : (await host.browserOwnListTabs(list)).tabs
 }
 
-function current(host: OwnListHost, list: string) {
-  const selected = listed(host, list).find(({ tab }) => tab.active)
-  if (!selected) {
+async function current(host: OwnListHost, list: string | null): Promise<Tab> {
+  const tab = (await listed(host, list)).find((candidate) => candidate.active)
+  if (!tab) {
     throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
   }
-  return selected.tab
+  return tab
 }
 
-function named(host: OwnListHost, list: string, page: string) {
-  const found = listed(host, list).find(({ tab }) => tab.browserPageId === page)
-  if (!found) {
+async function named(host: OwnListHost, list: string | null, params: unknown): Promise<Tab> {
+  const { page } = Target.parse(params)
+  const tab = (await listed(host, list)).find((candidate) => candidate.browserPageId === page)
+  if (!tab) {
     throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
   }
-  return found.tab
+  return tab
 }
 
 const OWN_LIST_METHODS: Readonly<
-  Record<string, (host: OwnListHost, list: string, params: unknown) => Promise<unknown>>
+  Record<string, (host: OwnListHost, list: string | null, params: unknown) => Promise<unknown>>
 > = {
-  'browser.tabList': async (host, list) => ({ tabs: listed(host, list).map(({ tab }) => tab) }),
-  'browser.tabCurrent': async (host, list) => ({ tab: current(host, list) }),
-  'browser.tabAnnotations': async (host, list, params) => {
-    const { page } = Target.parse(params)
-    const registry = getRuntimeBrowserPageRegistry(host)
-    return readBrowserTabAnnotations(
-      { getRuntimeBrowserPageRegistry: () => registry },
-      page ? named(host, list, page) : current(host, list)
-    )
+  'browser.tabList': async (host, list) => ({ tabs: await listed(host, list) }),
+  'browser.tabCurrent': async (host, list) => ({ tab: await current(host, list) }),
+  'browser.tabShow': async (host, list, params) => ({ tab: await named(host, list, params) }),
+  'browser.tabProfileShow': async (host, list, params) => {
+    const tab = await named(host, list, params)
+    return {
+      browserPageId: tab.browserPageId,
+      worktreeId: tab.worktreeId ?? null,
+      profileId: tab.profileId ?? null,
+      profileLabel: tab.profileLabel ?? null
+    }
   },
+  'browser.tabAnnotations': async (host, list, params) =>
+    readBrowserTabAnnotations(
+      { getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(host) },
+      Target.parse(params).page ? await named(host, list, params) : await current(host, list)
+    ),
   'browser.tabSwitch': async (host, list, params) => {
     const { page, index } = Target.parse(params)
-    const tabs = listed(host, list)
-    const switched = page ? tabs.findIndex(({ tab }) => tab.browserPageId === page) : (index ?? -1)
-    const target = tabs[switched]?.page
+    const tabs = await listed(host, list)
+    const switched = page ? tabs.findIndex((tab) => tab.browserPageId === page) : (index ?? -1)
+    const registry = getRuntimeBrowserPageRegistry(host)
+    const target = tabs[switched] ? registry.getPage(tabs[switched].browserPageId) : undefined
     if (!target) {
       const label = page ? `Browser page ${page}` : `Tab index ${index}`
       throw new BrowserError(
@@ -64,7 +76,6 @@ const OWN_LIST_METHODS: Readonly<
         `${label} out of range (0-${tabs.length - 1})`
       )
     }
-    const registry = getRuntimeBrowserPageRegistry(host)
     registry.activatePage(target.browserPageId, target.placement, activeRpcBrowserPagePicker())
     await publishSwitchedBrowserSessionTab(
       {
@@ -72,24 +83,34 @@ const OWN_LIST_METHODS: Readonly<
         getRuntimeBrowserPageRegistry: () => registry,
         notifyBrowserPageList: (changed) => host.notifyBrowserPageList(changed)
       },
-      { placementKind: 'client', browserPageId: target.browserPageId, worktreeId: list }
+      {
+        placementKind: 'client',
+        browserPageId: target.browserPageId,
+        worktreeId: target.workspaceId
+      }
     )
     return { switched, browserPageId: target.browserPageId }
   }
 }
 
-/** The method as a caller whose call lands in their own list `list` runs it: a tab command is
- *  answered from that list alone; every other method runs as it is. */
+/** An `ownList` method as a teammate runs it: answered from their own list `list` alone, or from an
+ *  empty one when it could not be resolved (null). */
 export function withOwnTabList<M extends RpcMethod | RpcStreamingMethod>(
   method: M,
   host: OwnListHost,
-  list: string
+  list: string | null
 ): M {
   const answer = OWN_LIST_METHODS[method.name]
-  if (!answer || isStreamingMethod(method)) {
+  if (isStreamingMethod(method)) {
     return method
   }
-  const handler: RpcMethod['handler'] = (params) => answer(host, list, params)
+  const handler: RpcMethod['handler'] = (params) =>
+    answer
+      ? answer(host, list, params)
+      : Promise.reject(new BrowserError('browser_tab_not_found', 'Not in this list'))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a unary method's handler is replaced, with one of the same signature.
   return { ...method, handler } as M
 }
+
+/** The `ownList` methods this module answers, for the method table's census. */
+export const OWN_LIST_ANSWERED: ReadonlySet<string> = new Set(Object.keys(OWN_LIST_METHODS))

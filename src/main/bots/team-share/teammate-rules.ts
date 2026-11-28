@@ -152,10 +152,10 @@ const CONDITION_OF = new Map(
   )
 )
 
-/** The workspace and page a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
-export function browserTarget(rawParams: unknown): { worktree?: string; page?: string } {
-  const { worktree, page } = HostWindowParams.safeParse(rawParams).data ?? {}
-  return { ...(worktree ? { worktree } : {}), ...(page ? { page } : {}) }
+/** The workspace a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
+export function browserTarget(rawParams: unknown): { worktree?: string } {
+  const { worktree } = HostWindowParams.safeParse(rawParams).data ?? {}
+  return worktree ? { worktree } : {}
 }
 
 export function reachesHostWindow(

@@ -43,6 +43,17 @@ export class BrowserClientPageQueries {
     private readonly engine: BrowserEngineTabs | null
   ) {}
 
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return {
+      tabs: pages.map((page, index) => ({
+        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
+        index
+      }))
+    }
+  }
+
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
     return this.tabsOf({ worktree: params.worktree })
   }

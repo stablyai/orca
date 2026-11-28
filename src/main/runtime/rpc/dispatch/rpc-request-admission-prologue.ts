@@ -29,6 +29,7 @@ import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/wo
 import { admitBotShareCall } from './bot-share-call-admission'
 import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
+import { teammateBrowserBucket } from '../../../bots/team-share/teammate-browser-methods'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { admitTeammateCall } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
@@ -106,8 +107,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
-    // A browser call's list is resolved once, here: one in their own list never reaches the host's.
-    const admitTeammate = (ownList: string | undefined) => {
+    // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
+    const admitTeammate = (ownList: string | undefined, answersOwnList: boolean) => {
       const inOwnList = ownList !== undefined
       if (
         reachesHostWindow(method.name, admitted.params, {
@@ -134,9 +135,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return answered.then(
         (answer) => {
           if (!('refusal' in answer)) {
-            return ownList === undefined
-              ? answer
-              : { ...answer, method: withOwnTabList(answer.method, runtime, ownList) }
+            return answersOwnList
+              ? { ...answer, method: withOwnTabList(answer.method, runtime, ownList ?? null) }
+              : answer
           }
           reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
@@ -144,12 +145,18 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         (error) => reject(mapDispatcherError(request, meta, error))
       )
     }
-    if (!method.name.startsWith('browser.')) {
-      return admitTeammate(undefined)
+    const bucket = teammateBrowserBucket(method.name)
+    if (bucket === undefined) {
+      return admitTeammate(undefined, false)
     }
-    return runtime
-      .browserTabListOf(browserTarget(admitted.params), callerScope)
-      .then(admitTeammate, (error) => reject(mapDispatcherError(request, meta, error)))
+    if (bucket === 'refused') {
+      reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
+      return reject(errorResponse(request.id, meta, 'forbidden', HOST_WINDOW_REFUSAL))
+    }
+    return runtime.browserTabListOf(browserTarget(admitted.params), callerScope).then(
+      (ownList) => admitTeammate(ownList, bucket === 'ownList'),
+      (error) => reject(mapDispatcherError(request, meta, error))
+    )
   }
   if (peer) {
     return admitResolved(peer)
