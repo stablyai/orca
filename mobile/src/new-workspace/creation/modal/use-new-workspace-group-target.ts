@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
   getRepoExecutionHostId,
@@ -25,13 +25,70 @@ export type NewWorkspaceGroupOption = {
   group: HostProjectGroup
 }
 
-/** New workspace on a project group: its picker rows, the pick, and the folder workspace it creates. */
-export function useNewWorkspaceGroupTarget(args: {
+/** The picker's group rows and the picked one, which decides the form's computer before anything else. */
+export function useNewWorkspaceGroupPick(args: {
   hosts: readonly ProjectAdmissionHost[]
   active: boolean
   repos: readonly MobileWorkspaceRepo[]
-  hostPlatform: NodeJS.Platform | null
+}) {
+  const t = useMobileTranslation()
+  const groups = useHostProjectGroups(args.hosts, args.active)
+  const [pickedKey, setPickedKey] = useState<string | null>(null)
+  const { repos } = args
+  // Counted once per listing, not per render: typing in the form re-renders it.
+  const options = useMemo<NewWorkspaceGroupOption[]>(() => {
+    const counts = new Map<string, number>()
+    for (const repo of repos) {
+      if (repo.projectGroupId) {
+        const key = `${getRepoExecutionHostId(repo)}\n${repo.projectGroupId}`
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+    }
+    return groups.map((entry) => {
+      const hostId = entry.host.executionHost ?? LOCAL_EXECUTION_HOST_ID
+      const count = counts.get(`${hostId}\n${entry.group.id}`) ?? 0
+      return {
+        id: `group:${entry.key}`,
+        label: entry.group.name,
+        detail:
+          count === 1
+            ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
+            : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count }),
+        group: entry
+      }
+    })
+  }, [groups, repos, t])
+  const selected = groups.find((entry) => entry.key === pickedKey) ?? null
+  return {
+    options,
+    selected,
+    selectedOptionId: selected ? `group:${selected.key}` : null,
+    pick: (group: HostProjectGroup) => setPickedKey(group.key),
+    clear: () => setPickedKey(null)
+  }
+}
+
+/** Where a group's workspace runs, named as the Run on row names a repo's. */
+export function groupRunTarget(
+  group: HostProjectGroup,
+  hostPlatform: NodeJS.Platform | null,
   hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
+) {
+  return getNewWorkspaceRunTarget(
+    {
+      id: group.group.id,
+      displayName: group.group.name,
+      path: group.group.parentPath ?? '',
+      ...(group.host.executionHost ? { executionHostId: group.host.executionHost } : {})
+    },
+    hostPlatform,
+    hostLabelById
+  )
+}
+
+/** Creates the picked group's folder workspace; never resent, since each create makes a new one. */
+export function useGroupWorkspaceCreate(args: {
+  group: HostProjectGroup | null
   name: string
   agent: TuiAgent | '__blank__'
   setError: (error: string) => void
@@ -43,51 +100,18 @@ export function useNewWorkspaceGroupTarget(args: {
   ) => void
   onClose: () => void
 }) {
-  const t = useMobileTranslation()
-  const groups = useHostProjectGroups(args.hosts, args.active)
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const selected = groups.find((entry) => entry.key === pickedKey) ?? null
-  const options: NewWorkspaceGroupOption[] = groups.map((entry) => {
-    const hostId = entry.host.executionHost ?? LOCAL_EXECUTION_HOST_ID
-    const count = args.repos.filter(
-      (repo) => repo.projectGroupId === entry.group.id && getRepoExecutionHostId(repo) === hostId
-    ).length
-    return {
-      id: `group:${entry.key}`,
-      label: entry.group.name,
-      detail:
-        count === 1
-          ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
-          : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count }),
-      group: entry
-    }
-  })
-  const runTarget = selected
-    ? {
-        ...getNewWorkspaceRunTarget(
-          {
-            id: selected.group.id,
-            displayName: selected.group.name,
-            path: selected.group.parentPath ?? '',
-            ...(selected.host.executionHost ? { executionHostId: selected.host.executionHost } : {})
-          },
-          args.hostPlatform,
-          args.hostLabelById
-        )
-      }
-    : null
-
   async function create(): Promise<void> {
-    if (!selected || creating) {
+    const { group } = args
+    if (!group || creating) {
       return
     }
     setCreating(true)
     args.setError('')
     try {
       const result = await createGroupWorkspace({
-        client: selected.host.client,
-        projectGroupId: selected.group.id,
+        client: group.host.client,
+        projectGroupId: group.group.id,
         name: args.name.trim(),
         agent: args.agent === '__blank__' ? null : args.agent
       })
@@ -99,20 +123,10 @@ export function useNewWorkspaceGroupTarget(args: {
       }
       triggerSuccess()
       args.onClose()
-      args.onCreated(result.worktreeId, result.name, result.warning, selected.host.executionHost)
+      args.onCreated(result.worktreeId, result.name, result.warning, group.host.executionHost)
     } finally {
       setCreating(false)
     }
   }
-
-  return {
-    options,
-    selected,
-    selectedOptionId: selected ? `group:${selected.key}` : null,
-    runTarget,
-    creating,
-    pick: (group: HostProjectGroup) => setPickedKey(group.key),
-    clear: () => setPickedKey(null),
-    create
-  }
+  return { creating, create }
 }

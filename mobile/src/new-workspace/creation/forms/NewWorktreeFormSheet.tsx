@@ -68,6 +68,8 @@ export function NewWorktreeFormSheet(props: {
   error: string
   creating: boolean
   canCreate: boolean
+  /** False for a group's workspace, which takes no branch, note or repo setup. */
+  optionsAvailable: boolean
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
@@ -200,23 +202,25 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             />
           </ListGroup>
 
-          <NewWorktreeFormOptions
-            expanded={props.showAdvanced}
-            composer={props.composer}
-            selectedRepoIsGit={props.selectedRepoIsGit}
-            note={props.note}
-            setupCommand={props.setupCommand}
-            setupSource={props.setupSource}
-            setupRunPolicy={props.setupRunPolicy}
-            setupDecisionChoice={props.setupDecisionChoice}
-            runSetup={props.runSetup}
-            waitForSetup={props.waitForSetup}
-            onExpandedChange={props.onShowAdvancedChange}
-            onNoteChange={props.onNoteChange}
-            onSetupDecisionChange={props.onSetupDecisionChange}
-            onRunSetupChange={props.onRunSetupChange}
-            onWaitForSetupChange={props.onWaitForSetupChange}
-          />
+          {props.optionsAvailable ? (
+            <NewWorktreeFormOptions
+              expanded={props.showAdvanced}
+              composer={props.composer}
+              selectedRepoIsGit={props.selectedRepoIsGit}
+              note={props.note}
+              setupCommand={props.setupCommand}
+              setupSource={props.setupSource}
+              setupRunPolicy={props.setupRunPolicy}
+              setupDecisionChoice={props.setupDecisionChoice}
+              runSetup={props.runSetup}
+              waitForSetup={props.waitForSetup}
+              onExpandedChange={props.onShowAdvancedChange}
+              onNoteChange={props.onNoteChange}
+              onSetupDecisionChange={props.onSetupDecisionChange}
+              onRunSetupChange={props.onRunSetupChange}
+              onWaitForSetupChange={props.onWaitForSetupChange}
+            />
+          ) : null}
 
           {props.error && branchChoiceNeedsNewerHost(props.error, t) ? (
             <ListGroup>

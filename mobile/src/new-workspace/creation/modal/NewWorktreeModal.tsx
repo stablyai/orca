@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -48,13 +44,8 @@ import {
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import { useNewWorkspaceGroupTarget } from './use-new-workspace-group-target'
-
-/** The server a repo runs on; undefined for the desktop's own (local, SSH, folder). */
-function serverOf(repo: MobileWorkspaceRepo): `runtime:${string}` | undefined {
-  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
-  return host?.kind === 'runtime' ? host.id : undefined
-}
+import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
+import { resolveFormHost, serverOf } from './new-workspace-form-host'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
@@ -106,9 +97,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         }
       : {})
   })
-  // Route picked-repo operations to its host; desktop settings/accounts stay on desktop.
-  const repoServer = selectedRepo ? serverOf(selectedRepo) : undefined
-  const client = repoServer ? (serverClients?.get(repoServer) ?? null) : desktopClient
   const navigation = useNewWorktreeDrawerNavigation(visible)
   // A folder's form adds to that folder's repos only, so it offers no new project.
   const addProject = useNewWorkspaceAddProject({
@@ -121,8 +109,18 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     // An added project is picked as a picker pick is, dropping a source from another repo.
     admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
     relist,
+    repos: allRepos,
     drawerView: navigation.formContentView,
     transitionDrawer: navigation.transitionDrawer
+  })
+  const { groupPick } = addProject
+  // A picked group's workspace opens its folder on the group's computer: a name, no source, no repo setup.
+  const group = groupPick.selected
+  const { repoServer, client } = resolveFormHost({
+    group,
+    selectedRepo,
+    serverClients,
+    desktopClient
   })
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
   // because the tablet sidebar's native host list has no shell to bind it.
@@ -142,14 +140,17 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
   const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
-  const selectedRepoConnectionId = selectedRepo?.connectionId ?? null
+  const selectedRepoConnectionId = group ? null : (selectedRepo?.connectionId ?? null)
   const executionTarget = useNewWorkspaceExecutionTarget({
     client,
     connectionId: selectedRepoConnectionId,
-    repoId: selectedRepo?.id,
+    repoId: group ? undefined : selectedRepo?.id,
     visible
   })
-  const setupScript = useNewWorkspaceSetupScript({ client, selectedRepo })
+  const setupScript = useNewWorkspaceSetupScript({
+    client,
+    selectedRepo: group ? null : selectedRepo
+  })
   // A kept note opens Options until the user folds them, so it isn't sent unseen.
   const [noteOptions, setNoteOptions] = useState<'closed' | 'open' | 'folded'>('closed')
   if (note && noteOptions === 'closed') {
@@ -242,20 +243,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       : {})
   })
 
-  const groupTarget = useNewWorkspaceGroupTarget({
-    hosts: addProject.hosts,
-    active: visible && !folderLaunch,
-    repos: allRepos,
-    hostPlatform,
-    hostLabelById,
+  const groupCreate = useGroupWorkspaceCreate({
+    group,
     name: composer.name,
     agent: agentSelection.selectedAgent.id,
     setError,
     onCreated,
     onClose
   })
-  // A group's workspace opens its folder: a name, no source, no repo setup.
-  const group = groupTarget.selected
   const sourceAvailability: SmartModeAvailabilityInput = {
     textOnly: group != null || (selectedRepo != null && !selectedRepoIsGit),
     tasksSupported,
@@ -304,7 +299,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
 
   function selectRepo(repo: MobileWorkspaceRepo, clearRepoScopedSource: boolean): void {
-    groupTarget.clear()
+    groupPick.clear()
     const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
     setSelectedRepo(repo)
     if (
@@ -334,16 +329,16 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         visible={navigation.formSheetVisible}
         interactive={navigation.formSheetInteractive}
         loading={loading}
-        hasRepos={repos.length > 0}
+        hasRepos={repos.length > 0 || groupPick.options.length > 0}
         loadError={loadError}
         onRetryLoad={retryLoad}
         addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={group ? { label: group.group.name } : selectedProject}
-        runTarget={groupTarget.runTarget ?? selectedRunTarget}
+        runTarget={group ? groupRunTarget(group, hostPlatform, hostLabelById) : selectedRunTarget}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
-        selectedRepoConnectionId={group ? null : selectedRepoConnectionId}
+        selectedRepoConnectionId={selectedRepoConnectionId}
         selectedRepoName={
           selectedRepo?.displayName ??
           t('components.newWorktreeModal.remoteRepository', 'Remote repository')
@@ -353,15 +348,16 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         selectedAgent={agentSelection.selectedAgent}
         showAdvanced={showOptions}
         note={note}
-        setupCommand={group ? null : setupScript.setupCommand}
-        setupSource={group ? null : setupScript.setupSource}
+        setupCommand={setupScript.setupCommand}
+        setupSource={setupScript.setupSource}
         setupRunPolicy={setupScript.setupRunPolicy}
         setupDecisionChoice={setupScript.setupDecisionChoice}
         runSetup={setupScript.runSetup}
         waitForSetup={setupScript.waitForSetup}
         error={error}
-        creating={createSubmit.creating || groupTarget.creating}
-        canCreate={group ? !groupTarget.creating : canCreate}
+        creating={createSubmit.creating || groupCreate.creating}
+        canCreate={group ? !groupCreate.creating : canCreate}
+        optionsAvailable={!group}
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
         onOpenProject={() => openPicker('project')}
@@ -380,7 +376,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onSetupDecisionChange={setupScript.setSetupDecisionChoice}
         onRunSetupChange={setupScript.setRunSetup}
         onWaitForSetupChange={setupScript.setWaitForSetup}
-        onCreate={() => void (group ? groupTarget.create() : createSubmit.create())}
+        onCreate={() => void (group ? groupCreate.create() : createSubmit.create())}
       />
 
       <NewWorktreeModalDrawers
@@ -396,8 +392,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         jiraSites={runtime.jiraConnection.sites}
         sshReady={!executionTarget.sshGate.requiresConnection}
         projectPickerItems={projectPickerItems}
-        groupPickerItems={groupTarget.options}
-        selectedProjectId={groupTarget.selectedOptionId ?? selectedProjectId}
+        groupPickerItems={groupPick.options}
+        selectedProjectId={groupPick.selectedOptionId ?? selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
         pickerAgentOptions={agentSelection.pickerAgentOptions}
         selectedAgent={agentSelection.selectedAgent}
@@ -405,7 +401,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
         onRepoChange={(repo) => selectRepo(repo, true)}
-        onGroupChange={groupTarget.pick}
+        onGroupChange={groupPick.pick}
         onAgentChange={(agent) => {
           agentSelection.setAgentOverridden(true)
           agentSelection.setSelectedAgent(agent)
