@@ -102,13 +102,16 @@ export function failedPrecheckResult(
   })
 }
 
+const POSIX_FORCE_KILL_AFTER_MS = 2_000
+const POSIX_GROUP_CHECK_MS = 100
+
 export function killLocalPrecheckProcessTree(
   child: Pick<ChildProcess, 'pid' | 'kill'> & TaskkillRoot
-): ReturnType<typeof setTimeout> | null {
+): void {
   const pid = child.pid
   if (!pid) {
     child.kill()
-    return null
+    return
   }
 
   if (process.platform === 'win32') {
@@ -122,7 +125,7 @@ export function killLocalPrecheckProcessTree(
       })
     ) {
       child.kill()
-      return null
+      return
     }
     // Shell prechecks can leave descendants running after the root exits.
     void runWindowsTaskkillTree(pid, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS, child).then(
@@ -132,7 +135,7 @@ export function killLocalPrecheckProcessTree(
         }
       }
     )
-    return null
+    return
   }
 
   try {
@@ -141,15 +144,23 @@ export function killLocalPrecheckProcessTree(
     child.kill()
   }
 
-  const forceKillTimer = setTimeout(() => {
+  // A member that ignored SIGTERM gets SIGKILL, but a group already gone never does: its id may name another group by then.
+  let checksLeft = POSIX_FORCE_KILL_AFTER_MS / POSIX_GROUP_CHECK_MS
+  const escalate = (): void => {
+    if (!processGroupExists(pid)) {
+      return
+    }
+    if (--checksLeft > 0) {
+      setTimeout(escalate, POSIX_GROUP_CHECK_MS).unref?.()
+      return
+    }
     try {
       process.kill(-pid, 'SIGKILL')
     } catch {
       /* Ignore errors from the final best-effort group kill. */
     }
-  }, 2000)
-  forceKillTimer.unref?.()
-  return forceKillTimer
+  }
+  setTimeout(escalate, POSIX_GROUP_CHECK_MS).unref?.()
 }
 
 function runLocalPrecheck(
@@ -164,7 +175,6 @@ function runLocalPrecheck(
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
-    let forceKillTimer: ReturnType<typeof setTimeout> | null = null
 
     const child = spawn(precheck.command, {
       cwd: target.cwd,
@@ -183,11 +193,6 @@ function runLocalPrecheck(
         clearTimeout(timeout)
         timeout = null
       }
-      // A group member that ignored SIGTERM outlives the root's exit; its SIGKILL stays due until the group is gone.
-      if (forceKillTimer && !(child.pid && processGroupExists(child.pid))) {
-        clearTimeout(forceKillTimer)
-        forceKillTimer = null
-      }
       resolve(
         createPrecheckResult({
           precheck,
@@ -203,7 +208,7 @@ function runLocalPrecheck(
 
     timeout = setTimeout(() => {
       timedOut = true
-      forceKillTimer = killLocalPrecheckProcessTree(child)
+      killLocalPrecheckProcessTree(child)
       // Descendants a tree kill missed can hold the pipes, so close may never come; the root's exit ends it.
       const settleOnExit = (): void => {
         child.stdout?.destroy()

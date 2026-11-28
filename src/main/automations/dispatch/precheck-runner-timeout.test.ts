@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { processGroupExists } from '@orca/process-host/process-tree-termination'
 import { runAutomationPrecheck } from './precheck-runner'
 
 const directories: string[] = []
@@ -95,6 +96,63 @@ it.skipIf(process.platform === 'win32')(
     expect(pid).toBeGreaterThan(0)
     expect(JSON.stringify(result)).toContain('Precheck timed out after 5s.')
     await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 10_000, interval: 100 })
+  },
+  30_000
+)
+
+// A member of the root's group ignores SIGTERM and keeps the pipes, then leaves on its own once
+// released. Paths are passed as arguments, so the script needs no escaping.
+const GROUP_MEMBER_LEAVING_ON_RELEASE = `
+const { spawn } = require('node:child_process')
+const [ready, release] = process.argv.slice(2)
+const member = spawn(
+  process.execPath,
+  ['-e', [
+    "const fs = require('node:fs')",
+    "process.on('SIGTERM', () => {})",
+    'fs.writeFileSync(process.argv[1], "")',
+    'setInterval(() => fs.existsSync(process.argv[2]) && process.exit(0), 20)'
+  ].join(';'), ready, release],
+  { stdio: 'inherit' }
+)
+member.unref()
+`
+
+// Real shell and node launches; fake timers stand in for the timeout and the SIGKILL escalation.
+it.skipIf(process.platform === 'win32')(
+  'never SIGKILLs a group id once the group it named is gone',
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
+    directories.push(directory)
+    const [script, ready, release] = ['member.cjs', 'ready', 'release'].map((name) =>
+      join(directory, name)
+    )
+    writeFileSync(script, GROUP_MEMBER_LEAVING_ON_RELEASE)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const kill = vi.spyOn(process, 'kill')
+    try {
+      const result = runAutomationPrecheck({
+        precheck: {
+          command: `"${process.execPath}" "${script}" "${ready}" "${release}"`,
+          timeoutSeconds: 60
+        },
+        target: { type: 'local', cwd: tmpdir() }
+      })
+      await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 10_000 })
+      vi.advanceTimersByTime(60_000)
+      expect(JSON.stringify(await result)).toContain('Precheck timed out after 60s.')
+      const group = Number(kill.mock.calls.find(([, signal]) => signal === 'SIGTERM')?.[0])
+      strays.push(group)
+      expect(group).toBeLessThan(0)
+
+      writeFileSync(release, '')
+      await vi.waitFor(() => expect(processGroupExists(-group)).toBe(false), { timeout: 10_000 })
+      vi.advanceTimersByTime(5_000)
+      expect(kill).not.toHaveBeenCalledWith(group, 'SIGKILL')
+    } finally {
+      kill.mockRestore()
+      vi.useRealTimers()
+    }
   },
   30_000
 )
