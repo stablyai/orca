@@ -20,6 +20,14 @@ export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]
     .join('\n')
 }
 
+/** A card's post-edit text, for its copy button: the +/- gutter is display-only, like editor diffs. */
+export function nativeChatEditFileCopyText(lines: readonly NativeChatEditLine[]): string {
+  return lines
+    .filter((line) => line.kind === 'add' || line.kind === 'context')
+    .map((line) => line.text)
+    .join('\n')
+}
+
 const normalizedEdits = new WeakMap<
   NativeChatBlock,
   {

@@ -5,7 +5,7 @@ import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwn
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
-import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { nativeChatEditFileCopyText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
   nativeChatEditGutterChars,
@@ -214,7 +214,7 @@ export function MobileNativeChatDiffCard({
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const hasBody = file.lines.length > 0
-  const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
+  const copyText = useMemo(() => nativeChatEditFileCopyText(file.lines), [file.lines])
   const chatOpenFile = useMobileNativeChatOpenFile()
   const openFile =
     file.changeKind === 'deleted' || !chatOpenFile ? undefined : () => chatOpenFile(file.path)
@@ -322,7 +322,7 @@ export function MobileNativeChatDiffBody({
 }): React.JSX.Element {
   const frame = useThemedStyles(frameStylesSheet)
   const t = useMobileTranslation()
-  const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
+  const copyText = useMemo(() => nativeChatEditFileCopyText(file.lines), [file.lines])
   // Copy sits on the diff it copies, so opening the row never moves its counts or chevron.
   return (
     <View style={frame.diffFrame}>
