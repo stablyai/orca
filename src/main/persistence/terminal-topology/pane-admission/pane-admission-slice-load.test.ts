@@ -177,7 +177,72 @@ function withPair(session: WorkspaceSessionState): WorkspaceSessionState {
 }
 
 /** Commands main applies on a sliced load (main-owned layouts only). */
+const editorOpen = (
+  workspace: string,
+  filePath: string,
+  extra: Partial<CommandOf<'openEditorTab'>> = {}
+): CommandOf<'openEditorTab'> => ({
+  type: 'openEditorTab',
+  workspace,
+  fileId: filePath,
+  contentType: 'editor',
+  file: {
+    filePath,
+    relativePath: filePath.split('/').pop()!,
+    language: 'typescript'
+  },
+  ...extra
+})
+
 const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
+  [
+    'a new editor tab',
+    (s) => apply(s, editorOpen(key(40), '/fleet/w40/new.ts', { tabId: 'e-new' }))
+  ],
+  [
+    'an editor open of a file the group already shows',
+    (s) => apply(s, editorOpen(key(40), '/fleet/w40/app.ts', { tabId: 'e-again' }))
+  ],
+  [
+    'a preview open replacing the group’s preview',
+    (s) => apply(s, editorOpen(key(41), '/fleet/w41/next.ts', { tabId: 'e-next', preview: true }))
+  ],
+  [
+    'a pinning open of the previewed file',
+    (s) => apply(s, editorOpen(key(41), '/fleet/w41/peek.ts'))
+  ],
+  [
+    'an editor open whose drawn id another workspace holds',
+    (s) => apply(s, editorOpen(key(40), '/fleet/w40/other.ts', { tabId: 't3' }))
+  ],
+  [
+    'an editor open into a new group',
+    (s) =>
+      apply(
+        s,
+        editorOpen(key(40), '/fleet/w40/side.ts', {
+          tabId: 'e-side',
+          groupId: 'group-side',
+          split: { besideGroupId: 'group-t40', direction: 'right' }
+        })
+      )
+  ],
+  [
+    'an editor open into a new group whose id another workspace holds',
+    (s) =>
+      apply(
+        s,
+        editorOpen(key(40), '/fleet/w40/side.ts', {
+          tabId: 'e-side',
+          groupId: 'group-t3',
+          split: { besideGroupId: 'group-t40', direction: 'right' }
+        })
+      )
+  ],
+  [
+    'a promoted preview',
+    (s) => apply(s, { type: 'promotePreviewTab', workspace: key(41), tabId: 'e41' })
+  ],
   [
     'a tab rename',
     (s) =>

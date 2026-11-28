@@ -1,5 +1,5 @@
 // The ids a layout command names, so main loads only the workspaces it can read. Null keeps a whole-partition load:
-// a command that reads ids the slice does not tie (browser pages, editor files, live terminals) or several workspaces.
+// a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -49,6 +49,16 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
             leafIds: [command.leafId],
             groupIds: [command.groupId, command.split?.besideGroupId]
           }
+    // An editor open reads its own workspace's files and checks its drawn id against every workspace's tabs.
+    case 'openEditorTab':
+      return {
+        workspace,
+        tabIds: [command.tabId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
+      }
+    case 'promotePreviewTab':
+      return { workspace, tabIds: [command.tabId], leafIds: [] }
     case 'applyDefaultTabs':
     case 'closeBrowserPage':
     case 'movePaneToNewTab':
@@ -56,10 +66,8 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'openAgentSessionTab':
     case 'openBrowserPage':
     case 'openBrowserTab':
-    case 'openEditorTab':
     case 'openRoomTab':
     case 'openSimulatorTab':
-    case 'promotePreviewTab':
     case 'releasePaneTerminal':
     case 'renameEditorFiles':
     case 'replaceTabContent':
