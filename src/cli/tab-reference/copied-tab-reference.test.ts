@@ -158,3 +158,21 @@ describe('copied chat tab ids', () => {
     expect(call).not.toHaveBeenCalled()
   })
 })
+
+describe('copied terminal tab ids as a recipient', () => {
+  it('name --to in the recovery steps for a split tab', async () => {
+    const { client } = clientReturning(inventory)
+    await expect(resolveRecipientReference(client, SPLIT_TAB)).rejects.toMatchObject({
+      code: 'invalid_argument',
+      data: { nextSteps: ['--to term_a', '--to term_b'] }
+    })
+  })
+
+  it('are left to another server to map, without listing this Orca', async () => {
+    const { client, call } = clientReturning(inventory)
+    await expect(resolveRecipientReference(client, TERMINAL_TAB, { remote: true })).resolves.toBe(
+      TERMINAL_TAB
+    )
+    expect(call).not.toHaveBeenCalled()
+  })
+})
