@@ -121,8 +121,20 @@ export type ClaudeGenerationAttempt = {
   omitSessionPersistence: boolean
 }
 
+/** Drop the generated flag after `-p` once. A later copy can be a user argument value. */
 export function withoutClaudeSessionPersistence<T>(args: readonly T[]): T[] {
-  return args.filter((arg) => arg !== CLAUDE_NO_SESSION_PERSISTENCE_ARG)
+  const next: T[] = []
+  let skipped = false
+  for (let index = 0; index < args.length; index += 1) {
+    const previous: unknown = args[index - 1]
+    const current: unknown = args[index]
+    if (!skipped && previous === '-p' && current === CLAUDE_NO_SESSION_PERSISTENCE_ARG) {
+      skipped = true
+      continue
+    }
+    next.push(args[index])
+  }
+  return next
 }
 
 /** Text generation also steps down once to legacy tool syntax; both steps are one-way, so either survives the other. */

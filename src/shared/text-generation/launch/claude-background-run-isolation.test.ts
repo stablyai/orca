@@ -31,6 +31,9 @@ describe('Claude one-shot session persistence', () => {
       'sonnet'
     ])
     expect(
+      withoutClaudeSessionPersistence(['-p', SESSION_FLAG, '--append-system-prompt', SESSION_FLAG])
+    ).toEqual(['-p', '--append-system-prompt', SESSION_FLAG])
+    expect(
       withoutClaudeSessionPersistence(['-p', { value: 'Name this chat', literal: true }])
     ).toEqual(['-p', { value: 'Name this chat', literal: true }])
   })
