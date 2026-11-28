@@ -114,7 +114,7 @@ export function createTabPinActions(
     pinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
       // Switch point: main pins its copy and its frame draws it, else this window's copy is all there is.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendPinned(tabId, true)) {
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN || opts?.layoutOwnerHandled || !sendPinned(tabId, true)) {
         pinTabHere(tabId)
       }
       if (exists && opts?.recordInteraction !== false) {
@@ -124,7 +124,7 @@ export function createTabPinActions(
 
     unpinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendPinned(tabId, false)) {
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN || opts?.layoutOwnerHandled || !sendPinned(tabId, false)) {
         unpinTabHere(tabId)
       }
       if (exists && opts?.recordInteraction !== false) {
