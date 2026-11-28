@@ -99,7 +99,11 @@ it('lands the workers of a chat a teammate creates in their Home in their own li
 
 /** A chat attached at a location the caller names, as a phone's create and `agentSession.ensure`
  *  send it, signed as the client signs it. */
-function attachAt(sessionId: string, workspaceId: string) {
+function attachAt(
+  sessionId: string,
+  workspaceId: string,
+  expectedRuntimeFence: number | null = null
+) {
   const fields = {
     location: { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'folder' },
     provider: 'codex',
@@ -111,13 +115,13 @@ function attachAt(sessionId: string, workspaceId: string) {
   const payloadFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId,
-    fields: { ...fields, expectedRuntimeFence: null }
+    fields: { ...fields, expectedRuntimeFence }
   })
   return {
     envelope: {
       sessionId,
       clientOperationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`,
-      expectedRuntimeFence: null,
+      expectedRuntimeFence,
       payloadFingerprint
     },
     ...fields
@@ -169,6 +173,10 @@ it('never stamps an owner’s old Home chat a teammate attaches to, so its worke
   })
 
   expect(readBotConversationActsFor(r.runtime, O)).toBeUndefined()
+  // A fenced call founds nothing, so it stamps nothing, even for a chat that is not there yet.
+  const unfounded = randomUUID()
+  await r.call('mate-desk', 'agentSession.ensure', attachAt(unfounded, r.workspace, 1))
+  expect(readBotConversationActsFor(r.runtime, unfounded)).toBeUndefined()
   const worker = (await startWorker(r, sessionCreator(O))).sessionId
   expect(await r.hostChats()).toContain(worker)
   expect(r.host.isSessionTabVisible(worker)).toBe(true)
