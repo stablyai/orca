@@ -215,6 +215,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
                   openCodeGoApiKeyReadSkipped
               },
               cookie,
+              force: options?.force,
               workspaceIdOverride: workspaceIdOverride || undefined,
               networkProxySettings: this.networkProxySettingsResolver?.(),
               signal
