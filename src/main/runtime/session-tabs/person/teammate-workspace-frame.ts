@@ -2,11 +2,9 @@
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import {
-  physicalWorkspaceOf,
-  isPersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
+import { isTeammatePty } from '../../terminal/records/pty-audience'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
@@ -35,7 +33,7 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
   }): string | undefined | null {
     const pty = this.getPtyRecordForPaneKey(row.paneKey)
     if (pty) {
-      return isPersonWorkspaceKey(pty.worktreeId) ? pty.worktreeId : row.worktreeId
+      return isTeammatePty(pty.ptyId, pty) ? pty.worktreeId : row.worktreeId
     }
     if (structuredAgentSessionIdOfTab(parsePaneKey(row.paneKey)?.tabId ?? '') !== null) {
       return row.worktreeId

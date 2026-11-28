@@ -15,7 +15,17 @@ describe('person workspace key', () => {
     expect(homeOfPersonWorkspace(key)).toBe('folder:home:1%2')
     expect(personWorkspaceKey({ ...ref, accountId: 'usr_mate' })).not.toBe(key)
     expect(parseWorkspaceKey(key)).toBeNull()
-    for (const malformed of ['person:a:b', 'person:a::c', 'person:%E0:b:c', 'folder:a', 'a:b:c']) {
+    // Only what personWorkspaceKey writes: a text that starts like one, or a session id, is not one.
+    for (const malformed of [
+      'person:a:b',
+      'person:a::c',
+      'person:%E0:b:c',
+      'folder:a',
+      'a:b:c',
+      'person:a:b:c d',
+      'person:a:b:c\nmore text',
+      `${key}@@serve-1`
+    ]) {
       expect(isPersonWorkspaceKey(malformed)).toBe(false)
     }
   })

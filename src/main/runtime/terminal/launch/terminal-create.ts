@@ -66,10 +66,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       const agentOpts = await this.resolveAgentTerminalCreateOptions(workspace, opts)
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
-      const launchOpts = heldTerminalCreate(
-        { id: list, connectionId: workspace.connectionId },
-        agentOpts
-      )
+      const launchOpts = heldTerminalCreate({ id: list }, agentOpts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       const initialSize = this.terminalCreateFirstSize(list, opts, launchOpts.targetGroupId)

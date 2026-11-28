@@ -1,4 +1,4 @@
-import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { isOwnerFiled } from '../../runtime/terminal/records/pty-audience'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
@@ -289,7 +289,7 @@ export class AgentTransitionDetector {
     const filed = change.workspace?.worktreeId
     const hostList =
       structuredAgentSessionIdOfTab(parsePaneKey(change.paneKey)?.tabId ?? '') !== null ||
-      (filed !== undefined && !isPersonWorkspaceKey(filed))
+      (filed !== undefined && isOwnerFiled(filed))
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue

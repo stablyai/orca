@@ -1,7 +1,5 @@
-import {
-  isPersonWorkspaceKey,
-  physicalWorkspaceOf
-} from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isTeammatePty } from '../records/pty-audience'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { OrcaRuntimeWithPtyControllerInventoryListing } from './pty-controller-inventory-listing'
 
@@ -117,19 +115,12 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         parseAppSshPtyId(session.id)?.connectionId ??
         (typeof connectionId === 'string' ? connectionId : null)
       const inferredWorktreeId = inferWorktreeIdFromPtyId(session.id)
-      const recordedPty = this.ptysById.get(session.id)
-      // A teammate's terminal stays theirs, whatever its id or the daemon says (one minted in the
-      // Home by an older build, one on an SSH Home): their lists' partition binds it, or it is
-      // already filed under their workspace. Never re-filed into the owner's Home.
-      const teammateIndexes = getPersistedIndexes(TEAMMATE_HOMES_SESSION_PARTITION)
-      const teammateWorktreeId = [
-        teammateIndexes.worktreeIdByPtyId.get(session.id),
-        recordedPty?.worktreeId,
-        inferredWorktreeId
-      ].find(isPersonWorkspaceKey)
-      const persistedIndexes = teammateWorktreeId
-        ? teammateIndexes
-        : getPersistedIndexes(getConnectionExecutionHostId(sessionConnectionId))
+      // A teammate's terminal is saved in their own lists' partition, not the host's.
+      const persistedIndexes = getPersistedIndexes(
+        isTeammatePty(session.id)
+          ? TEAMMATE_HOMES_SESSION_PARTITION
+          : getConnectionExecutionHostId(sessionConnectionId)
+      )
       const controllerIdentity = controllerIdentityByPtyId.get(session.id)
       const persistedWorktreeId = persistedIndexes.worktreeIdByPtyId.get(session.id)
       const providerWorktree = session.worktreeId
@@ -150,22 +141,21 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         inferredWorktreeId &&
         worktreeIdsEqual(session.worktreeId, inferredWorktreeId)
       )
+      const recordedPty = this.ptysById.get(session.id)
       // Explicit unresolved provider ownership wins unless the session id proves it predates a persisted rename.
-      const boundWorktreeId = teammateWorktreeId
-        ? teammateWorktreeId
-        : providerWorktree
-          ? providerWorktree.id
-          : hasMigrationEvidence
-            ? (persistedWorktree?.id ?? null)
-            : (session.worktreeId ??
-              persistedWorktree?.id ??
-              // A binding outside a targeted list belongs to that sibling; cwd must not re-file it (#36716).
-              persistedWorktreeId ??
-              (recordedFloating ? FLOATING_TERMINAL_WORKTREE_ID : undefined) ??
-              inferredWorktreeId ??
-              (recordedPty && !recordedPty.worktreeInferredFromCwd
-                ? recordedPty.worktreeId
-                : undefined))
+      const boundWorktreeId = providerWorktree
+        ? providerWorktree.id
+        : hasMigrationEvidence
+          ? (persistedWorktree?.id ?? null)
+          : (session.worktreeId ??
+            persistedWorktree?.id ??
+            // A binding outside a targeted list belongs to that sibling; cwd must not re-file it (#36716).
+            persistedWorktreeId ??
+            (recordedFloating ? FLOATING_TERMINAL_WORKTREE_ID : undefined) ??
+            inferredWorktreeId ??
+            (recordedPty && !recordedPty.worktreeInferredFromCwd
+              ? recordedPty.worktreeId
+              : undefined))
       const worktreeInferredFromCwd = boundWorktreeId === undefined
       const worktreeId = worktreeInferredFromCwd
         ? findResolvedWorktreeIdForPath(resolvedWorktrees, session.cwd, targetWorktreeId)

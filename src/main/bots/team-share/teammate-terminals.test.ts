@@ -14,9 +14,11 @@ import {
   bothTerminals,
   agentHooks,
   openTerminal,
+  startTerminalsOnTheHost,
   type Rig
 } from './teammate-terminals.test-support'
 import { randomUUID } from 'node:crypto'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { spawnWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { teammateTabListKey } from './teammate-rules'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
@@ -477,4 +479,21 @@ it('never tells the owner’s window of a teammate’s terminal’s phone, take-
   } finally {
     probe.close()
   }
+})
+
+it('stamps a headless host’s Recent for the owner’s new terminal, never for a teammate’s', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  // A headless host (serve, orcad) stamps Recent itself: no window does.
+  r.runtime['authoritativeWindowId'] = HEADLESS_RUNTIME_WINDOW_ID
+  const recent = () => r.profile.getFolderWorkspace(r.home.slice('folder:'.length))?.lastActivityAt
+  const before = recent()
+
+  await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  expect(recent()).toBe(before)
+
+  await openTerminal(r, 'owner-desk')
+  await chatTabCommandsSettled()
+  expect(recent()).not.toBe(before)
 })

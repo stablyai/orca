@@ -3,7 +3,7 @@ import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/ev
 import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { pluginAgentWorkspaceListId } from './plugin-event-workspace-id'
 import { pluginAgentSessionId } from '../workers/host-api/plugin-workspace-projection'
-import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { isOwnerFiled } from '../../runtime/terminal/records/pty-audience'
 
 /** Exclude restored rows from live automation triggers; optional mainAgent preserves old-host compatibility.
  *  `store` names each worktree by the id `workspace.list` gives it. */
@@ -21,7 +21,7 @@ export function projectPluginAgentStatusChangedPayload(
   store: WorktreeMetaIdentitySource | null | undefined
 ): PluginAgentStatusChangedPayload | null {
   // A teammate's own agent is theirs, not the owner's plugins'.
-  if (enriched.restoredUnconfirmed || isPersonWorkspaceKey(enriched.worktreeId)) {
+  if (enriched.restoredUnconfirmed || !isOwnerFiled(enriched.worktreeId)) {
     return null
   }
   const mainAgent = enriched.payload.mainAgent

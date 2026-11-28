@@ -5,13 +5,9 @@
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import {
-  physicalReload,
-  root
-} from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { IpcMainInvokeEvent } from 'electron'
 import {
   noopPtyIpcSurface,
@@ -168,54 +164,4 @@ it('finds a teammate’s terminal in the Home they address: focus, resolve, spli
   } finally {
     probe.close()
   }
-})
-
-it('keeps a teammate’s terminal from an older build, minted in the Home, off the owner’s side', async () => {
-  const r = await rig()
-  startTerminalsOnTheHost(r)
-  const owners = await openTerminal(r, 'owner-desk')
-  const mates = await openTerminal(r, 'mate-desk')
-  await chatTabCommandsSettled()
-  // An older build started it under an id minted in the Home, and saved it in their own list.
-  const older = `${r.workspace}@@serve-older-teammate`
-  const saved = r.profile.getWorkspaceSession(TEAM)
-  const [tabId, leafId] = mates.id.split('::')
-  r.profile.setWorkspaceSession(
-    {
-      ...saved,
-      terminalLayoutsByTabId: {
-        ...saved.terminalLayoutsByTabId,
-        [tabId!]: {
-          ...saved.terminalLayoutsByTabId[tabId!]!,
-          ptyIdsByLeafId: { [leafId!]: older }
-        }
-      }
-    },
-    TEAM
-  )
-
-  const fresh = await rig({ opened: await physicalReload(r) })
-  startTerminalsOnTheHost(fresh)
-  // The daemon kept both; it names the Home the older one was started in.
-  const daemon = [
-    { id: owners.ptyId, worktreeId: fresh.workspace },
-    { id: older, worktreeId: fresh.workspace }
-  ]
-  const kills: string[] = []
-  fresh.runtime['ptyController'] = {
-    ...fresh.runtime['ptyController']!,
-    listProcesses: async () => daemon.map((session) => ({ ...session, cwd: root, title: '' })),
-    kill: (ptyId) => {
-      kills.push(ptyId)
-      return true
-    }
-  }
-  await fresh.runtime['refreshPtyWorktreeRecordsWithControllerInventory']([], null)
-  const sessions = ownerWindowListing(fresh, () => daemon)
-
-  expect(fresh.runtime['ptysById'].get(older)?.worktreeId).toBe(ownKeyOf(fresh))
-  expect(await listed(fresh, 'owner-desk')).toEqual([owners.ptyId])
-  expect(await listed(fresh, 'mate-desk')).toEqual([older])
-  expect(await sessions()).toEqual([owners.ptyId])
-  expect(kills).toEqual([])
 })

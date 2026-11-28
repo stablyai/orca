@@ -5,15 +5,11 @@ import type { RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import { isStreamingMethod } from '../../runtime/rpc/core'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-
-const isWorkspaceKey = (value: string): boolean =>
-  isPersonWorkspaceKey(value) && !value.includes(PTY_SESSION_ID_SEPARATOR)
 
 /** `value` with every person key it holds as its Home; unchanged parts are kept, not copied. */
 export function toWireWorkspaces(value: unknown): unknown {
   if (typeof value === 'string') {
-    return isWorkspaceKey(value) ? toWireWorkspaceId(value) : value
+    return isPersonWorkspaceKey(value) ? toWireWorkspaceId(value) : value
   }
   if (Array.isArray(value)) {
     let changed = false
@@ -34,7 +30,7 @@ export function toWireWorkspaces(value: unknown): unknown {
   let changed = false
   const next: Record<string, unknown> = {}
   for (const [key, item] of Object.entries(value)) {
-    const wiredKey = isWorkspaceKey(key) ? toWireWorkspaceId(key) : key
+    const wiredKey = isPersonWorkspaceKey(key) ? toWireWorkspaceId(key) : key
     const wired = toWireWorkspaces(item)
     changed ||= wired !== item || wiredKey !== key
     next[wiredKey] = wired

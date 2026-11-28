@@ -159,7 +159,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       throw new Error('terminal_create_identity_conflict')
     }
     this.adoptControllerTerminalHandle(session.id, terminalHandle)
-    const pty = this.recordPtyWorktree(session.id, worktreeId, {
+    const pty = this.recordPtyWorktree(session.id, authoritativeWorktreeId ?? worktreeId, {
       connected: true,
       title: session.title,
       ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),

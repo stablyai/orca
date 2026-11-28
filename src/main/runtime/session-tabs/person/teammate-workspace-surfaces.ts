@@ -92,24 +92,19 @@ export function heldPageOf(
   )
 }
 
-/** The id a terminal starting in `list` takes: in a teammate's own workspace one naming it, so a
- *  local Home's daemon reattaches it there after a restart. An SSH Home's ids name sessions to
- *  reattach, so none is minted there; their lists' binding files it instead. */
-export function teammateTerminalStart(
-  list: string,
-  connectionId: string | null | undefined
-): { sessionId?: string; isNewSession?: true } {
-  return isPersonWorkspaceKey(list) && !connectionId
+/** The one place a teammate's terminal gets its key: starting in `list` (their own workspace), on
+ *  any host, it takes an id naming that workspace, so every reader (a reattach, the window's PTY
+ *  delivery, inventory) files it there from the id alone. */
+export function teammateTerminalStart(list: string): { sessionId?: string; isNewSession?: true } {
+  return isPersonWorkspaceKey(list)
     ? { sessionId: mintServePtySessionId(list, randomUUID()), isNewSession: true }
     : {}
 }
 
 /** A teammate's create in their own workspace (`workspace.id`), under `teammateTerminalStart`'s id. */
 export function heldTerminalCreate<O extends { holder?: TeammateTabListKey; sessionId?: string }>(
-  workspace: { id: string; connectionId?: string | null },
+  workspace: { id: string },
   opts: O
 ): O {
-  return opts.holder && !opts.sessionId
-    ? { ...opts, ...teammateTerminalStart(workspace.id, workspace.connectionId) }
-    : opts
+  return opts.holder && !opts.sessionId ? { ...opts, ...teammateTerminalStart(workspace.id) } : opts
 }

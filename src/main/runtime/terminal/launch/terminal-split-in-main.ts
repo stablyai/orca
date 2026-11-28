@@ -130,7 +130,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
       connectionId: workspace.connectionId,
       worktreeId: source.worktreeId,
-      ...teammateTerminalStart(source.worktreeId, workspace.connectionId),
+      ...teammateTerminalStart(source.worktreeId),
       resolvedWorkspace: workspace,
       preAllocatedHandle,
       tabId: source.tabId,
