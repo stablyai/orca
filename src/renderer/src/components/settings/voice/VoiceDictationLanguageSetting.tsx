@@ -2,7 +2,8 @@ import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/s
 import {
   DICTATION_LANGUAGE_AUTO,
   DICTATION_LANGUAGES,
-  engineDictationLanguage
+  engineDictationLanguage,
+  WHISPER_LARGE_V3_LANGUAGES
 } from '../../../../../shared/speech/models/dictation-language'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -65,11 +66,12 @@ export function VoiceDictationLanguageSetting({
   const intlLocale = useIntlLocale()
   const modelIgnoresLanguage = selectedModel !== undefined && !selectedModel.dictationLanguages
   const language = voiceSettings.dictationLanguage || DICTATION_LANGUAGE_AUTO
-  // Every language, even ones this model lacks: the choice also rates the other models.
+  // Every language some model takes, even ones this model lacks: the choice also rates the others.
   const codes = [
     ...new Set([
       ...(language === DICTATION_LANGUAGE_AUTO ? [] : [language]),
       ...DICTATION_LANGUAGES,
+      ...WHISPER_LARGE_V3_LANGUAGES,
       ...(selectedModel?.dictationLanguages ?? [])
     ])
   ]
