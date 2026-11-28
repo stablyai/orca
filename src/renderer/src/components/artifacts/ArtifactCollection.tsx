@@ -12,11 +12,10 @@ import {
   filterArtifactList,
   nextArtifactListSort,
   sortArtifactList,
-  withoutDeletingArtifacts,
   type ArtifactListFilter,
   type ArtifactListSort
 } from './artifact-list-view'
-import { liveRegionNonce } from './artifact-live-region'
+import { ArtifactLiveRegion } from './ArtifactLiveRegion'
 import { ArtifactListFilterMenu, ArtifactListFilterPills } from './ArtifactListFilterMenu'
 import { ArtifactListRows } from './ArtifactListRows'
 import { ArtifactListSelectionBar } from './ArtifactListSelectionBar'
@@ -27,19 +26,10 @@ import { RailPageBody, RailPageNotice, RailPageScroll } from '@/components/rail-
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 
-/** Why after a frame: the pressed control (pill ×, Clear, Delete) unmounts on commit and drops focus to body. */
-function focusIfDropped(target: React.RefObject<HTMLButtonElement | null>): void {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if (!active || active === document.body) {
-      target.current?.focus({ preventScroll: true })
-    }
-  })
-}
-
 export function ArtifactCollection({
   artifacts,
-  deletingSlugs,
+  deleteBusy,
+  filterButtonRef,
   selectedSlug,
   selectArtifact,
   deleteArtifacts,
@@ -50,7 +40,10 @@ export function ArtifactCollection({
   notice
 }: {
   artifacts: readonly ArtifactListItem[]
-  deletingSlugs: ReadonlySet<string>
+  /** A delete is running: Delete is disabled everywhere until it settles, one operation at a time. */
+  deleteBusy: boolean
+  /** The page returns focus here when a pressed control (pill ×, Clear, Delete, a row) is removed. */
+  filterButtonRef: React.RefObject<HTMLButtonElement | null>
   selectedSlug: string | null
   selectArtifact: (slug: string) => void
   deleteArtifacts: (items: readonly ArtifactListItem[]) => Promise<void>
@@ -74,8 +67,6 @@ export function ArtifactCollection({
     setFilterState({ filter: next, nowMs: Date.now() })
   const [sort, setSort] = useState<ArtifactListSort>(DEFAULT_ARTIFACT_LIST_SORT)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const filterButtonRef = useRef<HTMLButtonElement>(null)
-  const restoreFocusToFilter = (): void => focusIfDropped(filterButtonRef)
   // Clamp before state/filtering so multi-MB pastes cannot reach either.
   const onQueryChange = (next: string): void => setQuery(clampArtifactListSearchQuery(next))
   const typeOptions = useMemo(() => artifactTypeOptions(artifacts, t), [artifacts, t])
@@ -102,17 +93,11 @@ export function ArtifactCollection({
 
   const { clear: clearSelection } = selection
   const selecting = selection.checkedSlugs.size > 0
-  // Per-row: Delete acts on checked rows not already deleting, so a second batch can run beside the first.
-  const deletableItems = useMemo(
-    () => withoutDeletingArtifacts(checkedItems, deletingSlugs),
-    [checkedItems, deletingSlugs]
-  )
   const { announcement } = selection
   useEffect(() => {
     clearSelectionRef.current = selecting
       ? () => {
           clearSelection()
-          focusIfDropped(filterButtonRef)
           return true
         }
       : null
@@ -135,12 +120,9 @@ export function ArtifactCollection({
             {selecting ? (
               <ArtifactListSelectionBar
                 count={checkedItems.length}
-                deleteDisabled={deletableItems.length === 0}
-                onDelete={() => void deleteArtifacts(deletableItems).then(restoreFocusToFilter)}
-                onClear={() => {
-                  selection.clear()
-                  restoreFocusToFilter()
-                }}
+                deleteDisabled={deleteBusy}
+                onDelete={() => void deleteArtifacts(checkedItems)}
+                onClear={selection.clear}
               />
             ) : null}
           </div>
@@ -157,25 +139,25 @@ export function ArtifactCollection({
         }
       />
       {/* Mounted before any row is checked so the first count is announced, not just inserted. */}
-      <span className="sr-only" aria-live="polite">
-        {announcement.count > 0
-          ? t('auto.components.artifacts.ArtifactListSelectionBar.selected', '{{count}} selected', {
-              count: announcement.count,
-              defaultValue_one: '{{count}} selected'
-            }) + liveRegionNonce(announcement.seq)
-          : ''}
-      </span>
+      <ArtifactLiveRegion
+        message={
+          announcement.count > 0
+            ? t(
+                'auto.components.artifacts.ArtifactListSelectionBar.selected',
+                '{{count}} selected',
+                {
+                  count: announcement.count,
+                  defaultValue_one: '{{count}} selected'
+                }
+              )
+            : ''
+        }
+        seq={announcement.seq}
+      />
       {notice}
       {countArtifactListFilters(filter) > 0 ? (
         <RailPageNotice>
-          <ArtifactListFilterPills
-            filter={filter}
-            typeOptions={typeOptions}
-            onChange={(next) => {
-              setFilter(next)
-              restoreFocusToFilter()
-            }}
-          />
+          <ArtifactListFilterPills filter={filter} typeOptions={typeOptions} onChange={setFilter} />
         </RailPageNotice>
       ) : null}
       <RailPageBody>
@@ -196,14 +178,14 @@ export function ArtifactCollection({
           {matches.length > 0 ? (
             <ArtifactListRows
               artifacts={matches}
-              deletingSlugs={deletingSlugs}
+              deleteDisabled={deleteBusy}
               selectedSlug={selectedSlug}
               checkedSlugs={selection.checkedSlugs}
               scrollElement={scrollElement}
               hasMore={hasMore}
               selectArtifact={selectArtifact}
               toggleChecked={selection.toggle}
-              deleteArtifact={(item) => void deleteArtifacts([item]).then(restoreFocusToFilter)}
+              deleteArtifact={(item) => void deleteArtifacts([item])}
             />
           ) : (
             <div className="flex flex-col items-center gap-1 px-3 py-6 text-sm text-muted-foreground">
@@ -221,7 +203,6 @@ export function ArtifactCollection({
                   onClick={() => {
                     setFilter(EMPTY_ARTIFACT_LIST_FILTER)
                     onQueryChange('')
-                    restoreFocusToFilter()
                   }}
                 >
                   {t(

@@ -5,8 +5,7 @@ import {
   EMPTY_ARTIFACT_LIST_FILTER,
   filterArtifactList,
   nextArtifactListSort,
-  sortArtifactList,
-  withoutDeletingArtifacts
+  sortArtifactList
 } from './artifact-list-view'
 
 const NOW = Date.parse('2026-06-15T12:00:00.000Z')
@@ -113,7 +112,8 @@ describe('filterArtifactList updated today', () => {
     // Built after the zone is set, from local fields: noon and midnight on June 15 in Los Angeles.
     const now = new Date(2026, 5, 15, 12, 0, 0).getTime()
     const midnight = new Date(2026, 5, 15, 0, 0, 0).getTime()
-    expect(new Date(midnight).getTimezoneOffset()).not.toBe(0)
+    // Proves the zone took effect: Los Angeles is UTC-7 (PDT) in June, so a run left on UTC fails here.
+    expect(new Date(midnight).getTimezoneOffset()).toBe(420)
     const at = (ms: number): string => new Date(ms).toISOString()
     const rows = [
       item('yesterday', at(midnight - 1), at(now + DAY)),
@@ -123,13 +123,5 @@ describe('filterArtifactList updated today', () => {
     ]
     const filter = { ...EMPTY_ARTIFACT_LIST_FILTER, updated: 'today' as const }
     expect(slugs(filterArtifactList(rows, filter, now))).toEqual(['midnight', 'now'])
-  })
-})
-
-describe('withoutDeletingArtifacts', () => {
-  it('leaves only checked rows not already deleting, so Delete acts on C alone while A and B run', () => {
-    const rows = [item('A', 'x', 'x'), item('B', 'x', 'x'), item('C', 'x', 'x')]
-    expect(slugs(withoutDeletingArtifacts(rows, new Set(['A', 'B'])))).toEqual(['C'])
-    expect(withoutDeletingArtifacts(rows, new Set(['A', 'B', 'C']))).toEqual([])
   })
 })

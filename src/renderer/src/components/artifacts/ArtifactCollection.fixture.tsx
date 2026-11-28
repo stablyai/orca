@@ -46,13 +46,15 @@ const ARTIFACTS: readonly ArtifactListItem[] = [
 
 function Scene(): React.JSX.Element {
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
   return (
     <div style={{ height: 460 }} className="flex">
       <RailPage as="main">
         <RailPageHeader title="Artifacts" count={ARTIFACTS.length} />
         <ArtifactCollection
           artifacts={ARTIFACTS}
-          deletingSlugs={new Set()}
+          deleteBusy={false}
+          filterButtonRef={filterButtonRef}
           selectedSlug={null}
           selectArtifact={() => {}}
           deleteArtifacts={async () => {}}

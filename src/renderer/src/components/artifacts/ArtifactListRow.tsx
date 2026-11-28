@@ -62,7 +62,7 @@ type ArtifactRowAction = {
 // Why: the row dropdown and the row context menu must offer the same actions; one source keeps them from drifting.
 function artifactRowActions(
   item: ArtifactListItem,
-  deleting: boolean,
+  deleteDisabled: boolean,
   deleteArtifact: (item: ArtifactListItem) => void,
   t: Translate = translate
 ): readonly ArtifactRowAction[] {
@@ -85,14 +85,14 @@ function artifactRowActions(
       icon: Trash2,
       onSelect: () => deleteArtifact(item),
       destructive: true,
-      disabled: deleting
+      disabled: deleteDisabled
     }
   ]
 }
 
 export function ArtifactListRow({
   item,
-  deleting,
+  deleteDisabled,
   isSelected,
   checked,
   selecting,
@@ -102,7 +102,7 @@ export function ArtifactListRow({
   deleteArtifact
 }: {
   item: ArtifactListItem
-  deleting: boolean
+  deleteDisabled: boolean
   isSelected: boolean
   /** Checked for a bulk action; separate from `isSelected`, the row open in the drawer. */
   checked: boolean
@@ -124,7 +124,7 @@ export function ArtifactListRow({
   const updatedLabel = formatArtifactUpdatedCompact(item.artifact.updatedAt, t, intlLocale)
   const expiryLabel = formatArtifactExpiryCompact(item.artifact.expiresAt, t, intlLocale)
   const sizeLabel = formatByteSize(item.artifact.byteSize)
-  const rowActions = artifactRowActions(item, deleting, deleteArtifact, t)
+  const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, t)
   // Why: the checkbox shows on hover, focus-within or while selecting; it joins the tab order only
   // while shown from the keyboard, so Shift+Tab from the focused name reaches it and Tab skips it otherwise.
   const [focusWithin, setFocusWithin] = useState(false)

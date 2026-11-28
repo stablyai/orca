@@ -6,7 +6,7 @@ import { ARTIFACTS_TABLE_ROW_HEIGHT_PX } from './artifacts-table-layout'
 /** Window the append-only artifact list inside the collection scroller; below the threshold, keep natural flow. */
 export function ArtifactListRows({
   artifacts,
-  deletingSlugs,
+  deleteDisabled,
   selectedSlug,
   checkedSlugs,
   scrollElement,
@@ -16,7 +16,8 @@ export function ArtifactListRows({
   deleteArtifact
 }: {
   artifacts: readonly ArtifactListItem[]
-  deletingSlugs: ReadonlySet<string>
+  /** A delete is running, so every row's Delete is disabled until it settles. */
+  deleteDisabled: boolean
   selectedSlug: string | null
   checkedSlugs: ReadonlySet<string>
   scrollElement: HTMLDivElement | null
@@ -42,7 +43,7 @@ export function ArtifactListRows({
         <ArtifactListRow
           key={item.artifact.slug}
           item={item}
-          deleting={deletingSlugs.has(item.artifact.slug)}
+          deleteDisabled={deleteDisabled}
           isSelected={selectedSlug === item.artifact.slug}
           checked={checkedSlugs.has(item.artifact.slug)}
           selecting={checkedSlugs.size > 0}

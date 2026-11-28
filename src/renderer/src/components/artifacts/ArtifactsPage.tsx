@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -15,7 +15,8 @@ import {
 } from './ArtifactsPageStates'
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
-import { liveRegionNonce } from './artifact-live-region'
+import { ArtifactLiveRegion } from './ArtifactLiveRegion'
+import { useArtifactsFocusFallback } from './use-artifacts-focus-fallback'
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
@@ -50,13 +51,17 @@ export default function ArtifactsPage(): React.JSX.Element {
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
-  const { deletingSlugs, deleteArtifacts, deletedAnnouncement } = useArtifactDeletion({
+  const { deleteBusy, deletingSlugs, deleteArtifacts, deletedAnnouncement } = useArtifactDeletion({
     accountIdentity,
     refreshAuth,
     removeArtifact,
     setError
   })
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
+  // Where focus returns when its control is removed: the filter button while the list shows, else the title.
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  useArtifactsFocusFallback(filterButtonRef, titleId)
   const selectedArtifact =
     selectedSlug === null
       ? null
@@ -120,6 +125,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     <RailPage as="main">
       <RailPageHeader
         title={t('auto.components.artifacts.ArtifactsPage.title', 'Artifacts')}
+        headingProps={{ id: titleId, tabIndex: -1, className: 'outline-none' }}
         count={artifactCount}
         actions={
           signedIn ? (
@@ -163,7 +169,8 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : (
         <ArtifactCollection
           artifacts={artifacts}
-          deletingSlugs={deletingSlugs}
+          deleteBusy={deleteBusy}
+          filterButtonRef={filterButtonRef}
           selectedSlug={selectedSlug}
           selectArtifact={setSelectedSlug}
           deleteArtifacts={deleteArtifacts}
@@ -176,17 +183,21 @@ export default function ArtifactsPage(): React.JSX.Element {
       )}
 
       {/* Page-level, not in the list: deleting the last artifact unmounts the list before this reads. */}
-      <span className="sr-only" aria-live="polite">
-        {deletedAnnouncement.count > 0
-          ? t('auto.components.artifacts.ArtifactsPage.deleted', '{{count}} artifacts deleted', {
-              count: deletedAnnouncement.count,
-              defaultValue_one: '{{count}} artifact deleted'
-            }) + liveRegionNonce(deletedAnnouncement.seq)
-          : ''}
-      </span>
+      <ArtifactLiveRegion
+        message={
+          deletedAnnouncement
+            ? t('auto.components.artifacts.ArtifactsPage.deleted', '{{count}} artifacts deleted', {
+                count: deletedAnnouncement.count,
+                defaultValue_one: '{{count}} artifact deleted'
+              })
+            : ''
+        }
+        seq={deletedAnnouncement?.seq ?? 0}
+      />
       <ArtifactDetailDrawer
         item={selectedArtifact}
         deleting={selectedArtifact ? deletingSlugs.has(selectedArtifact.artifact.slug) : false}
+        deleteDisabled={deleteBusy}
         onClose={() => setSelectedSlug(null)}
         onDelete={(target) => void deleteArtifacts([target])}
       />

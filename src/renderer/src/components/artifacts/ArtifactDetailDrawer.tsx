@@ -9,11 +9,13 @@ import { ArtifactPreview } from './ArtifactPreview'
 export function ArtifactDetailDrawer({
   item,
   deleting,
+  deleteDisabled,
   onClose,
   onDelete
 }: {
   item: ArtifactListItem | null
   deleting: boolean
+  deleteDisabled: boolean
   onClose: () => void
   onDelete: (item: ArtifactListItem) => void
 }): React.JSX.Element {
@@ -38,6 +40,7 @@ export function ArtifactDetailDrawer({
             </VisuallyHidden.Root>
             <ArtifactDetailHeader
               deleting={deleting}
+              deleteDisabled={deleteDisabled}
               item={item}
               title={
                 <SheetTitle className="truncate text-base font-semibold">
