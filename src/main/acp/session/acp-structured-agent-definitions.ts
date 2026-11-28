@@ -30,7 +30,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       // ACP has no stable rewind or goal methods.
       rewind: false,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
-      ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
+      ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2', 'jcode'].includes(spec.agent)
         ? { fork: 'tip' as const }
         : {}),
       compact: spec.compaction === true,

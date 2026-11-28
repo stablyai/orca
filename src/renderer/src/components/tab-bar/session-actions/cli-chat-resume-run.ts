@@ -55,7 +55,7 @@ export async function runCliChatResume(
   openOwner = false
 ): Promise<void> {
   const key = keyFor(source)
-  if (pending.has(key) || source.hostUpdateRequired) {
+  if (pending.has(key) || source.hostUpdateRequired || source.busy) {
     return
   }
   const target = structuredAgentSessionTargetForHost(source.executionHostId)

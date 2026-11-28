@@ -31,7 +31,7 @@ export function CliChatResumeMenuItems({
         action="switch"
         menuKind="context"
         tooltipSide="right"
-        chatPending={pending}
+        chatPending={pending || source.busy === true}
         onResumeInNewChat={(event) => {
           event.preventDefault()
           void runCliChatResume(source).finally(() => onComplete?.())

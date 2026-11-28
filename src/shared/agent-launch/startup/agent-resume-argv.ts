@@ -101,11 +101,12 @@ const FORK_ARGV: Partial<
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 
-/** OpenCode2.0.14/OMP17.0.5 fork through ACP session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
+/** Agents that fork through ACP session/fork and then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
 const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
   'opencode',
   'opencode2',
-  'omp'
+  'omp',
+  'jcode'
 ])
 
 /** Whether "Resume in New CLI" can open a copy of this agent's conversations at all. A row's own
