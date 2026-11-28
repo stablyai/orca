@@ -565,12 +565,10 @@ test('a pane main starts never starts again: exit before view, remounts, a slow 
     const exitedPane = await leafPaneKey(page, exitedTab)
     await expect.poll(() => launchesOf(log, exitedPane).length, { timeout: 30_000 }).toBe(1)
     await page.waitForTimeout(1_000)
-    // Its terminal ended with the command, so the tab closes, as when the window ran it.
+    // Its terminal ended with the command. Main keeps or closes the tab (it closed on macOS and
+    // stayed on Linux); either way nothing starts it again and it loops through no recovery.
     await page.evaluate((id) => window.__store!.getState().setActiveTab(id), exitedTab)
     await remountTab(page, exitedTab)
-    await expect
-      .poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 })
-      .not.toContain(exitedTab)
 
     // OpenCode's model start, remounted while main starts it.
     const modelTab = await openTab(page, worktreeId, {
