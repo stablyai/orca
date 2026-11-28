@@ -1,32 +1,26 @@
+import { z } from 'zod'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 
-/** Layout owner: the frame position a reply names, when the host sent one. */
-function frameSeqOf(result: object): { frameSeq?: number } {
-  const frameSeq: unknown = Reflect.get(result, 'frameSeq')
-  return typeof frameSeq === 'number' ? { frameSeq } : {}
-}
+// `frameSeq`: layout owner only, the frame that shows the write; older hosts omit it.
+const BrowserTabCreateReply = lazyZodSchema(() =>
+  z.object({ browserPageId: z.string().min(1), frameSeq: z.number().int().optional() })
+)
+const BrowserTabCloseReply = lazyZodSchema(() =>
+  z.object({ closed: z.boolean(), frameSeq: z.number().int().optional() })
+)
 
 export function readBrowserTabCreateResult(
   response: RuntimeRpcResponse<unknown>
 ): BrowserTabCreateResult {
-  const result = unwrapRuntimeRpcResult(response)
-  const browserPageId: unknown =
-    result && typeof result === 'object' ? Reflect.get(result, 'browserPageId') : undefined
-  if (typeof browserPageId !== 'string' || !result || typeof result !== 'object') {
-    throw new Error('The paired runtime answered a browser tab create without a page id.')
-  }
-  return { browserPageId, ...frameSeqOf(result) }
+  return BrowserTabCreateReply.parse(unwrapRuntimeRpcResult(response))
 }
 
 export function readBrowserTabCloseResult(response: RuntimeRpcResponse<unknown>): {
   closed: boolean
   frameSeq?: number
 } {
-  const result = unwrapRuntimeRpcResult(response)
-  if (!result || typeof result !== 'object') {
-    return { closed: false }
-  }
-  return { closed: Reflect.get(result, 'closed') === true, ...frameSeqOf(result) }
+  return BrowserTabCloseReply.parse(unwrapRuntimeRpcResult(response))
 }
