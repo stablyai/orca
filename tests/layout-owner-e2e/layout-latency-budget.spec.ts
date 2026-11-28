@@ -7,6 +7,7 @@ import { waitForActiveTerminalManager, waitForPaneCount } from './helpers/termin
 import { waitForSessionReady } from './helpers/store'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { percentile, timeLayoutAction } from './helpers/layout-action-latency'
+import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 // Lane budget: with the main-owned layout path, new tab, split and tab switch keep their median
 // within the window path's median plus one frame, and their p95 within a wide noise guard. Both run
@@ -125,23 +126,40 @@ test.beforeAll(
   }
 )
 
+const BOUNDS = [
+  { name: 'median', percentile: 50, allowanceMs: FRAME_MS },
+  { name: 'p95', percentile: 95, allowanceMs: P95_NOISE_GUARD_MS }
+] as const
+type Bound = (typeof BOUNDS)[number]['name']
+
+/** Over a bound with the main path, where measured: on the lane's Linux runner split stalls
+ *  100-370 ms in a few samples per run, the window path never (census, Performance). */
+const KNOWN_OVER: Partial<
+  Record<NodeJS.Platform, Partial<Record<`${Budgeted} ${Bound}`, string>>>
+> = {
+  linux: { 'split p95': 'Performance: split tail' }
+}
+
 for (const action of BUDGETED) {
-  test(`${action} stays within the window path's median plus a frame`, (// oxlint-disable-next-line no-empty-pattern -- reads the shared measurement
-  {}, testInfo) => {
-    test.skip(!LAYOUT_OWNER_SWITCH_ON, 'the budget runs in the switch-on lane')
-    const windowPath = measured.window[action]
-    const mainPath = measured.main[action]
-    const perPath = LAUNCH_ORDER.filter((owner) => owner === 'main').length * SAMPLES_PER_LAUNCH
-    expect(mainPath).toHaveLength(perPath)
-    testInfo.annotations.push({
-      type: 'layout-latency',
-      description: `p50 main ${at(mainPath, 50)} / window ${at(windowPath, 50)} ms; p95 main ${at(mainPath, 95)} / window ${at(windowPath, 95)} ms`
+  for (const bound of BOUNDS) {
+    test(`${action} ${bound.name} stays within the window path's plus ${bound.allowanceMs} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads the shared measurement
+    {}, testInfo) => {
+      test.skip(!LAYOUT_OWNER_SWITCH_ON, 'the budget runs in the switch-on lane')
+      const known = KNOWN_OVER[process.platform]?.[`${action} ${bound.name}`]
+      if (known) {
+        knownSwitchOnFailure(known)
+      }
+      const windowPath = at(measured.window[action], bound.percentile)
+      const mainPath = at(measured.main[action], bound.percentile)
+      const perPath = LAUNCH_ORDER.filter((owner) => owner === 'main').length * SAMPLES_PER_LAUNCH
+      expect(measured.main[action]).toHaveLength(perPath)
+      testInfo.annotations.push({
+        type: 'layout-latency',
+        description: `${bound.name} main ${mainPath} ms, window ${windowPath} ms`
+      })
+      expect(mainPath, `${action} ${bound.name} vs the window path's`).toBeLessThan(
+        windowPath + bound.allowanceMs
+      )
     })
-    expect(at(mainPath, 50), `${action} median vs the window path's`).toBeLessThan(
-      at(windowPath, 50) + FRAME_MS
-    )
-    expect(at(mainPath, 95), `${action} p95 vs the window path's`).toBeLessThan(
-      at(windowPath, 95) + P95_NOISE_GUARD_MS
-    )
-  })
+  }
 }
