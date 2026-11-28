@@ -83,22 +83,15 @@ export type WindowLayoutCommand =
       index?: number
       windowDetach: { ptyId: string | null; startupCwd?: string }
     }
-  | {
-      type: 'openBrowserTab'
+  | (Omit<CommandOf<'openBrowserTab'>, 'workspace' | 'tabId' | 'browserTabId' | 'pageId'> & {
       tabId: string
       browserTabId: string
       pageId: string
       profileId: string | null
       sessionPartition: string | null
-      groupId?: string
-      afterTabId?: string
-      index?: number
-      /** Absent from a switch-on open: main stamps the tab's time. */
-      createdAt?: number
-      browserCreatedAt?: number
-      split?: NewGroupSplit
-    }
-  | { type: 'openBrowserPage' | 'closeBrowserPage'; browserTabId: string; pageId: string }
+    })
+  | { type: 'openBrowserPage'; browserTabId: string; pageId: string }
+  | { type: 'closeBrowserPage'; browserTabId: string; pageId: string }
   | Omit<CommandOf<'replaceTabContent'>, 'workspace'>
   | {
       type: 'setBrowserTabProfile'

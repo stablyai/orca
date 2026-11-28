@@ -406,6 +406,21 @@ describe('projectSessionTabs', () => {
     expect(resolveSessionTabRow(ws, `${api!.tabId!}::not-a-pane`)).toBeNull()
   })
 
+  it("lists no row for a desktop-hosted browser tab: that desktop's rows show it", () => {
+    const ctx = testContext()
+    const { model } = build(ctx, [
+      { type: 'openBrowserTab', workspace: WS, pageId: 'server-page' },
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        pageId: 'desktop-page',
+        clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 1 }
+      }
+    ])
+    const rows = projectSessionTabs(WS, model.workspaces[WS]!, views(), noFacts, false).tabs
+    expect(rows.map((row) => row.type === 'browser' && row.browserPageId)).toEqual(['server-page'])
+  })
+
   it("lays a client's reported view over the saved one: selection, recents, focus and its dirty set", () => {
     const { model, api, apiSplit, readme, chat, left, right } = workspace()
     const apiTab = api!.tabId!
