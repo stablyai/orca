@@ -1,5 +1,6 @@
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionOpeningCapture } from '../delivery/structured-agent-session-opening-notice'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import {
@@ -126,11 +127,14 @@ export function observedReceipt(
 export async function resolveHandover(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
-  outcome: AgentSessionDispatchOutcome | null
+  outcome: AgentSessionDispatchOutcome | null,
+  /** Read for a rejection only: its release child. The `unknown` fallback never releases. */
+  openingSend?: () => StructuredAgentSessionOpeningCapture | undefined
 ): Promise<void> {
   if (!outcome || outcome.state === 'admitted') {
     return
   }
+  const opening = outcome.state === 'rejected' ? openingSend?.() : undefined
   try {
     await ctx.journal.resolveDispatch(
       outcome.state === 'accepted'
@@ -147,14 +151,17 @@ export async function resolveHandover(
               reason: outcome.reason,
               rejection: outcome.rejection,
               ...(outcome.answeredInTurn ? { answeredInTurn: outcome.answeredInTurn } : {}),
-              fence: ctx.fence
+              fence: ctx.fence,
+              ...opening?.input
             }
           : {
               clientMessageId,
               state: 'unknown',
               reason: outcome.reason,
               fence: ctx.fence
-            }
+            },
+      undefined,
+      opening?.released
     )
   } catch (error) {
     // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.

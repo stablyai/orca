@@ -28,7 +28,7 @@ import type {
 import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import type { JournalSqlReads } from './journal-sql-reads'
 import type { JournalSqlStoreOperation, JournalSqlStorePrepare } from './journal-sql-store'
-import type { JournalWriterCommit } from './journal-writer-changes'
+import type { JournalAppliedRejection, JournalWriterCommit } from './journal-writer-changes'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from './writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -139,8 +139,11 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'unheld-turns-settle', input }))
   }
 
-  settleStartFailure(input: JournalStartFailureSettlementInput): Promise<void> {
-    return this.answerOf(this.write({ kind: 'start-failure-settle', input }))
+  /** The rejection it applied, if any; none when the start was settled already. */
+  async settleStartFailure(
+    input: JournalStartFailureSettlementInput
+  ): Promise<JournalAppliedRejection | null> {
+    return (await this.write({ kind: 'start-failure-settle', input })).appliedRejection ?? null
   }
 
   mutatePrompt(
@@ -183,11 +186,18 @@ export abstract class SqlJournalAppends {
     return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit)
   }
 
-  resolveDispatch(
+  /** `applied` hears a rejection the writer applied to the current attempt, once it committed. */
+  async resolveDispatch(
     input: ResolveDispatchInput,
-    receipt?: JournalOperationReceipt
+    receipt?: JournalOperationReceipt,
+    applied?: (rejection: JournalAppliedRejection) => void
   ): Promise<AgentJournalCursor | null> {
-    return this.answerOf(this.write({ kind: 'dispatch', input }, receipted(receipt)))
+    const commit = await this.write({ kind: 'dispatch', input }, receipted(receipt))
+    if (commit.appliedRejection) {
+      applied?.(commit.appliedRejection)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch answers with its cursor or null.
+    return commit.value as AgentJournalCursor | null
   }
 
   appendStopEvent(event: Omit<JournalStopEvent, 'at'>, fence: number): Promise<AgentJournalCursor> {
@@ -227,13 +237,17 @@ export abstract class SqlJournalAppends {
     return result.value
   }
 
-  async settleCommand(input: JournalCommandSettlementInput): Promise<void> {
-    const { value } = await this.write({ kind: 'command-settle', input })
+  /** The dispatch rejection it applied, only once the whole command committed. */
+  async settleCommand(
+    input: JournalCommandSettlementInput
+  ): Promise<JournalAppliedRejection | null> {
+    const { value, appliedRejection } = await this.write({ kind: 'command-settle', input })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: command-settle returns its typed settled result from the writer dispatcher.
     const result = value as JournalWriterSettled
     if ('failure' in result) {
       throw restoreJournalSqlFailure(result.failure)
     }
+    return appliedRejection ?? null
   }
 
   turnWasRemoved(turnId: string): Promise<boolean> {

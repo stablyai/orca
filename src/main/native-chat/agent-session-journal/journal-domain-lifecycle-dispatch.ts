@@ -111,6 +111,7 @@ export function applyJournalDomainLifecycleDispatches(
     result.cards.push(...commit.cards)
     result.removedItemIds.push(...commit.removedItemIds)
     result.inputChanged ||= commit.inputChanged
+    result.appliedRejection = commit.appliedRejection ?? result.appliedRejection
     if (commit.promptDispatches?.length) {
       result.promptDispatches ??= []
       result.promptDispatches.push(...commit.promptDispatches)

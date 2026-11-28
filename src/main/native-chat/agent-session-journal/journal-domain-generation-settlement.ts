@@ -66,7 +66,8 @@ export function applyJournalDomainGenerationSettlement(
                 state: 'rejected',
                 recovered: true,
                 reason: input.reason,
-                rejection: input.rejection
+                rejection: input.rejection,
+                ...(input.openingSend === undefined ? {} : { openingSend: input.openingSend })
               }
             ]
     }

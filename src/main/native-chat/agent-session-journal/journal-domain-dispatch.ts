@@ -37,6 +37,7 @@ import {
 } from './projection/journal-dispatch-settlement'
 import { foldQueuedHandOffInDoubt } from './submissions/journal-submission-fold'
 import { rejectedCardTransition } from './queued-messages/journal-queue-fold'
+import { journalDomainAppliedRejection } from './journal-domain-applied-rejection'
 import {
   journalDomainDispatchInput,
   settledJournalDomainSubmission,
@@ -145,6 +146,7 @@ export function applyJournalDomainDispatch(
       card?.card.state === 'dispatched' && card.card.consumedAs === input.clientMessageId
         ? card
         : null
+    result.appliedRejection = journalDomainAppliedRejection(db, target, input, next, linkedCard)
     if (linkedCard && next.dispatchState === 'rejected') {
       const reported =
         db

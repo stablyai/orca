@@ -1,45 +1,74 @@
-import { classifyDispatchRejection } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { JournalAppliedRejection } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionProviderChild,
+  StructuredAgentSessionProviderChildIdentity
+} from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 
-export type StructuredAgentSessionUnsentRejection = Parameters<typeof classifyDispatchRejection>[0]
 type Adapter = Pick<StructuredAgentSessionAdapter, 'releaseOpeningNotice'>
-type Send = Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>
-type Child = StructuredAgentSessionProviderChildIdentity
+type Child = Pick<StructuredAgentSessionProviderChild, 'fence' | 'generation' | 'startedFor'>
 
-/** Called after the send's durable settlement, with the child it is bound to then. A direct send's
- *  rejection ends it, as does a queued card returned with a failure; a queued rejection with no
- *  verdict leaves its card waiting again as the same pending send, so it releases nothing. */
-export function structuredOpeningSendRelease(
+/** One unsent settlement's release child: its write carries the send that child was started for,
+ *  and only the writer's applied rejection of that send (or of a later attempt of its waiting
+ *  card) releases the warning the child held. */
+export type StructuredAgentSessionOpeningCapture = {
+  readonly input: { openingSend?: string }
+  readonly released: (applied: JournalAppliedRejection | null | undefined) => void
+}
+
+export function structuredOpeningSendCapture(
   adapter: Adapter,
   sessionId: string,
-  child: () => Child,
-  send: Send
-): (rejection: StructuredAgentSessionUnsentRejection) => void {
-  return (rejection) => {
-    const { fence, generation } = child()
-    if (
-      generation !== null &&
-      (send.queuedMessageId === undefined || classifyDispatchRejection(rejection).verdict !== null)
-    ) {
-      adapter.releaseOpeningNotice?.(sessionId, fence, generation, send.clientMessageId)
+  child: Child | null | undefined
+): StructuredAgentSessionOpeningCapture {
+  const generation = child?.generation ?? null
+  const startedFor = generation === null ? undefined : child?.startedFor
+  return {
+    input: startedFor === undefined ? {} : { openingSend: startedFor },
+    released: (applied) => {
+      if (child && startedFor !== undefined && generation !== null && applied) {
+        adapter.releaseOpeningNotice?.(sessionId, child.fence, generation, applied.opening)
+      }
     }
   }
+}
+
+/** The child a handover may release: its own binding while still current, or, before the
+ *  continuation rebinds, the child its own start claim published for this exact send. */
+export function structuredOpeningReleaseChild(
+  current: StructuredAgentSessionProviderChild | null | undefined,
+  binding: StructuredAgentSessionProviderChild,
+  claimed: readonly StructuredAgentSessionProviderChildIdentity[] | undefined,
+  send: Pick<AgentJournalSubmission, 'clientMessageId'>
+): StructuredAgentSessionProviderChild | null {
+  if (!current || current.close) {
+    return null
+  }
+  if (current === binding) {
+    return current
+  }
+  return current.startedFor === send.clientMessageId &&
+    claimed?.some((child) => sameProviderChild(child, current)) === true
+    ? current
+    : null
 }
 
 /** The handover a delivery run is still preparing: a throw it raises fails that exact send, never
  *  a guess at the oldest queued one. */
 export class StructuredAgentSessionPreparingHandover {
-  private current: { child: Child; send: Send } | null = null
+  private current: {
+    child: StructuredAgentSessionProviderChild
+    send: AgentJournalSubmission
+  } | null = null
 
   constructor(
     private readonly adapter: Adapter,
     private readonly sessionId: string
   ) {}
 
-  begin(child: Child, send: Send): void {
+  begin(child: StructuredAgentSessionProviderChild, send: AgentJournalSubmission): void {
     this.current = { child, send }
   }
 
@@ -47,16 +76,19 @@ export class StructuredAgentSessionPreparingHandover {
     this.current = null
   }
 
-  /** After the run's failure durably settled `settled` as a host fault. */
-  failed(settled: Send | undefined): void {
+  /** For the failure settlement of `selected`, only when it is the send that threw and its child
+   *  is still the session's. */
+  failing(
+    selected: Pick<AgentJournalSubmission, 'clientMessageId'> | undefined,
+    child: StructuredAgentSessionProviderChild | null | undefined
+  ): StructuredAgentSessionOpeningCapture | undefined {
     const failed = this.current
-    if (failed && settled?.clientMessageId === failed.send.clientMessageId) {
-      structuredOpeningSendRelease(
-        this.adapter,
-        this.sessionId,
-        () => failed.child,
-        settled
-      )({ reason: null, rejection: agentSessionFailureFact('hostFault') })
-    }
+    return failed && selected?.clientMessageId === failed.send.clientMessageId
+      ? structuredOpeningSendCapture(
+          this.adapter,
+          this.sessionId,
+          child === failed.child ? child : null
+        )
+      : undefined
   }
 }

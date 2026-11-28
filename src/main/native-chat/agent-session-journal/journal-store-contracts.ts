@@ -57,6 +57,7 @@ export type JournalStartFailureSettlementInput = AgentJournalDispatchRejection &
   startKey: string
   clientMessageId: string | null
   fence: number
+  openingSend?: string
 }
 
 export type JournalPromptMutationInput = {
@@ -108,6 +109,8 @@ export type ResolveDispatchInput = {
         state: 'rejected'
         keptAsQueuedMessageId?: string
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** Memory only: the send the releasing child was started for (see JournalAppliedRejection). */
+        openingSend?: string
       } & AgentJournalDispatchRejection)
     | { state: 'unknown'; reason?: string | null }
   )

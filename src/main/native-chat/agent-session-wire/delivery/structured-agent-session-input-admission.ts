@@ -1,4 +1,5 @@
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionOpeningCapture } from './structured-agent-session-opening-notice'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
@@ -35,7 +36,13 @@ export type StructuredAgentSessionContinueInput = (
   reason?: StructuredAgentSessionAcquireReason
 ) => Promise<
   | { kind: 'ready'; isCurrent: () => boolean }
-  | { kind: 'failed'; fence: number; outcome: AgentSessionDispatchOutcome }
+  | {
+      kind: 'failed'
+      fence: number
+      outcome: AgentSessionDispatchOutcome
+      /** Its release child, captured with the failure, apart from the write fence. */
+      opening?: StructuredAgentSessionOpeningCapture
+    }
 >
 
 /** Host-local control, never a provider failure or a replay of a possibly written request. */

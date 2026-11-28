@@ -18,6 +18,7 @@ import type {
   AgentSessionMutationResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import { attachStructuredAgentSessionForStart } from '../acquisition/structured-agent-session-attach-orchestration'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import {
@@ -64,6 +65,8 @@ const AGENT_START_CALLER_KEY = 'trusted-local:agent-start'
 
 export type StructuredAgentSessionStartClaim = {
   outcome: Promise<StructuredAgentSessionResumeOutcome>
+  /** The children its start flight published, kept by this claim past the flight's end. */
+  children?: readonly StructuredAgentSessionProviderChildIdentity[]
 }
 
 /** Claim under the ordered decision; wait outside its lane. */
@@ -88,19 +91,22 @@ export async function claimStructuredAgentSessionAgent(
   const child = context.sessions.get(sessionId)?.child
   const flight = context.runtimeState.startFlights.get(sessionId)
   if (flight) {
-    return { outcome: flight.outcome }
+    return { outcome: flight.outcome, ...(flight.children ? { children: flight.children } : {}) }
   }
   if (child && !child.close) {
     return { outcome: Promise.resolve({ ok: true }) }
   }
+  const children: StructuredAgentSessionProviderChildIdentity[] = []
   return {
     outcome: registerStructuredAgentSessionStart(
       context,
       sessionId,
       startedFor,
       (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
-    )
+        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey),
+      children
+    ),
+    children
   }
 }
 

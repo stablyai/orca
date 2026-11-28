@@ -10,11 +10,20 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
+import type { QueuedHandOffOutcome } from './projection/journal-dispatch-settlement'
 
 export type JournalPromptDispatch = {
   clientMessageId: string
   queuedMessageId?: string
   state: 'pending' | 'accepted' | 'rejected' | 'unknown'
+}
+
+/** A rejection the writer applied to the current attempt that ended `opening`, the send a child
+ *  may have been started for. Committed replies only; ignored, unknown or rolled-back writes carry none. */
+export type JournalAppliedRejection = {
+  clientMessageId: string
+  card?: { messageId: string; handOff: QueuedHandOffOutcome }
+  opening: string
 }
 
 export type JournalWriterPublication = {
@@ -57,4 +66,5 @@ export type JournalWriterCommit = {
   goals?: JournalGoalAttachmentSnapshot
   /** The host adopts its staged stopped-cut withdrawal only when the writer applied it. */
   withdrewCut?: UsageLimitContinueIdentity
+  appliedRejection?: JournalAppliedRejection
 }

@@ -1,4 +1,4 @@
-import type { JournalPromptDispatch } from './journal-writer-changes'
+import type { JournalAppliedRejection, JournalPromptDispatch } from './journal-writer-changes'
 import type Database from '../../sqlite/sync-database'
 import type {
   AgentJournalCursor,
@@ -108,6 +108,7 @@ export type JournalDomainSubmissionCommit<Value = AgentJournalCursor | null | un
   acceptedInputs?: JournalSqlAcceptedInputs
   editDeadline?: number | null
   referencedUploads?: string[]
+  appliedRejection?: JournalAppliedRejection
 }
 
 export type JournalDomainSubmissionStoredFacts = Pick<

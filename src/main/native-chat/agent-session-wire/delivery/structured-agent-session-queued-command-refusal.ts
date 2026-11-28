@@ -58,5 +58,10 @@ export async function refuseQueuedCommand(
       }
     ]
   })
-  await ctx.journal.resolveDispatch({ clientMessageId, ...refused, fence: ctx.fence })
+  const opening = ctx.openingSend?.()
+  await ctx.journal.resolveDispatch(
+    { clientMessageId, ...refused, fence: ctx.fence, ...opening?.input },
+    undefined,
+    opening?.released
+  )
 }

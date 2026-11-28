@@ -17,6 +17,7 @@ import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
+import type { StructuredAgentSessionOpeningCapture } from './structured-agent-session-opening-notice'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -49,16 +50,18 @@ export async function beginSubmissionHandover(
   const { clientMessageId } = submission
   const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
   if (body?.kind !== 'message') {
-    const rejection = agentSessionFailureWords(agentSessionFailureFact('hostFault'), {
-      surface: 'rejection'
-    })
-    await ctx.journal.resolveDispatch({
-      clientMessageId,
-      state: 'rejected',
-      ...rejection,
-      fence: ctx.fence
-    })
-    ctx.settledUnsent?.(rejection)
+    const opening = ctx.openingSend?.()
+    await ctx.journal.resolveDispatch(
+      {
+        clientMessageId,
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('hostFault'), { surface: 'rejection' }),
+        fence: ctx.fence,
+        ...opening?.input
+      },
+      undefined,
+      opening?.released
+    )
     return null
   }
   if (body.command) {
@@ -132,6 +135,7 @@ export async function beginSubmissionHandover(
     run: async (commit) => {
       try {
         let outcome: AgentSessionDispatchOutcome | null
+        let opening: StructuredAgentSessionOpeningCapture | undefined
         try {
           for (;;) {
             try {
@@ -189,6 +193,7 @@ export async function beginSubmissionHandover(
                 unwritten = true
                 ctx.fence = next.fence
                 outcome = next.outcome
+                opening = next.opening
                 break
               }
               ownsChild = next.isCurrent
@@ -205,10 +210,7 @@ export async function beginSubmissionHandover(
         }
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
-          await resolveHandover(ctx, clientMessageId, outcome)
-          if (outcome?.state === 'rejected') {
-            ctx.settledUnsent?.(outcome)
-          }
+          await resolveHandover(ctx, clientMessageId, outcome, () => opening ?? ctx.openingSend?.())
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {

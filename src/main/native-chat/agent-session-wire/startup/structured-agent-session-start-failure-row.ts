@@ -1,3 +1,5 @@
+import type { JournalAppliedRejection } from '../../agent-session-journal/journal-writer-changes'
+import type { StructuredAgentSessionOpeningCapture } from '../delivery/structured-agent-session-opening-notice'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   structuredAgentSessionStartFailure,
@@ -89,18 +91,20 @@ export async function recordStructuredAgentSessionStartFailure(
     fence: number
   },
   failure: StructuredAgentSessionStartFailure,
-  clientMessageId: string | null
-): Promise<void> {
+  clientMessageId: string | null,
+  openingSend?: string
+): Promise<JournalAppliedRejection | null> {
   const startKey = failure.startKey ?? clientMessageId
   if (startKey === null) {
-    return
+    return null
   }
-  await session.journal.settleStartFailure({
+  return session.journal.settleStartFailure({
     startKey,
     clientMessageId,
     fence: session.fence,
     reason: failure.reason,
-    rejection: failure.rejection
+    rejection: failure.rejection,
+    ...(openingSend === undefined ? {} : { openingSend })
   })
 }
 
@@ -125,13 +129,16 @@ export async function recordStructuredAgentSessionDeliveryFailure(
   session: Pick<StructuredAgentSessionHostSession, 'journal'> & { fence: number },
   failure: NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>,
   context: AgentSessionFailureWordsContext,
-  clientMessageId: string | null
+  clientMessageId: string | null,
+  opening?: StructuredAgentSessionOpeningCapture
 ): Promise<void> {
-  await recordStructuredAgentSessionStartFailure(
+  const applied = await recordStructuredAgentSessionStartFailure(
     session,
     { startKey: failure.startKey, ...structuredAgentSessionStartFailure(failure.cause, context) },
-    clientMessageId
+    clientMessageId,
+    opening?.input.openingSend
   )
+  opening?.released(applied)
 }
 
 export async function failedStructuredAgentSessionInputContinuation(

@@ -157,8 +157,8 @@ export class StructuredAgentSessionDeliveryLoop {
         try {
           const session = this.deps.sessions.get(sessionId)
           const selected = session && (await oldestQueuedSubmission(session))
-          await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
-          preparing.failed(selected)
+          const opening = preparing.failing(selected, session?.child)
+          await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId, opening)
         } finally {
           this.stop(sessionId)
         }
@@ -307,7 +307,8 @@ export class StructuredAgentSessionDeliveryLoop {
   private async fail(
     sessionId: string,
     failure: StartFailure,
-    clientMessageId: string | null
+    clientMessageId: string | null = null,
+    opening?: Parameters<typeof recordStructuredAgentSessionDeliveryFailure>[4]
   ): Promise<'continue'> {
     const session = this.deps.sessions.get(sessionId)
     if (session) {
@@ -315,7 +316,8 @@ export class StructuredAgentSessionDeliveryLoop {
         { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
         failure,
         await this.deps.failureTextContext(sessionId),
-        clientMessageId
+        clientMessageId,
+        opening
       )
     }
     return 'continue'

@@ -38,14 +38,15 @@ export function registerStructuredAgentSessionStart(
   run: (
     lock: StructuredAgentSessionAttachLock,
     attemptId: string
-  ) => Promise<StructuredAgentSessionResumeOutcome>
+  ) => Promise<StructuredAgentSessionResumeOutcome>,
+  /** Every child this start publishes, across its retries; its claim keeps the same array. */
+  children: StructuredAgentSessionProviderChildIdentity[] = []
 ): Promise<StructuredAgentSessionResumeOutcome> {
   const { startFlights: flights, startupAttempts: attempts, acquireAborts } = context.runtimeState
   const acquire = acquireAborts.begin(sessionId)
   let attemptId = randomUUID()
   let handle = attempts.begin(sessionId, attemptId)
   const registeredAt = handle.registeredAt
-  const children: NonNullable<ReturnType<typeof flights.get>>['children'] = []
   const register = () =>
     flights.register(sessionId, {
       attemptId,

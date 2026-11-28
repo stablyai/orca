@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleBatchInput } from './journal-store-contracts'
-import type { JournalWriterPublication } from './journal-writer-changes'
+import type { JournalAppliedRejection, JournalWriterPublication } from './journal-writer-changes'
 import type { JournalWriterCoordinate } from './journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
@@ -26,6 +26,7 @@ export type JournalDomainLifecycleCommit = JournalWriterPublication & {
   inputChanged: boolean
   coordinates: JournalWriterCoordinate[]
   removedItemIds: string[]
+  appliedRejection?: JournalAppliedRejection
 }
 
 export function journalDomainLifecycleCommit(

@@ -42,7 +42,7 @@ import {
 } from './structured-conversation-command-admission'
 import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { refuseQueuedCommand } from '../delivery/structured-agent-session-queued-command-refusal'
-import type { StructuredAgentSessionUnsentRejection } from '../delivery/structured-agent-session-opening-notice'
+import type { StructuredAgentSessionOpeningCapture } from '../delivery/structured-agent-session-opening-notice'
 import {
   contextStructuredAgentSessionCurrentWork,
   type StructuredAgentSessionCurrentWork
@@ -139,8 +139,8 @@ export type StructuredAgentSessionCommandHandoverContext = {
   childWork: () => readonly AgentChildWorkView[] | undefined
   childWorkOpen: () => boolean
   now: () => number
-  /** After this send's durable unsent settlement: its exact child may post a held opening notice. */
-  settledUnsent?: (rejection: StructuredAgentSessionUnsentRejection) => void
+  /** This send's release child, read when its unsent settlement is written. */
+  openingSend?: () => StructuredAgentSessionOpeningCapture
 }
 
 export async function handOverStructuredAgentSessionCommand(
@@ -161,8 +161,12 @@ export async function handOverStructuredAgentSessionCommand(
     }
     if (submission.queuedMessageId === undefined) {
       // Direct command RPC already has a waiting reader for its refusal.
-      await ctx.journal.resolveDispatch({ clientMessageId, ...refused, fence: ctx.fence })
-      ctx.settledUnsent?.(refused)
+      const opening = ctx.openingSend?.()
+      await ctx.journal.resolveDispatch(
+        { clientMessageId, ...refused, fence: ctx.fence, ...opening?.input },
+        undefined,
+        opening?.released
+      )
       return
     }
     // Queued commands need an explicit result row because no RPC waits on refusal.
@@ -173,7 +177,6 @@ export async function handOverStructuredAgentSessionCommand(
       refused,
       STRUCTURED_AGENT_SESSION_COMPACT_COMMAND
     )
-    ctx.settledUnsent?.(refused)
     return
   }
   const { turn, running } = await openCommandTurn(ctx, submission)
@@ -200,7 +203,6 @@ export async function handOverStructuredAgentSessionCommand(
       admission,
       agentSessionFailureFact('compactionFailed', { detail: admission.rejection.detail })
     )
-    ctx.settledUnsent?.(admission)
   } else if (admission.state !== 'admitted') {
     // Unknown writes leave lifecycle settlement to provider frames or child exit.
     await ctx.journal.resolveDispatch({ clientMessageId, ...admission, fence: ctx.fence })
@@ -237,8 +239,9 @@ async function settleUnsentCommand(
     | { state: 'unknown'; reason: string },
   rowFailure?: AgentSessionFailureFact
 ): Promise<void> {
-  await ctx.journal.settleCommand({
-    dispatch: { clientMessageId, ...unsent, fence: ctx.fence },
+  const opening = unsent.state === 'rejected' ? ctx.openingSend?.() : undefined
+  const applied = await ctx.journal.settleCommand({
+    dispatch: { clientMessageId, ...unsent, fence: ctx.fence, ...opening?.input },
     ...(unsent.state === 'rejected'
       ? {
           failureBody: {
@@ -252,6 +255,7 @@ async function settleUnsentCommand(
         }
       : {})
   })
+  opening?.released(applied)
 }
 
 async function commandBlocked(

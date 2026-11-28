@@ -75,6 +75,7 @@ export function applyJournalDomainCommandTurn(
     )
     db.exec('RELEASE journal_command_dispatch')
     appendJournalDomainInputCommit(result, commit)
+    result.appliedRejection = commit.appliedRejection
   } catch (error) {
     db.exec('ROLLBACK TO journal_command_dispatch; RELEASE journal_command_dispatch')
     restoreDispatchEvents()
@@ -245,6 +246,8 @@ export function applyJournalDomainCommandTurn(
     db.exec('ROLLBACK TO journal_command_turn; RELEASE journal_command_turn')
     restoreTurnEvents()
     result.value = { failure: journalSqlFailure(error) }
+    // The command did not commit whole, so its dispatch is no proof of an ended send.
+    delete result.appliedRejection
   }
   return result
 }

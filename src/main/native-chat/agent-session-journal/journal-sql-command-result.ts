@@ -3,7 +3,11 @@ import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
-import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
+import type {
+  JournalAppliedRejection,
+  JournalWriterCommit,
+  JournalWriterPublication
+} from './journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
 import { readJournalDomainQueueRevision } from './journal-domain-queue-revision'
 
@@ -15,11 +19,13 @@ export function finishJournalSqlCommand(
     cursor: JournalWriterCommit['cursor']
     publicCursor?: AgentJournalCursor
     inputChanged: boolean
+    appliedRejection?: JournalAppliedRejection
   },
   value: unknown,
   coordinates: readonly JournalWriterCoordinate[],
   invalidatedItemIds: string[] = []
 ): JournalWriterCommit {
+  const { appliedRejection, ...published } = result
   const physicalEpoch = coordinates.at(-1)?.epoch ?? command.target.epoch
   const cursor =
     result.publicCursor ??
@@ -46,7 +52,7 @@ export function finishJournalSqlCommand(
       )
     : []
   const publication = {
-    ...result,
+    ...published,
     ...(command.operation.kind === 'epoch-replace' ? { resetPrompts: true as const } : {}),
     cursor,
     receipts: result.receipts.map((receipt) => ({
@@ -85,7 +91,8 @@ export function finishJournalSqlCommand(
     value: publicJournalSqlValue(command, value, cursor),
     ...('goals' in claims ? { goals: claims.goals } : {}),
     effects,
-    ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
+    ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {}),
+    ...(appliedRejection ? { appliedRejection } : {})
   }
 }
 
