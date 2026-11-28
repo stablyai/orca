@@ -18934,10 +18934,6 @@
         "ownerAction": {
           "failed": "その自動化操作は完了しませんでした。"
         },
-        "externalScope": {
-          "uncheckedHost": "{{hostLabel}} の外部自動化マネージャーをチェックできませんでした。",
-          "uncheckedHostCount_other": "{{count}} 台のホスト上の外部オートメーションマネージャーを確認できませんでした。"
-        },
         "enablement": {
           "paused": "一時停止中"
         },

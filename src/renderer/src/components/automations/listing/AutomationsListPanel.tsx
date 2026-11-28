@@ -38,6 +38,8 @@ import {
 } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
+import type { ExternalAutomationUncheckedHost } from '../external/external-automation-unchecked-hosts'
+import { ExternalAutomationUncheckedHostsLine } from '../external/ExternalAutomationUncheckedHostsLine'
 import { AutomationListLocalRow } from './AutomationListLocalRow'
 import { AutomationListExternalRow } from './AutomationListExternalRow'
 import {
@@ -74,7 +76,7 @@ export type AutomationsListPanelProps = {
   onListFilterChange: (filter: AutomationListFilter) => void
   searchCounts: AutomationListSearchCounts
   hostCatalog: AutomationHostCatalogView
-  externalManagersUncheckedNotice: string | null
+  externalManagersUncheckedHosts: readonly ExternalAutomationUncheckedHost[]
   onSelectHost: (filter: AutomationHostFilter) => void
   onRecoverHost: (
     action: AutomationHostRecoveryAction,
@@ -132,7 +134,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onListFilterChange,
     searchCounts,
     hostCatalog,
-    externalManagersUncheckedNotice,
+    externalManagersUncheckedHosts,
     onSelectHost,
     onRecoverHost,
     sortedListItems,
@@ -338,11 +340,10 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           className="mb-2"
         />
         <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-        {externalManagersUncheckedNotice ? (
-          <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
-            {externalManagersUncheckedNotice}
-          </p>
-        ) : null}
+        <ExternalAutomationUncheckedHostsLine
+          hosts={externalManagersUncheckedHosts}
+          onRetry={() => onRecoverHost('retry')}
+        />
       </div>
       <RailPageBody>
         <RailPageScroll

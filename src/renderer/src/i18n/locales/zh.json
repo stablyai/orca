@@ -18958,10 +18958,6 @@
         "ownerAction": {
           "failed": "未能完成该自动化操作"
         },
-        "externalScope": {
-          "uncheckedHost": "无法检查 {{hostLabel}} 上的外部自动化管理器",
-          "uncheckedHostCount_other": "无法检查 {{count}} 台主机上的外部自动化管理器"
-        },
         "enablement": {
           "paused": "已暂停"
         },

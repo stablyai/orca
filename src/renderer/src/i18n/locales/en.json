@@ -19864,9 +19864,13 @@
           "failed": "That automation action did not complete."
         },
         "externalScope": {
-          "uncheckedHost": "External automation managers on {{hostLabel}} could not be checked.",
-          "uncheckedHostCount_other": "External automation managers on {{count}} hosts could not be checked.",
-          "uncheckedHostCount_one": "External automation managers on {{count}} host could not be checked."
+          "retry": "Retry",
+          "uncheckedHostActions": "Host actions",
+          "removeHost": "Remove host…",
+          "removeNamedHost": "Remove {{hostLabel}}…",
+          "couldNotCheckHost": "Couldn't check {{hostLabel}}",
+          "couldNotCheckHostCount_one": "Couldn't check {{count}} host",
+          "couldNotCheckHostCount_other": "Couldn't check {{count}} hosts"
         },
         "enablement": {
           "paused": "Paused"

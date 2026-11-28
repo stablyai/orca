@@ -19839,11 +19839,6 @@
         "ownerAction": {
           "failed": "Diese Automatisierungsaktion wurde nicht abgeschlossen."
         },
-        "externalScope": {
-          "uncheckedHost": "Externe Automatisierungsmanager auf {{hostLabel}} konnten nicht geprüft werden.",
-          "uncheckedHostCount_one": "Externe Automatisierungsmanager auf {{count}} Host konnten nicht geprüft werden.",
-          "uncheckedHostCount_other": "Externe Automatisierungsmanager auf {{count}} Hosts konnten nicht geprüft werden."
-        },
         "enablement": {
           "paused": "Pausiert"
         },

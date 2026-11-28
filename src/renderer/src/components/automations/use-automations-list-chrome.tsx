@@ -21,8 +21,7 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
     !isLoading &&
     allHostsLoaded &&
     !list.scopedExternal.loading &&
-    list.scopedExternal.failures.length === 0 &&
-    !list.externalManagersUncheckedNotice
+    list.externalManagersUncheckedHosts.length === 0
       ? // Every listed automation, before search and filters (waits are never listed).
         list.searchCounts.hostRowCount
       : null
