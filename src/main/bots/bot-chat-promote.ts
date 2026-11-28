@@ -6,6 +6,30 @@ import { nameNewHome } from './bot-home-chat-name'
 import { InvalidArgumentError } from '../runtime/rpc/core'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
+/** A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors. */
+export function botChatHomeRoot(host: BotChatHost): (id: string) => string {
+  return createChatOrcaSessionIdResolver({
+    listRecords: host.deps.store.listConversations,
+    lineageRevision: host.deps.store.lineageRevision
+  })
+}
+
+/** Refuses a caller that is not the bot's Home Chat, by /clear root; people have no caller. */
+export function assertCallerIsHome(
+  host: BotChatHost,
+  bot: Bot,
+  callerSessionId: string | null | undefined,
+  action: string
+): void {
+  const root = botChatHomeRoot(host)
+  if (
+    callerSessionId != null &&
+    (!bot.chatSessionId || root(callerSessionId) !== root(bot.chatSessionId))
+  ) {
+    throw new InvalidArgumentError(`Only the bot’s own Home Chat can ${action}.`)
+  }
+}
+
 export async function promoteBotChat(input: {
   deps: Pick<BotChatDependencies, 'bots' | 'closeChat' | 'dropUnreadMail'>
   host: BotChatHost
@@ -32,17 +56,9 @@ export async function promoteBotChat(input: {
     startFreshHome,
     show
   } = input
-  // A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors.
-  const root = createChatOrcaSessionIdResolver({
-    listRecords: host.deps.store.listConversations,
-    lineageRevision: host.deps.store.lineageRevision
-  })
+  const root = botChatHomeRoot(host)
   const home = bot.chatSessionId ? root(bot.chatSessionId) : null
-  if (callerSessionId !== null && root(callerSessionId) !== home) {
-    throw new InvalidArgumentError(
-      'Only the bot’s own Home Chat can make another chat its Home Chat.'
-    )
-  }
+  assertCallerIsHome(host, bot, callerSessionId, 'make another chat its Home Chat')
   const live = resolveTarget(bot, root(sessionId))
   if (!live) {
     throw new InvalidArgumentError('No chat of this bot takes mail with that id.')

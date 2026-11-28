@@ -126,15 +126,6 @@ export async function readBotChats(
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** Whether `caller` is the bot's Home Chat, by /clear root: callers report the live successor. */
-export function callerIsHomeChat(caller: string, bot: Pick<Bot, 'chatSessionId'>): boolean {
-  if (!bot.chatSessionId) {
-    return false
-  }
-  const rootOf = createChatOrcaSessionIdResolver(readAgentSessionRecordStore())
-  return rootOf(caller) === rootOf(bot.chatSessionId)
-}
-
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
  *  it now (a /clear moves it on); null when the bot has no such chat or it was closed. */
 export async function botChatTakingMail(

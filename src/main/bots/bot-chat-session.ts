@@ -12,7 +12,7 @@ import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-s
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome } from './bot-home-chat-name'
-import { promoteBotChat } from './bot-chat-promote'
+import { assertCallerIsHome, promoteBotChat } from './bot-chat-promote'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -77,7 +77,9 @@ export function botChatSessions(deps: BotChatDependencies) {
     )?.sessionId ?? sessionId
 
   /** Retired first, so a failure leaves the bot pointing at its old Chat for the retry. */
-  const replace = async (host: BotChatHost, bot: Bot): Promise<string> => {
+  const replace = async (host: BotChatHost, bot: Bot, caller?: string | null): Promise<string> => {
+    // Recheck under the lock: a queued promotion may have moved Home since the caller was read.
+    assertCallerIsHome(host, bot, caller, 'start a new Home Chat')
     // The old Chat may have been /clear'd: close and carry from the session running it now.
     const replaced = bot.chatSessionId
     const replacedLive = replaced ? liveChatId(host, replaced) : null
@@ -127,8 +129,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(botId, async (host, bot) => work(await shown(bot, await open(host, bot))))
 
   /** Starts a new Chat; the old conversation stops and leaves the tab bar but stays in history. */
-  const reset = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
+  const reset = (botId: string, caller: string | null): Promise<string> =>
+    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot, caller)))
 
   /** Makes an existing chat the Home Chat; the one it replaces stops and stays in history. */
   const promote = (

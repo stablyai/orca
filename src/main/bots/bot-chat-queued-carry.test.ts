@@ -175,7 +175,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('moves them, in order with sender and images, out of the old chat', async () => {
     const { chats } = await setup()
-    const next = await chats.reset('bot-1')
+    const next = await chats.reset('bot-1', null)
     expect(next).not.toBe(HOST_TEST_SESSION)
     const bodies = await received(next)
     expect(bodies.map(textOf)).toEqual([
@@ -190,6 +190,13 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect(bodies[2].blocks).toContainEqual(IMAGE)
     // Orchestration mail stays with the old chat's mailbox; a card being edited stays with its editor.
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
+  })
+
+  it('refuses a reset from a chat that is not the Home Chat', async () => {
+    const { chats } = await setup()
+    await expect(chats.reset('bot-1', randomUUID())).rejects.toThrow(
+      'Only the bot’s own Home Chat can start a new Home Chat.'
+    )
   })
 
   it('reports the cards a carry could not move, and does not count a withdrawn one', async () => {
@@ -211,7 +218,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('tells a queued direct message it stopped instead of moving it', async () => {
     const { chats } = await setup()
-    const next = await chats.reset('bot-1')
+    const next = await chats.reset('bot-1', null)
     expect((await received(next)).map(textOf)).not.toContain('slack dm')
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).not.toContain('slack dm')
     const owed = await rig!.store.connectorReplies().readOwed(DM_DELIVERY.account, null, 10)
@@ -229,7 +236,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('keeps a held card held in the new chat', async () => {
     const { chats } = await setup()
-    const next = await chats.reset('bot-1')
+    const next = await chats.reset('bot-1', null)
     const { journal } = await rig!.host.conversation(next)
     expect(await journal.queuedMessages.get('unconfirmed')).toMatchObject({
       state: 'waiting',
@@ -245,7 +252,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       (card) => card.messageId !== 'plan' && card.messageId !== 'editing'
     )
     await queuedMessages.withdraw(others.map((card) => card.messageId))
-    const next = await chats.reset('bot-1')
+    const next = await chats.reset('bot-1', null)
     expect(rig!.store.getConversation(next)?.provider).toBe(newChatAgent)
     const { journal } = await rig!.host.conversation(next)
     expect((await journal.queuedMessages.get('plan'))?.deliveryMode).not.toBe('steer')
@@ -280,7 +287,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
     const { chats } = await setup(async () => {
       throw new Error('start failed')
     })
-    await expect(chats.reset('bot-1')).rejects.toThrow('start failed')
+    await expect(chats.reset('bot-1', null)).rejects.toThrow('start failed')
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual([
       'owner text',
       'run result',

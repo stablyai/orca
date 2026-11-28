@@ -27,7 +27,7 @@ import { composioBotsOf } from './bots-composio'
 import { ownerOnly } from './bots-caller-gates'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, callerIsHomeChat, readBotChats } from './bots-chats'
+import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -91,16 +91,15 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
-  const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-  // /clear roots come from the session records, which open lazily.
+  // The caller's bot is read from the session store, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
-  if (caller && callerBot && (callerBot.id !== bot.id || !callerIsHomeChat(caller, bot))) {
+  const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+  // Another bot's chat cannot end this one's Home Chat; whether it is still Home is checked under
+  // the bot's lock, where a queued promotion is visible.
+  if (caller && callerBot && callerBot.id !== bot.id) {
     throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
   }
-  // Its old Chat's queued messages move over; bot requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id)
-  return { sessionId }
+  return { sessionId: await runtimeBotChats(runtime).reset(bot.id, caller ?? null) }
 }
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
