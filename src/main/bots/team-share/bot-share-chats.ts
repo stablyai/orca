@@ -1,6 +1,7 @@
 // A teammate's chats on a shared agent: they reach every one of its chats (teammate-rules.ts, rule 1);
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
-import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker, BotRequestPerson } from '../../../shared/bots/bot-acts-for'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { actsForOwner, OWNER_ACTS_FOR, shareOwnsChat } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, type TabPerson } from './teammate-rules'
@@ -64,6 +65,27 @@ export function stampHomeChatActsFor(
   runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, {
     actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
   })
+}
+
+/** Whom a chat acts for, as recorded when it was created (`stampHomeChatActsFor`); null when it has
+ *  no record and is outside every agent's Home. A Home chat with no record is the owner's: every
+ *  build that let a teammate create a Home chat stamped it (agentSession.create since teammates had
+ *  their own lists; bot sessions and Home Chats always), so an unrecorded one is a chat the owner
+ *  made, or his bot opened, before Orca recorded his. */
+export function homeChatActsFor(
+  sources: BotConversationActsForSources,
+  bots: readonly Pick<Bot, 'folderWorkspaceId'>[],
+  root: string
+): readonly BotRequestAsker[] | null {
+  const recorded = readBotConversationActsFor(sources, root)
+  if (recorded) {
+    return recorded.actsFor
+  }
+  const workspaceId =
+    getStructuredAgentSessionHost()?.deps.store.getConversation(root)?.location.workspaceId
+  return bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
+    ? OWNER_ACTS_FOR
+    : null
 }
 
 /** By chat id (its /clear root): the teammate's own when Orca's record says it acts for them alone.

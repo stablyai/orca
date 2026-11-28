@@ -7,6 +7,7 @@ import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-a
 import { startBotSession } from '../bot-chat-session'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { savedIds } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import {
@@ -95,32 +96,23 @@ it('closes a teammate’s worker in their own list and reopens it there, never t
   expect(r.host.isSessionTabVisible(worker.sessionId)).toBe(false)
 })
 
-it('places a Home worker started by a chat with no record in no one’s list', async () => {
+// Old data: chats from before Orca stamped whom a Home chat acts for. Every build that let a
+// teammate create one stamped theirs, so an unrecorded Home chat is the owner's.
+it('lands the workers of the owner’s unrecorded Home chats in his tabs', async () => {
   const r = await rig()
   await r.reveal('owner-desk', O)
   stubUserData()
   // A Slack or GitHub thread's chat, as a wake starts it: background, its asker not yet recorded.
   const thread = await startBotSession(r.runtime, bot(r), { background: true })
-  let worker = ''
+  expect(readBotConversationActsFor(r.runtime, O)).toBeUndefined()
 
-  await ownerUntouchedBy(
-    r,
-    async () => {
-      worker = (await startWorker(r, sessionCreator(thread))).sessionId
-    },
-    { dispatches: true }
-  )
+  const fromOld = (await startWorker(r, sessionCreator(O))).sessionId
+  const fromThread = (await startWorker(r, sessionCreator(thread))).sessionId
 
-  expect(r.mine().chats).not.toContain(worker)
-  expect(r.mineSaved()).not.toContain(worker)
-  expect(await r.hostChats()).toEqual([O])
-  expect(savedIds(r)).toEqual([O])
-  expect(r.host.isSessionTabVisible(worker)).toBe(false)
-
-  // Brought back, it still has no tab anywhere.
-  await ownerUntouchedBy(r, () => publishChatTabInBackground(r.runtime, r.host, worker))
-  expect(r.mine().chats).not.toContain(worker)
-  expect(await r.hostChats()).toEqual([O])
+  expect(await r.hostChats()).toEqual([O, fromOld, fromThread])
+  expect(savedIds(r)).toEqual([O, fromOld, fromThread])
+  expect([fromOld, fromThread].map((id) => r.host.isSessionTabVisible(id))).toEqual([true, true])
+  expect(r.mine().chats).toEqual([])
 })
 
 it('places a Home worker a teammate’s chat elsewhere started in no one’s list', async () => {
@@ -139,6 +131,13 @@ it('places a Home worker a teammate’s chat elsewhere started in no one’s lis
   expect(await hostChatsOf(r, r.home)).toEqual([])
   expect(r.mine().chats).not.toContain(worker)
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
+
+  // Brought back, it still has no tab anywhere.
+  await ownerUntouchedBy(r, () => publishChatTabInBackground(r.runtime, r.host, worker), {
+    home: r.home
+  })
+  expect(await hostChatsOf(r, r.home)).toEqual([])
+  expect(r.mine().chats).not.toContain(worker)
 })
 
 it('keeps the owner’s workers in the owner’s tabs: from his Home Chat, elsewhere, unshared', async () => {

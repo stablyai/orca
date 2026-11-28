@@ -13,11 +13,8 @@ import {
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import {
-  botHomeOfChat,
-  readBotConversationActsFor,
-  type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+import { botHomeOfChat, type BotConversationActsForSources } from '../bot-conversation-acts-for'
+import { homeChatActsFor } from './bot-share-chats'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
@@ -78,14 +75,15 @@ export function workerTabPerson(
         ? HOST_STATE_PERSON
         : terminalTabPerson(sources, root.creator_handle, root.creator_pane_key)
   }
-  return startingChatTabPerson(sources, agent, root.creator_orca_session_id)
+  return startingChatTabPerson(sources, bots, agent, root.creator_orca_session_id)
 }
 
 /** A chat's person as the starter of work in a shared agent's Home: whose Home Chat it is, else
- *  whom its record says it acts for (a teammate alone, else the owner, as that chat's own tab is).
- *  A chat with no record cannot say, so its work is no one's. */
+ *  whom it acts for (`homeChatActsFor`; a teammate alone, else the owner, as that chat's own tab
+ *  is). A chat outside any Home with no record cannot say, so its work is no one's. */
 export function startingChatTabPerson(
   sources: BotConversationActsForSources,
+  bots: readonly Bot[],
   agent: Bot,
   sessionId: string
 ): NewChatTabPerson {
@@ -97,8 +95,8 @@ export function startingChatTabPerson(
   if (home !== null) {
     return botHomeOpenable(agent, home) ? botHomeTabPerson(agent.id, home) : HOST_STATE_PERSON
   }
-  const recorded = readBotConversationActsFor(sources, root)
-  return recorded ? actsForTabPerson(agent, recorded.actsFor) : 'no-one'
+  const actsFor = homeChatActsFor(sources, bots, root)
+  return actsFor ? actsForTabPerson(agent, actsFor) : 'no-one'
 }
 
 /** Whom a chat's tab is for. A worker's is its Run's (`workerTabPerson`). Any other chat's is its
