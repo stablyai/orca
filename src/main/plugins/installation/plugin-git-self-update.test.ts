@@ -8,6 +8,7 @@ import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { PluginGitSelfUpdater } from './plugin-git-self-update'
+import { matchesGitUpdateSource } from './plugin-git-update-source'
 import { resolvePluginGitSource } from './plugin-git-ref-resolution'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 
@@ -19,6 +20,20 @@ const GIT_SOURCE = {
   url: 'https://example.com/samples/demo.git',
   ref: 'main'
 }
+
+it('does not infer version-tag provenance from a version-shaped branch or legacy ref', () => {
+  const required = { origin: GIT_SOURCE.url, refKind: 'version-tag' as const }
+  const source = { ...GIT_SOURCE, ref: 'v1.0.0' }
+  expect(matchesGitUpdateSource(source, required)).toBe(false)
+  expect(matchesGitUpdateSource({ ...source, refKind: 'branch' }, required)).toBe(false)
+  expect(
+    matchesGitUpdateSource(
+      { ...source, refKind: 'tag', url: `${source.url}?token=synthetic` },
+      required
+    )
+  ).toBe(false)
+  expect(matchesGitUpdateSource({ ...source, refKind: 'tag' }, required)).toBe(true)
+})
 
 it('rejects a plugin-provided target or profile at the Host API boundary', async () => {
   const caller = {
@@ -109,7 +124,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       pluginsDir,
       stagingDir,
       hostVersion: '1.4.281',
-      source: GIT_SOURCE,
+      source: { ...GIT_SOURCE, ref: 'v1.0.0', refKind: 'tag' },
       resolvedCommit: '1'.repeat(40),
       identity: { publisher: 'samples' }
     })
@@ -138,27 +153,42 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     })
     let head = '2'.repeat(40)
     let version = '1.0.0+build.2'
-    vi.mocked(resolvePluginGitSource).mockImplementation(async ({ url, ref }) => ({
-      ok: true,
-      kind: 'branch',
-      url,
-      ref,
-      commit: head
-    }))
+    let allowGit = false
+    vi.mocked(resolvePluginGitSource).mockImplementation(async ({ url }) => {
+      if (!allowGit) {
+        throw new Error('ineligible source reached Git')
+      }
+      return {
+        ok: true,
+        kind: 'latest-tag',
+        url,
+        ref: version === '1.0.0+build.2' ? 'v2.0.0' : `v${version}`,
+        commit: head
+      }
+    })
     vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ ref, destination }) => {
       await writePluginVersion(destination, version, true)
       return ref
     })
 
-    expect(await updater.check('samples.demo', 1)).toEqual({
+    const requireSource = { origin: GIT_SOURCE.url, refKind: 'version-tag' as const }
+    expect(
+      await updater.check('samples.demo', 1, {
+        ...requireSource,
+        origin: 'https://example.com:444/samples/demo.git'
+      })
+    ).toEqual({ status: 'source-mismatch', currentVersion: '1.0.0' })
+    allowGit = true
+    expect(await updater.check('samples.demo', 1, requireSource)).toEqual({
       status: 'up-to-date',
       currentVersion: '1.0.0'
     })
     version = '2.0.0'
-    const candidate = await updater.check('samples.demo', 1)
+    const candidate = await updater.check('samples.demo', 1, requireSource)
     if (candidate.status !== 'available') {
       throw new Error(`expected an update, got ${candidate.status}`)
     }
+    expect(candidate.sourceTags).toEqual({ current: 'v1.0.0', candidate: 'v2.0.0' })
     const reviews: PluginGitUpdateReview[] = []
     const review = (payload: PluginGitUpdateReview): void => {
       reviews.push(payload)
@@ -176,6 +206,14 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       status: 'review-required'
     })
     expect(new Set(reviews.map(({ reviewId }) => reviewId)).size).toBe(1)
+    allowGit = false
+    expect(await updater.check('samples.demo', 1, requireSource)).toEqual({
+      status: 'review-required',
+      currentVersion: '1.0.0',
+      version: '2.0.0',
+      sourceTags: { current: 'v1.0.0', candidate: 'v2.0.0' }
+    })
+    allowGit = true
     expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('1.0.0')
     expect(await updater.decide(2, reviews[0]!.reviewId, true)).toEqual({ status: 'changed' })
 
@@ -197,6 +235,11 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       version: '3.0.0'
     })
     expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('3.0.0')
+    expect(await updater.check('samples.demo', 1, requireSource)).toEqual({
+      status: 'up-to-date',
+      currentVersion: '3.0.0',
+      lastUpdate: 'updated'
+    })
 
     head = '4'.repeat(40)
     version = '3.1.0'

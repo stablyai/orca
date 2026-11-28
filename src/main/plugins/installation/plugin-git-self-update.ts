@@ -2,13 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { valid } from 'semver'
 import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
-import {
-  PLUGIN_COMMIT_PATTERN,
-  type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type {
   PluginSelfUpdateCheck,
-  PluginSelfUpdateRequest
+  PluginSelfUpdateRequest,
+  PluginSelfUpdateSourceFilter
 } from '../../../shared/plugins/workers/plugin-host-api-self-update'
 import {
   installCatalogReleaseWithApproval,
@@ -20,40 +18,27 @@ import { PLUGIN_INSTALL_CANDIDATE_CHANGED } from './plugin-install-publication'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { teamAllowsPluginInstallSource } from './plugin-team-install-policy'
 import {
+  identifyGitUpdate,
   matchesGitUpdateCandidate,
   stageGitUpdateCandidate,
-  type CandidateIdentity,
   type GitEntry
 } from './plugin-git-update-candidate'
-
-type Ticket = {
-  owner: number
-  candidateId: string
-  expiresAt: number
-  previous: GitEntry
-  candidate: CandidateIdentity
-}
-type Review = { ticket: Ticket; payload: PluginGitUpdateReview }
+import {
+  activeGitInstall,
+  gitUpdateTags,
+  isGitEntry,
+  matchesGitUpdateSource,
+  sameInstall
+} from './plugin-git-update-source'
+import {
+  PluginGitUpdateReceipts,
+  type GitUpdateTicket,
+  type HeldGitUpdateReview
+} from './plugin-git-update-receipts'
 
 const TICKET_TTL_MS = 10 * 60_000
 const changed = { status: 'changed' } as const
 const busy = { status: 'busy' } as const
-
-function isGitEntry(entry: PluginLockEntry | undefined): entry is GitEntry {
-  return entry?.source.kind === 'git'
-}
-
-function sameInstall(entry: PluginLockEntry | undefined, previous: GitEntry): boolean {
-  return (
-    isGitEntry(entry) &&
-    entry.pluginKey === previous.pluginKey &&
-    entry.contentHash === previous.contentHash &&
-    entry.consentFingerprint === previous.consentFingerprint &&
-    entry.resolvedCommit === previous.resolvedCommit &&
-    entry.source.url === previous.source.url &&
-    entry.source.ref === previous.source.ref
-  )
-}
 
 type SelfUpdateService = Pick<
   PluginService,
@@ -63,9 +48,10 @@ type SelfUpdateService = Pick<
 /** One instance per desktop profile. No target, Git source, or review approval comes from a panel. */
 export class PluginGitSelfUpdater {
   private readonly pluginsDir: string
-  private readonly tickets = new Map<string, Ticket>()
-  private readonly reviews = new Map<string, Review>()
+  private readonly tickets = new Map<string, GitUpdateTicket>()
+  private readonly reviews = new Map<string, HeldGitUpdateReview>()
   private readonly inFlight = new Set<string>()
+  private readonly receipts = new PluginGitUpdateReceipts()
 
   constructor(
     private readonly options: {
@@ -81,30 +67,57 @@ export class PluginGitSelfUpdater {
     this.pluginsDir = getUserPluginsDir(options.service.options.userDataPath)
   }
 
-  async check(pluginKey: string, owner: number): Promise<PluginSelfUpdateCheck> {
+  async check(
+    pluginKey: string,
+    owner: number,
+    requireSource?: PluginSelfUpdateSourceFilter
+  ): Promise<PluginSelfUpdateCheck> {
     return this.run(pluginKey, async (): Promise<PluginSelfUpdateCheck> => {
       const entry = (await readPluginLockfile(this.pluginsDir)).plugins[pluginKey]
       if (!isGitEntry(entry) || !this.activeInstall(entry, owner) || !valid(entry.version)) {
         return { status: 'unsupported' }
       }
-      if (PLUGIN_COMMIT_PATTERN.test(entry.source.ref)) {
-        return { status: 'pinned', currentVersion: entry.version }
+      const currentVersion = entry.version
+      if (requireSource && !matchesGitUpdateSource(entry.source, requireSource)) {
+        return { status: 'source-mismatch', currentVersion }
       }
-      const candidate = await stageGitUpdateCandidate(this.options.service, entry)
+      const review = this.reviews.get(pluginKey)
+      if (
+        review?.ticket.owner === owner &&
+        this.isLive(review.ticket) &&
+        sameInstall(entry, review.ticket.previous)
+      ) {
+        return {
+          status: 'review-required',
+          currentVersion,
+          version: review.payload.preview.manifest.version,
+          sourceTags: gitUpdateTags(entry, review.ticket.candidate.ref)
+        }
+      }
+      if (PLUGIN_COMMIT_PATTERN.test(entry.source.ref)) {
+        return { status: 'pinned', currentVersion }
+      }
+      const lastUpdate = this.receipts.read(pluginKey, entry.contentHash, owner)
+      const candidate = await stageGitUpdateCandidate(this.options.service, entry).catch(
+        (error: unknown) => {
+          if (!lastUpdate) {
+            throw error
+          }
+          return { status: 'check-failed' as const, currentVersion, lastUpdate }
+        }
+      )
+      if (candidate && 'status' in candidate) {
+        return candidate
+      }
       if (!candidate) {
         this.tickets.delete(pluginKey)
-        return { status: 'up-to-date', currentVersion: entry.version }
+        return { status: 'up-to-date', currentVersion, lastUpdate }
       }
       try {
         if (!(await this.matchesInstalled(entry, owner))) {
           return { status: 'unsupported' }
         }
-        const identity = {
-          ref: candidate.source.ref,
-          commit: candidate.resolvedCommit,
-          contentHash: candidate.contentHash,
-          consentFingerprint: candidate.consentFingerprint
-        }
+        const identity = identifyGitUpdate(candidate)
         const existing = this.tickets.get(pluginKey)
         const candidateId =
           existing?.owner === owner &&
@@ -122,9 +135,11 @@ export class PluginGitSelfUpdater {
         })
         return {
           status: 'available',
-          currentVersion: entry.version,
+          currentVersion,
           version: candidate.manifest.version,
-          candidateId
+          candidateId,
+          sourceTags: gitUpdateTags(entry, identity.ref),
+          lastUpdate
         }
       } finally {
         await candidate.dispose()
@@ -152,7 +167,7 @@ export class PluginGitSelfUpdater {
         return { status: 'review-required' }
       }
       this.reviews.delete(pluginKey)
-      return this.apply(ticket, openReview)
+      return this.receipts.settle(ticket, () => this.apply(ticket, openReview))
     })
   }
 
@@ -166,7 +181,9 @@ export class PluginGitSelfUpdater {
         return this.run(pluginKey, async () => {
           this.reviews.delete(pluginKey)
           this.tickets.delete(pluginKey)
-          return approve ? this.apply(review.ticket) : { status: 'cancelled' }
+          return this.receipts.settle(review.ticket, async () =>
+            approve ? this.apply(review.ticket) : { status: 'cancelled' as const }
+          )
         })
       }
     }
@@ -174,7 +191,7 @@ export class PluginGitSelfUpdater {
   }
 
   private async apply(
-    ticket: Ticket,
+    ticket: GitUpdateTicket,
     openReview?: (review: PluginGitUpdateReview) => void
   ): Promise<PluginSelfUpdateRequest> {
     const { previous, owner } = ticket
@@ -266,14 +283,8 @@ export class PluginGitSelfUpdater {
   }
 
   private activeInstall(previous: GitEntry, owner: number) {
-    const plugin = this.options.service.findApprovedPlugin(previous.pluginKey, true)
-    return plugin &&
-      !plugin.isDev &&
-      plugin.contentHash === previous.contentHash &&
-      plugin.manifest.version === previous.version &&
-      teamAllowsPluginInstallSource(previous.source) &&
-      this.options.isCurrentWindow(owner)
-      ? plugin
+    return teamAllowsPluginInstallSource(previous.source) && this.options.isCurrentWindow(owner)
+      ? activeGitInstall(this.options.service, previous)
       : null
   }
 
@@ -282,7 +293,7 @@ export class PluginGitSelfUpdater {
     return sameInstall(installed, previous) && this.activeInstall(previous, owner) !== null
   }
 
-  private isLive(ticket: Ticket): boolean {
+  private isLive(ticket: GitUpdateTicket): boolean {
     return Date.now() < ticket.expiresAt && this.options.isCurrentWindow(ticket.owner)
   }
 

@@ -28,7 +28,9 @@ export const pluginInstallSourceSchema = lazyZodSchema(() =>
         .max(32 * 1024)
         .refine(isAllowedPluginGitUrl, 'git URL must use HTTPS or SSH'),
       /** Requested ref (`#ref` suffix); empty means the remote default branch. */
-      ref: z.string().max(4096).default('')
+      ref: z.string().max(4096).default(''),
+      /** Recorded only by the host after resolving the actual branch or tag. */
+      refKind: z.enum(['branch', 'tag']).optional()
     }),
     z.object({
       kind: z.literal('marketplace'),

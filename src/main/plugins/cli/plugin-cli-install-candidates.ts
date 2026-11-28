@@ -138,6 +138,12 @@ export async function gitInstallCandidate(
     pluginsDir: getUserPluginsDir(host.userDataPath),
     url: input.url,
     ref: resolution.ref,
+    refKind:
+      resolution.kind === 'latest-tag'
+        ? 'tag'
+        : resolution.kind === 'tag' || resolution.kind === 'branch'
+          ? resolution.kind
+          : undefined,
     commit: resolution.commit,
     hostVersion: host.hostVersion,
     blockedPluginReason: host.blockedPluginReason
