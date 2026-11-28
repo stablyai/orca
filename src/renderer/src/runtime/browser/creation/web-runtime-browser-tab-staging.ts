@@ -1,7 +1,5 @@
 import { useAppStore } from '../../../store/index'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
@@ -67,7 +65,6 @@ export function stageWebRuntimeBrowserTab(args: {
       pageId,
       clientHosted: args.clientHosted === true,
       ...(tabId ? { tabId } : {}),
-      // Until the server writes client-hosted records (L285), those keep the created-here hold.
       ...(args.frameDrawn
         ? {
             releaseDrawn: holdDrawnTabs([
@@ -78,9 +75,6 @@ export function stageWebRuntimeBrowserTab(args: {
             ])
           }
         : {})
-    }
-    if (args.clientHosted) {
-      holdStagedBrowserTab(args.environmentId, args.worktreeId, staged)
     }
     return staged
   } catch (error) {
@@ -173,9 +167,6 @@ export function restageWebRuntimeBrowserTabHostingIntent(
   if (staged.clientHosted === args.clientHosted) {
     return staged
   }
-  if (args.clientHosted) {
-    holdStagedBrowserTab(args.environmentId, args.worktreeId, staged)
-  }
   const state = useAppStore.getState()
   if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged !== true) {
     return staged
@@ -193,20 +184,6 @@ const stagedTabIds = (staged: Pick<StagedWebRuntimeBrowserTab, 'workspaceId' | '
   staged.workspaceId,
   ...(staged.tabId ? [staged.tabId] : [])
 ]
-
-// Keep staging until server frames publish the page (L285); client-hosted pages never enter server layout (L274).
-function holdStagedBrowserTab(
-  environmentId: string,
-  worktreeId: string,
-  staged: StagedWebRuntimeBrowserTab
-): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  for (const id of stagedTabIds(staged)) {
-    noteDesktopCreatedServerTab(environmentId, worktreeId, id)
-  }
-}
 
 /** Remove only unmaterialized staging; adopted rows belong to the snapshot and caller tabClose owns host cleanup. */
 export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowserTab): void {

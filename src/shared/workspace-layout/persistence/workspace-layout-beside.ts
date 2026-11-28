@@ -98,7 +98,8 @@ export const BROWSER_TAB_LAYOUT_FIELDS = [
   'sessionProfileId',
   'sessionPartition',
   'pageIds',
-  'createdAt'
+  'createdAt',
+  'clientHost'
 ] as const satisfies readonly (keyof BrowserWorkspace)[]
 
 /** Fields the workspace holds once for all its records. */

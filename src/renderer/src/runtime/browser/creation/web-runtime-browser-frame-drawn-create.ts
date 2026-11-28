@@ -30,7 +30,9 @@ export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext)
 /** Waits for the frame that shows the created tab, then lets frames draw the placeholder as that tab. */
 export async function settleFrameDrawnBrowserCreate(
   context: WebRuntimeBrowserCreationContext,
-  created: BrowserTabCreateResult
+  created: BrowserTabCreateResult,
+  /** A client-hosted page's handle comes with its placement from session.tabs, as before. */
+  clientHosted: boolean
 ): Promise<void> {
   await waitForLayoutFrame(created.frameSeq, context.environmentId)
   const staged = context.staged
@@ -41,7 +43,10 @@ export async function settleFrameDrawnBrowserCreate(
   if (created.browserPageId !== staged.pageId) {
     // A host that minted its own id: its frame draws that tab, so the placeholder goes.
     discardStagedWebRuntimeBrowserTab(staged)
-  } else if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged === true) {
+  } else if (
+    !clientHosted &&
+    state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged === true
+  ) {
     state.setRemoteBrowserPageHandle(staged.pageId, {
       environmentId: context.environmentId,
       remotePageId: created.browserPageId

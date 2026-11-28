@@ -85,6 +85,7 @@ export function layoutFrameApplyErrors({
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
+      hidesHosted: 'everyHosted',
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })

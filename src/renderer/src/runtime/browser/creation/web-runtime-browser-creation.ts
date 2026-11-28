@@ -117,7 +117,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           navigation: 'caller',
           // Why: place the new browser in the clicked split group so the host snapshot is authoritative for it (no left-snap).
           ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
-          ...(placement.kind !== 'client' ? frameDrawnCreatePlace(context) : {}),
+          ...frameDrawnCreatePlace(context),
           // Why: web clients need the local tab now; waiting for host webview registration makes the workspace appear to close.
           waitForRegistration: args.waitForRegistration ?? false
         },
@@ -152,12 +152,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
-    if (context.frameDrawn && placement.kind !== 'client') {
+    if (context.frameDrawn) {
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
-      await settleFrameDrawnBrowserCreate(context, created)
+      await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
       if (stagedClosedByUser()) {
         throw new StagedWebRuntimeBrowserTabCancelledError()
       }
+    }
+    if (context.frameDrawn && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
       materializedPageId = created.browserPageId
       return finishMaterialized(args, materializedPageId)
