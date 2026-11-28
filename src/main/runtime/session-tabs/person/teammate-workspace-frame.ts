@@ -80,8 +80,7 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
 
   /** The teammate list a terminal's PTY is stamped with (`holder`), by its handle. */
   terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
-    const ptyId = this.getTerminalPtyIdForHandle(handle)
-    return ptyId ? this.ptysById.get(ptyId)?.holder : undefined
+    return this.heldPtyOfHandle(handle)?.holder
   }
 
   /** A worker started in `worktreeId` from a teammate's chat or terminal there joins their own
@@ -101,15 +100,22 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     handle: string | undefined,
     worktreeId: string
   ): TeammateTabListKey | undefined {
-    let ptyId: string | null = null
+    const pty = handle ? this.heldPtyOfHandle(handle) : undefined
+    return pty?.worktreeId === worktreeId ? pty.holder : undefined
+  }
+
+  /** The terminal a handle names, from what the host knows now. Only a window pane's handle waits
+   *  on the window's graph, and no window shows a teammate's, so an unsettled graph names none. */
+  private heldPtyOfHandle(
+    handle: string
+  ): { worktreeId: string; holder?: TeammateTabListKey } | undefined {
+    let ptyId: string | null
     try {
-      ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null
+      ptyId = this.getTerminalPtyIdForHandle(handle)
     } catch {
-      // Only a window pane's handle waits on the window's graph, and no window shows a teammate's.
       return undefined
     }
-    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    return pty?.worktreeId === worktreeId ? pty.holder : undefined
+    return ptyId ? this.ptysById.get(ptyId) : undefined
   }
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the
