@@ -118,7 +118,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         sleepingAgentWake = phoneWakeReport(
           records?.sleepingAgentSessionsByPaneKey,
           worktreeId,
-          Boolean(this.hasAuthoritativeWindow())
+          Boolean(this.hasAuthoritativeWindow()),
+          (paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey)
         )
       }
     }

@@ -32,7 +32,6 @@ import { RuntimeClient } from '../../src/cli/runtime/client'
 import { unexpectedFindings } from './workspace-layout-oracle-known-on-main'
 import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 type Scenario = {
   id: string
@@ -471,9 +470,6 @@ for (const scenario of SCENARIOS) {
     const suffix = REPEAT > 1 ? ` #${attempt}` : ''
     // oxlint-disable-next-line no-empty-pattern -- Each scenario owns its launches.
     test(`layout oracle: ${scenario.id}${suffix}`, async ({}, testInfo) => {
-      if (scenario.id === 'sleep-quit-resume') {
-        knownSwitchOnFailure('B3 (L309)')
-      }
       const repoPath = seededRepoPathOrSkip()
       const findings = await runOracleScenario(testInfo, scenario.id, async (run) => {
         let cleanup: (() => void) | undefined
