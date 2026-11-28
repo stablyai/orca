@@ -82,10 +82,18 @@ export async function findBot(
   }
 }
 
+/** The bot `--bot` names; absent lets the runtime use the calling chat's bot. */
+async function namedBotId(
+  client: HandlerContext['client'],
+  flags: HandlerContext['flags']
+): Promise<string | undefined> {
+  const selector = getOptionalStringFlag(flags, 'bot')
+  return selector ? (await findBot(client, selector)).id : undefined
+}
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
-    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const botId = await namedBotId(client, flags)
     const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
       ...callerChat(),
       ...(botId ? { botId } : {})
@@ -97,8 +105,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!chatId) {
       throw new RuntimeClientError('invalid_argument', 'Missing --chat')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
-    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const botId = await namedBotId(client, flags)
     const result = await callBots<{ sessionId: string }>(client, 'bots.chat.promote', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
@@ -111,8 +118,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!fact) {
       throw new RuntimeClientError('invalid_argument', 'Missing --fact')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
-    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const botId = await namedBotId(client, flags)
     const result = await callBots<{ forgot: boolean }>(client, 'bots.memory.forget', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
@@ -127,8 +133,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Forgot it.')
   },
   'bot chats': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
-    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const botId = await namedBotId(client, flags)
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
