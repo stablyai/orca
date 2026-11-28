@@ -23261,7 +23261,11 @@
         "newWorkspace": "New workspace…",
         "label": "Session: {{host}}",
         "contextPercent": "Context {{percent}}%",
-        "contextUnknown": "Not reported yet. The agent states it after its next response."
+        "contextUnknown": "Not reported yet. The agent states it after its next response.",
+        "connectors": "Connectors",
+        "openMcpTray": "Sign in and more in /mcp",
+        "connectorsPending": "Available once the chat has started.",
+        "connectorsUnsupported": "This agent’s host doesn’t list its connectors here."
       }
     },
     "tab": {
