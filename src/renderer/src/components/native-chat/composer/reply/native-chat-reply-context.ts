@@ -25,11 +25,9 @@ export function startNativeChatReply(from: Element | null, source: NativeChatRep
 const REVEAL_MESSAGE_EVENT = 'native-chat:reveal-message'
 /** Fired on the chat root when the transcript's messages change, so availability is asked again. */
 export const NATIVE_CHAT_MESSAGES_CHANGED_EVENT = 'native-chat:messages-changed'
-/** The message a reply answers: its id, or for a reply restored from sent text, its author and words. */
+/** The message a live reply answers. */
 export type NativeChatRevealMessage = {
   messageId: string
-  author: 'agent' | 'user'
-  excerpt: string
 }
 type RevealMessageDetail = {
   message: NativeChatRevealMessage

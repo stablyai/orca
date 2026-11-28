@@ -22,28 +22,6 @@ import {
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
-import {
-  NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS,
-  nativeChatReplySourceOf,
-  rememberNativeChatReplySource,
-  resetNativeChatReplySourcesForTests
-} from '../reply/native-chat-reply-sources'
-import { nativeChatReplyRevealId } from '../reply/native-chat-reply-original'
-import { structuredAgentSessionSendBody } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-
-const staging = vi.hoisted(() => ({ on: false }))
-vi.mock('../../drafts/native-chat-draft-attachment-staging', async (load) => ({
-  ...(await load<object>()),
-  hasNativeChatStagedFiles: () => staging.on,
-  // A remote host keeps staged files elsewhere: preparing rewrites their paths in the message.
-  captureNativeChatStagedInput: () => ({
-    release: () => {},
-    prepare: async <T extends { text: string }>(input: T): Promise<T> => ({
-      ...input,
-      text: input.text.replaceAll('/local/', '/host/uploads/')
-    })
-  })
-}))
 
 vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
@@ -336,16 +314,9 @@ describe('replying to a message from a terminal chat', () => {
     expect(readNativeChatReplyTarget(ptyScope)).toBeNull()
     await act(async () => settle('not-submitted'))
     expect(readNativeChatReplyTarget(ptyScope)?.id).toBe('reply-1')
-    // The terminal never took it, so it answers nothing: no original is remembered for these words.
-    expect(
-      nativeChatReplySourceOf(
-        ptyScope,
-        withNativeChatReplyContext('/Users/me/shot.png looks off', target, 'Codex')
-      )
-    ).toBeUndefined()
   })
 
-  it('a terminal reply shown as not sent keeps its exact original for Edit', async () => {
+  it('a terminal reply shown as not sent comes back for Edit with its quote, naming no message', async () => {
     setNativeChatReplyTarget(ptyScope, target)
     let settle: (outcome: 'not-submitted') => void = () => {}
     runtimeSend.sendWithImages.mockReturnValueOnce({
@@ -361,27 +332,10 @@ describe('replying to a message from a terminal chat', () => {
     await act(async () => settle('not-submitted'))
     expect(readNativeChatReplyTarget(ptyScope)).toBeNull()
     const sent = withNativeChatReplyContext('Why is it blue?', target, 'Codex')
-    expect(nativeChatReplyTargetFromSentText(sent, ptyScope).target?.messageId).toBe(
-      target.messageId
-    )
-  })
-
-  it('remembers the original of a terminal reply once the terminal takes the write', async () => {
-    setNativeChatReplyTarget(ptyScope, target)
-    let settle: (outcome: 'submitted') => void = () => {}
-    runtimeSend.sendWithImages.mockReturnValueOnce({
-      outcome: new Promise((resolve) => {
-        settle = resolve
-      })
+    expect(nativeChatReplyTargetFromSentText(sent).target).toMatchObject({
+      messageId: '',
+      excerpt: target.excerpt
     })
-    const send = ptySend('Is this right?', 'chat', ['/tmp/shot.png'])
-    act(() => {
-      send()
-    })
-    const sent = withNativeChatReplyContext('Is this right?', target, 'Codex')
-    expect(nativeChatReplySourceOf(ptyScope, sent)).toBeUndefined()
-    await act(async () => settle('submitted'))
-    expect(nativeChatReplySourceOf(ptyScope, sent)).toBe(target.messageId)
   })
 
   it('types a command as-is, with or without an image, and keeps the reply', () => {
@@ -410,168 +364,44 @@ describe('replying to a message from a terminal chat', () => {
   })
 })
 
-describe('remembering which message a reply answered', () => {
-  it('an accepted structured send records the reply it quoted, even if another was picked meanwhile', async () => {
-    localStorage.clear()
-    resetNativeChatReplySourcesForTests()
-    setNativeChatReplyTarget(scope, target)
-    const { send } = fixture(true)
-    await act(async () => {
-      const pending = send('Why blue?')
-      setNativeChatReplyTarget(scope, { ...target, id: 'reply-2', messageId: 'm-9' })
-      await pending
-    })
-    expect(
-      nativeChatReplySourceOf(scope, withNativeChatReplyContext('Why blue?', target, 'Codex'))
-    ).toBe('m-7')
-  })
-
-  it('a structured reply ending in a space or newline keeps its exact original among duplicates', async () => {
-    localStorage.clear()
-    resetNativeChatReplySourcesForTests()
-    // Two answers with the same words: only the recorded id tells them apart.
-    const second = { ...target, id: 'reply-dup', messageId: 'm-second' }
-    setNativeChatReplyTarget(scope, second)
-    const { send } = fixture(true)
-    await act(async () => {
-      await send('Which one? \n')
-    })
-    // The message stores its words without trailing whitespace; Rewind and Edit read them so.
-    const stored = withNativeChatReplyContext('Which one? \n', second, 'Codex').trimEnd()
-    const rebuilt = nativeChatReplyTargetFromSentText(stored, scope).target!
-    expect(rebuilt.messageId).toBe('m-second')
-    const duplicates = ['m-first', 'm-second'].map((id) => ({
-      id,
-      role: 'assistant' as const,
-      blocks: [{ type: 'text' as const, text: target.excerpt }]
-    }))
-    expect(
-      nativeChatReplyRevealId(
-        rebuilt,
-        () => true,
-        () => duplicates
-      )
-    ).toBe('m-second')
-    // With that original gone, it stays unavailable rather than taking the other duplicate.
-    expect(
-      nativeChatReplyRevealId(
-        rebuilt,
-        () => false,
-        () => duplicates.slice(0, 1)
-      )
-    ).toBeNull()
-  })
-
-  it('a structured reply with an image keeps its exact original among duplicates when rebuilt from what was stored', async () => {
-    localStorage.clear()
-    resetNativeChatReplySourcesForTests()
-    const second = { ...target, id: 'reply-img', messageId: 'm-second' }
-    setNativeChatReplyTarget(scope, second)
-    const { transport, send } = fixture(true)
-    await act(async () => {
-      await send('[Image](orca-image:img-1) Why this spot? ', [
-        { id: 'img-1', path: '/tmp/shot.png' }
-      ])
-    })
-    // The body the message stores: the chip as its numbered marker, trailing whitespace gone.
-    const prompt = vi.mocked(transport.send).mock.calls[0]![0]
-    const stored = structuredAgentSessionSendBody(prompt, [
-      { path: '/tmp/shot.png', previewUri: '' }
-    ])
-      .blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-      .join('\n')
-    expect(stored).toContain('[Image #1] Why this spot?')
-    const rebuilt = nativeChatReplyTargetFromSentText(stored, scope).target!
-    expect(rebuilt.messageId).toBe('m-second')
-    const duplicate = (id: string) => ({
-      id,
-      role: 'assistant' as const,
-      blocks: [{ type: 'text' as const, text: target.excerpt }]
-    })
-    expect(
-      nativeChatReplyRevealId(
-        rebuilt,
-        () => true,
-        () => [duplicate('m-first'), duplicate('m-second')]
-      )
-    ).toBe('m-second')
-    // Only the other duplicate loaded: unavailable, never that one.
-    expect(
-      nativeChatReplyRevealId(
-        rebuilt,
-        (id) => id === 'm-first',
-        () => [duplicate('m-first')]
-      )
-    ).toBeNull()
-  })
-
-  it('a remote reply with a staged file keeps its exact original among duplicates, rebuilt from the stored body', async () => {
-    localStorage.clear()
-    resetNativeChatReplySourcesForTests()
-    staging.on = true
-    try {
-      const second = { ...target, id: 'reply-remote', messageId: 'm-second' }
-      setNativeChatReplyTarget(scope, second)
-      const { transport, send } = fixture(true)
-      let prepared = ''
-      // As the send slot does: the message is prepared, then sent and accepted.
-      vi.mocked(transport.send).mockImplementation(async (text, attachments, request) => {
-        const files = attachments?.map(({ path }) => ({ path, previewUri: '' }))
-        prepared = (await request!.prepareAttachments!({ text, attachments: files }, () => true))
-          .text
-        return true
-      })
-      await act(async () => {
-        await send('[Image](orca-image:img-1) Check /local/spec.md here  ', [
-          { id: 'img-1', path: '/tmp/shot.png' }
-        ])
-      })
-      const stored = structuredAgentSessionSendBody(prepared, [
-        { path: '/tmp/shot.png', previewUri: '' }
-      ])
-        .blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        .join('\n')
-      expect(stored).toContain('[Image #1] Check /host/uploads/spec.md here')
-      const rebuilt = nativeChatReplyTargetFromSentText(stored, scope).target!
-      expect(rebuilt.messageId).toBe('m-second')
-      const duplicate = (id: string) => ({
-        id,
-        role: 'assistant' as const,
-        blocks: [{ type: 'text' as const, text: target.excerpt }]
-      })
-      expect(
-        nativeChatReplyRevealId(
-          rebuilt,
-          (id) => id === 'm-first',
-          () => [duplicate('m-first')]
-        )
-      ).toBeNull()
-    } finally {
-      staging.on = false
-    }
-  })
-
-  it('a refused structured send records nothing', async () => {
-    localStorage.clear()
-    resetNativeChatReplySourcesForTests()
-    setNativeChatReplyTarget(scope, target)
-    const { send } = fixture(async () => false)
-    await act(async () => {
-      await send('Why blue?')
-    })
-    expect(
-      nativeChatReplySourceOf(scope, withNativeChatReplyContext('Why blue?', target, 'Codex'))
-    ).toBeUndefined()
-  })
-
-  beforeEach(() => {
+describe('sent replies keep no record of the message they answered', () => {
+  beforeEach(async () => {
     localStorage.clear()
     resetNativeChatReplyTargetsForTests()
-    resetNativeChatReplySourcesForTests()
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+    await hydrateNativeChatComposerDrafts()
+  })
+  afterEach(() => {
+    cleanup()
+    clearNativeChatComposerDraftsForTests()
   })
 
-  it('records nothing for a terminal send that is not sent', () => {
-    setNativeChatReplyTarget('pane:unsent', { ...target, messageId: 'm-original' })
+  const storedKeys = (): string[] =>
+    Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')
+
+  it('an accepted structured send stores only the open replies, and its words come back naming no message', async () => {
+    setNativeChatReplyTarget(scope, target)
+    const { transport, send } = fixture(true)
+    await act(async () => {
+      await send('Why blue? ')
+    })
+    const sent = vi.mocked(transport.send).mock.calls[0]![0]
+    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
+      'orca.nativeChat.replyTargets.v1'
+    ])
+    expect(localStorage.getItem('orca.nativeChat.replyTargets.v1')).not.toContain(target.messageId)
+    expect(nativeChatReplyTargetFromSentText(sent).target).toMatchObject({
+      messageId: '',
+      excerpt: target.excerpt
+    })
+  })
+
+  it('a terminal send that is not sent keeps its reply and stores nothing about it', () => {
+    setNativeChatReplyTarget('pane:unsent', {
+      ...target,
+      messageId: 'm-original'
+    })
     const { result } = renderHook(() =>
       useNativeChatPtyComposerSend({
         agent: 'codex',
@@ -598,20 +428,9 @@ describe('remembering which message a reply answered', () => {
     act(() => {
       result.current()
     })
-    const quoted = withNativeChatReplyContext('Why blue?', target, 'Codex')
-    expect(nativeChatReplySourceOf('pane:unsent', quoted)).toBeUndefined()
     expect(readNativeChatReplyTarget('pane:unsent')?.messageId).toBe('m-original')
-  })
-
-  it('claims no exact original for the same words sent in reply to two different messages', () => {
-    const sent = withNativeChatReplyContext(
-      'Which one?',
-      { author: 'agent', excerpt: 'Done.' },
-      'Claude'
-    )
-    rememberNativeChatReplySource(scope, sent, 'm-first')
-    expect(nativeChatReplySourceOf(scope, sent)).toBe('m-first')
-    rememberNativeChatReplySource(scope, sent, 'm-second')
-    expect(nativeChatReplySourceOf(scope, sent)).toBe(NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS)
+    expect(storedKeys().filter((key) => key.startsWith('orca.nativeChat.reply'))).toEqual([
+      'orca.nativeChat.replyTargets.v1'
+    ])
   })
 })

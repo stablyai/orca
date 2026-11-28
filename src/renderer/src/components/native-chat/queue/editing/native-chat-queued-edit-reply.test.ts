@@ -21,11 +21,6 @@ import {
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
-import {
-  NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS,
-  rememberNativeChatReplySource,
-  resetNativeChatReplySourcesForTests
-} from '../../composer/reply/native-chat-reply-sources'
 import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
 
 const SENT = withNativeChatReplyContext(
@@ -42,7 +37,6 @@ const queued = () => ({
 beforeEach(() => {
   localStorage.clear()
   resetNativeChatReplyTargetsForTests()
-  resetNativeChatReplySourcesForTests()
   clearNativeChatComposerDraftsForTests()
 })
 
@@ -105,18 +99,19 @@ it('a queued edit’s reply is never saved and leaves nothing behind once the ed
   expect(nativeChatReplyCustody(edit.scopeKey)).toBe(0)
 })
 
-it('an edit answering A handed back to a box answering B with the same words keeps A, and B stays', () => {
-  // Two answers with identical words: only their ids tell them apart.
-  setNativeChatReplyTarget('agent-session:same', {
+it('an edit or a rewind into a box with a live Reply on the same words keeps its quote as text, and the live Reply stays', () => {
+  // A live Reply names its message; a quote rebuilt from sent text names none, so the two can't be
+  // told apart even with the same words, and the quote stays in the words.
+  const live = {
     id: 'b',
     messageId: 'm-b',
-    author: 'agent',
+    author: 'agent' as const,
     excerpt: 'Updated the cards.',
     agentLabel: 'Claude'
-  })
-  rememberNativeChatReplySource('agent-session:same', SENT, 'm-a')
+  }
+  setNativeChatReplyTarget('agent-session:same', live)
   const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:same')
-  expect(readNativeChatReplyTarget(edit.scopeKey)?.messageId).toBe('m-a')
+  expect(readNativeChatReplyTarget(edit.scopeKey)?.messageId).toBe('')
   const edited = 'Why blue, really?'
   updateNativeChatComposerDraft(
     edit.scopeKey,
@@ -124,71 +119,39 @@ it('an edit answering A handed back to a box answering B with the same words kee
     'immediate'
   )
   handBackNativeChatQueuedEdit(edit)
-  // A is not B: its quote stays in the words, and the strip keeps answering B.
   expect(readNativeChatComposerDraft('agent-session:same').text).toBe(
     SENT.replace('Why blue?', edited)
   )
-  expect(readNativeChatReplyTarget('agent-session:same')?.messageId).toBe('m-b')
-})
+  expect(readNativeChatReplyTarget('agent-session:same')?.id).toBe('b')
 
-it('a rewound reply to A into a box answering B with the same words keeps A, and B stays', () => {
-  setNativeChatReplyTarget('agent-session:rewind', {
-    id: 'b',
-    messageId: 'm-b',
-    author: 'agent',
-    excerpt: 'Updated the cards.',
-    agentLabel: 'Claude'
-  })
-  rememberNativeChatReplySource('agent-session:rewind', SENT, 'm-a')
+  setNativeChatReplyTarget('agent-session:rewind', live)
   returnMessageToComposer('agent-session:rewind', 'rewound', [{ type: 'text', text: SENT }])
   expect(readNativeChatComposerDraft('agent-session:rewind').text).toBe(SENT)
-  expect(readNativeChatReplyTarget('agent-session:rewind')?.messageId).toBe('m-b')
-  // Its own reply handed back again (same original) is found already there.
-  setNativeChatReplyTarget('agent-session:again', {
-    id: 'a',
-    messageId: 'm-a',
-    author: 'agent',
-    excerpt: 'Updated the cards.',
-    agentLabel: 'Claude'
-  })
-  rememberNativeChatReplySource('agent-session:again', SENT, 'm-a')
-  returnMessageToComposer('agent-session:again', 'rewound', [{ type: 'text', text: SENT }])
-  expect(readNativeChatComposerDraft('agent-session:again').text).toBe('Why blue?')
+  expect(readNativeChatReplyTarget('agent-session:rewind')?.id).toBe('b')
 })
 
-it('a hand-back whose original is unknown or ambiguous counts as the reply already in the box', () => {
-  for (const [scope, known] of [
-    ['agent-session:unknown', ''],
-    ['agent-session:ambiguous', NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS]
-  ] as const) {
-    setNativeChatReplyTarget(scope, {
-      id: 'b',
-      messageId: 'm-b',
-      author: 'agent',
-      excerpt: 'Updated the cards.',
-      agentLabel: 'Claude'
-    })
-    if (known) {
-      rememberNativeChatReplySource(scope, SENT, 'm-x')
-      rememberNativeChatReplySource(scope, SENT, 'm-y')
-    }
-    // Queued Edit: the same words with no exact original are taken as that reply.
-    const edit = createNativeChatQueuedEditDraft(queued(), scope)
-    expect(readNativeChatReplyTarget(edit.scopeKey)?.messageId).toBe(known)
-    updateNativeChatComposerDraft(
-      edit.scopeKey,
-      { text: 'Why blue, really?', document: promptTextContent('Why blue, really?') },
-      'immediate'
-    )
-    handBackNativeChatQueuedEdit(edit)
-    expect(readNativeChatComposerDraft(scope).text).toBe('Why blue, really?')
-    expect(readNativeChatReplyTarget(scope)?.messageId).toBe('m-b')
-    // Rewind: the same, so its words come back without a second copy of the quote.
-    returnMessageToComposer(scope, `rewound-${known}`, [{ type: 'text', text: SENT }])
-    const rewound = readNativeChatComposerDraft(scope).text
-    expect(rewound.startsWith('Why blue, really?')).toBe(true)
-    expect(rewound.endsWith('Why blue?')).toBe(true)
-    expect(rewound).not.toContain('Replying to')
-    expect(readNativeChatReplyTarget(scope)?.messageId).toBe('m-b')
-  }
+it('the same rebuilt quote handed back again is already there: the words come back once, with no second quote', () => {
+  // Rewind puts the words back with their reply strip, which names no message.
+  returnMessageToComposer('agent-session:again', 'first', [{ type: 'text', text: SENT }])
+  const strip = readNativeChatReplyTarget('agent-session:again')
+  expect(strip?.messageId).toBe('')
+  // A queued edit of the same reply, handed back into that box.
+  const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:again')
+  updateNativeChatComposerDraft(
+    edit.scopeKey,
+    {
+      text: 'Why blue, really?',
+      document: promptTextContent('Why blue, really?')
+    },
+    'immediate'
+  )
+  handBackNativeChatQueuedEdit(edit)
+  // Rewind of the same reply again.
+  returnMessageToComposer('agent-session:again', 'second', [{ type: 'text', text: SENT }])
+  const words = readNativeChatComposerDraft('agent-session:again').text
+  expect(words.startsWith('Why blue?')).toBe(true)
+  expect(words).toContain('Why blue, really?')
+  expect(words.endsWith('Why blue?')).toBe(true)
+  expect(words).not.toContain('Replying to')
+  expect(readNativeChatReplyTarget('agent-session:again')?.id).toBe(strip?.id)
 })

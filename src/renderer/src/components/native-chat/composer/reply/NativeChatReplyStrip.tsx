@@ -108,18 +108,23 @@ function ReplyStripRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const ref = useRef<HTMLDivElement>(null)
+  // A reply rebuilt from sent text names no message: it keeps its quote and offers no jump.
+  const linked = target.messageId !== ''
   // A rewind or clear can take the message out of this chat.
   const [available, setAvailable] = useState(true)
   // Passive, so the transcript's layout-time answer is already listening; asked again whenever
   // the transcript's messages change, so a removed or returning original shows correctly.
   useEffect(() => {
+    if (!linked) {
+      return
+    }
     const probe = (): void =>
       setAvailable(requestNativeChatMessageReveal(ref.current, target, { probe: true }))
     probe()
     const root = ref.current?.closest('[data-native-chat-root]')
     root?.addEventListener(NATIVE_CHAT_MESSAGES_CHANGED_EVENT, probe)
     return () => root?.removeEventListener(NATIVE_CHAT_MESSAGES_CHANGED_EVENT, probe)
-  }, [target])
+  }, [linked, target])
   const snippet = target.excerpt.split(/\r?\n/).find((line) => line.trim()) ?? ''
   const showOriginal = t('components.native-chat.reply.showOriginal', 'Show the original message')
   const unavailable = t('components.native-chat.reply.originalUnavailable', 'Message unavailable')
@@ -140,7 +145,11 @@ function ReplyStripRow({
           components={{ name: <span className="font-medium text-foreground" /> }}
         />
       </span>
-      {available ? (
+      {!linked ? (
+        <span className="min-w-0 flex-1 truncate" title={snippet}>
+          {snippet}
+        </span>
+      ) : available ? (
         <button
           type="button"
           title={showOriginal}

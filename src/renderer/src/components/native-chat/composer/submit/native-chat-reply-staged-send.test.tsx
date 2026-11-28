@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // A remote reply whose staged file is still uploading: the production sender holds the reservation
-// while the upload runs, so the reply's original must survive a return or drop in that window.
+// while the upload runs. Whatever happens in that window, the reply keeps its quote, comes back
+// through the real hand-back with a strip that names no message, and nothing records which
+// message it answered.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
@@ -15,15 +17,12 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 import { useNativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import {
   nativeChatReplyTargetFromSentText,
+  readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
-import {
-  nativeChatReplySourceOf,
-  resetNativeChatReplySourcesForTests
-} from '../reply/native-chat-reply-sources'
-import { nativeChatReplyRevealId } from '../reply/native-chat-reply-original'
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests,
@@ -46,9 +45,6 @@ const mocks = vi.hoisted(() => {
         _params: { clientOperationId?: string; body?: SentBody }
       ): Promise<unknown> => new Promise(() => {})
     ),
-    handBack: vi.fn(
-      (_sessionId: string, _clientMessageId: string, _body: SentBody): boolean => true
-    ),
     uploads
   }
 })
@@ -58,9 +54,6 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 }))
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
   structuredAgentSessionHostSupports: vi.fn(async () => true)
-}))
-vi.mock('../../session/structured/delivery/structured-agent-session-message-hand-back', () => ({
-  handBackStructuredAgentSessionMessage: mocks.handBack
 }))
 vi.mock('../../drafts/native-chat-draft-attachment-staging', async (load) => ({
   ...(await load<object>()),
@@ -86,19 +79,16 @@ vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
 }))
 
 const SESSION = 'reply'
+// The structured chat's own message box, where the sender hands a returned message back.
 const scope = 'agent-session:reply'
 const excerpt = 'Updated the three cards.\nThe Continue button is blue now.'
 const words = 'Check /local/spec.md here'
-// Same-author duplicates: A and B have the same words, so only a recorded id tells them apart.
-const A = 'm-a'
-const B = 'm-b'
-const duplicates = [A, B].map((id) => ({
-  id,
-  role: 'assistant' as const,
-  blocks: [{ type: 'text' as const, text: excerpt }]
-}))
-const admitted = withNativeChatReplyContext(words, { author: 'agent', excerpt }, 'Codex')
-const prepared = admitted.replaceAll('/local/', '/host/uploads/')
+const ORIGINAL = 'm-original'
+const prepared = withNativeChatReplyContext(
+  words,
+  { author: 'agent', excerpt },
+  'Codex'
+).replaceAll('/local/', '/host/uploads/')
 
 function fixture() {
   const transport: NativeChatStructuredComposerTransport = {
@@ -152,10 +142,10 @@ function fixture() {
       setCaret: vi.fn()
     })
   })
-  return async (messageId: string): Promise<void> => {
+  return async (): Promise<void> => {
     setNativeChatReplyTarget(scope, {
-      id: `reply-${messageId}`,
-      messageId,
+      id: 'reply-live',
+      messageId: ORIGINAL,
       author: 'agent',
       excerpt
     })
@@ -183,23 +173,27 @@ const dispatchedBodies = (): string[] =>
     .filter((call) => call[1] === 'agentSession.send')
     .map((call) => textOf(call[2].body))
 
-const returnedText = (): string => textOf(mocks.handBack.mock.calls.at(-1)?.[2])
+/** No stored value anywhere names the message the reply answered. */
+function storedIdentity(): string[] {
+  return Array.from(
+    { length: localStorage.length },
+    (_, index) => localStorage.key(index) ?? ''
+  ).filter((key) => (localStorage.getItem(key) ?? '').includes(ORIGINAL))
+}
 
-/** What Rewind or Edit opens for text read back in this chat, with only `loaded` messages present. */
-function reveals(text: string, loaded: readonly string[]): string | null {
-  const rebuilt = nativeChatReplyTargetFromSentText(text, scope).target!
-  return nativeChatReplyRevealId(
-    rebuilt,
-    (id) => loaded.includes(id),
-    () => duplicates.filter((message) => loaded.includes(message.id))
-  )
+/** The message box after a hand-back: the user's words, and a strip that keeps the quote but names no message. */
+function expectReturned(): void {
+  expect(readNativeChatComposerDraft(scope).text).toBe(words)
+  expect(readNativeChatReplyTarget(scope)).toMatchObject({
+    messageId: '',
+    excerpt
+  })
 }
 
 describe('a staged reply while its upload is pending', () => {
   beforeEach(async () => {
     localStorage.clear()
     mocks.call.mockReset()
-    mocks.handBack.mockClear()
     mocks.uploads.length = 0
     mocks.call.mockImplementation(
       (_target, method: string, params: { clientOperationId?: string }) =>
@@ -222,7 +216,6 @@ describe('a staged reply while its upload is pending', () => {
     )
     noteStructuredAgentSessionFence(SESSION, 4)
     resetNativeChatReplyTargetsForTests()
-    resetNativeChatReplySourcesForTests()
     clearNativeChatComposerDraftsForTests()
     setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
     await hydrateNativeChatComposerDrafts()
@@ -233,59 +226,50 @@ describe('a staged reply while its upload is pending', () => {
     clearNativeChatComposerDraftsForTests()
   })
 
-  it('comes back as the reply to A when preparing fails after admission', async () => {
+  it('comes back with its quote, naming no message, when preparing fails after admission', async () => {
     const send = fixture()
-    await send(A)
+    await send()
+    expect(storedIdentity()).toEqual([])
     mocks.uploads[0]!.fail()
     await flush()
-    expect(mocks.handBack).toHaveBeenCalledTimes(1)
-    expect(returnedText()).toBe(admitted)
-    expect(reveals(returnedText(), [A, B])).toBe(A)
-    // Only the duplicate loaded: unavailable, never B.
-    expect(reveals(returnedText(), [B])).toBeNull()
+    expectReturned()
     expect(dispatchedBodies()).toEqual([])
+    expect(storedIdentity()).toEqual([])
   })
 
-  it('comes back as the reply to A when stopped mid-upload, and a late upload neither sends nor records', async () => {
+  it('comes back with its quote when stopped mid-upload, and a late upload neither sends nor records', async () => {
     const send = fixture()
-    await send(A)
+    await send()
     stopStructuredAgentSessionSends(SESSION)
     await flush()
-    expect(returnedText()).toBe(admitted)
-    expect(reveals(returnedText(), [A, B])).toBe(A)
-    expect(reveals(returnedText(), [B])).toBeNull()
+    expectReturned()
     mocks.uploads[0]!.finish()
     await flush()
     expect(dispatchedBodies()).toEqual([])
-    expect(nativeChatReplySourceOf(scope, prepared)).toBeUndefined()
-
-    // The same prepared words then sent in reply to B open B, not a stale A.
-    await send(B)
-    mocks.uploads[1]!.finish()
-    await flush()
-    expect(dispatchedBodies()).toEqual([prepared])
-    expect(nativeChatReplySourceOf(scope, prepared)).toBe(B)
-    expect(reveals(prepared, [A, B])).toBe(B)
+    expectReturned()
+    expect(storedIdentity()).toEqual([])
   })
 
-  it('a reservation dropped mid-upload neither sends nor records the prepared words', async () => {
+  it('a reservation dropped mid-upload neither sends nor records anything', async () => {
     const send = fixture()
-    await send(A)
+    await send()
     dropStructuredAgentSessionSends(SESSION)
     mocks.uploads[0]!.finish()
     await flush()
     expect(dispatchedBodies()).toEqual([])
-    expect(nativeChatReplySourceOf(scope, prepared)).toBeUndefined()
+    expect(storedIdentity()).toEqual([])
   })
 
-  it('a finished upload sends the prepared words, rebuilt as the reply to A', async () => {
+  it('a finished upload sends the prepared words; read back, they keep the quote and name no message', async () => {
     const send = fixture()
-    await send(A)
+    await send()
     mocks.uploads[0]!.finish()
     await flush()
-    const [body] = dispatchedBodies()
-    expect(body).toBe(prepared)
-    expect(reveals(body!, [A, B])).toBe(A)
-    expect(reveals(body!, [B])).toBeNull()
+    expect(dispatchedBodies()).toEqual([prepared])
+    expect(nativeChatReplyTargetFromSentText(prepared).target).toMatchObject({
+      messageId: '',
+      excerpt
+    })
+    expect(storedIdentity()).toEqual([])
   })
 })

@@ -74,8 +74,7 @@ export function createNativeChatQueuedEditDraft(
   const kept = queuedEditKeptImages(body)
   // The card's reply quote is edited as a reply strip on this scope and put back on save.
   const { rest, target: reply } = nativeChatReplyTargetFromSentText(
-    queuedMessageEditableText(body) ?? '',
-    destination
+    queuedMessageEditableText(body) ?? ''
   )
   if (reply) {
     setNativeChatReplyTarget(scopeKey, reply, { ephemeral: true })

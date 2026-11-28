@@ -15,11 +15,6 @@ import {
   setNativeChatReplyTarget,
   useNativeChatReplyTarget
 } from './native-chat-reply-target'
-import { nativeChatReplyOriginalId } from './native-chat-reply-original'
-import {
-  rememberNativeChatReplySource,
-  resetNativeChatReplySourcesForTests
-} from './native-chat-reply-sources'
 import { setNativeChatComposerDraftOwnerResolver } from '../../drafts/native-chat-composer-draft-memory'
 import {
   NATIVE_CHAT_REPLY_EXCERPT_MAX,
@@ -59,7 +54,6 @@ const reply = (id: string, messageId = 'm-1') => ({
 beforeEach(() => {
   localStorage.clear()
   resetNativeChatReplyTargetsForTests()
-  resetNativeChatReplySourcesForTests()
   setNativeChatComposerDraftOwnerResolver(() => undefined)
   clearNativeChatComposerDraftsForTests()
 })
@@ -159,6 +153,25 @@ function Chat({
 }
 
 describe('reply strip', () => {
+  it('shows a reply rebuilt from sent text as its quote alone: no jump, never unavailable', () => {
+    const sent = withNativeChatReplyContext(
+      'Why blue?',
+      { author: 'agent', excerpt: 'Updated the three cards.' },
+      'Claude'
+    )
+    setNativeChatReplyTarget('scope', nativeChatReplyTargetFromSentText(sent).target!)
+    const view = render(<Chat messages={['m-7']} />)
+    expect(screen.getByText('Updated the three cards.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Show the original message/ })).toBeNull()
+    expect(screen.queryByText('Message unavailable')).toBeNull()
+    view.rerender(<Chat messages={[]} />)
+    expect(screen.queryByText('Message unavailable')).toBeNull()
+    // A live Reply on the same words still jumps.
+    setNativeChatReplyTarget('scope', reply('r', 'm-7'))
+    view.rerender(<Chat messages={['m-7']} />)
+    expect(screen.getByRole('button', { name: /Show the original message/ })).toBeTruthy()
+  })
+
   it('follows the original as the transcript loses and regains it', () => {
     setNativeChatReplyTarget('scope', reply('r', 'm-7'))
     const view = render(<Chat messages={['m-7']} />)
@@ -291,13 +304,13 @@ describe('reply quotes', () => {
     view.remove()
   })
 
-  it('splits a sent reply back into the words and a reply that finds its original by those words', () => {
+  it('splits a sent reply back into the words and a reply that keeps its quote but names no message', () => {
     const sent = withNativeChatReplyContext(
       'Why blue?',
       { author: 'agent', excerpt: 'Updated the cards.' },
       'Claude'
     )
-    const { rest, target } = nativeChatReplyTargetFromSentText(sent, 'chat-a')
+    const { rest, target } = nativeChatReplyTargetFromSentText(sent)
     expect(rest).toBe('Why blue?')
     expect(target).toMatchObject({
       messageId: '',
@@ -309,83 +322,13 @@ describe('reply quotes', () => {
     expect(withNativeChatReplyContext(rest, target, 'Codex')).toBe(sent)
     // The user's own indentation survives the round trip.
     const code = withNativeChatReplyContext('    first()\n    second()', target, 'Codex')
-    expect(nativeChatReplyTargetFromSentText(code, 'chat-a').rest).toBe('    first()\n    second()')
+    expect(nativeChatReplyTargetFromSentText(code).rest).toBe('    first()\n    second()')
   })
 
-  it('finds a restored reply by its author and own words, never a reply bubble quoting it', () => {
-    const original = { id: 'm1', role: 'assistant' as const, blocks: [text('Turn 47 notes.')] }
-    const quoting = {
-      id: 'm2',
-      role: 'user' as const,
-      blocks: [
-        text(
-          withNativeChatReplyContext(
-            'Keep it?',
-            { author: 'agent', excerpt: 'Turn 47 notes.' },
-            'Claude'
-          )
-        )
-      ]
-    }
-    const restored = { author: 'agent' as const, excerpt: 'Turn 47 notes.' }
-    expect(nativeChatReplyOriginalId([original, quoting], restored)).toBe('m1')
-    expect(nativeChatReplyOriginalId([quoting], restored)).toBeNull()
-    // A short excerpt is the whole message, not any message containing it.
-    const longer = {
-      id: 'm3',
-      role: 'assistant' as const,
-      blocks: [text('Done. Next I will fix it.')]
-    }
-    expect(nativeChatReplyOriginalId([longer], { author: 'agent', excerpt: 'Done.' })).toBeNull()
-    // A message that itself ends in "…" was not cut, so a later one starting with it is no match.
-    const trailing = { id: 'm4', role: 'assistant' as const, blocks: [text('Done…')] }
-    const later = { id: 'm5', role: 'assistant' as const, blocks: [text('Done… Next step.')] }
-    expect(
-      nativeChatReplyOriginalId([trailing, later], { author: 'agent', excerpt: 'Done…' })
-    ).toBe('m4')
-  })
-
-  it('a reply rebuilt from text this client sent keeps the exact original among identical messages', () => {
-    const sent = withNativeChatReplyContext(
-      'Which one?',
-      { author: 'agent', excerpt: 'Done.' },
-      'Claude'
-    )
-    rememberNativeChatReplySource('chat-a', sent, 'm-first')
-    expect(nativeChatReplyTargetFromSentText(sent, 'chat-a').target?.messageId).toBe('m-first')
-    // Without that record two identical messages can't be told apart: the original is unavailable.
-    const done = (id: string) => ({ id, role: 'assistant' as const, blocks: [text('Done.')] })
-    expect(
-      nativeChatReplyOriginalId([done('m-first'), done('m-second')], {
-        author: 'agent',
-        excerpt: 'Done.'
-      })
-    ).toBeNull()
-  })
-
-  it('cuts an excerpt within the cap on a whole character, and matches only the message that gives it', () => {
+  it('cuts an excerpt within the cap on a whole character', () => {
     const cut = nativeChatReplyExcerpt(`${'a'.repeat(498)}😀 and the rest`)
     expect(Array.from(cut)).toHaveLength(NATIVE_CHAT_REPLY_EXCERPT_MAX)
     expect(cut.endsWith('😀…')).toBe(true)
-    // Cut where a space falls, the original keeps only its first 498 characters; a longer message
-    // starting with those same characters gives a different excerpt and is not the original.
-    const shared = 'a'.repeat(498)
-    const filler = ' more'.repeat(20)
-    const original = {
-      id: 'm-orig',
-      role: 'assistant' as const,
-      blocks: [text(`${shared} x${filler}`)]
-    }
-    const other = {
-      id: 'm-other',
-      role: 'assistant' as const,
-      blocks: [text(`${shared}B${filler}`)]
-    }
-    const excerpt = nativeChatReplyExcerpt(`${shared} x${filler}`)
-    expect(nativeChatReplyOriginalId([other], { author: 'agent', excerpt })).toBeNull()
-    expect(nativeChatReplyOriginalId([original, other], { author: 'agent', excerpt })).toBe(
-      'm-orig'
-    )
   })
 
   it('reads text as a reply only with a quote line, and keeps the words exactly as typed', () => {
@@ -406,27 +349,11 @@ describe('reply quotes', () => {
     )
   })
 
-  it('finds a long agent message made of several text blocks, as the Reply action read it', () => {
-    const blocks = [text(`${'First part. '.repeat(30)}`), text(`${'Second part. '.repeat(30)}`)]
-    // Reply reads a row's text blocks a blank line apart.
-    const excerpt = nativeChatReplyExcerpt(blocks.map((block) => block.text).join('\n\n'))
-    const message = { id: 'm-blocks', role: 'assistant' as const, blocks }
-    expect(nativeChatReplyOriginalId([message], { author: 'agent', excerpt })).toBe('m-blocks')
-  })
-
   it('a long excerpt of wide characters survives a reload whole', () => {
     const excerpt = `${'😀'.repeat(NATIVE_CHAT_REPLY_EXCERPT_MAX - 1)}…`
     setNativeChatReplyTarget('scope-wide', { ...reply('r'), excerpt })
     resetNativeChatReplyTargetsForTests()
     expect(readNativeChatReplyTarget('scope-wide')?.excerpt).toBe(excerpt)
-  })
-
-  it('a long message cut to an excerpt is still found by what was kept', () => {
-    const long = `${'Updated the layout. '.repeat(40)}Done.`
-    const excerpt = nativeChatReplyExcerpt(long)
-    expect(excerpt.endsWith('…')).toBe(true)
-    const message = { id: 'm-long', role: 'assistant' as const, blocks: [text(long)] }
-    expect(nativeChatReplyOriginalId([message], { author: 'agent', excerpt })).toBe('m-long')
   })
 })
 
@@ -529,7 +456,10 @@ describe('restored replies', () => {
       }
     ])
     expect(readNativeChatComposerDraft('agent-session:rewound').text).toBe('Why blue?')
-    expect(readNativeChatReplyTarget('agent-session:rewound')?.excerpt).toBe('Updated the cards.')
+    expect(readNativeChatReplyTarget('agent-session:rewound')).toMatchObject({
+      excerpt: 'Updated the cards.',
+      messageId: ''
+    })
   })
 
   it('forgets a reply-only chat when its workspace is removed, with no draft text', () => {

@@ -6,7 +6,6 @@ import {
   settleNativeChatReplySend
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
-import { rememberNativeChatReplySource } from '../reply/native-chat-reply-sources'
 import {
   hasNativeChatStagedFiles,
   captureNativeChatStagedInput
@@ -21,6 +20,7 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
+import type { StructuredAgentSessionAttachmentPreparation } from '../../session/structured/delivery/structured-agent-session-send-slot'
 import { useCallback } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import {
@@ -30,7 +30,6 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { dispatchNativeChatStructuredComposerText } from './native-chat-structured-composer-dispatch'
-import { trackNativeChatStructuredStoredText } from './native-chat-structured-stored-text'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
@@ -225,8 +224,8 @@ export function useNativeChatStructuredComposerSend({
           restoreNativeChatReplyTarget(draftScopeKey, reply, replyTakenAt)
         }
       }
-      const stored = trackNativeChatStructuredStoredText(stagedInput, structuredTransport)
-      const prepareAttachments = stored.prepareAttachments
+      const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
+        stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,
@@ -256,20 +255,6 @@ export function useNativeChatStructuredComposerSend({
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
           consume()
-          // Only accepted text is remembered: it quotes the reply captured at send, even if a newer
-          // one was picked meanwhile.
-          if (reply) {
-            // Keyed by the words the message stores, as Rewind and a queued edit read them back:
-            // the admitted words at once, since a send stopped or refused before its upload
-            // finishes returns with them, then the prepared words only if the reservation sent them.
-            const admitted = stored.admittedText(text, attachments)
-            rememberNativeChatReplySource(draftScopeKey, admitted, reply.messageId)
-            void stored.preparedText()?.then((words) => {
-              if (words !== null && words !== admitted) {
-                rememberNativeChatReplySource(draftScopeKey, words, reply.messageId)
-              }
-            })
-          }
           return true
         })
         .catch((error) => {

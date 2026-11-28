@@ -8,7 +8,6 @@ import {
   settleNativeChatReplySend
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
-import { rememberNativeChatReplySource } from '../reply/native-chat-reply-sources'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
@@ -195,20 +194,6 @@ export function useNativeChatPtyComposerSend(args: {
       })
       args.onSubmitted?.()
       if (!retry) {
-        if (reply) {
-          // A shown message that isn't sent comes back as "not sent → Edit", rebuilt from this text,
-          // so it keeps its exact original. Otherwise only a write the terminal took answers it.
-          const outcome = pendingId ? undefined : pendingHandle?.outcome
-          if (outcome) {
-            void outcome.then((result) => {
-              if (result !== 'not-submitted') {
-                rememberNativeChatReplySource(args.draftScopeKey, text, reply.messageId)
-              }
-            })
-          } else {
-            rememberNativeChatReplySource(args.draftScopeKey, text, reply.messageId)
-          }
-        }
         // A shown message returns as "not sent → Edit" with its quote; without one, nothing returns
         // the text, so a rejected write at least puts the reply back.
         if (settleNativeChatReplySend(args.draftScopeKey, reply?.id) && reply && !pendingId) {

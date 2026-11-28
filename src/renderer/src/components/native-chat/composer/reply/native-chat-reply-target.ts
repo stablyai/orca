@@ -8,15 +8,13 @@ import {
   nativeChatReplyExcerpt,
   nativeChatReplyQuoteOf
 } from './native-chat-reply-quote'
-import {
-  NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS,
-  nativeChatReplySourceOf
-} from './native-chat-reply-sources'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 
 export type NativeChatReplyTarget = {
   /** Unique per Reply click: a send consumes only the target it captured, never a newer one. */
   readonly id: string
+  /** The message Reply was picked on, which the strip can jump to. Empty for a reply rebuilt from
+   *  sent text (Rewind, Edit, a queued edit, a returned send): it keeps its quote but names no message. */
   readonly messageId: string
   readonly author: 'agent' | 'user'
   /** The agent name a restored quote was written with, kept when it is sent again. */
@@ -30,6 +28,8 @@ export type NativeChatReplyTarget = {
 /** Scopes remembered at once; older targets are dropped first. */
 export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
 const STORAGE_KEY = 'orca.nativeChat.replyTargets.v1'
+/** Records of which message each sent reply answered, from builds that linked a restored reply. */
+const RETIRED_STORAGE_KEYS = ['orca.nativeChat.replySources.v1', 'orca.nativeChat.replySources.v2']
 
 const targets = new Map<string, NativeChatReplyTarget>()
 const listeners = new Map<string, Set<() => void>>()
@@ -73,6 +73,9 @@ function load(): void {
   }
   loaded = true
   try {
+    for (const key of RETIRED_STORAGE_KEYS) {
+      globalThis.localStorage?.removeItem(key)
+    }
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
     const entries: unknown = raw ? JSON.parse(raw) : []
     if (!Array.isArray(entries)) {
@@ -207,13 +210,14 @@ export function restoreNativeChatReplyTarget(
 ): boolean {
   const current = readNativeChatReplyTarget(scopeKey)
   if (takenAt === undefined && current) {
-    // A repeated hand-back of the same words finds its own reply already there; the same words
-    // answering a different known message are another reply, not this one.
+    // Words handed back into a box that already has a reply. Only the same quote, itself rebuilt
+    // from sent text, is already there. A live Reply may be another message with the same words,
+    // so against one, as against any other quote, the words keep their quote.
     return (
+      !current.messageId &&
       current.author === target.author &&
       current.excerpt === target.excerpt &&
-      current.agentLabel === target.agentLabel &&
-      sameOriginal(current.messageId, target.messageId)
+      current.agentLabel === target.agentLabel
     )
   }
   if (takenAt !== undefined && nativeChatReplyCustody(scopeKey) !== takenAt) {
@@ -221,12 +225,6 @@ export function restoreNativeChatReplyTarget(
   }
   setNativeChatReplyTarget(scopeKey, target)
   return true
-}
-
-/** Whether two replies can be to the same message: yes unless both name different known originals. */
-function sameOriginal(a: string, b: string): boolean {
-  const unknown = (id: string): boolean => !id || id === NATIVE_CHAT_REPLY_SOURCE_AMBIGUOUS
-  return unknown(a) || unknown(b) || a === b
 }
 
 /** A send left the box: it takes the reply it quoted (if still that one) and ends any "Reply cancelled"
@@ -317,12 +315,9 @@ export function useNativeChatReplyTarget(scopeKey: string): NativeChatReplyTarge
   )
 }
 
-/** Splits a sent reply back into the user's words and the reply it carried, so they can be edited again. */
-export function nativeChatReplyTargetFromSentText(
-  text: string,
-  /** The chat it was sent in, whose record of the exact original it reads. */
-  conversation: string
-): {
+/** Splits a sent reply back into the user's words and the reply it carried, so they can be edited
+ *  again. The reply keeps its quote but names no message, so it offers no jump to one. */
+export function nativeChatReplyTargetFromSentText(text: string): {
   rest: string
   target: NativeChatReplyTarget | null
 } {
@@ -335,8 +330,7 @@ export function nativeChatReplyTargetFromSentText(
     rest: quote.rest,
     target: {
       id: `${Date.now().toString(36)}-${sequence}`,
-      // The original, when this client sent the reply; otherwise the transcript finds it by its words.
-      messageId: nativeChatReplySourceOf(conversation, text) ?? '',
+      messageId: '',
       author: quote.author,
       ...(quote.label ? { agentLabel: quote.label } : {}),
       excerpt: quote.excerpt
