@@ -2,6 +2,12 @@ import type SyncDatabase from '../sync-database'
 
 const DEFAULT_IDLE_SHRINK_MS = 10_000
 
+function unrefTimer(timer: number | { unref?: () => void }): void {
+  if (typeof timer !== 'number') {
+    timer.unref?.()
+  }
+}
+
 export class SqliteIdleShrinkTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -28,9 +34,6 @@ export class SqliteIdleShrinkTimer {
         // Best-effort release of idle SQLite page cache.
       }
     }, this.delayMs)
-    const timer: number | { unref?: () => void } = this.timer
-    if (typeof timer !== 'number') {
-      timer.unref?.()
-    }
+    unrefTimer(this.timer)
   }
 }
