@@ -79,6 +79,8 @@ export function useAutomationsPageRefresh({
     async (options?: {
       awaitExternalManagers?: boolean
       forPendingNavigation?: boolean
+      /** An explicit Retry: probe these external scopes afresh rather than replay a cached failure. */
+      refreshExternalScopeKeys?: Iterable<string>
     }): Promise<void> => {
       setIsLoading(true)
       const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
@@ -91,7 +93,9 @@ export function useAutomationsPageRefresh({
           ? { kind: 'runtime', environmentId: target.environmentId }
           : { kind: 'desktop' }
       )
-      const managersSettled = reloadExternalManagers().catch(() => undefined)
+      const managersSettled = reloadExternalManagers({
+        refreshScopeKeys: options?.refreshExternalScopeKeys
+      }).catch(() => undefined)
       try {
         const nextAutomations = await listAutomationsForTarget(target)
         // A bot's waits are listed in its sidebar, never with automations.

@@ -28,6 +28,7 @@ import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
 import { removeWslHost } from './wsl-host-removal'
+import { refusesManagedSshHostRemoval } from '../../settings/ssh/targets/SshManagedHostRemoveDialog'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -136,6 +137,20 @@ function HostRemoveDialogBody({
       async () => {
         try {
           if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
+            // Main refuses a managed server's host only after cleanup would already have run; check first.
+            const stored = (await window.api.ssh.listTargets()).find(
+              (candidate) => candidate.id === target.targetId
+            )
+            if (stored && refusesManagedSshHostRemoval(stored, hasWorkspaces)) {
+              toast.error(
+                t(
+                  'auto.components.settings.sshManagedHostRemove.descriptionServerHost',
+                  'Orca runs on {{label}}. In Remote Orca Servers, open the ⋯ menu on {{label}} and choose Stop… to remove Orca from the host, or Forget… if the host is gone. Then you can remove this SSH host.',
+                  { label }
+                )
+              )
+              return
+            }
             const { failedIds } = await clearSshHostWorkspaces(
               sshResolution,
               confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)

@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { Button } from '@/components/ui/button'
 import {
   RailPage,
   RailPageBody,
@@ -92,12 +94,27 @@ function Rows(): React.JSX.Element {
 
 // The Automations page around the line: tabs above, the list (optionally with rows) below, on the page's gutters.
 function Page({
-  summary,
-  withRows = false
+  summary: initialSummary,
+  withRows = false,
+  dynamic = false
 }: {
   summary: ExternalAutomationUncheckedSummary
   withRows?: boolean
+  /** Retry succeeds and `window.__fixtureClearUnchecked()` clears the failure, as a fixed or removed host would. */
+  dynamic?: boolean
 }): React.JSX.Element {
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [summary, setSummary] = useState<ExternalAutomationUncheckedSummary | null>(initialSummary)
+  useEffect(() => {
+    if (!dynamic) {
+      return
+    }
+    const fixtureWindow = window as Window & { __fixtureClearUnchecked?: () => void }
+    fixtureWindow.__fixtureClearUnchecked = () => setSummary(null)
+    return () => {
+      delete fixtureWindow.__fixtureClearUnchecked
+    }
+  }, [dynamic])
   return (
     <div className={withRows ? 'h-80' : 'h-64'}>
       <RailPage>
@@ -111,9 +128,24 @@ function Page({
               ]}
             />
           }
+          endRef={toolbarRef}
+          end={
+            <Button type="button" variant="outline" size="toolbar" onClick={noop}>
+              Filters
+            </Button>
+          }
         />
         <div className={RAIL_PAGE_GUTTER_X}>
-          <ExternalAutomationUncheckedHostsLine summary={summary} onRetry={logRetry} />
+          <ExternalAutomationUncheckedHostsLine
+            summary={summary}
+            focusFallbackRef={toolbarRef}
+            onRetry={() => {
+              logRetry()
+              if (dynamic) {
+                setSummary(null)
+              }
+            }}
+          />
         </div>
         <RailPageBody>
           <RailPageScroll className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
@@ -177,4 +209,8 @@ export const rowsWide = defineFixture({
 export const rowsNarrow = defineFixture({
   width: 360,
   render: () => <Page summary={three} withRows />
+})
+export const dynamicOneHost = defineFixture({
+  width: 1000,
+  render: () => <Page summary={one(devbox)} withRows dynamic />
 })

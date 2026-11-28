@@ -32,12 +32,19 @@ export type ExternalAutomationUncheckedSummary = {
   hosts: readonly ExternalAutomationUncheckedHost[]
 }
 
-/** Mirrors the sidebar's "Remove host…": this computer and a server's own SSH targets cannot be removed from here. */
+/**
+ * Only a host this desktop can remove right now: this computer and a server's own SSH targets never qualify, nor a
+ * host missing from the catalog or a direct SSH target that a managed Orca server now serves (main refuses it).
+ */
 export function externalAutomationUncheckedHostRemoval(
-  owner: AutomationOwnerRef
+  owner: AutomationOwnerRef,
+  entry: AutomationHostCatalogEntry | null
 ): ExternalAutomationUncheckedHostRemoval | null {
+  if (!entry || entry.catalogState === 'removed') {
+    return null
+  }
   if (owner.authority.kind === 'desktop') {
-    if (owner.selector.kind !== 'ssh') {
+    if (owner.selector.kind !== 'ssh' || entry.servedBy !== undefined) {
       return null
     }
     const targetId = owner.selector.targetId
@@ -51,6 +58,25 @@ export function externalAutomationUncheckedHostRemoval(
     hostId: toRuntimeExecutionHostId(environmentId),
     target: { kind: 'runtime', environmentId }
   }
+}
+
+export type RemovableUncheckedHost = ExternalAutomationUncheckedHost & {
+  removal: ExternalAutomationUncheckedHostRemoval
+}
+
+export function isRemovableUncheckedHost(
+  host: ExternalAutomationUncheckedHost
+): host is RemovableUncheckedHost {
+  return host.removal !== null
+}
+
+/** A selection made before the data changed stays valid only while the same host incarnation is still removable. */
+export function currentRemovableUncheckedHost(
+  summary: ExternalAutomationUncheckedSummary | null,
+  selectedKey: string | null
+): RemovableUncheckedHost | null {
+  const host = summary?.hosts.find((candidate) => candidate.key === selectedKey)
+  return host && isRemovableUncheckedHost(host) ? host : null
 }
 
 export function externalAutomationUncheckedHosts(
@@ -81,7 +107,7 @@ export function externalAutomationUncheckedHosts(
       label: entry?.label ?? t('auto.components.automations.emptyState.unknownHost', 'this host'),
       reasons: failure.message ? [failure.message] : [],
       entry,
-      removal: externalAutomationUncheckedHostRemoval(failure.scope.owner)
+      removal: externalAutomationUncheckedHostRemoval(failure.scope.owner, entry)
     })
   }
   return [...hosts.values()]

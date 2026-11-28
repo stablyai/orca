@@ -25,12 +25,17 @@ export type ScopedExternalAutomationsView = {
   failures: readonly ScopedExternalAutomationFailure[]
   loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */
-  reload: () => Promise<void>
+  reload: (options?: ScopedExternalAutomationsReloadOptions) => Promise<void>
   runExternalAction: (
     scope: ExternalAutomationScope,
     jobId: string,
     action: ExternalAutomationAction
   ) => Promise<void>
+}
+
+export type ScopedExternalAutomationsReloadOptions = {
+  /** Scope keys to probe afresh instead of taking main's cached answer (an explicit Retry). */
+  refreshScopeKeys?: Iterable<string>
 }
 
 const EMPTY_VIEW = {
@@ -58,21 +63,36 @@ export function useScopedExternalAutomations({
   const loadedSignatureRef = useRef(signature)
   // A selection change can overtake the probe it replaced; only the newest wins.
   const loadTokenRef = useRef(0)
+  // A newer plain reload must not read main's cached failure while a forced probe is still running.
+  const forcedScopeKeysRef = useRef(new Set<string>())
 
-  const reload = useCallback(async (): Promise<void> => {
-    const token = ++loadTokenRef.current
-    loadedSignatureRef.current = signatureRef.current
-    setLoading(true)
-    const next = await listScopedExternalAutomationManagers(scopesRef.current).finally(() => {
-      if (token === loadTokenRef.current) {
-        setLoading(false)
+  const reload = useCallback(
+    async (options?: ScopedExternalAutomationsReloadOptions): Promise<void> => {
+      const token = ++loadTokenRef.current
+      loadedSignatureRef.current = signatureRef.current
+      for (const key of options?.refreshScopeKeys ?? []) {
+        forcedScopeKeysRef.current.add(key)
       }
-    })
-    if (token !== loadTokenRef.current) {
-      return
-    }
-    setResult({ managers: next.managers, failures: next.failures })
-  }, [])
+      const forced = new Set(forcedScopeKeysRef.current)
+      setLoading(true)
+      const next = await listScopedExternalAutomationManagers(scopesRef.current, forced).finally(
+        () => {
+          // Main now caches a fresh answer for these scopes, so later reloads may read it.
+          for (const key of forced) {
+            forcedScopeKeysRef.current.delete(key)
+          }
+          if (token === loadTokenRef.current) {
+            setLoading(false)
+          }
+        }
+      )
+      if (token !== loadTokenRef.current) {
+        return
+      }
+      setResult({ managers: next.managers, failures: next.failures })
+    },
+    []
+  )
 
   // The scope set is the query: when it changes, what is on screen is another host's answer.
   useEffect(() => {
