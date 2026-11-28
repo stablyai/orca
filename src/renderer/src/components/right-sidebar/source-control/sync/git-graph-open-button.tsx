@@ -1,29 +1,42 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { GitGraph } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSourceControlState } from '../panel/worktree-scope'
+import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   gitGraphScope,
   gitGraphSupport,
   gitGraphUpdateMessage,
   openGitGraph,
   probeGitGraphSupport
-} from '@/lib/git-graph-tab'
-import { translate } from '@/i18n/i18n'
+} from '@/lib/source-control/graph/git-graph-tab'
+import { toSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from '../listing/split-open'
+import { useTranslate } from '@/i18n/use-translate'
 
-export function GitGraphOpenButton({ worktreeId }: { worktreeId: string }) {
+export type GitGraphSupport = {
+  /** Whether this worktree's host can open Git Graph: null while the first probe runs or when disabled. */
+  support: boolean | null
+  /** Probes again, e.g. when a control that was hidden while unsupported is shown. */
+  recheck: () => void
+}
+
+export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraphSupport {
   // Hidden section bodies stop these subscriptions; a primitive key keeps unrelated writes from rendering.
   const owner = useSourceControlState((state) =>
     JSON.stringify([worktreeId, gitGraphScope(worktreeId, state)?.route])
   )
-  const status = useSourceControlState((state) => {
+  const status = useAppStateValueWithHostStatuses((state, statuses) => {
     const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
-    return environmentId ? state.runtimeStatusByEnvironmentId.get(environmentId) : undefined
+    return environmentId ? statuses.get(environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
-  const support = probe?.owner === owner ? probe.support : null
+  const [recheckCount, setRecheckCount] = useState(0)
+  const recheck = useCallback(() => setRecheckCount((count) => count + 1), [])
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let current = true
     setProbe({ owner, support: gitGraphSupport(worktreeId) })
     void probeGitGraphSupport(worktreeId)
@@ -36,27 +49,64 @@ export function GitGraphOpenButton({ worktreeId }: { worktreeId: string }) {
     return () => {
       current = false
     }
-  }, [worktreeId, owner, status])
+  }, [enabled, worktreeId, owner, status, recheckCount])
+  return { support: enabled && probe?.owner === owner ? probe.support : null, recheck }
+}
+
+export function GitGraphOpenButton({
+  worktreeId,
+  support: { support, recheck },
+  onOpen
+}: {
+  worktreeId: string
+  /** From `useGitGraphSupport`, owned by the panel so the scope menu shares one probe. */
+  support: GitGraphSupport
+  onOpen?: (event: SourceControlRowOpenEvent) => void
+}) {
+  const t = useTranslate()
+  // The toolbar hides this button while the filter is open; when it returns unsupported, the host may have updated since.
+  const recheckedOnMount = useRef(false)
+  useEffect(() => {
+    if (recheckedOnMount.current) {
+      return
+    }
+    recheckedOnMount.current = true
+    if (support === false) {
+      recheck()
+    }
+  }, [support, recheck])
+  const label = t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')
+  const button = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={support !== true}
+      data-testid="source-control-git-graph-button"
+      onClick={(event) => {
+        if (onOpen) {
+          onOpen(toSourceControlRowOpenEvent(event))
+          return
+        }
+        void openGitGraph(worktreeId)
+      }}
+    >
+      <GitGraph className="size-3.5" />
+      {label}
+    </Button>
+  )
+  if (support !== false) {
+    return button
+  }
+  // Disabled buttons swallow pointer events, so the wrapper carries the explanation.
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            disabled={support !== true}
-            aria-label={translate('gitGraph.title', 'Git Graph')}
-            onClick={() => void openGitGraph(worktreeId)}
-          >
-            <GitGraph className="size-3.5" />
-          </Button>
+        <span className="inline-flex shrink-0" tabIndex={0}>
+          {button}
         </span>
       </TooltipTrigger>
-      {support !== null && (
-        <TooltipContent>
-          {support ? translate('gitGraph.title', 'Git Graph') : gitGraphUpdateMessage(worktreeId)}
-        </TooltipContent>
-      )}
+      <TooltipContent>{gitGraphUpdateMessage(worktreeId, t)}</TooltipContent>
     </Tooltip>
   )
 }

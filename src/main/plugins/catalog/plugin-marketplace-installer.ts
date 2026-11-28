@@ -1,30 +1,15 @@
+import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
-import {
-  pluginShaImageUrl,
-  type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
-import { readContainedPluginArtifactBytes } from '../plugin-artifact-validation'
-import { declaredPluginImages } from '../plugin-image-artifact-validation'
-import type { PluginImageCache } from '../plugin-image-cache'
-import { pluginManifestHostImages } from '../plugin-manifest-images'
-import { readPluginVmRecipeIdentities } from '../plugin-vm-recipe-identities'
+import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
+import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
-import { getUserPluginsDir } from '../plugin-discovery'
-import { readPluginRollbackVersion } from '../installation/plugin-rollback-candidate'
-import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
-import {
-  installPluginFromMarketplace,
-  readPluginLockfile,
-  rollbackInstalledPlugin,
-  type PluginInstallResult
-} from '../installation/plugin-install'
-import { inspectPluginInstallTree } from '../installation/plugin-install-staging'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import type { PluginInstallResult } from '../installation/plugin-install'
 import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
@@ -56,8 +41,9 @@ export type PluginMarketplaceInstallPreview = {
   consentFingerprint: string
   manifest: PluginManifest
   official: boolean
+  managedByTeams?: string[]
   bundled: boolean
-  blockedByKillList?: { reason: string; advisoryUrl?: string }
+  blockedByKillList?: PluginBlockNotice
   /** The manifest's images, verified at preview and cached by hash. */
   images?: PluginHostImages
   /** What each recipe file can run, read before the staging tree is deleted; null if unreadable. */
@@ -109,6 +95,15 @@ export class PluginMarketplaceInstaller {
     }
     const stagingDirectory = await mkdtemp(join(tmpdir(), 'orca-plugin-marketplace-preview-'))
     try {
+      const [
+        { checkoutPluginGitSource },
+        { inspectPluginInstallTree },
+        { cachePluginPreviewImages }
+      ] = await Promise.all([
+        import('../installation/plugin-git-repository'),
+        import('../installation/plugin-install-staging'),
+        import('./plugin-marketplace-preview-images')
+      ])
       const resolvedCommit = await checkoutPluginGitSource({
         url: listing.source.url,
         // Why: a pinned release names its commit; the listed ref is only what the author calls it.
@@ -126,10 +121,16 @@ export class PluginMarketplaceInstaller {
       if (!inspection.ok) {
         throw new Error(inspection.error)
       }
-      const images = await this.cachePreviewImages(stagingDirectory, inspection.manifest)
+      const images = await cachePluginPreviewImages(
+        this.imageCache,
+        stagingDirectory,
+        inspection.manifest
+      )
       const vmRecipeIdentities =
         inspection.manifest.contributes.vmRecipes.length > 0
-          ? await readPluginVmRecipeIdentities(stagingDirectory, inspection.manifest)
+          ? await (
+              await import('../contributions/plugin-vm-recipe-identities')
+            ).readPluginVmRecipeIdentities(stagingDirectory, inspection.manifest)
           : undefined
       // Why every preview, not only updates: an install link to an installed plugin replaces it too.
       const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
@@ -145,6 +146,7 @@ export class PluginMarketplaceInstaller {
         consentFingerprint: inspection.consentFingerprint,
         manifest: inspection.manifest,
         official: listing.official,
+        ...(listing.managedByTeams ? { managedByTeams: listing.managedByTeams } : {}),
         bundled: listing.bundled,
         ...(listing.blockedByKillList ? { blockedByKillList: listing.blockedByKillList } : {}),
         ...(images ? { images } : {}),
@@ -158,13 +160,24 @@ export class PluginMarketplaceInstaller {
 
   async install(
     preview: PluginMarketplacePreviewIdentity,
-    options: { requireInstalled?: boolean; trigger?: PluginInstallTrigger } = {}
+    options: {
+      requireInstalled?: boolean
+      requireMissing?: boolean
+      expectedInstalledContentHash?: string
+      trigger?: PluginInstallTrigger
+      stillAllowed?: () => boolean
+    } = {}
   ): Promise<PluginMarketplaceInstallResult> {
     const listing = await this.requireListing(preview.marketplaceSourceId, preview.pluginKey)
     const blockedReason =
       listing.blockedByKillList?.reason ?? this.blockedPluginReason(preview.pluginKey)
     if (blockedReason) {
-      return { ok: false, error: `plugin is blocked by Orca's safety list: ${blockedReason}` }
+      return {
+        ok: false,
+        error: listing.blockedByKillList?.team
+          ? blockedReason
+          : `plugin is blocked by Orca's safety list: ${blockedReason}`
+      }
     }
     const incompatible = this.releaseCompatibilityError(listing)
     if (incompatible) {
@@ -184,6 +197,7 @@ export class PluginMarketplaceInstaller {
     const repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
     // Why revoke before publishing: a content-only fingerprint does not name its repository.
     await (repositoryMoved ? this.revokeConsent(preview.pluginKey) : undefined)
+    const { installPluginFromMarketplace } = await import('../installation/plugin-install')
     const result = await installPluginFromMarketplace({
       pluginsDir: getUserPluginsDir(this.userDataPath),
       hostVersion: this.hostVersion,
@@ -200,8 +214,20 @@ export class PluginMarketplaceInstaller {
         ...(listing.source.path ? { path: listing.source.path } : {})
       },
       ...(listing.release ? { release: listing.release } : {}),
-      blockedPluginReason: this.blockedPluginReason,
-      ...(options.requireInstalled ? { requireInstalled: true } : {})
+      blockedPluginReason: (key) => {
+        if (
+          options.stillAllowed?.() === false ||
+          !this.marketplace.allowsSource(sourceState.source)
+        ) {
+          return 'The team plugin policy changed during installation.'
+        }
+        return this.blockedPluginReason(key)
+      },
+      ...(options.requireInstalled ? { requireInstalled: true } : {}),
+      ...(options.requireMissing ? { requireMissing: true } : {}),
+      ...(options.expectedInstalledContentHash
+        ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
+        : {})
     })
     if (result.ok) {
       trackPluginInstalled({
@@ -216,7 +242,8 @@ export class PluginMarketplaceInstaller {
   }
 
   /** Why: one read lets a pass over every plugin skip a full lockfile recovery per plugin. */
-  readInstallLockfile(): Promise<PluginLockfile> {
+  async readInstallLockfile(): Promise<PluginLockfile> {
+    const { readPluginLockfile } = await import('../installation/plugin-install')
     return readPluginLockfile(getUserPluginsDir(this.userDataPath))
   }
 
@@ -265,51 +292,20 @@ export class PluginMarketplaceInstaller {
 
   /** What `rollback` would restore, read only when the UI asks. */
   async rollbackVersion(pluginKey: string): Promise<string | null> {
-    return isQualifiedPluginKey(pluginKey)
-      ? readPluginRollbackVersion(join(getUserPluginsDir(this.userDataPath), pluginKey))
-      : null
+    if (!isQualifiedPluginKey(pluginKey)) {
+      return null
+    }
+    const { readPluginRollbackVersion } = await import('../installation/plugin-rollback-candidate')
+    return readPluginRollbackVersion(join(getUserPluginsDir(this.userDataPath), pluginKey))
   }
 
   async rollback(pluginKey: string): Promise<PluginInstallResult> {
+    const { rollbackInstalledPlugin } = await import('../installation/plugin-install')
     return rollbackInstalledPlugin({
       pluginsDir: getUserPluginsDir(this.userDataPath),
       pluginKey,
       hostVersion: this.hostVersion,
       blockedPluginReason: this.blockedPluginReason
-    })
-  }
-
-  /** Why cache now: the staging tree is deleted after preview, and images were already checked by
-   *  the install inspection, so their hashes are the only stable names. */
-  private async cachePreviewImages(
-    rootDir: string,
-    manifest: PluginManifest
-  ): Promise<PluginHostImages | undefined> {
-    const cache = this.imageCache
-    if (!cache) {
-      return undefined
-    }
-    const hashes = new Map<string, string>()
-    for (const image of declaredPluginImages(manifest)) {
-      const bytes = await readContainedPluginArtifactBytes(
-        rootDir,
-        image.path,
-        PLUGIN_IMAGE_RULES[image.kind].maxBytes
-      ).catch(() => null)
-      // A cache failure only costs the image; it must never fail the preview or update.
-      const sha256 = bytes
-        ? await cache.put(bytes).catch((error: unknown) => {
-            console.warn(`[plugins] could not cache image ${image.path}:`, error)
-            return null
-          })
-        : null
-      if (sha256) {
-        hashes.set(image.path, sha256)
-      }
-    }
-    return pluginManifestHostImages(manifest, (_slot, path) => {
-      const sha256 = hashes.get(path)
-      return sha256 ? pluginShaImageUrl(sha256) : null
     })
   }
 

@@ -6,23 +6,37 @@ import {
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
-import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
-import { ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY } from '../../../../shared/account-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import {
+  ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
+} from '../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
-} from '../../../../shared/antigravity-chat-auth-config'
-import { Input } from '../ui/input'
-import { Label } from '../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+} from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { AntigravityChatAuthSettingRow } from './AntigravityChatAuthSettingRow'
+import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'
+import { AntigravityChatGcpFields } from './AntigravityChatGcpFields'
+import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import {
+  AntigravityChatAuthMethodItems,
+  antigravityChatAuthMethodLabel
+} from './AntigravityChatAuthMethodItems'
+import { Select, SelectContent, SelectTrigger, SelectValue } from '../ui/select'
 
-type AuthAction = {
+export type AntigravityChatAuthAction = {
   disabled: boolean
   start: () => void
-  hint: string | null
-  reauth: boolean
+  /** Display name of the method Sign in will use; null when it is not known yet. */
+  method: string | null
+  /** The method id picked in the form. */
+  pickedMethod: string
+  /** Enterprise needs a project and location before it can be saved or used. */
+  incomplete: boolean
   alert: string | null
   recovering: boolean
 }
@@ -31,20 +45,18 @@ type AuthFormProps = {
   disabled: boolean
   onSignIn: () => void
   heading: ReactNode
-  hostLabel: string
   signInError?: string | null
-  children: (action: AuthAction) => ReactNode
+  /** Wraps the method and Enterprise fields, e.g. as one settings row. */
+  fieldsRow?: (fields: ReactNode) => ReactNode
+  /** After a saved sign-in method, which decides where new chats run. */
+  onSaved?: () => void
+  children: (action: AntigravityChatAuthAction) => ReactNode
 }
 
-export function AntigravityChatAuthForm({
-  owner,
-  disabled,
-  onSignIn,
-  heading,
-  hostLabel,
-  signInError,
-  children
-}: AuthFormProps): React.JSX.Element | null {
+const unwrapped = (fields: ReactNode): ReactNode => fields
+
+export function AntigravityChatAuthForm(props: AuthFormProps): React.JSX.Element | null {
+  const { owner, heading, onSignIn, signInError, children } = props
   const capability = useStructuredAgentSessionHostCapabilityState(
     owner,
     ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY
@@ -56,8 +68,10 @@ export function AntigravityChatAuthForm({
         {children({
           disabled: false,
           start: onSignIn,
-          hint: null,
-          reauth: false,
+          method: null,
+          // A host without the method setting signs in with a Google account only.
+          pickedMethod: 'oauth-personal',
+          incomplete: false,
           recovering: false,
           alert: signInError ?? null
         })}
@@ -65,20 +79,7 @@ export function AntigravityChatAuthForm({
     )
   }
   const key = owner.kind === 'local' ? 'local' : owner.environmentId
-  return (
-    <AuthForm
-      key={key}
-      owner={owner}
-      disabled={disabled}
-      supported={capability === 'supported'}
-      onSignIn={onSignIn}
-      heading={heading}
-      hostLabel={hostLabel}
-      signInError={signInError}
-    >
-      {children}
-    </AuthForm>
-  )
+  return <AuthForm key={key} {...props} supported={capability === 'supported'} />
 }
 
 function AuthForm({
@@ -87,11 +88,18 @@ function AuthForm({
   supported,
   onSignIn,
   heading,
-  hostLabel,
   signInError,
+  fieldsRow = unwrapped,
+  onSaved,
   children
 }: AuthFormProps & { supported: boolean }): React.JSX.Element {
+  const t = useTranslate()
   const id = useId()
+  const keyAndAdc =
+    useStructuredAgentSessionHostCapabilityState(
+      owner,
+      ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
+    ) === 'supported'
   const edited = useRef(false)
   const reads = useRef(0)
   const observation = useSyncExternalStore(subscribeAntigravityChatSignIns, () =>
@@ -108,11 +116,11 @@ function AuthForm({
       mounted.current = false
     }
   }, [])
-  const [authenticatedMethod, setAuthenticatedMethod] = useState<string | null>(null)
   const [method, setMethod] = useState('oauth-personal')
   const [project, setProject] = useState('')
   const [location, setLocation] = useState('')
   const [pending, setPending] = useState(false)
+  const [keyStatus, setKeyStatus] = useState<AntigravityChatApiKeyStatus | null>(null)
   const [error, setError] = useState<{
     message: string
     recovery: 'reload' | null
@@ -133,9 +141,6 @@ function AuthForm({
         }
         setLoaded(true)
         if (!edited.current) {
-          if (observation.kind === 'known' && observation.state.auth === 'signedIn') {
-            setAuthenticatedMethod(config?.method ?? null)
-          }
           setMethod(config?.method ?? '')
           setProject(config?.gcpProject ?? '')
           setLocation(config?.gcpLocation ?? '')
@@ -165,7 +170,7 @@ function AuthForm({
         return undefined
       }
     },
-    [environmentId, observation]
+    [environmentId]
   )
   useEffect(() => {
     if (!supported) {
@@ -182,13 +187,16 @@ function AuthForm({
     ...(nextProject ? { gcpProject: nextProject } : {}),
     ...(nextLocation ? { gcpLocation: nextLocation } : {})
   })
-  let valid = false
-  try {
-    resolveAntigravityChatAuthConfig(draft())
-    valid = true
-  } catch {
-    // Incomplete Enterprise fields remain editable without changing the host's saved method.
+  const complete = (value: ReturnType<typeof draft>): boolean => {
+    try {
+      resolveAntigravityChatAuthConfig(value)
+      return true
+    } catch {
+      return false
+    }
   }
+  // Incomplete Enterprise fields stay an unsaved draft so the host keeps its saved method.
+  const valid = complete(draft())
   const blocked = disabled || pending || preparing || !loaded || unavailable
   function save(value: unknown): Promise<boolean> {
     let config: AntigravityChatAuthConfig
@@ -221,13 +229,14 @@ function AuthForm({
         setMethod(next.method)
         setProject(next.gcpProject ?? '')
         setLocation(next.gcpLocation ?? '')
+        onSaved?.()
         return true
       })
       .catch(() => {
         if (mounted.current) {
           reads.current++
           setError({
-            message: translate(
+            message: t(
               'accounts.antigravity.settingsSaveFailed',
               "Orca couldn't save your Antigravity sign-in settings. Try again."
             ),
@@ -275,127 +284,83 @@ function AuthForm({
       })
   }
   const commitText = () => {
-    if (edited.current && !blocked) {
+    if (edited.current && !blocked && valid) {
       void save(draft())
     }
   }
-  const commitOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-      event.preventDefault()
-      event.currentTarget.blur()
-    }
-  }
+  const methodName = antigravityChatAuthMethodLabel(method, t)
+  const usesGcp = method === 'oauth-business' || method === 'agent-platform'
+  const keyMissing =
+    method === 'gemini-api-key' &&
+    keyStatus !== null &&
+    !keyStatus.saved &&
+    !keyStatus.inEnvironment
   return (
     <>
       {heading}
-      <div className="space-y-2">
-        {!unavailable && (
-          <div className="space-y-1">
-            <Label htmlFor={`${id}-method`} variant="settings">
-              {translate('accounts.antigravity.authMethod', 'Sign in with')}
-            </Label>
-            <Select
-              value={method}
-              disabled={blocked}
-              onValueChange={(value) => {
-                edited.current = true
-                setMethod(value)
-                void save(draft(value))
-              }}
+      {!unavailable &&
+        fieldsRow(
+          <div className="space-y-3">
+            <AntigravityChatAuthSettingRow
+              htmlFor={`${id}-method`}
+              label={t('accounts.antigravity.authMethod', 'Sign in with')}
             >
-              <SelectTrigger id={`${id}-method`} size="sm" density="compact">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="oauth-personal">
-                  {translate('accounts.antigravity.personal', 'Google account')}
-                </SelectItem>
-                <SelectItem value="oauth-business">
-                  {translate('accounts.antigravity.enterprise', 'Gemini Enterprise')}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-        {!unavailable && method === 'oauth-business' && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <Label htmlFor={`${id}-project`} variant="settings">
-                {translate('accounts.antigravity.gcpProject', 'Google Cloud project')}
-              </Label>
-              <Input
-                id={`${id}-project`}
-                density="compact"
-                value={project}
+              <Select
+                value={method}
                 disabled={blocked}
-                placeholder={translate('accounts.antigravity.projectPlaceholder', 'my-project-id')}
-                onChange={(event) => {
+                onValueChange={(value) => {
                   edited.current = true
-                  setProject(event.target.value)
+                  setMethod(value)
+                  if (complete(draft(value))) {
+                    void save(draft(value))
+                  }
+                }}
+              >
+                <SelectTrigger id={`${id}-method`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <AntigravityChatAuthMethodItems keyAndAdc={keyAndAdc} />
+                </SelectContent>
+              </Select>
+            </AntigravityChatAuthSettingRow>
+            {usesGcp && (
+              <AntigravityChatGcpFields
+                id={id}
+                project={project}
+                location={location}
+                optional={method === 'agent-platform'}
+                disabled={blocked}
+                onProject={(value) => {
+                  edited.current = true
+                  setProject(value)
                   setError(null)
                 }}
-                onBlur={commitText}
-                onKeyDown={commitOnEnter}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor={`${id}-location`} variant="settings">
-                {translate('accounts.antigravity.gcpLocation', 'Google Cloud location')}
-              </Label>
-              <Input
-                id={`${id}-location`}
-                density="compact"
-                value={location}
-                disabled={blocked}
-                placeholder={translate('accounts.antigravity.locationPlaceholder', 'us-central1')}
-                onChange={(event) => {
+                onLocation={(value) => {
                   edited.current = true
-                  setLocation(event.target.value)
+                  setLocation(value)
                   setError(null)
                 }}
-                onBlur={commitText}
-                onKeyDown={commitOnEnter}
+                onCommit={commitText}
               />
-            </div>
+            )}
+            {method === 'gemini-api-key' && keyAndAdc && (
+              <AntigravityChatApiKeyField
+                owner={owner}
+                disabled={blocked}
+                onStatus={setKeyStatus}
+              />
+            )}
           </div>
         )}
-        {error && !active && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
-      </div>
       {children({
-        alert: error && !active ? null : (signInError ?? null),
+        alert: error && !active ? error.message : (signInError ?? null),
         recovering: unavailable,
-        disabled: disabled || preparing || (!unavailable && (!loaded || !valid)),
+        disabled: disabled || preparing || (!unavailable && (!loaded || !valid)) || keyMissing,
         start,
-        reauth: authenticatedMethod !== null && authenticatedMethod !== method,
-        hint:
-          unavailable || !loaded || (method !== 'oauth-business' && method !== 'oauth-personal')
-            ? null
-            : authenticatedMethod !== null && authenticatedMethod !== method
-              ? translate(
-                  'accounts.antigravity.signInAgainWith',
-                  'Sign in again to use {{method}}.',
-                  {
-                    method:
-                      method === 'oauth-business'
-                        ? translate('accounts.antigravity.enterprise', 'Gemini Enterprise')
-                        : translate('accounts.antigravity.personal', 'Google account')
-                  }
-                )
-              : translate(
-                  'accounts.antigravity.signInWith',
-                  'Signs in with {{method}} on {{host}}.',
-                  {
-                    host: hostLabel,
-                    method:
-                      method === 'oauth-business'
-                        ? translate('accounts.antigravity.enterprise', 'Gemini Enterprise')
-                        : translate('accounts.antigravity.personal', 'Google account')
-                  }
-                )
+        method: unavailable || !loaded ? null : methodName,
+        pickedMethod: method,
+        incomplete: loaded && !unavailable && !valid && usesGcp
       })}
     </>
   )

@@ -1,11 +1,13 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
+import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
 import type {
   PluginHostListEntry,
   PluginHostPanel
 } from '../../../../../shared/plugins/plugin-list-entry'
 import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
+import type { Translate } from '../../../i18n/use-translate'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
 export type ActivePluginPanel = PluginHostPanel & {
@@ -143,6 +145,7 @@ export function ensurePluginPanelsLoaded(): void {
     void fetchPlugins()
   }
   ensurePluginAutoUpdatesWatched()
+  ensureRequiredPluginFailuresWatched()
   if (!changeSubscriptionStarted && window.api?.plugins?.onChanged) {
     changeSubscriptionStarted = true
     window.api.plugins.onChanged(() => {
@@ -163,19 +166,26 @@ const displayNamesByList = new WeakMap<
 
 /** Installed plugins' names as shown: one sharing a name, unless official, adds its publisher. */
 export function installedPluginDisplayNames(
-  plugins: readonly PluginHostListEntry[]
+  plugins: readonly PluginHostListEntry[],
+  t?: Translate
 ): ReadonlyMap<string, string> {
-  let names = displayNamesByList.get(plugins)
+  // Translated names follow the UI language, so only the untranslated map is cached.
+  let names = t ? undefined : displayNamesByList.get(plugins)
   if (!names) {
     names = disambiguatedPluginNames(
       plugins.map((plugin) => ({
         key: plugin.pluginKey,
-        name: plugin.name,
+        // Why the key first: a blank name clashes with every other blank name, and the publisher
+        // added to that clash ("(acme)") would not tell two plugins of one publisher apart.
+        name: plugin.name.trim() ? plugin.name : plugin.pluginKey,
         publisher: plugin.publisher || null,
         official: plugin.official
-      }))
+      })),
+      t
     )
-    displayNamesByList.set(plugins, names)
+    if (!t) {
+      displayNamesByList.set(plugins, names)
+    }
   }
   return names
 }

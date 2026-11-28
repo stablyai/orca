@@ -3,6 +3,9 @@ import {
   useAppStateView,
   useAppStateViewActive
 } from '@/store/retained-views/app-state-view'
+import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toast } from 'sonner'
 import { shallow } from 'zustand/shallow'
 import { useShallow } from 'zustand/react/shallow'
@@ -19,46 +22,43 @@ import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-work
 import {
   useWorktreeStructuredChatTabNames,
   getStructuredChatTabNames
-} from '@/runtime/structured-chat-name-observation'
-import { QuickLaunchAgentMenuItems } from '@/components/tab-bar/QuickLaunchButton'
-import { AgentStateDot, agentStateLabel } from '@/components/AgentStateDot'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
+} from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
+import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
-import '@/lib/active-agent-note-send'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import '@/lib/agent-session/messaging/terminal/active-agent-note-send'
 import {
   activeAgentNotesSendFailureMessage,
   type ActiveAgentNotesSendResult
-} from '@/lib/active-agent-note-send-result'
-import { sendMessageToAgent } from '@/lib/agent-message-send'
+} from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
   type NotesSendAgentTarget
-} from '@/lib/notes-send-agent-targets'
-import { agentKindForAgentType } from '@/lib/agent-status'
+} from '@/lib/agent-session/messaging/notes-send-agent-targets'
+import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { track } from '@/lib/telemetry'
-import { useNow } from '@/hooks/use-now'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
-import { lastEnteredDoneAt } from '@/components/dashboard/agent-finished-timestamp'
+import { track } from '@/diagnostics/telemetry/telemetry'
+import { useNow } from '@/lib/window-activity/use-now'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
-import { useAgentRowConversationName } from '@/components/dashboard/use-agent-row-conversation-name'
+import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { LaunchSource } from '../../../../../shared/telemetry-property-schemas'
-import { agentRowDisplayDotState } from '@/lib/agent-row-dot-state'
+import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
 import { translate } from '@/i18n/i18n'
-import { agentSendDisabledReasonLabel } from '@/lib/agent-send-disabled-reason-label'
-import { addQuoteToAgent } from '@/components/native-chat/native-chat-workspace-selection'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
+import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
 import React, { useCallback, useMemo } from 'react'
-
-type OrderedSendTarget = {
-  target: NotesSendAgentTarget
-  agent: DashboardAgentRowData | null
-}
+import { orderSendTargetsByWorktreeAgentRows } from './review-notes-send-target-order'
 
 export function ReviewNotesSendMenuContent({
   worktreeId,
@@ -66,6 +66,7 @@ export function ReviewNotesSendMenuContent({
   prompt,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
+  canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
   mode = 'send'
@@ -77,10 +78,12 @@ export function ReviewNotesSendMenuContent({
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchSource?: LaunchSource
+  canSendPrompt?: () => boolean
   onPromptDelivered?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const hasPrompt = prompt.trim().length > 0
 
   const viewActive = useAppStateViewActive()
@@ -104,7 +107,7 @@ export function ReviewNotesSendMenuContent({
   const selectTargets = useMemo(() => {
     let inputs: unknown[] = []
     let previous: NotesSendAgentTarget[] = []
-    return (state: ReturnType<typeof store.getState>) => {
+    return (state: ReturnType<typeof store.getState>, statuses: RuntimeStatuses) => {
       const nextInputs = [
         state.tabsByWorktree[worktreeId],
         state.unifiedTabsByWorktree[worktreeId],
@@ -112,13 +115,27 @@ export function ReviewNotesSendMenuContent({
         selectTerminalLayoutsForWorktree(state, worktreeId),
         selectLivePtyIdsForWorktree(state, worktreeId),
         selectRuntimePaneTitlesForWorktree(state, worktreeId),
+        selectSendApprovalGuardEnvironmentIds(statuses),
         state.agentStatusEpoch
       ]
       if (shallow(inputs, nextInputs)) {
         return previous
       }
       inputs = nextInputs
-      const next = deriveNotesSendAgentTargets(state, worktreeId, chatNames)
+      // A narrow projection: only the fields target derivation reads, with the view's guard set.
+      const next = deriveNotesSendAgentTargets(
+        {
+          agentStatusByPaneKey: state.agentStatusByPaneKey,
+          tabsByWorktree: state.tabsByWorktree,
+          unifiedTabsByWorktree: state.unifiedTabsByWorktree,
+          terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+          ptyIdsByTabId: state.ptyIdsByTabId,
+          runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
+          sendApprovalGuardEnvironmentIds: selectSendApprovalGuardEnvironmentIds(statuses)
+        },
+        worktreeId,
+        chatNames
+      )
       if (
         next.length !== previous.length ||
         next.some((target, i) => !shallow(target, previous[i]))
@@ -128,7 +145,7 @@ export function ReviewNotesSendMenuContent({
       return previous
     }
   }, [worktreeId, chatNames])
-  const sendTargets = useAppStateValue(selectTargets)
+  const sendTargets = useAppStateValueWithHostStatuses(selectTargets)
   const orderedSendTargets = useMemo(
     () => orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows),
     [agentRows, sendTargets]
@@ -148,7 +165,8 @@ export function ReviewNotesSendMenuContent({
         )
       )
 
-      const sending = send()
+      const sending = Promise.resolve()
+        .then(send)
         .then((result) => {
           if (result.status === 'sent') {
             onSent()
@@ -191,57 +209,54 @@ export function ReviewNotesSendMenuContent({
     [onPromptHandedOff]
   )
 
-  const sendToAgentTarget = useCallback(
-    (target: NotesSendAgentTarget) => {
-      if (!hasPrompt || target.status !== 'eligible') {
-        return
-      }
+  const sendToAgentTarget = (target: NotesSendAgentTarget): void => {
+    if (!hasPrompt || target.status !== 'eligible') {
+      return
+    }
 
-      const currentEligibility = resolveCurrentSendTargetEligibility(target, worktreeId)
-      if (currentEligibility.status !== 'eligible') {
-        toast.message(currentEligibility.disabledReason)
-        return
-      }
-      if (mode === 'add-to-chat') {
-        void addQuoteToAgent(worktreeId, target.messageTarget, prompt).then((result) => {
-          if (result.status !== 'sent') {
-            toast.info(
-              activeAgentNotesSendFailureMessage(result.status, {
-                explicitTarget: true,
-                subject: 'selection'
-              })
-            )
-          }
+    const currentEligibility = resolveCurrentSendTargetEligibility(target, worktreeId)
+    if (currentEligibility.status !== 'eligible') {
+      toast.message(currentEligibility.disabledReason)
+      return
+    }
+    if (mode === 'add-to-chat') {
+      void addQuoteToAgent(worktreeId, target.messageTarget, prompt).then((result) => {
+        if (result.status !== 'sent') {
+          toast.info(
+            activeAgentNotesSendFailureMessage(result.status, {
+              explicitTarget: true,
+              subject: 'selection'
+            })
+          )
+        }
+      })
+      return
+    }
+
+    if (canSendPrompt && !canSendPrompt()) {
+      return
+    }
+    runNotesSend(
+      () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
+      () => {
+        onPromptDelivered?.()
+        // Match sidebar telemetry for follow-up notes sent through the dropdown.
+        track('agent_prompt_sent', {
+          agent_kind: agentKindForAgentType(target.agentType),
+          launch_source: launchSource,
+          request_kind: 'followup'
         })
-        return
-      }
-
-      runNotesSend(
-        () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
-        () => {
-          onPromptDelivered?.()
-          // Match sidebar telemetry for follow-up notes sent through the dropdown.
-          track('agent_prompt_sent', {
-            agent_kind: agentKindForAgentType(target.agentType),
-            launch_source: launchSource,
-            request_kind: 'followup'
-          })
-        },
-        { explicitTarget: true, structured: target.messageTarget.kind === 'structured-session' }
-      )
-    },
-    [hasPrompt, mode, runNotesSend, worktreeId, prompt, onPromptDelivered, launchSource]
-  )
+      },
+      { explicitTarget: true, structured: target.messageTarget.kind === 'structured-session' }
+    )
+  }
 
   return (
     <>
       <DropdownMenuLabel>
         {mode === 'add-to-chat'
-          ? translate('components.native-chat.addSelectionToChat', 'Add to chat')
-          : translate(
-              'auto.components.editor.ReviewNotesSendMenuContent.03378aea75',
-              'Send notes to'
-            )}
+          ? t('components.native-chat.addSelectionToChat', 'Add to chat')
+          : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
       {orderedSendTargets.map(({ target, agent }) => {
         const itemProps = {
@@ -258,7 +273,7 @@ export function ReviewNotesSendMenuContent({
       })}
       <DropdownMenuSeparator />
       <DropdownMenuLabel>
-        {translate('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
+        {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
       </DropdownMenuLabel>
       <QuickLaunchAgentMenuItems
         worktreeId={worktreeId}
@@ -267,6 +282,7 @@ export function ReviewNotesSendMenuContent({
         prompt={prompt}
         promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
         launchSource={launchSource}
+        canSendPrompt={canSendPrompt}
         onPromptDelivered={onPromptDelivered}
         onPromptHandedOff={onPromptHandedOff}
         disabled={!hasPrompt}
@@ -331,14 +347,15 @@ function AgentTargetMenuItem({
   disabled,
   onSend
 }: AgentTargetMenuItemProps & { name: string }): React.JSX.Element {
+  const t = useTranslate()
   const tabTitle = target.tabTitle.trim()
   const typeLabel = formatAgentTypeLabel(target.agentType ?? agent?.agentType)
   // Use the sidebar’s display state so failed/stopped agents agree across surfaces.
   const state = agent ? agentRowDisplayDotState(agent) : 'idle'
-  const timeAgo = agent ? formatAgentRelativeTime(agent, now) : null
+  const timeAgo = agent ? formatAgentRelativeTime(agent, now, t) : null
   const disabledReason =
     target.status === 'disabled' && target.disabledReason
-      ? agentSendDisabledReasonLabel(target.disabledReason)
+      ? agentSendDisabledReasonLabel(target.disabledReason, t)
       : undefined
   const secondaryParts = [
     ...(name ? [typeLabel] : []),
@@ -373,59 +390,37 @@ function AgentTargetMenuItem({
   )
 }
 
-function orderSendTargetsByWorktreeAgentRows(
-  sendTargets: NotesSendAgentTarget[],
-  agentRows: DashboardAgentRowData[]
-): OrderedSendTarget[] {
-  const targetsByPaneKey = new Map(sendTargets.map((target) => [target.paneKey, target]))
-  const usedPaneKeys = new Set<string>()
-  const ordered: OrderedSendTarget[] = []
-
-  for (const agent of agentRows) {
-    const target = targetsByPaneKey.get(agent.paneKey)
-    if (!target) {
-      continue
-    }
-    ordered.push({ target: { ...target, agentType: agent.agentType }, agent })
-    usedPaneKeys.add(target.paneKey)
-  }
-
-  for (const target of sendTargets) {
-    if (!usedPaneKeys.has(target.paneKey)) {
-      ordered.push({ target, agent: null })
-    }
-  }
-
-  return ordered
-}
-
-function formatAgentRelativeTime(agent: DashboardAgentRowData, now: number): string | null {
+function formatAgentRelativeTime(
+  agent: DashboardAgentRowData,
+  now: number,
+  t?: Translate
+): string | null {
   const doneAt = lastEnteredDoneAt(agent)
   if (doneAt !== null) {
-    return `${formatTimeAgo(doneAt, now)}`
+    return `${formatTimeAgo(doneAt, now, t)}`
   }
   const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? `${formatTimeAgo(startedAt, now)}` : null
+  return startedAt > 0 ? `${formatTimeAgo(startedAt, now, t)}` : null
 }
 
-function formatTimeAgo(ts: number, now: number): string {
+function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
   const delta = now - ts
   if (delta < 60_000) {
-    return translate('auto.components.editor.ReviewNotesSendMenu.justNow', 'just now')
+    return t('auto.components.editor.ReviewNotesSendMenu.justNow', 'just now')
   }
   const minutes = Math.floor(delta / 60_000)
   if (minutes < 60) {
-    return translate('auto.components.editor.ReviewNotesSendMenu.minutesAgo', '{{minutes}}m ago', {
+    return t('auto.components.editor.ReviewNotesSendMenu.minutesAgo', '{{minutes}}m ago', {
       minutes
     })
   }
   const hours = Math.floor(minutes / 60)
   if (hours < 24) {
-    return translate('auto.components.editor.ReviewNotesSendMenu.hoursAgo', '{{hours}}h ago', {
+    return t('auto.components.editor.ReviewNotesSendMenu.hoursAgo', '{{hours}}h ago', {
       hours
     })
   }
-  return translate('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
+  return t('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
     days: Math.floor(hours / 24)
   })
 }

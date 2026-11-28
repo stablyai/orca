@@ -5,10 +5,14 @@ import {
 } from './worktree-scope'
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
-import { worktreeGitCopyHostId } from '@/lib/worktree-git-copy'
+import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import { remoteActionErrorSettledByConflictOperation } from '../sync/remote-refresh'
-import { getWorktreeOperationStore, writeWorktreeCommitDraft } from './worktree-operation-store'
+import {
+  clearLandedBranchSwitchError,
+  getWorktreeOperationStore,
+  writeWorktreeCommitDraft
+} from './worktree-operation-store'
 
 /** Bind the panel to its owner's operation record; admission reads `operationStore.getState()`. */
 export function useSourceControlWorktreeOperationState({
@@ -35,6 +39,11 @@ export function useSourceControlWorktreeOperationState({
   const commitError = useStore(operationView, (s) => s.commitError)
   const isCommitting = useStore(operationView, (s) => s.isCommitting)
   const isAbortingOperation = useStore(operationView, (s) => s.isAbortingOperation)
+  const isContinuingRebase = useStore(operationView, (s) => s.isContinuingRebase)
+  const rebaseAutoStash = useStore(operationView, (s) => s.rebaseAutoStash)
+  const rebaseStop = useStore(operationView, (s) => s.rebaseStop)
+  const rebaseStopInspectFailure = useStore(operationView, (s) => s.rebaseStopInspectFailure)
+  const orcaRebase = useStore(operationView, (s) => s.orcaRebase)
   const remoteActionError = useStore(operationView, (s) => s.remoteActionError)
   const activeRemoteActionSequence = useStore(operationView, (s) =>
     s.remoteActionSequence > 0 ? s.remoteActionSequence : null
@@ -48,12 +57,23 @@ export function useSourceControlWorktreeOperationState({
       writeWorktreeCommitDraft(operationStore, update),
     [operationStore]
   )
+  const recordBranchSwitchOutcome = useCallback(
+    (refresh?: () => Promise<void>): void => {
+      clearLandedBranchSwitchError(operationStore)
+      void refresh?.().catch(() => {})
+    },
+    [operationStore]
+  )
 
   useEffect(() => {
     // Terminal conflict resolution must clear stale failure banners once status observes the operation ending.
     const { observedConflictOperation, remoteActionError } = operationStore.getState()
     operationStore.setState({
       observedConflictOperation: conflictOperation,
+      // A stop reading belongs to one paused rebase; any operation change retires it.
+      ...(observedConflictOperation !== conflictOperation
+        ? { rebaseStop: null, rebaseStopInspectFailure: null }
+        : {}),
       ...(remoteActionError &&
       remoteActionErrorSettledByConflictOperation(
         remoteActionError,
@@ -71,10 +91,16 @@ export function useSourceControlWorktreeOperationState({
     commitMessage,
     createPrIntentNotice,
     isAbortingOperation,
+    isContinuingRebase,
     isCommitting,
     isCreatePrIntentInFlight,
     isCreatingPr,
     operationStore,
+    recordBranchSwitchOutcome,
+    rebaseAutoStash,
+    rebaseStop,
+    rebaseStopInspectFailure,
+    orcaRebase,
     remoteActionError,
     updateCommitDraft
   }
