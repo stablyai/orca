@@ -5301,7 +5301,10 @@
       "reopenItem": "Reopen item",
       "closeItem": "Close item",
       "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca."
+      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
+      "notInOrca": "Not in Orca",
+      "cloneTo": "Clone to {{host}}",
+      "chooseItsFolder": "Choose its folder…"
     },
     "projectFieldEditors": {
       "projectFields": "Project fields",

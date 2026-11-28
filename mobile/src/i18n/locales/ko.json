@@ -5272,7 +5272,10 @@
       "repositoryNotInOrca": "Orca에 없는 저장소",
       "status": "상태",
       "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다."
+      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
+      "notInOrca": "Orca에 없음",
+      "cloneTo": "{{host}}에 복제",
+      "chooseItsFolder": "폴더 선택…"
     },
     "projectFieldEditors": {
       "clearField": "필드 비우기",

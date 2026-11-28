@@ -5213,7 +5213,10 @@
       "repositoryNotInOrca": "Repository Orca'da değil",
       "status": "Durum",
       "type": "Tür",
-      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir."
+      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir.",
+      "notInOrca": "Orca'da değil",
+      "cloneTo": "{{host}} üzerine klonla",
+      "chooseItsFolder": "Klasörünü seç…"
     },
     "projectFieldEditors": {
       "clearField": "Alanı temizle",

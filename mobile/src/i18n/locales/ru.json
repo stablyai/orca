@@ -5515,7 +5515,10 @@
       "repositoryNotInOrca": "Репозиторий не добавлен в Orca",
       "status": "Статус",
       "type": "Тип",
-      "workspaceCreationRequirement": "Рабочие пространства можно создавать только на основе задач и пул-реквестов GitHub."
+      "workspaceCreationRequirement": "Рабочие пространства можно создавать только на основе задач и пул-реквестов GitHub.",
+      "notInOrca": "Нет в Orca",
+      "cloneTo": "Клонировать на {{host}}",
+      "chooseItsFolder": "Выбрать папку…"
     },
     "projectFieldEditors": {
       "clearField": "Очистить поле",

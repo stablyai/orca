@@ -51,7 +51,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectRepoNotInOrca({
           owner: slug?.owner ?? 'Unknown',
           repo: slug?.repo ?? row.content.repository ?? 'repository',
-          url: row.content.url ?? null
+          url: row.content.url ?? null,
+          ...(slug ? { row, githubHost: activeGitHubProjectHost } : {})
         })
         return
       }

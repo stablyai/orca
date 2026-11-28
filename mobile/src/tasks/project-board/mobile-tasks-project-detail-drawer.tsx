@@ -2,7 +2,9 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { ExternalLink, Copy, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
+import { ExternalLink, Copy, FolderOpen, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import type { MobileTasksAddProject } from './use-mobile-tasks-add-project'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -24,7 +26,10 @@ import {
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
-export function renderMobileTasksProjectMissingRepoDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectMissingRepoDrawer(
+  model: ConnectionPresentationModel,
+  addProject: MobileTasksAddProject
+) {
   const {
     colors,
     styles,
@@ -35,6 +40,8 @@ export function renderMobileTasksProjectMissingRepoDrawer(model: ConnectionPrese
     setProjectRepoNotInOrca,
     taskUiReady
   } = model
+  // Only an item whose repository is known can be cloned or matched to a folder; older hosts can't add one.
+  const addHere = projectRepoNotInOrca?.row ? addProject.hostLabel : null
   return (
     <BottomDrawer
       visible={taskUiReady && projectRepoNotInOrca != null}
@@ -46,18 +53,44 @@ export function renderMobileTasksProjectMissingRepoDrawer(model: ConnectionPrese
     >
       {projectRepoNotInOrca ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.projectDetailDrawer.addRepositoryFromDesktop',
-                '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
-                { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
-              )}
-            </Text>
-          </View>
+          {addHere ? (
+            <>
+              <SheetHeader
+                title={t('tasks.projectDetailDrawer.notInOrca', 'Not in Orca')}
+                subtitle={`${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}`}
+              />
+              <ListGroup separatorInset={LIST_LEADING_INSET}>
+                <ListRow
+                  key="clone"
+                  title={t('tasks.projectDetailDrawer.cloneTo', 'Clone to {{host}}', {
+                    host: addHere
+                  })}
+                  leading={<GitBranch size={16} color={colors.textPrimary} />}
+                  onPress={() => addProject.start('clone')}
+                />
+                <ListRow
+                  key="folder"
+                  title={t('tasks.projectDetailDrawer.chooseItsFolder', 'Choose its folder…')}
+                  leading={<FolderOpen size={16} color={colors.textPrimary} />}
+                  onPress={() => addProject.start('folder')}
+                />
+              </ListGroup>
+              <View style={styles.groupGap} />
+            </>
+          ) : (
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>
+                {t('tasks.projectDetailDrawer.repositoryNotInOrca', 'Repository not in Orca')}
+              </Text>
+              <Text style={styles.sheetSubtitle}>
+                {t(
+                  'tasks.projectDetailDrawer.addRepositoryFromDesktop',
+                  '{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.',
+                  { repository: `${projectRepoNotInOrca.owner}/${projectRepoNotInOrca.repo}` }
+                )}
+              </Text>
+            </View>
+          )}
 
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {projectRepoNotInOrca.url ? (

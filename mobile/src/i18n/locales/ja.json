@@ -5262,7 +5262,10 @@
       "repositoryNotInOrca": "このリポジトリは Orca に登録されていません",
       "status": "状態",
       "type": "種類",
-      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。"
+      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。",
+      "notInOrca": "Orca にありません",
+      "cloneTo": "{{host}} にクローン",
+      "chooseItsFolder": "フォルダーを選択…"
     },
     "projectFieldEditors": {
       "clearField": "フィールドをクリア",

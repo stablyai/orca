@@ -5428,7 +5428,10 @@
       "repositoryNotInOrca": "Repositorio no está en Orca",
       "status": "Estado",
       "type": "Tipo",
-      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub."
+      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub.",
+      "notInOrca": "No está en Orca",
+      "cloneTo": "Clonar en {{host}}",
+      "chooseItsFolder": "Elegir su carpeta…"
     },
     "projectFieldEditors": {
       "clearField": "Vaciar campo",
