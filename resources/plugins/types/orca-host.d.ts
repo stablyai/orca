@@ -124,10 +124,10 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
-    /** Checks this installed plugin's configured Git source in the current desktop profile. Only a higher manifest SemVer is offered. An available result includes an opaque candidateId for plugin.requestUpdate. Catalog, development and local-folder plugins are unsupported; commit installs are pinned. Use orca.host.has to detect both methods. Since host API 1.11. */
+    /** Checks this installed plugin's configured Git source in the current desktop profile. requireSource can restrict the check to an exact configured origin and a proven version-tag install before Git runs. A filtered candidate includes sourceTags, manifest versions and an opaque candidateId. A pending review reports review-required without requesting installation again. Since host API 1.11. */
     "plugin.checkForUpdate": {
-      params: Record<string, never> | undefined
-      result: { status: "unsupported" } | { status: "pinned"; currentVersion: string } | { status: "up-to-date"; currentVersion: string } | { status: "busy" } | { status: "available"; currentVersion: string; version: string; candidateId: string }
+      params: { requireSource?: { origin: string; refKind: "version-tag" } } | undefined
+      result: { status: "unsupported" } | { status: "pinned"; currentVersion: string } | { status: "up-to-date"; currentVersion: string; lastUpdate?: "updated" | "changed" | "cancelled" | "failed" } | { status: "check-failed"; currentVersion: string; lastUpdate: "updated" | "changed" | "cancelled" | "failed" } | { status: "source-mismatch"; currentVersion: string } | { status: "busy" } | { status: "review-required"; currentVersion: string; version: string; sourceTags?: { current: string; candidate: string } } | { status: "available"; currentVersion: string; version: string; candidateId: string; sourceTags?: { current: string; candidate: string }; lastUpdate?: "updated" | "changed" | "cancelled" | "failed" }
       surfaces: "panel"
     }
     /** From a real press in this desktop panel, request the exact candidateId from plugin.checkForUpdate. A candidate can expire. Returns changed if it expired or the candidate or install changed. Updates asking for more access open Orca's review and keep the old version active until approval. Since host API 1.11. */

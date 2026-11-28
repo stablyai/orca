@@ -45,14 +45,15 @@ export async function publishPluginInstall(input: {
       ? legacyLockEntry
       : null
   // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
-  const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
+  const retained = existingProvenance ?? legacyCurrentEntry
+  const publishedEntry = enrichGitProvenance(retained, input.entry)
   const policyError = pluginInstallPolicyError(publishedEntry)
   if (policyError) {
     throw new Error(policyError)
   }
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
   // Provenance repairs crashes between pointer and global-index publication.
-  if (!existingProvenance) {
+  if (publishedEntry !== existingProvenance) {
     await writePluginInstallProvenance(input.pluginDir, publishedEntry)
   }
   const currentPolicyError = pluginInstallPolicyError(publishedEntry)
@@ -91,6 +92,24 @@ export async function publishPluginInstall(input: {
       )
     ).catch(() => undefined)
   }
+}
+
+function enrichGitProvenance(
+  retained: PluginLockEntry | null | undefined,
+  next: PluginLockEntry
+): PluginLockEntry {
+  if (
+    retained?.source.kind === 'git' &&
+    next.source.kind === 'git' &&
+    !retained.source.refKind &&
+    next.source.refKind &&
+    retained.source.url === next.source.url &&
+    retained.source.ref === next.source.ref &&
+    retained.resolvedCommit === next.resolvedCommit
+  ) {
+    return { ...retained, source: { ...retained.source, refKind: next.source.refKind } }
+  }
+  return retained ?? next
 }
 
 function pluginInstallPolicyError(entry: PluginLockEntry): string | null {

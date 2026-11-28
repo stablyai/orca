@@ -21,13 +21,22 @@ export type CandidateIdentity = {
   consentFingerprint: string
 }
 
+export function identifyGitUpdate(candidate: Candidate): CandidateIdentity {
+  return {
+    ref: candidate.source.ref,
+    commit: candidate.resolvedCommit,
+    contentHash: candidate.contentHash,
+    consentFingerprint: candidate.consentFingerprint
+  }
+}
+
 export async function stageGitUpdateCandidate(
   service: Parameters<typeof candidateHost>[0]['service'],
   previous: GitEntry,
   expected?: CandidateIdentity
 ): Promise<Candidate | null> {
   const { source } = previous
-  const followsTags = valid(source.ref) !== null
+  const followsTags = source.refKind !== 'branch' && valid(source.ref) !== null
   const host = candidateHost({
     service,
     executionHost: 'this Orca desktop'
@@ -37,7 +46,8 @@ export async function stageGitUpdateCandidate(
     {
       url: source.url,
       ref: followsTags ? '' : source.ref,
-      followDefaultBranch: source.ref === ''
+      followDefaultBranch: source.ref === '',
+      requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined
     },
     (resolved) => {
       if (expected && (resolved.ref !== expected.ref || resolved.commit !== expected.commit)) {
