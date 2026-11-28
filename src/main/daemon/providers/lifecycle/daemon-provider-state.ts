@@ -234,8 +234,9 @@ export function getProviderRelayHostClient(): DaemonClient | null {
 
 /** Every daemon generation's relay-capable client, current first, then newer ones (relays only). */
 export function getProviderRelayHostClients(): DaemonClient[] {
+  // A failed daemon start still leaves newer daemons found before it reachable for their chats.
   if (!adapter) {
-    return []
+    return newerDaemonRelayClients()
   }
   return [
     ...getAllDaemonAdapters(adapter)
