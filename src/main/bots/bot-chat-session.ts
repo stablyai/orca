@@ -194,9 +194,16 @@ export function botChatSessions(deps: BotChatDependencies) {
         sessionId,
         callerSessionId: caller,
         resolveTarget,
+<<<<<<< HEAD
         resolveLive: liveChatId,
         startFreshHome: (freshHost, freshBot) => replace(freshHost, freshBot, 'owner'),
         show: (shownBot, id) => shown(host, shownBot, 'owner', id)
+||||||| parent of a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
+        show: shown
+=======
+        startFreshHome: replace,
+        show: shown
+>>>>>>> a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
       })
     )
 

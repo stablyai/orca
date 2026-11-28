@@ -57,6 +57,7 @@ function rig(input: {
   } as unknown as BotChatHost
   const calls = { close: 0, save: 0, drop: 0, show: 0 }
   const closeIds: string[] = []
+  const freshHomes: (string | null)[] = []
   let targetResolves = 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only a bot's id, agent and chatSessionId.
   const bot = {
@@ -68,6 +69,7 @@ function rig(input: {
   return {
     calls,
     closeIds,
+    freshHomes,
     run: () =>
       promoteBotChat({
         host,
@@ -83,6 +85,10 @@ function rig(input: {
             return input.live ? { sessionId: input.live } : null
           }
           return { sessionId: input.homeLive ?? sessionId }
+        },
+        startFreshHome: async (_host, freshBot) => {
+          freshHomes.push(freshBot.chatSessionId ?? null)
+          return 'fresh-home'
         },
         show: async (_bot, sessionId) => {
           calls.show += 1
@@ -127,8 +133,8 @@ describe('promoting a chat to the Home Chat', () => {
     expect(calls).toEqual({ close: 0, save: 0, drop: 0, show: 1 })
   })
 
-  it('refuses when the target stops while the old Home closes', async () => {
-    const { run, calls } = rig({
+  it('starts a fresh Home when the target stops while the old Home closes', async () => {
+    const { run, calls, freshHomes } = rig({
       home: HOME,
       homeLive: LIVE,
       caller: null,
@@ -136,8 +142,22 @@ describe('promoting a chat to the Home Chat', () => {
       live: CALLER,
       afterClose: null
     })
-    await expect(run()).rejects.toThrow('stopped before it could be the Home Chat')
+    await expect(run()).rejects.toThrow('a new Home Chat was started')
     expect(calls.save).toBe(0)
+    expect(freshHomes).toEqual([HOME])
+  })
+
+  it('promotes the successor when the target is /clear-ed during the close', async () => {
+    const { run, calls } = rig({
+      home: HOME,
+      homeLive: LIVE,
+      caller: null,
+      target: CALLER,
+      live: CALLER,
+      afterClose: { sessionId: LIVE }
+    })
+    await expect(run()).resolves.toBe(LIVE)
+    expect(calls.save).toBe(1)
   })
 
   it('closes the live successor of the old Home Chat', async () => {

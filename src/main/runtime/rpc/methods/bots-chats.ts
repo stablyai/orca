@@ -312,8 +312,8 @@ export function listBotChatsWith(
   backgroundRuns: BotBackgroundRuns
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
-  const root = createCanonicalOrcaSessionResolver(store)
-  const rootOf = (id: string | null) => (id && isOrcaSessionId(id) ? root(id) : null)
+  const resolveRoot = createChatOrcaSessionIdResolver(store)
+  const rootOf = (id: string | null) => (id ? resolveRoot(id) : null)
   const self = rootOf(callerSessionId)
   const rootOfChat = (id: string) => rootOf(id) ?? id
   const homes = botHomeRoots(bot, rootOfChat)
