@@ -2,6 +2,10 @@
 
 import { randomUUID } from 'node:crypto'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  retireRuntimeBrowserClientPage,
+  type BrowserClientPageCloseHost
+} from './browser-client-page-close'
 import type { OpenedServeBrowserPage } from '../headless/serve-browser-page-open'
 import type {
   BrowserClientPageContext,
@@ -11,9 +15,9 @@ import type {
 
 /** Writes the tab, then starts the page under its id; null where today's path saves it. */
 export function openClientPageTabFirst(
-  host: BrowserClientPageOpeningHost,
+  host: Pick<BrowserClientPageOpeningHost, 'serveBrowserTabs'> & BrowserClientPageCloseHost,
   params: BrowserClientPageCreateParams,
-  context: BrowserClientPageContext,
+  context: Pick<BrowserClientPageContext, 'caller'> & { worktree: { id: string } | undefined },
   start: (pageId: string) => Promise<{ browserPageId: string }>
 ): Promise<{ browserPageId: string }> | null {
   const serveTabs = host.serveBrowserTabs
@@ -39,7 +43,12 @@ export function openClientPageTabFirst(
   return serveTabs.openThenStart(
     page,
     () => start(page.pageId),
-    // Its desktop owns the guest; the release that closed the tab retires it there.
-    async () => {}
+    // Published after its tab closed (or its desktop was unpaired): retire it, so no page outlives its tab.
+    async (pageId) => {
+      const published = host.getRuntimeBrowserPageRegistry().getPage(pageId)
+      if (published?.placement.kind === 'client') {
+        await retireRuntimeBrowserClientPage(host, published)
+      }
+    }
   )
 }

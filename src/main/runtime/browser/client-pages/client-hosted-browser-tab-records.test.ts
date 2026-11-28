@@ -18,6 +18,8 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../rpc/server/runtime-rpc'
 import { dropUnhostedClientBrowserTabs } from './client-hosted-browser-tab-records'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
+import { openClientPageTabFirst } from './browser-client-page-tab-record'
+import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -163,6 +165,61 @@ describe('unpairing a desktop', () => {
     } finally {
       await rpc.stop()
     }
+  })
+})
+
+describe('a desktop-hosted page whose tab closes while it starts', () => {
+  it('is retired once its desktop publishes it, so no page outlives its tab', async () => {
+    const { store, runtime } = await openServer()
+    const registry = getRuntimeBrowserPageRegistry(runtime)
+    const host = {
+      serveBrowserTabs: runtime.serveBrowserTabs,
+      getRuntimeBrowserPageRegistry: () => registry,
+      getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(runtime),
+      retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, pageId: string) =>
+        runtime.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId),
+      notifyHeadlessBrowserSessionTabsChanged: () => {},
+      resolveBrowserWorkspace: async () => {
+        throw new Error('not resolved here')
+      }
+    }
+    const opening = openClientPageTabFirst(
+      host,
+      {
+        url: 'about:blank',
+        page: 'page-a',
+        placement: { kind: 'client', browserHostClientId: 'host-a' }
+      },
+      {
+        worktree: { id: WT },
+        caller: { pairedDeviceId: 'device-a' }
+      },
+      async (pageId) => {
+        // The tab closes (a user, or an unpair) before its desktop answers with the page.
+        runtime.serveBrowserTabs.closed(WT, pageId)
+        registry.publishClientPage({
+          browserPageId: pageId,
+          workspaceId: WT,
+          browserProfileId: 'default',
+          executionHostKey: 'execution-host',
+          placement: {
+            kind: 'client',
+            browserHostClientId: 'host-a',
+            browserHostGeneration: 1,
+            pageHostGeneration: 1
+          },
+          pairedDeviceId: 'device-a',
+          url: 'about:blank',
+          loading: false,
+          active: false
+        })
+        return { browserPageId: pageId }
+      }
+    )
+    await expect(opening).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+    await runtime.serveBrowserTabs.closesSettled()
+    expect(registry.listPages()).toEqual([])
+    expect(savedTabs(store)).toEqual([])
   })
 })
 
