@@ -23,7 +23,7 @@ export function recordTabOrderInLayoutOwner(
   const canHoldGroup =
     runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: change.worktreeId }).kind ===
     'resolved'
-  const releaseGroupHold = canHoldGroup
+  const groupHold = canHoldGroup
     ? releaseLayoutApplyHolds('moveTab', [
         holdDrawnTabs([{ workspace: change.worktreeId, ids: change.to }])
       ])
@@ -31,7 +31,7 @@ export function recordTabOrderInLayoutOwner(
   let remaining = 1
   const settle = (): void => {
     if (--remaining === 0) {
-      releaseGroupHold?.()
+      groupHold?.release()
     }
   }
   for (const { tabId, index } of moves) {
