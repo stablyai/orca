@@ -207,9 +207,16 @@ it('keeps every owner’s status, and drops a teammate’s by its workspace, its
   const r = await rig()
   startTerminalsOnTheHost(r, (ptyId) => void r.runtime.onPtyExit(ptyId, 0))
   const matesTerminal = await openTerminal(r, 'mate-desk')
+  // One filed under their workspace by its record alone, its id naming none of theirs.
+  const filedOnly = await openTerminal(r, 'owner-desk')
   await chatTabCommandsSettled()
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   const LEAF = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  Object.assign(r.runtime['ptysById'].get(filedOnly.ptyId)!, {
+    worktreeId: K,
+    tabId: filedOnly.tabId,
+    paneKey: filedOnly.paneKey
+  })
   // Their terminal ended: the provider let go of its pane, the runtime keeps its record.
   Object.assign(r.runtime['ptysById'].get(matesTerminal.ptyId)!, {
     tabId: matesTerminal.tabId,
@@ -239,6 +246,7 @@ it('keeps every owner’s status, and drops a teammate’s by its workspace, its
       // A teammate's, filed under their own workspace as it arrived.
       row(`mate-tab:${LEAF}`, K),
       row(matesTerminal.paneKey),
+      row(filedOnly.paneKey),
       row(`mate-gone:${LEAF}`)
     ] as unknown as ReturnType<typeof agentHookServer.getStatusSnapshot>
   )

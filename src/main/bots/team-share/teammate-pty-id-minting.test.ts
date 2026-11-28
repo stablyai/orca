@@ -1,7 +1,8 @@
 // Every way a teammate's terminal starts on the host gives it an id naming their own workspace, so the
 // window guard tells it apart by its id alone, with or without its record (`windowHearsPty`). Through
 // the real dispatcher and runtime; the daemon mints a missing id as it does, from the spawn's workspace.
-import { afterEach, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -17,17 +18,36 @@ import {
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import type * as FolderPathStatus from '../../project-groups/folder-workspace-path-status'
 
 afterEach(settleTeammateRig)
+
+// This process stats no remote folder; an SSH Home's folder is there, as its host would report.
+vi.mock('../../project-groups/folder-workspace-path-status', async (importOriginal) => {
+  const actual = await importOriginal<typeof FolderPathStatus>()
+  return {
+    ...actual,
+    getResolvedFolderWorkspacePathStatus: async (workspace: { folderPath: string }) => ({
+      path: workspace.folderPath,
+      exists: true
+    })
+  }
+})
 
 type Rig = Awaited<ReturnType<typeof rig>>
 
 /** The host's terminals start as the daemon starts them: under the id asked for, else one it mints. */
-function startTerminalsOnTheHost(r: Rig, daemon = new Set<string>()) {
+function startTerminalsOnTheHost(
+  r: Rig,
+  daemon = new Set<string>(),
+  hosts: (string | null | undefined)[] = []
+) {
   r.runtime['graphStatus'] = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId }) => {
-      const id = sessionId ?? mintPtySessionId(worktreeId)
+    spawn: async ({ sessionId, worktreeId, connectionId }) => {
+      hosts.push(connectionId)
+      // A remote host's own id names no workspace; only the one the spawn asks for can.
+      const id = sessionId ?? (connectionId ? randomUUID() : mintPtySessionId(worktreeId))
       daemon.add(id)
       r.runtime.vouchSpawnedTerminal(id)
       return { id }
@@ -116,4 +136,25 @@ it('names their own workspace in the id of each terminal a teammate creates, spl
   await chatTabCommandsSettled()
   expect([...daemon].map((id) => parsePtySessionId(id).worktreeId)).toEqual([K])
   expect(teammatesTerminals(again)).toEqual(each(1))
+})
+
+it('names their own workspace in the id of each terminal a teammate starts in a Home over SSH', async () => {
+  const r = await rig({ home: 'other', homeConnectionId: 'ssh-1' })
+  const hosts: (string | null | undefined)[] = []
+  const daemon = startTerminalsOnTheHost(r, new Set(), hosts)
+  const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
+  const worktree = `id:${r.home}`
+
+  const opened = Tab.parse(await r.call('mate-desk', 'session.tabs.createTerminal', { worktree }))
+  await r.call('mate-desk', 'terminal.create', { worktree })
+  await r.call('mate-desk', 'terminal.split', {
+    terminal: opened.tab.terminal,
+    direction: 'vertical'
+  })
+  await chatTabCommandsSettled()
+  expect(hosts).toEqual(['ssh-1', 'ssh-1', 'ssh-1'])
+  expect(daemon.size).toBe(3)
+  expect(teammatesTerminals(r)).toEqual(
+    Array.from({ length: 3 }, () => ({ filed: K, named: K, heard: false }))
+  )
 })

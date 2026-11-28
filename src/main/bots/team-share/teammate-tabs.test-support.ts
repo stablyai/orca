@@ -113,7 +113,13 @@ type ChatRecordFields = NonNullable<Parameters<typeof authorityProfile>[1]>['rec
  *  (so the rig's workspace is one of the agent's workers' workspaces). `chats`: seeded chats beyond
  *  B, C and O, each with its own record fields (a fork, a name). */
 export async function rig(
-  options: { home?: 'rig' | 'other'; opened?: AuthorityRig; chats?: ChatRecordFields } = {}
+  options: {
+    home?: 'rig' | 'other'
+    opened?: AuthorityRig
+    chats?: ChatRecordFields
+    /** The other Home's SSH connection, for a Home on a remote host. */
+    homeConnectionId?: string
+  } = {}
 ) {
   const chats = options.chats ?? {}
   const opened =
@@ -126,7 +132,8 @@ export async function rig(
       ? opened.profile.createFolderWorkspace({
           projectGroupId: opened.groupId,
           folderPath: root,
-          name: 'Agent home'
+          name: 'Agent home',
+          connectionId: options.homeConnectionId ?? null
         }).id
       : opened.folderId
   if (!options.opened) {

@@ -5,6 +5,7 @@
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { windowOwns } from '../../runtime/session-tabs/person/person-workspace-target'
+import { isTeammatePty } from '../../runtime/terminal/records/pty-audience'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
 export type OwnerWindowAgentStatusRuntime = {
@@ -22,11 +23,12 @@ export function ownerWindowShowsAgentPane(
     return false
   }
   const { paneKey } = identity
-  const ptyIds = [
-    identity.ptyId,
-    paneKey ? getPtyIdForPaneKey(paneKey) : null,
-    paneKey ? runtime?.ptyOfStatusPane?.(paneKey)?.ptyId : null
-  ]
+  const pty = paneKey ? runtime?.ptyOfStatusPane?.(paneKey) : null
+  // The pane's terminal is judged by its own record too, guard set or not.
+  if (pty && isTeammatePty(pty.ptyId, pty)) {
+    return false
+  }
+  const ptyIds = [identity.ptyId, paneKey ? getPtyIdForPaneKey(paneKey) : null, pty?.ptyId]
   return ptyIds.every((ptyId) => !ptyId || windowHearsPty(ptyId))
 }
 
