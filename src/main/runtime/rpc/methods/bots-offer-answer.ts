@@ -9,11 +9,13 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferSelection,
-  type BotOfferTold
+  type BotOfferTold,
+  type BotOfferTurn
 } from '../../../../shared/bots/bot-offer-answers'
 import {
   OFFER_CARD_STILL_ANSWERING,
   offerAnswerKey,
+  type BotOfferAnswerOperation,
   type PendingBotOfferAnswer
 } from '../../../bots/bot-offer-answer-writes'
 import { mintAgentSessionOperationId } from '../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -28,10 +30,14 @@ type CardAnswer = { selection: BotOfferSelection; googleActionId?: string }
 /** The line to tell the bot, or null when the answer needs no announcement. A function runs only for an
  *  answer with nothing told yet, so its checks (such as the account still being connected) always run. */
 type AnswerText = string | ((current?: BotOfferAnswer) => Promise<string | null>)
+type Told = NonNullable<BotOfferAnswerOperation['told']>
 type CardLine = {
+  /** The chat the card sits in; the bot's Chat when absent. */
+  sessionId?: string
   compose: (current: BotOfferAnswer | undefined) => Promise<string | null>
-  /** Tells the bot under `operationId`; the same id again replays an admitted turn. */
-  tell: (text: string, operationId: string) => Promise<BotOfferTold>
+  /** Tells the bot under `operationId`, into `told.sessionId` or else the bot's Chat, whose id it writes
+   *  back to `told` once chosen; the same id again replays an admitted turn. */
+  tell: (told: Told, operationId: string) => Promise<BotOfferTold>
 }
 
 const queuesByRuntime = new WeakMap<OrcaRuntimeService, Map<string, Promise<void>>>()
@@ -88,6 +94,7 @@ async function saveCardAnswer(
   const bot = await runtime.bots.update(botId, (current) => {
     const offerAnswers = withBotOfferAnswer(current.offerAnswers, selection)
     const answer = offerAnswers.at(-1)
+    delete answer?.turn
     if (answer && googleAction) {
       // A clock rollback after chat admission must not revive receipts excluded by the capacity check.
       const cutoff = Math.max(googleAction.admissionCutoff, googleReplayCutoff(answer, Date.now()))
@@ -103,11 +110,50 @@ async function saveCardAnswer(
   return { sent: told, answer: bot.offerAnswers?.find((entry) => entry.cardId === cardId) }
 }
 
+/** Saves, or with no `turn` drops, the turn a card's answer is being told under, before it is told, so a
+ *  restart still finds the turn to replay. */
+async function saveCardTurn(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  cardId: string,
+  turn?: BotOfferTurn
+): Promise<void> {
+  await runtime.bots.update(botId, (current) => {
+    const stored = current.offerAnswers?.find((entry) => entry.cardId === cardId)
+    if (!turn && !stored?.turn) {
+      return {}
+    }
+    const offerAnswers = withBotOfferAnswer(current.offerAnswers, { cardId })
+    const answer = offerAnswers.at(-1)
+    if (answer && turn) {
+      answer.turn = turn
+    } else {
+      delete answer?.turn
+    }
+    return { offerAnswerConfirmation: { cardId, answers: offerAnswers } }
+  })
+}
+
+/** The turn kept for a card: this host's, or one a host before a restart saved on the card. */
+function retainedTurn(
+  operations: Map<string, BotOfferAnswerOperation>,
+  key: string,
+  botId: string,
+  current: BotOfferAnswer | undefined
+): BotOfferAnswerOperation | undefined {
+  const kept = operations.get(key)
+  if (kept || !current?.turn) {
+    return kept
+  }
+  const { operationId, ...told } = current.turn
+  return { botId, operationId, told }
+}
+
 function confirmCardAnswer(
   runtime: OrcaRuntimeService,
   botId: string,
   card: CardAnswer,
-  { compose, tell }: CardLine
+  { sessionId, compose, tell }: CardLine
 ): Promise<BotOfferTold> {
   const { selection, googleActionId } = card
   const key = offerAnswerKey(botId, selection.cardId)
@@ -125,22 +171,30 @@ function confirmCardAnswer(
       // An older client claimed the card and hasn't said whether the bot took it.
       throw new InvalidArgumentError(OFFER_CARD_STILL_ANSWERING)
     }
-    const earlier = operations.get(key)
+    const stored = () =>
+      runtime.bots
+        .list()
+        .find((entry) => entry.id === botId)
+        ?.offerAnswers?.find((entry) => entry.cardId === selection.cardId)
+    const earlier = retainedTurn(operations, key, botId, stored())
     // A turn for another action (or for no Google action) may have been admitted: finish it under its own
     // receipt first, so this answer neither borrows its line nor files its receipt against that choice.
     if (earlier?.told && earlier.told.googleAction?.id !== googleActionId) {
       const heard = earlier.told
-      const told = await tell(heard.text, earlier.operationId)
-      operations.delete(key)
+      operations.set(key, earlier)
+      const told = await tell(heard, earlier.operationId)
       if (told.sent) {
         const write = { botId, googleAction: heard.googleAction, selection: heard.selection }
         pending.set(key, write)
+        operations.delete(key)
         await saveCardAnswer(runtime, write)
         pending.delete(key)
+      } else {
+        await saveCardTurn(runtime, botId, selection.cardId)
+        operations.delete(key)
       }
     }
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
-    const current = bot?.offerAnswers?.find((entry) => entry.cardId === selection.cardId)
+    const current = stored()
     let googleAction: PendingBotOfferAnswer['googleAction']
     if (googleActionId) {
       const now = Date.now()
@@ -154,32 +208,37 @@ function confirmCardAnswer(
       return { sent: false, answer: current }
     }
 
-    // Kept through a failed or lost send, so the retry replays the turn the host may have admitted. Set
-    // before any await, so an older client's claim on this card is refused from here on.
-    const retained = operations.get(key)
+    // Kept through a failed or lost send, and saved on the card through a restart, so the retry replays
+    // the turn the host may have admitted. Set before any await, so an older client's claim on this card
+    // is refused from here on.
+    const retained = retainedTurn(operations, key, botId, current)
     const operationId = retained?.operationId ?? mintAgentSessionOperationId(Date.now())
     operations.set(key, retained ?? { botId, operationId })
     let line = retained?.told
     if (!line) {
-      let text: string | null
       try {
-        text = await compose(current)
+        const text = await compose(current)
+        if (text !== null) {
+          line = { text, selection, googleAction, ...(sessionId ? { sessionId } : {}) }
+          await saveCardTurn(runtime, botId, selection.cardId, { operationId, ...line })
+        }
       } catch (error) {
         operations.delete(key)
         throw error
       }
-      line = text === null ? undefined : { text, selection, googleAction }
     }
     let told: BotOfferTold | null = null
     if (line) {
       operations.set(key, { botId, operationId, told: line })
-      told = await tell(line.text, operationId)
-    }
-    if (!told?.sent) {
-      operations.delete(key)
+      told = await tell(line, operationId)
     }
     if (told && !told.sent) {
+      await saveCardTurn(runtime, botId, selection.cardId)
+      operations.delete(key)
       return { sent: false }
+    }
+    if (!told) {
+      operations.delete(key)
     }
     if (!runtime.bots.list().some((entry) => entry.id === botId)) {
       throw new Error('bot_not_found')
@@ -215,19 +274,26 @@ export async function tellBotCardAnswer(
   }
   const compose = async (current?: BotOfferAnswer): Promise<string | null> =>
     typeof line === 'string' ? line : line(current)
-  const tell = async (text: string, operationId?: string): Promise<BotOfferTold> => {
+  const tell = async (
+    told: Pick<Told, 'text' | 'sessionId'>,
+    operationId?: string
+  ): Promise<BotOfferTold> => {
     const chats = runtimeBotChats(runtime)
     const run = operationId ? { messageId: operationId } : undefined
-    const { outcome } = sessionId
-      ? await chats.sendToSession(botId, sessionId, text, run, 'card-answer')
-      : await chats.sendToChat(botId, text, 'card-answer', run)
+    // A replay goes into the chat the turn first went to, even after the bot's Chat was replaced.
+    const into = told.sessionId
+    const { outcome } = into
+      ? await chats.sendToSession(botId, into, told.text, run, 'card-answer')
+      : await chats.sendToChat(botId, told.text, 'card-answer', run, (chosen) => {
+          told.sessionId = chosen
+        })
     return { sent: outcome.kind !== 'refused' }
   }
   if (card) {
-    return confirmCardAnswer(runtime, botId, card, { compose, tell })
+    return confirmCardAnswer(runtime, botId, card, { sessionId, compose, tell })
   }
   const text = await compose()
-  return text === null ? { sent: true } : tell(text)
+  return text === null ? { sent: true } : tell({ text, sessionId })
 }
 
 export const BOT_OFFER_ANSWER_METHOD = defineMethod({

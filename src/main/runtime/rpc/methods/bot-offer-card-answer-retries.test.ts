@@ -40,7 +40,7 @@ const { host, sends, chat, googleConnect } = vi.hoisted(() => {
   // The host journal: an operation id it already admitted replays that turn.
   const admitted = new Map<
     string,
-    { ok: true; value: { clientMessageId: string; queued: object } }
+    { sessionId: string; result: { ok: true; value: { clientMessageId: string; queued: object } } }
   >()
   const chat = {
     beforeNext: async (): Promise<boolean> => true,
@@ -64,7 +64,10 @@ const { host, sends, chat, googleConnect } = vi.hoisted(() => {
       attempts.push(input.envelope.clientOperationId)
       const replay = admitted.get(input.envelope.clientOperationId)
       if (replay) {
-        return replay
+        // The same id with another chat is another request, which the host refuses.
+        return replay.sessionId === input.envelope.sessionId
+          ? replay.result
+          : { ok: false, refusal: { code: 'agent_session_operation_conflict' } }
       }
       const admit = chat.beforeNext
       chat.beforeNext = async () => true
@@ -76,7 +79,10 @@ const { host, sends, chat, googleConnect } = vi.hoisted(() => {
         ok: true as const,
         value: { clientMessageId: `m${sends.length}`, queued: {} }
       }
-      admitted.set(input.envelope.clientOperationId, result)
+      admitted.set(input.envelope.clientOperationId, {
+        sessionId: input.envelope.sessionId,
+        result
+      })
       if (chat.failAfterAdmit) {
         chat.failAfterAdmit = false
         throw new Error('The send failed after the host took it.')
@@ -444,6 +450,45 @@ describe('host-confirmed offer answers', () => {
       sent: { chosen: ['b@example.com'] },
       googleActionIds: [actionId('first')]
     })
+  })
+
+  it('replays an admitted answer after a restart instead of telling the bot again', async () => {
+    chat.failAfterAdmit = true
+    await expect(importItems(['1', '2'])).rejects.toThrow('failed after the host took it')
+    await restartHost()
+    // The kept turn holds the card against an older client's claim, even after a restart.
+    await expect(
+      bots.update('b1', {
+        offerAnswer: { cardId: 'plan', sent: { chosen: ['old'] }, claim: true }
+      })
+    ).rejects.toThrow('still being answered')
+    await expect(importItems(['1', '2'])).resolves.toMatchObject({
+      sent: true,
+      answer: { sent: { chosen: ['1', '2'] } }
+    })
+    expect(sends).toHaveLength(1)
+    expect(persistedCard('plan')).not.toHaveProperty('turn')
+  })
+
+  it("replays a lost Chat answer into that Chat after the bot's Chat is replaced", async () => {
+    const homeAnswer = () =>
+      request(
+        'bots.offer.answer',
+        {
+          botId: 'b1',
+          text: 'Import 1',
+          answer: { cardId: 'plan', sent: { chosen: ['1'] } }
+        },
+        paired
+      )
+    chat.failAfterAdmit = true
+    await expect(homeAnswer()).rejects.toThrow('failed after the host took it')
+    await bots.setChatSession('b1', 'chat-2')
+    await expect(homeAnswer()).resolves.toMatchObject({
+      sent: true,
+      answer: { sent: { chosen: ['1'] } }
+    })
+    expect(sends.map((send) => send.envelope.sessionId)).toEqual(['chat-1'])
   })
 
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {

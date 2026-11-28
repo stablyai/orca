@@ -36,9 +36,28 @@ export const BotOfferAnswerSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     /** Retired action IDs stay expired if the host clock moves backward. */
-    googleReplayCutoff: z.number().int().nonnegative().optional()
+    googleReplayCutoff: z.number().int().nonnegative().optional(),
+    /** The answer the host is telling the bot, until it is saved; the host's own record, never a client's. */
+    turn: BotOfferTurnSchema.optional().catch(undefined)
   })
 )
+
+/** A card answer told under `operationId`, kept through a lost reply or a restart, so a retry replays
+ *  that turn, into the same chat, and saves what the bot heard instead of telling it again. */
+const BotOfferTurnSchema = lazyZodSchema(() =>
+  z.object({
+    operationId: z.string().min(1).max(512),
+    text: z.string().min(1).max(100_000),
+    /** The chat it was told into; absent for the bot's Chat when the host didn't record which. */
+    sessionId: z.string().min(1).optional(),
+    selection: BotOfferSelectionSchema,
+    googleAction: z
+      .object({ id: BotOfferActionIdSchema, admissionCutoff: z.number().int().nonnegative() })
+      .optional()
+  })
+)
+
+export type BotOfferTurn = z.infer<typeof BotOfferTurnSchema>
 
 export type BotOfferAnswer = z.infer<typeof BotOfferAnswerSchema>
 
