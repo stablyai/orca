@@ -16,6 +16,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { TaskResumeState, TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { PluginTaskSourceRef } from '../../../../../shared/plugins/tasks/plugin-task-source-ref'
 import type {
+  AutomationListBotFilter,
   AutomationRunPageOrigin,
   AutomationsPageLocation,
   AutomationsPageVisitMode
@@ -61,6 +62,7 @@ export type AgentSendPopoverTargetMode = {
   sendingPaneKey?: string
   error?: string
   onPromptDelivered?: () => void
+  canSendPrompt?: () => boolean
   /** Told the send's own result the moment the prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
@@ -73,6 +75,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
+  canSendPrompt?: () => boolean
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
 
@@ -141,8 +144,17 @@ export type UiViewHistory =
   | 'automations'
   | 'space'
   | 'skills'
+  | 'plugins'
   | 'artifacts'
   | 'mobile'
+
+export type DiffNotesSendMenuOpenRequest = {
+  worktreeId: string
+  fileId: string
+  tabId: string
+  nonce: number
+  issuedAt: number
+}
 
 export type UISliceCore = {
   sidebarOpen: boolean
@@ -155,10 +167,10 @@ export type UISliceCore = {
   closeAgentSendPopoverTargetMode: (id?: string, instanceId?: string) => void
   sendPromptToSidebarAgentTarget: (paneKey: string) => Promise<boolean>
   /** Shortcut request for the active notes menu; issuedAt expires requests the menu never consumed. */
-  diffNotesSendMenuOpenRequest: { worktreeId: string; nonce: number; issuedAt: number } | null
-  /** Reveal Source Control and request its notes send menu open; returns false (no-op) when the active worktree has no unsent notes. */
+  diffNotesSendMenuOpenRequest: DiffNotesSendMenuOpenRequest | null
+  /** Open Changes and its notes menu only when the selected copy has a sendable note. */
   openDiffNotesSendMenuForActiveWorktree: () => boolean
-  consumeDiffNotesSendMenuOpenRequest: (worktreeId: string) => void
+  consumeDiffNotesSendMenuOpenRequest: (request: DiffNotesSendMenuOpenRequest) => boolean
   /** Persisted read timestamps by pane; absent ack or newer stateStartedAt makes the row unvisited. */
   acknowledgedAgentsByPaneKey: Record<string, number>
   /** `explicit` only from a user action on the row (Mark read, a jump, a dashboard ack). */
@@ -182,6 +194,7 @@ export type UISliceCore = {
   previousViewBeforeSpace: Exclude<UiViewHistory, 'space'>
   previousViewBeforeSkills: Exclude<UiViewHistory, 'skills'>
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
+  previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
@@ -217,6 +230,10 @@ export type UISliceCore = {
   automationsPageNextVisitMode: AutomationsPageVisitMode
   setAutomationsPageNextVisitMode: (mode: AutomationsPageVisitMode) => void
   openAutomationsPage: () => void
+  /** The bot filter the Automations list applies next; the page applies it and clears it, and any
+   *  other way of opening or leaving the page drops it. */
+  automationsPageBotFilterRequest: AutomationListBotFilter | null
+  setAutomationsPageBotFilterRequest: (bot: AutomationListBotFilter | null) => void
   closeAutomationsPage: () => void
   openSpacePage: () => void
   closeSpacePage: () => void
@@ -236,6 +253,8 @@ export type UISliceCore = {
   closeArtifactsPage: () => void
   openMobilePage: () => void
   closeMobilePage: () => void
+  openPluginsPage: () => void
+  closePluginsPage: () => void
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
   clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null

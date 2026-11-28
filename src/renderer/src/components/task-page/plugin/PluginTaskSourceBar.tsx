@@ -39,31 +39,33 @@ export function PluginTaskSourceBar({
         </TooltipContent>
       </Tooltip>
       <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
-      {builtinOptions.map((option) => (
-        <TaskPageSourceIconButton
-          key={option.id}
-          label={option.label}
-          active={false}
-          dataTaskSource={option.id}
-          onSelect={() => {
-            openTaskPage({ taskSource: option.id }, { recordTasksInteraction: false })
-            void updateSettings({
-              defaultTaskSource: option.id,
-              defaultPluginTaskSource: null
-            }).catch(() => {
-              toast.error(
-                translate(
-                  'auto.components.TaskPage.609532fae7',
-                  'Failed to save default task source.'
+      <div className="flex shrink-0 items-center rounded-md border border-border p-0.5">
+        {builtinOptions.map((option) => (
+          <TaskPageSourceIconButton
+            key={option.id}
+            label={option.label}
+            active={false}
+            dataTaskSource={option.id}
+            onSelect={() => {
+              openTaskPage({ taskSource: option.id }, { recordTasksInteraction: false })
+              void updateSettings({
+                defaultTaskSource: option.id,
+                defaultPluginTaskSource: null
+              }).catch(() => {
+                toast.error(
+                  translate(
+                    'auto.components.TaskPage.609532fae7',
+                    'Failed to save default task source.'
+                  )
                 )
-              )
-            })
-          }}
-        >
-          <option.Icon className="size-3.5" />
-        </TaskPageSourceIconButton>
-      ))}
-      <TaskPagePluginSourceButtons activeKey={source.key} />
+              })
+            }}
+          >
+            <option.Icon className="size-3.5" />
+          </TaskPageSourceIconButton>
+        ))}
+        <TaskPagePluginSourceButtons activeKey={source.key} />
+      </div>
       <div
         className="hidden min-w-0 max-w-[min(420px,40vw)] items-center rounded-md border border-border/50 bg-muted/35 px-2 py-1 text-xs text-muted-foreground sm:flex"
         title={source.pluginName}
