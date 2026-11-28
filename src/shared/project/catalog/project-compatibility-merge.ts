@@ -68,9 +68,11 @@ export function mergeProjectCompatibilityProjects(
 export function mergeUpdatedProjectCompatibilityProject(
   base: Project,
   updated: Project,
-  updates: ProjectUpdateArgs['updates']
+  updates: ProjectUpdateArgs['updates'],
+  reposById: ReadonlyMap<string, readonly Repo[]>
 ): Project {
   const project = mergeProjectCompatibilityProject(base, updated)
+  project.displayName = getLocalHostRepoDisplayName(project, reposById) ?? base.displayName
   if ('localWindowsRuntimePreference' in updates) {
     const localWindowsRuntimePreference =
       'localWindowsRuntimePreference' in updated
@@ -142,18 +144,43 @@ export function projectWithCurrentSourceRepoIds(
     : { ...project, sourceRepoIds }
 }
 
-export function getLocalHostRepoBadgeColor(
+function getLocalHostRepo(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
-): string | null {
+): Repo | null {
   for (const repoId of project.sourceRepoIds) {
     for (const repo of reposById.get(repoId) ?? []) {
       if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
-        return repo.badgeColor
+        return repo
       }
     }
   }
   return null
+}
+
+export function getLocalHostRepoBadgeColor(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): string | null {
+  return getLocalHostRepo(project, reposById)?.badgeColor ?? null
+}
+
+// Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
+export function getLocalHostRepoDisplayName(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): string | null {
+  return getLocalHostRepo(project, reposById)?.displayName ?? null
+}
+
+export function projectWithLocalHostRepoDisplayName(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): Project {
+  const displayName = getLocalHostRepoDisplayName(project, reposById)
+  return displayName === null || displayName === project.displayName
+    ? project
+    : { ...project, displayName }
 }
 
 export function mergePreviousProjectMetadata(
@@ -164,10 +191,11 @@ export function mergePreviousProjectMetadata(
 ): Project {
   const project = mergeProjectCompatibilityProject(previous, current)
   const sourceRepoIds = getMergedSourceRepoIdsForHostRefresh(previous, current, reposById, hostId)
-  const localBadgeColor = getLocalHostRepoBadgeColor({ ...project, sourceRepoIds }, reposById)
-  if (localBadgeColor !== null) {
-    // Why: badge color is per-host repo metadata; a remote host sharing the project must not repaint the color the user chose locally.
-    project.badgeColor = localBadgeColor
+  const localRepo = getLocalHostRepo({ ...project, sourceRepoIds }, reposById)
+  // Why: name and badge color are per-host repo metadata; a remote host sharing the project must not overwrite what this machine shows.
+  project.displayName = localRepo?.displayName ?? previous.displayName
+  if (localRepo) {
+    project.badgeColor = localRepo.badgeColor
   }
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     // Why: localWindowsRuntimePreference belongs to the local host; a local refresh that omits it is authoritative and clears stale renderer state.
