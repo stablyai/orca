@@ -59,7 +59,8 @@ async function launchWindowless(userDataDir: string): Promise<ElectronApplicatio
   const isolation = createElectronHomeIsolation({
     inheritedEnv: cleanEnv,
     launchEnv: { NODE_ENV: 'development', ORCA_E2E_HEADLESS: '1' },
-    extraEnv: {},
+    // A serve host reads the server setting, not the desktop one.
+    extraEnv: { ORCA_SERVER_LAYOUT_OWNER: 'main' },
     userDataDir
   })
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
@@ -77,6 +78,7 @@ async function launchWindowless(userDataDir: string): Promise<ElectronApplicatio
   try {
     await readServeReadiness(app, { requirePairingOffer: false })
     await expectServerTookLayoutOwner(app, isolation.env)
+    expect(await app.evaluate(() => process.env.ORCA_LAYOUT_OWNER_RESOLVED)).toBe('main')
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
   } catch (error) {
     await closeElectronAppForE2E(app)
@@ -141,17 +143,7 @@ test('a restored terminal starts at its last known size before a window attaches
     )
     await expect.poll(() => readSizes(programLog).length, { timeout: 30_000 }).toBeGreaterThan(3)
     const programPane = readSizes(programLog).at(-1)!.paneKey
-    const started = readSizes(programLog).at(-1)!.size
-    // Main saves a pane's grid when its terminal resizes; resize once so both panes have one.
-    await first.app.evaluate(({ BrowserWindow }) => {
-      const [win] = BrowserWindow.getAllWindows()
-      const [width, height] = win!.getSize()
-      win!.setSize(width! - 80, height! - 80)
-    })
-    await expect
-      .poll(() => readSizes(programLog).at(-1)!.size, { timeout: 30_000 })
-      .not.toBe(started)
-    // Let the resize burst settle before taking the size the pane keeps.
+    // No resize here: a pane that keeps the grid it started at must still have it saved.
     const settledFrom = readSizes(programLog).length
     await expect
       .poll(() => readSizes(programLog).length, { timeout: 30_000 })

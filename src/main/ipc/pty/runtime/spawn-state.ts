@@ -118,6 +118,8 @@ export type RuntimePtySpawnArgs = {
   resolvedWorkspace?: TerminalWorkspaceLaunchScope
   cols: number
   rows: number
+  /** The grid is a default nothing measured; the pane must not save it. */
+  startGridUnmeasured?: true
   cwd?: string
   command?: string
   launchAgent?: TuiAgent
