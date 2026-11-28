@@ -349,6 +349,16 @@ describe('protected Antigravity account snapshots', () => {
     await restarted.prepareForLaunch({ mayPrompt: false })
     expect(h.backend.read).not.toHaveBeenCalled()
 
+    // A cache an older build wrote says nothing of expiry: listed unread until read, yet a launch
+    // still settles from it without reading.
+    const { verifiedLogin, ...older } = await store.read()
+    const { expiryRead: _expiryRead, ...olderLogin } = verifiedLogin!
+    await store.write({ ...older, verifiedLogin: olderLogin })
+    expect(await restarted.listAccounts()).toMatchObject({ ...unread, selectedAccountId: id })
+    await restarted.prepareForLaunch({ mayPrompt: false })
+    expect(h.backend.read).not.toHaveBeenCalled()
+    await store.write({ ...older, verifiedLogin })
+
     // agy rewrote its login: which account it holds is unknown until Orca reads it again.
     h.setNative(refreshedWithoutIdToken(2))
     expect(await restarted.listAccounts()).toMatchObject({ ...unread, selectedAccountId: id })

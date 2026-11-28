@@ -80,7 +80,7 @@ export class AntigravityAccountService {
 
   private async listKeychainLogin(fingerprint: string, persist: boolean) {
     const vault = await this.store.read()
-    const login = (await this.logins.known(vault, fingerprint, persist)) ?? 'unread'
+    const login = await this.logins.listed(vault, fingerprint, persist)
     return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
   }
 

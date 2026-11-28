@@ -205,13 +205,25 @@ export class AntigravityLoginReader {
       cached.authMethod !== next.authMethod ||
       cached.accountId !== next.accountId ||
       cached.expiresAt !== next.expiresAt ||
-      cached.cannotRefresh !== next.cannotRefresh
+      cached.cannotRefresh !== next.cannotRefresh ||
+      cached.expiryRead !== next.expiryRead
     ) {
       vault.verifiedLogin = { fingerprint, ...next }
       // Only a cache: losing it costs one read on request.
       await this.store.write(vault).catch(() => undefined)
     }
     return next
+  }
+
+  /** What a listing shows for agy's login: `known`'s, or unread when nothing is known, or when an
+   *  older build cached it and so said nothing of its expiry (until it is read once). */
+  async listed(
+    vault: AntigravityAccountVault,
+    fingerprint: string,
+    persist: boolean
+  ): Promise<AntigravityLoginView | 'unread'> {
+    const login = await this.known(vault, fingerprint, persist)
+    return login?.expiryRead ? login : 'unread'
   }
 
   /** Who holds agy's login after a failed restore: read now without a dialog, or what that
@@ -235,7 +247,8 @@ export class AntigravityLoginReader {
       authMethod: current.authMethod,
       accountId: active?.id ?? null,
       ...(current.accessTokenExpiresAt === null ? {} : { expiresAt: current.accessTokenExpiresAt }),
-      ...(current.refreshToken ? {} : { cannotRefresh: true as const })
+      ...(current.refreshToken ? {} : { cannotRefresh: true as const }),
+      expiryRead: true
     }
   }
 }

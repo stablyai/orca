@@ -22,6 +22,8 @@ export type VerifiedAntigravityLogin = {
   expiresAt?: number
   /** The login has no refresh token, so agy can't renew it once its access token expires. */
   cannotRefresh?: true
+  /** Read by a build that records the two fields above; older builds' entries say nothing of them. */
+  expiryRead?: true
 }
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
@@ -65,7 +67,8 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId) &&
     (value.expiresAt === undefined || Number.isFinite(value.expiresAt)) &&
-    (value.cannotRefresh === undefined || value.cannotRefresh === true)
+    (value.cannotRefresh === undefined || value.cannotRefresh === true) &&
+    (value.expiryRead === undefined || value.expiryRead === true)
   )
 }
 
@@ -153,7 +156,8 @@ export function createEncryptedAntigravityAccountStore(
                     ...(value.verifiedLogin.expiresAt === undefined
                       ? {}
                       : { expiresAt: value.verifiedLogin.expiresAt }),
-                    ...(value.verifiedLogin.cannotRefresh ? { cannotRefresh: true as const } : {})
+                    ...(value.verifiedLogin.cannotRefresh ? { cannotRefresh: true as const } : {}),
+                    ...(value.verifiedLogin.expiryRead ? { expiryRead: true as const } : {})
                   }
                 }
               : {})
