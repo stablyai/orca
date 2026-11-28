@@ -23259,7 +23259,9 @@
         "environment": "Environment",
         "newSessionOn": "New session on",
         "newWorkspace": "New workspace…",
-        "label": "Session: {{host}}"
+        "label": "Session: {{host}}",
+        "contextPercent": "Context {{percent}}%",
+        "contextUnknown": "Not reported yet. The agent states it after its next response."
       }
     },
     "tab": {

@@ -262,7 +262,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           {
             id: 'session',
             priority: 1,
-            content: <NativeChatSessionMenu source={sessionMenu} focusComposer={focusComposer} />
+            content: (
+              <NativeChatSessionMenu
+                source={sessionMenu}
+                contextUsage={contextUsage}
+                focusComposer={focusComposer}
+              />
+            )
           }
         ]
       : []),

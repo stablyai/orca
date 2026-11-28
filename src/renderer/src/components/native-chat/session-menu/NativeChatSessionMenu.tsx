@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Monitor, Server } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
+import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import { NativeChatSessionContextSection } from './NativeChatSessionContextSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
@@ -12,12 +15,14 @@ import {
 } from './NativeChatSessionEnvironmentSection'
 import { useNativeChatSessionWorkspace } from './use-native-chat-session-workspace'
 
-/** The composer's per-session menu: where the chat runs, and a new session elsewhere. */
+/** The composer's per-session menu: where the chat runs, a new session elsewhere, and its context. */
 export function NativeChatSessionMenu({
   source,
+  contextUsage,
   focusComposer
 }: {
   source: NativeChatSessionMenuSource
+  contextUsage?: NativeChatContextUsageSummary | null
   focusComposer?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -62,6 +67,8 @@ export function NativeChatSessionMenu({
         }}
       >
         <NativeChatSessionEnvironmentSection workspace={workspace} onDone={close} />
+        <Separator />
+        <NativeChatSessionContextSection usage={contextUsage} />
       </PopoverContent>
     </Popover>
   )
