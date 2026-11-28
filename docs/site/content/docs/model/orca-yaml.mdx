@@ -72,6 +72,19 @@ The **primary checkout** is the repository folder registered in Orca. It may be 
 
 Changing a feature branch's `.worktreeinclude` or shared-directory list does not update the primary checkout. Before creating another worktree, make sure the primary checkout has the intended rules and the ignored source paths. Setup and tab defaults instead follow the revision checked out in the new worktree. These defaults are applied during creation; they do not synchronize existing tabs or files.
 
+## Restrict inherited stdio MCP servers in Codex chats
+
+Add this to the workspace checkout's `orca.yaml` to opt in for new native Codex processes:
+
+```yaml
+worktree:
+  codexMcpAllowlist: []
+```
+
+The empty list keeps optional local command servers from Codex's configuration off. To admit an enabled server, list its exact name, for example `codexMcpAllowlist: [notes]`. An active Codex configuration layer that disables a server still wins. The list does not restrict required servers, HTTP servers or tools supplied by Orca.
+
+Workspaces without a readable policy use the existing launch behavior. The allowlist applies to native Codex chats whose workspace is accessible on the execution host and is read when a chat process starts. Stop and reopen a running chat to pick up changes. In a restricted chat, the MCP menu lists configuration without connecting to servers. Codex terminals use their existing settings.
+
 ## Setup, archive, and command selection
 
 In **Settings → Repository**, setup can run automatically, ask each time, or be skipped by default. A new repository defaults to running setup. The [CLI](/docs/cli/reference#worktrees) accepts `--setup run|skip|inherit`; `inherit` follows that Settings policy. A valid file does not bypass Orca's command approval.

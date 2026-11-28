@@ -53,6 +53,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   visuals?: NativeChatVisualsLaunch
   /** What this launch's `codex --version` reported, when it could be read. */
   codexVersion?: string
+  /** Workspace and prelaunch MCP policy used to choose a shared app-server. */
+  workspaceMcp?: string
   /** Launched through the user's Command setting rather than the stock CLI. */
   customCommand?: boolean
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
@@ -143,6 +145,7 @@ export type CodexStructuredSessionAdapterDeps = {
 }
 
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+  workspaceMcp?: true
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */

@@ -28,7 +28,12 @@ export function codexConnectionOpener(
   sessionId: string,
   launch: Pick<
     CodexStructuredLaunch,
-    'visuals' | 'linkedSkillsRoot' | 'codexVersion' | 'customCommand' | 'appBoundGrants'
+    | 'visuals'
+    | 'linkedSkillsRoot'
+    | 'codexVersion'
+    | 'customCommand'
+    | 'appBoundGrants'
+    | 'workspaceMcp'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -56,7 +61,8 @@ export function codexConnectionOpener(
       .open(connectionLaunch, handlers ?? {}, {
         sessionId,
         skillRoots,
-        codexVersion: launch.codexVersion ?? null
+        codexVersion: launch.codexVersion ?? null,
+        ...(launch.workspaceMcp ? { workspaceMcp: launch.workspaceMcp } : {})
       })
       .catch((error: unknown) => {
         // A chat nobody waits for any more gets no server of its own.

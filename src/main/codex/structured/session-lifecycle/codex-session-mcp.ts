@@ -136,6 +136,11 @@ export function manageCodexSessionMcp(
     if (!SERVER_NAME.test(operation.server)) {
       throw new Error(`No MCP server named '${operation.server}'.`)
     }
+    if (live?.workspaceMcp && (operation.action === 'toggle' || operation.action === 'reconnect')) {
+      throw new Error(
+        'This workspace uses an MCP allowlist. Stop and reopen the Codex chat to reconnect its servers.'
+      )
+    }
     switch (operation.action) {
       case 'signIn': {
         // Codex's callback listener lives in the app-server, which only a running chat keeps up.
@@ -222,7 +227,8 @@ const liveRequest =
 const listLive = (live: CodexSession): Promise<AgentSessionMcpServer[]> =>
   listCodexMcpServers(liveRequest(live), {
     threadId: live.threadId,
-    cwd: live.permissions?.cwd ?? null
+    cwd: live.permissions?.cwd ?? null,
+    ...(live.workspaceMcp ? { configOnly: true } : {})
   })
 
 async function requestLogin(

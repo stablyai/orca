@@ -41,12 +41,18 @@ type CodexMcpConfig = {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** `threadId` reads the running thread's connections; without one Codex probes each server itself. */
+/** Inventory without a running thread must not open MCP connections. */
 export async function listCodexMcpServers(
   request: CodexMcpRequest,
-  scope: { threadId: string | null; cwd: string | null }
+  scope: { threadId: string | null; cwd: string | null; configOnly?: boolean }
 ): Promise<AgentSessionMcpServer[]> {
   const config = await readCodexMcpConfig(request, scope.cwd)
+  if (!scope.threadId || scope.configOnly) {
+    if (scope.configOnly) {
+      config.userDeclared = new Set()
+    }
+    return config.configured.map((name) => configuredCodexMcpServer(name, config))
+  }
   const entries: CodexMcpServerStatusEntry[] = []
   let cursor: string | null = null
   for (let page = 0; page < MAX_STATUS_PAGES; page++) {
@@ -54,7 +60,7 @@ export async function listCodexMcpServers(
       'mcpServerStatus/list',
       {
         detail: 'toolsAndAuthOnly',
-        ...(scope.threadId ? { threadId: scope.threadId } : {}),
+        threadId: scope.threadId,
         ...(cursor ? { cursor } : {})
       },
       { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
@@ -71,9 +77,9 @@ export async function listCodexMcpServers(
       break
     }
   }
-  const rows = entries.map((entry) => codexMcpServerRow(entry, config, scope.threadId !== null))
+  const rows = entries.map((entry) => codexMcpServerRow(entry, config, true))
   const seen = new Set(rows.map((row) => row.name))
-  // A threadless status read skips the project's config, so its servers come from config/read.
+  // Include configured servers without a live row.
   for (const name of config.configured) {
     if (!seen.has(name)) {
       rows.push(configuredCodexMcpServer(name, config))

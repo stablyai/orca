@@ -25,6 +25,7 @@ export type CodexSharedServerOpenOptions = {
   skillRoots: readonly string[]
   /** What the launch's `codex --version` reported; part of the drain generation. */
   codexVersion?: string | null
+  workspaceMcp?: string
 }
 
 /** One server per launch key serves every chat on it; a new one starts only once it drains. */
@@ -58,7 +59,8 @@ export class CodexSharedServerPool {
     const spec = await codexSharedServerSpec(
       launch,
       options.skillRoots,
-      options.codexVersion ?? null
+      options.codexVersion ?? null,
+      options.workspaceMcp
     )
     this.ceiling.sampleIfStale()
     for (const stale of this.unproven) {

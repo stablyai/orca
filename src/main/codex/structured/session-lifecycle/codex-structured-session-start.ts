@@ -207,6 +207,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    ...(launch.workspaceMcp ? { workspaceMcp: true } : {}),
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
