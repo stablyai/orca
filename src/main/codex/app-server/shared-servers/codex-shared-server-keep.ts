@@ -156,13 +156,16 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     this.toDaemon = true
     const handed = await detachProviderRelayToDaemon(this.server.relayed?.chatKey ?? '', () => open)
     this.toDaemon = handed
-    this.fenced &&= handed
+    this.fenced &&= handed || providerRelayQuitting()
     return handed
   }
 
   /** The server stays with this app after all (stopped, or a chat opened on it): acks go on. */
   unfence(): void {
-    this.fenced = false
+    // A quit's hand-off owns the fence from its first lease to the end; a quit is never undone.
+    if (!providerRelayQuitting()) {
+      this.fenced = false
+    }
   }
 
   /** The open work Codex reports, for a detach, with the ack held from before the first read;
