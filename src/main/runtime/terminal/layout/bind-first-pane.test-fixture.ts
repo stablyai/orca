@@ -144,7 +144,8 @@ export function registerBoundPty(
   ptyId: string,
   worktreeId: string,
   connectionId: string | null,
-  binding: { tabId: string; leafId: string } & Record<string, unknown>
+  binding: { tabId: string; leafId: string } & Record<string, unknown>,
+  isWsl?: boolean
 ): void {
   const { incarnationId } = binding
   bindPaneFirst(runtime, {
@@ -154,7 +155,7 @@ export function registerBoundPty(
     ptyId,
     ...(typeof incarnationId === 'string' ? { incarnationId } : {})
   })
-  runtime.registerPty(ptyId, worktreeId, connectionId, binding)
+  runtime.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
 }
 
 /** Layout-owner builds prove liveness by binding/registration; window-owned builds use the window graph. */
