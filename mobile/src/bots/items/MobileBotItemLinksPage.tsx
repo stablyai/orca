@@ -168,6 +168,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.borderSubtle,
     marginLeft: LIST_LEADING_INSET
   },
-  count: { fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  count: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }
 }))

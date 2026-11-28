@@ -52,7 +52,8 @@ export function MobileBotWorkerRow({
   onOpen,
   onLongPress,
   nested = true,
-  subtitle
+  subtitle,
+  stateLabel
 }: {
   bot: TreeBot
   worker: BotChatTreeWorker
@@ -61,6 +62,8 @@ export function MobileBotWorkerRow({
   nested?: boolean
   /** In place of its note and branch, as a chat's worker strip says what it is doing. */
   subtitle?: string
+  /** Spoken state when the caller maps a finer state onto `worker.state` (e.g. "Idle", "Starting"). */
+  stateLabel?: string | null
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -88,7 +91,12 @@ export function MobileBotWorkerRow({
   const line2 = [note, worker.branch].filter(Boolean).join(' · ')
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
-  const stateWord = botWorkerStateWord(worker.state, t)
+  const rawStateWord = stateLabel !== undefined ? stateLabel : botWorkerStateWord(worker.state, t)
+  // Avoid repeating the state word when the subtitle or value already displays it verbatim.
+  const stateWord =
+    rawStateWord && rawStateWord !== resolvedSubtitle && rawStateWord !== value
+      ? rawStateWord
+      : null
   const accessibilityLabel = [title, resolvedSubtitle, stateWord, value].filter(Boolean).join(', ')
   return (
     <View style={nested ? styles.nested : undefined}>

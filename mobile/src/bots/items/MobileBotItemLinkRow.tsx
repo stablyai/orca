@@ -158,9 +158,13 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
         .join('\n')
     case 'worker': {
       const state = botItemWorkerState(row.link.state)
-      return state === 'unreachable'
-        ? t('bots.chats.statusUnknown', 'Status unknown')
-        : (botWorkerStateWord(state, t) ?? '')
+      const fallbackTitle =
+        (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
+      const stateWord =
+        state === 'unreachable'
+          ? t('bots.chats.statusUnknown', 'Status unknown')
+          : botWorkerStateWord(state, t)
+      return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':
     case 'file':
