@@ -14,12 +14,8 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  acquireFolderContextSlot,
-  acquireFolderContextSlotChain,
-  removeFolderContextFile,
-  writeFolderContextFile
-} from './acp-folder-context-file'
+import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
+import { acquireFolderContextSlot, acquireFolderContextSlotChain } from './acp-folder-context-slots'
 
 // Runs once right after the next read of the context file, as a user's editor saving meanwhile.
 let saveAfterNextRead: (() => Promise<void>) | null = null
@@ -282,28 +278,29 @@ describe('acquireFolderContextSlotChain', () => {
   it('releases a contended slot when the signal aborts while the chain waits on it', async () => {
     const nested = join(dir, 'a', 'b')
     await mkdir(nested, { recursive: true })
-    // Hold the ancestor slot, so the chain blocks on it mid-walk.
-    const holder = await acquireFolderContextSlot(dir, 'AGENTS.md')
+    // Hold the leaf slot, so the chain blocks on its very first slot.
+    const holder = await acquireFolderContextSlot(nested, 'AGENTS.md')
     const controller = new AbortController()
     const pending = acquireFolderContextSlotChain(nested, 'AGENTS.md', controller.signal)
-    // Let the chain reach the held ancestor slot, then abort.
+    // Let the chain reach the held leaf slot, then abort while it waits.
     await new Promise((resolve) => setTimeout(resolve, 50))
     controller.abort(new Error('stop'))
     await expect(pending).rejects.toThrow('stop')
     // Once the holder releases, the abandoned slot must resolve and release itself:
-    // a fresh acquire of the ancestor slot must succeed, not hang.
+    // a fresh acquire must succeed, not hang until test timeout.
     holder()
-    const again = await acquireFolderContextSlot(dir, 'AGENTS.md')
+    const again = await acquireFolderContextSlot(nested, 'AGENTS.md')
     again()
-    const leaf = await acquireFolderContextSlot(nested, 'AGENTS.md')
-    leaf()
   })
 
-  it('reports not-clean when a stale block is readable through a symlinked context file', async () => {
-    const real = join(dir, 'real.md')
-    await writeFile(real, 'user notes\n<!-- orca:begin -->\nstale bot text\n<!-- orca:end -->\n')
-    await symlink(real, join(dir, 'AGENTS.md'))
-    // The removal leaves the symlink alone, but the block behind it is still readable.
-    await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Gemini')).resolves.toBe(false)
-  })
+  it.skipIf(process.platform === 'win32')(
+    'reports not-clean when a stale block is readable through a symlinked context file',
+    async () => {
+      const real = join(dir, 'real.md')
+      await writeFile(real, 'user notes\n<!-- orca:begin -->\nstale bot text\n<!-- orca:end -->\n')
+      await symlink(real, join(dir, 'AGENTS.md'))
+      // The removal leaves the symlink alone, but the block behind it is still readable.
+      await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Gemini')).resolves.toBe(false)
+    }
+  )
 })

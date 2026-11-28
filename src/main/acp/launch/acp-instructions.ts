@@ -11,7 +11,6 @@ import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
-import { abortRejection } from './acp-abort'
 import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
@@ -19,6 +18,10 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -52,14 +55,11 @@ export async function withAcpSessionOpen<T>(
   open: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  if (signal?.aborted) {
-    throw signal.reason ?? new Error('aborted')
-  }
-  const aborted = signal ? abortRejection(signal) : null
+  throwIfSignalAborted(signal)
   const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, signal))
   let undo: (() => Promise<void>) | undefined
   try {
-    undo = aborted ? await Promise.race([around, aborted]) : await around
+    undo = await waitForPromiseWithSignal(around, signal)
   } catch (error) {
     // Abandoned while the hook was still placing its file: undo it if the hook finishes anyway.
     void around.then(
@@ -72,7 +72,7 @@ export async function withAcpSessionOpen<T>(
     const opening = open()
     // Keep a rejection of the abandoned open from surfacing as unhandled.
     opening.catch(() => undefined)
-    return await (aborted ? Promise.race([opening, aborted]) : opening)
+    return await waitForPromiseWithSignal(opening, signal)
   } finally {
     await undo?.().catch((error: unknown) => {
       console.warn('[acp] removing what a session open placed failed', error)

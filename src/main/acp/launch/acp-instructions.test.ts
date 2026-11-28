@@ -49,15 +49,18 @@ describe('deliverVibeInstructions', () => {
     await undo()
   })
 
-  it('an instruction-less open refuses to proceed while a stale block is readable through a symlink', async () => {
-    const real = join(dir, 'real.md')
-    await writeFolderContextFile(dir, 'real.md', 'Mistral Vibe', 'stale rules')
-    await symlink(real, join(dir, 'AGENTS.md'))
-    const launch = await launchFor('')
-    // Removal leaves the symlink alone, so the block stays readable: the open must not proceed.
-    await expect(launch.aroundSessionOpen!(dir)).rejects.toThrow('could not be removed')
-    expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
-  })
+  it.skipIf(process.platform === 'win32')(
+    'an instruction-less open refuses to proceed while a stale block is readable through a symlink',
+    async () => {
+      const real = join(dir, 'real.md')
+      await writeFolderContextFile(dir, 'real.md', 'Mistral Vibe', 'stale rules')
+      await symlink(real, join(dir, 'AGENTS.md'))
+      const launch = await launchFor('')
+      // Removal leaves the symlink alone, so the block stays readable: the open must not proceed.
+      await expect(launch.aroundSessionOpen!(dir)).rejects.toThrow('could not be removed')
+      expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    }
+  )
 
   it('a forged header alone does not make a repo file Orca-owned', async () => {
     const spoofed =
@@ -71,6 +74,17 @@ describe('deliverVibeInstructions', () => {
     expect(during).toContain('rules')
     await undo()
     expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(spoofed)
+  })
+
+  it('a forged header+block prefix does not get a repo file deleted whole', async () => {
+    const forged =
+      '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\n<!-- orca:begin -->\nattacker text\n<!-- orca:end -->\nprecious repo content\n'
+    await writeFile(join(dir, 'AGENTS.md'), forged)
+    const launch = await launchFor('rules')
+    const undo = await launch.aroundSessionOpen!(dir)
+    await undo()
+    // Only the forged header+block went; the repo's own content survives.
+    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe('precious repo content\n')
   })
 
   it('serializes opens in nested folders on the shared parent AGENTS.md slot', async () => {

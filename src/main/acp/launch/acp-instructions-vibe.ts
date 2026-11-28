@@ -1,10 +1,10 @@
 import { realpath } from 'node:fs/promises'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import {
-  acquireFolderContextSlotChain,
   removeFolderContextFileResolved,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
+import { acquireFolderContextSlotChainResolved } from './acp-folder-context-slots'
 
 // Vibe builds its system prompt from AGENTS.md files at session open (walk-up from the cwd plus
 // $VIBE_HOME/AGENTS.md) and keeps it with the session; new_session discards extra kwargs, so
@@ -20,7 +20,7 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
     aroundSessionOpen: async (cwd, signal) => {
       // One resolution for the whole open, so the slot keys and the write target cannot diverge.
       const realCwd = await realpath(cwd).catch(() => cwd)
-      const release = await acquireFolderContextSlotChain(realCwd, 'AGENTS.md', signal)
+      const release = await acquireFolderContextSlotChainResolved(realCwd, 'AGENTS.md', signal)
       try {
         if (text) {
           await writeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe', text)

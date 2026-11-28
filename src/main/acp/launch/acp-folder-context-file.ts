@@ -12,12 +12,11 @@ import {
   stat,
   writeFile
 } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
-import { abortRejection } from './acp-abort'
 
 const header = (agentName: string) =>
   `<!-- Orca writes this file for ${agentName} chats in this folder; edits are replaced. -->`
@@ -25,33 +24,52 @@ const header = (agentName: string) =>
 const BLOCK_START = '<!-- orca:begin -->'
 const BLOCK_END = '<!-- orca:end -->'
 
-/** Whether the file is one Orca wrote for `agentName`. Mistral Vibe is new, so its own file is
- *  exactly the header line followed by Orca's block; a file that merely starts with the (public,
- *  in-source) header line — or carries other text before the block — is a user's or a cloned
- *  repo's, and is never replaced or deleted whole. */
-function isOrcaOwned(existing: string, agentName: string): boolean {
-  const head = header(agentName)
-  if (!existing.startsWith(head)) {
-    return false
+const VIBE_AGENT_NAME = 'Mistral Vibe'
+
+/** For Mistral Vibe, the range of a file that is exactly Orca's header line, a blank line and
+ *  Orca's block — nothing else. Only that range is ever replaced or removed, and the file is
+ *  deleted only when nothing follows it, so a cloned repo's file carrying the (public, in-source)
+ *  header prefix but its own content is never replaced or deleted whole. Other agents keep the
+ *  legacy rule: the header alone marks an Orca-written file. */
+function vibeOwnedRange(existing: string): { start: number; end: number } | null {
+  const prefix = `${header(VIBE_AGENT_NAME)}\n\n`
+  if (!existing.startsWith(prefix)) {
+    return null
   }
-  return agentName !== 'Mistral Vibe' || existing.startsWith(`${head}\n\n${BLOCK_START}\n`)
+  const range = orcaBlockRange(existing)
+  return range && existing.slice(0, range.start) === prefix ? { start: 0, end: range.end } : null
+}
+
+/** Whether the file is one Orca wrote for `agentName`. */
+function isOrcaOwned(existing: string, agentName: string): boolean {
+  return agentName === VIBE_AGENT_NAME
+    ? vibeOwnedRange(existing) !== null
+    : existing.startsWith(header(agentName))
 }
 
 /** Orca's own file is replaced whole; a file the user wrote keeps their text and gets Orca's block. */
 function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
   const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
+  const block = `${BLOCK_START}\n${text}\n${BLOCK_END}`
+  if (existing !== null && agentName === VIBE_AGENT_NAME) {
+    const owned = vibeOwnedRange(existing)
+    if (owned) {
+      // Replace only the header+block range; text after it is not Orca's and stays.
+      return `${header(VIBE_AGENT_NAME)}\n\n${block}${existing.slice(owned.end)}`
+    }
+  }
   if (existing === null || isOrcaOwned(existing, agentName)) {
-    return agentName === 'Mistral Vibe'
-      ? `${header(agentName)}\n\n${BLOCK_START}\n${text}\n${BLOCK_END}\n`
+    return agentName === VIBE_AGENT_NAME
+      ? `${header(VIBE_AGENT_NAME)}\n\n${block}\n`
       : `${header(agentName)}\n\n${text}\n`
   }
-  const block = `${BLOCK_START}\n${text}\n${BLOCK_END}`
-  const range = orcaBlockRange(existing)
+  const range = orcaBlockRange(existing!)
   if (range) {
-    return existing.slice(0, range.start) + block + existing.slice(range.end)
+    return existing!.slice(0, range.start) + block + existing!.slice(range.end)
   }
   // An exactly empty file gets the block alone, so removal can give it back byte-for-byte.
-  return `${existing === '' ? '' : `${existing.trimEnd()}\n\n`}${block}\n`
+  // Trailing whitespace before the block is normalized; that predates the vibe path.
+  return `${existing === '' ? '' : `${existing!.trimEnd()}\n\n`}${block}\n`
 }
 
 function orcaBlockRange(existing: string): { start: number; end: number } | null {
@@ -62,6 +80,13 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
   const start = marks.findLast((mark, i) => mark[1] === 'begin' && marks[i + 1]?.[1] === 'end')
   const end = start && marks[marks.indexOf(start) + 1]
   return start && end ? { start: start.index, end: end.index + end[0].length } : null
+}
+
+/** The context path must stay inside the chat folder; callers pass constants. */
+function assertInsideFolder(path: string): void {
+  if (isAbsolute(path) || path.split(/[\\/]/).some((segment) => segment === '..')) {
+    throw new Error(`folder context path must stay inside the folder: ${path}`)
+  }
 }
 
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
@@ -89,6 +114,7 @@ export async function writeFolderContextFileResolved(
   agentName: string,
   text: string
 ): Promise<void> {
+  assertInsideFolder(path)
   const folders = dirname(path)
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
@@ -106,89 +132,18 @@ export async function writeFolderContextFileResolved(
         return null
       }
       // A link may point outside the folder or into a tracked file, so it is left as the user's.
-      return info.isSymbolicLink() ? undefined : readUtf8(target).catch(() => undefined)
+      if (info.isSymbolicLink()) {
+        return undefined
+      }
+      const content = await readUtf8(target).catch(() => undefined)
+      // The file may have been swapped for a link between the two reads; never embed its target.
+      const recheck = await lstat(target).catch(() => null)
+      return content !== undefined && recheck !== null && !recheck.isSymbolicLink()
+        ? content
+        : undefined
     },
     (existing) => withOrcaText(existing, text, agentName)
   )
-}
-
-const folderContextSlots = new Map<string, Promise<void>>()
-
-/** Serializes writes to one folder-context file: the slot is held until the returned release
- *  runs, which a session-open hook runs only after the open read the file, so two chats starting
- *  in the same folder cannot read each other's text. */
-export async function acquireFolderContextSlot(cwd: string, path: string): Promise<() => void> {
-  const target = join(await realpath(cwd).catch(() => resolve(cwd)), path)
-  return slotForTarget(target)
-}
-
-async function slotForTarget(target: string): Promise<() => void> {
-  const previous = folderContextSlots.get(target) ?? Promise.resolve()
-  let release!: () => void
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const tail = previous.then(() => gate)
-  folderContextSlots.set(target, tail)
-  await previous
-  return () => {
-    release()
-    if (folderContextSlots.get(target) === tail) {
-      folderContextSlots.delete(target)
-    }
-  }
-}
-
-/** Serializes a folder-context file across the whole chain of folders an agent walking up from
- *  `cwd` would read it in: holds the slot for `path` in `cwd` and in every ancestor, acquired
- *  deepest first so concurrent chains cannot deadlock. Because every chain includes the
- *  filesystem root, two vibe opens never overlap at all; the open is short and abortable, so the
- *  serialization is deliberate. Release runs the releases in reverse. On `signal` abort the slots
- *  taken so far are released and the error is thrown. */
-export async function acquireFolderContextSlotChain(
-  cwd: string,
-  path: string,
-  signal?: AbortSignal
-): Promise<() => void> {
-  // One resolution for the whole chain; ancestors of a resolved path are already canonical.
-  const realCwd = await realpath(cwd).catch(() => resolve(cwd))
-  const releases: (() => void)[] = []
-  const releaseAll = (): void => {
-    for (const release of releases.toReversed()) {
-      release()
-    }
-  }
-  let dir = realCwd
-  for (;;) {
-    if (signal?.aborted) {
-      releaseAll()
-      throw signal.reason ?? new Error('aborted')
-    }
-    const slot = slotForTarget(join(dir, path))
-    if (!signal) {
-      releases.push(await slot)
-    } else {
-      const aborted = abortRejection(signal)
-      try {
-        releases.push(await Promise.race([slot, aborted]))
-      } catch (error) {
-        // The abandoned slot may still resolve once its holder releases; release it then, or
-        // its gate never settles and the map entry would wedge every later acquire.
-        void slot.then(
-          (release) => release(),
-          () => undefined
-        )
-        releaseAll()
-        throw error
-      }
-    }
-    const parent = dirname(dir)
-    if (parent === dir) {
-      break
-    }
-    dir = parent
-  }
-  return releaseAll
 }
 
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
@@ -213,6 +168,7 @@ export async function removeFolderContextFileResolved(
   path: string,
   agentName: string
 ): Promise<boolean> {
+  assertInsideFolder(path)
   const target = join(realCwd, path)
   await replaceWhileUnchanged(
     target,
@@ -244,7 +200,16 @@ export async function removeFolderContextFileResolved(
  *  line break after it and the one blank line Orca put before it, so the user's bytes stay; with no
  *  block there is nothing to do (undefined). */
 function withoutOrcaText(existing: string, agentName: string): string | null | undefined {
-  if (isOrcaOwned(existing, agentName)) {
+  if (agentName === VIBE_AGENT_NAME) {
+    const owned = vibeOwnedRange(existing)
+    if (owned) {
+      // Remove the header+block; delete the file only when nothing follows it.
+      const rest = existing.slice(owned.end)
+      const newline = /^\r?\n/.exec(rest)?.[0].length ?? 0
+      const remainder = rest.slice(newline)
+      return remainder === '' ? null : remainder
+    }
+  } else if (existing.startsWith(header(agentName))) {
     return null
   }
   const range = orcaBlockRange(existing)
