@@ -33,7 +33,14 @@ const servers = [
     kind: 'held',
     version: '1.4.281-rc.12',
     availableAt: '2026-12-02T12:00:00.000Z'
-  })
+  }),
+  server('offered', 'available', '1.4.279-rc.11', {
+    kind: 'offer',
+    state: 'available',
+    version: '1.4.281-rc.12'
+  }),
+  server('newer', 'unverified', '1.4.282-rc.3'),
+  server('offline', 'offline', '1.4.281-rc.12')
 ]
 
 // An AppImage-marked copy with no $APPIMAGE; paired servers show the new summary counts.

@@ -125,3 +125,76 @@ export const hostReports = defineFixture({
 
 // The main window's minimum width.
 export const hostReportsNarrow = defineFixture({ ...hostReports, width: 600 })
+
+// Every resting badge together; long prerelease versions stress the version line.
+const badgeStateEntries: RemoteServerUpdateEntry[] = [
+  automaticEntry('older-unchecked', { currentVersion: '1.4.279-rc.11.perf' }),
+  automaticEntry('matches-unchecked', { currentVersion: '1.4.281-rc.12' }),
+  automaticEntry('newer-unchecked', { currentVersion: '1.4.282-rc.3' }),
+  automaticEntry('up-to-date', {
+    phase: 'current',
+    currentVersion: '1.4.281-rc.12',
+    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
+  }),
+  automaticEntry('version-unknown', { currentVersion: null }),
+  {
+    ...manual('manual-older', {
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'manual-service-update-required'
+    }),
+    clientVersion: '1.4.281-rc.12'
+  },
+  automaticEntry('offline', { phase: 'offline', currentVersion: null, error: null })
+]
+
+export const badgeStates = defineFixture({
+  width: 640,
+  store: {
+    remoteServerUpdateDialogOpen: true,
+    remoteServerUpdates: new Map(badgeStateEntries.map((entry) => [entry.environmentId, entry])),
+    refreshRemoteServerUpdates: async () => {}
+  },
+  render: () => <RemoteServerUpdateDialog />
+})
+
+export const badgeStatesNarrow = defineFixture({ ...badgeStates, width: 600 })
+
+// The longer second lines a check can report.
+const detailLineEntries: RemoteServerUpdateEntry[] = [
+  automaticEntry('held', {
+    currentVersion: '1.4.281-rc.12',
+    hostReport: {
+      kind: 'held',
+      version: '1.4.282-rc.1.perf',
+      availableAt: '2026-12-02T12:00:00.000Z'
+    }
+  }),
+  automaticEntry('old-macos', {
+    currentVersion: '1.4.281-rc.12',
+    hostReport: { kind: 'unsupported-system', version: '1.4.282', minimumMacosVersion: '13' }
+  }),
+  automaticEntry('stable-check', {
+    currentVersion: '1.4.281-rc.12',
+    hostReport: { kind: 'none', channel: 'stable', coversClient: false }
+  }),
+  automaticEntry('rc-check', {
+    currentVersion: '1.4.282-rc.3',
+    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
+  }),
+  automaticEntry('perf-check', {
+    currentVersion: '1.4.281-rc.12',
+    hostReport: { kind: 'none', channel: 'perf', coversClient: false }
+  }),
+  automaticEntry('not-run', { hostReport: { kind: 'not-run' } })
+]
+
+export const detailLinesNarrow = defineFixture({
+  width: 600,
+  store: {
+    remoteServerUpdateDialogOpen: true,
+    remoteServerUpdates: new Map(detailLineEntries.map((entry) => [entry.environmentId, entry])),
+    refreshRemoteServerUpdates: async () => {}
+  },
+  render: () => <RemoteServerUpdateDialog />
+})

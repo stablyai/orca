@@ -13600,7 +13600,8 @@
           "noStableOffer": "No update offered when checked for stable releases.",
           "noRcOffer": "No update offered when checked for RC releases.",
           "noPerfOffer": "No update offered when checked for perf builds.",
-          "heldReleaseHelp": "This server’s update delay holds v{{version}}. It becomes eligible on {{date}}.",
+          "heldReleaseHelp": "This server’s update delay holds Orca {{version}}. It becomes eligible on {{date}}.",
+          "notCheckedYet": "Not checked yet.",
           "unsupportedSystemHelp": "Orca {{version}} requires macOS {{macos}} or later on this server.",
           "checkNotRunHelp": "The server did not run the check. Check again later."
         },

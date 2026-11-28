@@ -68,7 +68,7 @@ it('names a held release and its eligibility date exactly as the server reported
 
   expect(screen.getByText('Matches this app')).toBeTruthy()
   expect(
-    screen.getByText(/This server’s update delay holds v1\.4\.281\. It becomes eligible on /)
+    screen.getByText(/This server’s update delay holds Orca 1\.4\.281\. It becomes eligible on /)
   ).toBeTruthy()
   expect(screen.queryByText(/All .*up to date/i)).toBeNull()
 })
@@ -133,4 +133,41 @@ it('says all servers are up to date only when each one was checked', () => {
   expect(screen.getByText('Up to date')).toBeTruthy()
   expect(screen.getByText('Matches this app')).toBeTruthy()
   expect(screen.queryByText('All servers are up to date.')).toBeNull()
+})
+
+it('sets a verified "Up to date" apart from the neutral parity badges', () => {
+  showDialog([
+    entry('current', { phase: 'current', currentVersion: '1.4.280' }),
+    entry('older', { phase: 'unverified', targetVersion: null })
+  ])
+
+  const variantOf = (label: string): string | null =>
+    screen.getByText(label).closest('[data-slot="badge"]')?.getAttribute('data-variant') ?? null
+  expect(variantOf('Up to date')).toBe('secondary')
+  expect(variantOf('Older than this app')).toBe('outline')
+})
+
+it('says "Not checked yet" only for a self-updating server that was compared, never checked', () => {
+  showDialog([
+    entry('unchecked', { phase: 'unverified', currentVersion: '1.4.280', targetVersion: null }),
+    entry('checked-other-channel', {
+      phase: 'unverified',
+      currentVersion: '1.4.280',
+      targetVersion: null,
+      hostReport: { kind: 'none', channel: 'perf', coversClient: false }
+    }),
+    entry('manual', {
+      phase: 'unverified',
+      currentVersion: '1.4.280',
+      targetVersion: null,
+      support: {
+        installMode: 'interactive',
+        automatic: false,
+        reason: 'manual-service-update-required'
+      }
+    })
+  ])
+
+  expect(screen.getAllByText('Not checked yet.')).toHaveLength(1)
+  expect(screen.getByText('No update offered when checked for perf builds.')).toBeTruthy()
 })

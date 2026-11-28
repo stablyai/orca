@@ -150,7 +150,14 @@ export function RemoteServerUpdateStatus({
       : ''
   return (
     <Badge
-      variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
+      // A verified "Up to date" stands apart from the neutral parity badges.
+      variant={
+        entry.phase === 'failed'
+          ? 'destructive'
+          : entry.phase === 'current'
+            ? 'secondary'
+            : 'outline'
+      }
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
       {phaseIcon(entry)}
@@ -199,7 +206,12 @@ export function getRemoteServerHostReportText(
   const report = entry.hostReport
   switch (report?.kind) {
     case undefined:
-      return null
+      // A self-updating server at this app's version was only compared, never asked.
+      return entry.phase === 'unverified' &&
+        entry.support?.automatic === true &&
+        getRemoteServerParity(entry) === 'equal'
+        ? t('auto.components.settings.RemoteServerUpdateStatus.notCheckedYet', 'Not checked yet.')
+        : null
     case 'offer':
       if (report.installing) {
         return t(
@@ -228,7 +240,7 @@ export function getRemoteServerHostReportText(
       const availableAt = Date.parse(report.availableAt)
       return t(
         'auto.components.settings.RemoteServerUpdateStatus.heldReleaseHelp',
-        'This server’s update delay holds v{{version}}. It becomes eligible on {{date}}.',
+        'This server’s update delay holds Orca {{version}}. It becomes eligible on {{date}}.',
         {
           version: report.version,
           date: Number.isFinite(availableAt)
