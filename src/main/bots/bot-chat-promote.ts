@@ -3,6 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { nameNewHome } from './bot-home-chat-name'
+import { InvalidArgumentError } from '../runtime/rpc/core'
 
 export async function promoteBotChat(input: {
   deps: Pick<BotChatDependencies, 'bots' | 'closeChat' | 'dropUnreadMail'>
@@ -15,8 +16,15 @@ export async function promoteBotChat(input: {
   if (bot.chatSessionId === sessionId) {
     return show(bot, sessionId)
   }
-  if (!host.deps.store.getConversation(sessionId)) {
+  const target = host.deps.store.getConversation(sessionId)
+  if (!target) {
     throw new Error('bot_chat_not_found')
+  }
+  // A send with no --chat replaces a Home Chat that runs another agent, ending it.
+  if (target.provider !== bot.agent) {
+    throw new InvalidArgumentError(
+      `That chat runs ${target.provider}; only a ${bot.agent} chat can be this bot’s Home Chat.`
+    )
   }
   const replaced = bot.chatSessionId
   if (replaced && host.deps.store.getConversation(replaced)) {
