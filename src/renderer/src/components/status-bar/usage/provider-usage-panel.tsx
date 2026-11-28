@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -121,10 +122,12 @@ function ErrorMessage({
       : (label ?? genericRefreshLabel)
 
   return (
-    <div className="space-y-0.5" title={detail}>
-      <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
-      {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
-    </div>
+    <TooltipLabel label={detail}>
+      <div className="space-y-0.5">
+        <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
+        {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
+      </div>
+    </TooltipLabel>
   )
 }
 

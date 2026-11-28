@@ -57,6 +57,7 @@ Tooltips exist to _name_ a control whose meaning isn't obvious from its appearan
 - **Trigger pattern:** wrap the trigger element with `<TooltipTrigger asChild>` so the tooltip's accessibility props attach to the button (not a wrapper span). This is required for keyboard focus to surface the tooltip.
 - **Placement:** default `side="top" sideOffset={4}` — match the toolbar pattern in `sidebar/SidebarToolbar.tsx`. Pick a different side only when the default would clip against the viewport.
 - **Single-line labels:** use `variant="single-line"` when the complete tooltip must stay on one line; it retains the default label styling and hover behavior.
+- **Existing elements:** `TooltipLabel` accepts an optional `label` and one child element, preserving its refs and menu handlers. It uses the single-line variant and opens only the innermost nested label.
 - **Shortcut chips inside tooltips:** if the action has a keyboard shortcut, append `<ShortcutKeyCombo />` rather than baking the keys into the label string. The chips render correctly per platform; baked-in strings drift.
 
 ```tsx

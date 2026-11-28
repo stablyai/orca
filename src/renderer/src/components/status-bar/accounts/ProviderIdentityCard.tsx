@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import React from 'react'
 import { Card } from '@/components/ui/card'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -45,9 +46,9 @@ export function ProviderIdentityCard({
         <div className="space-y-3 px-2.5">
           <div className="flex items-center justify-between gap-2">
             {/* min-h-5: an unknown owner's empty name keeps the line, so the card doesn't move when it arrives. */}
-            <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
-              {accountLabel}
-            </div>
+            <TooltipLabel label={accountLabel}>
+              <div className="min-h-5 min-w-0 truncate text-sm font-medium">{accountLabel}</div>
+            </TooltipLabel>
             {usageSignInHint ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
           </div>
           {statusContent ?? (

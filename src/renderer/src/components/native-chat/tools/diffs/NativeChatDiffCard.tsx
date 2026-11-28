@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
@@ -164,13 +165,14 @@ export function NativeChatDiffCard({
           </span>
           {file.oldPath ? (
             <>
-              <span
-                className="min-w-0 truncate text-chat-foreground-faint line-through"
-                title={file.oldPath}
-                aria-hidden="true"
-              >
-                {nativeChatEditFileBaseName(file.oldPath)}
-              </span>
+              <TooltipLabel label={file.oldPath}>
+                <span
+                  className="min-w-0 truncate text-chat-foreground-faint line-through"
+                  aria-hidden="true"
+                >
+                  {nativeChatEditFileBaseName(file.oldPath)}
+                </span>
+              </TooltipLabel>
               <span className="sr-only">{file.oldPath}</span>
               <span className="shrink-0 text-chat-foreground-faint">→</span>
             </>

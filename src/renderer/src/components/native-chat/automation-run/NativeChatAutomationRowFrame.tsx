@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import type { ReactNode, Ref } from 'react'
 import type { AutomationRowMark } from '../../../../../shared/automations/automation-chat-row'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
@@ -66,9 +67,9 @@ export function NativeChatAutomationRowFrame({
           {lead}
           {leadIsVerb ? ' ' : ' · '}
         </span>
-        <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
-          {name}
-        </span>
+        <TooltipLabel label={name}>
+          <span className={NATIVE_CHAT_INLINE_NAME}>{name}</span>
+        </TooltipLabel>
         {status ? (
           <span className={`${NATIVE_CHAT_ROW_SHARE} whitespace-pre`}>{` · ${status}`}</span>
         ) : null}

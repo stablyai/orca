@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import {
   useContext,
   useEffect,
@@ -236,9 +237,11 @@ function GitHubPeekContent({
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
         <GitHubIcon className="size-3.5 shrink-0" aria-hidden />
         {/* Cut to fit, whole on hover. */}
-        <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
-          {link.slug.owner}/{link.slug.repo}
-        </span>
+        <TooltipLabel label={`${link.slug.owner}/${link.slug.repo}`}>
+          <span className="min-w-0 truncate">
+            {link.slug.owner}/{link.slug.repo}
+          </span>
+        </TooltipLabel>
         <span className="shrink-0 font-mono">#{link.number}</span>
         {state.status === 'ready' ? (
           <WorkItemStateBadge
@@ -256,13 +259,11 @@ function GitHubPeekContent({
           {state.value.type === 'issue' && state.value.labels.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {state.value.labels.slice(0, 4).map((label) => (
-                <span
-                  key={label}
-                  title={label}
-                  className="max-w-full truncate rounded-full border border-border px-1.5 text-3xs text-muted-foreground"
-                >
-                  {label}
-                </span>
+                <TooltipLabel label={label} key={label}>
+                  <span className="max-w-full truncate rounded-full border border-border px-1.5 text-3xs text-muted-foreground">
+                    {label}
+                  </span>
+                </TooltipLabel>
               ))}
             </div>
           ) : null}

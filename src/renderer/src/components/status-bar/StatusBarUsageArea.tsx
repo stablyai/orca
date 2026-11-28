@@ -1,6 +1,6 @@
 import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,46 +117,47 @@ export function StatusBarUsageArea({
               modal={false}
             >
               <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  data-usage-trigger=""
-                  className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5 hover:bg-accent/70',
-                    compactBar ? 'gap-3.5' : 'gap-3'
-                  )}
-                  aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
-                  aria-description={remoteOwner?.label}
-                  title={usageMode === 'compact' ? undefined : remoteOwner?.label}
-                >
-                  {alertDescription ? (
-                    <span id={alertDescriptionId} className="sr-only">
-                      {alertDescription}
-                    </span>
-                  ) : null}
-                  {showUnitLabel ? (
-                    <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
-                  ) : null}
-                  {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
-                      key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ))}
-                  {hiddenProviders.length > 0 ? (
-                    <UsageOverflowChip
-                      hidden={hiddenProviders}
-                      providerCount={rosterProviders.length}
-                      display={usagePercentageDisplay}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ) : null}
-                </button>
+                <TooltipLabel label={usageMode === 'compact' ? undefined : remoteOwner?.label}>
+                  <button
+                    type="button"
+                    data-usage-trigger=""
+                    className={cn(
+                      'inline-flex items-center rounded px-1 py-0.5 hover:bg-accent/70',
+                      compactBar ? 'gap-3.5' : 'gap-3'
+                    )}
+                    aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                    aria-describedby={alertDescription ? alertDescriptionId : undefined}
+                    aria-description={remoteOwner?.label}
+                  >
+                    {alertDescription ? (
+                      <span id={alertDescriptionId} className="sr-only">
+                        {alertDescription}
+                      </span>
+                    ) : null}
+                    {showUnitLabel ? (
+                      <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
+                    ) : null}
+                    {shownProviders.map((p) => (
+                      <ClippedRowProviderSegment
+                        key={p.provider}
+                        p={p}
+                        compact={usageCompact}
+                        display={usagePercentageDisplay}
+                        mode={usageMode}
+                        barMode={statusBarUsageMode}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    ))}
+                    {hiddenProviders.length > 0 ? (
+                      <UsageOverflowChip
+                        hidden={hiddenProviders}
+                        providerCount={rosterProviders.length}
+                        display={usagePercentageDisplay}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    ) : null}
+                  </button>
+                </TooltipLabel>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}

@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactElement } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipLabel } from '@/components/ui/tooltip'
 
 export const STATE_INDICATOR_TOOLTIP_DELAY_MS = 600
-export type StateIndicatorTooltipSide = ComponentProps<typeof TooltipContent>['side']
+export type StateIndicatorTooltipSide = ComponentProps<typeof TooltipLabel>['side']
 
 export function StateIndicatorTooltip({
   label,
@@ -18,11 +18,14 @@ export function StateIndicatorTooltip({
   }
 
   return (
-    <Tooltip delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    <TooltipLabel
+      label={label}
+      side={side}
+      sideOffset={6}
+      variant="default"
+      delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}
+    >
+      {children}
+    </TooltipLabel>
   )
 }

@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -23,9 +24,9 @@ export function NativeChatBackgroundTaskRun({
       <div className="flex min-h-6 min-w-0 items-center gap-1.5">
         <Icon aria-hidden="true" className="size-3.5 shrink-0 text-chat-foreground-faint" />
         <AgentStateDot state={row.dotState} size="sm" title={null} />
-        <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
-          {row.label}
-        </span>
+        <TooltipLabel label={row.label}>
+          <span className="min-w-0 truncate text-chat-foreground">{row.label}</span>
+        </TooltipLabel>
         <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
           {row.status}
         </span>

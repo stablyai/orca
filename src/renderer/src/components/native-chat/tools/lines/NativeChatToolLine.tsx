@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -154,9 +155,9 @@ export function NativeChatToolLine({
             className={TARGET_CLASS}
           />
         ) : (label?.target ?? resultPreview) ? (
-          <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
-            {label?.target ?? resultPreview}
-          </span>
+          <TooltipLabel label={label?.title ?? resultPreview}>
+            <span className={TARGET_CLASS}>{label?.target ?? resultPreview}</span>
+          </TooltipLabel>
         ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
           {isCall ? <NativeChatCommandMetadata block={block} /> : null}

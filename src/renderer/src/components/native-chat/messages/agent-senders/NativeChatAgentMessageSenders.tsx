@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
@@ -104,32 +104,36 @@ function SenderName({
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   if (!opens || !chatWorktreeId) {
     return (
-      <span
-        className={`min-w-0 truncate ${compact ? 'max-w-fit flex-1 basis-0 px-1.5' : queued ? 'max-w-full px-2' : 'max-w-full px-2.5'}`}
-        title={label}
-      >
-        {label}
-      </span>
+      <TooltipLabel label={label}>
+        <span
+          className={`min-w-0 truncate ${compact ? 'max-w-fit flex-1 basis-0 px-1.5' : queued ? 'max-w-full px-2' : 'max-w-full px-2.5'}`}
+        >
+          {label}
+        </span>
+      </TooltipLabel>
     )
   }
   return (
-    <Button
-      type="button"
-      variant={queued ? 'link' : 'ghost'}
-      size={compact ? 'inlineChip' : queued ? 'xs' : 'sm'}
-      className={`min-w-0 ${compact ? 'max-w-fit flex-1 basis-0' : 'max-w-full'}`}
-      title={
+    <TooltipLabel
+      label={
         queued || compact
           ? label
           : t('components.native-chat.agentMessage.goToAgent', 'Go to agent')
       }
-      onClick={() =>
-        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
-      }
     >
-      <span className="min-w-0 truncate">{label}</span>
-      {!queued ? <ArrowUpRight className="size-3" aria-hidden /> : null}
-    </Button>
+      <Button
+        type="button"
+        variant={queued ? 'link' : 'ghost'}
+        size={compact ? 'inlineChip' : queued ? 'xs' : 'sm'}
+        className={`min-w-0 ${compact ? 'max-w-fit flex-1 basis-0' : 'max-w-full'}`}
+        onClick={() =>
+          void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+        }
+      >
+        <span className="min-w-0 truncate">{label}</span>
+        {!queued ? <ArrowUpRight className="size-3" aria-hidden /> : null}
+      </Button>
+    </TooltipLabel>
   )
 }
 
@@ -225,25 +229,28 @@ function RowSenderName({
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   if (!opens || !chatWorktreeId) {
     return (
-      <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE} title={title}>
-        {label}
-      </span>
+      <TooltipLabel label={title}>
+        <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE}>
+          {label}
+        </span>
+      </TooltipLabel>
     )
   }
   return (
-    <button
-      type="button"
-      aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
-        name: name ?? unnamedSenderLabel(t)
-      })}
-      title={title}
-      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-      onClick={() =>
-        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
-      }
-    >
-      {label}
-    </button>
+    <TooltipLabel label={title}>
+      <button
+        type="button"
+        aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
+          name: name ?? unnamedSenderLabel(t)
+        })}
+        className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+        onClick={() =>
+          void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+        }
+      >
+        {label}
+      </button>
+    </TooltipLabel>
   )
 }
 

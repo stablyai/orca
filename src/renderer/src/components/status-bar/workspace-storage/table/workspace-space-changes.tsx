@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -88,12 +89,11 @@ export function WorkspaceSpaceChanges({
                   className="size-3.5 shrink-0"
                   style={{ color: STATUS_COLORS[entry.status] }}
                 />
-                <span
-                  className="min-w-0 flex-1 truncate"
-                  title={entry.oldPath ? `${entry.oldPath} → ${entry.path}` : entry.path}
+                <TooltipLabel
+                  label={entry.oldPath ? `${entry.oldPath} → ${entry.path}` : entry.path}
                 >
-                  {entry.path}
-                </span>
+                  <span className="min-w-0 flex-1 truncate">{entry.path}</span>
+                </TooltipLabel>
                 <DiffLineCounts added={entry.added} removed={entry.removed} />
                 <span className="shrink-0 text-muted-foreground">
                   {entry.conflictStatus === 'unresolved'

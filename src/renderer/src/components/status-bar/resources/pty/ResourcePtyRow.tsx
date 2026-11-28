@@ -3,7 +3,7 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
@@ -129,14 +129,13 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
           </Tooltip>
         </div>
         {(context || folder) && (
-          <p
-            className="truncate px-2.5 pb-1 text-xs text-muted-foreground"
-            title={folder || context || undefined}
-          >
-            {context}
-            {context && folder ? ' · ' : ''}
-            {folder}
-          </p>
+          <TooltipLabel label={folder || context || undefined}>
+            <p className="truncate px-2.5 pb-1 text-xs text-muted-foreground">
+              {context}
+              {context && folder ? ' · ' : ''}
+              {folder}
+            </p>
+          </TooltipLabel>
         )}
         <CollapsibleContent>
           <ResourcePtyDetails row={row} observedAt={observedAt} />

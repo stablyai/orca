@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import React from 'react'
 import { useAppStore } from '../../../store'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -19,13 +20,11 @@ export function AccountUsageNotChecked(): React.JSX.Element {
   const t = useTranslate()
   const description = useNotCheckedDescription()
   return (
-    <span
-      data-usage-not-checked
-      title={description}
-      className="flex justify-end text-[11px] text-muted-foreground"
-    >
-      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
-    </span>
+    <TooltipLabel label={description}>
+      <span data-usage-not-checked className="flex justify-end text-[11px] text-muted-foreground">
+        {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+      </span>
+    </TooltipLabel>
   )
 }
 

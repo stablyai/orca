@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useId } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -46,20 +47,22 @@ export function NativeChatConnectorNoAccessNote({
         <div id={listId} className="flex flex-col items-end gap-2">
           {view.lines.map((line) => (
             <div key={line.key} className="flex max-w-full flex-col items-end gap-0.5">
-              <Badge variant="chatContextSender" title={line.title}>
-                <span
-                  aria-hidden
-                  className="-ml-1.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-3xs font-medium text-muted-foreground"
-                >
-                  {line.initials}
-                </span>
-                <span className="min-w-0 truncate font-medium">{line.name}</span>
-                <span aria-hidden>·</span>
-                {SourceIcon ? <SourceIcon className="size-3 shrink-0" /> : null}
-                <span>{view.sourceName}</span>
-                <span aria-hidden>·</span>
-                <span>{view.noAccessLabel}</span>
-              </Badge>
+              <TooltipLabel label={line.title}>
+                <Badge variant="chatContextSender">
+                  <span
+                    aria-hidden
+                    className="-ml-1.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-3xs font-medium text-muted-foreground"
+                  >
+                    {line.initials}
+                  </span>
+                  <span className="min-w-0 truncate font-medium">{line.name}</span>
+                  <span aria-hidden>·</span>
+                  {SourceIcon ? <SourceIcon className="size-3 shrink-0" /> : null}
+                  <span>{view.sourceName}</span>
+                  <span aria-hidden>·</span>
+                  <span>{view.noAccessLabel}</span>
+                </Badge>
+              </TooltipLabel>
               <div className="max-w-full border-r-2 border-border pr-2.5 text-sm break-words whitespace-pre-wrap text-chat-foreground-faint">
                 {line.text}
               </div>

@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
@@ -137,9 +137,9 @@ export function NativeChatComposerWorkspace({
           {hostId === 'local' ? (
             <LocalMachineName name={machine ?? ''} />
           ) : (
-            <span className={FOOTER_TEXT} title={machine}>
-              {machine}
-            </span>
+            <TooltipLabel label={machine}>
+              <span className={FOOTER_TEXT}>{machine}</span>
+            </TooltipLabel>
           )}
         </span>
       )}
@@ -214,8 +214,8 @@ export function NativeChatComposerWorkspace({
 function LocalMachineName({ name }: { name: string }): React.JSX.Element {
   const published = usePublishedMachineName(name)
   return (
-    <span className={FOOTER_TEXT} title={published ?? undefined}>
-      {published}
-    </span>
+    <TooltipLabel label={published ?? undefined}>
+      <span className={FOOTER_TEXT}>{published}</span>
+    </TooltipLabel>
   )
 }

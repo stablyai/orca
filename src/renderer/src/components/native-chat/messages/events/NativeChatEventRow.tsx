@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -150,9 +151,9 @@ function rowParts(children: React.ReactNode): React.ReactNode[] {
     const repeat = seen.get(text) ?? 0
     seen.set(text, repeat + 1)
     return [
-      <span key={`text:${text}:${repeat}`} className="min-w-0 truncate" title={text}>
-        {text}
-      </span>
+      <TooltipLabel label={text} key={`text:${text}:${repeat}`}>
+        <span className="min-w-0 truncate">{text}</span>
+      </TooltipLabel>
     ]
   })
 }
@@ -223,22 +224,22 @@ export function NativeChatEventRow({
     <div className={className}>
       <div className="group/event-row @container/event-row relative flex min-h-6 items-start gap-1.5 font-sans text-sm leading-relaxed text-chat-foreground-faint">
         {toggles ? (
-          <button
-            type="button"
-            ref={buttonRef}
-            aria-expanded={shown}
-            aria-controls={shown ? detailsId : undefined}
-            aria-label={[label, state, time].filter(Boolean).join(', ') || undefined}
-            // The words take no pointer, so a name cut short shows whole here.
-            title={label}
-            className="absolute -inset-x-1 -inset-y-0.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              if (openProp === undefined) {
-                disclosure.setOpen(!open)
-              }
-              onOpenChange?.(!open)
-            }}
-          />
+          <TooltipLabel label={label}>
+            <button
+              type="button"
+              ref={buttonRef}
+              aria-expanded={shown}
+              aria-controls={shown ? detailsId : undefined}
+              aria-label={[label, state, time].filter(Boolean).join(', ') || undefined}
+              className="absolute -inset-x-1 -inset-y-0.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                if (openProp === undefined) {
+                  disclosure.setOpen(!open)
+                }
+                onOpenChange?.(!open)
+              }}
+            />
+          </TooltipLabel>
         ) : null}
         <span
           className={cn(

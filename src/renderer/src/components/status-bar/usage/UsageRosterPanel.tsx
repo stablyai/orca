@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -45,23 +46,21 @@ function DetailMetric({
   title?: string
 }): React.JSX.Element {
   return (
-    <span
-      data-usage-window={section.label}
-      title={title}
-      className="flex shrink-0 items-center gap-1.5"
-    >
-      <span className="text-[10px] text-muted-foreground">{label}</span>
-      <UsageBar
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="h-[5px] w-7"
-      />
-      <UsageValue
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="text-[11px]"
-      />
-    </span>
+    <TooltipLabel label={title}>
+      <span data-usage-window={section.label} className="flex shrink-0 items-center gap-1.5">
+        <span className="text-[10px] text-muted-foreground">{label}</span>
+        <UsageBar
+          usedPercent={section.window.usedPercent}
+          display={display}
+          className="h-[5px] w-7"
+        />
+        <UsageValue
+          usedPercent={section.window.usedPercent}
+          display={display}
+          className="text-[11px]"
+        />
+      </span>
+    </TooltipLabel>
   )
 }
 
@@ -76,13 +75,11 @@ function ScopedUsageFlag({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span
-      data-usage-scoped-urgent
-      title={formatScopedUsageTitle(p, section, display, t)}
-      className="shrink-0 text-[11px] text-muted-foreground"
-    >
-      {`${section.label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
-    </span>
+    <TooltipLabel label={formatScopedUsageTitle(p, section, display, t)}>
+      <span data-usage-scoped-urgent className="shrink-0 text-[11px] text-muted-foreground">
+        {`${section.label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
+      </span>
+    </TooltipLabel>
   )
 }
 
@@ -104,14 +101,15 @@ function RowUsageSummary({
     return (
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {only ? (
-          <span
-            data-usage-scoped-only
-            title={formatScopedUsageTitle(p, only, display, t)}
-            className="text-right text-[12px] font-medium tabular-nums"
-          >
-            <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
-            {formatBareUsagePercentage(only.window.usedPercent, display, t)}
-          </span>
+          <TooltipLabel label={formatScopedUsageTitle(p, only, display, t)}>
+            <span
+              data-usage-scoped-only
+              className="text-right text-[12px] font-medium tabular-nums"
+            >
+              <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
+              {formatBareUsagePercentage(only.window.usedPercent, display, t)}
+            </span>
+          </TooltipLabel>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}

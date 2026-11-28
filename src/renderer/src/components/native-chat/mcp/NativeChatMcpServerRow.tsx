@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useState, type ReactNode } from 'react'
 import type {
   AgentSessionMcpOperation,
@@ -159,17 +160,18 @@ export function NativeChatMcpServerRow({
         <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">
           {agentSessionMcpServerDisplayName(server)}
         </span>
-        <span
-          className={cn(
-            'min-w-0 flex-1 truncate',
-            agentSessionMcpShownStatus(server) === 'failed' && !signIn
-              ? 'text-destructive'
-              : 'text-muted-foreground'
-          )}
-          title={statusLine}
-        >
-          {statusLine}
-        </span>
+        <TooltipLabel label={statusLine}>
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate',
+              agentSessionMcpShownStatus(server) === 'failed' && !signIn
+                ? 'text-destructive'
+                : 'text-muted-foreground'
+            )}
+          >
+            {statusLine}
+          </span>
+        </TooltipLabel>
         {actions}
         {server.canToggle && !signIn && server.orcaChange !== 'removed' ? (
           <Switch

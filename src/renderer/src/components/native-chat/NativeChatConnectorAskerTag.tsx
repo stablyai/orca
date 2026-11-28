@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import type { ComponentType } from 'react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { Badge } from '@/components/ui/badge'
@@ -52,24 +53,28 @@ export function NativeChatConnectorAskerTag({
   )
   if (!open) {
     return (
-      <Badge variant="chatSender" title={label}>
-        {content}
-      </Badge>
+      <TooltipLabel label={label}>
+        <Badge variant="chatSender">{content}</Badge>
+      </TooltipLabel>
     )
   }
   return (
     <Badge asChild variant="chatSender">
-      <button
-        type="button"
-        title={`${label} · ${open.label}`}
-        aria-label={`${label}. ${open.label}`}
-        // A source's own page, opened on this computer whichever host runs the chat.
-        onClick={() =>
-          openOwnedHttpLink(open.url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
-        }
-      >
-        {content}
-      </button>
+      <TooltipLabel label={`${label} · ${open.label}`}>
+        <button
+          type="button"
+          aria-label={`${label}. ${open.label}`}
+          // A source's own page, opened on this computer whichever host runs the chat.
+          onClick={() =>
+            openOwnedHttpLink(open.url, {
+              sourceOwner: { kind: 'local' },
+              forceSystemBrowser: true
+            })
+          }
+        >
+          {content}
+        </button>
+      </TooltipLabel>
     </Badge>
   )
 }

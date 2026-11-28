@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { cn } from '../../../../lib/class-names'
@@ -69,13 +70,12 @@ function useTranscriptImageSrc(
 
 function ImageLabelChip({ label }: { label: string }): React.JSX.Element {
   return (
-    <div
-      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint"
-      title={label}
-    >
-      <ImageIcon className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
-    </div>
+    <TooltipLabel label={label}>
+      <div className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint">
+        <ImageIcon className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
+      </div>
+    </TooltipLabel>
   )
 }
 
@@ -123,37 +123,39 @@ export function NativeChatImageTile({
   // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
   if (!showPreview) {
     return (
-      <div
-        ref={ref}
-        className={cn(
-          'flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
-          className
-        )}
-        title={label}
-      >
-        <ImageIcon className="size-4 shrink-0" />
-        <span className="max-w-full truncate">{label}</span>
-      </div>
+      <TooltipLabel label={label}>
+        <div
+          ref={ref}
+          className={cn(
+            'flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
+            className
+          )}
+        >
+          <ImageIcon className="size-4 shrink-0" />
+          <span className="max-w-full truncate">{label}</span>
+        </div>
+      </TooltipLabel>
     )
   }
   return (
     <div ref={ref} className={cn('relative shrink-0', className)}>
-      <button
-        type="button"
-        aria-label={`${viewImageLabel}: ${label}`}
-        title={label}
-        data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
-        onClick={onOpen}
-        className="flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <img
-          src={displaySrc}
-          alt={label}
-          loading="lazy"
-          onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
-          className={imageClassName}
-        />
-      </button>
+      <TooltipLabel label={label}>
+        <button
+          type="button"
+          aria-label={`${viewImageLabel}: ${label}`}
+          data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
+          onClick={onOpen}
+          className="flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <img
+            src={displaySrc}
+            alt={label}
+            loading="lazy"
+            onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
+            className={imageClassName}
+          />
+        </button>
+      </TooltipLabel>
     </div>
   )
 }
@@ -294,14 +296,12 @@ export function NativeChatImageAttachments({
                 ? basename(image.path)
                 : label
           return (
-            <div
-              key={`${imageKeyBase}-${occurrence}`}
-              className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint"
-              title={label}
-            >
-              <ImageIcon className="size-3.5 shrink-0" />
-              <span className="truncate">{name}</span>
-            </div>
+            <TooltipLabel label={label} key={`${imageKeyBase}-${occurrence}`}>
+              <div className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint">
+                <ImageIcon className="size-3.5 shrink-0" />
+                <span className="truncate">{name}</span>
+              </div>
+            </TooltipLabel>
           )
         })}
       </div>

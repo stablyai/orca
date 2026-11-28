@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
@@ -208,16 +209,17 @@ export function NativeChatImageGalleryDialog({
         onCloseAutoFocus(event)
       }}
       stepStatus={
-        <span
-          aria-hidden
-          title={help}
-          className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-        >
-          {position}
-          <span className="max-[420px]:hidden"> </span>/
-          <span className="max-[420px]:hidden"> </span>
-          {count}
-        </span>
+        <TooltipLabel label={help}>
+          <span
+            aria-hidden
+            className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            {position}
+            <span className="max-[420px]:hidden"> </span>/
+            <span className="max-[420px]:hidden"> </span>
+            {count}
+          </span>
+        </TooltipLabel>
       }
       liveContent={
         <>

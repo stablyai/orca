@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useCallback } from 'react'
 import { GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -60,19 +61,20 @@ export function NativeChatComposerBranchPicker({
       onCopyBranch={onCopyBranch}
       onLanded={onLanded}
       trigger={
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-5.5 min-w-0 max-w-full shrink justify-start"
-          title={branch}
-          aria-label={t('sourceControl.branchPicker.switch', 'Switch branch: {{branch}}', {
-            branch
-          })}
-        >
-          <GitBranch className="size-3" aria-hidden />
-          <span className={`${textClassName} font-mono`}>{branch}</span>
-        </Button>
+        <TooltipLabel label={branch}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-5.5 min-w-0 max-w-full shrink justify-start"
+            aria-label={t('sourceControl.branchPicker.switch', 'Switch branch: {{branch}}', {
+              branch
+            })}
+          >
+            <GitBranch className="size-3" aria-hidden />
+            <span className={`${textClassName} font-mono`}>{branch}</span>
+          </Button>
+        </TooltipLabel>
       }
     />
   )

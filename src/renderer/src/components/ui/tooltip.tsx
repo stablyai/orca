@@ -102,4 +102,67 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+function TooltipLabel({
+  label,
+  children,
+  side = 'top',
+  sideOffset = 4,
+  variant = 'single-line',
+  delayDuration,
+  onPointerMove,
+  onFocus,
+  ...props
+}: Omit<React.ComponentProps<typeof TooltipTrigger>, 'asChild' | 'children'> & {
+  label?: string | null
+  children: React.ReactElement
+  side?: React.ComponentProps<typeof TooltipContent>['side']
+  sideOffset?: number
+  variant?: React.ComponentProps<typeof TooltipContent>['variant']
+  delayDuration?: number
+}) {
+  const hasLabel = Boolean(label)
+  const [state, setState] = React.useState({ hasLabel, open: false })
+  // Keep the trigger mounted when an optional label appears or disappears.
+  if (state.hasLabel !== hasLabel) {
+    setState({ hasLabel, open: false })
+  }
+  const ignoreAncestorLabel = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    const trigger =
+      event.target instanceof Element
+        ? event.target.closest('[data-tooltip-label-trigger], [data-slot="tooltip-trigger"]')
+        : null
+    if (!hasLabel || (trigger && trigger !== event.currentTarget)) {
+      event.preventDefault()
+    }
+  }
+  return (
+    <Tooltip
+      open={hasLabel && state.hasLabel === hasLabel && state.open}
+      onOpenChange={(open) => setState({ hasLabel, open })}
+      delayDuration={delayDuration}
+    >
+      <TooltipTrigger
+        {...props}
+        asChild
+        data-tooltip-label-trigger=""
+        onPointerMove={(event) => {
+          onPointerMove?.(event)
+          ignoreAncestorLabel(event)
+        }}
+        onFocus={(event) => {
+          onFocus?.(event)
+          ignoreAncestorLabel(event)
+        }}
+      >
+        {children}
+      </TooltipTrigger>
+      {hasLabel ? (
+        <TooltipContent side={side} sideOffset={sideOffset} variant={variant}>
+          {label}
+        </TooltipContent>
+      ) : null}
+    </Tooltip>
+  )
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, TooltipLabel }
