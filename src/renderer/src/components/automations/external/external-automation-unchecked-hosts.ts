@@ -6,7 +6,6 @@ import { ownerKey } from '../../../../../shared/automations/ownership/automation
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import {
   isOwnedSshTargetId,
-  toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -24,61 +23,75 @@ export type ExternalAutomationHostRemoval = {
 
 export type ExternalAutomationUncheckedHost = {
   key: string
-  label: string
-  /** Probe failure messages, shown on hover only. */
+  /** Null when the catalog has no name for it; render with `externalAutomationUncheckedHostLabel`. */
+  label: string | null
+  /** Probe failure messages, shown on hover or focus only. */
   reasons: string[]
   /** Null when the sidebar would not offer Remove host for it either. */
   removal: ExternalAutomationHostRemoval | null
 }
 
-/** The same host the sidebar's Remove host acts on; this computer and another server's SSH targets have none. */
+/** Only a plain desktop SSH host the catalog currently lists; this computer, managed-server hosts and owned plumbing have none. */
 export function externalAutomationHostRemoval(
-  owner: AutomationOwnerRef
+  owner: AutomationOwnerRef,
+  entry: AutomationHostCatalogEntry | undefined
 ): ExternalAutomationHostRemoval | null {
   const { authority, selector } = owner
-  let hostId: ExecutionHostId | null = null
-  if (authority.kind === 'desktop' && selector.kind === 'ssh') {
+  if (
+    authority.kind !== 'desktop' ||
+    selector.kind !== 'ssh' ||
     // Owned targets are hidden plumbing (recipe VMs, machines); removing one would orphan its owner.
-    hostId = isOwnedSshTargetId(selector.targetId) ? null : toSshExecutionHostId(selector.targetId)
-  } else if (authority.kind === 'runtime' && selector.kind === 'self') {
-    hostId = toRuntimeExecutionHostId(authority.environmentId)
+    isOwnedSshTargetId(selector.targetId) ||
+    entry?.kind !== 'ssh' ||
+    entry.catalogState !== 'authoritative' ||
+    // Main refuses a managed server's host, but only after the dialog's optional workspace cleanup.
+    entry.servedBy !== undefined
+  ) {
+    return null
   }
-  const target = hostId ? resolveHostRemoval(hostId) : null
-  return hostId && target ? { hostId, target } : null
+  const hostId = toSshExecutionHostId(selector.targetId)
+  const target = resolveHostRemoval(hostId)
+  return target ? { hostId, target } : null
 }
 
 export function externalAutomationUncheckedHosts(
   failures: readonly ScopedExternalAutomationFailure[],
-  entries: readonly AutomationHostCatalogEntry[],
-  t: Translate = translate
+  entries: readonly AutomationHostCatalogEntry[]
 ): ExternalAutomationUncheckedHost[] {
-  const labelByOwnerKey = new Map<string, string>()
+  const entryByOwnerKey = new Map<string, AutomationHostCatalogEntry>()
   for (const entry of entries) {
     if (entry.owner) {
-      labelByOwnerKey.set(ownerKey(entry.owner), entry.label)
+      entryByOwnerKey.set(ownerKey(entry.owner), entry)
     }
   }
   // Per host, not per provider: two failed providers are still one unchecked host.
   const hostByKey = new Map<string, ExternalAutomationUncheckedHost>()
   for (const failure of failures) {
     const key = ownerKey(failure.scope.owner)
+    const reason = failure.message.trim()
     const existing = hostByKey.get(key)
     if (existing) {
-      if (failure.message && !existing.reasons.includes(failure.message)) {
-        existing.reasons.push(failure.message)
+      if (reason && !existing.reasons.includes(reason)) {
+        existing.reasons.push(reason)
       }
       continue
     }
+    const entry = entryByOwnerKey.get(key)
     hostByKey.set(key, {
       key,
-      label:
-        labelByOwnerKey.get(key) ??
-        t('auto.components.automations.emptyState.unknownHost', 'this host'),
-      reasons: failure.message ? [failure.message] : [],
-      removal: externalAutomationHostRemoval(failure.scope.owner)
+      label: entry?.label ?? null,
+      reasons: reason ? [reason] : [],
+      removal: externalAutomationHostRemoval(failure.scope.owner, entry)
     })
   }
   return [...hostByKey.values()]
+}
+
+export function externalAutomationUncheckedHostLabel(
+  host: Pick<ExternalAutomationUncheckedHost, 'label'>,
+  t: Translate = translate
+): string {
+  return host.label ?? t('auto.components.automations.emptyState.unknownHost', 'this host')
 }
 
 /** Distinct from the empty state on purpose: unchecked is not the same as clean. */
@@ -93,9 +106,7 @@ export function externalAutomationUncheckedSummary(
     return t(
       'auto.components.automations.externalScope.couldNotCheckHost',
       "Couldn't check {{hostLabel}}",
-      {
-        hostLabel: hosts[0].label
-      }
+      { hostLabel: externalAutomationUncheckedHostLabel(hosts[0], t) }
     )
   }
   return t(
@@ -110,10 +121,13 @@ export function externalAutomationUncheckedSummary(
 
 /** Hover text: the reason alone for one host, prefixed with its host name for several. */
 export function externalAutomationUncheckedReasons(
-  hosts: readonly Pick<ExternalAutomationUncheckedHost, 'label' | 'reasons'>[]
+  hosts: readonly Pick<ExternalAutomationUncheckedHost, 'label' | 'reasons'>[],
+  t: Translate = translate
 ): string | undefined {
   const lines = hosts.flatMap((host) =>
-    host.reasons.map((reason) => (hosts.length === 1 ? reason : `${host.label}: ${reason}`))
+    host.reasons.map((reason) =>
+      hosts.length === 1 ? reason : `${externalAutomationUncheckedHostLabel(host, t)}: ${reason}`
+    )
   )
   return lines.length > 0 ? lines.join('\n') : undefined
 }

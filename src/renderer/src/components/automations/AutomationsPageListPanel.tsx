@@ -123,7 +123,11 @@ export function AutomationsPageListPanel({
           onListFilterChange={onListFilterChange}
           searchCounts={searchCounts}
           hostCatalog={hostCatalog}
-          externalManagersUncheckedHosts={list.externalManagersUncheckedHosts}
+          externalManagersUnchecked={{
+            hosts: list.externalManagersUncheckedHosts,
+            retrying: list.scopedExternal.loading,
+            onRetry: () => void list.scopedExternal.retryFailures().catch(() => undefined)
+          }}
           onSelectHost={hostCatalog.selectHost}
           onRecoverHost={(action, entry) => {
             hostCatalog.recover(action, entry)

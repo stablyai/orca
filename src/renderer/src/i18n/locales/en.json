@@ -19865,6 +19865,7 @@
         },
         "externalScope": {
           "retry": "Retry",
+          "checking": "Checking…",
           "uncheckedHostActions": "Host actions",
           "removeHost": "Remove host…",
           "removeNamedHost": "Remove {{hostLabel}}…",

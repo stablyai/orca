@@ -42,6 +42,7 @@ const rows = [
 ]
 const items = buildAutomationListViewItems({ rows, externalEntries: [] })
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dev-only fixture; the panel reads only entries, resolution, loadCounts and rows.capturedOwners.
 const hostCatalog = {
   entries: [],
   resolution: { effective: { kind: 'all' }, entry: null, status: 'all', announceFallback: false },
@@ -64,7 +65,15 @@ function host(
 
 const noop = (): void => {}
 
-function Scene({ hosts }: { hosts: ExternalAutomationUncheckedHost[] }): React.JSX.Element {
+function Scene({
+  hosts,
+  retrying = false,
+  onRetry = noop
+}: {
+  hosts: ExternalAutomationUncheckedHost[]
+  retrying?: boolean
+  onRetry?: () => void
+}): React.JSX.Element {
   const label = 'Automations'
   return (
     <div className="flex h-[420px] bg-worktree-sidebar">
@@ -90,7 +99,7 @@ function Scene({ hosts }: { hosts: ExternalAutomationUncheckedHost[] }): React.J
           onListFilterChange={noop}
           searchCounts={{ hostRowCount: 3, visibleRowCount: 3, searchActive: false }}
           hostCatalog={hostCatalog}
-          externalManagersUncheckedHosts={hosts}
+          externalManagersUnchecked={{ hosts, retrying, onRetry }}
           onSelectHost={noop}
           onRecoverHost={noop}
           sortedListItems={items}
@@ -127,6 +136,7 @@ const ONE = [host('devbox')]
 const THREE = [host('devbox'), host('laptop'), host('ci-runner')]
 const LONG = [host('build-server-west-2.internal')]
 const UNREMOVABLE = [host('This computer', false)]
+const LONG_MENU = [host('devbox'), host('build-server-west-2.internal.example-team.dev')]
 
 function openMenu(frame: HTMLElement): void {
   const trigger = frame.querySelector<HTMLElement>(
@@ -156,3 +166,32 @@ export const threeMenuOpen = defineFixture({
   render: () => <Scene hosts={THREE} />,
   interact: openMenu
 })
+export const retryingNarrow = defineFixture({
+  width: NARROW,
+  render: () => <Scene hosts={ONE} retrying />
+})
+export const longMenuOpen = defineFixture({
+  width: NARROW,
+  render: () => <Scene hosts={LONG_MENU} />,
+  interact: openMenu
+})
+
+// Retry that succeeds: "Checking…" for a moment, then the line goes away.
+function RetrySucceedsScene(): React.JSX.Element {
+  const [hosts, setHosts] = React.useState(ONE)
+  const [retrying, setRetrying] = React.useState(false)
+  return (
+    <Scene
+      hosts={hosts}
+      retrying={retrying}
+      onRetry={() => {
+        setRetrying(true)
+        window.setTimeout(() => {
+          setHosts([])
+          setRetrying(false)
+        }, 600)
+      }}
+    />
+  )
+}
+export const retrySucceeds = defineFixture({ width: NARROW, render: () => <RetrySucceedsScene /> })

@@ -38,8 +38,10 @@ import {
 } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
-import type { ExternalAutomationUncheckedHost } from '../external/external-automation-unchecked-hosts'
-import { ExternalAutomationUncheckedHostsLine } from '../external/ExternalAutomationUncheckedHostsLine'
+import {
+  ExternalAutomationUncheckedHostsLine,
+  type ExternalAutomationUncheckedState
+} from '../external/ExternalAutomationUncheckedHostsLine'
 import { AutomationListLocalRow } from './AutomationListLocalRow'
 import { AutomationListExternalRow } from './AutomationListExternalRow'
 import {
@@ -76,7 +78,7 @@ export type AutomationsListPanelProps = {
   onListFilterChange: (filter: AutomationListFilter) => void
   searchCounts: AutomationListSearchCounts
   hostCatalog: AutomationHostCatalogView
-  externalManagersUncheckedHosts: readonly ExternalAutomationUncheckedHost[]
+  externalManagersUnchecked: ExternalAutomationUncheckedState
   onSelectHost: (filter: AutomationHostFilter) => void
   onRecoverHost: (
     action: AutomationHostRecoveryAction,
@@ -134,7 +136,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onListFilterChange,
     searchCounts,
     hostCatalog,
-    externalManagersUncheckedHosts,
+    externalManagersUnchecked,
     onSelectHost,
     onRecoverHost,
     sortedListItems,
@@ -341,8 +343,8 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         />
         <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
         <ExternalAutomationUncheckedHostsLine
-          hosts={externalManagersUncheckedHosts}
-          onRetry={() => onRecoverHost('retry')}
+          {...externalManagersUnchecked}
+          focusFallbackRef={toolbarRef}
         />
       </div>
       <RailPageBody>

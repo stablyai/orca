@@ -26,6 +26,8 @@ export type ScopedExternalAutomationsView = {
   loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */
   reload: () => Promise<void>
+  /** Re-probes the scopes that failed, past their cached error, keeping successful scopes cached. */
+  retryFailures: () => Promise<void>
   runExternalAction: (
     scope: ExternalAutomationScope,
     jobId: string,
@@ -59,11 +61,14 @@ export function useScopedExternalAutomations({
   // A selection change can overtake the probe it replaced; only the newest wins.
   const loadTokenRef = useRef(0)
 
-  const reload = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (refreshScopeKeys?: ReadonlySet<string>): Promise<void> => {
     const token = ++loadTokenRef.current
     loadedSignatureRef.current = signatureRef.current
     setLoading(true)
-    const next = await listScopedExternalAutomationManagers(scopesRef.current).finally(() => {
+    const next = await listScopedExternalAutomationManagers(
+      scopesRef.current,
+      refreshScopeKeys
+    ).finally(() => {
       if (token === loadTokenRef.current) {
         setLoading(false)
       }
@@ -73,6 +78,14 @@ export function useScopedExternalAutomations({
     }
     setResult({ managers: next.managers, failures: next.failures })
   }, [])
+  const reload = useCallback(async (): Promise<void> => await load(), [load])
+  const retryFailures = useCallback(
+    async (): Promise<void> =>
+      await load(
+        new Set(result.failures.map((failure) => externalAutomationScopeKey(failure.scope)))
+      ),
+    [load, result.failures]
+  )
 
   // The scope set is the query: when it changes, what is on screen is another host's answer.
   useEffect(() => {
@@ -89,6 +102,7 @@ export function useScopedExternalAutomations({
     managers: result.managers,
     failures: result.failures,
     reload,
+    retryFailures,
     runExternalAction: useCallback(
       async (scope, jobId, action) => await runScopedExternalAutomationAction(scope, jobId, action),
       []
