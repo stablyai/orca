@@ -30,7 +30,7 @@ const projected: MainSessionTabRows = {
 
 describe('main session tab rows', () => {
   const NO_PAGE = { faviconUrl: null, certificateFailure: null }
-  const own = { runtimePageIds: new Set<string>(), livePage: () => NO_PAGE }
+  const own = { runtimePageIds: () => new Set<string>(), livePage: () => NO_PAGE }
 
   it("a window page takes main's own page fields; a held row never freezes its saved state", () => {
     const stale = browser({ url: 'https://old.example.com', title: 'Old', audible: true })
@@ -85,7 +85,7 @@ describe('main session tab rows', () => {
       windowView: null,
       held,
       keepsRuntimePage: () => false,
-      runtimePageIds: new Set(['browser-1'])
+      runtimePageIds: () => new Set(['browser-1'])
     })
     expect(rows.tabs[0]).toMatchObject({
       id: 'tab-1',

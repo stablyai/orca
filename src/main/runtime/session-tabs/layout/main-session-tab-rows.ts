@@ -24,7 +24,7 @@ export type MainRowFacts = {
   /** Whether a held browser row is a page the runtime runs (client-hosted or offscreen). */
   keepsRuntimePage: (row: BrowserRow) => boolean
   /** Pages the runtime runs (client-hosted, offscreen, or saved and not started): held rows have their live state. */
-  runtimePageIds: ReadonlySet<string>
+  runtimePageIds: () => ReadonlySet<string>
   /** A browser tab's live fields from the guests main holds for its pages. */
   livePage: (row: BrowserRow) => BrowserTabLiveRowFields
 }
@@ -86,6 +86,14 @@ export function withMainRowFacts(
       row.type === 'browser' ? [[row.browserWorkspaceId, row] as const] : []
     )
   )
+  let runtimePages: ReadonlySet<string> | undefined
+  const runtimeRuns = (row: BrowserRow): boolean => {
+    runtimePages ??= facts.runtimePageIds()
+    return (
+      runtimePages.has(row.browserWorkspaceId) ||
+      (row.browserPageId !== null && runtimePages.has(row.browserPageId))
+    )
+  }
   const tabs = projected.tabs.map((row): RuntimeMobileSessionSnapshotTab => {
     if (row.type === 'terminal') {
       return withTerminalFacts(row, facts)
@@ -94,10 +102,9 @@ export function withMainRowFacts(
       return row
     }
     const held = heldPages.get(row.browserWorkspaceId)
-    const runtimeRuns =
-      facts.runtimePageIds.has(row.browserWorkspaceId) ||
-      (row.browserPageId !== null && facts.runtimePageIds.has(row.browserPageId))
-    return held && runtimeRuns ? withRuntimePage(row, held) : withOwnPage(row, facts.livePage(row))
+    return held && runtimeRuns(row)
+      ? withRuntimePage(row, held)
+      : withOwnPage(row, facts.livePage(row))
   })
   const listed = new Set(
     tabs.flatMap((row) => (row.type === 'browser' ? [row.browserWorkspaceId, row.id] : [row.id]))
