@@ -1,0 +1,32 @@
+import { extractString } from '../../../../shared/text/trimmed-string'
+import { asRecord } from '../../parsing/session-record-fields'
+import { timestampMs } from '../../parsing/session-record-time'
+import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+
+/** The fields Orca reads from a vibe session's meta.json, extracted once so the parser and the
+ *  sidecar enricher always agree on them. */
+export type VibeMetaFields = {
+  sessionId: string | null
+  title: string | null
+  cwd: string | null
+  branch: string | null
+  model: string | null
+  totalTokens: number | null
+  startMs: number
+  endMs: number
+}
+
+export function vibeMetaFields(meta: Record<string, unknown>): VibeMetaFields {
+  const stats = asRecord(meta.stats)
+  const tokens = stats?.session_total_llm_tokens
+  return {
+    sessionId: extractString(meta.session_id),
+    title: normalizeTitleText(extractString(meta.title) ?? '') || null,
+    cwd: extractString(asRecord(meta.environment)?.working_directory),
+    branch: extractString(meta.git_branch),
+    model: extractString(asRecord(meta.config)?.active_model),
+    totalTokens: typeof tokens === 'number' && Number.isFinite(tokens) ? tokens : null,
+    startMs: timestampMs(meta.start_time),
+    endMs: timestampMs(meta.end_time)
+  }
+}

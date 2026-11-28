@@ -178,6 +178,19 @@ it('reports false when a save lands on every pass so Orca block stays', async ()
   saveAfterNextRead = null
 })
 
+it('treats stacked header+block files as one owned range and removes them whole', async () => {
+  const path = join(dir, 'AGENTS.md')
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'first rules')
+  // A second write onto the owned file must not stack a second block.
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'second rules')
+  const content = await readFile(path, 'utf8')
+  expect(content.match(/<!-- orca:begin -->/g)).toHaveLength(1)
+  expect(content).toContain('second rules')
+  expect(content).not.toContain('first rules')
+  await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe')).resolves.toBe(true)
+  await expect(lstat(path)).rejects.toThrow()
+})
+
 it('gives an empty user file back byte-for-byte after Orca text is taken out', async () => {
   const path = join(dir, 'GEMINI.md')
   await writeFile(path, '')

@@ -8,6 +8,7 @@ import { nativeChatScratchFolderName } from '../../native-chat/conversation-file
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { AcpRequestTimeoutError } from '../transport/acp-errors'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
@@ -44,26 +45,35 @@ export type AcpInstructionsLaunch = {
   release?: () => Promise<void>
 }
 
-/** Bounds one session open: a hung agent process must not hold what the hook placed forever —
- *  for vibe the folder slot chain is shared through the filesystem-root slot. */
+/** Bounds one hooked session open: a hung agent process must not hold what the hook placed
+ *  forever — for vibe the folder slot chain is shared through the filesystem-root slot. Opens
+ *  without a hook keep waiting as long as the caller's signal allows. */
 const ACP_SESSION_OPEN_TIMEOUT_MS = 60_000
 
 /** Opens a session with what `aroundSessionOpen` places there for the open. A failed undo never
  *  fails the open: an accepted reopen must not be replaced by a new session over it. On `signal`
  *  abort — before the call, while the hook places its file, or while the open runs — the open is
  *  abandoned and the undo still runs, so a wedged start releases its folder slot instead of
- *  blocking later opens in the same folder. */
+ *  blocking later opens in the same folder. A hooked open that only hits the timeout is reported
+ *  as a provider request timeout, which the reopen path must not replace with a new session. */
 export async function withAcpSessionOpen<T>(
   launch: Pick<AcpInstructionsLaunch, 'aroundSessionOpen'>,
   cwd: string,
   open: () => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs: number = ACP_SESSION_OPEN_TIMEOUT_MS
 ): Promise<T> {
-  const bounded = AbortSignal.any([
-    signal ?? new AbortController().signal,
-    AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
-  ])
+  const bounded = launch.aroundSessionOpen
+    ? AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(timeoutMs)])
+    : signal
   throwIfSignalAborted(bounded)
+  // The bound fired, not the caller's own cancel: report a branded timeout.
+  const rethrow = (error: unknown): never => {
+    if (bounded?.aborted && !signal?.aborted) {
+      throw new AcpRequestTimeoutError('session open', timeoutMs)
+    }
+    throw error
+  }
   const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, bounded))
   let undo: (() => Promise<void>) | undefined
   try {
@@ -74,13 +84,15 @@ export async function withAcpSessionOpen<T>(
       (late) => late?.().catch(() => undefined),
       () => undefined
     )
-    throw error
+    return rethrow(error)
   }
   try {
     const opening = open()
     // Keep a rejection of the abandoned open from surfacing as unhandled.
     opening.catch(() => undefined)
     return await waitForPromiseWithSignal(opening, bounded)
+  } catch (error) {
+    return rethrow(error)
   } finally {
     await undo?.().catch((error: unknown) => {
       console.warn('[acp] removing what a session open placed failed', error)

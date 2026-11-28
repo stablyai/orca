@@ -24,7 +24,8 @@ const header = (agentName: string) =>
 const BLOCK_START = '<!-- orca:begin -->'
 const BLOCK_END = '<!-- orca:end -->'
 
-const VIBE_AGENT_NAME = 'Mistral Vibe'
+/** The agent name folder-context files use for Mistral Vibe. */
+export const VIBE_AGENT_NAME = 'Mistral Vibe'
 
 /** For Mistral Vibe, the range of a file that is exactly Orca's header line, a blank line and
  *  Orca's block — nothing else. Only that range is ever replaced or removed, and the file is
@@ -37,8 +38,30 @@ function vibeOwnedRange(existing: string): { start: number; end: number } | null
   if (!existing.startsWith(prefix)) {
     return null
   }
-  const range = orcaBlockRange(existing)
-  return range && existing.slice(0, range.start) === prefix ? { start: 0, end: range.end } : null
+  // Owned only when the whole file is the header plus complete block pairs (stacked blocks
+  // included) and nothing else; any other layout is a user's file.
+  let offset = prefix.length
+  let end = 0
+  for (;;) {
+    const range = firstOrcaBlockRange(existing.slice(offset))
+    if (!range) {
+      break
+    }
+    end = offset + range.end
+    offset = end + (/^\r?\n/.exec(existing.slice(end))?.[0].length ?? 0)
+  }
+  return end > 0 && existing.slice(offset).trim() === '' ? { start: 0, end } : null
+}
+
+/** The first begin/end marker pair of `text`, only when it starts at index 0. */
+function firstOrcaBlockRange(text: string): { start: number; end: number } | null {
+  const marks = [...text.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)]
+  const begin = marks.findIndex((mark, i) => mark[1] === 'begin' && marks[i + 1]?.[1] === 'end')
+  if (begin === -1 || marks[begin].index !== 0) {
+    return null
+  }
+  const end = marks[begin + 1]
+  return { start: 0, end: end.index + end[0].length }
 }
 
 /** Whether the file is one Orca wrote for `agentName`. */

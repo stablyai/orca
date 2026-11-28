@@ -24,7 +24,7 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
-import { numberValue } from '../../parsing/session-scanner-token-values'
+import { vibeMetaFields } from './session-scanner-vibe-meta'
 
 const VIBE_PREVIEW_SCAN_LIMIT = 4096
 
@@ -85,7 +85,8 @@ export async function parseVibeSessionFile(
   if (metaContent !== null && meta === null) {
     throw new AiVaultScanIssueError(aiVaultScanIssueText('sessionMetadataUnreadable'))
   }
-  const sessionId = extractString(meta?.session_id) ?? vibeSessionIdFromDirectory(file.path)
+  const fields = vibeMetaFields(meta ?? {})
+  const sessionId = fields.sessionId ?? vibeSessionIdFromDirectory(file.path)
   if (!sessionId) {
     return null
   }
@@ -95,13 +96,17 @@ export async function parseVibeSessionFile(
     sessionId,
     messages
   })
-  accumulator.title = normalizeTitleText(extractString(meta?.title) ?? '')
-  accumulator.cwd = extractString(asRecord(meta?.environment)?.working_directory)
-  accumulator.branch = extractString(meta?.git_branch)
-  accumulator.model = extractString(asRecord(meta?.config)?.active_model)
-  accumulator.totalTokens = numberValue(asRecord(meta?.stats)?.session_total_llm_tokens)
-  updateTimeline(accumulator, meta?.start_time)
-  updateTimeline(accumulator, meta?.end_time)
+  accumulator.title = fields.title ?? ''
+  accumulator.cwd = fields.cwd
+  accumulator.branch = fields.branch
+  accumulator.model = fields.model
+  accumulator.totalTokens = fields.totalTokens ?? 0
+  if (Number.isFinite(fields.startMs)) {
+    updateTimeline(accumulator, fields.startMs)
+  }
+  if (Number.isFinite(fields.endMs)) {
+    updateTimeline(accumulator, fields.endMs)
+  }
 
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal)
   const lines = createInterface({ input, crlfDelay: Infinity })

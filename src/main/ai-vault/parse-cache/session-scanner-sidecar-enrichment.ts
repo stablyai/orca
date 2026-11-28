@@ -1,13 +1,9 @@
 import { dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
-import { extractString } from '../../../shared/text/trimmed-string'
 import { wslGatedReadFile } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../parsing/session-json-object'
-import { asRecord } from '../parsing/session-record-fields'
-import { timestampMs } from '../parsing/session-record-time'
-import { normalizeTitleText } from '../parsing/session-scanner-text-normalization'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import {
   readCursorChatMeta,
@@ -16,6 +12,7 @@ import {
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { devinSessionsIndexForSidecar } from '../scanners/devin/session-scanner-devin-db'
 import { enrichDroidSessionFromSettings } from '../scanners/droid/session-scanner-droid-settings'
+import { vibeMetaFields } from '../scanners/mistral-vibe/session-scanner-vibe-meta'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
 import type { SessionFileCandidate } from '../session-scanner-types'
 
@@ -178,20 +175,21 @@ async function enrichVibeSessionFromMeta(
   if (!meta) {
     return { session: foldSession, refused: true }
   }
-  const cwd = extractString(asRecord(meta.environment)?.working_directory) ?? foldSession.cwd
-  const startMs = timestampMs(meta.start_time)
-  const endMs = timestampMs(meta.end_time)
-  const tokens = asRecord(meta.stats)?.session_total_llm_tokens
+  const fields = vibeMetaFields(meta)
+  const cwd = fields.cwd ?? foldSession.cwd
   const merged: AiVaultSession = {
     ...foldSession,
-    title: normalizeTitleText(extractString(meta.title) ?? '') || foldSession.title,
+    title: fields.title ?? foldSession.title,
     cwd,
-    branch: extractString(meta.git_branch) ?? foldSession.branch,
-    createdAt: Number.isFinite(startMs) ? new Date(startMs).toISOString() : foldSession.createdAt,
-    updatedAt: Number.isFinite(endMs) ? new Date(endMs).toISOString() : foldSession.updatedAt,
-    model: extractString(asRecord(meta.config)?.active_model) ?? foldSession.model,
-    totalTokens:
-      typeof tokens === 'number' && Number.isFinite(tokens) ? tokens : foldSession.totalTokens
+    branch: fields.branch ?? foldSession.branch,
+    createdAt: Number.isFinite(fields.startMs)
+      ? new Date(fields.startMs).toISOString()
+      : foldSession.createdAt,
+    updatedAt: Number.isFinite(fields.endMs)
+      ? new Date(fields.endMs).toISOString()
+      : foldSession.updatedAt,
+    model: fields.model ?? foldSession.model,
+    totalTokens: fields.totalTokens ?? foldSession.totalTokens
   }
   return {
     session:

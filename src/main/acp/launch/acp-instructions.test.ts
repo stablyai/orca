@@ -1,7 +1,7 @@
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withAcpSessionOpen } from './acp-instructions'
 import { deliverVibeInstructions } from './acp-instructions-vibe'
 import { writeFolderContextFile } from './acp-folder-context-file'
@@ -83,8 +83,11 @@ describe('deliverVibeInstructions', () => {
     const launch = await launchFor('rules')
     const undo = await launch.aroundSessionOpen!(dir)
     await undo()
-    // Only the forged header+block went; the repo's own content survives.
-    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe('precious repo content\n')
+    // The file is not deleted; only Orca's block went, the forged header and repo content stay.
+    const after = await readFile(join(dir, 'AGENTS.md'), 'utf8')
+    expect(after).toContain('precious repo content\n')
+    expect(after).not.toContain('orca:begin')
+    expect(after).not.toContain('rules')
   })
 
   it('serializes opens in nested folders on the shared parent AGENTS.md slot', async () => {
@@ -92,10 +95,11 @@ describe('deliverVibeInstructions', () => {
     await mkdir(sub)
     const first = await launchFor('first rules')
     const undoFirst = await first.aroundSessionOpen!(dir)
+    const secondController = new AbortController()
     try {
       let secondOpened = false
       const second = launchFor('second rules').then(async (launch) => {
-        const undo = await launch.aroundSessionOpen!(sub)
+        const undo = await launch.aroundSessionOpen!(sub, secondController.signal)
         secondOpened = true
         return undo
       })
@@ -106,6 +110,7 @@ describe('deliverVibeInstructions', () => {
       expect(secondOpened).toBe(true)
       await undoSecond()
     } finally {
+      secondController.abort()
       await undoFirst()
     }
   })
@@ -127,6 +132,24 @@ describe('withAcpSessionOpen', () => {
     await undo()
   })
 
+  it('bounds a hung hooked open with the session-open timeout and undoes it', async () => {
+    const launch = await launchFor('rules')
+    const promise = withAcpSessionOpen(
+      launch,
+      dir,
+      () => new Promise<void>(() => {}),
+      undefined,
+      50
+    )
+    // Let the hook place the file, then let the short bound fire.
+    await vi.waitFor(async () => {
+      expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('rules')
+    })
+    await expect(promise).rejects.toThrow('timed out')
+    // The undo ran: the placed file is gone.
+    await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()
+  })
+
   it('releases what the open placed when the signal aborts a hung open', async () => {
     const controller = new AbortController()
     const launch = await launchFor('rules')
@@ -136,8 +159,9 @@ describe('withAcpSessionOpen', () => {
       () => new Promise<void>(() => {}),
       controller.signal
     )
-    // Poll instead of sleeping: wait until the hook has placed the file (or give up).
-    for (let attempt = 0; attempt < 100; attempt++) {
+    // Poll instead of sleeping: wait until the hook has placed the file (generous cap for
+    // stalled CI workers, then the assertion below fails the test rather than hanging).
+    for (let attempt = 0; attempt < 250; attempt++) {
       const placed = await readFile(join(dir, 'AGENTS.md'), 'utf8').then(
         (content) => content.includes('rules'),
         () => false

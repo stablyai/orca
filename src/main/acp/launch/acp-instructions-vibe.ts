@@ -2,10 +2,12 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import {
+  VIBE_AGENT_NAME,
   removeFolderContextFileResolved,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
 import { acquireFolderContextSlotChainResolved } from './acp-folder-context-slots'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 
 // Vibe builds its system prompt from AGENTS.md files at session open (walk-up from the cwd plus
 // $VIBE_HOME/AGENTS.md) and keeps it with the session; new_session discards extra kwargs, so
@@ -20,15 +22,25 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
   launch: async ({ text }) => ({
     aroundSessionOpen: async (cwd, signal) => {
       // One resolution for the whole open, so the slot keys and the write target cannot diverge.
-      const realCwd = await realpath(cwd).catch(() => resolve(cwd))
+      // Every fs call races the signal, so an aborted open is really abandoned, not just unwaited.
+      const realCwd = await waitForPromiseWithSignal(
+        realpath(cwd).catch(() => resolve(cwd)),
+        signal
+      )
       const release = await acquireFolderContextSlotChainResolved(realCwd, 'AGENTS.md', signal)
       try {
         if (text) {
-          await writeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe', text)
+          await waitForPromiseWithSignal(
+            writeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME, text),
+            signal
+          )
         }
         if (
           !text &&
-          !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe'))
+          !(await waitForPromiseWithSignal(
+            removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME),
+            signal
+          ))
         ) {
           throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
         }
@@ -38,9 +50,10 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
       }
       return async () => {
         try {
+          // The undo never races the signal: after an abort it must still run to completion.
           if (
             text &&
-            !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe'))
+            !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME))
           ) {
             throw new Error('the Mistral Vibe block in AGENTS.md could not be removed')
           }
