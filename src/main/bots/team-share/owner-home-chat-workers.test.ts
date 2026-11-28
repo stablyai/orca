@@ -4,11 +4,12 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
 import { structuredAgentSessionCreateFingerprint } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { seedFinishedTurn } from './seed-finished-turn.test-support'
 import { sessionCreator, startWorker } from './home-worker-start.test-support'
-import { C, O, rig, settleTeammateRig, stubUserData } from './teammate-tabs.test-support'
+import { C, O, rig, settleTeammateRig, stubUserData, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(settleTeammateRig)
 
@@ -94,4 +95,51 @@ it('lands the workers of a chat a teammate creates in their Home in their own li
   expect(r.mine().chats).toEqual([created, worker])
   expect(await r.hostChats()).toEqual([O])
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
+})
+
+/** A chat attached at a location the caller names, as a phone's create and `agentSession.ensure`
+ *  send it, signed as the client signs it. */
+function attachAt(sessionId: string, workspaceId: string) {
+  const fields = {
+    location: { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'folder' },
+    provider: 'codex',
+    agent: 'codex',
+    accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+    runtimeKind: 'native',
+    providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` }
+  }
+  const payloadFingerprint = computeAgentSessionPayloadFingerprint({
+    method: 'agentSession.attach',
+    sessionId,
+    fields: { ...fields, expectedRuntimeFence: null }
+  })
+  return {
+    envelope: {
+      sessionId,
+      clientOperationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`,
+      expectedRuntimeFence: null,
+      payloadFingerprint
+    },
+    ...fields
+  }
+}
+
+it('stamps a teammate’s chat attached at a location they name, so its workers land in their list', async () => {
+  const r = await rig()
+  await r.reveal('owner-desk', O)
+  stubUserData()
+
+  for (const method of ['agentSession.create', 'agentSession.ensure']) {
+    const chat = randomUUID()
+    // The rig runs no agent, so the attach ends refused once its chat is founded; the chat stays.
+    await r.call('mate-desk', method, attachAt(chat, r.workspace))
+    expect(r.host.deps.store.getRecord(chat)?.location.workspaceId, method).toBe(r.workspace)
+    expect(readBotConversationActsFor(r.runtime, chat)?.actsFor, method).toMatchObject([
+      { kind: 'person', source: 'orca', userId: TEAMMATE.accountId }
+    ])
+    expect(r.host.isSessionTabVisible(chat), method).toBe(false)
+    const worker = (await startWorker(r, sessionCreator(chat))).sessionId
+    expect(r.mine().chats, method).toContain(worker)
+    expect(await r.hostChats(), method).toEqual([O])
+  }
 })
