@@ -6,13 +6,27 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botItemLastRead, showBotItem } from '@/components/bots/items/use-bot-items'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 
+const pendingReads = new Map<string, Promise<BotItem | null>>()
+
 function readItem(bot: BotRef, uid: string): Promise<BotItem | null> {
-  return showBotItem(bot, uid, { newest: true })
+  const key = `${bot.hostId}:${bot.id}:${uid}`
+  const pending = pendingReads.get(key)
+  if (pending) {
+    return pending
+  }
+  const read = showBotItem(bot, uid, { newest: true })
     .then((page) => page.item)
     .catch((error: unknown) => {
       console.warn('[bots] items: reading a chip’s item failed', error)
       return null
     })
+  pendingReads.set(key, read)
+  void read.then(() => {
+    if (pendingReads.get(key) === read) {
+      pendingReads.delete(key)
+    }
+  })
+  return read
 }
 
 type Fetched = { key: string; item: BotItem | null }

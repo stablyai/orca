@@ -126,6 +126,43 @@ export const chipIgnoresLateRead = defineFixture({
   }
 })
 
+let readCount = 0
+function stubCountedReads(): void {
+  readCount = 0
+  stubBots([chipBot], undefined, {
+    results: { 'bots.items.owner.show': { item: liveItem('done'), events: [] } },
+    record: ({ method }) => {
+      if (method === 'bots.items.owner.show') {
+        readCount += 1
+      }
+    }
+  })
+}
+
+const secondAsked: BotItemNoteView = { ...asked, noteId: 'asked-live-2' }
+export const chipSharesReads = defineFixture({
+  width: 680,
+  store: { activeWorktreeId: chipWorkspace },
+  setup: stubCountedReads,
+  render: () => (
+    <div className="bg-chat-pane p-4">
+      <span data-orca-read-count>{readCount}</span>
+      <NativeChatBotItemNoteRow note={asked} timestamp={at} />
+      <NativeChatBotItemNoteRow note={secondAsked} timestamp={at} />
+    </div>
+  ),
+  interact: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const mounted = readCount
+    emitBotsChangedWindowEvent('local', { botIds: [chipBot.id], kinds: ['items'] })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const label = document.querySelector('[data-orca-read-count]')
+    if (label) {
+      label.textContent = `${mounted} then ${readCount}`
+    }
+  }
+})
+
 const noticeResult: BotItemShow = { item: liveItem('needs_you'), events: [] }
 export const chipUpdatesOnNotice = defineFixture({
   width: 680,
