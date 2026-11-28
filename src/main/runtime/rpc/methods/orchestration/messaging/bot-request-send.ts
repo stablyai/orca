@@ -39,6 +39,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
+import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
@@ -178,6 +179,8 @@ async function admitBotRequestMail(
       "A group's bots answer in the group's own chats, so send it again without --chat new."
     )
   }
+  // Kept by uid: an item's number reads as a different item on a paired computer.
+  const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
@@ -190,7 +193,7 @@ async function admitBotRequestMail(
           }
         }
       : {}),
-    ...(params.item ? { item: params.item } : {}),
+    ...(item ? { item: item.uid } : {}),
     ...botRequestSender(acting.bot, args.pairedSender),
     ...(acting.worker ? { fromWorker: true } : {}),
     toBotId: target.id,

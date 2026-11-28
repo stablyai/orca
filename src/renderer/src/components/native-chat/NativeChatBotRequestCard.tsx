@@ -52,11 +52,11 @@ function useOutcome(
     answer: null,
     mailIds: []
   })
-  const settled = reading.outcome === 'answered' && reading.answer !== null
   const { hostId } = bot
-  // An answer or a dropped request lands as that bot's chat changes, so each change rereads it.
+  // An answer or a dropped request lands as that bot's chat changes, so each change rereads it; an
+  // answered one too, since a result can follow the acceptance.
   useEffect(() => {
-    if (settled || !messageId) {
+    if (!messageId) {
       return
     }
     let live = true
@@ -73,7 +73,7 @@ function useOutcome(
     return () => {
       live = false
     }
-  }, [hostId, messageId, status, bot.paused, bot.chatSessionId, settled])
+  }, [hostId, messageId, status, bot.paused, bot.chatSessionId])
   return reading
 }
 

@@ -38,7 +38,8 @@ function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
- *  a late one after Orca said it couldn't still stands. Null for a second answer. */
+ *  a late one after Orca said it couldn't still stands. Null for a later reply, which still reaches
+ *  the asker but leaves the outcome as it was. */
 export function recordBotAnswer(
   this: OrchestrationDb,
   messageId: string

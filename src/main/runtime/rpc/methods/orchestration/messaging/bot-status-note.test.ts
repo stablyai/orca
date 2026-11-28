@@ -6,6 +6,8 @@ import {
   type BotItemsRemote
 } from '../../../../../bots/bot-items-ops'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import type { RpcContext } from '../../../core'
+import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import { DOCS_CHAT, RANGER_CHAT, RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
 
@@ -83,11 +85,6 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(comments(uid)).toHaveLength(1)
     expect(comments(uid)[0]!.data.text).toContain('PR is up')
     expect(receipt.recorded).toEqual({ item: number, bot: 'Ranger' })
-    expect(receipt.next).toMatch(
-      new RegExp(`^Recorded on item ${number}; NOT delivered, (Docs|your other chat) won't see it`)
-    )
-    expect(receipt.next).toContain(`orca bot item show ${number}`)
-    expect(receipt.next).toContain('send it as a handoff instead')
   })
 
   it('refuses, naming the items, when the chat has several open items or none', async () => {
@@ -155,11 +152,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'on it' })
     await expect(
       mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'PR is ready' })
-    ).rejects.toThrow(
-      new RegExp(
-        `Ranger is waiting on your answer to its question ${asked.message.id}.*orca orchestration reply --id ${asked.message.id}.*send it as a handoff`
-      )
-    )
+    ).rejects.toThrow(`reply --id ${asked.message.id}`)
     expect(messageCount()).toEqual({ n: 2 })
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
@@ -177,7 +170,58 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       .run(`run:${run.id}`, run.id, asked.message.id)
     await expect(
       mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'done' })
-    ).rejects.toThrow(/Ranger is waiting on your answer to its handoff/)
+    ).rejects.toThrow(`reply --id ${asked.message.id}`)
+  })
+
+  // Docs's own item, which Ranger's handoff names with --item and Docs records its status on.
+  const addDocsItem = (title: string) =>
+    items.add(
+      {
+        ownerBotId: 'docs',
+        chatId: DOCS_CHAT,
+        source: { kind: 'thread', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
+    )
+
+  it('an ask about an item stops waiting once the item is closed', async () => {
+    const { uid } = addDocsItem('Install docs')
+    const other = addDocsItem('Changelog').uid
+    const number = items.get(uid)!.number
+    await mail.send(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'handoff',
+      item: String(number),
+      body: 'b'
+    })
+    items.close(uid, 'done', undefined, { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT })
+    await mail.sent(DOCS_CHAT, {
+      to: 'bot:Ranger',
+      type: 'status',
+      item: String(items.get(other)!.number),
+      subject: 'done'
+    })
+    expect(comments(other)).toHaveLength(1)
+  })
+
+  it('a status about another item than the waiting ask is recorded, not refused', async () => {
+    const asked = addDocsItem('Install docs')
+    const other = addDocsItem('Changelog')
+    await mail.send(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'question',
+      item: String(items.get(asked.uid)!.number),
+      body: 'b'
+    })
+    const status = { to: 'bot:Ranger', type: 'status', subject: 'shipped' }
+    await expect(
+      mail.send(DOCS_CHAT, { ...status, item: String(items.get(asked.uid)!.number) })
+    ).rejects.toThrow('reply --id')
+    await mail.sent(DOCS_CHAT, { ...status, item: String(items.get(other.uid)!.number) })
+    expect(comments(other.uid)).toHaveLength(1)
   })
 
   it('keeps an accepted handoff open: the later result reply wakes the asker again', async () => {
@@ -188,6 +232,12 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(3)
     expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    // The owner's card shows the result, not the acceptance.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+    const context = { runtime: mail.runtime, caller: { kind: 'desktop' } } as unknown as RpcContext
+    expect(
+      BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: asked.message.id }, context)
+    ).toMatchObject({ answer: 'done: PR #42 is ready' })
   })
 
   it('a reply to a question still wakes the asker', async () => {

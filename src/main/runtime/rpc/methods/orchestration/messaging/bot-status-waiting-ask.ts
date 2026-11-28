@@ -6,14 +6,13 @@ import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 
 /** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
  *  reports hours later. */
 export const BOT_ASK_WAIT_HOURS = 24
-
-const CANDIDATES = 10
 
 type Ask = { id: string; purpose: string; record: string }
 
@@ -47,10 +46,9 @@ function recentAsks(
             OR (m.to_handle = 'run:' || m.run_id AND EXISTS (
               SELECT 1 FROM run_coordinator_handles h
                WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?)))))
-        ORDER BY m.sequence DESC
-        LIMIT ?`
+        ORDER BY m.sequence DESC`
     )
-    .all(askerBotId, askedBotId, `-${BOT_ASK_WAIT_HOURS} hours`, chats, chats, CANDIDATES)
+    .all(askerBotId, askedBotId, `-${BOT_ASK_WAIT_HOURS} hours`, chats, chats)
     .flatMap((row) =>
       typeof row.id === 'string' &&
       typeof row.purpose === 'string' &&
@@ -61,21 +59,14 @@ function recentAsks(
 }
 
 /** The item an ask is about: the one `bot item add --for` made, or the one `send --item` named. */
-async function askItemClosed(store: BotItemsRemote, ask: Ask): Promise<boolean> {
-  const uid = itemUidOfRequest(ask.id)
-  let number: unknown
+function askItemUid(ask: Ask): string | null {
   try {
     const parsed: unknown = JSON.parse(ask.record)
-    number = parsed && typeof parsed === 'object' && 'item' in parsed ? parsed.item : undefined
+    const item = parsed && typeof parsed === 'object' && 'item' in parsed ? parsed.item : null
+    return itemUidOfRequest(ask.id) ?? (typeof item === 'string' ? item : null)
   } catch {
-    number = undefined
+    return itemUidOfRequest(ask.id)
   }
-  const item = uid
-    ? await store.get(uid)
-    : typeof number === 'string' && /^\d+$/.test(number)
-      ? await store.byNumber(Number(number))
-      : null
-  return item ? !isOpenBotItemStatus(item.status) : false
 }
 
 /** Refuses a status from the asked bot while `askerName`'s ask to this chat still waits. */
@@ -84,11 +75,21 @@ export async function assertNoWaitingAsk(
   store: BotItemsRemote,
   asker: { id: string; name: string },
   askedBotId: string,
-  sessionId: string
+  sessionId: string,
+  /** The item the status names: a status about another item than the ask's doesn't answer it. */
+  namedItem: BotItemRecord | null
 ): Promise<void> {
   for (const ask of recentAsks(db, asker.id, askedBotId, sessionId)) {
-    if (await askItemClosed(store, ask)) {
-      continue
+    const uid = askItemUid(ask)
+    if (uid) {
+      if (namedItem && namedItem.uid !== uid) {
+        continue
+      }
+      // A deleted item is as closed as a done one.
+      const item = await store.get(uid)
+      if (!item || !isOpenBotItemStatus(item.status)) {
+        continue
+      }
     }
     throw new OrchestrationError(
       'bot_ask_waiting',

@@ -15,6 +15,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
+import { resolveItem } from '../../bots-items-write-support'
 import {
   creatorSession,
   refuse,
@@ -115,14 +116,12 @@ export async function statusNoteInstead(
   }
   // Cross-bot only: a bot's own chats ask each other all day, and a relay between them is a handoff.
   if (target.id !== bot.id) {
+    const store = runtime.botItems.store()
+    const named = mail.params.item
+      ? await resolveItem(store, mail.params.item).catch(() => null)
+      : null
     const asker = { id: target.id, name: target.name }
-    await assertNoWaitingAsk(
-      runtime.getOrchestrationDb(),
-      runtime.botItems.store(),
-      asker,
-      bot.id,
-      sessionId
-    )
+    await assertNoWaitingAsk(runtime.getOrchestrationDb(), store, asker, bot.id, sessionId, named)
   }
   const receipt = await recordBotStatusNote(runtime, { ...acting, bot, sessionId }, target, {
     ...mail.params,
