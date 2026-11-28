@@ -1,11 +1,15 @@
 import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runtime-pty-controller'
-import { guardDesktopSurface, guardWindowRelays, type WindowRelayLists } from './window-relay-guard'
+import {
+  guardDesktopSurface,
+  guardWindowRelays,
+  setWindowPtyRelayLists,
+  type WindowRelayLists
+} from './window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
-import { teammateListHoldsPane } from '../../session-tabs/restoration/status-pane-placement'
 
 /** A workspace, or a terminal whose tabs' workspace is its holder's list. */
 export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
@@ -15,6 +19,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     const lists = this.windowRelayLists()
     this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
     setRuntimeDesktopSurfaceGate(notifier ? (surface) => guardDesktopSurface(surface, lists) : null)
+    setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
       this.repositoryForkBackfill.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
@@ -37,9 +42,11 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     return this.ptysById.get(ptyId)
   }
 
-  /** Whether a teammate's own workspace lists a pane, for a status no live terminal places. */
-  teammateListHoldsPane(paneKey: string): boolean {
-    return teammateListHoldsPane(this.store, paneKey)
+  protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+
+  /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
+  ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
+    return this.getPtyRecordForPaneKey(paneKey)
   }
 
   protected countTerminalSideEffectConsumingClientEventListeners(): number {

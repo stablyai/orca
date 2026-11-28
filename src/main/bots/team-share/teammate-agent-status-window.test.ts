@@ -16,8 +16,6 @@ import { registerAgentHookHandlers } from '../../ipc/agent-hooks/agent-hooks'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   clearMigrationUnsupportedPty,
   setMigrationUnsupportedPty
@@ -205,31 +203,22 @@ it('keeps a teammate’s agent terminal and its launch recipe off the owner’s 
   }
 })
 
-it('drops a persisted status only when a teammate’s list holds its pane, and keeps every owner’s', async () => {
+it('keeps every owner’s status, and drops a teammate’s by its workspace, its pane’s terminal or its id', async () => {
   const r = await rig()
+  startTerminalsOnTheHost(r, (ptyId) => void r.runtime.onPtyExit(ptyId, 0))
+  const matesTerminal = await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   const LEAF = '0f8fad5b-d9cb-469f-a165-70867728950e'
-  // A teammate's terminal saved in their own workspace, restored with no process.
-  r.profile.setWorkspaceSession(
-    {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: {
-        [K]: [
-          {
-            id: 'mate-saved',
-            ptyId: null,
-            worktreeId: K,
-            title: 'Terminal 1',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      }
-    },
-    TEAM
-  )
+  // Their terminal ended: the provider let go of its pane, the runtime keeps its record.
+  Object.assign(r.runtime['ptysById'].get(matesTerminal.ptyId)!, {
+    tabId: matesTerminal.tabId,
+    paneKey: matesTerminal.paneKey
+  })
+  await r.runtime.onPtyExit(matesTerminal.ptyId, 0)
+  paneKeyPtyId.clear()
+  // A pane the provider still binds to a teammate's terminal the runtime no longer knows.
+  paneKeyPtyId.set(`mate-gone:${LEAF}`, `${K}@@serve-${LEAF}`)
   registerAgentHookHandlers(r.runtime)
   const row = (paneKey: string, worktreeId?: string) => ({
     paneKey,
@@ -247,10 +236,10 @@ it('drops a persisted status only when a teammate’s list holds its pane, and k
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pull reads only these fields.
     [
       ...owners,
-      // A teammate's, saved across a restart: their terminal's hook names the Home it ran in.
-      row(`mate-saved:${LEAF}`, r.workspace),
-      row('mate-saved:1', r.workspace),
-      row(`mate-tab:${LEAF}`, K)
+      // A teammate's, filed under their own workspace as it arrived.
+      row(`mate-tab:${LEAF}`, K),
+      row(matesTerminal.paneKey),
+      row(`mate-gone:${LEAF}`)
     ] as unknown as ReturnType<typeof agentHookServer.getStatusSnapshot>
   )
 
@@ -344,4 +333,21 @@ it('renames a teammate’s live terminal by its tab in their own workspace', asy
     customTitle: 'Build'
   })
   expect(pty.manualTitle).toBe('Build')
+})
+
+it('closes a teammate’s live terminal tab by its handle in their own workspace', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r, (ptyId) => void r.runtime.onPtyExit(ptyId, 0))
+  const matesTerminal = await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  expect((await r.list('mate-desk')).tabs.map((tab) => tab.id)).toContain(matesTerminal.id)
+  const owner = await besideOwnersWindow(r)
+  try {
+    await r.runtime.closeTerminalTab(matesTerminal.terminal)
+    await chatTabCommandsSettled()
+    expect((await r.list('mate-desk')).tabs.map((tab) => tab.id)).not.toContain(matesTerminal.id)
+    expect(owner.probe.relays).toEqual([])
+  } finally {
+    owner.close()
+  }
 })

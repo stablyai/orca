@@ -1,38 +1,36 @@
 // The one rule for which agent statuses the owner's window hears, pushed or pulled: a teammate's own
-// terminal in a shared agent's Home reports to their own devices, never to the owner's window or the
-// paired clients it relays to. Every other status is the owner's.
+// terminal in a shared agent's Home is filed under their own workspace and reports to their own
+// devices, never to the owner's window or the paired clients it relays to. Every other status is the
+// owner's.
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { windowOwns } from '../../runtime/session-tabs/person/person-workspace-target'
-import { isOwnerPty } from '../../runtime/terminal/records/pty-audience'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
 export type OwnerWindowAgentStatusRuntime = {
-  ptyRecordOf(ptyId: string): Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined
-  teammateListHoldsPane(paneKey: string): boolean
+  ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null
 }
 
-/** A status names its workspace, its pane, or a terminal (named, or bound to the pane by the
- *  provider, which a tab close outlives): the terminal's list decides while it lives, else whether a
- *  teammate's list holds the pane. A host with no runtime has no teammates. */
+/** A status names its workspace (a row is filed under its terminal's as it arrives), its terminal,
+ *  or its pane: the terminal bound to it now, or kept after it ended. Any of them a teammate's keeps
+ *  it from the window, by the guard's own rule for terminals (`windowHearsPty`). */
 export function ownerWindowShowsAgentPane(
   runtime: Partial<OwnerWindowAgentStatusRuntime> | null | undefined,
   identity: { paneKey?: string; ptyId?: string; worktreeId?: string }
 ): boolean {
-  if (!runtime?.ptyRecordOf || !runtime.teammateListHoldsPane) {
-    return true
-  }
   if (identity.worktreeId && !windowOwns(identity.worktreeId)) {
     return false
   }
-  const ptyId = identity.ptyId ?? (identity.paneKey ? getPtyIdForPaneKey(identity.paneKey) : null)
-  const pty = ptyId ? runtime.ptyRecordOf(ptyId) : undefined
-  if (pty && ptyId) {
-    return isOwnerPty(ptyId, pty)
-  }
-  return !identity.paneKey || !runtime.teammateListHoldsPane(identity.paneKey)
+  const { paneKey } = identity
+  const ptyIds = [
+    identity.ptyId,
+    paneKey ? getPtyIdForPaneKey(paneKey) : null,
+    paneKey ? runtime?.ptyOfStatusPane?.(paneKey)?.ptyId : null
+  ]
+  return ptyIds.every((ptyId) => !ptyId || windowHearsPty(ptyId))
 }
 
-/** Whether the owner's window hears a terminal's migration notice. */
+/** Whether the owner's window hears a terminal's migration notice, or its clear. */
 export function ownerWindowHearsMigrationNotice(
   runtime: Partial<OwnerWindowAgentStatusRuntime> | null | undefined,
   entry: { ptyId: string; worktreeId?: string; tabId?: string; leafId?: string; paneKey?: string }

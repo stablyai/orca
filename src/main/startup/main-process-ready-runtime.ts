@@ -31,6 +31,7 @@ import {
 } from '../core-desktop/desktop-core-composition'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -103,7 +104,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startUsageBackend,
     getDesktopWindowStatus,
     sendTerminalSideEffects: (batch) => {
-      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+      if (state.mainWindow && !state.mainWindow.isDestroyed() && windowHearsPty(batch.ptyId)) {
         state.mainWindow.webContents.send('pty:sideEffect', batch)
       }
     },
