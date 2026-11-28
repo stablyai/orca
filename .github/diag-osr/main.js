@@ -1,5 +1,8 @@
 const { app, BrowserWindow } = require('electron')
 const mode = process.env.REPRO_MODE || 'all'
+app.commandLine.appendSwitch('disable-dev-shm-usage')
+app.disableHardwareAcceleration()
+app.commandLine.appendSwitch('disable-gpu')
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     show: false,

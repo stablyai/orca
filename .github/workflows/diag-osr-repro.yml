@@ -23,7 +23,7 @@ jobs:
           cp .github/diag-osr/main.js /tmp/e/main.js
           cd /tmp/e
           M='${{ matrix.mode }}'
-          for i in 1 2 3 4 5 6; do
+          for i in 1 2 3 4 5 6 7 8; do
             case "$M" in
               nocast-captures-only) export REPRO_MODE=nocast REPRO_NORESIZE=1 ;;
               *) export REPRO_MODE="$M" ;;
