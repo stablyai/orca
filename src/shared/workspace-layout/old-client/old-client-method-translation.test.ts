@@ -1,24 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { MoveTab } from '../../rpc-contract/session-tabs/session-tabs-schemas-params'
-import { TerminalCreateParams } from '../../rpc-contract/terminal/terminal-unary-params'
-import {
-  translateSessionTabMove,
-  translateTerminalCreate,
-  type MethodTranslation
-} from './old-client-method-translation'
-import { translateUpdatePaneLayout } from './old-client-pane-layout-translation'
+import { translateSessionTabMove, type MethodTranslation } from './old-client-method-translation'
 import { terminalRowId } from './old-client-session-row-ids'
 import { projectSessionTabs } from './old-client-session-tabs-projection'
-import {
-  build,
-  terminalTab,
-  testContext,
-  WS
-} from '../commands/workspace-layout-command.test-fixture'
+import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
 import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
-const NEW_LEAF = '99999999-9999-4999-8999-999999999999'
 const NO_VIEW = { groups: {}, panes: {}, editorDrafts: {} }
 const NO_FACTS = { tabLabels: {}, terminalRows: {}, browserTabs: {} }
 
@@ -53,149 +41,6 @@ function commandsOf(translation: MethodTranslation): LayoutCommand[] {
   }
   return translation.commands
 }
-
-/** `terminal.create` as an old desktop's pane transport sends it, parsed as today. */
-function createParams(fields: { tabId?: string; leafId?: string; title?: string }) {
-  return TerminalCreateParams.parse({
-    worktree: `id:${WS}`,
-    focus: false,
-    presentation: 'background',
-    ...fields
-  })
-}
-
-describe('translateTerminalCreate', () => {
-  it('starts a pane the model already has', () => {
-    const { model, tabA, leafA } = setup()
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: tabA, leafId: leafA }))
-    ).toEqual({
-      ok: true,
-      commands: [{ type: 'startPane', workspace: WS, paneKey: `${tabA}:${leafA}` }]
-    })
-  })
-
-  it('splits a tab the model has for a pane it does not, keeping the sent pane id', () => {
-    const { ctx, model, tabA, leafA } = setup()
-    const commands = commandsOf(
-      translateTerminalCreate(model, WS, createParams({ tabId: tabA, leafId: NEW_LEAF }))
-    )
-    expect(commands).toEqual([
-      {
-        type: 'splitPane',
-        workspace: WS,
-        tabId: tabA,
-        leafId: leafA,
-        direction: 'vertical',
-        newLeafId: NEW_LEAF
-      }
-    ])
-    expect(terminalTab(build(ctx, commands, model).model, tabA).panes.root).toEqual({
-      type: 'split',
-      direction: 'vertical',
-      first: { type: 'leaf', leafId: leafA },
-      second: { type: 'leaf', leafId: NEW_LEAF }
-    })
-  })
-
-  it('places the new pane where the desktop drew it once its tree arrives', () => {
-    const { ctx, model, tabA, leafA } = setup()
-    const split = build(
-      ctx,
-      commandsOf(
-        translateTerminalCreate(model, WS, createParams({ tabId: tabA, leafId: NEW_LEAF }))
-      ),
-      model
-    ).model
-    // The desktop split down, not right.
-    const drawn = {
-      type: 'split' as const,
-      direction: 'horizontal' as const,
-      ratio: 0.5,
-      first: { type: 'leaf' as const, leafId: leafA },
-      second: { type: 'leaf' as const, leafId: NEW_LEAF }
-    }
-    const translation = translateUpdatePaneLayout(
-      WS,
-      split.workspaces[WS]!,
-      terminalTab(split, tabA),
-      {
-        root: drawn
-      }
-    )
-    expect(translation.structureRefused).toBe(false)
-    expect(terminalTab(build(ctx, translation.commands, split).model, tabA).panes.root).toEqual(
-      drawn
-    )
-  })
-
-  it('creates a tab with unused ids', () => {
-    const { model } = setup()
-    expect(
-      translateTerminalCreate(
-        model,
-        WS,
-        createParams({ tabId: 'tab-new', leafId: NEW_LEAF, title: 'api' })
-      )
-    ).toEqual({
-      ok: true,
-      commands: [
-        {
-          type: 'createTerminalTab',
-          workspace: WS,
-          tabId: 'tab-new',
-          leafId: NEW_LEAF,
-          title: 'api'
-        }
-      ]
-    })
-  })
-
-  it.each([
-    ['no ids (CLI, orchestration)', {}],
-    ['a tab id alone', { tabId: 'tab-new' }],
-    ['a pane id that is not a UUID', { tabId: 'tab-new', leafId: 'pane:1' }],
-    ['a web surface tab id', { tabId: 'web-terminal-surface-1', leafId: NEW_LEAF }]
-  ])('mints ids for %s, as allocateTerminalPaneIdentity does', (_, fields) => {
-    const { model } = setup()
-    expect(translateTerminalCreate(model, WS, createParams(fields))).toEqual({
-      ok: true,
-      commands: [{ type: 'createTerminalTab', workspace: WS }]
-    })
-  })
-
-  it('refuses a pane id another tab holds, and a tab id that is not a terminal', () => {
-    const { model, tabA, leafB, browser } = setup()
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: tabA, leafId: leafB }))
-    ).toEqual({
-      ok: false,
-      code: 'invalid_params'
-    })
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: 'tab-new', leafId: leafB }))
-    ).toEqual({ ok: false, code: 'invalid_params' })
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: browser, leafId: NEW_LEAF }))
-    ).toEqual({ ok: false, code: 'invalid_params' })
-  })
-
-  it('creates into a workspace the model does not have yet', () => {
-    const { model } = setup()
-    expect(
-      translateTerminalCreate(
-        model,
-        'repo-2::/w',
-        createParams({ tabId: 'tab-new', leafId: NEW_LEAF })
-      )
-    ).toEqual({
-      ok: true,
-      commands: [
-        { type: 'createTerminalTab', workspace: 'repo-2::/w', tabId: 'tab-new', leafId: NEW_LEAF }
-      ]
-    })
-  })
-})
 
 describe('session.tabs.move translation', () => {
   function groupOrder(model: WorkspaceLayoutModel, groupId: string) {

@@ -2,21 +2,11 @@
 // Translate old method params to pure layout commands; handlers resolve selectors/handles, apply changes and shape compatible replies.
 
 import type { RuntimeMobileSessionTabMove } from '../../remote-runtime/session-graph/runtime-session-contracts'
-import { isTerminalLeafId } from '../stable-pane-id'
-import { isValidHostTerminalTabId } from '../terminal-surfaces/terminal-tab-id'
 import { resolveSessionTabRow } from './old-client-session-tab-rows'
 import { tabOrderAnchor } from '../tab-groups/tab-order'
-import {
-  collectLayoutLeafIdsInOrder,
-  layoutContainsLeafId
-} from '../terminal-topology/terminal-pane-tree'
 import type { ProjectedSessionTabs } from './old-client-session-tabs-projection'
 import type { LayoutCommand, LayoutRefusalCode } from '../workspace-layout-command-types'
-import {
-  paneKeyOf,
-  type WorkspaceLayout,
-  type WorkspaceLayoutModel
-} from '../workspace-layout-model'
+import type { WorkspaceLayout } from '../workspace-layout-model'
 
 /** Preserve session.tabs.move error codes for older clients. */
 export type SessionTabMoveErrorCode =
@@ -33,66 +23,6 @@ const refused = (code: LayoutRefusalCode | SessionTabMoveErrorCode): MethodTrans
   ok: false,
   code
 })
-
-/** Honor older desktops’ drawn tab/leaf IDs: start existing panes, split new panes into existing tabs, or create unused tabs.
- * Mint missing/malformed IDs like allocateTerminalPaneIdentity. */
-export function translateTerminalCreate(
-  model: WorkspaceLayoutModel,
-  workspaceKey: string,
-  params: { tabId?: string; leafId?: string; title?: string }
-): MethodTranslation {
-  const create = (ids: { tabId?: string; leafId?: string }): MethodTranslation =>
-    to({
-      type: 'createTerminalTab',
-      workspace: workspaceKey,
-      ...ids,
-      ...(params.title ? { title: params.title } : {})
-    })
-  const tabId = params.tabId?.trim()
-  const { leafId } = params
-  if (!tabId || !isValidHostTerminalTabId(tabId) || !leafId || !isTerminalLeafId(leafId)) {
-    return create({})
-  }
-  const workspace = model.workspaces[workspaceKey]
-  const target = workspace ? resolveSessionTabRow(workspace, tabId)?.tab : undefined
-  if (target && target.kind !== 'terminal') {
-    return refused('invalid_params')
-  }
-  if (target && layoutContainsLeafId(target.panes.root, leafId)) {
-    return to({
-      type: 'startPane',
-      workspace: workspaceKey,
-      paneKey: paneKeyOf(target.entityId, leafId)
-    })
-  }
-  // Pane ids are unique in the partition: one named elsewhere is not this pane.
-  if (paneIdInUse(model, leafId)) {
-    return refused('invalid_params')
-  }
-  if (!target) {
-    return create({ tabId, leafId })
-  }
-  // The desktop later sends updatePaneLayout to move this pane to its drawn position.
-  const besideLeafId = collectLayoutLeafIdsInOrder(target.panes.root).at(-1)
-  return besideLeafId
-    ? to({
-        type: 'splitPane',
-        workspace: workspaceKey,
-        tabId: target.id,
-        leafId: besideLeafId,
-        direction: 'vertical',
-        newLeafId: leafId
-      })
-    : refused('pane_not_found')
-}
-
-function paneIdInUse(model: WorkspaceLayoutModel, leafId: string): boolean {
-  return Object.values(model.workspaces).some((workspace) =>
-    workspace.tabs.some(
-      (tab) => tab.kind === 'terminal' && layoutContainsLeafId(tab.panes.root, leafId)
-    )
-  )
-}
 
 /** Validate reorders against the client’s projected group and retain unseen tabs’ places, then translate to moves. */
 export function translateSessionTabMove(
