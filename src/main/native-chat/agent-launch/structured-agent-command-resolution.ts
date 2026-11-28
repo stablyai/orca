@@ -1,5 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
+import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -25,10 +25,7 @@ import {
   guestNativePathEnv,
   resolveGuestNativeProgram
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
-import {
-  isManagedAgentCli,
-  managedAgentCommand
-} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -48,8 +45,9 @@ export function assertStructuredAgentResolutionCurrent(
   }
 }
 
+/** `antigravityChatAuth` picks the home a host backend launches agy in. */
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth'>
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
@@ -73,7 +71,8 @@ function resolveOverride(
   return command && plan
     ? {
         command,
-        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath)
+        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
+        program: plan.program
       }
     : null
 }
@@ -81,8 +80,8 @@ function resolveOverride(
 export type StructuredAgentCommand = {
   command: string
   prefixArgs: string[]
-  /** The user's Command setting as written; absent for the stock CLI. */
-  configured?: string
+  /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
+  configuredProgram?: string
 }
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
@@ -98,9 +97,7 @@ export function resolveStructuredAgentCommand(
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
     // The user's own install wins; Orca's copy serves hosts that have none.
     const managed =
-      isManagedAgentCli(agent) && (resolved === null || !isAbsolute(resolved))
-        ? managedAgentCommand(agent)
-        : null
+      resolved === null || !isAbsolute(resolved) ? managedAgentCommandFor(agent) : null
     if (managed) {
       return { command: managed, prefixArgs: [] }
     }
@@ -129,7 +126,11 @@ export function resolveStructuredAgentCommand(
         )
       : refusal
   }
-  return { ...invocation, configured }
+  const { program, ...resolved } = invocation
+  return {
+    ...resolved,
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+  }
 }
 
 export type ProgramSearch<T> = {
