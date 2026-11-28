@@ -94,6 +94,7 @@ test('a restored terminal starts at its last known size before a window attaches
           })
           .toBeGreaterThan(linesAtQuit + 5)
         beforeWindow = readSizes(programLog)
+          .slice(linesAtQuit)
           .filter((line) => line.paneKey === programPane)
           .map((line) => line.size)
       }
