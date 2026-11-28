@@ -50,7 +50,7 @@ export function TaskPageListBands({
   const { taskSourceRepoContexts } = groups.taskHosts
   const { accountBackedTaskSourceHostId } = groups.sourceHosts
   const showContext =
-    taskSource === 'github' || taskSource === 'gitlab'
+    taskSource === 'github' || taskSource === 'gitlab' || taskSource === 'gitea'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
       : accountBackedTaskSourceHostId !== 'local'
   return (
