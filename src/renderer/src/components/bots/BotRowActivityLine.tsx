@@ -242,11 +242,19 @@ export function BotRowLineView({
   /** Before the text: a paired server's host pill, as a remote workspace's second line has. */
   leading?: React.ReactNode
 }): React.JSX.Element {
+  // Its color follows the row's state (main.css).
+  const needsYou = !down && line?.kind === 'needYouElsewhere'
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
-      <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
+      <span
+        data-bot-needs-you={needsYou ? '' : undefined}
+        className={cn(
+          'min-w-0 flex-1 truncate',
+          needsYou ? 'font-medium' : unread && 'text-foreground'
+        )}
+      >
         <BotRowLineText line={line} fallback={fallback} now={now} down={down} quietPlace />
       </span>
     </div>

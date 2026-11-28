@@ -3395,6 +3395,24 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 30%, transparent);
 }
 
+/* A bot row's Needs you line: the accent, or the ink measured for the row's state where the accent
+   can't be read on it (sidebar-needs-you-text.ts). Order matters: later states win. */
+[data-bot-needs-you] {
+  color: var(--bot-needs-you-ink-idle, var(--agent-question-text));
+}
+
+.worktree-sidebar-card-hover:hover [data-bot-needs-you] {
+  color: var(--bot-needs-you-ink-hover, var(--agent-question-text));
+}
+
+[data-worktree-card-selected]:not([data-worktree-card-active]) [data-bot-needs-you] {
+  color: var(--bot-needs-you-ink-selected, var(--agent-question-text));
+}
+
+[data-worktree-card-surface][data-worktree-card-active] [data-bot-needs-you] {
+  color: var(--bot-needs-you-ink-active, var(--agent-question-text));
+}
+
 /* Why: the brighter border carries the selected state; a translucent wash keeps
    card text legible instead of lifting the surface toward the foreground color. */
 [data-worktree-family-segment='primary'],

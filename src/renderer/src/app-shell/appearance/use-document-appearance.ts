@@ -18,9 +18,12 @@ import {
 } from '../../lib/editor/appearance/code-editor-theme'
 import { browserColorProbe } from './plugin-theme-tokens'
 import {
+  resolveLeftSidebarStyleVariables,
   TINTED_HOST_PILL_OUTLINE_MIX_TOKEN,
   tintedSidebarHostPillOutlineMix
 } from './left-sidebar-appearance'
+import { paintNeedsYouInks } from './sidebar-needs-you-text'
+import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import { useCodeEditorThemeStore } from '../../store/appearance/code-editor-theme'
 import { useAppThemePaint } from './use-app-theme-paint'
 import {
@@ -123,6 +126,16 @@ export function useDocumentAppearance(): void {
       root.style.setProperty(TINTED_HOST_PILL_OUTLINE_MIX_TOKEN, `${outlineMix}%`)
     }
   }, [appTheme, ready, theme, dark, sidebarTint])
+
+  const cardV2 = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsWorktreeCardV2
+  )
+  useEffect(() => {
+    if (theme) {
+      paintNeedsYouInks(resolveLeftSidebarStyleVariables(sidebarTint), { dark, cardV2 })
+    }
+  }, [appTheme, ready, theme, dark, sidebarTint, cardV2])
 
   // Why gated: the image only shows through translucent terminals and chats, so otherwise it would
   // cost decode and switch terminals to transparent rendering for nothing.
