@@ -20,7 +20,7 @@ function closedClaude(stderr: string, code: number, stdout = ''): SpawnedSourceC
     exitCode: null,
     signalCode: null,
     kill: () => true,
-    leaderExited: Promise.resolve(),
+    leaderExited: false,
     ready: Promise.resolve(),
     outcomeLost: false
   }) as SpawnedSourceControlAgentProcess
