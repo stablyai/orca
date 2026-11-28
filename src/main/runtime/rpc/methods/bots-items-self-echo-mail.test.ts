@@ -28,6 +28,8 @@ const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const SIBLING = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
 const THREAD = '2b86d615-52cf-490c-9514-563960ec11d0'
 const OTHER_BOT_CHAT = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
+// A chat whose record is gone: its item mail falls back to Home Chat.
+const GONE = '0f4b1c9e-2f6a-4d1b-9c55-7a3e5f0d8b21'
 
 const BOT_ID = 'repair-bot'
 const OTHER_BOT_ID = 'review-bot'
@@ -35,6 +37,7 @@ const OTHER_BOT_ID = 'review-bot'
 const HOME_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: HOME } as const
 const SIBLING_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: SIBLING } as const
 const THREAD_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: THREAD } as const
+const GONE_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: GONE } as const
 const OTHER_BOT_ACTOR = { kind: 'bot', botId: OTHER_BOT_ID, chatId: OTHER_BOT_CHAT } as const
 const OWNER_ACTOR = { kind: 'owner' } as const
 
@@ -87,6 +90,7 @@ async function createRig() {
         const title = chatTitles.get(sessionId)
         const record = agentSessionRecordFixture({
           sessionId,
+          provider: 'codex',
           ...(title ? { conversationName: title } : {}),
           location: { workspaceId }
         })
@@ -126,6 +130,7 @@ async function createRig() {
             const entry = records.get(HOME)!
             const updated = agentSessionRecordFixture({
               sessionId: HOME,
+              provider: 'codex',
               conversationName: 'Home Chat',
               providerContextBoundary: {
                 operationId: 'context-rotated',
@@ -177,6 +182,7 @@ async function createRig() {
     ({
       getOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
+      publishStructuredAgentSessionTab: async () => {},
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
       },
@@ -497,5 +503,66 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     await rig.restart()
     expect(rig.items.owedMail(0).mails).toEqual([])
     expect(await rig.readNotes(HOME)).toHaveLength(1)
+  })
+})
+
+describe('sendBotItemMail for a withdrawn question', () => {
+  it("wakes the item's own chat, and nothing when its mail lands in the chat that withdrew it", async () => {
+    const rig = await createRig()
+    const askOn = (chatId: string, by: typeof THREAD_ACTOR | typeof GONE_ACTOR) => {
+      const { uid } = rig.items.add(
+        {
+          ownerBotId: BOT_ID,
+          chatId,
+          source: { kind: 'thread', title: 'Support Thread' },
+          title: 'Review PR #51618',
+          status: 'working',
+          links: []
+        },
+        by
+      )
+      rig.items.set(
+        uid,
+        {
+          status: 'needs_you',
+          comment: 'agy printed "Please sign in", so the review is held.',
+          ask: { questions: [{ prompt: 'Can you sign in to Antigravity?', options: [] }] }
+        },
+        by
+      )
+      return uid
+    }
+    const withdrawFromHome = (uid: string) =>
+      rig.items.withdrawAsk(
+        uid,
+        rig.items.get(uid)!.questionEvent!,
+        'Antigravity is signed in again.',
+        HOME_ACTOR
+      )
+
+    // Its chat is alive: the thread chat wakes to pick the held work back up.
+    const live = askOn(THREAD, THREAD_ACTOR)
+    withdrawFromHome(live)
+    const [toThread] = rig.items.owedMail(0).mails
+    expect(await sendBotItemMail(rig.runtime, toThread!)).toBe(true)
+    rig.items.markMailSent(toThread!.changes.map(({ event }) => event.id))
+    expect(rig.mail.getMessageById(botItemMailId(toThread!.id))?.to_handle).toBe(
+      `orca_session_id:${THREAD}`
+    )
+    expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
+
+    // Its chat is gone, so its mail falls back to Home Chat, the chat that withdrew it: no wake,
+    // replayed after a restart as on the first send.
+    const orphan = askOn(GONE, GONE_ACTOR)
+    withdrawFromHome(orphan)
+    const [toHome] = rig.items.owedMail(0).mails
+    expect(await sendBotItemMail(rig.runtime, toHome!)).toBe(true)
+    expect(rig.mail.getMessageById(botItemMailId(toHome!.id))).toBeUndefined()
+    await rig.restart()
+    const [replayed] = rig.items.owedMail(0).mails
+    expect(replayed?.id).toBe(toHome!.id)
+    expect(await sendBotItemMail(rig.runtime, replayed!)).toBe(true)
+    expect(rig.mail.getMessageById(botItemMailId(replayed!.id))).toBeUndefined()
+    expect(rig.wakes).toHaveLength(1)
   })
 })

@@ -1,6 +1,10 @@
 // A bot takes back its open question by the ask id `orca bot item show` prints: only that
 // question, only while it is still open, with one plain reason; the item's own chat wakes to pick
 // its work up.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it } from 'vitest'
 import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
 import { botItemEventId } from '../../shared/bots/bot-items'
@@ -18,10 +22,14 @@ const OWNER: BotItemOwnerActor = { kind: 'owner' }
 const REASON = 'Antigravity is signed in again.'
 
 const stores: BotItemsStore[] = []
-afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  stores.splice(0).forEach((store) => store.dispose())
+  cleanups.splice(0).forEach((cleanup) => cleanup())
+})
 
-function rig() {
-  const store = BotItemsStore.open(':memory:')
+function rig(path = ':memory:') {
+  const store = BotItemsStore.open(path)
   stores.push(store)
   const item = () =>
     store.add(
@@ -188,4 +196,61 @@ it("wakes the item's own chat when another chat of the bot withdrew its question
   const owedBefore = store.owedMail(0).mails.length
   store.withdrawAsk(here, hereAsk, REASON, THREAD, NOW + MIN)
   expect(store.owedMail(0).mails).toHaveLength(owedBefore)
+})
+
+it('refuses a closed item as a question no longer open, after ownership, and changes nothing', () => {
+  const { store, item, ask } = rig()
+  const uid = item()
+  const askId = ask(uid)
+  store.close(uid, 'done', undefined, THREAD, undefined, NOW + MIN)
+  const before = { row: store.get(uid), events: store.events(uid, 0, 200) }
+  expect(() => store.withdrawAsk(uid, askId, REASON, OTHER_BOT, NOW + 2 * MIN)).toThrow(
+    expect.objectContaining({ code: 'not_owner' })
+  )
+  expect(() => store.withdrawAsk(uid, askId, REASON, THREAD, NOW + 2 * MIN)).toThrow(
+    expect.objectContaining({ code: 'question_closed' })
+  )
+  expect(store.get(uid)).toEqual(before.row)
+  expect(store.events(uid, 0, 200)).toEqual(before.events)
+})
+
+it('never lets a late reply to a withdrawn or replaced question answer the newer one', () => {
+  const { store, item, ask } = rig()
+  const late = (uid: string, toAsk: number) =>
+    expect(() =>
+      store.ownerComment(uid, 'Signed in', OWNER, [], NOW + 9 * MIN, undefined, toAsk)
+    ).toThrow(expect.objectContaining({ code: 'item_changed' }))
+
+  const withdrawn = item()
+  const first = ask(withdrawn)
+  store.withdrawAsk(withdrawn, first, REASON, THREAD, NOW + MIN)
+  const newer = ask(withdrawn, NOW + 2 * MIN, 'Use the Gemini CLI instead of agy?')
+  const before = store.events(withdrawn, 0, 200)
+  late(withdrawn, first)
+  expect(store.get(withdrawn)).toMatchObject({ status: 'needs_you', questionEvent: newer })
+  expect(store.events(withdrawn, 0, 200)).toEqual(before)
+
+  const replaced = item()
+  const old = ask(replaced)
+  const current = ask(replaced, NOW + MIN, 'Use the Gemini CLI instead of agy?')
+  late(replaced, old)
+  expect(store.get(replaced)).toMatchObject({ status: 'needs_you', questionEvent: current })
+})
+
+it('keeps `bot item show` read-only inside its snapshot: the open ask is kept before it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-withdraw-show-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bot-items.sqlite')
+  const { store, item, ask } = rig(path)
+  const uid = item()
+  const askId = ask(uid)
+  const file = new DatabaseSync(path)
+  cleanups.unshift(() => file.close())
+  const kept = () => file.prepare('SELECT ask FROM item_waiting_asks WHERE item_uid = ?').get(uid)
+  // Writes never keep the waiting ask, so the first show finds none and works it out.
+  expect(kept()).toBeUndefined()
+  expect(store.showRows(uid, 0, 100).rows.openAsks[uid]).toBe(botItemEventId(askId))
+  // Kept outside the snapshot, it survives the snapshot's rollback: the next show reads it.
+  expect(kept()).toMatchObject({ ask: askId })
+  expect(store.showRows(uid, 0, 100).rows.openAsks[uid]).toBe(botItemEventId(askId))
 })
