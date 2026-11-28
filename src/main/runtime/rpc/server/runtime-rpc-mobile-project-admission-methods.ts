@@ -7,7 +7,6 @@ export const MOBILE_PROJECT_ADMISSION_RPC_METHODS = [
   'repo.create',
   'repo.defaultCreateParent',
   // Also admits agent.launch's create-folder-workspace target (agent-launch-target-authorization.ts).
-  'folderWorkspace.create',
-  // Read-only: the group's setup policy and trust, which the create form asks about before running it.
-  'projectGroup.checkHooks'
+  // The host checks the group's setup trust itself and reports a script it skipped.
+  'folderWorkspace.create'
 ] as const
