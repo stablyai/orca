@@ -401,7 +401,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
         onRepoChange={(repo) => selectRepo(repo, true)}
-        onGroupChange={groupPick.pick}
+        onGroupChange={(picked) => {
+          // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
+          composer.handleClearSmartNameSelection()
+          groupPick.pick(picked)
+        }}
         onAgentChange={(agent) => {
           agentSelection.setAgentOverridden(true)
           agentSelection.setSelectedAgent(agent)

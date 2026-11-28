@@ -40,5 +40,10 @@ export function useHostProjectGroups(
       live = false
     }
   }, [active, hosts])
-  return groups.hosts === hosts ? groups.list : []
+  // While a changed host list rereads, groups on hosts still offered stay, so a picked group doesn't blink out.
+  return groups.hosts === hosts
+    ? groups.list
+    : groups.list.filter((entry) =>
+        hosts.some((host) => host.key === entry.host.key && host.client === entry.host.client)
+      )
 }
