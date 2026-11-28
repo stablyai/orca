@@ -94,10 +94,11 @@ export function commitLayoutCommand(
 ): DurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = hostIds.map((hostId) => changeIn(hostId, command, context, run.live))
   const routed = changes[0]?.change.value
-  if (!routed) {
-    return { value: { ok: false, code: 'workspace_not_found' }, persist: false }
+  // A refusal writes nothing and names no workspace, so readers reload nothing.
+  if (!routed?.ok) {
+    return { value: routed ?? { ok: false, code: 'workspace_not_found' }, persist: false }
   }
-  const effects = routed.ok ? changes[0]!.change.effects : undefined
+  const effects = changes[0]!.change.effects
   // Stop first so refusal retains the pane; failed writes restore bindings for the next spawn to replace.
   if (effects?.stopPtyIds.length && run.stopBeforeWrite?.(effects.stopPtyIds) === false) {
     return { value: { ok: false, code: 'pane_already_bound' }, persist: false }
@@ -105,7 +106,11 @@ export function commitLayoutCommand(
   if (effects) {
     run.noteEffects?.(effects)
   }
-  return written(routed, routed.ok ? changes.filter(({ change }) => change.value.ok) : [], context)
+  return written(
+    routed,
+    changes.filter(({ change }) => change.value.ok),
+    context
+  )
 }
 
 /** Any partition refusal prevents the whole write. */

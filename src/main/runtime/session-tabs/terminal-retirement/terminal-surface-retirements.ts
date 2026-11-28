@@ -90,7 +90,12 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     }
     try {
       // Write only if dirty; earlier/concurrent exits may already have persisted retirement.
-      await this.store.runDurableMutation(() => ({ value: undefined, persist: 'if-dirty' }))
+      // The staged writes published their own workspaces; this only makes them durable.
+      await this.store.runDurableMutation(() => ({
+        value: undefined,
+        persist: 'if-dirty',
+        writtenHostIds: []
+      }))
     } catch (error) {
       console.error('[runtime] terminal retirement is not yet durable:', error)
     }
