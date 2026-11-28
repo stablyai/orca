@@ -168,7 +168,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
     // creator before the chat exists (whom a bot chat acts for, a worker's Run), never the new
     // chat's own stamp, and no one when the creator cannot say.
     const source =
-      /^(callerTabPerson\(\w+\.callerScope\)|closeTarget\.person|callerTabPerson\(callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|HOST_STATE_PERSON|'no-one'|workerTabPerson\(|chatPerson$|input\.background \? 'no-one' : actsForTabPerson\(|(prepared\.)?tab\.person|args\.person|input\.person|options\.person|opts\.person|caller\.person)/
+      /^(callerTabPerson\(\w+\.callerScope\)|closeTarget\.person|callerTabPerson\(callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|HOST_STATE_PERSON|'no-one'|workerTabPerson\(|person === 'no-one' \? runtime\.chatTabPeople\(sessionId\) : \[person$|chatPerson$|input\.background \? 'no-one' : actsForTabPerson\(|(prepared\.)?tab\.person|args\.person|input\.person|options\.person|opts\.person|caller\.person)/
     const calls = files.flatMap(({ file, text }) =>
       [...text.matchAll(writes)].flatMap((match) => {
         const at = match.index + match[0].length
