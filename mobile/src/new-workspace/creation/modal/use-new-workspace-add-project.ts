@@ -30,10 +30,17 @@ export function useNewWorkspaceAddProject(args: {
   // Servers are asked whether they take projects only once Add project opens, not on every form.
   const [opened, setOpened] = useState(false)
   // The relay feed rebuilds its label map every poll; an equal one keeps the hosts as they are.
-  const labelsKey = useMemo(
-    () => [...args.hostLabelById].map(([id, name]) => `${id}\t${name}`).join('\n'),
-    [args.hostLabelById]
-  )
+  // Hidden, the key stays put and keeps the last map: nothing reads the labels then.
+  const labelsKey = useMemo(() => {
+    if (!args.visible) {
+      return ''
+    }
+    let key = ''
+    for (const [id, name] of args.hostLabelById) {
+      key += `${id}\t${name}\n`
+    }
+    return key
+  }, [args.hostLabelById, args.visible])
   const serverLabels = useKeptByKey(labelsKey, args.hostLabelById)
   const hosts = useProjectAdmissionHosts({
     client: args.client,
