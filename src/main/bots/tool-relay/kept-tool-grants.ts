@@ -45,8 +45,8 @@ export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null 
 }
 
 /** A daemon start keeps some agent's grants: every start's front is served, once per run. */
-export function serveKeptToolGrants(): void {
-  if (!config) {
+export function serveKeptToolGrants(listed?: Iterable<{ toolGrants?: true }>): void {
+  if (!config || (listed && ![...listed].some((info) => info.toolGrants))) {
     return
   }
   serving ??= import('./bot-tool-relay')

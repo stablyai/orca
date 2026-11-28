@@ -289,9 +289,7 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   }
   const listing = await listProviderRelayInstance(client, identity.launchNonce)
   // An agent this start keeps carries a tool grant: its front is served from now on.
-  if ([...(listing?.values() ?? [])].some((info) => info.toolGrants)) {
-    serveKeptToolGrants()
-  }
+  serveKeptToolGrants(listing?.values() ?? [])
   return listing !== null
 }
 
