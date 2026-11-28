@@ -9,6 +9,8 @@ import { runProcess } from '@orca/process-host'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotItem, BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { LinearRun } from './bot-automation-eval-linear'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import { buildBotPreamble } from '../../main/bots/bot-preamble'
@@ -19,6 +21,20 @@ import type { EvalGithub } from './bot-automation-eval-gh'
 import type { BotLookState } from '../../main/bots/bot-look-around-state'
 
 export type EvalAgent = 'claude' | 'codex'
+
+/** A seeded item. Absent fields read as a Home Chat item at version 1, In progress, with no ask. */
+export type EvalItem = {
+  number: number
+  title: string
+  description?: string
+  status?: BotItemStatus
+  /** The chat it belongs to: a thread's chat for work started there. */
+  chat?: BotItem['chat']
+  links?: BotItem['links']
+  version?: number
+  /** The open question, as `set --ask` left it. */
+  ask?: BotItemAsk
+}
 
 export type EvalHostState = {
   bots: (Pick<
@@ -105,8 +121,8 @@ export type EvalHostState = {
   artifactSharing?: 'on' | 'off'
   /** The answer surface refuses files, so no attachment posts. */
   filesRefused?: true
-  /** The bot's open items, by number, that `bot item comment` reaches. */
-  items?: { number: number; title: string }[]
+  /** The bot's open items, by number, that `bot item show|list|comment|set` reach; `set` writes back. */
+  items?: EvalItem[]
   /** The GitHub repository each project tracks, by project id. */
   githubRepos?: Record<string, { id: number; fullName: string }>
   /** The owner's `gh` (signed in unless `signedOut`), and whether `orca linear` has no login or key. */

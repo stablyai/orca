@@ -11,7 +11,7 @@ import {
 import { webhookRuleId } from '../../shared/connector-webhook-contract'
 import { nextAutomationOccurrenceAfter } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
 import { refusedCommand } from './bot-automation-eval-refusals'
 import {
@@ -244,9 +244,20 @@ async function serveWithRecord(method: string, params: Record<string, unknown>):
   return result
 }
 
-RuntimeClient.prototype.call = async function call<TResult>(method: string, params?: unknown) {
+RuntimeClient.prototype.call = async function call<TResult>(
+  method: string,
+  params?: unknown,
+  options?: RuntimeCallOptions
+) {
+  // A request selection reads status.get first and sends the params it picks from that status, as
+  // the CLI's transports do (connection/transport.ts), so a capability preflight runs here too.
+  const selection = options?.requestSelection
+  const sent = selection
+    ? selection.paramsForStatus(await serveWithRecord('status.get', {}))
+    : params
+  selection?.onDispatch?.()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI sends object params or none.
-  const result = await serveWithRecord(method, (params ?? {}) as Record<string, unknown>)
+  const result = await serveWithRecord(method, (sent ?? {}) as Record<string, unknown>)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in answers in each method's shape.
   return { id: 'eval', ok: true, result: result as TResult, _meta: { runtimeId: 'eval' } }
 }

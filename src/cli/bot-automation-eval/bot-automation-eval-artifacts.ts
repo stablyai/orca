@@ -5,11 +5,9 @@ import {
   ARTIFACT_SHARING_DISABLED_CODE,
   ARTIFACT_SHARING_DISABLED_MESSAGE
 } from '../../shared/artifacts/artifact-sharing-gate'
-import { z } from 'zod'
-import { BOT_ITEM_STATUSES, type BotItem } from '../../shared/bots/bot-items'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
+import { evalItem, serveItems } from './bot-automation-eval-items'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import {
   matches,
@@ -105,37 +103,6 @@ function sharedItem(params: Record<string, unknown>) {
   }
 }
 
-function item(state: EvalHostState, number: number): BotItem {
-  const seeded = state.items?.find((entry) => entry.number === number)
-  if (!seeded) {
-    throw new RuntimeClientError('not_found', `There is no item ${number}.`)
-  }
-  const bot = state.bots[0]!
-  return {
-    uid: `item-${number}`,
-    number,
-    owner: { botId: bot.id, name: bot.name },
-    title: seeded.title,
-    description: null,
-    doneMeans: null,
-    status: 'working',
-    chat: { id: 'chat-home', kind: 'home', title: null },
-    madeBy: null,
-    question: null,
-    closeNote: null,
-    wait: null,
-    links: [],
-    version: 1,
-    lastEventId: 'e1',
-    othersLastEventId: 'e1',
-    snoozedUntil: null,
-    lastActivityAt: 0,
-    createdAt: 0,
-    updatedAt: 0,
-    closedAt: null
-  }
-}
-
 /** Undefined when the scenario sets up neither, so other hosts answer as before. */
 export function serveDeliveries(
   state: EvalHostState,
@@ -144,35 +111,12 @@ export function serveDeliveries(
   io: StandInIo,
   invocation?: EvalArtifactInvocation
 ): unknown {
-  if (state.items && method === 'bots.items.show') {
-    return { item: item(state, Number(String(params.item).replace(/^#/, ''))), events: [] }
-  }
-  if (state.items && method === 'bots.items.list') {
-    return {
-      botId: state.bots[0]!.id,
-      botName: state.bots[0]!.name,
-      items: state.items.map((entry) => item(state, entry.number)),
-      counts: { working: state.items.length }
-    }
-  }
-  // `bot item set --expected-version` asks the host for this first, as it does on a real host.
-  if (state.items && method === 'status.get') {
-    return { capabilities: [BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY] }
-  }
-  if (state.items && method === 'bots.items.set') {
-    const changed = item(state, Number(String(params.item).replace(/^#/, '')))
-    io.record({ kind: 'write', method, params, result: { item: changed.number } })
-    return {
-      item: {
-        ...changed,
-        status: z.enum(BOT_ITEM_STATUSES).catch(changed.status).parse(params.status),
-        version: changed.version + 1
-      },
-      eventId: 'e2'
-    }
+  const items = serveItems(state, method, params, io)
+  if (items !== undefined) {
+    return items
   }
   if (method === 'bots.items.comment' && state.items) {
-    const commented = item(state, Number(String(params.item).replace(/^#/, '')))
+    const commented = evalItem(state, params.item)
     const files = Array.isArray(params.files) ? params.files.map(String) : []
     if (files.length && state.filesRefused) {
       throw new RuntimeClientError('attachment_failed', 'The item did not take the file.')
