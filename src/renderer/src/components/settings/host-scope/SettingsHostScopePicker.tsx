@@ -67,12 +67,15 @@ export function SettingsHostScopePicker({
       disabled: true
     })
   }
+  // A narrow trigger truncates the host name; keep the full name in the tooltip and accessible name.
+  const selectedLabel = options.find((option) => option.value === value)?.label
+  const fullName = typeof selectedLabel === 'string' ? selectedLabel : undefined
   return (
-    <div className="flex min-w-0 items-center text-settings-detail">
+    <div className="flex min-w-0 items-center text-settings-detail" title={fullName}>
       <span className="sr-only">{label}</span>
       <SettingsSearchableSelect
         compact
-        ariaLabel={label}
+        ariaLabel={fullName ? `${label}: ${fullName}` : label}
         value={value}
         groups={[{ key: 'settings-hosts', options }]}
         searchPlaceholder={t(
