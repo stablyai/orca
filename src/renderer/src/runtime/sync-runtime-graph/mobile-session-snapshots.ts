@@ -10,11 +10,8 @@ import {
 } from './graph-state'
 import {
   buildMobileSessionWorktreeInputs,
-  getOpenFileIndexes,
-  excludeCrossPlacedEditorFiles
+  mobileSessionPublicationInputs
 } from './mobile-session-inputs'
-import { getEditorDraftVersionByFileId } from './sync-projections'
-import { getMobileTerminalTheme } from './mobile-terminal-theme'
 import {
   isMobilePublishableBrowserWorkspace,
   isMobilePublishableOpenFile,
@@ -43,25 +40,6 @@ import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { MobileSessionPublicationInputs } from './types'
-
-export function mobileSessionPublicationInputs(
-  state: AppState,
-  systemPrefersDark = getSystemPrefersDark()
-): MobileSessionPublicationInputs & {
-  openFileIndexes: ReturnType<typeof excludeCrossPlacedEditorFiles>
-} {
-  return {
-    browserTabsByWorktree: state.browserTabsByWorktree ?? {},
-    openFileIndexes: excludeCrossPlacedEditorFiles(
-      getOpenFileIndexes(state.openFiles),
-      state.unifiedTabsByWorktree
-    ),
-    editorDraftVersionByFileId: getEditorDraftVersionByFileId(state.editorDrafts, state.openFiles),
-    generatedTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
-    terminalTheme: getMobileTerminalTheme(state, systemPrefersDark)
-  }
-}
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,

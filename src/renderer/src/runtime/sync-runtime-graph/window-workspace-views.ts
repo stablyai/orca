@@ -2,6 +2,7 @@
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -133,7 +134,7 @@ export function changedWindowWorkspaceViews(
     state.browserAudioMutedTabIds,
     state.nativeChatLaunchDraftByTabId,
     state.repos,
-    state.worktreesByRepo
+    selectWorktreesByRepo(state)
   ]
   const last = graphState.windowViewSources
   // Store slices are replaced, never edited: unchanged slices have no view to send.

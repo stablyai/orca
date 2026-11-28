@@ -10,10 +10,8 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
-import {
-  buildMobileSessionTabSnapshots,
-  mobileSessionPublicationInputs
-} from './mobile-session-snapshots'
+import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
+import { mobileSessionPublicationInputs } from './mobile-session-inputs'
 import { withAcknowledgedBrowserPageInventory } from './browser-page-inventory'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'

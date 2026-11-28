@@ -7,6 +7,9 @@ import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-edito
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync/identity/tracking-mappings'
 import type { AppState } from '@/store/types'
+import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
+import { getEditorDraftVersionByFileId } from './sync-projections'
+import { getMobileTerminalTheme } from './mobile-terminal-theme'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { nativeChatLaunchAgentForLeaf } from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -269,4 +272,23 @@ export function buildMobileLaunchDraftsByPaneKey(args: {
     draftsByPaneKey.set(makePaneKey(terminal.id, ownerLeafId), draft)
   }
   return draftsByPaneKey ?? EMPTY_NARROWED_BY_KEY
+}
+
+export function mobileSessionPublicationInputs(
+  state: AppState,
+  systemPrefersDark = getSystemPrefersDark()
+): MobileSessionPublicationInputs & {
+  openFileIndexes: ReturnType<typeof excludeCrossPlacedEditorFiles>
+} {
+  const browserTabsByWorktree = state.browserTabsByWorktree ?? {}
+  return {
+    browserTabsByWorktree,
+    openFileIndexes: excludeCrossPlacedEditorFiles(
+      getOpenFileIndexes(state.openFiles),
+      state.unifiedTabsByWorktree
+    ),
+    editorDraftVersionByFileId: getEditorDraftVersionByFileId(state.editorDrafts, state.openFiles),
+    generatedTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
+    terminalTheme: getMobileTerminalTheme(state, systemPrefersDark)
+  }
 }
