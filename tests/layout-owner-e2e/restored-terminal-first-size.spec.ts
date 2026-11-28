@@ -111,7 +111,8 @@ test('a restored terminal starts at its last known size before a window attaches
     expect(Object.keys(grids)).toHaveLength(2)
     const rcLine = `echo "$ORCA_PANE_KEY $(stty size)" >> '${shellLog}'\n`
     writeFileSync(path.join(home, '.zshrc'), rcLine)
-    writeFileSync(path.join(home, '.bashrc'), rcLine)
+    // Orca starts Bash as a login shell, which reads only the login files.
+    writeFileSync(path.join(home, '.bash_profile'), rcLine)
     const cold = await session.launch({
       // No window yet: a client reading each terminal makes main start it by itself.
       beforeFirstWindow: async () => {
