@@ -270,6 +270,10 @@ export class RuntimeBrowserCommandTargets {
     }
     try {
       const startedSavedPage = await this.host.serveBrowserTabs?.start(worktreeId, browserPageId)
+      // A start that failed or was cancelled leaves no page; no window holds one either.
+      if (opening && !startedSavedPage) {
+        throw notFound()
+      }
       if (!startedSavedPage) {
         await this.sendActivateView(worktreeId ? { worktreeId, browserPageId } : { browserPageId })
         await waitForTabRegistration(browserPageId)

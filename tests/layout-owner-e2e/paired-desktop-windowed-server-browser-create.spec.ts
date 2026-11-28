@@ -2,7 +2,8 @@
  * A switch-on desktop paired to another switch-on desktop that has its window open (a windowed
  * server) draws that desktop's workspace from its layout frames. A browser tab the paired desktop
  * creates there is written by the server's main before its page answers, under the paired
- * desktop's page id, so the placeholder stays the one tab through later frames on both screens.
+ * desktop's page id, so the placeholder stays the one tab through later frames on both screens,, and
+ * a close from that desktop is gone on both once the server answers.
  *
  * Run (switch-on: ORCA_LAYOUT_OWNER=main in the env):
  *   pnpm exec playwright test tests/layout-owner-e2e/paired-desktop-windowed-server-browser-create.spec.ts \
@@ -34,7 +35,8 @@ function drawnBrowserTabs(page: Page, worktreeId: string): Promise<DrawnBrowserT
 
 async function pairToWindowedServer(
   server: Page,
-  testInfo: Parameters<typeof launchPairedElectronClient>[1]
+  testInfo: Parameters<typeof launchPairedElectronClient>[1],
+  name = 'windowed-server'
 ) {
   const offer = await server.evaluate(() =>
     window.api.mobile.getRuntimePairingUrl({ address: '127.0.0.1', reach: 'this-computer' })
@@ -42,7 +44,7 @@ async function pairToWindowedServer(
   if (!offer.available) {
     throw new Error('the windowed server could not mint a pairing offer')
   }
-  return launchPairedElectronClient({ pairingUrl: offer.pairingUrl }, testInfo, 'windowed-server')
+  return launchPairedElectronClient({ pairingUrl: offer.pairingUrl }, testInfo, name)
 }
 
 async function drawFromFrames(client: PairedElectronClient, worktreeId: string): Promise<void> {
@@ -107,6 +109,20 @@ test.describe('a paired desktop creating a browser tab on a windowed server', ()
       expect((await drawnBrowserTabs(orcaPage, worktreeId!)).map((tab) => tab.id)).toEqual([
         placeholder!.id
       ])
+
+      // Closed from the paired desktop: the server's answer comes once its main dropped the tab,
+      // so no later frame draws it back on either screen.
+      await page.evaluate(
+        (tabId) => window.__store!.getState().closeBrowserTab(tabId),
+        placeholder!.id
+      )
+      await expect.poll(() => drawnBrowserTabs(page, worktreeId!), { timeout: 30_000 }).toEqual([])
+      await expect
+        .poll(() => drawnBrowserTabs(orcaPage, worktreeId!), { timeout: 30_000 })
+        .toEqual([])
+      await serverFrame(worktreeId!)
+      await page.waitForTimeout(2_000)
+      expect(await drawnBrowserTabs(page, worktreeId!)).toEqual([])
     } finally {
       await client.dispose()
     }
