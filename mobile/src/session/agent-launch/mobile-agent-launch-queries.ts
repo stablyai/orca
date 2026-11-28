@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
@@ -123,13 +124,15 @@ export function useMobileAgentLaunchQueries(args: {
   hostId: string
   client: RpcClient | null
   worktreeId: string
+  executionHost?: ExecutionHostId
   hostCapabilities: readonly string[] | null | undefined
   enabled: boolean
   observeLoaded?: boolean
 }): MobileAgentLaunchQueries {
   const { hostId, client, worktreeId, observeLoaded = true } = args
   const queryClient = useQueryClient()
-  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const workspaceExec = useWorkspaceExecutionHost()
+  const exec = args.executionHost ?? workspaceExec ?? 'local'
   const refusesOtherRuntime = hostRefusesOtherRuntimeWorkspace(args.hostCapabilities)
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
   const input = useMemo(() => ({ refusesOtherRuntime }), [refusesOtherRuntime])

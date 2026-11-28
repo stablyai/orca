@@ -14,6 +14,7 @@ import {
 import { newTabAgentOptionsFrom } from './mobile-new-tab-agent-loader'
 import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
 import type { MobileNewTabAgentLoadState } from './mobile-agent-load-state'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentLaunchSurface } from '../../../../src/shared/agent-launch/contracts/agent-launch-surface'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatDefaultSettings } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
@@ -52,6 +53,7 @@ export function useMobileNewTabAgentOptions(args: {
   client: RpcClient | null
   connState: ConnectionState
   hostId: string
+  executionHost?: ExecutionHostId
   hostCapabilities: readonly string[] | null | undefined
   worktreeId: string
   open: boolean
@@ -68,6 +70,7 @@ export function useMobileNewTabAgentOptions(args: {
     hostId,
     client,
     worktreeId: args.worktreeId,
+    executionHost: args.executionHost,
     hostCapabilities: args.hostCapabilities,
     enabled: connected && (open || args.prefetch),
     observeLoaded: open

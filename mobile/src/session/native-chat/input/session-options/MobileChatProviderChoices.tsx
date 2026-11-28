@@ -37,13 +37,15 @@ export function MobileChatProviderChoices({
       })
     | null
   >(null)
-  const { client, sessionId, worktreeId, hostId, selection } = scope
+  const { client, sessionId, worktreeId, hostId, executionHost, hostCapabilities, selection } =
+    scope
   const { options } = useMobileNewTabAgentOptions({
     client,
     hostId,
     worktreeId,
+    executionHost,
     connState: client.getState(),
-    hostCapabilities: status?.hostCapabilities,
+    hostCapabilities: hostCapabilities ?? status?.hostCapabilities,
     open: true,
     prefetch: false
   })

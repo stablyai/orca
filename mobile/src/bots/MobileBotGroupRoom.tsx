@@ -142,12 +142,12 @@ export function MobileBotGroupRoom({
   const provider = useMobileBotGroupProviderPicker({
     client,
     hostId,
+    connected,
     group,
     bots,
     sessions,
     readers,
-    recipientId,
-    selectProvider: support.selectProvider === true
+    recipientId
   })
   const stop = async (botId?: string) => {
     try {
