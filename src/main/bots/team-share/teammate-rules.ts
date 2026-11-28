@@ -47,6 +47,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
@@ -164,6 +165,13 @@ export type TabOwner = 'owner' | 'shared' | TeammateTabListKey
 export type TabListRef = {
   readonly workspaceId: string
   readonly holder: TeammateTabListKey | undefined
+}
+
+/** Whose a list is: a teammate's own workspace (`person:`), or a surface a teammate holds in the
+ *  Home, is that teammate's; the host's list is the owner's. */
+export function tabListPerson(list: TabListRef): TabPerson {
+  const own = parsePersonWorkspaceKey(list.workspaceId)
+  return own ? teammateTabListKey(own) : (list.holder ?? HOST_STATE_PERSON)
 }
 
 export function teammateTabListKey(teammate: TabTeammate): TeammateTabListKey {

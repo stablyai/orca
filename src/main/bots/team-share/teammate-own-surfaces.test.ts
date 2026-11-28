@@ -23,6 +23,7 @@ import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/brows
 import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { installHookStatusSessionTabsRepublish } from '../../agent-hooks/runtime/hook-status-session-tabs-republish'
 import type { AgentHookStatusRowMutation } from '../../agent-hooks/server/server-types'
+import { startTerminalsOnTheHost } from './home-worker-start.test-support'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
@@ -34,26 +35,6 @@ afterEach(async () => {
 })
 
 type Rig = Awaited<ReturnType<typeof rig>>
-
-/** The host's terminals start as the desktop's do: each spawn a live process under the id it was
- *  asked for, else one the daemon names in the workspace, recorded as it starts (before it
- *  registers); a kill its exit. */
-function startTerminalsOnTheHost(r: Rig) {
-  r.runtime['graphStatus'] = 'ready'
-  r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId }) => {
-      const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
-      r.runtime.vouchSpawnedTerminal(id)
-      return { id }
-    },
-    write: () => true,
-    kill: (ptyId) => {
-      void r.runtime.onPtyExit(ptyId, 0)
-      return true
-    },
-    getForegroundProcess: async () => null
-  })
-}
 
 /** Pages as a headless host serves them (orcad's client-page commands, no engine of its own). Set
  *  before the runtime starts, which reads it once. */

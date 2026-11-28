@@ -52,6 +52,11 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     changes: readonly ChatTabChange[]
   ): Promise<void>
   protected abstract emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void
+  abstract getStatusTabList(identity: {
+    paneKey: string
+    worktreeId?: string
+    terminalHandle?: string
+  }): TabListRef | null
 
   declare readonly browserTabCreate: RuntimeEdgeCommandSurface['browserTabCreate']
   declare readonly browserTabClose: RuntimeEdgeCommandSurface['browserTabClose']

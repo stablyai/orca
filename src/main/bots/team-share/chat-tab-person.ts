@@ -24,8 +24,11 @@ import {
   actsForTabPerson,
   botHomeTabPerson,
   HOST_STATE_PERSON,
-  type NewChatTabPerson
+  tabListPerson,
+  type NewChatTabPerson,
+  type TabListRef
 } from './teammate-rules'
+import { isPeerCoordinatorAddress } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
 const MAX_CREATOR_HOPS = 8
 
@@ -38,10 +41,16 @@ export function sharedHomeAgent(worktreeId: string, bots: readonly Bot[]): Bot |
   )
 }
 
-/** A worker's tab in `worktreeId`, for the Run its Dispatch belongs to: the starting chat's person;
- *  a terminal's Run is the owner's own orchestration; a Run no one started is no one's. */
+/** Finds the list a terminal is in, by its handle or pane (`getStatusTabList`). */
+type TerminalTabLists = {
+  getStatusTabList(identity: { paneKey: string; terminalHandle?: string }): TabListRef | null
+}
+
+/** A worker's tab in `worktreeId`, for the Run its Dispatch belongs to: the starting chat's or
+ *  terminal's person, a paired Orca's the owner's; a Run no one started, or whose terminal Orca can
+ *  no longer place, is no one's. */
 export function workerTabPerson(
-  sources: BotConversationActsForSources,
+  sources: BotConversationActsForSources & TerminalTabLists,
   bots: readonly Bot[],
   dispatch: DispatchContextRow | undefined,
   worktreeId: string
@@ -63,7 +72,11 @@ export function workerTabPerson(
     return 'no-one'
   }
   if (root.creator_orca_session_id === null) {
-    return root.creator_handle !== null ? HOST_STATE_PERSON : 'no-one'
+    return root.creator_handle === null
+      ? 'no-one'
+      : isPeerCoordinatorAddress(root.creator_handle)
+        ? HOST_STATE_PERSON
+        : terminalTabPerson(sources, root.creator_handle, root.creator_pane_key)
   }
   return startingChatTabPerson(sources, agent, root.creator_orca_session_id)
 }
@@ -92,7 +105,7 @@ export function startingChatTabPerson(
  *  stamp, whom it was created for: one in an agent's Home that acts for one of its teammates alone
  *  is theirs (their Home Chat, a New chat they started); every other chat is the owner's. */
 export function chatTabPersonOf(
-  sources: BotConversationActsForSources,
+  sources: BotConversationActsForSources & TerminalTabLists,
   bots: readonly Bot[],
   sessionId: string
 ): NewChatTabPerson {
@@ -106,4 +119,14 @@ export function chatTabPersonOf(
     getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
   const bot = bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
   return bot ? botHomeTabPerson(bot.id, botHomeOfChat(sources, bot, sessionId)) : HOST_STATE_PERSON
+}
+
+/** Whose terminal starts a Run: the person of the list it is in (`tabListPerson`). */
+function terminalTabPerson(
+  sources: TerminalTabLists,
+  handle: string,
+  paneKey: string | null
+): NewChatTabPerson {
+  const list = sources.getStatusTabList({ paneKey: paneKey ?? '', terminalHandle: handle })
+  return list ? tabListPerson(list) : 'no-one'
 }

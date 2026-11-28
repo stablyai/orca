@@ -1,7 +1,9 @@
 // A teammate's chats on a shared agent: they reach every one of its chats (teammate-rules.ts, rule 1);
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
 import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
-import { actsForOwner, shareOwnsChat } from '../../../shared/bots/bot-acts-for'
+import { actsForOwner, OWNER_ACTS_FOR, shareOwnsChat } from '../../../shared/bots/bot-acts-for'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { tabListTeammate, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
 import { botChatPerson } from '../../../shared/bots/bot-chat-people'
@@ -28,31 +30,40 @@ export function botShareAsker(
   bot: Pick<Bot, 'shares'>,
   scope: BotShareCallerScope
 ): BotRequestPerson {
+  return botShareAccountAsker(bot, scope.accountId)
+}
+
+function botShareAccountAsker(bot: Pick<Bot, 'shares'>, accountId: string): BotRequestPerson {
   return {
     kind: 'person',
     source: 'orca',
-    userId: scope.accountId,
-    name: botSharePersonName(bot, scope.accountId),
+    userId: accountId,
+    name: botSharePersonName(bot, accountId),
     workspaceId: null,
     role: 'member'
   }
 }
 
-/** A chat a teammate creates in their agent's Home is theirs: whom it acts for is written as it is
- *  created, the one stamp its tab's person is read from (`chatTabPerson`). Written once; an existing
- *  record (a Home Chat's, a New chat's) wins. */
-export async function stampTeammateHomeChat(
-  context: Pick<RpcContext, 'callerScope' | 'runtime'>,
-  worktreeSelector: string,
-  sessionId: string
-): Promise<void> {
-  const scope = botShareScopeOf(context)
-  const bot = scope && context.runtime.bots.list().find((entry) => entry.id === scope.botId)
-  if (scope && bot && (await context.runtime.namesTeammateHome(worktreeSelector, scope))) {
-    context.runtime
-      .getOrchestrationDb()
-      .recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(bot, scope)] })
+/** Whom a person's new chat in an agent's Home acts for, written as it is created, before it
+ *  starts: the owner for his own, a teammate (as their share row names them now) for theirs. It is
+ *  the one stamp its tab's person, and the person of the work it starts, are read from. Any other
+ *  workspace has one list and needs none. */
+export function stampHomeChatActsFor(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'>,
+  workspaceId: string,
+  sessionId: string,
+  person: TabPerson
+): void {
+  const bot = runtime.bots
+    .list()
+    .find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
+  const teammate = person === 'owner' ? null : tabListTeammate(person)
+  if (!bot || (teammate && teammate.botId !== bot.id)) {
+    return
   }
+  runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, {
+    actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
+  })
 }
 
 /** By chat id (its /clear root): the teammate's own when Orca's record says it acts for them alone.

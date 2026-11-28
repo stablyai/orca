@@ -11,11 +11,8 @@ import {
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { showBotSessionTab } from '../bot-session-tab-show'
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
+import { seedFinishedTurn } from './seed-finished-turn.test-support'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   B,
@@ -204,50 +201,6 @@ it('restores a teammate’s chats with nothing sent to the owner and his saved l
   expect(fresh.mine().chats).toEqual([C, B])
   expect(await fresh.hostChats()).toEqual([])
 })
-
-/** A finished turn in `sessionId`'s journal, as its agent's transcript import writes one; returns
- *  the answer's item, the one a fork copies through. */
-async function seedFinishedTurn(r: Rig, sessionId: string): Promise<string> {
-  const record = r.host.deps.store.getRecord(sessionId)!
-  const providerSession = activeProviderContext(record).head!.handle.nativeId
-  const identity = (uuid: string) => ({
-    provider: 'claude' as const,
-    sessionId: providerSession,
-    uuid
-  })
-  const { session } = await openStructuredAgentSessionConversationJournal(
-    r.host.deps,
-    agentSessionConversationView(record)
-  )
-  const fence = record.lease.runtimeFence
-  await session.journal.write({
-    kind: 'epoch-replace',
-    reason: 'legacy_import',
-    fence,
-    items: [
-      {
-        identity: identity('ask'),
-        body: {
-          kind: 'message',
-          role: 'user',
-          blocks: [{ type: 'text', text: 'Plan the sprint' }]
-        },
-        ownerFence: fence
-      },
-      {
-        identity: identity('answer'),
-        body: {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: 'Here it is' }]
-        },
-        ownerFence: fence
-      }
-    ]
-  })
-  await session.journal.close()
-  return agentJournalItemKey(identity('answer'))
-}
 
 // The real fork: create handler, fork intent, the fork's admission against the source's journal,
 // founding and its tab. Only the agent's own copy of its conversation is stood in for.

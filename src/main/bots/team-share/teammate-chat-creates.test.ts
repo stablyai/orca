@@ -2,23 +2,24 @@
 // from its creator: a teammate's (or work a teammate's chat started) lands in their own list only, an
 // unattributed one in no list, and the owner sees nothing of either. The owner's own chats and
 // workers, and the bot's answers to outsiders, land in the owner's tabs as they always did.
-import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { startBotSession } from '../bot-chat-session'
-import { createStructuredWorkerSessionForWorktree } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import { savedIds } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
-import { workerTabPerson } from './chat-tab-person'
+import {
+  bot,
+  hostChatsOf,
+  openTerminal,
+  sessionCreator,
+  startTerminalsOnTheHost,
+  startWorker
+} from './home-worker-start.test-support'
 import { C, O, rig, settleTeammateRig, stubUserData, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(settleTeammateRig)
-
-type Rig = Awaited<ReturnType<typeof rig>>
 
 const SLACK_LINKED_MATE: BotRequestAsker = {
   kind: 'person',
@@ -35,46 +36,6 @@ const SLACK_OUTSIDER: BotRequestAsker = {
   workspaceId: null,
   role: null
 }
-
-const bot = (r: Rig) => r.runtime.bots.list().find((entry) => entry.id === TEAMMATE.botId)!
-
-const sessionCreator = (sessionId: string): DispatchCreator => {
-  if (!isOrcaSessionId(sessionId)) {
-    throw new Error(`not a session id: ${sessionId}`)
-  }
-  return { kind: 'session', orcaSessionId: sessionId }
-}
-
-/** A worker the way a dispatch places it: its Dispatch first, its tab person from that Run. */
-async function startWorker(r: Rig, creator: DispatchCreator, worktreeId = r.workspace) {
-  stubUserData()
-  const db = r.runtime.getOrchestrationDb()
-  const task = db.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
-  const dispatch = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: `pending-${task.id}`,
-    creator,
-    maxDepth: Number.MAX_SAFE_INTEGER
-  })
-  const created = await createStructuredWorkerSessionForWorktree({
-    runtime: r.runtime,
-    worktreeId,
-    agent: 'codex',
-    dispatchId: dispatch.id,
-    effects: [],
-    person: workerTabPerson(r.runtime, r.runtime.bots.list(), dispatch, worktreeId)
-  })
-  // As the start binds its Dispatch to the worker it made.
-  db.db
-    .prepare('UPDATE dispatch_contexts SET assignee_handle = ?, assignee_pane_key = ? WHERE id = ?')
-    .run(created.identity.handle, created.identity.paneKey, dispatch.id)
-  return created.identity
-}
-
-const hostChatsOf = async (r: Rig, worktreeId: string) =>
-  (await r.runtime.listMobileSessionTabs(worktreeId)).tabs.flatMap((tab) =>
-    tab.type === 'agent-session' ? [tab.sessionId] : []
-  )
 
 it('opens a Slack-linked teammate’s bot chat in their own list, its host row unset', async () => {
   const r = await rig()
@@ -189,7 +150,9 @@ it('keeps the owner’s workers in the owner’s tabs: from his Home Chat, elsew
   const fromHome = (await startWorker(r, sessionCreator(ownerChat), r.home)).sessionId
   const elsewhere = (await startWorker(r, sessionCreator(O))).sessionId
   const unstarted = (await startWorker(r, { kind: 'system' })).sessionId
-  const fromTerminal = (await startWorker(r, { kind: 'terminal', handle: 'term_owner' }, r.home))
+  startTerminalsOnTheHost(r)
+  const ownerTerminal = await openTerminal(r, 'owner-desk')
+  const fromTerminal = (await startWorker(r, { kind: 'terminal', handle: ownerTerminal }, r.home))
     .sessionId
   // The owner's Home Chat from before Orca recorded whom a chat acts for.
   r.profile.saveBot({ ...bot(r), chatSessionId: O })
@@ -223,4 +186,24 @@ it('opens the bot’s answers to outsiders in the owner’s tabs, as before', as
   expect(await r.hostChats()).toEqual([unknown, outsider])
   expect(r.mine().chats).toEqual([])
   expect([unknown, outsider].map((id) => r.host.isSessionTabVisible(id))).toEqual([true, true])
+})
+
+it('places a worker a teammate’s own terminal started in the teammate’s own list', async () => {
+  const r = await rig()
+  await r.reveal('owner-desk', O)
+  startTerminalsOnTheHost(r)
+  const terminal = await openTerminal(r, 'mate-desk')
+  let worker = ''
+
+  await ownerUntouchedBy(
+    r,
+    async () => {
+      worker = (await startWorker(r, { kind: 'terminal', handle: terminal })).sessionId
+    },
+    { dispatches: true }
+  )
+
+  expect(r.mine().chats).toEqual([worker])
+  expect(await r.hostChats()).toEqual([O])
+  expect(r.host.isSessionTabVisible(worker)).toBe(false)
 })
