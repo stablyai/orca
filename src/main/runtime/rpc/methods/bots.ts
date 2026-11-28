@@ -27,7 +27,7 @@ import { composioBotsOf } from './bots-composio'
 import { ownerOnly } from './bots-caller-gates'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
+import { BOT_CHATS_METHODS, botChatsSummary, callerIsHomeChat, readBotChats } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -92,8 +92,10 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+  // /clear roots come from the session records, which open lazily.
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
-  if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
+  if (caller && callerBot && (callerBot.id !== bot.id || !callerIsHomeChat(caller, bot))) {
     throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
   }
   // Its old Chat's queued messages move over; bot requests it never read are dropped.

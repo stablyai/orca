@@ -13,7 +13,7 @@ import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-sess
 import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
+import { nameNewHome } from './bot-home-chat-name'
 import { promoteBotChat } from './bot-chat-promote'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -28,13 +28,9 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOutcome
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import type { BotController } from './bot-controller'
+import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
-import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
+import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import { botStartOptions } from './bot-start-options'
@@ -42,23 +38,8 @@ import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
-export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
-
-export type BotChatDependencies = {
-  bots: Pick<BotController, 'list' | 'setChatSession'>
-  /** Installs the native-chat host on first use. */
-  host: () => Promise<BotChatHost>
-  /** Creates `sessionId` at rest, with its tab, in the bot's home; its first message starts it. */
-  createChat: (bot: Bot, sessionId: string) => Promise<void>
-  /** Shows the Chat's tab again if it was closed. */
-  showTab: (bot: Bot, sessionId: string) => Promise<void>
-  /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
-  closeChat: (
-    sessionId: string
-  ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
-  /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
-  dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
-}
+import type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
+export type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
 
 /** What Orca writes on an automation run's message: where what the bot learns came from, who did
  *  the event, and the run itself for the chat's row. */
@@ -156,9 +137,22 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
 
   /** Makes an existing chat the Home Chat; the one it replaces stops and stays in history. */
-  const promote = (botId: string, sessionId: string, caller: string | null): Promise<string> =>
+  const promote = (
+    botId: string,
+    sessionId: string,
+    caller: string | null,
+    resolveTarget: (bot: Bot, sessionId: string) => { sessionId: string } | null
+  ): Promise<string> =>
     underLock(botId, async (host, bot) =>
-      promoteBotChat({ deps, host, bot, sessionId, callerSessionId: caller, show: shown })
+      promoteBotChat({
+        deps,
+        host,
+        bot,
+        sessionId,
+        callerSessionId: caller,
+        resolveTarget,
+        show: shown
+      })
     )
 
   const deliver = async (
@@ -366,6 +360,6 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+    dropUnreadMail: (bot, replaced, why) => dropReplacedChatMail(runtime, bot.id, replaced, why)
   })
 }

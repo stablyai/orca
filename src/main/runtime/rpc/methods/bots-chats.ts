@@ -82,13 +82,14 @@ const BOT_CHAT_PROMOTE_METHOD = defineMethod({
         'Only the bot’s own Home Chat can make another chat its Home Chat.'
       )
     }
-    // Its own open chat, by the id `orca bot chats` prints; a /clear may have moved it on.
-    const chat = await botChatTakingMail(runtime, bot, params.sessionId)
-    if (!chat) {
-      throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
-    }
+    // The id `orca bot chats` prints is a /clear root; the lock recheck resolves the live session.
     return {
-      sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId, caller ?? null)
+      sessionId: await runtimeBotChats(runtime).promote(
+        bot.id,
+        params.sessionId,
+        caller ?? null,
+        (freshBot, sessionId) => botChatTakingMailNow(runtime, freshBot, sessionId)
+      )
     }
   }
 })
@@ -120,6 +121,16 @@ export async function readBotChats(
     runtime.lookAround
   )
   return all ? rows : rows.filter((row) => !row.closed)
+}
+
+/** Whether `caller` is the bot's Home Chat, by /clear root: callers report the live successor. */
+export function callerIsHomeChat(caller: string, bot: Pick<Bot, 'chatSessionId'>): boolean {
+  if (!bot.chatSessionId) {
+    return false
+  }
+  const resolve = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
+  const rootOf = (id: string): string => (isOrcaSessionId(id) ? resolve(id) : id)
+  return rootOf(caller) === rootOf(bot.chatSessionId)
 }
 
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running

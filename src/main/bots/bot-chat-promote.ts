@@ -1,9 +1,21 @@
 // Promoting an existing chat to the Home Chat: the one it replaces stops and stays in history.
 import type { Bot } from '../../shared/bot-types'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
-import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
+import type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
 import { nameNewHome } from './bot-home-chat-name'
 import { InvalidArgumentError } from '../runtime/rpc/core'
+import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+
+/** A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors. */
+function homeRoot(host: BotChatHost): (id: string) => string {
+  const store = host.deps.store
+  const resolve = createCanonicalOrcaSessionResolver({
+    listRecords: store.listConversations,
+    lineageRevision: store.lineageRevision
+  })
+  return (id) => (isOrcaSessionId(id) ? resolve(id) : id)
+}
 
 export async function promoteBotChat(input: {
   deps: Pick<BotChatDependencies, 'bots' | 'closeChat' | 'dropUnreadMail'>
@@ -12,18 +24,29 @@ export async function promoteBotChat(input: {
   sessionId: string
   /** The chat this call came from, when it came from one; checked again under the bot's lock. */
   callerSessionId: string | null
+  /** Under the lock, the chat still taking this bot's mail; null when a /clear or close moved it on. */
+  resolveTarget: (bot: Bot, sessionId: string) => { sessionId: string } | null
   show: (bot: Bot, sessionId: string) => Promise<string>
 }): Promise<string> {
-  const { deps, host, bot, sessionId, callerSessionId, show } = input
-  if (callerSessionId !== null && callerSessionId !== bot.chatSessionId) {
+  const { deps, host, bot, sessionId, callerSessionId, resolveTarget, show } = input
+  const root = homeRoot(host)
+  const home = bot.chatSessionId ? root(bot.chatSessionId) : null
+  if (callerSessionId !== null && root(callerSessionId) !== home) {
     throw new InvalidArgumentError(
       'Only the bot’s own Home Chat can make another chat its Home Chat.'
     )
   }
-  if (bot.chatSessionId === sessionId) {
-    return show(bot, sessionId)
+  const live = resolveTarget(bot, sessionId)
+  if (!live) {
+    throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
   }
-  const target = host.deps.store.getConversation(sessionId)
+  // Already Home: a /clear moved the stored id, so show the live session rather than retire it.
+  // A retry after setChatSession stops here too; the queue carry and mail drop ran only with the
+  // call that retired the old Home, which is already closed.
+  if (home !== null && root(live.sessionId) === home) {
+    return show(bot, live.sessionId)
+  }
+  const target = host.deps.store.getConversation(live.sessionId)
   if (!target) {
     throw new Error('bot_chat_not_found')
   }
@@ -40,9 +63,9 @@ export async function promoteBotChat(input: {
       throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
     }
   }
-  await deps.bots.setChatSession(bot.id, sessionId)
-  await carryQueuedMessages(host, replaced, sessionId)
-  await deps.dropUnreadMail(bot, replaced)
-  await nameNewHome(host, { ...bot, chatSessionId: sessionId }, replaced)
-  return show(bot, sessionId)
+  await deps.bots.setChatSession(bot.id, live.sessionId)
+  await carryQueuedMessages(host, replaced, live.sessionId)
+  await deps.dropUnreadMail(bot, replaced, 'moved-home')
+  await nameNewHome(host, { ...bot, chatSessionId: live.sessionId }, replaced)
+  return show(bot, live.sessionId)
 }
