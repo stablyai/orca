@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import {
@@ -11,7 +10,7 @@ import {
   type ResumeToastRow,
   type ResumeToastView
 } from './native-chat-resume-toast-view'
-import { NativeChatResumeToastRow } from './NativeChatResumeToastRow'
+import { NativeChatResumeToastList } from './NativeChatResumeToastList'
 
 export type NativeChatResumeToastProps = {
   view: ResumeToastView
@@ -165,20 +164,8 @@ export function NativeChatResumeToast({
   const [expanded, setExpanded] = useState(defaultExpanded)
   const titleId = useId()
   const listId = useId()
-  const busy = view.phase === 'resuming'
-  const listRef = useRef<HTMLUListElement>(null)
-  const [moreBelow, setMoreBelow] = useState(false)
   const rowCount = view.rows.length
   const offering = view.phase === 'offer'
-  // Once something needs the person or is still going, the agents that resumed fold into one quiet line.
-  const grouped = !offering && view.rows.some((row) => row.state !== 'resumed')
-  const listedRows = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
-  const listedCount = listedRows.length
-  useEffect(() => {
-    if (expanded && listRef.current) {
-      setMoreBelow(hasMoreBelow(listRef.current))
-    }
-  }, [expanded, listedCount])
   const rowName = (row: ResumeToastRow): string =>
     nameFor(
       row.candidate.sessionId,
@@ -303,52 +290,15 @@ export function NativeChatResumeToast({
       </div>
       {showDetails && (
         <div id={listId} hidden={!expanded} className="border-t border-border">
-          {grouped && view.counts.needsYou > 0 && (
-            <p className="px-3 pt-2 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              {t('auto.components.NativeChatResumeToast.stateNeedsYou', 'Needs you')}
-              <span aria-hidden="true"> · </span>
-              <span className="tabular-nums">{view.counts.needsYou}</span>
-            </p>
-          )}
-          <div className="relative">
-            <ul
-              ref={listRef}
-              aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
-              className="scrollbar-sleek max-h-64 overflow-y-auto p-1"
-              onScroll={(event) => setMoreBelow(hasMoreBelow(event.currentTarget))}
-            >
-              {listedRows.map((row) => (
-                <NativeChatResumeToastRow
-                  key={row.candidate.sessionId}
-                  row={row}
-                  name={rowName(row)}
-                  // Looked up once the list is open, so a report that leaves unopened loads no avatars.
-                  bot={expanded ? botFor?.(row.candidate) : undefined}
-                  age={formatShortTimeAgo(row.candidate.recordedAt, listedAt)}
-                  busy={busy}
-                  remote={machineName !== undefined}
-                  onAction={onRowAction}
-                />
-              ))}
-            </ul>
-            {/* The cap hides rows; a fade says the list goes on until it is scrolled to the end. */}
-            {moreBelow && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-popover to-transparent" />
-            )}
-          </div>
-          {grouped && view.counts.resumed > 0 && (
-            <p className="flex min-w-0 items-center gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-              <span className="inline-flex size-4 shrink-0 items-center justify-center">
-                <CheckCircle2 aria-hidden="true" className="size-3.5 text-status-success" />
-              </span>
-              <span className="min-w-0 truncate">
-                {t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
-                  count: view.counts.resumed,
-                  defaultValue_one: 'Resumed {{count}}'
-                })}
-              </span>
-            </p>
-          )}
+          <NativeChatResumeToastList
+            view={view}
+            expanded={expanded}
+            rowName={rowName}
+            botFor={botFor}
+            listedAt={listedAt}
+            remote={machineName !== undefined}
+            onRowAction={onRowAction}
+          />
           {(showDismissAll || view.startedBy === 'launch') && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground">
               {view.startedBy === 'launch' && (
@@ -380,8 +330,4 @@ export function NativeChatResumeToast({
 
 function firstLine(text: string): string {
   return text.trim().split('\n', 1)[0]?.trim() ?? ''
-}
-
-function hasMoreBelow(list: HTMLElement): boolean {
-  return list.scrollTop + list.clientHeight < list.scrollHeight - 2
 }

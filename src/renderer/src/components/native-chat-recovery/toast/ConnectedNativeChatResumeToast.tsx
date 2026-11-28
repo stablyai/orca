@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -99,10 +99,12 @@ export function ConnectedNativeChatResumeToast({
   const feed = getStructuredAgentSessionStatusFeed(store.target)
   const nameFor = (sessionId: string, fallback: string) =>
     structuredChatShownName(feed, sessionId)?.trim() || fallback
-  // With bots off a home is a plain folder, so nothing is listed and no row names a bot.
+  // Only an opened list names bots, so a report that leaves unopened starts no bot listing on any
+  // host; with bots off (or blocked by the team's policy) a home is a plain folder.
+  const [detailsOpened, setDetailsOpened] = useState(false)
   const botsEnabled = useBotsEnabled()
   const hostId = getRuntimeTargetHostId(store.target)
-  const hostBots = useHostBots(hostId, botsEnabled)
+  const hostBots = useHostBots(hostId, botsEnabled && detailsOpened)
   const botFor = (candidate: ResumeCandidate): Bot | null =>
     resumeRowBot(hostBots, candidate, hostId)
 
@@ -146,7 +148,10 @@ export function ConnectedNativeChatResumeToast({
           botFor={botFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onRowAction={onRowAction}
-          onDetailsOpened={onDetailsOpened}
+          onDetailsOpened={() => {
+            setDetailsOpened(true)
+            onDetailsOpened()
+          }}
           onDismissAll={
             remote
               ? undefined

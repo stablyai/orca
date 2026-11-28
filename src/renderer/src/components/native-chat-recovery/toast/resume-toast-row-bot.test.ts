@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { resumeRowBot } from './resume-toast-row-bot'
 
-const UX_DESIGNER: Bot = {
-  id: 'ux',
-  name: 'UX Designer',
+const COPY_EDITOR: Bot = {
+  id: 'copy-editor',
+  name: 'Copy Editor',
   hostId: 'local',
   folder: 'ux',
   folderWorkspaceId: 'home-1',
@@ -28,9 +28,20 @@ const UX_DESIGNER: Bot = {
 describe('resumeRowBot', () => {
   it("names a bot's chats from its own host only, and never a terminal worker in its folder", () => {
     const chat = { workspaceId: 'folder:home-1' }
-    expect(resumeRowBot([UX_DESIGNER], chat, 'local')?.name).toBe('UX Designer')
+    expect(resumeRowBot([COPY_EDITOR], chat, 'local')?.name).toBe('Copy Editor')
     // The same workspace id on a paired server is that server's chat, not this computer's bot.
-    expect(resumeRowBot([UX_DESIGNER], chat, 'runtime:server-1')).toBeNull()
-    expect(resumeRowBot([UX_DESIGNER], { ...chat, surface: 'terminal' }, 'local')).toBeNull()
+    expect(resumeRowBot([COPY_EDITOR], chat, 'runtime:server-1')).toBeNull()
+    expect(resumeRowBot([COPY_EDITOR], { ...chat, surface: 'terminal' }, 'local')).toBeNull()
+    // An SSH workspace's chat in this machine's report is that machine's, even with a colliding id.
+    expect(
+      resumeRowBot([COPY_EDITOR], { ...chat, executionHostId: 'ssh:box-1' }, 'local')
+    ).toBeNull()
+    // A paired server's rows are stamped with its runtime host, which is the host its bots are read from.
+    // The catalog stamps a server's bots with that server's host as it reads them.
+    const onServer = { ...COPY_EDITOR, hostId: 'runtime:server-1' } as unknown as Bot
+    expect(
+      resumeRowBot([onServer], { ...chat, executionHostId: 'runtime:server-1' }, 'runtime:server-1')
+        ?.name
+    ).toBe('Copy Editor')
   })
 })

@@ -167,7 +167,8 @@ export function NativeChatResumeToastRow({
               </p>
             )}
             {actions.length > 0 && (
-              <div className="ml-auto flex shrink-0 items-center gap-1">
+              // Long labels wrap within the group, still flush right, so Open always ends the last line.
+              <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1">
                 {actions.map((action, index) => (
                   <Button
                     key={action}

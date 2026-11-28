@@ -91,3 +91,36 @@ it('ends each row that needs the person with Open, names its bot, and folds the 
   expect(screen.queryByText('Tighten onboarding copy')).toBeNull()
   expect(screen.getByText('Resumed 2')).toBeTruthy()
 })
+
+it('heads a retry still in flight as Resuming, apart from the agents that need the person', () => {
+  const retried = chat(0, 'Home', 'folder:fw-copy-editor')
+  const stillFailed = chat(1, 'Fix the flaky Windows path test')
+  const { container } = render(
+    <NativeChatResumeToast
+      view={resumeToastView(
+        {
+          startedAt: NOW,
+          startedBy: 'user',
+          entries: [{ candidate: retried }],
+          inFlight: true,
+          resumedBefore: [chat(2, 'Write release notes')]
+        },
+        [retried, stillFailed],
+        new Map([[stillFailed.sessionId, failed(stillFailed)]])
+      )}
+      listedAt={NOW}
+      defaultExpanded
+      nameFor={(_sessionId, fallback) => fallback}
+      onResume={noop}
+      onRowAction={noop}
+      onOpenSettings={noop}
+      onClose={noop}
+    />
+  )
+
+  const headings = [...container.querySelectorAll('li[aria-hidden="true"]')].map(
+    (heading) => heading.textContent
+  )
+  expect(headings).toEqual(['Needs you · 1', 'Resuming · 1'])
+  expect(screen.getByText('Resumed 1')).toBeTruthy()
+})

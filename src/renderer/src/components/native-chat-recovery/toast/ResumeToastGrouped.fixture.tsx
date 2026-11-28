@@ -1,5 +1,6 @@
 // The finished report with Details open: who needs the person, grouped, and the rest as one quiet line.
 // Every bot, chat and prompt here is invented.
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
@@ -84,10 +85,17 @@ function report(
   chats: readonly ResumeCandidate[],
   failures: readonly ResumeFailure[],
   bots: readonly Bot[],
-  local = true
+  local = true,
+  language?: 'de' | 'ru'
 ) {
   return defineFixture({
     width,
+    interact: language
+      ? async () => {
+          await setRendererUiLanguage(language)
+          await new Promise((resolve) => setTimeout(resolve, 300))
+        }
+      : undefined,
     render: () => (
       <NativeChatResumeToast
         view={resumeToastView(
@@ -145,3 +153,45 @@ export const allResumedWithBots = report(
   [],
   [COPY_EDITOR, RELEASE_SCOUT]
 )
+
+/** Verbose locales at the narrowest width: the actions wrap, flush right, Open last. */
+export const groupedNeedYouGerman = report(
+  NARROWEST,
+  fourChats,
+  twoFailed,
+  [COPY_EDITOR, RELEASE_SCOUT],
+  true,
+  'de'
+)
+export const groupedNeedYouRussian = report(
+  NARROWEST,
+  fourChats,
+  twoFailed,
+  [COPY_EDITOR, RELEASE_SCOUT],
+  true,
+  'ru'
+)
+
+/** A retry in flight: the retried chat is under Resuming, not Needs you; earlier results stay. */
+export const groupedRetryInFlight = defineFixture({
+  width: NARROWEST,
+  render: () => (
+    <NativeChatResumeToast
+      view={resumeToastView(
+        {
+          startedAt: NOW,
+          startedBy: 'user',
+          entries: [{ candidate: home }],
+          inFlight: true,
+          resumedBefore: [research, copy]
+        },
+        [home, flaky],
+        new Map([[flaky.sessionId, failed(flaky)]])
+      )}
+      listedAt={NOW}
+      defaultExpanded
+      botFor={botsByHome([COPY_EDITOR, RELEASE_SCOUT])}
+      {...actions}
+    />
+  )
+})
