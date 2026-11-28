@@ -65,6 +65,7 @@ import {
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
 import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
 import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
+import { settingsSubPageKey, showsSettingsCompactBackRow } from './settings-compact-back-row'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
@@ -98,6 +99,11 @@ export function renderSettingsPage(
       : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
         ? model.mcpServerSubPage.title
         : undefined
+  const subPageKey = settingsSubPageKey(
+    model.activeSectionId,
+    model.generalSubPage,
+    model.mcpServerSubPage?.id ?? null
+  )
   const sectionTitle =
     // A bot's page is under Bots; its view draws its own crumb below.
     (botIdFromSettingsSectionId(model.activeSectionId) !== null
@@ -121,6 +127,7 @@ export function renderSettingsPage(
       interactions={interactions}
       activeSectionId={model.activeSectionId}
       entryHasTarget={model.settingsNavigationTarget != null}
+      subPageKey={subPageKey}
       sidebar={
         <SettingsSidebar
           settings={model.settings}
@@ -167,12 +174,8 @@ export function renderSettingsPage(
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}
           >
-            {subPageTitle ? (
-              <SettingsCompactBackRow
-                key={subPageTitle}
-                parentTitle={sectionTitle}
-                onParent={onParent}
-              />
+            {subPageTitle && showsSettingsCompactBackRow(subPageKey) ? (
+              <SettingsCompactBackRow parentTitle={sectionTitle} onParent={onParent} />
             ) : null}
             {hostPicker ? <SettingsCompactHostRow>{hostPicker}</SettingsCompactHostRow> : null}
             {navigation.visibleNavSections.length === 0 ? (

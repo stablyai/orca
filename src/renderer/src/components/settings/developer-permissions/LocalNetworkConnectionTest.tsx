@@ -104,7 +104,11 @@ export function LocalNetworkConnectionTest(): React.JSX.Element {
   }
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-3 ml-7">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="mb-3 ml-7 [[data-parent-narrow]_&]:ml-0"
+    >
       <CollapsibleTrigger asChild>
         <Button
           type="button"
