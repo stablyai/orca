@@ -2,6 +2,7 @@
 // Listing spends no offer; resume re-derives eligibility from host state, never trusts supplied ids.
 
 import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
   requireStructuredHost,
@@ -62,7 +63,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     // Reattach and ask agents to continue, for prompt/settings resume; legacy restartResume sends nothing.
     name: 'agentSession.restartContinue',
     permission: 'workspace',

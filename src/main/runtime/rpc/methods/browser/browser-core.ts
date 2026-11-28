@@ -1,5 +1,6 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   BrowserTarget,
   ExpectUrlBrowserTarget
@@ -120,7 +121,7 @@ export const BROWSER_CORE_METHODS = [
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserTabAnnotations(params)
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'browser.tabSwitch',
     permission: 'workspace',
     params: TabSwitch,
