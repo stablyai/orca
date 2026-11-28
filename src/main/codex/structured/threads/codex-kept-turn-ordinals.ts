@@ -93,6 +93,9 @@ export async function seedCarriedKeptCodexCommands(
       type: 'commandExecution',
       id: itemId,
       status: 'inProgress',
+      // History leaves out only a background command (one that outlives its turn): seeded as one,
+      // the turn's end doesn't settle it.
+      source: 'unifiedExecStartup',
       command: input.command ?? null,
       cwd: input.cwd ?? null
     }

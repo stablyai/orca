@@ -2,6 +2,7 @@ import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-wi
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { readRecord } from '../codex-item-field-readers'
 import { codexThreadIsActive } from '../codex-structured-thread-facts'
+import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 
 /** Metadata reads one shared server keeps in flight at once, across every caller. */
 export const CODEX_SHARED_METADATA_READS = 4
@@ -82,27 +83,33 @@ async function readThreadWork(reads: Reads, threadId: string): Promise<CodexShar
 export async function readCodexSharedOpenWork(reads: Reads): Promise<CodexSharedOpenWork | null> {
   try {
     const loaded = [...(await listCodexLoadedThreads(reads))]
-    // The first failure settles it (unknown), so a hung server never waits out every read.
-    let failed = false
+    // A timeout settles it (unknown), so a hung server never waits out every read.
+    let hung = false
     const read = await mapSettledWithConcurrency(loaded, CODEX_SHARED_METADATA_READS, (threadId) =>
-      failed
+      hung
         ? Promise.reject(new Error('codex open work is unknown already'))
         : readThreadWork(reads, threadId).catch((error: unknown) => {
-            failed = true
+            hung ||= error instanceof CodexAppServerTimeoutError
             throw error
           })
     )
     // A helper spawned during the reads came from a turn read as active, unless that turn ended
     // first; then it is loaded by now. Any thread new since the first listing makes this unknown.
     const after = await listCodexLoadedThreads(reads)
-    if ([...after].some((threadId) => !loaded.includes(threadId))) {
+    const listed = new Set(loaded)
+    if ([...after].some((threadId) => !listed.has(threadId))) {
       return null
     }
     const turn: string[][] = []
     const command: string[][] = []
-    for (const result of read) {
+    for (const [index, result] of read.entries()) {
       if (result.status !== 'fulfilled') {
-        return null
+        // A thread unloaded since (Codex unloads an idle one 60 s after its chat leaves) has no
+        // turn or terminals left; a read that failed on one still loaded leaves it unknown.
+        if (hung || after.has(loaded[index] ?? '')) {
+          return null
+        }
+        continue
       }
       turn.push(...(result.value.turn ?? []))
       command.push(...(result.value.command ?? []))
