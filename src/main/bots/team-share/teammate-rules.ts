@@ -49,6 +49,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
@@ -180,6 +181,13 @@ export type TabListRef = {
   readonly holder: TeammateTabListKey | undefined
 }
 
+/** Whose a list is: a teammate's own workspace (`person:`), or a surface a teammate holds in the
+ *  Home, is that teammate's; the host's list is the owner's. */
+export function tabListPerson(list: TabListRef): TabPerson {
+  const own = parsePersonWorkspaceKey(list.workspaceId)
+  return own ? teammateTabListKey(own) : (list.holder ?? HOST_STATE_PERSON)
+}
+
 export function teammateTabListKey(teammate: TabTeammate): TeammateTabListKey {
   // Encoded so no bot id and account id pair spells another's.
   return `teammate:${encodeURIComponent(teammate.botId)}:${encodeURIComponent(teammate.accountId)}`
@@ -241,17 +249,6 @@ export function actsForTabPerson(
 /** The person whose Home of an agent a chat falls under. */
 export function botHomeTabPerson(botId: string, of: BotHomeOf): TabPerson {
   return of === 'owner' ? 'owner' : teammateTabListKey({ botId, accountId: of.accountId })
-}
-
-/** A create whose creator names no person: the host's own in a workspace with one list, no one's in
- *  an agent's Home, where every list is someone's. */
-export function unnamedCreatorTabPerson(
-  worktreeId: string,
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
-): NewChatTabPerson {
-  return bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId)
-    ? 'no-one'
-    : HOST_STATE_PERSON
 }
 
 /** The list a person's write lands in: their own in their agent's Home, the host's (the owner's,

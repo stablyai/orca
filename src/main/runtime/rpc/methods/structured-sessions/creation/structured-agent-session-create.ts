@@ -182,8 +182,11 @@ export async function commitStructuredAgentSessionCreate(args: {
   /** Whom the chat's tab is for, named by the creator: a client's create the caller's
    *  (`callerTabPerson`), a system create whom it starts the chat for. No one: no tab anywhere. */
   person: NewChatTabPerson
+  /** A person's own create (a client's, a launch): whom it acts for is stamped as it is created.
+   *  A bot's chat records its own; a worker's person is its Run's. */
+  stampsActsFor?: true
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person)
+  const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args.stampsActsFor)
   const tab = prepared.tab
   const tabPlace = {
     ...(args.capture ? { capture: args.capture } : {}),
@@ -291,6 +294,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   atRest?: true
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
   person: NewChatTabPerson
+  stampsActsFor?: true
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
   beforeFirstMessage?: () => void | Promise<void>
@@ -316,6 +320,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
     caller: args.caller,
     prepared,
     activate: args.activate,
-    person: args.person
+    person: args.person,
+    ...(args.stampsActsFor ? { stampsActsFor: true as const } : {})
   })
 }
