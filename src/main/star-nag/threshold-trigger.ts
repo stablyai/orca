@@ -11,6 +11,10 @@ type ThresholdPromptInput = {
   isCooldownActive: (deferredUntil: number | null | undefined) => boolean
 }
 
+export function isStarNagCooldownActive(deferredUntil: number | null | undefined): boolean {
+  return typeof deferredUntil === 'number' && deferredUntil > Date.now()
+}
+
 export function ensureStarNagBaseline(store: Store, stats: StatsCollector): void {
   const ui = store.getUI()
   if (ui.starNagBaselineAgents != null) {

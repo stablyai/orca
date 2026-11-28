@@ -43,7 +43,14 @@ export type PluginUpdateHold = { version: string; reason: 'access' | 'repository
 /** A held update the user has not been told about yet. `publisher` is the catalog-derived owner
  *  in the plugin key, never the manifest's own claim. */
 export type PluginUpdateReviewNotice = PluginUpdateHold & {
+  offerId: number
   pluginKey: string
   name: string
   publisher: string
+}
+
+/** What a window did with review notices it took: shown on screen, or handed back to tell later. */
+export type PluginUpdateReviewSettlement = {
+  shown: boolean
+  notices: readonly Pick<PluginUpdateReviewNotice, 'pluginKey' | 'offerId'>[]
 }

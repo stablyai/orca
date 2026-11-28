@@ -1,14 +1,11 @@
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
+import type { StarNagShowPayload } from './onboarding-api'
 
 export const starNagApi = {
-  onShow: (
-    callback: (payload?: { mode?: 'gh' | 'web'; surface?: 'card' | 'toast' }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      payload?: { mode?: 'gh' | 'web'; surface?: 'card' | 'toast' }
-    ): void => callback(payload)
+  onShow: (callback: (payload?: StarNagShowPayload) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload?: StarNagShowPayload): void =>
+      callback(payload)
     ipcRenderer.on('star-nag:show', listener)
     return () => ipcRenderer.removeListener('star-nag:show', listener)
   },
@@ -27,5 +24,8 @@ export const starNagApi = {
   agentValueMoment: (): Promise<{ status: 'ready'; mode: 'gh' | 'web' } | { status: 'skipped' }> =>
     ipcRenderer.invoke('star-nag:agentValueMoment'),
   showAgentValueMoment: (): Promise<void> => ipcRenderer.invoke('star-nag:showAgentValueMoment'),
-  onboardingCompleted: (): Promise<void> => ipcRenderer.invoke('star-nag:onboardingCompleted')
+  onboardingCompleted: (): Promise<void> => ipcRenderer.invoke('star-nag:onboardingCompleted'),
+  releaseUnshown: (promptId: number): Promise<void> =>
+    ipcRenderer.invoke('star-nag:releaseUnshown', promptId),
+  presented: (promptId: number): Promise<void> => ipcRenderer.invoke('star-nag:presented', promptId)
 } satisfies PreloadApi['starNag']

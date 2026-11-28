@@ -15,19 +15,19 @@ type StarNagAgentValueMomentDeps = {
   isCooldownActive: (deferredUntil: number | null | undefined) => boolean
   markCompleted: () => void
   trackAlreadyStarredSuppressed: () => void
-  broadcastShow: (mode: StarNagPromptMode) => boolean
 }
 
 export class StarNagAgentValueMoment {
   private readonly deps: StarNagAgentValueMomentDeps
   private pendingMode: StarNagPromptMode | null = null
+  private awaitingPresentation = false
 
   constructor(deps: StarNagAgentValueMomentDeps) {
     this.deps = deps
   }
 
   async prepare(): Promise<AgentValueMomentPreparation> {
-    if (this.wasConsumed() || this.deps.isEvaluating()) {
+    if (this.wasConsumed() || this.awaitingPresentation || this.deps.isEvaluating()) {
       return { status: 'skipped' }
     }
     const ui = this.deps.store.getUI()
@@ -63,7 +63,7 @@ export class StarNagAgentValueMoment {
     }
   }
 
-  showPrepared(): void {
+  showPrepared(show: (mode: StarNagPromptMode) => boolean): void {
     const mode = this.pendingMode
     if (!mode || this.wasConsumed()) {
       return
@@ -80,17 +80,22 @@ export class StarNagAgentValueMoment {
       this.pendingMode = null
       return
     }
-    const delivered = this.deps.broadcastShow(mode)
-    if (delivered || this.deps.store.getUI().starNagCompleted) {
-      this.consumeMoment()
-    }
-    if (delivered) {
+    if (show(mode)) {
+      this.awaitingPresentation = true
       this.pendingMode = null
+    }
+  }
+
+  presented(): void {
+    if (this.awaitingPresentation) {
+      this.awaitingPresentation = false
+      this.consumeMoment()
     }
   }
 
   clear(): void {
     this.pendingMode = null
+    this.awaitingPresentation = false
   }
 
   private consumeMoment(): void {

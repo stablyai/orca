@@ -7,7 +7,8 @@ import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-upd
 import {
   isPluginAutoUpdateOn,
   type PluginAutoUpdateState,
-  type PluginUpdateReviewNotice
+  type PluginUpdateReviewNotice,
+  type PluginUpdateReviewSettlement
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { applyPluginConsent } from '../../plugins/activation/plugin-enablement'
 
@@ -34,8 +35,20 @@ export class LazyPluginAutoUpdater {
     return this.updater?.getState() ?? EMPTY_AUTO_UPDATE_STATE
   }
 
-  takeReviewNotices(): Promise<PluginUpdateReviewNotice[]> {
-    return this.reviewNotices?.take() ?? Promise.resolve([])
+  takeReviewNotices(
+    owner: number,
+    document: AbortSignal,
+    recovery?: boolean
+  ): Promise<PluginUpdateReviewNotice[]> {
+    return this.reviewNotices?.take(owner, document, recovery) ?? Promise.resolve([])
+  }
+
+  settleReviewNotices(
+    owner: number,
+    document: AbortSignal,
+    settled: PluginUpdateReviewSettlement
+  ): Promise<void> {
+    return this.reviewNotices?.settle(owner, document, settled) ?? Promise.resolve()
   }
 
   sync(enabled: boolean, runNow: boolean): void {
@@ -146,7 +159,18 @@ export class LazyPluginAutoUpdater {
               getHeld: () => updater.getHeldForReview(),
               findName: (pluginKey) =>
                 pluginService.findValidPlugin(pluginKey)?.manifest.name ?? null,
-              isKillListed: (pluginKey) => Boolean(getPluginBlock(pluginKey))
+              isKillListed: (pluginKey) => Boolean(getPluginBlock(pluginKey)),
+              onReleased: (owner) => {
+                for (const window of BrowserWindow.getAllWindows()) {
+                  if (
+                    !window.isDestroyed() &&
+                    window.webContents.id !== owner &&
+                    !window.webContents.isCrashed()
+                  ) {
+                    window.webContents.send('plugins:updateReviewNoticesReleased')
+                  }
+                }
+              }
             })
             if (this.disposed) {
               updater.dispose()

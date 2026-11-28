@@ -108,7 +108,17 @@ export const pluginsApi = {
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
   getAutoUpdateState: () => ipcRenderer.invoke('plugins:getAutoUpdateState'),
   takeRequiredPluginFailures: () => ipcRenderer.invoke('plugins:takeRequiredPluginFailures'),
-  takeUpdateReviewNotices: () => ipcRenderer.invoke('plugins:takeUpdateReviewNotices'),
+  takeUpdateReviewNotices: (recovery) =>
+    ipcRenderer.invoke('plugins:takeUpdateReviewNotices', recovery),
+  onUpdateReviewNoticesReleased: (callback) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('plugins:updateReviewNoticesReleased', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:updateReviewNoticesReleased', listener)
+    }
+  },
+  settleUpdateReviewNotices: (settled) =>
+    ipcRenderer.invoke('plugins:settleUpdateReviewNotices', settled),
   getInstallCounts: () => ipcRenderer.invoke('plugins:getInstallCounts'),
   onInstallCountsChanged: (callback): (() => void) => {
     const listener = (): void => callback()

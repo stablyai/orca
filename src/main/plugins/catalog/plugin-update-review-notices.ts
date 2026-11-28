@@ -5,7 +5,8 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
 import type {
   PluginUpdateHold,
-  PluginUpdateReviewNotice
+  PluginUpdateReviewNotice,
+  PluginUpdateReviewSettlement
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
@@ -18,34 +19,99 @@ type PluginUpdateReviewNoticesOptions = {
   /** Installed name for the toast; null drops the notice (plugin gone since the pass). */
   findName: (pluginKey: string) => string | null
   isKillListed: (pluginKey: string) => boolean
+  /** Ask surviving windows to take released offers. */
+  onReleased: (owner: number) => void
 }
+
+type Offer = { id: number; version: string; document: AbortSignal; recovery: boolean }
 
 /**
  * Tells the user once per plugin version that an automatic update is waiting for their review.
  * Why persisted: a restart or reopened window must not repeat a version already told; a newer
  * version is told again. Why taken by the renderer: a pass can finish while no window is open.
+ * Why told only once shown: a window whose toast fails to load must not use up the one telling.
  */
 export class PluginUpdateReviewNotices {
   private readonly filePath: string
   private notified: Record<string, string> | null = null
+  // Why in memory only: an offer lost to a crash or quit is told again on the next launch.
+  private readonly offered = new Map<string, Offer>()
+  private readonly owners = new WeakSet<AbortSignal>()
+  private nextOfferId = 0
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly options: PluginUpdateReviewNoticesOptions) {
     this.filePath = join(options.pluginsDataDir, 'plugin-update-review-notified.json')
   }
 
-  /** Holds not yet told, marked told as they are returned; concurrent windows never both get one. */
-  take(): Promise<PluginUpdateReviewNotice[]> {
-    const next = this.queue.then(() => this.takeNow())
+  take(
+    owner: number,
+    document: AbortSignal,
+    recovery = false
+  ): Promise<PluginUpdateReviewNotice[]> {
+    if (!document.aborted && !this.owners.has(document)) {
+      this.owners.add(document)
+      document.addEventListener(
+        'abort',
+        () => {
+          void this.serialize(() => this.releaseDocument(owner, document))
+        },
+        { once: true }
+      )
+    }
+    return this.serialize(() => this.takeNow(document, recovery))
+  }
+
+  /**
+   * The window says what became of notices it took: shown records them as told; otherwise they are
+   * offered again on the next take. Only that window's current offers count.
+   */
+  settle(
+    owner: number,
+    document: AbortSignal,
+    settled: PluginUpdateReviewSettlement
+  ): Promise<void> {
+    if (document.aborted) {
+      return Promise.resolve()
+    }
+    // Keep a confirmation admitted before document loss ahead of the queued release.
+    return this.serialize(() => this.settleNow(owner, document, settled))
+  }
+
+  private serialize<T>(run: () => T | Promise<T>): Promise<T> {
+    const next = this.queue.then(run)
     this.queue = next.catch(() => undefined)
     return next
   }
 
-  private async takeNow(): Promise<PluginUpdateReviewNotice[]> {
+  private releaseDocument(owner: number, document: AbortSignal): void {
+    let released = false
+    for (const [pluginKey, offer] of this.offered) {
+      if (offer.document === document) {
+        this.offered.delete(pluginKey)
+        released = true
+      }
+    }
+    if (released) {
+      this.options.onReleased(owner)
+    }
+  }
+
+  private async takeNow(
+    document: AbortSignal,
+    recovery: boolean
+  ): Promise<PluginUpdateReviewNotice[]> {
     const notified = await this.read()
+    if (document.aborted) {
+      return []
+    }
     const notices: PluginUpdateReviewNotice[] = []
     for (const [pluginKey, hold] of Object.entries(this.options.getHeld())) {
       if (notified[pluginKey] === hold.version || this.options.isKillListed(pluginKey)) {
+        continue
+      }
+      const offer = this.offered.get(pluginKey)
+      if (offer?.version === hold.version && !offer.document.aborted) {
         continue
       }
       const publisher = splitQualifiedPluginKey(pluginKey)?.publisher
@@ -53,24 +119,49 @@ export class PluginUpdateReviewNotices {
       if (!publisher || !name) {
         continue
       }
-      notices.push({ ...hold, pluginKey, name, publisher })
+      const id = ++this.nextOfferId
+      notices.push({ ...hold, offerId: id, pluginKey, name, publisher })
+      this.offered.set(pluginKey, { id, version: hold.version, document, recovery })
     }
-    if (notices.length === 0) {
-      return notices
+    return notices
+  }
+
+  private async settleNow(
+    owner: number,
+    document: AbortSignal,
+    settled: PluginUpdateReviewSettlement
+  ): Promise<void> {
+    const notified = await this.read()
+    const told: Record<string, string> = {}
+    let retry = false
+    for (const { pluginKey, offerId } of settled.notices) {
+      const offer = this.offered.get(pluginKey)
+      if (offer?.id !== offerId || offer.document !== document) {
+        continue
+      }
+      this.offered.delete(pluginKey)
+      if (settled.shown) {
+        told[pluginKey] = offer.version
+      } else if (!offer.recovery) {
+        retry = true
+      }
     }
-    const next = { ...notified }
-    for (const notice of notices) {
-      next[notice.pluginKey] = notice.version
+    // Cap automatic handoffs after a failed load so broken windows cannot bounce the same hold.
+    if (retry) {
+      this.options.onReleased(owner)
     }
+    if (Object.keys(told).length === 0) {
+      return
+    }
+    const next = { ...notified, ...told }
     this.notified = next
     try {
       await mkdir(dirname(this.filePath), { recursive: true })
       await writePluginFileAtomically(this.filePath, `${JSON.stringify(next, null, 2)}\n`)
     } catch (error) {
-      // Why still return: the cache keeps this session quiet; at worst a restart tells once more.
+      // Why still recorded: the cache keeps this session quiet; at worst a restart tells once more.
       console.warn('[plugins] failed to record update review notices:', error)
     }
-    return notices
   }
 
   private async read(): Promise<Record<string, string>> {

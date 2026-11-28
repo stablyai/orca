@@ -20,10 +20,8 @@ import {
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
 import type { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
 import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
-import type {
-  PluginAutoUpdateState,
-  PluginUpdateReviewNotice
-} from '../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginAutoUpdateState } from '../../../shared/plugins/catalog/plugin-update-policy'
+import { rendererDocumentLifetime } from '../../window/renderer-document-lifetime'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { pluginFileTypeSchema } from '../../../shared/plugins/contributions/plugin-file-type'
 import { findPluginFileTypeSuggestion } from '../../plugins/catalog/plugin-file-type-suggestion'
@@ -33,7 +31,7 @@ export type PluginMarketplaceHandlerServices = {
   marketplace: PluginMarketplaceService
   installer: PluginMarketplaceInstaller
   autoUpdater?: Pick<PluginAutoUpdater, 'getState'>
-  reviewNotices?: Pick<PluginUpdateReviewNotices, 'take'>
+  reviewNotices?: Pick<PluginUpdateReviewNotices, 'take' | 'settle'>
   installStats?: Pick<PluginInstallStatsService, 'getInstallCounts'>
 }
 
@@ -70,6 +68,19 @@ const installMarketplacePluginSchema = lazyZodSchema(() =>
 const installedPluginSchema = lazyZodSchema(() =>
   z.strictObject({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key')
+  })
+)
+const settleUpdateReviewNoticesSchema = lazyZodSchema(() =>
+  z.strictObject({
+    shown: z.boolean(),
+    notices: z
+      .array(
+        z.strictObject({
+          pluginKey: z.string().max(256),
+          offerId: z.number().int().positive()
+        })
+      )
+      .max(500)
   })
 )
 
@@ -182,8 +193,13 @@ export function registerPluginMarketplaceHandlers(
       services.autoUpdater?.getState() ?? { updated: {}, needsReview: {} }
   )
   ipc.handle(
-    'plugins:takeUpdateReviewNotices',
-    (): Promise<PluginUpdateReviewNotice[]> => services.reviewNotices?.take() ?? Promise.resolve([])
+    'plugins:settleUpdateReviewNotices',
+    (event, args: unknown): Promise<void> =>
+      services.reviewNotices?.settle(
+        event.sender.id,
+        rendererDocumentLifetime(event.sender),
+        settleUpdateReviewNoticesSchema.parse(args)
+      ) ?? Promise.resolve()
   )
   // Why never rejects: counts are decoration; a failure just hides them.
   ipc.handle(
