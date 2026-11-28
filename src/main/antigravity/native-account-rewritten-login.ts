@@ -76,24 +76,6 @@ export class AntigravityRewrittenLoginIdentity {
   }
 }
 
-/** Puts agy's newer login in the saved account it matches; true when the account changed. */
-export function updateLoginSnapshot(
-  account: StoredAntigravityAccount | undefined,
-  current: AntigravityNativeCredential,
-  now: number
-): boolean {
-  // An unchanged login still names a saved account Google hadn't named when it was saved.
-  const unnamed = account?.subject === null && current.identity !== null
-  if (!account || (account.credentials === current.contents && !unnamed)) {
-    return false
-  }
-  account.credentials = current.contents
-  account.email = current.identity?.email ?? account.email
-  account.subject ??= current.identity?.subject ?? null
-  account.updatedAt = now
-  return true
-}
-
 /** Moves the selection from the account a sign-in replaced to the login it saved. */
 export function takeOverReplacedSelection(
   vault: AntigravityAccountVault,
