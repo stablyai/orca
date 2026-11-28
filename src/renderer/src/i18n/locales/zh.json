@@ -14693,11 +14693,13 @@
             "a69ee1bd0e": "要包含的文件"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜索",
             "6234a5ef85": "使用正则表达式",
             "4567e6e0b6": "匹配整个单词",
             "464ae3974f": "区分大小写"
           },
           "SearchQueryRow": {
+            "queryLabel": "搜索文件",
             "clearLabel": "清除搜索"
           },
           "SearchResultItems": {
@@ -25156,7 +25158,8 @@
       "scopeDetails": "关于稀疏检出范围",
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件，仓库根目录视图也会显示根目录和上级文件夹中已检出的文件",
       "folderLoadError": "无法加载此文件夹：",
-      "emptyFolder": "此文件夹中没有文件"
+      "emptyFolder": "此文件夹中没有文件",
+      "combinedSearchExplanation": "搜索会跳过稀疏检出范围外的文件。"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
@@ -25164,12 +25167,20 @@
       "description": "此操作无法撤销"
     },
     "combinedSearch": {
-      "searchText": "搜索文本",
+      "files": "文件",
+      "filesIn": "{{path}} 中的文件",
+      "text": "文本",
+      "textInWorkspace": "工作区中的文本",
+      "showAll": "显示全部 {{count}} 项",
+      "noResults": "无结果",
+      "refine": "匹配项过多",
+      "placeholderScoped": "在 {{path}} 中搜索",
       "searching": "正在搜索…",
       "noFiles": "没有文件",
       "noMatches": "无匹配项",
       "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
-      "textMatchCount_other": "{{count}} 个文本匹配项"
+      "textMatchCount_other": "{{count}} 个文本匹配项",
+      "searchTextFor": "在文本中搜索“{{query}}”"
     }
   },
   "sparsePreset": {
@@ -25618,7 +25629,9 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "textTooLong": "搜索文本过长"
+    "textTooLong": "搜索文本过长",
+    "unavailable": "此处不可用",
+    "textTimedOut": "搜索超时"
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",

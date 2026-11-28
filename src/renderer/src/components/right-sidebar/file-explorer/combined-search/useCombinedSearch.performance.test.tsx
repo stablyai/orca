@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Perf contract: since #49637 combined name and text search in one field, a filename lookup must not
-// scan file contents. Only explicit content intent (Search text, Shift+Enter, Find, a search seed,
+// scan file contents. Only explicit content intent (Search text, Ctrl+Enter, Find, a search seed,
 // Find in Folder, or a text option) may start a text scan. Counted where a scan leaves the renderer:
 // `fs.search` for a local workspace, the `files.search` request for a paired one.
 import { act, cleanup, render } from '@testing-library/react'
@@ -154,7 +154,7 @@ function type(query: string): void {
   act(() => field().field.onQueryChange(query))
 }
 
-function keyDown(key: string, modifiers: Partial<Record<'shiftKey' | 'altKey', boolean>> = {}) {
+function keyDown(key: string, modifiers: Partial<Record<'ctrlKey' | 'altKey', boolean>> = {}) {
   act(() =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the fields this fake event sets.
     field().field.onKeyDown({
@@ -252,10 +252,10 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     expect(scans).toEqual(['cart'])
   })
 
-  it('P-5: Shift+Enter scans once', async () => {
+  it('P-5: Ctrl+Enter scans once', async () => {
     render(<FieldHost />)
     type('cart')
-    keyDown('Enter', { shiftKey: true })
+    keyDown('Enter', { ctrlKey: true })
     await wait()
     expect(scans).toEqual(['cart'])
   })
@@ -277,13 +277,17 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     expect(scans).toEqual(['cart'])
   })
 
-  it('P-8: turning on a text option scans once', async () => {
+  it('P-8: options only rerun a requested text search', async () => {
     render(<FieldHost />)
     type('cart')
+    act(() => field().field.onToggleCaseSensitive())
+    await wait()
+    expect(scans).toEqual([])
+    activateSearchTextRow()
     await wait()
     act(() => field().field.onToggleCaseSensitive())
     await wait()
-    expect(scans).toEqual(['cart'])
+    expect(scans).toEqual(['cart', 'cart'])
   })
 
   it('P-9: Find over a live draft scans once, and again only once it has no results', async () => {
@@ -298,24 +302,24 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     expect(scans).toEqual(['cart'])
   })
 
-  it('P-9b: Find on an empty field, then typing, scans as you type', async () => {
+  it('P-9b: Find on an empty field, then typing, never scans', async () => {
     render(<FieldHost />)
     act(() => useAppStore.getState().showRightSidebarSearch())
     type('bundled')
     await wait()
-    expect(scans).toEqual(['bundled'])
+    expect(scans).toEqual([])
   })
 
-  it('P-10: once asked for, refining scans once per pause, and a double activation once', async () => {
+  it('P-10: refining after a scan starts none, and a double activation starts one', async () => {
     render(<FieldHost />)
     type('car')
-    keyDown('Enter', { shiftKey: true })
+    keyDown('Enter', { ctrlKey: true })
     await wait()
     for (const query of ['cart', 'carts', 'cartsx']) {
       type(query)
       await wait()
     }
-    expect(scans).toEqual(['car', 'cart', 'carts', 'cartsx'])
+    expect(scans).toEqual(['car'])
     holdScans = true
     type('cartz')
     act(() => {
@@ -325,7 +329,7 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     await wait()
     act(() => field().field.onSearchText())
     await wait()
-    expect(scans).toEqual(['car', 'cart', 'carts', 'cartsx', 'cartz'])
+    expect(scans).toEqual(['car', 'cartz'])
   })
 
   it('P-11: Find on an empty field, then Escape or leaving it, drops text intent', async () => {

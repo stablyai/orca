@@ -121,7 +121,6 @@ export function createCombinedSearchRows({
   }
 
   if (textPending) {
-    head.push({ type: 'section', section: 'text', count: '' })
     head.push({ type: 'text-pending' })
   } else if (textMessage) {
     head.push({ type: 'section', section: 'text', count: '' })
@@ -142,7 +141,6 @@ export function createCombinedSearchRows({
     head.push({ type: 'section', section: 'text', count: '' })
     head.push({ type: 'empty', section: 'text' })
   } else if (canSearchText) {
-    head.push({ type: 'section', section: 'text', count: '' })
     head.push({ type: 'search-text' })
   }
   return createModel(head, tail)

@@ -107,7 +107,7 @@ export function createFileExplorerWatchRefreshScheduler({
       if (outcome === 'root-unreadable') {
         return
       }
-      if (outcome === 'refreshed') {
+      if (outcome === 'refreshed' || outcome === 'partial') {
         for (const dirPath of covered) {
           waitingDirs.delete(dirPath)
         }

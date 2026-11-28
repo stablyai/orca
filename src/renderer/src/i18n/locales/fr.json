@@ -15286,11 +15286,13 @@
             "a69ee1bd0e": "Fichiers à inclure"
           },
           "SearchHeader": {
+            "693cbeadd0": "Recherche",
             "6234a5ef85": "Utiliser une expression régulière",
             "4567e6e0b6": "Mot entier uniquement",
             "464ae3974f": "Respecter la casse"
           },
           "SearchQueryRow": {
+            "queryLabel": "Rechercher dans les fichiers",
             "clearLabel": "Effacer la recherche"
           },
           "SearchResultItems": {
@@ -25793,7 +25795,8 @@
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
       "folderLoadError": "Impossible de charger ce dossier :",
-      "emptyFolder": "Aucun fichier dans ce dossier"
+      "emptyFolder": "Aucun fichier dans ce dossier",
+      "combinedSearchExplanation": "La recherche se limite à l’extraction partielle."
     },
     "trashFailed": {
       "titleRecycleBin": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
@@ -25801,14 +25804,22 @@
       "description": "Cette action est irréversible."
     },
     "combinedSearch": {
-      "searchText": "Rechercher le texte",
+      "files": "Fichiers",
+      "filesIn": "Fichiers dans {{path}}",
+      "text": "Texte",
+      "textInWorkspace": "Texte dans l’espace de travail",
+      "showAll": "Afficher les {{count}}",
+      "noResults": "Aucun résultat",
+      "refine": "Trop de correspondances",
+      "placeholderScoped": "Rechercher dans {{path}}",
       "searching": "Recherche…",
       "noFiles": "Aucun fichier",
       "noMatches": "Aucune correspondance",
       "textMatchCountTruncated": "{{count}}+ correspondances de texte",
       "textMatchCount_one": "{{count}} correspondance de texte",
       "textMatchCount_many": "{{count}} correspondances de texte",
-      "textMatchCount_other": "{{count}} correspondances de texte"
+      "textMatchCount_other": "{{count}} correspondances de texte",
+      "searchTextFor": "Rechercher « {{query}} » dans le texte"
     }
   },
   "sparsePreset": {
@@ -26275,7 +26286,9 @@
       "includeSummary": "Inclure : {{patterns}}",
       "excludeSummary": "Exclure : {{patterns}}"
     },
-    "textTooLong": "Le texte recherché est trop long"
+    "textTooLong": "Le texte recherché est trop long",
+    "unavailable": "Indisponible ici",
+    "textTimedOut": "Délai de recherche dépassé"
   },
   "resourceManager": {
     "pty": {

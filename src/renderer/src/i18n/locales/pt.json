@@ -13025,6 +13025,7 @@
             "a69ee1bd0e": "Arquivos a Incluir"
           },
           "SearchHeader": {
+            "693cbeadd0": "Buscar",
             "6234a5ef85": "Usar Expressão Regular",
             "4567e6e0b6": "Corresponder Palavra Completa",
             "464ae3974f": "Diferenciar Maiúsculas/Minúsculas"
@@ -13122,6 +13123,7 @@
             "c76693e456": "Não foi possível carregar os arquivos deste espaço de trabalho:"
           },
           "SearchQueryRow": {
+            "queryLabel": "Buscar arquivos",
             "clearLabel": "Limpar busca"
           },
           "SearchResultItems": {
@@ -25999,7 +26001,8 @@
       "scopeDetails": "Sobre o escopo do checkout esparso",
       "scopeExplanation": "O seletor de pastas altera o que você vê, não quais arquivos estão no checkout. A raiz do repositório inclui os arquivos da raiz e das pastas ancestrais que estão no checkout.",
       "folderLoadError": "Não foi possível carregar esta pasta:",
-      "emptyFolder": "Nenhum arquivo nesta pasta"
+      "emptyFolder": "Nenhum arquivo nesta pasta",
+      "combinedSearchExplanation": "Busca só no checkout esparso."
     },
     "trashFailed": {
       "titleRecycleBin": "Não foi possível mover '{{name}}' para a Lixeira. Excluir permanentemente?",
@@ -26007,14 +26010,22 @@
       "description": "Isso não pode ser desfeito."
     },
     "combinedSearch": {
-      "searchText": "Pesquisar texto",
+      "files": "Arquivos",
+      "filesIn": "Arquivos em {{path}}",
+      "text": "Texto",
+      "textInWorkspace": "Texto no espaço de trabalho",
+      "showAll": "Mostrar todos os {{count}}",
+      "noResults": "Sem resultados",
+      "refine": "Muitas correspondências",
+      "placeholderScoped": "Buscar em {{path}}",
       "searching": "Pesquisando…",
       "noFiles": "Nenhum arquivo",
       "noMatches": "Nenhuma correspondência",
       "textMatchCountTruncated": "{{count}}+ correspondências de texto",
       "textMatchCount_one": "{{count}} correspondência de texto",
       "textMatchCount_many": "{{count}} correspondências de texto",
-      "textMatchCount_other": "{{count}} correspondências de texto"
+      "textMatchCount_other": "{{count}} correspondências de texto",
+      "searchTextFor": "Buscar texto “{{query}}”"
     }
   },
   "sparsePreset": {
@@ -26343,7 +26354,9 @@
       "includeSummary": "Incluir: {{patterns}}",
       "excludeSummary": "Excluir: {{patterns}}"
     },
-    "textTooLong": "O texto da pesquisa é longo demais"
+    "textTooLong": "O texto da pesquisa é longo demais",
+    "unavailable": "Indisponível aqui",
+    "textTimedOut": "A busca excedeu o tempo limite"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Não foi possível salvar a preferência de exclusão",

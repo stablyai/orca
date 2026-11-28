@@ -8,7 +8,11 @@ import {
   isWorktreeCatchUpPayload,
   ORCA_WORKTREE_FILE_CHANGE_EVENT
 } from '@/runtime/files/watching/worktree-file-change-event'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
 type FileExplorerWatchOwnerState = Pick<
   FileExplorerOwnerState,
@@ -27,8 +31,8 @@ function getFileExplorerWatchOwner(
     settings: state.settings,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),
-    detectedWorktreesByRepo: state.detectedWorktreesByRepo ?? {},
-    folderWorkspaces: state.folderWorkspaces ?? [],
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state) ?? {},
+    folderWorkspaces: selectFolderWorkspaces(state) ?? [],
     projectGroups: state.projectGroups ?? [],
     restoredRuntimeHostIdByWorkspaceSessionKey:
       state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}

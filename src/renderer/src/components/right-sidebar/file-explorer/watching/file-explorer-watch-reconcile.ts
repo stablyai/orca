@@ -114,7 +114,7 @@ export function processFileExplorerFsPayload(
   for (const evt of payload.events) {
     if (evt.kind === 'overflow') {
       needsFullRefresh = true
-      break
+      continue
     }
 
     const normalizedPath = canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.absolutePath)

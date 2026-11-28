@@ -1,3 +1,6 @@
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
+import type { BatchPathFate } from './file-explorer-watcher-reconcile'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   MAX_BUFFERED_FILE_WATCH_EVENTS,
@@ -38,4 +41,38 @@ export function deferFileExplorerWatchEvents(
     nonOverflow.filter(isRemoval).slice(0, MAX_BUFFERED_FILE_WATCH_EVENTS - deferred.size)
   )
   return true
+}
+
+/** Removals survive overflow compaction; keep the last evidence for the displayed dir too. */
+export function getDeferredDisplayRootFate(
+  events: readonly FsChangeEvent[],
+  worktreePath: string,
+  displayRoot: string
+): BatchPathFate {
+  let fate: BatchPathFate = 'untouched'
+  for (const event of events) {
+    const removed =
+      event.kind === 'delete'
+        ? event.absolutePath
+        : event.kind === 'rename'
+          ? event.oldAbsolutePath
+          : undefined
+    const removedPath = removed && canonicalizeFileExplorerWatchPath(worktreePath, removed)
+    if (removedPath && isPathInsideOrEqual(removedPath, displayRoot)) {
+      fate = 'removed'
+    }
+    if (event.kind === 'create' || event.kind === 'rename') {
+      const createdPath = canonicalizeFileExplorerWatchPath(worktreePath, event.absolutePath)
+      if (
+        createdPath &&
+        (isPathInsideOrEqual(displayRoot, createdPath) ||
+          (event.kind === 'create' &&
+            fate === 'untouched' &&
+            isPathInsideOrEqual(createdPath, displayRoot)))
+      ) {
+        fate = 'recreated'
+      }
+    }
+  }
+  return fate
 }

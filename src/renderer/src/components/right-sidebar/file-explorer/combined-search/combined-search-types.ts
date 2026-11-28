@@ -1,6 +1,9 @@
 import type React from 'react'
+import type { SearchFiltersProps } from '../content-search/SearchFilters'
 import type { CombinedSearchAnnouncement } from './combined-search-announcement'
 import type { CombinedSearchRow, CombinedSearchRowModel } from './combined-search-rows'
+
+export type CombinedSearchFilters = Omit<SearchFiltersProps, 'open' | 'regionId'>
 
 export type CombinedSearchFieldState = {
   query: string
@@ -10,11 +13,11 @@ export type CombinedSearchFieldState = {
   useRegex: boolean
   activeDescendantId: string | undefined
   onQueryChange: (value: string) => void
-  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   onClear: () => void
   /** Focus left the search strip for another part of the app. */
   onLeave: () => void
-  /** Runs the text search for the live query (Search text row, Shift+Enter). */
+  /** Runs the text search for the live query (Search text row, Cmd/Ctrl+Enter). */
   onSearchText: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void

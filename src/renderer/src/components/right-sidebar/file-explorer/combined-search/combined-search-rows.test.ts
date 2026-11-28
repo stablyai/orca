@@ -120,7 +120,7 @@ describe('createCombinedSearchRows', () => {
           textPending: false
         })
       )
-    ).toEqual(['section:files', 'empty:files', 'section:text', 'search-text'])
+    ).toEqual(['section:files', 'empty:files', 'search-text'])
     expect(createCombinedSearchRows({ ...settled, names: null, textPending: false }).count).toBe(2)
   })
 })
@@ -137,7 +137,7 @@ describe('combined search text intent rows', () => {
       textRows: [],
       textPending: false
     })
-    expect(keys(model).slice(-3)).toEqual(['show-all', 'section:text', 'search-text'])
+    expect(keys(model).slice(-2)).toEqual(['show-all', 'search-text'])
   })
 
   it('hides Search text below two characters, leaving only No files', () => {
@@ -259,8 +259,8 @@ describe('combined search keyboard with Search text', () => {
 
   it('never falls back to Search text while names load, but an explicit highlight stays', () => {
     expect(resolveActiveCombinedSearchIndex(model, null, { namesLoading: true })).toBe(-1)
-    expect(resolveActiveCombinedSearchIndex(model, null)).toBe(1)
-    expect(resolveActiveCombinedSearchIndex(model, 'search-text', { namesLoading: true })).toBe(1)
+    expect(resolveActiveCombinedSearchIndex(model, null)).toBe(0)
+    expect(resolveActiveCombinedSearchIndex(model, 'search-text', { namesLoading: true })).toBe(0)
   })
 
   it('follows the text results once Search text started them, else the top name', () => {

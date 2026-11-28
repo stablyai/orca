@@ -21,7 +21,7 @@ export function useCombinedTextResults({
 }: {
   query: string
   forcedShortQuery: string | null
-  /** The user asked for text matches (explicitly, or through a text-only option). */
+  /** The user asked for text matches in this draft. */
   textIntent: boolean
   /** The query the runner admitted and has not settled yet. */
   pendingQuery: string | null

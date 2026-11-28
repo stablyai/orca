@@ -1,4 +1,5 @@
 import type React from 'react'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useCallback, useMemo, useState } from 'react'
 import {
   getCombinedSearchOptionId,
@@ -54,7 +55,7 @@ export function useCombinedSearchNavigation({
 }): {
   activeIndex: number
   activateRow: (row: CombinedSearchRow, index: number, permanent?: boolean) => void
-  handleKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
+  handleKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
 } {
   const [active, setActive] = useState<{ query: string; edit: number; key: string | null }>({
     query: '',
@@ -90,7 +91,7 @@ export function useCombinedSearchNavigation({
   )
 
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
+    (event: React.KeyboardEvent<HTMLElement>) => {
       if (event.nativeEvent.isComposing) {
         return
       }
@@ -130,30 +131,20 @@ export function useCombinedSearchNavigation({
         }
         return
       }
-      if (
-        event.key === 'Enter' &&
-        event.shiftKey &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        isTextSearchQuery(query)
-      ) {
-        event.preventDefault()
-        if (activeRow?.type === 'search-text') {
-          remember(TEXT_FIRST_ACTIVE_KEY)
-        }
-        onSearchText()
+      if (event.key !== 'Enter' || event.altKey) {
         return
       }
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        if (!activeRow) {
-          return
+      event.preventDefault()
+      if (event.metaKey || event.ctrlKey) {
+        if (isScreenSubmitShortcut(event) && !event.repeat && isTextSearchQuery(query)) {
+          event.stopPropagation()
+          remember(TEXT_FIRST_ACTIVE_KEY)
+          onSearchText()
         }
-        if (activeRow.type === 'search-text' && (event.altKey || event.metaKey || event.ctrlKey)) {
-          return
-        }
-        activateRow(activeRow, activeIndex, event.metaKey || event.ctrlKey)
+        return
+      }
+      if (activeRow) {
+        activateRow(activeRow, activeIndex)
       }
     },
     [

@@ -102,7 +102,11 @@ export function createFileExplorerCoverageDebtController({
         request()
         return true
       }
-      if (settling && (outcome === 'refreshed' || outcome === 'superseded') && missedNewerDebt()) {
+      if (
+        settling &&
+        (outcome === 'refreshed' || outcome === 'superseded' || outcome === 'partial') &&
+        missedNewerDebt()
+      ) {
         request()
         retryBudget = 1
         return true

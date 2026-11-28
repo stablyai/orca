@@ -14700,6 +14700,7 @@
             "693cbeadd0": "검색"
           },
           "SearchQueryRow": {
+            "queryLabel": "파일 검색",
             "clearLabel": "검색 지우기"
           },
           "SearchResultItems": {
@@ -25345,14 +25346,13 @@
       "label": "탐색기 루트",
       "full": "저장소 루트",
       "back": "{{path}}(으)로 돌아가기",
-      "searchScope": "검색 범위: 워크스페이스 파일",
       "retry": "다시 시도",
       "sparseStatus": "스파스 체크아웃",
       "scopeDetails": "스파스 체크아웃 범위 안내",
       "scopeExplanation": "폴더 선택은 표시 범위만 바꾸며 체크아웃된 파일은 바꾸지 않습니다. 저장소 루트에는 루트와 상위 폴더에 체크아웃된 파일도 표시됩니다.",
       "folderLoadError": "이 폴더를 불러오지 못했습니다:",
       "emptyFolder": "이 폴더에 파일이 없습니다",
-      "combinedSearchExplanation": "검색은 보고 있는 폴더에서 파일 이름을, 워크스페이스 전체에서 텍스트를 찾습니다. 스파스 체크아웃으로 제외된 파일은 검색하지 않습니다."
+      "combinedSearchExplanation": "스파스 체크아웃 밖의 파일은 검색하지 않습니다."
     },
     "trashFailed": {
       "titleRecycleBin": "'{{name}}'을(를) 휴지통으로 이동하지 못했습니다. 영구적으로 삭제하시겠습니까?",
@@ -25360,22 +25360,21 @@
       "description": "이 작업은 되돌릴 수 없습니다."
     },
     "combinedSearch": {
-      "text": "텍스트",
-      "filesIn": "{{path}}의 파일",
       "files": "파일",
+      "filesIn": "{{path}}의 파일",
+      "text": "텍스트",
+      "textInWorkspace": "워크스페이스의 텍스트",
       "showAll": "{{count}}개 모두 표시",
       "noResults": "결과 없음",
-      "placeholder": "검색",
-      "placeholderScoped": "{{path}}에서 검색",
-      "textInWorkspace": "워크스페이스의 텍스트",
       "refine": "일치하는 항목이 너무 많음",
-      "searchText": "텍스트 검색",
+      "placeholderScoped": "{{path}}에서 검색",
       "searching": "검색 중…",
       "noFiles": "파일 없음",
       "noMatches": "일치 항목 없음",
       "textMatchCountTruncated": "텍스트 일치 {{count}}+개",
       "textMatchCount_one": "텍스트 일치 {{count}}개",
-      "textMatchCount_other": "텍스트 일치 {{count}}개"
+      "textMatchCount_other": "텍스트 일치 {{count}}개",
+      "searchTextFor": "텍스트에서 “{{query}}” 검색"
     }
   },
   "sparsePreset": {
@@ -25828,7 +25827,8 @@
       "excludeSummary": "제외: {{patterns}}"
     },
     "unavailable": "여기서는 사용할 수 없음",
-    "textTooLong": "검색 텍스트가 너무 깁니다"
+    "textTooLong": "검색 텍스트가 너무 깁니다",
+    "textTimedOut": "검색 시간이 초과되었습니다"
   },
   "csv": {
     "detectingDelimiter": "구분 기호 감지 중…",

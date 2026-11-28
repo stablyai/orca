@@ -15454,11 +15454,13 @@
             "a69ee1bd0e": "Einzuschließende Dateien"
           },
           "SearchHeader": {
+            "693cbeadd0": "Suchen",
             "6234a5ef85": "Regulären Ausdruck verwenden",
             "4567e6e0b6": "Nur ganze Wörter suchen",
             "464ae3974f": "Groß-/Kleinschreibung beachten"
           },
           "SearchQueryRow": {
+            "queryLabel": "Dateien durchsuchen",
             "clearLabel": "Suche leeren"
           },
           "SearchResultItems": {
@@ -25571,7 +25573,8 @@
       "scopeDetails": "Zum Umfang des partiellen Checkouts",
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
       "folderLoadError": "Dieser Ordner konnte nicht geladen werden:",
-      "emptyFolder": "Keine Dateien in diesem Ordner"
+      "emptyFolder": "Keine Dateien in diesem Ordner",
+      "combinedSearchExplanation": "Suche nur im partiellen Checkout."
     },
     "trashFailed": {
       "titleRecycleBin": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden. Endgültig löschen?",
@@ -25579,13 +25582,21 @@
       "description": "Dies kann nicht rückgängig gemacht werden."
     },
     "combinedSearch": {
-      "searchText": "Text suchen",
+      "files": "Dateien",
+      "filesIn": "Dateien in {{path}}",
+      "text": "Text",
+      "textInWorkspace": "Text im Arbeitsbereich",
+      "showAll": "Alle {{count}} anzeigen",
+      "noResults": "Keine Ergebnisse",
+      "refine": "Zu viele Treffer",
+      "placeholderScoped": "{{path}} durchsuchen",
       "searching": "Suche läuft…",
       "noFiles": "Keine Dateien",
       "noMatches": "Keine Treffer",
       "textMatchCountTruncated": "{{count}}+ Texttreffer",
       "textMatchCount_one": "{{count}} Texttreffer",
-      "textMatchCount_other": "{{count}} Texttreffer"
+      "textMatchCount_other": "{{count}} Texttreffer",
+      "searchTextFor": "Text nach „{{query}}“ durchsuchen"
     }
   },
   "sparsePreset": {
@@ -25907,7 +25918,9 @@
       "includeSummary": "Einschließen: {{patterns}}",
       "excludeSummary": "Ausschließen: {{patterns}}"
     },
-    "textTooLong": "Suchtext ist zu lang"
+    "textTooLong": "Suchtext ist zu lang",
+    "unavailable": "Hier nicht verfügbar",
+    "textTimedOut": "Zeitlimit der Suche erreicht"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Die Löscheinstellung konnte nicht gespeichert werden",

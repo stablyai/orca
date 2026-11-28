@@ -42,7 +42,11 @@ export type DirCache = {
 }
 
 /** Retry covered dir reads after supersession, but not unreadable roots, which would add one dead transport timeout per dir. */
-export type FileExplorerTreeRefreshOutcome = 'refreshed' | 'superseded' | 'root-unreadable'
+export type FileExplorerTreeRefreshOutcome =
+  | 'refreshed'
+  | 'partial'
+  | 'superseded'
+  | 'root-unreadable'
 export type FileExplorerTreeRefreshOptions = {
   wakeWslDistro?: boolean
   restoredSnapshot?: boolean

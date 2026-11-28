@@ -131,7 +131,7 @@ describe('combined search text state', () => {
     expect(textRowKeys(result)).toEqual(['file:/repo/x.ts', 'match:/repo/x.ts:1:1:0'])
   })
 
-  it('never keeps the previous query rows while the next scan runs', async () => {
+  it('hides previous text rows on edit and waits for the next explicit scan', async () => {
     const { result } = renderField('wt-stale')
     act(() => result.current.field.onQueryChange('cart'))
     act(() => result.current.field.onSearchText())
@@ -141,6 +141,9 @@ describe('combined search text state', () => {
 
     act(() => result.current.field.onQueryChange('cars'))
     expect(textRowKeys(result)).toEqual([])
+    await advanceFakeClock()
+    expect(pending.map((request) => request.query)).toEqual(['cart'])
+    act(() => result.current.field.onSearchText())
     await advanceFakeClock()
     expect(pending.map((request) => request.query)).toEqual(['cart', 'cars'])
     expect(textRowKeys(result)).toEqual([])
@@ -158,7 +161,7 @@ describe('combined search text state', () => {
     rerender(<FieldHost key="runtime" worktreeId="wt-remount" />)
     expect(field().field.query).toBe('cars')
     await advanceFakeClock()
-    expect(pending.at(-1)?.query).toBe('cars')
+    expect(pending.map((request) => request.query)).toEqual(['cart'])
   })
 
   it('renders no global miss between a scan settling and its rows arriving', async () => {
@@ -180,7 +183,7 @@ describe('combined search text state', () => {
     await advanceFakeClock()
     act(() => field().field.onQueryChange('x'))
     await advanceFakeClock(1000)
-    expect(pending.map((request) => request.query)).toEqual(['x', 'xy'])
+    expect(pending.map((request) => request.query)).toEqual(['x'])
   })
 
   it('never revives a draft after its workspace entry is purged or renamed away and back', () => {

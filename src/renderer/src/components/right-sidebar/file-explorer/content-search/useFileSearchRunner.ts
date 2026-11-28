@@ -1,5 +1,6 @@
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
+import { RuntimeRpcDeadlineError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import {
@@ -15,7 +16,10 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
-import type { FileSearchWorktreeState } from '@/store/slices/editor/types/file-search-worktree-state'
+import {
+  isFileSearchRequestSnapshotCurrent,
+  takeFileSearchRequestSnapshot
+} from './file-search-request-snapshot'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -26,6 +30,10 @@ const SEARCH_MAX_RESULTS = 2000
 /** One-character text scans of a large repo cost the most and fill the result cap with noise. */
 export function isTextSearchQuery(query: string): boolean {
   return query.trim().length >= TEXT_SEARCH_MIN_QUERY_LENGTH
+}
+
+export function getTextSearchTimeoutMessage(): string {
+  return translate('fileSearch.textTimedOut', 'Search timed out')
 }
 
 export function getTextSearchTooLongMessage(): string {
@@ -49,47 +57,6 @@ type UseFileSearchRunnerArgs = {
   activeWorktreeId: string | null
   worktreePath: string | null
   updateActiveSearchState: UpdateSearchState
-}
-
-/** What a scan ran with; a publish is dropped once the store no longer describes the same search. */
-type SearchSnapshot = {
-  query: string
-  caseSensitive: boolean
-  wholeWord: boolean
-  useRegex: boolean
-  includePattern: string
-  excludePattern: string
-  searchRevision: number | undefined
-}
-
-function takeSnapshot(
-  query: string,
-  state: FileSearchWorktreeState | undefined,
-  searchRevision: number | undefined
-): SearchSnapshot {
-  return {
-    query,
-    caseSensitive: state?.caseSensitive ?? false,
-    wholeWord: state?.wholeWord ?? false,
-    useRegex: state?.useRegex ?? false,
-    includePattern: state?.includePattern ?? '',
-    excludePattern: state?.excludePattern ?? '',
-    searchRevision
-  }
-}
-
-function snapshotStillCurrent(snapshot: SearchSnapshot, worktreeId: string): boolean {
-  const state = useAppStore.getState().fileSearchStateByWorktree[worktreeId]
-  const current = takeSnapshot(state?.query ?? '', state, state?.searchRevision)
-  return (
-    current.query === snapshot.query &&
-    current.caseSensitive === snapshot.caseSensitive &&
-    current.wholeWord === snapshot.wholeWord &&
-    current.useRegex === snapshot.useRegex &&
-    current.includePattern === snapshot.includePattern &&
-    current.excludePattern === snapshot.excludePattern &&
-    current.searchRevision === snapshot.searchRevision
-  )
 }
 
 export function useFileSearchRunner({
@@ -239,9 +206,10 @@ export function useFileSearchRunner({
         searchControllerRef.current = controller
         const state = useAppStore.getState()
         const activeSearchState = state.fileSearchStateByWorktree[activeWorktreeId]
-        const snapshot = takeSnapshot(query, activeSearchState, admittedRevision)
+        const snapshot = takeFileSearchRequestSnapshot(query, activeSearchState, admittedRevision)
         const canPublish = (): boolean =>
-          latestSearchIdRef.current === searchId && snapshotStillCurrent(snapshot, activeWorktreeId)
+          latestSearchIdRef.current === searchId &&
+          isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId)
         await runWithFinally(
           async () => {
             try {
@@ -260,6 +228,7 @@ export function useFileSearchRunner({
                     resultOwner: null
                   })
                 }
+                return
               }
               const results = await searchRuntimeFiles(
                 {
@@ -285,6 +254,15 @@ export function useFileSearchRunner({
               }
             } catch (err) {
               if (controller.signal.aborted) {
+                return
+              }
+              if (err instanceof RuntimeRpcDeadlineError) {
+                if (canPublish()) {
+                  updateActiveSearchState({
+                    error: getTextSearchTimeoutMessage(),
+                    resultOwner: null
+                  })
+                }
                 return
               }
               console.error('Search failed:', err)

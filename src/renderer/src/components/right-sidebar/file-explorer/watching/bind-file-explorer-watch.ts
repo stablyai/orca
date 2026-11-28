@@ -9,7 +9,10 @@ import { normalizeRuntimePathForComparison } from '../../../../../../shared/file
 import { createFileExplorerWatchRefresh } from './file-explorer-watch-refresh'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
 import { applyUnownedFileExplorerCleanup } from './file-explorer-watcher-reconcile'
-import { deferFileExplorerWatchEvents } from './file-explorer-deferred-events'
+import {
+  deferFileExplorerWatchEvents,
+  getDeferredDisplayRootFate
+} from './file-explorer-deferred-events'
 import {
   createFileExplorerCoverageDebtController,
   createFileExplorerCoverageDebtLedger
@@ -86,6 +89,7 @@ export function bindFileExplorerWatch({
   const ownsCache = (): boolean =>
     getCacheOwner()?.key === fileExplorerTreeOwner(currentWorktreeId, currentWorktreePath)?.key
   let disposed = false
+  let deferredDisplayRoot: { path: string; recreated: boolean } | null = null
 
   const debt = createFileExplorerCoverageDebtController({
     ledger,
@@ -122,9 +126,15 @@ export function bindFileExplorerWatch({
   consumeCoverageDebtRef.current = consumeCoverageDebt
   consumeCoverageDebt()
 
+  const shouldRetryDisplayRoot = (path: string | null): boolean =>
+    path !== null &&
+    (isDirLoadOutstanding(path) ||
+      (!purgedCacheKeysRef.current.has(path) && dirCacheRef.current[path]?.error !== undefined))
+
   function processPayload(payload: FsChangedPayload): void {
     if (ownsCache()) {
       const displayRoot = displayRootPathRef.current
+      let needsFullRefresh = false
       const purged = processFileExplorerFsPayload({
         payload,
         currentWorktreePath,
@@ -136,13 +146,7 @@ export function bindFileExplorerWatch({
         setSelectedPath,
         refreshDir: scheduler.requestDirRefresh,
         refreshTree: () => {
-          const suppressedPath = suppressedDerivedDisplayRootRef.current?.path
-          const retryFailedDisplayRoot =
-            suppressedPath !== undefined &&
-            dirCacheRef.current[suppressedPath]?.error !== undefined &&
-            payload.events.length > 0 &&
-            payload.events.every((event) => event.kind === 'overflow')
-          requestFullRefresh(retryFailedDisplayRoot)
+          needsFullRefresh = true
         },
         invalidateDirLoads,
         cancelDirRefreshes: scheduler.cancelSubtrees,
@@ -168,6 +172,12 @@ export function bindFileExplorerWatch({
           }
         }
       }
+      if (needsFullRefresh) {
+        const fate = purged?.displayRootFate
+        requestFullRefresh(
+          fate === 'recreated' || (fate !== 'removed' && shouldRetryDisplayRoot(displayRoot))
+        )
+      }
       consumeCoverageDebt()
       return
     }
@@ -185,12 +195,15 @@ export function bindFileExplorerWatch({
   }
 
   flushDeferredRef.current = (events, needsFullRefresh) => {
+    const displayRoot = displayRootPathRef.current
+    const fate = deferredDisplayRoot?.path === displayRoot ? deferredDisplayRoot : null
+    deferredDisplayRoot = null
     if (events.length > 0) {
       processPayload({ worktreePath: currentWorktreePath, events })
     }
     if (needsFullRefresh) {
       if (ownsCache()) {
-        requestFullRefresh(true)
+        requestFullRefresh(fate?.recreated ?? shouldRetryDisplayRoot(displayRoot))
       } else if (ownsCacheWorkspace()) {
         debt.record()
       }
@@ -222,6 +235,13 @@ export function bindFileExplorerWatch({
       dragSourceRef.current !== null ||
       isNativeDragOverRef.current
     ) {
+      const displayRoot = displayRootPathRef.current
+      if (displayRoot) {
+        const fate = getDeferredDisplayRootFate(payload.events, currentWorktreePath, displayRoot)
+        if (fate !== 'untouched') {
+          deferredDisplayRoot = { path: displayRoot, recreated: fate === 'recreated' }
+        }
+      }
       deferredFullRefreshRef.current = deferFileExplorerWatchEvents(
         deferred,
         deferredFullRefreshRef.current,

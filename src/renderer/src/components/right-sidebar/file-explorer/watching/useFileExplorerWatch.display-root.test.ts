@@ -105,16 +105,25 @@ const CREATE_DESCENDANT = {
 } satisfies FsChangeEvent
 
 it.each([
-  { signal: 'deferred creation and overflow', stored: false },
-  { signal: 'bare overflow', stored: false },
-  { signal: 'bare overflow', stored: true }
+  { finding: 'C10-01', signal: 'deferred creation and overflow', stored: false },
+  { finding: 'C10-01', signal: 'bare overflow', stored: false },
+  { finding: 'C10-01', signal: 'bare overflow', stored: true },
+  { finding: 'C11-01', signal: 'deferred creation and overflow', stored: true },
+  { finding: 'C11-01', signal: 'bare overflow', stored: true },
+  { finding: 'C11-02', signal: 'overflow before the pending read fails', stored: false },
+  { finding: 'C11-02', signal: 'deferred delete, overflow, then descendant create', stored: false },
+  { finding: 'C11-02', signal: 'deferred descendant create, overflow, then delete', stored: false }
 ])(
-  'C10-01 retains $signal joined to deletion (stored expansion $stored)',
-  async ({ signal, stored }) => {
+  '$finding retains $signal joined to deletion (stored expansion $stored)',
+  async ({ finding, signal, stored }) => {
+    const heldExpansion = finding === 'C11-01' ? new Set([DISPLAY_ROOT, SIBLING]) : undefined
+    const remainsAbsent = signal === 'deferred descendant create, overflow, then delete'
+    const overflowBeforeError = signal === 'overflow before the pending read fails'
     const callers: string[] = []
     const options = {
       displayRootPath: DISPLAY_ROOT,
       loadEffects: true,
+      heldExpansion,
       onRead: (source: string, path: string) => callers.push(`${source} ${path}`)
     }
     const { hook, worktreeId } = mountWatchedWorkspace(
@@ -140,17 +149,38 @@ it.each([
     expect(hook.result.current.effectiveExpanded.has(DISPLAY_ROOT)).toBe(true)
 
     const absentChild = takeRead(DISPLAY_ROOT)
+    if (heldExpansion) {
+      expect(hook.result.current.effectiveExpanded).toBe(heldExpansion)
+      expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children ?? []).toEqual([])
+    }
+    if (overflowBeforeError) {
+      act(() => deliver([OVERFLOW], [OVERFLOW]))
+    }
     await act(async () => absentChild.reject(new Error('missing directory')))
     const cachedError = hook.result.current.dirCache[DISPLAY_ROOT]?.error
     expect(cachedError).toBeDefined()
     await answer(staleChild, ['stale.ts'])
     expect(hook.result.current.dirCache[DISPLAY_ROOT]).toEqual({ children: [], error: cachedError })
 
-    if (signal === 'deferred creation and overflow') {
-      hook.rerender({ ...options, isNativeDragOver: true })
-      act(() => deliver([CREATE_DISPLAY_ROOT, OVERFLOW], [OVERFLOW]))
-      hook.rerender(options)
-    } else {
+    if (heldExpansion) {
+      const beforeRecovery = reads.started.slice()
+      expect(beforeRecovery).toEqual([ROOT, DISPLAY_ROOT, DISPLAY_ROOT])
+    }
+    if (signal.startsWith('deferred')) {
+      const mixed = signal !== 'deferred creation and overflow'
+      // Isolate watcher admission after the mixed batch invalidates the already-observed error.
+      const deferredOptions = { ...options, loadEffects: !mixed }
+      hook.rerender({ ...deferredOptions, isNativeDragOver: true })
+      const deleteDisplayRoot = { kind: 'delete', absolutePath: DISPLAY_ROOT } as const
+      if (signal === 'deferred creation and overflow') {
+        act(() => deliver([CREATE_DISPLAY_ROOT, OVERFLOW], [OVERFLOW]))
+      } else if (remainsAbsent) {
+        act(() => deliver([CREATE_DESCENDANT, OVERFLOW, deleteDisplayRoot]))
+      } else {
+        act(() => deliver([deleteDisplayRoot, OVERFLOW, CREATE_DESCENDANT]))
+      }
+      hook.rerender(deferredOptions)
+    } else if (!overflowBeforeError) {
       act(() => deliver([OVERFLOW], [OVERFLOW], [OVERFLOW]))
     }
     expect(callers).toEqual([`watch-full ${ROOT}`, `load-effect ${DISPLAY_ROOT}`])
@@ -161,6 +191,11 @@ it.each([
     act(() => vi.advanceTimersByTime(0))
     await answer(takeRead(ROOT), ['p', 'e'])
     await answer(takeRead(SIBLING), ['sibling.ts'])
+    if (remainsAbsent) {
+      expect(reads.started).toEqual([ROOT, DISPLAY_ROOT, DISPLAY_ROOT, SIBLING, ROOT, SIBLING])
+      expect(reads.pending.size).toBe(0)
+      return
+    }
     expect(callers).toEqual([
       `watch-full ${ROOT}`,
       `load-effect ${DISPLAY_ROOT}`,
@@ -182,6 +217,14 @@ it.each([
     expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
       'fresh.ts'
     ])
+    if (heldExpansion) {
+      hook.rerender({ ...options, heldExpansion: undefined })
+      act(() => {
+        useAppStore.setState({ expandedDirs: { [worktreeId]: new Set([DISPLAY_ROOT, SIBLING]) } })
+      })
+      expect(useAppStore.getState().expandedDirs[worktreeId].has(DISPLAY_ROOT)).toBe(true)
+      expect(reads.pending.size).toBe(0)
+    }
   }
 )
 
@@ -507,4 +550,77 @@ it('C8-02 holds the removed stored expansion until explicit re-expansion', async
   await answer(takeRead(ROOT), ['p'])
   await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
   expect(reads.started).toEqual([ROOT, ROOT, ROOT, DISPLAY_ROOT])
+})
+
+it('C11-02 does not retry an error from the cache snapshot held across a purge', async () => {
+  const { hook } = await listDisplayRoot()
+  await cacheMissingDisplayRoot(hook)
+  hook.rerender({ ...DISPLAY_OPTIONS, heldCache: hook.result.current.dirCache })
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  const earlierRoot = takeRead(ROOT)
+  await act(async () => deliver([DELETE_ANCESTOR, OVERFLOW]))
+  act(() => deliver([OVERFLOW]))
+  await answer(earlierRoot, ['e'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  act(() => vi.advanceTimersByTime(0))
+  await answer(takeRead(ROOT), ['e'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  expect(reads.started).toEqual([ROOT, SIBLING, ROOT, SIBLING])
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+})
+
+it('C11-03 retains same-session coverage debt after a joined wave skips the displayed dir', async () => {
+  const setPolicy = (followSymlinkedDirectories: boolean): void =>
+    useAppStore.setState({
+      settings: { ...getDefaultSettings('/home/u'), followSymlinkedDirectories }
+    })
+  setPolicy(false)
+  const { hook } = await listDisplayRoot()
+  const session = hook.result.current.getLoadSession()
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  const earlierRoot = takeRead(ROOT)
+  await act(async () => deliver([DELETE_ANCESTOR, OVERFLOW]))
+  act(() => setPolicy(true))
+  act(() => deliver([OVERFLOW]))
+  act(() => setPolicy(false))
+  expect(hook.result.current.getLoadSession()).toBe(session)
+  await answer(earlierRoot, ['e'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  act(() => vi.advanceTimersByTime(0))
+  await answer(takeRead(ROOT), ['e'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  expect(reads.started).toEqual([ROOT, SIBLING, ROOT, SIBLING])
+
+  reads.started.length = 0
+  act(() => {
+    deliver([{ kind: 'update', absolutePath: `${SIBLING}/sibling.ts` }])
+    vi.advanceTimersByTime(0)
+  })
+  await expectFreshDisplayRoot(hook)
+  expect(hook.result.current.getLoadSession()).toBe(session)
+})
+
+it('C11-02 preserves a creation after overflow in the same payload without a cache error', async () => {
+  const { hook } = await listDisplayRoot()
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  const earlierRoot = takeRead(ROOT)
+  await act(async () => deliver([DELETE_ANCESTOR, OVERFLOW]))
+  expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
+  act(() => deliver([OVERFLOW, CREATE_DESCENDANT]))
+  await answer(earlierRoot, ['e'])
+  await answer(takeRead(SIBLING), ['sibling.ts'])
+  expect(reads.started).toEqual([ROOT, SIBLING])
+
+  reads.started.length = 0
+  act(() => vi.advanceTimersByTime(0))
+  await expectFreshDisplayRoot(hook)
 })

@@ -153,6 +153,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
         inputRef={search.inputRef}
         field={search.field}
         filters={search.filters}
+        worktreeId={activeWorktreeId}
         scopeLabel={scopeLabel}
       />
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -165,6 +166,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
             <CombinedSearchResults
               {...search.results}
               scopeLabel={scopeLabel}
+              query={query}
               rowActions={rowActions}
               toNode={toNode}
               workspaceId={activeWorktreeId}

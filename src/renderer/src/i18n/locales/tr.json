@@ -15454,11 +15454,13 @@
             "a69ee1bd0e": "Dahil edilecek dosyalar"
           },
           "SearchHeader": {
+            "693cbeadd0": "Ara",
             "6234a5ef85": "Düzenli İfade Kullan",
             "4567e6e0b6": "Tam Kelime Eşleştir",
             "464ae3974f": "Büyük/Küçük Harf Eşleştir"
           },
           "SearchQueryRow": {
+            "queryLabel": "Dosyalarda ara",
             "clearLabel": "Aramayı temizle"
           },
           "SearchResultItems": {
@@ -25571,7 +25573,8 @@
       "scopeDetails": "Sparse checkout kapsamı hakkında",
       "scopeExplanation": "Klasör seçici, çalışma alanına alınan dosyaları değil, gördüklerinizi değiştirir. Repo kökü, çalışma alanına alınan kök ve üst klasörlerdeki dosyaları içerir.",
       "folderLoadError": "Bu klasör yüklenemedi:",
-      "emptyFolder": "Bu klasörde dosya yok"
+      "emptyFolder": "Bu klasörde dosya yok",
+      "combinedSearchExplanation": "Arama, seyrek checkout ile sınırlı."
     },
     "trashFailed": {
       "titleRecycleBin": "'{{name}}' geri dönüşüm kutusuna taşınamadı. Kalıcı olarak silinsin mi?",
@@ -25579,13 +25582,21 @@
       "description": "Bu işlem geri alınamaz."
     },
     "combinedSearch": {
-      "searchText": "Metinde ara",
+      "files": "Dosyalar",
+      "filesIn": "{{path}} içindeki dosyalar",
+      "text": "Metin",
+      "textInWorkspace": "Çalışma alanındaki metin",
+      "showAll": "{{count}} sonucun tümünü göster",
+      "noResults": "Sonuç yok",
+      "refine": "Çok fazla eşleşme",
+      "placeholderScoped": "{{path}} içinde ara",
       "searching": "Aranıyor…",
       "noFiles": "Dosya yok",
       "noMatches": "Eşleşme yok",
       "textMatchCountTruncated": "{{count}}+ metin eşleşmesi",
       "textMatchCount_one": "{{count}} metin eşleşmesi",
-      "textMatchCount_other": "{{count}} metin eşleşmesi"
+      "textMatchCount_other": "{{count}} metin eşleşmesi",
+      "searchTextFor": "Metinde “{{query}}” ara"
     }
   },
   "sparsePreset": {
@@ -25907,7 +25918,9 @@
       "includeSummary": "Dahil et: {{patterns}}",
       "excludeSummary": "Hariç tut: {{patterns}}"
     },
-    "textTooLong": "Arama metni çok uzun"
+    "textTooLong": "Arama metni çok uzun",
+    "unavailable": "Burada kullanılamıyor",
+    "textTimedOut": "Arama zaman aşımına uğradı"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Silme tercihi kaydedilemedi",

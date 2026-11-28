@@ -15977,11 +15977,13 @@
             "a69ee1bd0e": "files to include"
           },
           "SearchHeader": {
+            "693cbeadd0": "Search",
             "6234a5ef85": "Use Regular Expression",
             "4567e6e0b6": "Match Whole Word",
             "464ae3974f": "Match Case"
           },
           "SearchQueryRow": {
+            "queryLabel": "Search files",
             "clearLabel": "Clear search"
           },
           "SearchResultItems": {
@@ -26253,7 +26255,7 @@
       "scopeExplanation": "The folder picker changes what you see, not which files are checked out. Repository root includes the checked-out root and ancestor files.",
       "folderLoadError": "Could not load this folder:",
       "emptyFolder": "No files in this folder",
-      "combinedSearchExplanation": "Search finds file names in the folder you are viewing and text across the workspace. Files omitted by sparse checkout are not searched."
+      "combinedSearchExplanation": "Search skips files outside the sparse checkout."
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
@@ -26261,22 +26263,21 @@
       "description": "This cannot be undone."
     },
     "combinedSearch": {
-      "text": "Text",
-      "filesIn": "Files in {{path}}",
       "files": "Files",
+      "filesIn": "Files in {{path}}",
+      "text": "Text",
+      "textInWorkspace": "Text in workspace",
       "showAll": "Show all {{count}}",
       "noResults": "No results",
-      "placeholder": "Search",
-      "placeholderScoped": "Search {{path}}",
-      "textInWorkspace": "Text in workspace",
       "refine": "Too many matches",
-      "searchText": "Search text",
+      "placeholderScoped": "Search {{path}}",
       "searching": "Searching…",
       "noFiles": "No files",
       "noMatches": "No matches",
       "textMatchCountTruncated": "{{count}}+ text matches",
       "textMatchCount_one": "{{count}} text match",
-      "textMatchCount_other": "{{count}} text matches"
+      "textMatchCount_other": "{{count}} text matches",
+      "searchTextFor": "Search text for \"{{query}}\""
     }
   },
   "sparsePreset": {
@@ -26630,7 +26631,8 @@
       "excludeSummary": "Exclude: {{patterns}}"
     },
     "unavailable": "Not available here",
-    "textTooLong": "Search text is too long"
+    "textTooLong": "Search text is too long",
+    "textTimedOut": "Search timed out"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Could not save deletion preference",

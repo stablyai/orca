@@ -8,7 +8,7 @@ import {
 } from '../panel/explorer-query-field-class'
 
 export type SearchFiltersProps = {
-  open?: boolean
+  open: boolean
   regionId?: string
   includePattern: string
   excludePattern: string
@@ -16,13 +16,6 @@ export type SearchFiltersProps = {
   onExcludeChange: (value: string) => void
   includeInputRef?: React.RefObject<HTMLInputElement | null>
   excludeInputRef?: React.RefObject<HTMLInputElement | null>
-}
-
-export function countActiveSearchFilters({
-  includePattern,
-  excludePattern
-}: Pick<SearchFiltersProps, 'includePattern' | 'excludePattern'>): number {
-  return Number(Boolean(includePattern.trim())) + Number(Boolean(excludePattern.trim()))
 }
 
 /** Include/exclude inputs in the query field's shell; the query field owns the toggle that opens them. */
@@ -37,7 +30,8 @@ export function SearchFilters({
   excludeInputRef
 }: SearchFiltersProps): React.JSX.Element {
   const t = useTranslate()
-  const activeCount = countActiveSearchFilters({ includePattern, excludePattern })
+  const activeCount =
+    Number(Boolean(includePattern.trim())) + Number(Boolean(excludePattern.trim()))
 
   return (
     <Collapsible open={open} data-ignore-file-explorer-keys="true">

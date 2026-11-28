@@ -43,10 +43,12 @@ export function createFileExplorerWatchRefresh({
   } = refs
   // Share one scheduler across transports and scope its lifetime to this worktree so navigation cannot refresh an old root.
   const owner = getFileExplorerOperationOwner(currentWorktreeId)
+  const isEffectivelyStoredExpanded = (dirPath: string): boolean =>
+    storedExpandedRef.current.has(dirPath) && !purgedStoredExpandedKeysRef.current.has(dirPath)
   const skipExpandedDir = (dirPath: string): boolean =>
     purgedStoredExpandedKeysRef.current.has(dirPath) ||
     (suppressedDerivedDisplayRootRef.current?.path === dirPath &&
-      !storedExpandedRef.current.has(dirPath))
+      !isEffectivelyStoredExpanded(dirPath))
   const scheduler = createFileExplorerWatchRefreshScheduler({
     // A full refresh that starts before the purge renders must not reread what it removed.
     refreshTree: (options) => {
@@ -62,7 +64,7 @@ export function createFileExplorerWatchRefresh({
     isCoveredByFullRefresh: (dirPath) =>
       normalizeRuntimePathForComparison(dirPath) ===
         normalizeRuntimePathForComparison(currentWorktreePath) ||
-      ((storedExpandedRef.current.has(dirPath) || displayRootPathRef.current === dirPath) &&
+      ((isEffectivelyStoredExpanded(dirPath) || displayRootPathRef.current === dirPath) &&
         !skipExpandedDir(dirPath)),
     dirConcurrency: fileExplorerRefreshConcurrency(owner),
     getLoadSession,
@@ -76,16 +78,18 @@ export function createFileExplorerWatchRefresh({
   })
   function requestFullRefresh(recoverJoined = false): void {
     const newlyQueued = scheduler.requestFullRefresh()
-    // Requests joining the deletion's queued wave share its suppression.
     const suppression = suppressedDerivedDisplayRootRef.current
-    if (suppression?.coalescing === false) {
-      if (newlyQueued) {
-        suppressedDerivedDisplayRootRef.current = null
-      } else if (recoverJoined && !storedExpandedRef.current.has(suppression.path)) {
-        scheduler.requestDirRefresh(suppression.path)
-      }
+    if (newlyQueued && suppression?.coalescing === false) {
+      suppressedDerivedDisplayRootRef.current = null
+    }
+    // A queued deletion wave, or stale stored expansion, can still skip the displayed directory.
+    // A separate read of that exact dir is enough to preserve the recovery signal.
+    const displayRoot = displayRootPathRef.current
+    if (recoverJoined && displayRoot && skipExpandedDir(displayRoot)) {
+      scheduler.requestDirRefresh(displayRoot)
     }
   }
+
   /** The cache and expansion as of every purge applied so far, rendered or not. */
   const currentTreeView = (): { cache: Record<string, DirCache>; expanded: Set<string> } => {
     const purgedCacheKeys = purgedCacheKeysRef.current

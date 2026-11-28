@@ -112,7 +112,7 @@ function stored() {
   return useAppStore.getState().fileSearchStateByWorktree[WT]
 }
 
-async function pause(ms = 300): Promise<void> {
+async function advanceSearchTimers(ms = 300): Promise<void> {
   await act(async () => {
     vi.advanceTimersByTime(ms)
   })
@@ -169,7 +169,7 @@ describe('seeds invalidate scans admitted before them', () => {
     render(<FieldHost worktreePath={null} />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     expect(rowKeys()).toContain('error:text')
     act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
     expect(stored()?.error).toBeNull()
@@ -180,7 +180,7 @@ describe('seeds invalidate scans admitted before them', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     const scanA = requests[0]
     const record = recordStoredResults()
     const staleA = resultFor('cart')
@@ -198,7 +198,7 @@ describe('seeds invalidate scans admitted before them', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     const record = recordStoredResults()
     const staleA = resultFor('cart')
     await act(async () => {
@@ -214,7 +214,7 @@ describe('seeds invalidate scans admitted before them', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     const record = recordStoredResults()
     const staleA = resultFor('cart')
     await act(async () => {
@@ -223,7 +223,7 @@ describe('seeds invalidate scans admitted before them', () => {
       await drainMicrotasks()
     })
     expect(record.seen).not.toContain(staleA)
-    await pause()
+    await advanceSearchTimers()
     expect(requests.map((request) => request.query)).toEqual(['cart', 'cart'])
     const fresh = resultFor('cart')
     await act(async () => requests[1].resolve(fresh))
@@ -236,7 +236,7 @@ describe('seeds invalidate scans admitted before them', () => {
     render(<FieldHost />)
     type('cart')
     act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toHaveLength(1)
     const record = recordStoredResults()
     const staleB = resultFor('cart')
@@ -247,18 +247,18 @@ describe('seeds invalidate scans admitted before them', () => {
     })
     record.stop()
     expect(record.seen).not.toContain(staleB)
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toHaveLength(2)
   })
 
   it('T-SEED-4c: a seed after a consume, reusing its id, still drops the older scan', async () => {
     render(<FieldHost />)
     act(() => useAppStore.getState().showRightSidebarSearch({ query: 'cart' }))
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     expect(stored()?.seedRequestId).toBeUndefined()
     type('carts')
-    await pause()
+    await advanceSearchTimers()
     const record = recordStoredResults()
     const stale = resultFor('carts')
     await act(async () => {
@@ -284,7 +284,7 @@ describe('seeds invalidate scans admitted before them', () => {
       vi.advanceTimersByTime(300)
     })
     expect(requests).toEqual([])
-    await pause()
+    await advanceSearchTimers()
     stop()
     expect(writes).not.toContain('cart')
     expect(requests.map((request) => request.query)).toEqual(['cars'])
@@ -302,11 +302,11 @@ describe('skipped searches are never described as misses', () => {
     expect(rowKeys()).toContain('search-text')
   })
 
-  it('T-SKIP-3: a text query too long to search settles a notice, and Shift+Enter does not retry it', async () => {
+  it('T-SKIP-3: a text query too long to search settles a notice, and Ctrl+Enter does not retry it', async () => {
     render(<FieldHost />)
     type('x'.repeat(9000))
-    press('Enter', { shiftKey: true })
-    await pause()
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
     expect(requests).toEqual([])
     expect(stored()?.error).toBe('Search text is too long')
     const keys = rowKeys()
@@ -314,40 +314,43 @@ describe('skipped searches are never described as misses', () => {
     expect(keys).not.toContain('search-text')
     expect(keys).not.toContain('empty:text')
     expect(keys).not.toContain('no-results')
-    press('Enter', { shiftKey: true })
+    press('Enter', { ctrlKey: true })
     expect(field().field.loading).toBe(false)
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toEqual([])
   })
 
-  it('T-SKIP-3b: Shift+Enter still retries a "Not available here" notice', async () => {
+  it('T-SKIP-3b: Ctrl+Enter still retries a "Not available here" notice', async () => {
     render(<FieldHost worktreePath={null} />)
     type('cart')
-    press('Enter', { shiftKey: true })
-    await pause()
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
     expect(stored()?.error).toBe('Not available here')
-    press('Enter', { shiftKey: true })
+    press('Enter', { ctrlKey: true })
     expect(field().field.loading).toBe(true)
   })
 })
 
-describe('text options read intent after their own write', () => {
-  it('T-OPT-1: turning on the first option scans an unlatched draft', async () => {
+describe('text options only apply to requested text', () => {
+  it('T-OPT-1: choosing options before requesting text never scans', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
+    await advanceSearchTimers()
+    expect(requests).toEqual([])
+    act(() => field().field.onSearchText())
+    await advanceSearchTimers()
     expect(requests.map((request) => request.caseSensitive)).toEqual([true])
   })
 
-  it('T-OPT-2: turning off the last option cancels and never scans', async () => {
+  it('T-OPT-2: turning off the last option also leaves text hidden', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
+    await advanceSearchTimers()
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
-    expect(requests).toHaveLength(1)
+    await advanceSearchTimers()
+    expect(requests).toEqual([])
     expect(field().field.loading).toBe(false)
     expect(rowKeys()).toContain('search-text')
   })
@@ -357,20 +360,20 @@ describe('text options read intent after their own write', () => {
     type('cart')
     act(() => field().field.onSearchText())
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
+    await advanceSearchTimers()
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
+    await advanceSearchTimers()
     expect(requests.map((request) => request.caseSensitive)).toEqual([true, false])
   })
 
-  it('T-OPT-4: an include pattern set then cleared scans once, then cancels', async () => {
+  it('T-OPT-4: include edits are text-only and do not submit a search', async () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().filters.onIncludeChange('src/**'))
-    await pause()
+    await advanceSearchTimers()
     act(() => field().filters.onIncludeChange(''))
-    await pause()
-    expect(requests).toHaveLength(1)
+    await advanceSearchTimers()
+    expect(requests).toEqual([])
     expect(field().field.loading).toBe(false)
   })
 })
@@ -384,26 +387,27 @@ describe('explicit activation', () => {
       field().field.onSearchText()
     })
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toHaveLength(1)
     await resolveLast()
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toHaveLength(2)
   })
 
-  it('T-DUP-2: Shift+Enter during an option scan still keeps the explicit request', async () => {
+  it('T-DUP-2: Ctrl+Enter during an option rerun does not duplicate it', async () => {
     render(<FieldHost />)
     type('cart')
+    act(() => field().field.onSearchText())
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
-    press('Enter', { shiftKey: true })
-    await pause()
+    await advanceSearchTimers()
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
     expect(requests).toHaveLength(1)
     act(() => field().field.onToggleCaseSensitive())
-    await pause()
+    await advanceSearchTimers()
     expect(requests.map((request) => request.caseSensitive)).toEqual([true, false])
     await resolveLast()
     expect(rowKeys()).toContain('file:/repo/cart.ts')
@@ -420,7 +424,7 @@ describe('keyboard', () => {
     type('zebra')
     expect(activeKey()).toBe('search-text')
     press('Enter')
-    await pause()
+    await advanceSearchTimers()
     expect(requests.map((request) => request.query)).toEqual(['zebra'])
   })
 
@@ -432,36 +436,39 @@ describe('keyboard', () => {
     press('ArrowDown')
     expect(activeKey()).toBe('search-text')
     press('Enter')
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     expect(activeKey()).toBe('file:/repo/cart.ts')
     type('carx')
     type('cart')
-    await pause()
-    await resolveLast()
+    await advanceSearchTimers()
+    expect(requests).toHaveLength(1)
     expect(activeKey()).toBe('name:src/cart/cart.ts')
   })
 
-  it('T-KEY-3: Shift+Enter on a highlighted Search text follows the text results', async () => {
+  it('T-KEY-3: Ctrl+Enter on a highlighted Search text follows the text results', async () => {
     render(<FieldHost />)
     type('cart')
     press('ArrowDown')
     press('ArrowDown')
     press('ArrowDown')
-    press('Enter', { shiftKey: true })
-    await pause()
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
     expect(activeKey()).toBe('name:src/cart/cart.ts')
     await resolveLast()
     expect(activeKey()).toBe('file:/repo/cart.ts')
   })
 
-  it('T-KEY-4: Cmd or Ctrl+Enter never runs Search text', async () => {
-    render(<FieldHost names="none" />)
-    type('zebra')
+  it('T-KEY-4: Ctrl+Enter runs text once while a file name is highlighted', async () => {
+    render(<FieldHost />)
+    type('cart')
+    expect(activeKey()).toBe('name:src/cart/cart.ts')
     press('Enter', { metaKey: true })
-    press('Enter', { ctrlKey: true })
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toEqual([])
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
+    expect(requests.map((request) => request.query)).toEqual(['cart'])
   })
 
   it('T-KEY-5: Alt+Enter and Alt+Shift+Enter never run Search text or set intent', async () => {
@@ -470,7 +477,7 @@ describe('keyboard', () => {
     press('Enter', { altKey: true })
     press('Enter', { altKey: true, shiftKey: true })
     type('zebras')
-    await pause()
+    await advanceSearchTimers()
     expect(requests).toEqual([])
   })
 
@@ -491,7 +498,7 @@ describe('keyboard', () => {
 })
 
 describe('intent lifetime', () => {
-  it('T-CLR-1: every clear ends an explicit request, while an active option keeps intent', async () => {
+  it('T-CLR-1: every clear ends the request even with an active text option', async () => {
     render(<FieldHost />)
     for (const clear of [
       () => press('Escape'),
@@ -503,26 +510,26 @@ describe('intent lifetime', () => {
       act(() => field().field.onSearchText())
       clear()
       type('carts')
-      await pause()
+      await advanceSearchTimers()
     }
     expect(requests.map((request) => request.query)).toEqual([])
     act(() => field().field.onToggleWholeWord())
     type('cart')
     act(() => field().field.onClear())
     type('carts')
-    await pause()
-    expect(requests.map((request) => request.query)).toEqual(['carts'])
+    await advanceSearchTimers()
+    expect(requests).toEqual([])
   })
 
   it('T-RST-1: a latched draft with current results does not rescan on remount', async () => {
     const first = render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     first.unmount()
     render(<FieldHost />)
-    await pause(1000)
+    await advanceSearchTimers(1000)
     expect(requests).toHaveLength(1)
     expect(rowKeys()).toContain('file:/repo/cart.ts')
   })
@@ -531,11 +538,11 @@ describe('intent lifetime', () => {
     const first = render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     first.unmount()
     render(<FieldHost worktreePath="/elsewhere" />)
-    await pause(1000)
+    await advanceSearchTimers(1000)
     expect(requests).toHaveLength(2)
   })
 
@@ -543,7 +550,7 @@ describe('intent lifetime', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     expect(stored()?.results).not.toBeNull()
     for (const write of [
@@ -553,7 +560,7 @@ describe('intent lifetime', () => {
     ]) {
       act(write)
       expect(stored()?.results).toBeNull()
-      await pause()
+      await advanceSearchTimers()
       await resolveLast()
     }
   })
@@ -562,7 +569,7 @@ describe('intent lifetime', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     await resolveLast(0)
     expect(rowKeys().slice(-2)).toEqual(['section:text', 'empty:text'])
     expect(rowKeys()).not.toContain('search-text')
@@ -570,8 +577,10 @@ describe('intent lifetime', () => {
     type('cart')
     expect(rowKeys()).toContain('search-text')
     act(() => field().field.onToggleCaseSensitive())
+    expect(rowKeys()).toContain('search-text')
+    act(() => field().field.onSearchText())
     expect(rowKeys()).toContain('text-pending')
-    await pause()
+    await advanceSearchTimers()
     await resolveLast(0)
     expect(rowKeys()).toContain('empty:text')
     expect(rowKeys()).not.toContain('search-text')
@@ -581,7 +590,7 @@ describe('intent lifetime', () => {
     render(<FieldHost />)
     type('cart')
     act(() => field().field.onSearchText())
-    await pause()
+    await advanceSearchTimers()
     await resolveLast()
     act(() =>
       useAppStore.setState({
@@ -597,7 +606,7 @@ describe('intent lifetime', () => {
         ]
       })
     )
-    await pause(1000)
+    await advanceSearchTimers(1000)
     expect(requests).toHaveLength(1)
     expect(field().field.loading).toBe(false)
     expect(rowKeys()).toContain('search-text')

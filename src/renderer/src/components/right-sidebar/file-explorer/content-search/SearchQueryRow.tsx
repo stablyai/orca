@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { ToggleButton } from './SearchResultItems'
 import { useTranslate } from '@/i18n/use-translate'
+import { COMBINED_SEARCH_LISTBOX_ID } from '../combined-search/combined-search-rows'
 import {
   EXPLORER_QUERY_FIELD_CLASS,
   EXPLORER_QUERY_INPUT_CLASS
@@ -21,6 +22,8 @@ export type SearchQueryRowProps = {
   inputRef: React.Ref<HTMLInputElement>
   query: string
   loading: boolean
+  activeDescendantId?: string
+  scopeLabel?: string
   caseSensitive: boolean
   wholeWord: boolean
   useRegex: boolean
@@ -29,7 +32,7 @@ export type SearchQueryRowProps = {
   filterSummary: string
   filtersRegionId?: string
   onQueryChange: (e: React.ChangeEvent<HTMLInputElement>) => void
-  onKeyDown: (e: React.KeyboardEvent) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void
   onClearSearch: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void
@@ -41,6 +44,8 @@ export function SearchQueryRow({
   inputRef,
   query,
   loading,
+  activeDescendantId,
+  scopeLabel,
   caseSensitive,
   wholeWord,
   useRegex,
@@ -56,6 +61,7 @@ export function SearchQueryRow({
   onToggleFilters
 }: SearchQueryRowProps): React.JSX.Element {
   const t = useTranslate()
+  const hasQuery = query.trim().length > 0
   const hasFilters = filterSummary.length > 0
   // Why: anything narrowing the results stays visible at rest so it never filters silently.
   const pinOptions =
@@ -77,6 +83,7 @@ export function SearchQueryRow({
       <div
         className={cn('group/search', EXPLORER_QUERY_FIELD_CLASS)}
         data-ignore-file-explorer-keys="true"
+        data-combined-search-field=""
         onKeyDown={handleFieldKeyDown}
       >
         <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -84,10 +91,21 @@ export function SearchQueryRow({
           ref={inputRef}
           type="text"
           data-file-search-input="true"
-          data-explorer-query-input="search"
+          data-explorer-query-input="files"
+          role="combobox"
+          aria-expanded={hasQuery}
+          aria-controls={hasQuery ? COMBINED_SEARCH_LISTBOX_ID : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={activeDescendantId}
           className={EXPLORER_QUERY_INPUT_CLASS}
           aria-label={t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')}
-          placeholder={t('auto.components.right.sidebar.SearchHeader.693cbeadd0', 'Search')}
+          placeholder={
+            scopeLabel
+              ? t('fileExplorer.combinedSearch.placeholderScoped', 'Search {{path}}', {
+                  path: scopeLabel
+                })
+              : t('auto.components.right.sidebar.SearchHeader.693cbeadd0', 'Search')
+          }
           value={query}
           onChange={onQueryChange}
           onKeyDown={onKeyDown}
@@ -108,6 +126,7 @@ export function SearchQueryRow({
               ? 'opacity-100'
               : 'pointer-events-none opacity-0 group-hover/search:pointer-events-auto group-hover/search:opacity-100 group-focus-within/search:pointer-events-auto group-focus-within/search:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100'
           )}
+          data-search-options=""
           onMouseDown={(event) => {
             // Why: the options keep the query input's focus, but the disclosure takes it, since
             // closing the filters unmounts a focused include/exclude input and drops focus.

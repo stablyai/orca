@@ -99,11 +99,22 @@ export function foldersToRecheck(
   rootPath: string,
   dirCache: Readonly<Record<string, DirCache>>,
   options: FileExplorerTreeRefreshOptions | undefined
-): string[] {
+): { dirs: string[]; skipped: boolean } {
   // On a restore the expansion effect reads unlisted and empty folders (decideExpandedDirLoad).
-  return Array.from(expanded).filter(
-    (dirPath) =>
-      dirPath !== rootPath &&
-      (!options?.restoredSnapshot || Boolean(dirCache[dirPath]?.children.length))
-  )
+  const dirs: string[] = []
+  let skipped = false
+  for (const dirPath of expanded) {
+    if (
+      dirPath === rootPath ||
+      (options?.restoredSnapshot && !dirCache[dirPath]?.children.length)
+    ) {
+      continue
+    }
+    if (options?.skipDir?.(dirPath)) {
+      skipped = true
+    } else {
+      dirs.push(dirPath)
+    }
+  }
+  return { dirs, skipped }
 }

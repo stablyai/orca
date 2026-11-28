@@ -15289,11 +15289,13 @@
             "a69ee1bd0e": "要包含的檔案"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜尋",
             "6234a5ef85": "使用正規表示式",
             "4567e6e0b6": "符合整個字詞",
             "464ae3974f": "區分大小寫"
           },
           "SearchQueryRow": {
+            "queryLabel": "搜尋檔案",
             "clearLabel": "清除搜尋"
           },
           "SearchResultItems": {
@@ -25218,7 +25220,7 @@
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",
       "folderLoadError": "無法載入此資料夾：",
       "emptyFolder": "此資料夾中沒有檔案",
-      "combinedSearchExplanation": "搜尋會比對你正在檢視的資料夾中的檔案名稱，以及整個工作區中的文字。稀疏檢出略過的檔案不會被搜尋。"
+      "combinedSearchExplanation": "搜尋會略過稀疏簽出範圍外的檔案。"
     },
     "trashFailed": {
       "titleRecycleBin": "無法將「{{name}}」移至資源回收筒。要永久刪除嗎？",
@@ -25226,21 +25228,20 @@
       "description": "此操作無法復原。"
     },
     "combinedSearch": {
-      "text": "文字",
-      "filesIn": "{{path}} 中的檔案",
       "files": "檔案",
+      "filesIn": "{{path}} 中的檔案",
+      "text": "文字",
+      "textInWorkspace": "工作區中的文字",
       "showAll": "顯示全部 {{count}} 個",
       "noResults": "沒有結果",
-      "placeholder": "搜尋",
-      "placeholderScoped": "搜尋 {{path}}",
-      "textInWorkspace": "工作區中的文字",
       "refine": "符合項目過多",
-      "searchText": "搜尋文字",
+      "placeholderScoped": "搜尋 {{path}}",
       "searching": "搜尋中…",
       "noFiles": "沒有檔案",
       "noMatches": "沒有相符項目",
       "textMatchCountTruncated": "{{count}}+ 個文字相符項目",
-      "textMatchCount_other": "{{count}} 個文字相符項目"
+      "textMatchCount_other": "{{count}} 個文字相符項目",
+      "searchTextFor": "在文字中搜尋「{{query}}」"
     }
   },
   "sparsePreset": {
@@ -25556,7 +25557,8 @@
       "excludeSummary": "排除：{{patterns}}"
     },
     "unavailable": "此處無法使用",
-    "textTooLong": "搜尋文字過長"
+    "textTooLong": "搜尋文字過長",
+    "textTimedOut": "搜尋逾時"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "無法儲存刪除偏好設定",

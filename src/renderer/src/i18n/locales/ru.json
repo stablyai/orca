@@ -15860,11 +15860,13 @@
             "a69ee1bd0e": "включить файлы"
           },
           "SearchHeader": {
+            "693cbeadd0": "Поиск",
             "6234a5ef85": "Регулярное выражение",
             "4567e6e0b6": "Слово целиком",
             "464ae3974f": "Учитывать регистр"
           },
           "SearchQueryRow": {
+            "queryLabel": "Поиск в файлах",
             "clearLabel": "Очистить поиск"
           },
           "SearchResultItems": {
@@ -26427,7 +26429,8 @@
       "scopeDetails": "Об области выборочной выгрузки",
       "scopeExplanation": "Выбор папки меняет область просмотра, но не набор выгруженных файлов. Корень репозитория включает выгруженный корень и файлы родительских папок.",
       "folderLoadError": "Не удалось загрузить эту папку:",
-      "emptyFolder": "В этой папке нет файлов"
+      "emptyFolder": "В этой папке нет файлов",
+      "combinedSearchExplanation": "Поиск только в разреженном извлечении."
     },
     "trashFailed": {
       "titleRecycleBin": "Не удалось переместить «{{name}}» в Корзину. Удалить безвозвратно?",
@@ -26435,7 +26438,14 @@
       "description": "Это действие нельзя отменить."
     },
     "combinedSearch": {
-      "searchText": "Искать текст",
+      "files": "Файлы",
+      "filesIn": "Файлы в {{path}}",
+      "text": "Текст",
+      "textInWorkspace": "Текст в рабочей области",
+      "showAll": "Показать все {{count}}",
+      "noResults": "Нет результатов",
+      "refine": "Слишком много совпадений",
+      "placeholderScoped": "Искать в {{path}}",
       "searching": "Поиск…",
       "noFiles": "Нет файлов",
       "noMatches": "Нет совпадений",
@@ -26443,7 +26453,8 @@
       "textMatchCount_one": "{{count}} совпадение в тексте",
       "textMatchCount_few": "{{count}} совпадения в тексте",
       "textMatchCount_many": "{{count}} совпадений в тексте",
-      "textMatchCount_other": "{{count}} совпадения в тексте"
+      "textMatchCount_other": "{{count}} совпадения в тексте",
+      "searchTextFor": "Искать «{{query}}» в тексте"
     }
   },
   "sparsePreset": {
@@ -26779,7 +26790,9 @@
       "includeSummary": "Включить: {{patterns}}",
       "excludeSummary": "Исключить: {{patterns}}"
     },
-    "textTooLong": "Текст поиска слишком длинный"
+    "textTooLong": "Текст поиска слишком длинный",
+    "unavailable": "Здесь недоступно",
+    "textTimedOut": "Время поиска истекло"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Не удалось сохранить настройку удаления",

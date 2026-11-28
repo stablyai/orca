@@ -157,12 +157,12 @@ export function useFileExplorerTree(
         worktreePath,
         expanded
       )
-      const capturedDirs = foldersToRecheck(
+      const { dirs: capturedDirs, skipped } = foldersToRecheck(
         expanded,
         worktreePath,
         dirCacheRef.current,
         options
-      ).filter((dirPath) => !options?.skipDir?.(dirPath))
+      )
       const refreshSession = dirLoadTracker.getSession()
       rootReadFailedRef.current = false
       const invalidations = trackFileExplorerExpandedRefresh(dirLoadTracker, capturedDirs)
@@ -212,11 +212,13 @@ export function useFileExplorerTree(
         },
         canStartRead: options?.canStartRead
       })
-      const verified = allDirsCommitted && options?.canStartRead?.() !== false
-      if (verified && dirLoadTracker.isSessionCurrent(refreshSession)) {
+      if (!allDirsCommitted || options?.canStartRead?.() === false) {
+        return 'superseded'
+      }
+      if (!skipped && dirLoadTracker.isSessionCurrent(refreshSession)) {
         restoreVerificationRef.current = null
       }
-      return verified ? 'refreshed' : 'superseded'
+      return skipped ? 'partial' : 'refreshed'
     },
     [activeWorktreeId, dirLoadTracker, expanded, loadDir, updateLoadingDirPaths, worktreePath]
   )

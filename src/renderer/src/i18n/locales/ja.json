@@ -14571,11 +14571,13 @@
             "a69ee1bd0e": "含めるファイル"
           },
           "SearchHeader": {
+            "693cbeadd0": "検索",
             "6234a5ef85": "正規表現を使用する",
             "4567e6e0b6": "単語全体に一致",
             "464ae3974f": "大文字と小文字を区別する"
           },
           "SearchQueryRow": {
+            "queryLabel": "ファイルを検索",
             "clearLabel": "検索をクリア"
           },
           "SearchResultItems": {
@@ -25022,7 +25024,8 @@
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
-      "emptyFolder": "このフォルダーにはファイルがありません"
+      "emptyFolder": "このフォルダーにはファイルがありません",
+      "combinedSearchExplanation": "スパースチェックアウト外のファイルは検索されません。"
     },
     "trashFailed": {
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
@@ -25030,12 +25033,20 @@
       "description": "この操作は取り消せません。"
     },
     "combinedSearch": {
-      "searchText": "テキストを検索",
+      "files": "ファイル",
+      "filesIn": "{{path}} 内のファイル",
+      "text": "テキスト",
+      "textInWorkspace": "ワークスペース内のテキスト",
+      "showAll": "すべて表示（{{count}} 件）",
+      "noResults": "結果なし",
+      "refine": "一致が多すぎます",
+      "placeholderScoped": "{{path}} を検索",
       "searching": "検索中…",
       "noFiles": "ファイルなし",
       "noMatches": "一致なし",
       "textMatchCountTruncated": "テキストの一致 {{count}}+ 件",
-      "textMatchCount_other": "テキストの一致 {{count}} 件"
+      "textMatchCount_other": "テキストの一致 {{count}} 件",
+      "searchTextFor": "テキストで「{{query}}」を検索"
     }
   },
   "sparsePreset": {
@@ -25484,7 +25495,9 @@
       "includeSummary": "含める: {{patterns}}",
       "excludeSummary": "除外: {{patterns}}"
     },
-    "textTooLong": "検索テキストが長すぎます"
+    "textTooLong": "検索テキストが長すぎます",
+    "unavailable": "ここでは利用できません",
+    "textTimedOut": "検索がタイムアウトしました"
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",

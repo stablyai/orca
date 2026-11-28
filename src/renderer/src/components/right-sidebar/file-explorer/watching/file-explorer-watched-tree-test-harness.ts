@@ -15,6 +15,7 @@ const NOOP = () => {}
 
 type WatchedTreeOptions = {
   heldExpansion?: Set<string>
+  heldCache?: UseFileExplorerTreeResult['dirCache']
   displayRootPath?: string
   isNativeDragOver?: boolean
   loadEffects?: boolean
@@ -46,6 +47,7 @@ export function useWatchedTree(
   worktreePath: string,
   {
     heldExpansion,
+    heldCache,
     displayRootPath,
     isNativeDragOver = false,
     loadEffects = false,
@@ -91,7 +93,7 @@ export function useWatchedTree(
   useFileExplorerWatch({
     worktreePath,
     activeWorktreeId: worktreeId,
-    dirCache: tree.dirCache,
+    dirCache: heldCache ?? tree.dirCache,
     setDirCache: tree.setDirCache,
     expanded,
     displayRootPath: displayRootPath ?? null,
