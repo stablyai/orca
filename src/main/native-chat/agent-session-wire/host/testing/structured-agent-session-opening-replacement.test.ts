@@ -225,9 +225,20 @@ it('another card’s attempt on the same child never releases S', async () => {
   // The held card paused the queue: remove it, then resume, so Send Now's submission runs alone.
   expect(await f.rig.deleteQueued(first!)).toMatchObject({ ok: true })
   expect(await f.rig.resume()).toMatchObject({ ok: true })
-  await eventually(async () =>
-    expect((await f.journal().reads.submission(S2))?.dispatchState).toBe('rejected')
-  )
+  try {
+    await eventually(async () =>
+      expect((await f.journal().reads.submission(S2))?.dispatchState).toBe('rejected')
+    )
+  } catch {
+    expect({
+      calls: f.rig.dispatch.mock.calls.map((call) => call[0].clientMessageId),
+      S2,
+      drafts: await f.rig.drafts(),
+      pause: await f.rig.queuePause(),
+      child: f.session().child?.phase,
+      s2: await f.journal().reads.submission(S2)
+    }).toEqual({})
+  }
   expect(f.dispatched(3)).toBe(S2)
   expect(replacement()?.startedFor).toBe(f.dispatched(1))
   expect(f.released()).not.toHaveBeenCalled()
