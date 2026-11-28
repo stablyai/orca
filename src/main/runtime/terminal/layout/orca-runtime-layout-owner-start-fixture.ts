@@ -30,6 +30,13 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   startStatusOf(paneKey: string) {
     return this.paneStartStatuses?.peek(paneKey) ?? null
   }
+  /** The host window closed and the runtime fell back to serving without one. */
+  closeHostWindow() {
+    this.restoreHeadlessGraphAuthority()
+  }
+  writesMainRowsOf(worktreeId: string) {
+    return this.mainWritesSessionRows(worktreeId)
+  }
   resumeOutcomeOf(paneKey: string) {
     return this.paneResumeOutcomes?.peek(paneKey) ?? null
   }

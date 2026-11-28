@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from 'vitest'
+import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { createServerViewReport } from './server-layout-view-report'
+
+const calls = vi.hoisted((): { method: string; params: unknown }[] => [])
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
+    calls.push({ method, params })
+    return { ok: true }
+  }
+}))
+
+describe('paired desktop view report', () => {
+  it("names tabs and terminal panes by the server's ids, not the frames' drawn ids", () => {
+    const terminal = toWebTerminalSurfaceTabId('server-terminal')
+    const report = createServerViewReport('env-1', (_key, desktopTabId) =>
+      desktopTabId === terminal ? 'server-tab' : null
+    )
+    report.update(
+      {
+        activeGroupIdByWorktree: { ws: 'group-1' },
+        groupsByWorktree: {
+          ws: [{ id: 'group-1', activeTabId: terminal, recentTabIds: ['editor-tab', terminal] }]
+        },
+        tabsByWorktree: { ws: [{ id: terminal }] },
+        terminalLayoutsByTabId: {
+          [terminal]: { activeLeafId: 'leaf-1', expandedLeafId: null }
+        }
+      },
+      new Set(['ws'])
+    )
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      method: 'layout.reportView',
+      params: {
+        activeGroupByWorkspace: { ws: 'group-1' },
+        viewByWorkspace: {
+          ws: {
+            activeGroupId: 'group-1',
+            activeTabByGroup: { 'group-1': 'server-tab' },
+            recentTabsByGroup: { 'group-1': ['editor-tab', 'server-tab'] },
+            focusedLeafByTab: { 'server-terminal': 'leaf-1' },
+            expandedLeafByTab: { 'server-terminal': null }
+          }
+        }
+      }
+    })
+  })
+})

@@ -420,4 +420,49 @@ describe('projectSessionTabs', () => {
     const rows = projectSessionTabs(WS, model.workspaces[WS]!, views(), noFacts, false).tabs
     expect(rows.map((row) => row.type === 'browser' && row.browserPageId)).toEqual(['server-page'])
   })
+
+  it("lays a client's reported view over the saved one: selection, recents, focus and its dirty set", () => {
+    const { model, api, apiSplit, readme, chat, left, right } = workspace()
+    const apiTab = api!.tabId!
+    const readmeTab = readme!.tabId!
+    const readmeFile = model.workspaces[WS]!.tabs.find((tab) => tab.id === readmeTab)!.entityId
+    const saved = views({
+      activeGroupIdByWorktree: { [WS]: left },
+      groups: { [WS]: { [left]: { activeTabId: apiTab, recentTabIds: [apiTab] } } },
+      panes: { [apiTab]: { activeLeafId: apiSplit, expandedLeafId: null } },
+      editorDrafts: {
+        [WS]: {
+          [editorFileKey({ filePath: '/Users/dev/orca/README.md' })]: { dirtyDraftContent: 'x' }
+        }
+      }
+    })
+    const projected = projectSessionTabs(WS, model.workspaces[WS]!, saved, noFacts, false, {
+      activeGroupId: right,
+      activeTabByGroup: { [left]: readmeTab, [right]: chat!.tabId! },
+      recentTabsByGroup: { [left]: [readmeTab, apiTab] },
+      focusedLeafByTab: { [apiTab]: api!.leafId! },
+      expandedLeafByTab: { [apiTab]: api!.leafId! },
+      // The window's dirty set has no entry for README: its saved draft no longer counts.
+      editorFiles: { [readmeFile]: { isUntitled: true, draftVersion: 'draft:5:abc' } }
+    })
+    expect(projected.activeGroupId).toBe(right)
+    expect(projected.activeTabType).toBe('agent-session')
+    const leftGroup = projected.tabGroups!.find((group) => group.id === left)!
+    expect(leftGroup.activeTabId).toBe(readmeTab)
+    expect(leftGroup.recentTabIds).toEqual([readmeTab, apiTab])
+    const readmeRow = projected.tabs.find((row) => row.id === readmeTab)
+    expect(readmeRow).toMatchObject({
+      type: 'markdown',
+      isDirty: false,
+      isUntitled: true,
+      documentVersion: 'draft:5:abc'
+    })
+    const apiRow = projected.tabs.find(
+      (row) => row.type === 'terminal' && row.parentTabId === apiTab && row.leafId === api!.leafId
+    )
+    expect(apiRow?.type === 'terminal' && apiRow.parentLayout).toMatchObject({
+      activeLeafId: api!.leafId,
+      expandedLeafId: api!.leafId
+    })
+  })
 })

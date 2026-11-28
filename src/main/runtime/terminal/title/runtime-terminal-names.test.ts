@@ -35,6 +35,7 @@ it('publishes a rename and reset for a live terminal the open host window holds 
     }
   })
   try {
+    // Switch off the window publishes the rows; switch on main writes them and drops this frame.
     await runtime.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
@@ -70,15 +71,13 @@ it('publishes a rename and reset for a live terminal the open host window holds 
       }
     }
 
-    expect(await published()).toEqual({
-      customTitle: 'Original title',
-      publicationEpoch: 'paired-title'
-    })
+    const before = await published()
+    expect(before.customTitle).toBe('Original title')
     await runtime.renameTerminal(handle, ' Paired title ')
-    // The window stays the publisher; a headless epoch would retire its later frames.
+    // One publisher for the rows: a rename keeps their epoch, so clients take it as a newer version.
     expect(await published()).toEqual({
       customTitle: 'Paired title',
-      publicationEpoch: 'paired-title'
+      publicationEpoch: before.publicationEpoch
     })
     await runtime.renameTerminal(handle, '   ')
     expect((await published()).customTitle).toBeNull()
