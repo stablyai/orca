@@ -33,6 +33,7 @@ import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-l
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { heldTabAdmission } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
+import { loadLayoutCommand, slicedRecords, withSliceViews } from './layout-command-slice'
 import {
   editorViewsOfModel,
   type PartitionEditorViews
@@ -70,9 +71,9 @@ export function admitPaneToSession(
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: admission.workspace,
-    tabId: admission.tabId,
+    tabIds: [admission.tabId],
     leafIds: admission.type === 'createTerminalTab' ? [leafId] : [admission.leafId, leafId],
-    groupId: admission.type === 'createTerminalTab' ? admission.groupId : undefined
+    groupIds: admission.type === 'createTerminalTab' ? [admission.groupId] : undefined
   })
   const workspace = loaded.layout.workspaces[admission.workspace]
   if (workspace && locatePane(workspace, paneKeyOf(admission.tabId, leafId))) {
@@ -96,7 +97,7 @@ export function withdrawPaneFromSession(
 ): PaneLayoutChange<LayoutRefusalCode | null> {
   const { loaded, write } = loadPaneChange(hostId, session, {
     workspace: pane.workspace,
-    tabId: pane.tabId,
+    tabIds: [pane.tabId],
     leafIds: [pane.leafId]
   })
   const change = applyToSession(loaded, pane, false, {}, write)
@@ -124,14 +125,16 @@ export function applyCommandToSession(
   const context = views
     ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
     : nameBasedLoadContext()
-  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, context)
+  const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
   const taken = takenIds(loaded.layout, command)
   if (taken) {
     return { value: taken, session: null }
   }
   let prunedElsewhere = false
   const change = applyToSession(loaded, command, views !== undefined, live, (after) => {
-    const patched = touchedRecords(session, loaded, after)
+    const patched = sliced
+      ? slicedRecords(session, loaded, after)
+      : touchedRecords(session, loaded, after)
     if (!patched) {
       return null
     }
@@ -142,8 +145,12 @@ export function applyCommandToSession(
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
   })
+  const withViews =
+    sliced && views && change.views
+      ? { ...change, views: withSliceViews(views, loaded.layout, change.views) }
+      : change
   // Pruned closed-tab records can belong to any workspace.
-  return prunedElsewhere ? { ...change, workspaces: undefined } : change
+  return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
 /** Apply renames on one partition load; return each refused rename and code. */
