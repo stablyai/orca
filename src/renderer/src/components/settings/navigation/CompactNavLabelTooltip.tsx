@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { skipTooltipOnShellFocus } from '../page/settings-shell-focus-guard'
 
 /**
  * In the compact drawer a nav label can ellipsize; show its full name on hover and keyboard focus,
@@ -29,7 +30,7 @@ export function CompactNavLabelTooltip({
         )
       }}
     >
-      <TooltipTrigger asChild ref={triggerRef}>
+      <TooltipTrigger asChild ref={triggerRef} onFocus={skipTooltipOnShellFocus}>
         {children}
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
