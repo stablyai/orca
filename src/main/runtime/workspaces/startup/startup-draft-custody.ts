@@ -1,3 +1,7 @@
+import {
+  AGENT_DRAFT_PASTE_MAX_BYTES,
+  iterateAgentDraftPasteContentChunks
+} from '../../../../shared/terminal/input/agent-draft-paste-chunks'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { holdTerminalInputCustody } from '../../terminal/wait/terminal-input-custody'
@@ -23,6 +27,10 @@ export function pasteStartupDraftInCustody(
   /** Hears when the draft never landed, so the user learns it was not sent. */
   onNotPasted?: () => void
 ): void {
+  if (draft.content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
+    onNotPasted?.()
+    return
+  }
   const ptyId = host.readiness.getPtyId(handle)
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
@@ -56,7 +64,10 @@ export function pasteStartupDraftInCustody(
       if (host.isStopRequested(target.ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      host.readiness.write(target.ptyId, `\x1b[200~${draft.content}\x1b[201~`, 'launch')
+      // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
+      for (const chunk of iterateAgentDraftPasteContentChunks(draft.content)) {
+        host.readiness.write(target.ptyId, chunk, 'launch')
+      }
     }
   ).catch((error) => {
     console.warn('[worktree-create] failed to paste startup draft:', error)

@@ -194,7 +194,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         store: this.store,
         pasteDraft: (handle, draft) =>
           this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
-        draftNotPasted
+        draftNotPasted,
+        showPaneStartFailure: (error) =>
+          this.showRestoredPaneStart(`${pane.tabId}:${pane.leafId}`, { failed: error })
       },
       { worktreeId, ...pane },
       opts,

@@ -21,18 +21,8 @@ import type {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
+import { refusesWindowSpawnForMainStart, releaseDeferredCwdFence } from './deferred-spawn-release'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-
-export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
-  if (!session.transport.getPtyId()) {
-    session.transport.abandonPreconnectInput?.()
-    try {
-      session.deps.onDeferredCwdSpawnFailed?.()
-    } catch {
-      // Cleanup must not turn a settled spawn into an unhandled rejection.
-    }
-  }
-}
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -41,6 +31,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
     if (
+      refusesWindowSpawnForMainStart(session) ||
       effectiveStartup?.resumeSource?.cancelled ||
       hasWorktreeTeardownStarted(
         useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]

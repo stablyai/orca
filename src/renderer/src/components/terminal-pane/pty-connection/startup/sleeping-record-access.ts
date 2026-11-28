@@ -16,10 +16,7 @@ import {
   releaseAgentStartupDeliveryAttempt
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 
-import {
-  peekMainStartedPaneView,
-  takeMainGaveBackPane
-} from '@/store/terminals/tabs/creation/main-started-pane-view'
+import { peekMainStartedPaneView } from '@/store/terminals/tabs/creation/main-started-pane-view'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -144,13 +141,8 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   }
   // Why: reserve before deferred connect so the creation sidecar cannot time out during setup and strand this pane's live scanner.
   session.ownsStartupDraftPaste = session.claimStartupDraftPasteDelivery()
-  // Main gave back a start this pane captured while it waited: the draft is this pane's again.
-  session.reclaimStartupDraftFromMain = (): void => {
-    if (session.mainStartedPaneView && takeMainGaveBackPane(session.cacheKey)) {
-      session.mainStartedPaneView = undefined
-      session.ownsStartupDraftPaste = session.claimStartupDraftPasteDelivery()
-    }
-  }
+  // Main runs this pane's start: until the pane attaches, the window must not start one itself.
+  session.windowSpawnFencedByMainStart = Boolean(session.mainStartedPaneView)
   if (session.paneStartup?.launchConfig) {
     useAppStore
       .getState()

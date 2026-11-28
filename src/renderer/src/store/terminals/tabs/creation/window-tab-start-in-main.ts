@@ -1,4 +1,3 @@
-import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 // Main starts window-drawn tabs under their IDs after recording them; panes wait (D1b-1). A saved resume keeps the window's spawn (L251).
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -11,6 +10,7 @@ import type { TerminalPaneStart } from '../../terminal-state'
 import { getRemoteConnectionIdForWorktree, worktreeUsesWslPath } from './terminal-workspace-routing'
 import { forgetMainStartedPane } from './main-started-pane-view'
 import {
+  handStartupToMain,
   startupNeedsWindowSpawn,
   takeStartupBackFromMain,
   windowTabStartupParams
@@ -63,31 +63,46 @@ export function clearWindowTabMark(
   store.setState({ terminalPaneStartsByPaneKey: rest })
 }
 
+/**
+ * Main declined the start: the startup returns to the store and the tab's pane remounts, so it
+ * starts its own terminal with it, as before (a pane that mounted meanwhile captured nothing).
+ */
+export function giveWindowTabStartBack(
+  store: StartStore,
+  tab: Pick<TerminalTab, 'id' | 'worktreeId'>,
+  paneKey: string,
+  mark: TerminalPaneStart,
+  startup: TabStartup | undefined
+): void {
+  takeStartupBackFromMain(store, tab.worktreeId, tab.id, paneKey, startup)
+  clearWindowTabMark(store, paneKey, mark)
+  if (store.getState().terminalLayoutsByTabId[tab.id]) {
+    store.getState().remountTerminalTabForRecovery(tab.id)
+  }
+}
+
 /** Keep the start mark until main’s binding or status arrives so the pane cannot spawn a second terminal. */
 export function startWindowTabInMain(
   store: StartStore,
   tab: TerminalTab,
   leafId: string,
-  mark: TerminalPaneStart
+  mark: TerminalPaneStart,
+  handed: TabStartup | undefined
 ): void {
   const state = store.getState()
   const paneKey = makePaneKey(tab.id, leafId)
-  const startup = state.pendingStartupByTabId[tab.id]
+  // A caller may have given the tab a startup since it was drawn; it is the one to run.
+  const late = state.pendingStartupByTabId[tab.id]
+  const startup = late ?? handed
   if (startupNeedsWindowSpawn(startup)) {
-    // A caller gave the tab a startup only the window's spawn carries since it was drawn.
-    takeStartupBackFromMain(tab.worktreeId, tab.id, paneKey, startup)
-    clearWindowTabMark(store, paneKey, mark)
+    // Only the window's spawn carries it.
+    giveWindowTabStartBack(store, tab, paneKey, mark, startup)
     return
   }
-  const cwd = state.pendingInitialCwdByTabId[tab.id] ?? tab.startupCwd
-  if (startup) {
-    // Main runs it; a later mount of the pane must not run it again.
-    store.setState({
-      pendingStartupByTabId: replaceRecordEntries<TabStartup>(state.pendingStartupByTabId, [
-        [tab.id, null]
-      ])
-    })
+  if (late) {
+    handStartupToMain(store, tab.worktreeId, tab.id, paneKey, late)
   }
+  const cwd = state.pendingInitialCwdByTabId[tab.id] ?? tab.startupCwd
   void callRuntimeRpc<{ terminal: { ptyId: string } }>({ kind: 'local' }, 'terminal.create', {
     worktree: `id:${tab.worktreeId}`,
     windowTab: true,
@@ -101,15 +116,8 @@ export function startWindowTabInMain(
     (error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       if (message === 'host_not_owned') {
-        takeStartupBackFromMain(tab.worktreeId, tab.id, paneKey, startup)
-        // Restore startup only if main started nothing and the tab remains open; closed tabs cannot consume it.
-        if (startup && store.getState().terminalLayoutsByTabId[tab.id]) {
-          const pending = store.getState().pendingStartupByTabId
-          store.setState({
-            pendingStartupByTabId: replaceRecordEntries(pending, [[tab.id, startup]])
-          })
-        }
-        clearWindowTabMark(store, paneKey, mark)
+        // Main started nothing and does not hold the tab.
+        giveWindowTabStartBack(store, tab, paneKey, mark, startup)
         return
       }
       if (message === 'terminal_pane_owner_changed') {
@@ -151,14 +159,22 @@ function releaseOnceDrawn(
       !collectLeafIds(layout.root).includes(leafId)
     )
   }
-  if (settled(store.getState())) {
+  const release = (state: AppState): void => {
+    const layout = state.terminalLayoutsByTabId[tabId]
+    if (!layout || !collectLeafIds(layout.root).includes(leafId)) {
+      // The pane left before it attached: nothing will take its view facts.
+      forgetMainStartedPane(paneKey)
+    }
     clearWindowTabMark(store, paneKey, mark)
+  }
+  if (settled(store.getState())) {
+    release(store.getState())
     return
   }
   const unsubscribe = store.subscribe((state) => {
     if (settled(state)) {
       unsubscribe()
-      clearWindowTabMark(store, paneKey, mark)
+      release(state)
     }
   })
 }

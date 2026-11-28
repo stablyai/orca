@@ -8,14 +8,20 @@ import {
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
-import { giveBackMainStartedPane, noteMainStartsPane } from './main-started-pane-view'
+import { forgetMainStartedPane, noteMainStartsPane } from './main-started-pane-view'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
-/** Starts only the window runs until main publishes their resume outcome: a saved resume (L251). */
+/** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
 export function startupNeedsWindowSpawn(startup: TabStartup | undefined): boolean {
   return Boolean(
-    startup && (startup.resumeSource || startup.resumeOrigin || startup.showSessionRestoredBanner)
+    startup &&
+    (startup.resumeSource ||
+      startup.resumeOrigin ||
+      startup.showSessionRestoredBanner ||
+      // Typed into the pane by the window itself after the shell starts.
+      startup.delivery === 'terminal-paste')
   )
 }
 
@@ -99,11 +105,18 @@ function startupDelivery(
     : null
 }
 
+type StartupStore = {
+  getState: () => Pick<AppState, 'pendingStartupByTabId' | 'terminalLayoutsByTabId'>
+  setState: (patch: Partial<AppState>) => void
+}
+
 /**
- * Main runs this startup: the pane's own paste and status seed stand down, and a workspace
- * create's delayed draft delivery is fenced, so main's paste is the only one.
+ * Main runs this startup: it leaves the window's store at once, so a pane mounting meanwhile
+ * captures nothing to spawn; its paste and status seed stand down, and a workspace create's
+ * delayed draft delivery is fenced, so main's paste is the only one.
  */
 export function handStartupToMain(
+  store: StartupStore,
   worktreeId: string,
   tabId: string,
   paneKey: string,
@@ -114,20 +127,37 @@ export function handStartupToMain(
     ...(startup?.launchConfig ? { launchConfig: startup.launchConfig } : {}),
     ...(startup?.launchToken ? { launchToken: startup.launchToken } : {})
   })
+  if (startup && store.getState().pendingStartupByTabId[tabId] === startup) {
+    store.setState({
+      pendingStartupByTabId: replaceRecordEntries<TabStartup>(
+        store.getState().pendingStartupByTabId,
+        [[tabId, null]]
+      )
+    })
+  }
   const delivery = startupDelivery(worktreeId, tabId, startup)
   if (delivery) {
     markAgentStartupDeliveryConsumed(agentStartupDeliveryKey(delivery))
   }
 }
 
-/** Main declined it: the pane starts its own terminal with this startup, as before. */
+/** Main declined it: the startup returns to the store for the pane's own spawn, as before. */
 export function takeStartupBackFromMain(
+  store: StartupStore,
   worktreeId: string,
   tabId: string,
   paneKey: string,
   startup: TabStartup | undefined
 ): void {
-  giveBackMainStartedPane(paneKey)
+  forgetMainStartedPane(paneKey)
+  // Not for a tab the user closed meanwhile: nothing would ever take the startup back.
+  if (startup && store.getState().terminalLayoutsByTabId[tabId]) {
+    store.setState({
+      pendingStartupByTabId: replaceRecordEntries(store.getState().pendingStartupByTabId, [
+        [tabId, startup]
+      ])
+    })
+  }
   const delivery = startupDelivery(worktreeId, tabId, startup)
   if (delivery) {
     releaseAgentStartupDeliveryConsumed(agentStartupDeliveryKey(delivery))

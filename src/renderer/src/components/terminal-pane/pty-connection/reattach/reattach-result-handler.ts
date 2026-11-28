@@ -1,3 +1,4 @@
+import { applyMainStartedPaneView } from '../startup/main-started-pane-attach'
 import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext,
@@ -249,6 +250,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     notifyCodexPaneBoundForStaleSweep(ptyId)
     session.agentCompletionCoordinator.startProcessTracking()
     session.sampleVisiblePaneForegroundAgent()
+    applyMainStartedPaneView(sessionBag)
 
     // Why: mobile streaming needs xterm's exact screen state; install the serializer + lastTitle source for main-process hydration parity.
     session.registerPaneSerializerFor(ptyId)

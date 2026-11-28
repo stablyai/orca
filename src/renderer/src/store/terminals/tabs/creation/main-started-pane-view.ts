@@ -10,45 +10,22 @@ export type MainStartedPaneView = {
 
 const MAX_PANES = 64
 const viewsByPaneKey = new Map<string, MainStartedPaneView>()
-// Only an explicit give-back hands a pane its startup again; an evicted view is not one.
-const givenBackPaneKeys = new Set<string>()
-
-function trim(keys: {
-  size: number
-  keys(): Iterable<string>
-  delete(key: string): boolean
-}): void {
-  for (const oldest of keys.keys()) {
-    if (keys.size <= MAX_PANES) {
-      break
-    }
-    keys.delete(oldest)
-  }
-}
 
 /** Main starts this pane: its own spawn and startup paste must not run. */
 export function noteMainStartsPane(paneKey: string, view: MainStartedPaneView): void {
-  givenBackPaneKeys.delete(paneKey)
   viewsByPaneKey.delete(paneKey)
   viewsByPaneKey.set(paneKey, view)
-  trim(viewsByPaneKey)
+  for (const oldest of viewsByPaneKey.keys()) {
+    if (viewsByPaneKey.size <= MAX_PANES) {
+      break
+    }
+    viewsByPaneKey.delete(oldest)
+  }
 }
 
-/** The pane attaches to a terminal this start never ran: nothing of it applies. */
+/** Main gave the start back, or the pane attaches to a terminal this start never ran. */
 export function forgetMainStartedPane(paneKey: string): void {
   viewsByPaneKey.delete(paneKey)
-}
-
-/** Main declined: the pane starts its own terminal, with its startup, as before. */
-export function giveBackMainStartedPane(paneKey: string): void {
-  viewsByPaneKey.delete(paneKey)
-  givenBackPaneKeys.add(paneKey)
-  trim(givenBackPaneKeys)
-}
-
-/** Once, when the waiting pane learns main gave its start back. */
-export function takeMainGaveBackPane(paneKey: string): boolean {
-  return givenBackPaneKeys.delete(paneKey)
 }
 
 export function peekMainStartedPaneView(paneKey: string): MainStartedPaneView | undefined {
@@ -64,5 +41,4 @@ export function takeMainStartedPaneView(paneKey: string): MainStartedPaneView | 
 
 export function resetMainStartedPaneViewsForTests(): void {
   viewsByPaneKey.clear()
-  givenBackPaneKeys.clear()
 }

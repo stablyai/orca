@@ -21,12 +21,12 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import {
-  clearWindowTabMark,
+  giveWindowTabStartBack,
   markWindowTabStarting,
   startWindowTabInMain,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
-import { handStartupToMain, takeStartupBackFromMain } from './window-tab-start-request'
+import { handStartupToMain } from './window-tab-start-request'
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
@@ -111,19 +111,18 @@ export function recordCreatedTerminalTabInLayoutOwner(
   // Before the pane mounts: one that captures the startup now must not spawn or paste it itself.
   const paneKey = makePaneKey(command.tabId, command.leafId)
   const startup = mark ? state.pendingStartupByTabId[command.tabId] : undefined
-  if (mark) {
-    handStartupToMain(workspace, command.tabId, paneKey, startup)
+  if (start && mark) {
+    handStartupToMain(start.store, workspace, command.tabId, paneKey, startup)
   }
   const unmark = (): void => {
     if (start && mark) {
-      takeStartupBackFromMain(workspace, command.tabId, paneKey, startup)
-      clearWindowTabMark(start.store, paneKey, mark)
+      giveWindowTabStartBack(start.store, start.tab, paneKey, mark, startup)
     }
   }
   const sent = sendLayoutApply(state, workspace, rest, {
     apply: () => {
       if (start && mark) {
-        startWindowTabInMain(start.store, start.tab, command.leafId, mark)
+        startWindowTabInMain(start.store, start.tab, command.leafId, mark, startup)
       }
     },
     // A paired server may hold it: the pane starts its own terminal, as today.

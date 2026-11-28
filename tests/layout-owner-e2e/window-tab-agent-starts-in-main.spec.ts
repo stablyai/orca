@@ -13,11 +13,13 @@ const STUB_DIR = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-st
 const DRAFT = 'DRAFT_FROM_WINDOW_TAB'
 
 declare global {
-  // Main-process record of the window's refused fresh spawns, read back by the test.
+  // Main-process records read back by the test: terminals the window's own spawn started, and
+  // the not-pasted notices main sent the window.
   var __windowSpawnTabs: string[] | undefined
+  var __draftNotPastedTabs: string[] | undefined
 }
 
-type Launch = { pane: string; cols: number; rows: number }
+type Launch = { pane: string; cols: number; rows: number; argv: string[] }
 type Resize = { pane: string; resize: [number, number] }
 
 function writeFakeAgent(dir: string): { agent: string; log: string; input: string } {
@@ -31,9 +33,14 @@ function writeFakeAgent(dir: string): { agent: string; log: string; input: strin
     agent,
     `#!/usr/bin/env node
 const fs = require('fs')
+// Version probes (OpenCode's model start checks one) get a supported answer and log nothing.
+if (process.argv[2] === '--version') {
+  process.stdout.write('1.18.30\\n')
+  process.exit(0)
+}
 const pane = process.env.ORCA_PANE_KEY
 const line = (value) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(value) + '\\n')
-line({ pane, cols: process.stdout.columns, rows: process.stdout.rows })
+line({ pane, cols: process.stdout.columns, rows: process.stdout.rows, argv: process.argv.slice(2) })
 process.stdout.on('resize', () => line({ pane, resize: [process.stdout.columns, process.stdout.rows] }))
 process.stdout.write('\\x1b[?2004hFAKE_AGENT_READY\\r\\n')
 process.stdin.setRawMode(true)
@@ -43,6 +50,19 @@ setInterval(() => {}, 1 << 30)
   )
   chmodSync(agent, 0o755)
   return { agent, log, input }
+}
+
+/** An agent that logs its start and exits at once, so a draft for it can never be pasted. */
+function writeExitingAgent(dir: string, log: string): string {
+  const agent = path.join(dir, 'exiting-agent.js')
+  writeFileSync(
+    agent,
+    `#!/usr/bin/env node
+require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ pane: process.env.ORCA_PANE_KEY, cols: 0, rows: 0, argv: [] }) + '\\n')
+`
+  )
+  chmodSync(agent, 0o755)
+  return agent
 }
 
 function readLog(log: string): (Launch | Resize)[] {
@@ -178,9 +198,11 @@ test('window agent and draft tabs start once through main and survive a relaunch
         .poll(() => launchesOf(log, bound[tabId]!.paneKey).length, { timeout: 30_000 })
         .toBe(1)
     }
-    await expect
-      .poll(() => readFileSync(input, 'utf8'), { timeout: 30_000 })
-      .toContain(`\x1b[200~${DRAFT}\x1b[201~`)
+    await expect.poll(() => readFileSync(input, 'utf8'), { timeout: 30_000 }).toContain(DRAFT)
+    // Framed as a bracketed paste, which may arrive in more than one read.
+    const typed = readFileSync(input, 'utf8')
+    expect(typed.indexOf('\x1b[200~')).toBeLessThan(typed.indexOf(DRAFT))
+    expect(typed.indexOf('\x1b[201~')).toBeGreaterThan(typed.indexOf(DRAFT))
     // Long enough for a second start, a second paste or a resize to show.
     await page.waitForTimeout(4_000)
     const pastes = readFileSync(input, 'utf8').split(DRAFT).length - 1
@@ -216,6 +238,242 @@ test('window agent and draft tabs start once through main and survive a relaunch
       expect(launchesOf(log, bound[tabId]!.paneKey)).toHaveLength(1)
     }
     expect(readFileSync(input, 'utf8').split(DRAFT).length - 1).toBe(1)
+  } finally {
+    await session.dispose(app)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+/** Records each draft-not-pasted notice main sends the window. */
+async function recordDraftNotPasted(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    const seen: string[] = []
+    globalThis.__draftNotPastedTabs = seen
+    for (const window of BrowserWindow.getAllWindows()) {
+      const contents = window.webContents
+      const send = contents.send.bind(contents)
+      contents.send = (channel: string, ...args: unknown[]) => {
+        const event = args[0]
+        if (
+          channel === 'ui:startupDraftNotPasted' &&
+          event &&
+          typeof event === 'object' &&
+          'tabId' in event
+        ) {
+          seen.push(String(event.tabId))
+        }
+        send(channel, ...args)
+      }
+    }
+  })
+}
+
+/** Main answers this tab's window start with host_not_owned, as for a tab main's layout does not hold. */
+async function declineWindowTabStart(app: ElectronApplication, tabIdPrefix: string): Promise<void> {
+  await app.evaluate(({ ipcMain }, prefix) => {
+    type Handler = (event: unknown, args: { method?: string; params?: unknown }) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers
+    const call = handlers.get('runtime:call')!
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', (event, args: { method?: string; params?: unknown }) => {
+      const params = args?.params
+      if (
+        args?.method === 'terminal.create' &&
+        params &&
+        typeof params === 'object' &&
+        'windowTab' in params &&
+        'tabId' in params &&
+        String(params.tabId).startsWith(prefix)
+      ) {
+        return {
+          id: 'desktop-ipc',
+          ok: false,
+          error: { code: 'host_not_owned', message: 'host_not_owned' }
+        }
+      }
+      return call(event, args)
+    })
+  }, tabIdPrefix)
+}
+
+type TabStartupSeed = Record<string, unknown>
+
+async function openTab(
+  page: Page,
+  worktreeId: string,
+  options: { id?: string; launchAgent: string; pendingStartup: TabStartupSeed }
+): Promise<string> {
+  return page.evaluate(
+    ({ id, opts }) => {
+      const state = window.__store!.getState()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test seeds the startup shapes the window's own producers write.
+      const tab = state.createTab(
+        id,
+        undefined,
+        undefined,
+        opts as Parameters<typeof state.createTab>[3]
+      )
+      state.setActiveTab(tab.id)
+      return tab.id
+    },
+    { id: worktreeId, opts: options }
+  )
+}
+
+test('agent launch, model start, status seed, unpasted draft and give-back go through main', async ({
+  testRepoPath
+}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
+  test.skip(process.platform === 'win32', 'Uses a POSIX node script as the agent')
+  test.setTimeout(240_000)
+  const dir = testInfo.outputPath()
+  const { agent, log } = writeFakeAgent(dir)
+  const exiting = writeExitingAgent(dir, log)
+  const session = createRestartSession(testInfo, {
+    PATH: [STUB_DIR, process.env.PATH ?? ''].join(path.delimiter)
+  })
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    const { page } = first
+    await waitForSessionReady(page)
+    const worktreeId = await attachRepoAndOpenTerminal(page, testRepoPath)
+    await page.evaluate(
+      (command) =>
+        window.__store!.getState().updateSettings({
+          agentCmdOverrides: { codex: command, opencode: command, 'command-code': command },
+          agentDefaultArgs: { codex: '', opencode: '', 'command-code': '' }
+        }),
+      agent
+    )
+    await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 }).toHaveLength(1)
+    const [firstTab] = await tabIdsOf(page, worktreeId)
+    await expect.poll(() => paneBinding(page, firstTab!), { timeout: 30_000 }).not.toBeNull()
+    await recordWindowSpawns(app)
+    await recordDraftNotPasted(app)
+    const declinedPrefix = 'declined-'
+    await declineWindowTabStart(app, declinedPrefix)
+
+    // An agent launch request, as a tab opened through the host's launch writes it.
+    const launchTab = await openTab(page, worktreeId, {
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: '',
+        launchAgent: 'codex',
+        agentLaunch: {
+          launch: { agent: 'codex', target: { kind: 'existing', worktree: `id:${worktreeId}` } }
+        }
+      }
+    })
+    // The OpenCode model start, which the window's own spawn sent through createAgentSession.
+    const modelTab = await openTab(page, worktreeId, {
+      launchAgent: 'opencode',
+      pendingStartup: { launchAgent: 'opencode', sessionOptions: { model: 'test/fake-model' } }
+    })
+    // An agent without hooks gets its prompt-start status from the start.
+    const statusTab = await openTab(page, worktreeId, {
+      launchAgent: 'command-code',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'command-code',
+        initialAgentStatus: { agent: 'command-code', prompt: 'STATUS_PROMPT' }
+      }
+    })
+    const mainTabs = [launchTab, modelTab, statusTab]
+    const bound: Record<string, { paneKey: string; ptyId: string }> = {}
+    for (const tabId of mainTabs) {
+      await expect.poll(() => paneBinding(page, tabId), { timeout: 30_000 }).not.toBeNull()
+      bound[tabId] = (await paneBinding(page, tabId))!
+      await expect
+        .poll(() => launchesOf(log, bound[tabId]!.paneKey).length, { timeout: 30_000 })
+        .toBe(1)
+    }
+    expect(launchesOf(log, bound[modelTab]!.paneKey)[0]!.argv.join(' ')).toContain(
+      'test/fake-model'
+    )
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), statusTab)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.prompt ?? null,
+          bound[statusTab]!.paneKey
+        )
+      )
+      .toBe('STATUS_PROMPT')
+
+    // A launch main cannot read: the pane keeps the launch's typed refusal (its notice, not a raw
+    // "could not start" toast) and nothing starts.
+    const refusedTab = await openTab(page, worktreeId, {
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: '',
+        launchAgent: 'codex',
+        agentLaunch: { launch: { agent: 'codex' } }
+      }
+    })
+    const refusedPane = await page.evaluate((id) => {
+      const root = window.__store!.getState().terminalLayoutsByTabId[id]?.root
+      return root?.type === 'leaf' ? `${id}:${root.leafId}` : ''
+    }, refusedTab)
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (key) => window.__store!.getState().terminalPaneStartsByPaneKey[key]?.reason ?? null,
+            refusedPane
+          ),
+        { timeout: 30_000 }
+      )
+      .toContain('agent_launch_pane_refused')
+    await expect(page.getByText('The terminal could not start')).toHaveCount(0)
+    expect(launchesOf(log, refusedPane)).toHaveLength(0)
+
+    // A draft for an agent that exits before it is ready: main tells the window it was not sent.
+    const unpastedTab = await openTab(page, worktreeId, {
+      launchAgent: 'autohand',
+      pendingStartup: {
+        // exec: the terminal ends with the agent, so no shell prompt can take the draft instead.
+        command: `exec ${exiting}`,
+        launchConfig: { agentCommand: exiting, agentArgs: '', agentEnv: {} },
+        launchAgent: 'autohand',
+        launchToken: 'unpasted-token',
+        draftPrompt: 'NEVER_PASTED'
+      }
+    })
+    await expect
+      .poll(() => app!.evaluate(() => globalThis.__draftNotPastedTabs ?? []), { timeout: 60_000 })
+      .toContain(unpastedTab)
+
+    // Main declines this tab: the window starts it itself, with its startup, exactly once.
+    const declinedTab = await openTab(page, worktreeId, {
+      id: `${declinedPrefix}${crypto.randomUUID()}`,
+      launchAgent: 'codex',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'codex'
+      }
+    })
+    await expect.poll(() => paneBinding(page, declinedTab), { timeout: 30_000 }).not.toBeNull()
+    const declinedPane = (await paneBinding(page, declinedTab))!.paneKey
+    await expect.poll(() => launchesOf(log, declinedPane).length, { timeout: 30_000 }).toBe(1)
+
+    await page.waitForTimeout(4_000)
+    const started = await windowSpawnTabs(app)
+    expect(
+      started.filter(
+        (tabId) => mainTabs.includes(tabId) || tabId === unpastedTab || tabId === refusedTab
+      )
+    ).toEqual([])
+    expect(started.filter((tabId) => tabId === declinedTab)).toEqual([declinedTab])
+    for (const tabId of mainTabs) {
+      expect(launchesOf(log, bound[tabId]!.paneKey)).toHaveLength(1)
+    }
+    expect(launchesOf(log, declinedPane)).toHaveLength(1)
   } finally {
     await session.dispose(app)
     rmSync(dir, { recursive: true, force: true })

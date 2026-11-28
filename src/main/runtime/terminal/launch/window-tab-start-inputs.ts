@@ -5,6 +5,8 @@ import {
   type PaneAgentLaunch
 } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { agentLaunchFailureCode } from '../../rpc/methods/agent-launch/agent-launch-failure-code'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -69,6 +71,8 @@ export type WindowTabStartHost = {
   runtime: OrcaRuntimeService
   store: { getWorkspaceSession?: Store['getWorkspaceSession'] } | null | undefined
   pasteDraft: (handle: string, draft: { agent: TuiAgent; content: string }) => void
+  /** Replaces the failure the pane shows with the launch's typed refusal. */
+  showPaneStartFailure: (error: Error) => void
   /** Main will not paste this draft, and the window armed no paste of its own. */
   draftNotPasted: (draft: { agent: TuiAgent }) => void
 }
@@ -150,24 +154,27 @@ async function startPaneAgentLaunch(
     // The pane's env stays under the plan's, as in its own spawn.
     planned = { ...planOpts, ...(env || plan.env ? { env: { ...env, ...plan.env } } : {}) }
   } catch (error) {
+    let refused: Error | null
     if (began.launch) {
-      endPaneAgentLaunch(began.launch, { error })
+      refused = endPaneAgentLaunch(began.launch, { error })
     } else {
       // Refused before it was tracked: the window still hears, as the pane's own spawn tells it.
       host.runtime.reportAgentLaunchPaneVerdict(
         { worktreeId: pane.worktreeId, tabId: pane.tabId, leafId: pane.leafId },
         { kind: 'not-started', code: agentLaunchFailureCode(error) }
       )
+      refused = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
     }
-    // The pane stays, showing why.
-    return create({ ...paneOpts, startFailure: toError(error) })
+    // The pane stays with the launch's typed refusal, so the window shows its launch notice.
+    return create({ ...paneOpts, startFailure: refused ?? toError(error) })
   }
   const launch = began.launch
   try {
     const terminal = await create({
       ...planned,
-      onPtySpawnDispatched: () => {
-        // Right before the provider spawn: a pane the user closed meanwhile starts nothing.
+      onBeforeProviderSpawn: () => {
+        // As the pane's own spawn: a pane the user closed meanwhile starts nothing, and only past
+        // this point can a failure no longer prove nothing ran.
         launch?.refuseIfClosed()
         if (launch) {
           launch.dispatched = true
@@ -177,14 +184,21 @@ async function startPaneAgentLaunch(
     endPaneAgentLaunch(launch, { started: true })
     return terminal
   } catch (error) {
-    endPaneAgentLaunch(
+    const startFailure = readTerminalStartFailure(error)
+    const refused = endPaneAgentLaunch(
       launch,
       toError(error).message === 'agent_session_exited_during_start'
-        ? { exitedDuringStart: true }
+        ? {
+            exitedDuringStart: true,
+            ...(startFailure ? { terminalStartFailure: startFailure } : {})
+          }
         : { error }
     )
-    // The pane already shows main's own failure; the verdict only told the window's launch.
-    throw error
+    if (refused) {
+      // The window shows the launch's own notice for a refused launch, as for its own spawn.
+      host.showPaneStartFailure(refused)
+    }
+    throw refused ?? error
   }
 }
 

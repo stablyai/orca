@@ -102,6 +102,8 @@ export type TerminalCreateOptions = {
   /** Refuse (`worktree_terminals_sleeping`) instead of waking a worktree the host has put to sleep. */
   refuseSleptWorktree?: boolean
   onPtySpawnCommitted?: () => void
+  /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
+  onBeforeProviderSpawn?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig
