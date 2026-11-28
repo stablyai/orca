@@ -3,6 +3,8 @@ import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
+import { SettingsShellLayout } from './settings-shell-layout'
+import { SettingsCompactBackRow, SettingsCompactHostRow } from '../navigation/SettingsCompactRows'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -89,81 +91,85 @@ export function renderSettingsPage(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, interactions, navigation, actions, view } = context
-  return (
-    <div
-      ref={interactions.setSettingsRootNode}
-      className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
-    >
-      <SettingsSidebar
-        settings={model.settings}
-        activeSectionId={model.activeSectionId}
-        generalGroups={view.generalNavGroups}
-        repoSections={view.repoNavSections}
-        searchCandidates={navigation.searchCandidates}
-        searchInputRef={interactions.searchInputRef}
-        // Deep-linked panes/modals own focus; plain entry focuses search.
-        searchAutoFocus={model.settingsNavigationTarget == null}
-        onBack={interactions.closeSettingsPageWithPromptGuard}
-        onSelectSection={actions.scrollToSection}
-        onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
+  const subPageTitle = model.settingsSearchQuery.trim()
+    ? undefined
+    : model.activeSectionId === 'general' && model.generalSubPage
+      ? getGeneralSubPageTitle(model.generalSubPage, t)
+      : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
+        ? model.mcpServerSubPage.title
+        : undefined
+  const sectionTitle =
+    // A bot's page is under Bots; its view draws its own crumb below.
+    (botIdFromSettingsSectionId(model.activeSectionId) !== null
+      ? t('settings.bots.title', 'Bots')
+      : navigation.navSections.find((section) => section.id === model.activeSectionId)?.title) ??
+    t('settings.breadcrumb.settings', 'Settings')
+  // General and MCP share one parent action: a same-section pick clears the sub-page, scroll and pending work.
+  const onParent = (): Promise<boolean> => actions.scrollToSection(model.activeSectionId)
+  const hostPicker =
+    !model.isWebClient &&
+    !isBotsSettingsSection(model.activeSectionId) &&
+    shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
+      <SettingsHostScopePicker
+        scope={model.settingsHostScope}
+        environments={model.runtimeEnvironments}
+        onChoose={model.setSettingsHostChoice}
       />
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsHeader
-          title={
-            // A bot's page is under Bots; its view draws its own crumb below.
-            (botIdFromSettingsSectionId(model.activeSectionId) !== null
-              ? t('settings.bots.title', 'Bots')
-              : navigation.navSections.find((section) => section.id === model.activeSectionId)
-                  ?.title) ?? t('settings.breadcrumb.settings', 'Settings')
-          }
-          subPageTitle={
-            model.settingsSearchQuery.trim()
-              ? undefined
-              : model.activeSectionId === 'general' && model.generalSubPage
-                ? getGeneralSubPageTitle(model.generalSubPage, t)
-                : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
-                  ? model.mcpServerSubPage.title
-                  : undefined
-          }
-          onParent={() =>
-            model.activeSectionId === 'mcp-servers'
-              ? model.setMcpServerSubPage(null)
-              : void actions.scrollToSection('general')
-          }
-          onClose={interactions.closeSettingsPageWithPromptGuard}
-          hostPicker={
-            !model.isWebClient &&
-            !isBotsSettingsSection(model.activeSectionId) &&
-            shouldShowSettingsHostScopePicker(
-              model.settingsHostScope,
-              model.runtimeEnvironments
-            ) ? (
-              <SettingsHostScopePicker
-                scope={model.settingsHostScope}
-                environments={model.runtimeEnvironments}
-                onChoose={model.setSettingsHostChoice}
-              />
-            ) : null
-          }
+    ) : null
+  return (
+    <SettingsShellLayout
+      interactions={interactions}
+      activeSectionId={model.activeSectionId}
+      entryHasTarget={model.settingsNavigationTarget != null}
+      sidebar={
+        <SettingsSidebar
+          settings={model.settings}
+          activeSectionId={model.activeSectionId}
+          generalGroups={view.generalNavGroups}
+          repoSections={view.repoNavSections}
+          searchCandidates={navigation.searchCandidates}
+          searchInputRef={interactions.searchInputRef}
+          // Deep-linked panes/modals own focus; plain entry focuses search (wide only).
+          searchAutoFocus={model.settingsNavigationTarget == null}
+          onBack={interactions.closeSettingsPageWithPromptGuard}
+          onSelectSection={actions.scrollToSection}
+          onOpenSearchResult={actions.openSettingsSearchResult}
         />
+      }
+      header={
+        <SettingsHeader
+          title={sectionTitle}
+          subPageTitle={subPageTitle}
+          onParent={onParent}
+          onClose={interactions.closeSettingsPageWithPromptGuard}
+          hostPicker={hostPicker}
+        />
+      }
+      content={
         <div
           ref={interactions.setContentScrollNode}
           className={cn(
             'min-h-0 flex-1',
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
-              ? 'overflow-hidden'
+              ? // Compact unpins focused Shortcuts so the host row and the whole pane share one scroller.
+                'overflow-hidden scrollbar-sleek group-data-[compact]/settings-shell:overflow-y-auto group-data-[compact]/settings-shell:[scrollbar-gutter:stable]'
               : 'overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
           )}
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-8 pt-6',
-              view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
+              'mx-auto flex w-full flex-col gap-6 px-8 pt-6 group-data-[compact]/settings-shell:px-4',
+              view.isFocusedShortcutsPane
+                ? 'h-full pb-6 group-data-[compact]/settings-shell:h-auto'
+                : 'pb-24',
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}
           >
+            {subPageTitle ? (
+              <SettingsCompactBackRow parentTitle={sectionTitle} onParent={onParent} />
+            ) : null}
+            {hostPicker ? <SettingsCompactHostRow>{hostPicker}</SettingsCompactHostRow> : null}
             {navigation.visibleNavSections.length === 0 ? (
               <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-dashed border-border/60 bg-card/30 text-sm text-muted-foreground">
                 {t(
@@ -220,7 +226,7 @@ export function renderSettingsPage(
             )}
           </div>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }

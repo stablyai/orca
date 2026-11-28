@@ -39,7 +39,10 @@ export function SettingsSearchField({
   const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
 
   return (
-    <div className="border-b border-worktree-sidebar-divider px-3 py-3">
+    <div
+      data-settings-drawer-search=""
+      className="border-b border-worktree-sidebar-divider px-3 py-3"
+    >
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -55,10 +58,14 @@ export function SettingsSearchField({
           aria-expanded={expanded}
           aria-controls={expanded ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
+          data-has-query={query === '' ? undefined : ''}
           className="bg-background/60 pl-9 pr-14 text-[13px]"
         />
         {query === '' ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+          <span
+            data-search-shortcut-hint=""
+            className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center"
+          >
             {searchShortcutCombos.map((combo) => (
               <ShortcutKeyCombo
                 key={combo.keys.join('-')}
@@ -116,7 +123,11 @@ export function SettingsSearchResultsList({
 }: SettingsSearchResultsListProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-4 pt-2">
+    <div
+      data-settings-drawer-list=""
+      data-settings-search-results=""
+      className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-4 pt-2"
+    >
       {searchResults.length > 0 ? (
         <div
           id={listboxId}
@@ -165,7 +176,11 @@ export function SettingsSearchResultsList({
                   />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground">
+                  <span
+                    data-result-line=""
+                    title={result.entry.title}
+                    className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground"
+                  >
                     <HighlightedText
                       text={result.entry.title}
                       matchRanges={getSettingsSearchTitleMatchRanges(
@@ -174,7 +189,10 @@ export function SettingsSearchResultsList({
                       )}
                     />
                   </span>
-                  <span className="block break-words text-xs leading-4 text-muted-foreground">
+                  <span
+                    data-result-line=""
+                    className="block break-words text-xs leading-4 text-muted-foreground"
+                  >
                     {result.isPane
                       ? repoSection
                         ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')

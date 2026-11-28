@@ -26,6 +26,7 @@ import {
   SETTINGS_TARGET_HIGHLIGHT_MS
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
+import { useSettingsDestinationOwnership } from './use-settings-destination-ownership'
 
 const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
@@ -88,6 +89,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   // A deep link that asked for focus: the subsection id, until its reveal starts the focus watch.
   const pendingFocusTargetRef = useRef<string | null>(null)
   const pendingFocusWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
+  const destinationOwnership = useSettingsDestinationOwnership()
   const repoHooksRequestSeqRef = useRef(0)
   const shortcutsEscapeConfirmUntilRef = useRef(0)
   const sourceControlAiWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
@@ -243,6 +245,19 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     [confirm]
   )
 
+  // The side effects of an accepted discard, separate from asking, so a caller can check its authority in between.
+  const applySourceControlAiPromptDiscard = useCallback((): void => {
+    setSourceControlAiPromptDiscardSignal((signal) => signal + 1)
+    setHasUnsavedCommitPromptChanges(false)
+    setHasUnsavedBranchPromptChanges(false)
+    setHasUnsavedChatPromptChanges(false)
+  }, [
+    setSourceControlAiPromptDiscardSignal,
+    setHasUnsavedCommitPromptChanges,
+    setHasUnsavedBranchPromptChanges,
+    setHasUnsavedChatPromptChanges
+  ])
+
   const confirmDiscardSourceControlAiPromptChanges = useCallback(
     async (signal?: AbortSignal): Promise<boolean> => {
       if (!hasUnsavedSourceControlAiPromptChanges) {
@@ -250,20 +265,14 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       }
       const shouldDiscard = await promptDiscardSourceControlAiPromptChanges(signal)
       if (shouldDiscard) {
-        setSourceControlAiPromptDiscardSignal((signal) => signal + 1)
-        setHasUnsavedCommitPromptChanges(false)
-        setHasUnsavedBranchPromptChanges(false)
-        setHasUnsavedChatPromptChanges(false)
+        applySourceControlAiPromptDiscard()
       }
       return shouldDiscard
     },
     [
       promptDiscardSourceControlAiPromptChanges,
       hasUnsavedSourceControlAiPromptChanges,
-      setSourceControlAiPromptDiscardSignal,
-      setHasUnsavedCommitPromptChanges,
-      setHasUnsavedBranchPromptChanges,
-      setHasUnsavedChatPromptChanges
+      applySourceControlAiPromptDiscard
     ]
   )
 
@@ -295,6 +304,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     pendingScrollTargetWatchRef,
     pendingFocusTargetRef,
     pendingFocusWatchRef,
+    ...destinationOwnership,
     repoHooksRequestSeqRef,
     shortcutsEscapeConfirmUntilRef,
     hasUnsavedSourceControlAiPromptChanges,
@@ -305,6 +315,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     setContentScrollNode,
     requestFontSuggestions,
     promptDiscardSourceControlAiPromptChanges,
+    applySourceControlAiPromptDiscard,
     confirmDiscardSourceControlAiPromptChanges,
     closeSettingsPageWithPromptGuard
   }
