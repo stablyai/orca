@@ -141,7 +141,7 @@ export function BotPairedServersWhoCanAsk({ bot }: { bot: Bot }): React.JSX.Elem
               <Plus />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-80">
+          <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
             <Command>
               <CommandInput
                 autoFocus
