@@ -14,7 +14,7 @@ export type CodexSharedServerRelayed = { chatKey: string; attach?: KeptProviderR
  * never adds to its snapshot. Anything else replayed (plan updates, goals, terminal input, request
  * control) still counts.
  */
-const REBUILT_BY_RESUME: ReadonlySet<string> = new Set([
+export const REBUILT_BY_RESUME: ReadonlySet<string> = new Set([
   'turn/started',
   'turn/completed',
   'item/started',

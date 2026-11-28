@@ -63,6 +63,24 @@ function scannedName(line: string): string | null | undefined {
     : undefined
 }
 
+/** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:
+ *  anything else, or a line the scan can't place, is output an app may need back. */
+export function isProviderRelayKeptLine(line: string, forgettable: ReadonlySet<string>): boolean {
+  const { properties } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
+    stopAtContainer: true,
+    maxFields: ENVELOPE_MAX_FIELDS
+  })
+  for (const { key, value } of properties) {
+    if (key === 'method' || key === 'type') {
+      return typeof value !== 'string' || !forgettable.has(value)
+    }
+    if (key === 'result' || key === 'error') {
+      return false
+    }
+  }
+  return true
+}
+
 /** A keep-alive is a few dozen chars; a longer line is never transport-only. */
 const QUIET_MAX_CHARS = 256
 

@@ -41,12 +41,12 @@ let quitting = false
 export function policyFor(
   markers: ProviderRelayWorkMarkers,
   open?: ProviderRelayOpenWork | null,
-  /** A shared agent no chat here uses: its own idle stop, and no output any app keeps. */
-  handBack?: { idleStopMs: number }
+  /** A shared agent no chat here uses: its own idle stop, and the lines no app needs back. */
+  handBack?: ProviderRelayHandBack
 ): RelayProtocol.ProviderRelayDetachPolicy {
   return {
     idleStopMs: handBack?.idleStopMs ?? providerRelayRoute()?.idleStopMs() ?? null,
-    ...(handBack ? { rebuildable: true as const } : {}),
+    ...(handBack ? { forgettable: [...handBack.forgettable] } : {}),
     markers: [...markers.markers],
     ...(markers.requests ? { workRequests: [...markers.requests] } : {}),
     ...(markers.quiet ? { quiet: [...markers.quiet] } : {}),
@@ -153,21 +153,24 @@ export async function detachProviderRelayForQuit(
   return (await handed) ?? false
 }
 
+/** A shared agent handed back: its daemon's idle stop, and the lines no app needs back. */
+export type ProviderRelayHandBack = { idleStopMs: number; forgettable: readonly string[] }
+
 /** A shared agent no chat here uses goes back to its daemon while the app runs: the daemon
  *  idle-stops it by `open` (null: never) after `idleStopMs` quiet, and a later open reattaches it. */
 export async function detachProviderRelayToDaemon(
   chatKey: string,
   open: () => ProviderRelayOpenWork | null,
-  idleStopMs: number
+  handBack: ProviderRelayHandBack
 ): Promise<boolean> {
-  return (await detachAttached(chatKey, open, { idleStopMs })) ?? false
+  return (await detachAttached(chatKey, open, handBack)) ?? false
 }
 
 /** Null when nothing live is attached under this key. */
 function detachAttached(
   chatKey: string,
   open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null),
-  handBack?: { idleStopMs: number }
+  handBack?: ProviderRelayHandBack
 ) {
   const child = attached.get(chatKey)
   const markers = child ? markersFor.get(child) : undefined

@@ -16,10 +16,23 @@ import {
   readCodexSharedOpenWork
 } from './codex-shared-server-open-work'
 import { CodexSharedServerRequests } from './codex-shared-server-requests'
+import { REBUILT_BY_RESUME } from './codex-shared-server-start'
+import { PROVIDER_FRAME_CLASSIFICATIONS } from '../../../native-chat/agent-session-wire/providers/provider-frame-disposition'
 
 /** A shared server no chat here uses stops this soon after its work ends, whatever the chats' own
  *  idle-stop setting: nothing is left to resume on it but what a reopen finds in Codex. */
 const HANDED_BACK_IDLE_STOP_MS = 60_000
+
+/** Lines a reopening chat rebuilds from Codex, or status no chat shows again: unread, they never
+ *  keep a handed-back server up. Anything else (plan updates, goals, errors) may be. */
+const FORGETTABLE_ON_HAND_BACK = [
+  ...new Set([
+    ...REBUILT_BY_RESUME,
+    ...Object.entries(PROVIDER_FRAME_CLASSIFICATIONS.codex).flatMap(([method, kind]) =>
+      kind === 'status-chrome' || kind === 'suppressed-benign' ? [method] : []
+    )
+  ])
+]
 
 /** What the keep side reads of its server. */
 export type CodexKeptServer = {
@@ -161,7 +174,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     const handed = await detachProviderRelayToDaemon(
       this.server.relayed?.chatKey ?? '',
       () => open,
-      HANDED_BACK_IDLE_STOP_MS
+      { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: FORGETTABLE_ON_HAND_BACK }
     )
     this.toDaemon = handed
     this.fenced &&= handed || providerRelayQuitting()

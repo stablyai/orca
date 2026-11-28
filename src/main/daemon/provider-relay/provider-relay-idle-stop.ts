@@ -3,6 +3,7 @@ import type {
   ProviderRelayRecord
 } from '../protocol/daemon-provider-relay-protocol'
 import {
+  isProviderRelayKeptLine,
   isProviderRelayQuietLine,
   ProviderRelayOpenWork,
   ProviderRelayWorkReader
@@ -57,6 +58,7 @@ export class ProviderRelayIdleStop {
   private lastActivityAt = Date.now()
   private timer: ReturnType<typeof setTimeout> | null = null
   private quietNames: ReadonlySet<string> = new Set()
+  private forgettable: ReadonlySet<string> | null = null
 
   constructor(private readonly host: IdleStopHost) {}
 
@@ -243,8 +245,19 @@ export class ProviderRelayIdleStop {
     }
     this.policy = policy
     this.quietNames = new Set(policy.quiet ?? [])
+    this.forgettable = policy.forgettable ? new Set(policy.forgettable) : null
     this.host.workRequests?.(policy.workRequests ?? [])
     this.host.startApprovals?.(policy.startApprovals ?? [])
+  }
+
+  /** Unread output an app may need back: lines named forgettable (or replies) don't count. */
+  private unreadKept(): boolean {
+    const forgettable = this.forgettable
+    if (!forgettable) {
+      return this.host.unread?.() === true
+    }
+    const lines = this.host.unacked()
+    return lines === null || lines.some(({ line }) => isProviderRelayKeptLine(line, forgettable))
   }
 
   private openWorkAtDetach(open: Record<string, string[][]>): ProviderRelayOpenWork {
@@ -298,9 +311,8 @@ export class ProviderRelayIdleStop {
       }
       return
     }
-    // Only an attach takes it; the detached cap bounds how long it waits. No app keeps a
-    // rebuildable agent's output, so its unread lines hold nothing back.
-    if (!policy.rebuildable && this.host.unread?.()) {
+    // Only an attach takes it; the detached cap bounds how long it waits.
+    if (this.unreadKept()) {
       this.host.log?.('relay-idle-unread', { quietMs: quietFor })
       this.host.idleUnread?.()
       return
