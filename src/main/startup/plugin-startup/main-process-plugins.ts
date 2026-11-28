@@ -1,9 +1,7 @@
-import { join } from 'node:path'
-import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
-import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
+import { createMainProcessPluginImages } from './main-process-plugin-images'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, BrowserWindow, net, protocol } from 'electron'
+import { app, BrowserWindow, net } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -75,14 +73,21 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       }
     }
   })
-  const pluginImageCache = new PluginImageCache(join(pluginsDataDir, 'image-cache'))
+  const pluginImages = createMainProcessPluginImages({
+    userDataPath: app.getPath('userData'),
+    findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
+    findApprovedPlugin: (pluginKey) =>
+      core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
+  })
   const ensureMarketplaceServices = createLazyPluginMarketplaceServicesLoader({
     core,
     store,
     pluginsDataDir,
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),
-    imageCache: pluginImageCache,
+    imageCache: pluginImages.imageCache,
+    marketplaceStore: pluginImages.store,
+    repositories: pluginImages.repositories,
     getPluginBlock
   })
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
@@ -166,20 +171,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
     pluginAutoUpdater.sync(enabled, runNow)
   }
-  let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
-  protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
-    if (!pluginImageHandler) {
-      const { createPluginImageRequestHandler } =
-        await import('../../plugins/media/plugin-image-protocol')
-      pluginImageHandler = createPluginImageRequestHandler({
-        cache: pluginImageCache,
-        findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
-        findApprovedPlugin: (pluginKey) =>
-          core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
-      })
-    }
-    return pluginImageHandler(request)
-  })
   const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
     core,
     store,

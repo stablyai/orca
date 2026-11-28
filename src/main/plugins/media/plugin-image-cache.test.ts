@@ -1,8 +1,9 @@
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { PluginImageCache } from './plugin-image-cache'
+import { PluginImageCache, sha256Hex } from './plugin-image-cache'
+import { pngImageBytes } from './plugin-image-test-fixture'
 
 function fakePng(width: number, height: number, fillByte: number, totalBytes = 64): Buffer {
   const buf = Buffer.alloc(Math.max(40, totalBytes), fillByte)
@@ -70,5 +71,74 @@ describe('PluginImageCache', () => {
     expect(await cache.get(shaA!)).not.toBeNull()
     expect(await cache.get(shaB!)).toBeNull()
     expect(await cache.get(shaC!)).not.toBeNull()
+  })
+
+  it('keeps the most recently reused image when a prune enforces the byte cap', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const cache = new PluginImageCache(dir, { maxBytes: 1024 * 1024, minAgeMs: 60_000 })
+    const a = pngImageBytes(128, 128, 128, 1)
+    const b = pngImageBytes(128, 128, 128, 2)
+    const c = pngImageBytes(128, 128, 128, 3)
+    await cache.put(a)
+    await cache.put(b)
+    await cache.put(c)
+    await utimes(
+      join(dir, sha256Hex(a)),
+      new Date(FIXED_NOW - 30_000),
+      new Date(FIXED_NOW - 30_000)
+    )
+    await utimes(
+      join(dir, sha256Hex(b)),
+      new Date(FIXED_NOW - 20_000),
+      new Date(FIXED_NOW - 20_000)
+    )
+    await utimes(
+      join(dir, sha256Hex(c)),
+      new Date(FIXED_NOW - 10_000),
+      new Date(FIXED_NOW - 10_000)
+    )
+    // Writing an image the cache already holds marks it as recently used.
+    await cache.put(a)
+
+    await cache.prune(new Set(), { now: FIXED_NOW, maxBytes: 256 })
+    expect((await readdir(dir)).sort()).toEqual([sha256Hex(a), sha256Hex(c)].sort())
+  })
+
+  it('enforces the byte cap on images left by an earlier run', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const old = pngImageBytes(128, 128, 128, 1)
+    const recent = pngImageBytes(128, 128, 128, 2)
+    await writeFile(join(dir, sha256Hex(old)), old)
+    await writeFile(join(dir, sha256Hex(recent)), recent)
+    await utimes(
+      join(dir, sha256Hex(old)),
+      new Date(FIXED_NOW - 20_000),
+      new Date(FIXED_NOW - 20_000)
+    )
+    await utimes(
+      join(dir, sha256Hex(recent)),
+      new Date(FIXED_NOW - 10_000),
+      new Date(FIXED_NOW - 10_000)
+    )
+    const restarted = new PluginImageCache(dir, { maxBytes: 128, minAgeMs: 60_000 })
+
+    await restarted.prune(new Set(), { now: FIXED_NOW })
+    expect(await restarted.get(sha256Hex(old))).toBeNull()
+    expect((await restarted.get(sha256Hex(recent)))?.bytes).toEqual(recent)
+  })
+
+  it('caches new artwork and prunes when an entry cannot be removed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const cache = new PluginImageCache(dir, { maxBytes: 256, minAgeMs: 0 })
+    const blocked = pngImageBytes(128, 128, 128, 1)
+    const next = pngImageBytes(128, 128, 128, 3)
+    await mkdir(join(dir, sha256Hex(blocked)), { recursive: true })
+
+    expect(await cache.put(next)).toBe(sha256Hex(next))
+    await cache.prune(new Set([sha256Hex(next)]))
+    expect((await cache.get(sha256Hex(next)))?.bytes).toEqual(next)
   })
 })

@@ -1,7 +1,9 @@
+import { validateCatalogImage } from '../catalog/plugin-catalog-image-extraction'
 import { protocol } from 'electron'
 import {
   PLUGIN_IMAGE_SCHEME,
-  parsePluginImageUrl
+  parsePluginImageUrl,
+  type PluginImageReference
 } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginThemeBackgroundFile } from '../contributions/plugin-theme-background-image'
 import { readCheckedPluginImage, type CheckedPluginImage } from './plugin-image-read'
@@ -14,6 +16,10 @@ import { parsePluginFontSlot } from '../../../shared/plugins/contributions/plugi
 
 export type PluginImageProtocolDependencies = {
   cache: PluginImageCache
+  readCatalogImage?: (
+    reference: Extract<PluginImageReference, { kind: 'catalog' }>,
+    signal: AbortSignal
+  ) => Promise<CheckedPluginImage | null>
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   /** Enabled and consented; fonts are served only for these. */
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -58,8 +64,25 @@ export function createPluginImageRequestHandler(
     try {
       let asset: CheckedPluginImage | CheckedPluginFont | null = null
       const isFont = reference?.kind === 'installed' && parsePluginFontSlot(reference.slot) !== null
-      if (reference?.kind === 'sha') {
+      if (reference?.kind === 'catalog') {
+        asset = (await dependencies.readCatalogImage?.(reference, request.signal)) ?? null
+      } else if (reference?.kind === 'sha') {
         asset = await dependencies.cache.get(reference.sha256)
+        if (
+          asset &&
+          reference.image &&
+          !validateCatalogImage(
+            asset.bytes,
+            {
+              sha256: reference.sha256,
+              width: reference.image.width,
+              height: reference.image.height
+            },
+            reference.image.kind
+          )
+        ) {
+          asset = null
+        }
       } else if (reference?.kind === 'installed' && isFont) {
         const plugin = dependencies.findApprovedPlugin(reference.pluginKey)
         asset =
@@ -72,16 +95,16 @@ export function createPluginImageRequestHandler(
           ? await readInstalledImage(plugin, reference.contentHash, reference.slot)
           : null
       }
-      if (!asset) {
-        return new Response(null, { status: 404 })
+      if (!asset || request.signal.aborted) {
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
       }
       return new Response(request.method === 'HEAD' ? null : new Uint8Array(asset.bytes), {
         headers: {
           'Content-Type': asset.mimeType,
           'Content-Length': String(asset.bytes.byteLength),
-          // Why immutable is safe: a hash or install hash names exact bytes; dev trees change in place.
           'Cache-Control':
-            reference?.kind === 'installed' && reference.contentHash === 'dev'
+            reference?.kind === 'catalog' ||
+            (reference?.kind === 'installed' && reference.contentHash === 'dev')
               ? 'no-store'
               : 'private, max-age=31536000, immutable',
           'X-Content-Type-Options': 'nosniff',
@@ -91,7 +114,7 @@ export function createPluginImageRequestHandler(
         }
       })
     } catch {
-      return new Response(null, { status: 404 })
+      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
     }
   }
 }

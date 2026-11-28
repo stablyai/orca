@@ -1,4 +1,17 @@
 import {
+  refreshMarketplaceSnapshot,
+  type MarketplaceFetcher,
+  type MarketplaceSnapshotWriter
+} from './plugin-marketplace-snapshot-refresh'
+import { runSourceRefresh, runSourceRemoval } from './plugin-marketplace-refresh-queue'
+import { reclaimUnlistedCatalogs } from './plugin-marketplace-unlisted-reclaim'
+import {
+  readMarketplaceSnapshots,
+  readMarketplaceSourceStates,
+  sweepUnpublishedCatalogRepositories
+} from './plugin-marketplace-snapshots'
+import { PluginCatalogRepositoryStore } from './plugin-catalog-repository'
+import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
@@ -6,7 +19,6 @@ import {
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
   PluginMarketplaceStore,
@@ -18,12 +30,7 @@ import type {
   PluginKillListEntry
 } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import {
-  cacheValidatedMarketplace,
-  pruneMarketplaceImageCache,
-  readMarketplaceSnapshots,
-  saveMarketplaceSnapshot
-} from './plugin-marketplace-provenance'
+import { schedulePruneMarketplaceImageCache } from './plugin-marketplace-image-prune'
 import { CommunityMarketplaceSeed } from './plugin-community-marketplace-seed'
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
@@ -41,19 +48,15 @@ export type {
   PluginMarketplaceSourceState
 } from './plugin-marketplace-projection'
 
-type MarketplaceFetcher = (
-  source: PluginMarketplaceRegisteredSource
-) => Promise<PluginMarketplaceFetchResult>
-
 export class PluginMarketplaceService {
   private readonly store: PluginMarketplaceStore
-  private readonly fetcher: MarketplaceFetcher
+  private readonly writer: MarketplaceSnapshotWriter
   private readonly getKillListEntry: (
     pluginKey: string
   ) => (PluginKillListEntry & PluginBlockNotice) | null
   private readonly hostVersion: string | null
-  private readonly imageCache: PluginImageCache | null
   private readonly refreshChains = new Map<string, Promise<PluginMarketplaceSourceState>>()
+  private readonly removingSources = new Map<string, number>()
   private readonly sourceErrors = new Map<string, string>()
   private officialSeedPromise: Promise<PluginMarketplaceSourceState> | null = null
   private officialSeedRequested = false
@@ -67,20 +70,29 @@ export class PluginMarketplaceService {
     getKillListEntry?: (pluginKey: string) => (PluginKillListEntry & PluginBlockNotice) | null
     /** Picks which of an entry's releases to offer; without it the newest is offered. */
     hostVersion?: string
+    repositories?: PluginCatalogRepositoryStore
+    /** Pruned after each publication and removal to artwork some snapshot still declares. */
     imageCache?: PluginImageCache
     getTeamCapabilities?: () => OrcaCloudCapabilities | undefined
   }) {
     this.hostVersion = options.hostVersion ?? null
-    this.imageCache = options.imageCache ?? null
     this.store = options.store ?? new PluginMarketplaceStore(options.pluginsDataDir)
-    this.fetcher =
-      options.fetcher ??
-      (async (source) => {
-        const { fetchPluginMarketplace } = await import('./plugin-marketplace-fetch')
-        return fetchPluginMarketplace(source)
-      })
+    const repositories =
+      options.repositories ??
+      (options.fetcher ? null : new PluginCatalogRepositoryStore(options.pluginsDataDir))
     this.getKillListEntry = options.getKillListEntry ?? (() => null)
     this.teamPolicy = new PluginMarketplaceTeamPolicy(options.getTeamCapabilities)
+    this.writer = {
+      store: this.store,
+      repositories,
+      fetcher: options.fetcher,
+      imageCache: options.imageCache ?? null,
+      repositorySweep: sweepUnpublishedCatalogRepositories(
+        repositories,
+        this.store,
+        this.teamPolicy
+      )
+    }
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
       this.addSource(source)
     )
@@ -88,17 +100,7 @@ export class PluginMarketplaceService {
 
   async listSources(): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
-    const sources = await this.teamPolicy.list(this.store)
-    return Promise.all(
-      sources.map(async (source) => {
-        let error = this.sourceErrors.get(source.id)
-        const snapshot = await this.store.readSnapshot(source.id).catch((cause) => {
-          error = pluginMarketplaceErrorMessage(cause)
-          return null
-        })
-        return pluginMarketplaceSourceState(source, snapshot, error, this.teamPolicy)
-      })
-    )
+    return readMarketplaceSourceStates(this.store, this.teamPolicy, this.sourceErrors)
   }
 
   async addSource(source: PluginMarketplaceGitSource): Promise<PluginMarketplaceSourceState> {
@@ -107,29 +109,34 @@ export class PluginMarketplaceService {
       throw new Error('This plugin catalog is turned off by your team.')
     }
     const sourceId = marketplaceSourceId(parsedSource)
+    return runSourceRefresh(this.refreshChains, this.removingSources, sourceId, () =>
+      this.performAddSource(sourceId, parsedSource)
+    )
+  }
+
+  private async performAddSource(
+    sourceId: string,
+    parsedSource: PluginMarketplaceGitSource
+  ): Promise<PluginMarketplaceSourceState> {
     const existing = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
-    const candidate: PluginMarketplaceRegisteredSource = existing ?? {
-      id: sourceId,
-      source: parsedSource,
-      addedAt: Date.now()
+    const candidate = existing ?? { id: sourceId, source: parsedSource, addedAt: Date.now() }
+    if (!existing && !this.teamPolicy.isManaged(sourceId)) {
+      // A failed removal can leave a snapshot for the previous registration.
+      await this.store.clearSnapshot(sourceId)
     }
-    const fetched = await this.fetchAndValidate(candidate)
-    if (!this.teamPolicy.allows(parsedSource)) {
-      throw new Error('This plugin catalog is turned off by your team.')
-    }
-    const registered = existing ?? (await this.store.addSource(parsedSource, candidate.addedAt))
     try {
-      const snapshot = await saveMarketplaceSnapshot(
-        this.store,
-        registered,
-        fetched,
-        this.imageCache
-      )
-      this.sourceErrors.delete(registered.id)
-      return pluginMarketplaceSourceState(registered, snapshot, undefined, this.teamPolicy)
+      const snapshot = await refreshMarketplaceSnapshot(this.writer, candidate, () => {
+        if (!this.teamPolicy.allows(parsedSource)) {
+          throw new Error('This plugin catalog is turned off by your team.')
+        }
+        return existing ?? this.store.addSource(parsedSource, candidate.addedAt)
+      })
+      this.sourceErrors.delete(candidate.id)
+      return pluginMarketplaceSourceState(candidate, snapshot, undefined, this.teamPolicy)
     } catch (error) {
       if (!existing) {
-        await this.store.removeSource(registered.id).catch(() => undefined)
+        await this.store.removeSource(sourceId).catch(() => undefined)
+        await this.writer.repositories?.remove(sourceId).catch(() => undefined)
       }
       throw error
     }
@@ -143,21 +150,41 @@ export class PluginMarketplaceService {
     if (this.teamPolicy.isManaged(sourceId)) {
       throw new Error('This plugin catalog is managed by your team.')
     }
-    const source = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
-    if (source && isOfficialMarketplaceGitSource(source.source.url)) {
-      throw new Error('the official marketplace is managed by Orca and cannot be removed')
-    }
-    const removed = await this.store.removeSource(sourceId)
-    if (removed) {
-      this.sourceErrors.delete(sourceId)
-      this.refreshSourceShared.evict(sourceId)
-      void pruneMarketplaceImageCache(this.store, this.imageCache).catch(() => undefined)
-      if (this.officialSeedRequested) {
-        // Recover the managed source when a full profile frees a slot, without restart.
-        await this.seedOfficialSource().catch(() => undefined)
+    return runSourceRemoval(this.removingSources, this.refreshChains, sourceId, async () => {
+      await this.writer.repositorySweep
+      const source = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
+      if (source && isOfficialMarketplaceGitSource(source.source.url)) {
+        throw new Error('the official marketplace is managed by Orca and cannot be removed')
       }
+      const removed = await this.store.removeSource(sourceId)
+      await this.writer.repositories?.remove(sourceId)
+      if (removed) {
+        this.sourceErrors.delete(sourceId)
+        this.refreshSourceShared.evict(sourceId)
+        schedulePruneMarketplaceImageCache(this.store, this.writer.imageCache)
+        if (this.officialSeedRequested) {
+          // Recover the managed source when a full profile frees a slot, without restart.
+          await this.seedOfficialSource().catch(() => undefined)
+        }
+      }
+      return removed
+    })
+  }
+
+  /** See reclaimUnlistedCatalogs; run whenever team policy changes. Overlapping runs are safe,
+   *  since each reclaim rechecks the source behind its removal barrier. */
+  async reconcileManagedSources(): Promise<void> {
+    const reclaimed = await reclaimUnlistedCatalogs(
+      this.store,
+      this.teamPolicy,
+      (sourceId, reclaim) =>
+        runSourceRemoval(this.removingSources, this.refreshChains, sourceId, () =>
+          reclaim(this.writer.repositories)
+        )
+    )
+    if (reclaimed > 0) {
+      schedulePruneMarketplaceImageCache(this.store, this.writer.imageCache)
     }
-    return removed
   }
 
   seedOfficialSource(): Promise<PluginMarketplaceSourceState> {
@@ -186,16 +213,9 @@ export class PluginMarketplaceService {
   }
 
   async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const previous = this.refreshChains.get(sourceId) ?? Promise.resolve(null)
-    const refresh = previous.catch(() => null).then(() => this.performRefresh(sourceId))
-    this.refreshChains.set(sourceId, refresh)
-    try {
-      return await refresh
-    } finally {
-      if (this.refreshChains.get(sourceId) === refresh) {
-        this.refreshChains.delete(sourceId)
-      }
-    }
+    return runSourceRefresh(this.refreshChains, this.removingSources, sourceId, () =>
+      this.performRefresh(sourceId)
+    )
   }
 
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
@@ -219,8 +239,8 @@ export class PluginMarketplaceService {
   /** Listings from the cached catalogs in catalog order, without waiting on any fetch. */
   async listCachedPlugins(pluginKeys?: ReadonlySet<string>): Promise<PluginMarketplaceListing[]> {
     const states = await readMarketplaceSnapshots(
-      await this.teamPolicy.list(this.store),
-      this.store
+      this.store,
+      await this.teamPolicy.list(this.store)
     )
     return states.flatMap(({ source, snapshot }) =>
       snapshot.marketplace.plugins
@@ -239,9 +259,7 @@ export class PluginMarketplaceService {
     marketplaceSourceId: string,
     pluginKey: string
   ): Promise<PluginMarketplaceListing | null> {
-    const source = (await this.teamPolicy.list(this.store)).find(
-      (candidate) => candidate.id === marketplaceSourceId
-    )
+    const source = await this.teamPolicy.loadEffectiveSource(this.store, marketplaceSourceId)
     if (!source) {
       return null
     }
@@ -254,15 +272,12 @@ export class PluginMarketplaceService {
   }
 
   private async performRefresh(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const source = (await this.teamPolicy.list(this.store)).find(
-      (candidate) => candidate.id === sourceId
-    )
+    const source = await this.teamPolicy.loadEffectiveSource(this.store, sourceId)
     if (!source) {
       throw new Error(`unknown marketplace source: ${sourceId}`)
     }
     try {
-      const fetched = await this.fetchAndValidate(source)
-      const snapshot = await saveMarketplaceSnapshot(this.store, source, fetched, this.imageCache)
+      const snapshot = await refreshMarketplaceSnapshot(this.writer, source)
       this.sourceErrors.delete(source.id)
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     } catch (error) {
@@ -286,7 +301,7 @@ export class PluginMarketplaceService {
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     }
     try {
-      return await this.performRefresh(source.id)
+      return await this.refreshSource(source.id)
     } catch (error) {
       // Keep official source configuration offline so later refreshes need no user-supplied URL.
       const message = pluginMarketplaceErrorMessage(error)
@@ -298,12 +313,6 @@ export class PluginMarketplaceService {
   private async waitForOfficialSeed(): Promise<void> {
     await this.officialSeedPromise?.catch(() => undefined)
     await this.communitySeed.settled()
-  }
-
-  private async fetchAndValidate(
-    source: PluginMarketplaceRegisteredSource
-  ): Promise<PluginMarketplaceFetchResult> {
-    return cacheValidatedMarketplace(source, await this.fetcher(source), this.imageCache)
   }
 
   private listingFromEntry(

@@ -1,8 +1,13 @@
+import { useState } from 'react'
 import { BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { pluginDisplayPublisher } from '../presentation/plugin-author'
 import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
+import {
+  pluginImageFailureKey,
+  retryPluginCatalogImage
+} from '../presentation/retry-plugin-catalog-image'
 import { Badge } from '../../ui/badge'
 import { PluginCardArt, type PluginArtPalette } from './PluginCardArt'
 import type { PluginListEntry } from './plugin-list-entries'
@@ -48,6 +53,7 @@ export function PluginCard({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const publisher = pluginDisplayPublisher(entry, t)
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   const installCount = usePluginInstallCount(entry)
   const cover =
     servedPluginHostImages(entry.installed?.images)?.cover ??
@@ -60,10 +66,16 @@ export function PluginCard({
       onPointerLeave={onIntentEnd}
     >
       <div className="relative border-b border-border/70">
-        {cover ? (
+        {cover && pluginImageFailureKey(cover) !== failedCover ? (
           // Why alt="": the name link says what this is; the cover is decoration here.
           <img
+            key={cover.url}
             src={cover.url}
+            onError={(event) => {
+              if (!retryPluginCatalogImage(event.currentTarget)) {
+                setFailedCover(pluginImageFailureKey(cover))
+              }
+            }}
             alt=""
             width={cover.width}
             height={cover.height}

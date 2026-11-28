@@ -5,6 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginArtShortcut, pluginArtTypes } from '../list/PluginRowArt'
+import {
+  pluginImageFailureKey,
+  retryPluginCatalogImage
+} from '../presentation/retry-plugin-catalog-image'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog'
 
@@ -18,12 +22,19 @@ export function PluginPageHero({
   images: PluginHostImages | undefined
   palettes: readonly PluginArtPalette[]
 }): React.JSX.Element {
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   const cover = images?.cover
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-      {cover ? (
+      {cover && pluginImageFailureKey(cover) !== failedCover ? (
         <img
+          key={cover.url}
           src={cover.url}
+          onError={(event) => {
+            if (!retryPluginCatalogImage(event.currentTarget)) {
+              setFailedCover(pluginImageFailureKey(cover))
+            }
+          }}
           alt={cover.alt}
           width={cover.width}
           height={cover.height}
@@ -52,18 +63,39 @@ export function PluginScreenshots({
   images: PluginHostImages | undefined
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [open, setOpen] = useState<number | null>(null)
-  const thumbs = useRef<(HTMLButtonElement | null)[]>([])
-  const returnTo = useRef<number | null>(null)
-  // Why the URL: it names the verified bytes by hash, so equal URLs are the same picture.
-  const shots = (images?.screenshots ?? []).filter((shot) => shot.url !== images?.cover?.url)
+  const [open, setOpen] = useState<string | null>(null)
+  const [failedShots, setFailedShots] = useState<ReadonlySet<string>>(new Set())
+  const thumbs = useRef(new Map<string, HTMLButtonElement>())
+  const returnTo = useRef<string | null>(null)
+  const shots = (images?.screenshots ?? [])
+    .map((shot, index) => ({
+      ...shot,
+      key: `${index}:${shot.url}`,
+      failureKey: `${index}:${pluginImageFailureKey(shot)}`
+    }))
+    .filter(
+      (shot) =>
+        shot.url.split('?')[0] !== images?.cover?.url.split('?')[0] &&
+        !failedShots.has(shot.failureKey)
+    )
   if (shots.length === 0) {
     return null
   }
-  const shown = open === null ? null : shots[open]
+  const shownIndex = shots.findIndex((shot) => shot.key === open)
+  const shown = shots[shownIndex] ?? null
+  const hideShot = (key: string, failureKey: string): void => {
+    setFailedShots((current) => new Set([...current, failureKey]))
+    if (open === key) {
+      setOpen(null)
+    }
+  }
   const step = (delta: number): void =>
     setOpen((current) =>
-      current === null ? current : (current + delta + shots.length) % shots.length
+      current === null
+        ? current
+        : (shots[
+            (shots.findIndex((shot) => shot.key === current) + delta + shots.length) % shots.length
+          ]?.key ?? null)
     )
   return (
     <section className="mt-6">
@@ -72,11 +104,15 @@ export function PluginScreenshots({
         <span className="font-normal tracking-normal normal-case">{shots.length}</span>
       </h3>
       <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 scrollbar-sleek">
-        {shots.map((shot, index) => (
-          <li key={shot.url} className="w-60 shrink-0 snap-start">
+        {shots.map((shot) => (
+          <li key={shot.key} className="w-60 shrink-0 snap-start">
             <button
               ref={(node) => {
-                thumbs.current[index] = node
+                if (node) {
+                  thumbs.current.set(shot.key, node)
+                } else {
+                  thumbs.current.delete(shot.key)
+                }
               }}
               type="button"
               className="block w-full overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -86,12 +122,17 @@ export function PluginScreenshots({
                 { value0: shot.alt }
               )}
               onClick={() => {
-                returnTo.current = index
-                setOpen(index)
+                returnTo.current = shot.key
+                setOpen(shot.key)
               }}
             >
               <img
                 src={shot.url}
+                onError={(event) => {
+                  if (!retryPluginCatalogImage(event.currentTarget)) {
+                    hideShot(shot.key, shot.failureKey)
+                  }
+                }}
                 alt=""
                 width={shot.width}
                 height={shot.height}
@@ -110,7 +151,7 @@ export function PluginScreenshots({
           onCloseAutoFocus={(event) => {
             // Why: the dialog opened from a thumbnail, so focus goes back to that one.
             event.preventDefault()
-            thumbs.current[returnTo.current ?? 0]?.focus()
+            thumbs.current.get(returnTo.current ?? '')?.focus()
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight') {
@@ -127,7 +168,13 @@ export function PluginScreenshots({
             <>
               {/* Why the top margin: the close button sits above the image, never over it. */}
               <img
+                key={shown.key}
                 src={shown.url}
+                onError={(event) => {
+                  if (!retryPluginCatalogImage(event.currentTarget)) {
+                    hideShot(shown.key, shown.failureKey)
+                  }
+                }}
                 alt={shown.alt}
                 className="mt-6 block max-h-[calc(100vh-14rem)] w-full rounded-lg object-contain"
               />
@@ -141,7 +188,10 @@ export function PluginScreenshots({
                       {t(
                         'auto.components.settings.PluginPageHero.position',
                         '{{value0}} of {{value1}}',
-                        { value0: (open ?? 0) + 1, value1: shots.length }
+                        {
+                          value0: shownIndex + 1,
+                          value1: shots.length
+                        }
                       )}
                     </span>
                     <Button

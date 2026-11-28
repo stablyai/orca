@@ -1,3 +1,5 @@
+import { findGitSubcommandIndex } from '../../../shared/git/commands/git-command-classification'
+import { performance } from 'node:perf_hooks'
 import { lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,23 +59,37 @@ export async function runPluginGit(
   cwd: string,
   signal?: AbortSignal
 ): Promise<string> {
-  const { stdout } = await gitExecFileAsync(args, {
-    cwd,
-    env: { ...process.env, GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols() },
-    timeout: PLUGIN_GIT_TIMEOUT_MS,
-    signal: signal ? AbortSignal.any([signal, pluginGitShutdown.signal]) : pluginGitShutdown.signal,
-    // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
-    terminationBarrier: true
-  })
-  return stdout.trim()
+  const name = args[findGitSubcommandIndex(args)] ?? ''
+  const command = /^[a-z]+(?:-[a-z]+)*$/.test(name) ? name : 'command'
+  const started = performance.now()
+  let terminated: Promise<void> | undefined
+  try {
+    const { stdout } = await gitExecFileAsync(args, {
+      cwd,
+      env: { ...process.env, GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols() },
+      timeout: PLUGIN_GIT_TIMEOUT_MS,
+      signal: signal
+        ? AbortSignal.any([signal, pluginGitShutdown.signal])
+        : pluginGitShutdown.signal,
+      // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
+      terminationBarrier: true,
+      observeChildTermination: (lifetime) => {
+        terminated = lifetime
+      }
+    })
+    return stdout.trim()
+  } finally {
+    await terminated
+    console.debug('[plugins:git] complete', command, `${Math.round(performance.now() - started)}ms`)
+  }
 }
 
-async function directoryBytes(path: string): Promise<number> {
+export async function pluginGitRepositoryBytes(path: string): Promise<number> {
   let total = 0
   for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
     const child = join(path, entry.name)
     total += entry.isDirectory()
-      ? await directoryBytes(child)
+      ? await pluginGitRepositoryBytes(child)
       : await lstat(child).then(
           (stat) => stat.size,
           () => 0
@@ -84,11 +100,12 @@ async function directoryBytes(path: string): Promise<number> {
 
 /** Git has no client-side fetch size limit, so poll the pack landing on disk and stop it.
  *  The cap is approximate: a fast link can overshoot by one poll interval of transfer. */
-async function runBoundedDownload(
+export async function runBoundedPluginGitDownload(
   args: string[],
   cwd: string,
   repository: string,
-  maxBytes: number
+  maxBytes: number,
+  measureBytes = () => pluginGitRepositoryBytes(repository)
 ): Promise<void> {
   const controller = new AbortController()
   let exceeded = false
@@ -98,13 +115,16 @@ async function runBoundedDownload(
       return
     }
     measuring = true
-    void directoryBytes(repository)
-      .then((bytes) => {
-        if (bytes > maxBytes && !controller.signal.aborted) {
-          exceeded = true
-          controller.abort()
-        }
-      })
+    void measureBytes()
+      .then(
+        (bytes) => {
+          if (bytes > maxBytes && !controller.signal.aborted) {
+            exceeded = true
+            controller.abort()
+          }
+        },
+        () => undefined
+      )
       .finally(() => {
         measuring = false
       })
@@ -119,7 +139,7 @@ async function runBoundedDownload(
   } finally {
     clearInterval(timer)
   }
-  if ((await directoryBytes(repository)) > maxBytes) {
+  if (exceeded || (await measureBytes()) > maxBytes) {
     throw new Error('plugin repository exceeds the download size limit')
   }
 }
@@ -147,7 +167,7 @@ export async function readPluginGitCommit<T>(
     if (exactCommit) {
       await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
       await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
-      await runBoundedDownload(
+      await runBoundedPluginGitDownload(
         [...config, ...pluginGitFetchCommitArgs(ref)],
         repository,
         repository,
@@ -155,7 +175,12 @@ export async function readPluginGitCommit<T>(
       )
     } else {
       const args = [...config, ...pluginGitCloneArgs(input.url, ref, repository)]
-      await runBoundedDownload(args, input.workingDirectory, repository, input.maxDownloadBytes)
+      await runBoundedPluginGitDownload(
+        args,
+        input.workingDirectory,
+        repository,
+        input.maxDownloadBytes
+      )
     }
     const commit = await runPluginGit(
       ['rev-parse', '--verify', `${exactCommit ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],

@@ -16,6 +16,7 @@ import type {
 import { selectPluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog'
 import {
   pluginShaImageUrl,
+  type PluginCatalogImageIdentity,
   type PluginHostImages
 } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
@@ -89,24 +90,41 @@ const DETAIL_KEYS = [
 ] as const satisfies readonly (keyof PluginCatalogListingDetails & keyof PluginCatalogRelease)[]
 
 /** Catalog images as the renderer loads them: hash-addressed, verified, never hotlinked. */
-export function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
+function pluginCatalogListingImages(
+  release: PluginCatalogRelease | undefined,
+  snapshot: PluginMarketplaceCachedSnapshot
+): {
   images?: PluginHostImages
 } {
   const images = release?.images
   if (!images) {
     return {}
   }
-  const host = (image: { sha256: string; alt: string; width: number; height: number }) => ({
-    url: pluginShaImageUrl(image.sha256),
+  const host = (
+    kind: PluginCatalogImageIdentity['kind'],
+    image: { sha256: string; path: string; alt: string; width: number; height: number }
+  ) => ({
+    url: pluginShaImageUrl(
+      image.sha256,
+      { kind, width: image.width, height: image.height },
+      {
+        sourceId: snapshot.sourceId,
+        commit: snapshot.marketplaceCommit,
+        path: image.path
+      }
+    ),
     alt: image.alt,
     width: image.width,
-    height: image.height
+    height: image.height,
+    catalogFetchedAt: snapshot.fetchedAt
   })
   return {
     images: {
-      ...(images.icon ? { icon: host(images.icon) } : {}),
-      ...(images.cover ? { cover: host(images.cover) } : {}),
-      ...(images.screenshots?.length ? { screenshots: images.screenshots.map(host) } : {})
+      ...(images.icon ? { icon: host('icon', images.icon) } : {}),
+      ...(images.cover ? { cover: host('cover', images.cover) } : {}),
+      ...(images.screenshots?.length
+        ? { screenshots: images.screenshots.map((image) => host('screenshot', image)) }
+        : {})
     }
   }
 }
@@ -180,7 +198,7 @@ export function pluginMarketplaceListing(input: {
     bundled: false,
     ...(release ? { release, releases } : {}),
     ...pluginCatalogListingDetails(release),
-    ...pluginCatalogListingImages(release),
+    ...pluginCatalogListingImages(release, snapshot),
     ...(blocked
       ? {
           blockedByKillList: {

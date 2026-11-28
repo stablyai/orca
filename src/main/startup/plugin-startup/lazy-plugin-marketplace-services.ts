@@ -4,6 +4,8 @@ import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import type { PluginKillListEntry } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
+import type { PluginMarketplaceStore } from '../../plugins/catalog/plugin-marketplace-store'
+import type { PluginCatalogRepositoryStore } from '../../plugins/catalog/plugin-catalog-repository'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export type PluginMarketplaceServicesPair = {
@@ -18,6 +20,9 @@ export function createLazyPluginMarketplaceServicesLoader(deps: {
   userDataPath: string
   hostVersion: string
   imageCache: PluginImageCache
+  /** Shared with the catalog image reader, so both see the same snapshots and Git barriers. */
+  marketplaceStore?: PluginMarketplaceStore
+  repositories?: PluginCatalogRepositoryStore
   getPluginBlock: (key: string) => PluginKillListEntry | null
 }): () => Promise<PluginMarketplaceServicesPair> {
   let pending: Promise<PluginMarketplaceServicesPair> | null = null
@@ -42,6 +47,8 @@ export function createLazyPluginMarketplaceServicesLoader(deps: {
             { revokePluginConsent }
           ]) => {
             const marketplace = new PluginMarketplaceService({
+              store: deps.marketplaceStore,
+              repositories: deps.repositories,
               imageCache: deps.imageCache,
               pluginsDataDir: deps.pluginsDataDir,
               getKillListEntry: deps.getPluginBlock,
