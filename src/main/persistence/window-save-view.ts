@@ -1,3 +1,4 @@
+// COMPAT(layout-owner): strips layout fields from full window saves; remove after the window-owned path is deleted.
 // Preserve main-owned layout while merging renderer views/facts; paired-server mirrors pass through.
 
 import {

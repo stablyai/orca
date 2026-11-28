@@ -1,4 +1,6 @@
 import { Store } from '../../loading-store/store'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
 import {
   prepareProfileStateStore,
   type ProfileStateStoreFactoryOptions,
@@ -25,6 +27,14 @@ export async function createLiveProfileStateStore(
   )
   try {
     await authority.ready
+    // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
+    const skipLayoutOwnerLoadRepairs =
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId)) ===
+        'failed'
+    if (skipLayoutOwnerLoadRepairs) {
+      console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
+    }
     const initialAuthorityState = initial.takeParsedState
       ? { authority, takeParsedState: () => parsed }
       : { authority, serializedState }
@@ -35,6 +45,7 @@ export async function createLiveProfileStateStore(
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
         profileStateAuthority: authority,
+        skipLayoutOwnerLoadRepairs,
         initialAuthorityState: {
           ...initialAuthorityState,
           unboundPaneAliases: initial.unboundPaneAliases

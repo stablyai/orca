@@ -1,3 +1,4 @@
+// COMPAT(layout-owner): drift log between window saves and main's layout; remove after the window-owned path is deleted.
 // Optional report-only drift logging excludes runtime-owned fields that legitimately outrun renderer snapshots.
 
 import { appendFileSync } from 'node:fs'
