@@ -38,7 +38,7 @@ import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { selectActivityInboxEnabled } from '@/lib/bots-enabled'
+import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
@@ -48,6 +48,7 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
+import { SidebarModalHost } from './SidebarModalHost'
 import { WorktreeCardsUpdateNotice } from './workspace-card/template/WorktreeCardsUpdateNotice'
 
 const SidebarBotsSection = lazyWithRetry(() =>
@@ -56,24 +57,6 @@ const SidebarBotsSection = lazyWithRetry(() =>
   }))
 )
 
-const WorktreeMetaDialog = lazyWithRetry(
-  () => import('./workspace-card/metadata/WorktreeMetaDialog')
-)
-const RemoveFolderDialog = lazyWithRetry(
-  () => import('./workspace-actions/deletion/RemoveFolderDialog')
-)
-const SleepTwinWorkspaceDialog = lazyWithRetry(
-  () => import('./workspace-actions/sleep/SleepTwinWorkspaceDialog')
-)
-const WorktreeVisibilityDialog = lazyWithRetry(
-  () => import('./workspace-visibility/dialog/WorktreeVisibilityDialog')
-)
-const OrcaYamlTrustDialog = lazyWithRetry(
-  () => import('./workspace-creation/hook-trust/OrcaYamlTrustDialog')
-)
-const ForgetSshWorkspaceDialog = lazyWithRetry(
-  () => import('./workspace-actions/deletion/ForgetSshWorkspaceDialog')
-)
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
 )
@@ -126,7 +109,7 @@ function Sidebar({
   const settings = useAppStore((s) => s.settings)
   const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
   const showAgentDashboard = settings?.experimentalAgentDashboardPopout === true
-  // With the experimental rail and bots on, Activity is an inbox opened from the rail; it mounts only while open.
+  // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore(selectActivityInboxEnabled)
   const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
@@ -397,15 +380,7 @@ function Sidebar({
         )}
       </div>
 
-      {/* Render dialogs outside the sidebar to avoid clipping; mount each flow only while its modal is active. */}
-      <React.Suspense fallback={null}>
-        {activeModal === 'edit-meta' ? <WorktreeMetaDialog /> : null}
-        {activeModal === 'confirm-remove-folder' ? <RemoveFolderDialog /> : null}
-        {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
-        {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
-        {activeModal === 'confirm-orca-yaml-hooks' ? <OrcaYamlTrustDialog /> : null}
-        {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
-      </React.Suspense>
+      <SidebarModalHost activeModal={activeModal} />
       {sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

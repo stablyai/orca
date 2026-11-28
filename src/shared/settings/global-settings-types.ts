@@ -455,6 +455,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalOrchestrationPanel?: boolean
   /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default. */
   experimentalAppRail?: boolean
+  /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
+  experimentalActivityCenter?: boolean
   /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
   agentsSidebarIntroShown?: boolean
   /** True when the profile previously opted into the legacy Agents view. */

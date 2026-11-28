@@ -40,7 +40,7 @@ type ThreadSpec = {
 function thread(spec: ThreadSpec): AgentPaneThread {
   const paneKey = `inbox-${spec.id}:leaf`
   const at = now - spec.minutesAgo * MIN
-  const entry = {
+  const entry: AgentStatusEntry = {
     state: spec.state,
     prompt: '',
     updatedAt: at,
@@ -48,9 +48,11 @@ function thread(spec: ThreadSpec): AgentPaneThread {
     paneKey,
     stateHistory: [],
     agentType: spec.agent,
-    ...(spec.outcome ? { mainAgent: { state: 'done', outcome: spec.outcome } } : {})
-  } as AgentStatusEntry
-  const live = spec.state === 'waiting' || spec.state === 'blocked'
+    ...(spec.outcome
+      ? { mainAgent: { state: 'done' as const, outcome: spec.outcome, stateStartedAt: at } }
+      : {})
+  }
+  const liveState = spec.state === 'waiting' || spec.state === 'blocked' ? spec.state : null
   return {
     paneKey,
     paneTitle: spec.title,
@@ -85,9 +87,9 @@ function thread(spec: ThreadSpec): AgentPaneThread {
       createdAt: 0
     },
     agentType: spec.agent,
-    currentAgentState: live ? (spec.state as 'waiting' | 'blocked') : null,
-    currentAgentEntry: live ? entry : null,
-    ...(live ? {} : { paneEntry: entry }),
+    currentAgentState: liveState,
+    currentAgentEntry: liveState !== null ? entry : null,
+    ...(liveState !== null ? {} : { paneEntry: entry }),
     responsePreview: spec.preview,
     latestTimestamp: at,
     latestEvent: null,

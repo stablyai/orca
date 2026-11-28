@@ -9619,6 +9619,16 @@
             "description": "Codex chats with the same setup share one background process instead of starting one per chat.",
             "copy": "Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to chats on this computer started after you change it; remote and WSL hosts keep one process per chat.",
             "toggleLabel": "Toggle shared Codex servers"
+          },
+          "activityCenter": {
+            "title": "Activity Center",
+            "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+            "copy": "Adds an Activity inbox to the app rail for agents waiting on you, unread completions, and bot requests. Requires App rail.",
+            "toggleLabel": "Toggle Activity Center",
+            "confirmAppRailTitle": "Turn on App rail for Activity Center?",
+            "confirmAppRailDescription": "Activity Center lives on the app rail. Turning it on will also turn on the App rail experimental feature.",
+            "confirmAppRailCancel": "Cancel",
+            "confirmAppRailConfirm": "Turn on both"
           }
         },
         "FloatingWorkspacePane": {
@@ -11840,6 +11850,16 @@
               "description": "Codex chats with the same setup share one background process instead of starting one per chat.",
               "codex": "codex",
               "memory": "memory"
+            },
+            "activityCenter": {
+              "title": "Activity Center",
+              "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+              "activity": "activity",
+              "activityCenter": "activity center",
+              "inbox": "inbox",
+              "notifications": "notifications",
+              "agents": "agents",
+              "bots": "bots"
             }
           }
         },

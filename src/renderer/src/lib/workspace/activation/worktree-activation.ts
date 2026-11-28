@@ -1,4 +1,3 @@
-import { showsWorkspaceList } from './worktree-activation-workspace-list'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
@@ -131,7 +130,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
         backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
       })
 
-  if (showsWorkspaceList(state, opts)) {
+  if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
   }
   if (opts?.revealInSidebar !== false) {
@@ -261,7 +260,7 @@ export function activateAndRevealWorktreeWithOutcome(
     useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
   }
 
-  if (showsWorkspaceList(state, opts)) {
+  if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
   }
   // No sidebar card to reveal; lifting filters for it would only discard the user's.

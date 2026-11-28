@@ -2,11 +2,19 @@
 // The inbox draws such agents as the bot, and lists only what they need from you, never their finished turns:
 // a bot works for others and on its own, so its "Done" is not news to you.
 import type { AppState } from '@/store/types'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { botOfFolders, selectFolderAncestors } from '@/components/bots/use-worktree-bot'
+import {
+  botOfFolders,
+  selectFolderAncestors,
+  selectFolderAncestorsByIdentity
+} from '@/components/bots/use-worktree-bot'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 
@@ -40,4 +48,27 @@ export function isBotWorkspaceId(
   return worktree !== undefined
     ? botOfWorkspace(state, bots, worktree) !== null
     : findBotByWorkspace(bots, worktreeId) !== null
+}
+
+/** Stable primitive key of every workspace owned by `bots` (home folders and nested workspaces), so
+ *  unrelated worktree updates produce the exact same string and never re-run the rail dot's pane scan. */
+export function selectBotWorkspaceIdsKey(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  bots: readonly Bot[]
+): string {
+  if (bots.length === 0) {
+    return ''
+  }
+  const keys: string[] = []
+  for (const bot of bots) {
+    keys.push(`${bot.hostId}\u0000${folderWorkspaceKey(bot.folderWorkspaceId)}`)
+  }
+  for (const [identity, ancestors] of selectFolderAncestorsByIdentity(state, statuses)) {
+    if (botOfFolders(ancestors, bots) !== null) {
+      keys.push(identity)
+    }
+  }
+  keys.sort()
+  return keys.join('\u0001')
 }

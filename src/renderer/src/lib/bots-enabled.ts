@@ -14,13 +14,3 @@ export function selectBotsEnabled(
     !isOrcaCloudTeamFeatureBlocked(state.orcaProfileAuthStatus, ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   )
 }
-
-/**
- * The Activity inbox (a rail button with its dot, the inbox list, and jumps to a workspace leaving it): only with
- * the experimental app rail on and bots on. Otherwise everything is today's, the Projects bell and Activity list.
- */
-export function selectActivityInboxEnabled(
-  state: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>
-): boolean {
-  return state.settings?.experimentalAppRail === true && selectBotsEnabled(state)
-}

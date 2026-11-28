@@ -5,92 +5,35 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
+import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
 import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
-import type { ConnectorCloudStatus } from '../../../shared/bots/connector-cloud-status'
+import {
+  botHostEntryFacts,
+  emptyBotHostEntry,
+  sameBotHostEntryFacts,
+  stampBotHostEntries,
+  startingBotHostEntry,
+  takeBotHostNeedsYou,
+  type BotHostConnectorStatus,
+  type BotHostEntry,
+  type BotHostState
+} from './bot-catalog-host-entry'
 
-/** What a host's bots.list says of its link to Orca Cloud. */
-export type BotHostConnectorStatus = ConnectorCloudStatus
-
-/** A listed host is read while connected; a disconnected one keeps its last read, shown dimmed. */
-export type BotHostState = 'live' | 'offline'
-
-type BotHostEntry = {
-  state: BotHostState
-  bots: readonly Bot[]
-  // Until the first full read, an empty list says nothing about whether the host has a bot. A list kept
-  // from an earlier launch shows, but only this session's read says a bot missing from it is gone.
-  listed: 'pending' | 'kept' | 'read' | 'failed'
-  // Whether the host's Orca Cloud binds an event's run to its thread, from the last full read.
-  threadReplies: boolean
-  // Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say.
-  webhooks: boolean | undefined
-  // Whether Orca Cloud refused the host's sign-in, so nothing reaches its bots until it signs in again.
-  connectorNeedsSignIn: boolean
-  // The host's link to Orca Cloud as its bots.list says it; undefined from an older host, or without Orca Cloud.
-  connectorStatus: BotHostConnectorStatus | undefined
-  // Each bot's waits from the last full read; an older host sends none.
-  waits: BotListWaits
-  // Each bot's Needs you items that aren't stale, from this session's last full read or items notice;
-  // an older host sends none, and a kept list never carries them.
-  // With each counted bot's newest event by anyone but its owner among those items (`othersLast`; an older
-  // host sends none), so a window tells what is new to the owner without reading the items.
-  needsYou: Pick<BotNeedsYouCounts, 'counts' | 'othersLast'> | undefined
-  // When the host counted them (its clock), so an older count landing late never replaces a newer one;
-  // and when (this clock) the next counted item goes stale.
-  needsYouAt: number | undefined
-  needsYouStaleAt: number | undefined
-}
+export type { BotHostConnectorStatus, BotHostState }
 
 const NO_WAITS: readonly BotListWait[] = []
 const listeners = new Set<() => void>()
 
-function emptyEntry(state: BotHostState): BotHostEntry {
-  return {
-    state,
-    bots: [],
-    listed: 'pending',
-    threadReplies: false,
-    webhooks: undefined,
-    connectorNeedsSignIn: false,
-    connectorStatus: undefined,
-    waits: {},
-    needsYou: undefined,
-    needsYouAt: undefined,
-    needsYouStaleAt: undefined
-  }
-}
-
 // This computer, then each paired server that lists bots, in the server catalog's order.
 const hosts = new Map<ExecutionHostId, BotHostEntry>([
-  [LOCAL_EXECUTION_HOST_ID, emptyEntry('live')]
+  [LOCAL_EXECUTION_HOST_ID, emptyBotHostEntry('live')]
 ])
 let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
-
-/** A paired server first listed this session starts from its kept last read, if any. */
-function startingEntry(hostId: ExecutionHostId, state: BotHostState): BotHostEntry {
-  const kept = hostId === LOCAL_EXECUTION_HOST_ID ? null : readKeptBotHostList(hostId)
-  return kept
-    ? {
-        state,
-        bots: stamp(hostId, kept.bots),
-        listed: 'kept',
-        threadReplies: kept.threadReplies,
-        webhooks: kept.webhooks,
-        connectorNeedsSignIn: kept.connectorNeedsSignIn,
-        connectorStatus: kept.connectorStatus,
-        waits: kept.waits,
-        needsYou: undefined,
-        needsYouAt: undefined,
-        needsYouStaleAt: undefined
-      }
-    : emptyEntry(state)
-}
 
 function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
   return hosts.get(hostId)
@@ -104,17 +47,9 @@ function reflatten(): void {
       : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
 }
 
-/** Every bot names the host that listed it; a host stores `local` for its own bots. */
-function stamp(hostId: ExecutionHostId, bots: readonly Bot[]): readonly Bot[] {
-  return bots.every((bot) => bot.hostId === hostId)
-    ? bots
-    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stored type names only the host's own `local`; the listing host is the truth here.
-      bots.map((bot) => ({ ...bot, hostId }) as Bot)
-}
-
 /** A bot a host answered with, stamped with that host, as its listing would. */
 export function stampBotHost(hostId: ExecutionHostId, bot: Bot): Bot {
-  return stamp(hostId, [bot])[0]
+  return stampBotHostEntries(hostId, [bot])[0]
 }
 
 /** An edit's optimistic list leaves the host's answer as it was. Unlisted hosts are ignored. */
@@ -137,9 +72,9 @@ export function publishBots(
   if (!entry) {
     return
   }
-  const before = entryFacts(entry)
+  const before = botHostEntryFacts(entry)
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
-  entry.bots = reuseEqualJson(entry.bots, stamp(hostId, next))
+  entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
     entry.listed = 'read'
     entry.threadReplies = answer.threadReplies
@@ -148,10 +83,10 @@ export function publishBots(
     if (!answer.needsYou) {
       // An older host never counts; this host counted before, so its count failed: keep the last.
       if (entry.needsYouAt === undefined) {
-        takeNeedsYou(entry, undefined)
+        takeBotHostNeedsYou(entry, undefined)
       }
     } else {
-      takeNeedsYou(entry, {
+      takeBotHostNeedsYou(entry, {
         counts: answer.needsYou,
         othersLast: answer.needsYouOthersLast,
         // An older host doesn't say when it counted: its answer stands.
@@ -164,7 +99,7 @@ export function publishBots(
   }
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
-  if (sameEntryFacts(before, entryFacts(entry))) {
+  if (sameBotHostEntryFacts(before, botHostEntryFacts(entry))) {
     return
   }
   if (answer && hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -181,24 +116,6 @@ export function publishBots(
   listeners.forEach((listener) => listener())
 }
 
-/** Takes the host's counts unless the entry holds a later count; none (an older host) clears them. */
-function takeNeedsYou(entry: BotHostEntry, needsYou: BotNeedsYouCounts | undefined): void {
-  if (!needsYou) {
-    entry.needsYou = undefined
-    entry.needsYouAt = undefined
-    entry.needsYouStaleAt = undefined
-    return
-  }
-  if (entry.needsYouAt !== undefined && needsYou.at < entry.needsYouAt) {
-    return
-  }
-  const { counts, othersLast } = needsYou
-  entry.needsYou = reuseEqualJson(entry.needsYou, othersLast ? { counts, othersLast } : { counts })
-  entry.needsYouAt = needsYou.at === -Infinity ? undefined : needsYou.at
-  entry.needsYouStaleAt =
-    needsYou.staleInMs !== undefined ? Date.now() + needsYou.staleInMs : undefined
-}
-
 /** An items notice's counts: the host's bots' Needs you counts change without a list read. */
 export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYouCounts): void {
   const entry = entryOf(hostId)
@@ -206,7 +123,7 @@ export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYo
     return
   }
   const before = entry.needsYou
-  takeNeedsYou(entry, needsYou)
+  takeBotHostNeedsYou(entry, needsYou)
   if (entry.needsYou !== before) {
     listeners.forEach((listener) => listener())
   }
@@ -215,23 +132,6 @@ export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYo
 /** When (this clock) the host's next counted Needs you item goes stale; undefined for none. */
 export function readBotNeedsYouStaleAt(hostId: ExecutionHostId): number | undefined {
   return entryOf(hostId)?.needsYouStaleAt
-}
-
-function entryFacts(entry: BotHostEntry): unknown[] {
-  return [
-    entry.bots,
-    entry.listed,
-    entry.threadReplies,
-    entry.webhooks,
-    entry.waits,
-    entry.needsYou,
-    entry.connectorNeedsSignIn,
-    entry.connectorStatus
-  ]
-}
-
-function sameEntryFacts(a: readonly unknown[], b: readonly unknown[]): boolean {
-  return a.every((value, index) => Object.is(value, b[index]))
 }
 
 export type BotHostListing = {
@@ -266,7 +166,7 @@ export function setBotHostListing(
         becameLive.push(hostId)
       }
     }
-    const entry = previous ?? startingEntry(hostId, state)
+    const entry = previous ?? startingBotHostEntry(hostId, state)
     entry.state = state
     nextHosts.set(hostId, entry)
   }

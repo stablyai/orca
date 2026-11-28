@@ -7,16 +7,17 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { AppRail } from '../../app-rail/AppRail'
 import { SidebarSectionHeader } from '../../sidebar/SidebarSectionHeader'
 import { SidebarActivityBadge } from './sidebar-activity-badge'
-import { INBOX_ENTRIES, now } from './activity-inbox-v1.fixture-data'
+import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 
 function HeaderIcon({ children }: { children: React.ReactNode }) {
   return (
-    <Button type="button" variant="ghost" size="icon-xs" className="text-muted-foreground">
+    <Button type="button" variant="ghost-muted" size="icon-xs">
       {children}
     </Button>
   )
@@ -50,12 +51,7 @@ function ProjectsHeader({ todayBadge }: { todayBadge?: React.ReactNode }) {
         actions={
           <>
             {todayBadge ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="w-8 text-muted-foreground"
-              >
+              <Button type="button" variant="ghost-muted" size="icon-xs" className="w-8">
                 <span className="relative h-5 w-6 shrink-0">
                   <Bell className="absolute left-0 top-1 size-3" />
                   {todayBadge}
@@ -122,16 +118,55 @@ function SidebarFrame({ children }: { children: React.ReactNode }) {
 // The real rail, with the rail on. `activity` seeds one agent request so the real dot lights.
 function railSetup({ body, activity }: { body: 'workspaces' | 'agents'; activity: boolean }) {
   return (): void => {
+    const paneKey = 'fixture-tab:00000000-0000-4000-8000-000000000001'
     useAppStore.setState((state): Partial<AppState> => ({
-      settings: state.settings ? { ...state.settings, experimentalAppRail: true } : state.settings,
+      settings: state.settings
+        ? { ...state.settings, experimentalAppRail: true, experimentalActivityCenter: true }
+        : state.settings,
       sidebarOpen: true,
       sidebarBody: body,
       activeView: 'terminal' as const,
+      ...(activity
+        ? {
+            tabsByWorktree: {
+              'fixture-wt': [
+                {
+                  ...THREADS[0].tab,
+                  id: 'fixture-tab',
+                  worktreeId: 'fixture-wt',
+                  ptyId: 'fixture-pty'
+                }
+              ]
+            },
+            worktreesByRepo: {
+              [THREADS[0].worktree.repoId]: [{ ...THREADS[0].worktree, id: 'fixture-wt' }]
+            }
+          }
+        : {}),
+      agentStatusByPaneKey: acceptedAgentStatuses(
+        activity
+          ? [
+              [
+                paneKey,
+                {
+                  paneKey,
+                  worktreeId: 'fixture-wt',
+                  state: 'blocked',
+                  prompt: '',
+                  updatedAt: now,
+                  stateStartedAt: now,
+                  stateHistory: [],
+                  agentType: 'claude'
+                }
+              ]
+            ]
+          : []
+      ),
       migrationUnsupportedByPtyId: activity
         ? {
             'fixture-pty': {
               ptyId: 'fixture-pty',
-              paneKey: 'fixture-tab:fixture-leaf',
+              paneKey,
               reason: 'legacy-numeric-pane-key' as const,
               source: 'local' as const,
               updatedAt: now

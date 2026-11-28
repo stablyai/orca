@@ -3,6 +3,7 @@
 import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
@@ -18,9 +19,19 @@ import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { markBotItemsSeen } from '@/lib/bot-items-seen'
-import { parseBotItemEventId } from '../../../../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItem
+} from '../../../../../shared/bots/bot-items'
+import {
+  markBotItemsSeen,
+  noteBotItemSeen,
+  noteBotItemsSeenMany,
+  readBotItemsSeen,
+  readBotItemsSeenVersion,
+  subscribeBotItemsSeen
+} from '@/lib/bot-items-seen'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
@@ -36,24 +47,12 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 
 type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
+type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
+const NO_BOTS: readonly Bot[] = []
 
 const itemEntryKey = (bot: Bot, item: BotItem): string => `item:${botRefKey(bot)}:${item.uid}`
 
-type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
-
 const othersLastOf = (item: BotItem): number => parseBotItemEventId(item.othersLastEventId) ?? 0
-
-/** Items you opened or cleared on this visit, at the event you saw: each stays gone until someone moves it again. */
-function withDismissed(
-  previous: ReadonlyMap<string, number>,
-  entries: readonly ItemEntry[]
-): ReadonlyMap<string, number> {
-  const next = new Map(previous)
-  for (const entry of entries) {
-    next.set(entry.key, othersLastOf(entry.item))
-  }
-  return next
-}
 
 function agentEntriesOf(
   threads: readonly AgentPaneThread[],
@@ -93,6 +92,15 @@ function agentEntriesOf(
   return { entries, hiddenUnread }
 }
 
+/** Highest event id among `items` (0 if none), to advance the bot's host cursor without covering unseen later events. */
+function maxOthersLastOf(items: readonly BotItem[]): number {
+  let max = 0
+  for (const item of items) {
+    max = Math.max(max, othersLastOf(item))
+  }
+  return max
+}
+
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns you haven't read, in one
  * list, newest first. A bot's own chats and workspaces show as that bot; dispatched child workers never show.
@@ -104,13 +112,16 @@ export default function ActivityInbox({
 }): React.JSX.Element {
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads()
-  const bots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const botsEnabled = useAppStore(selectBotsEnabled)
+  const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
-  // Bot items you opened or cleared here. A bot keeps one seen mark for all its items, so the rows of a bot you
-  // haven't opened stay for this visit; these leave now.
-  const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
+  const [openedOutcomes, setOpenedOutcomes] = useState<ReadonlyMap<string, AgentEntry>>(
+    () => new Map()
+  )
   const openedKey = opened?.key ?? null
   const focusedPaneKey = useAppStore((s) =>
     s.activeView === 'terminal' && s.activeWorktreeId
@@ -122,7 +133,14 @@ export default function ActivityInbox({
   )
   const onItems = useCallback((key: string, value: BotItemsNeedingYou | undefined) => {
     setItemsByBot((previous) => {
-      if (previous.get(key) === value) {
+      const current = previous.get(key)
+      if (
+        current === value ||
+        (current !== undefined &&
+          value !== undefined &&
+          current.items === value.items &&
+          current.seen === value.seen)
+      ) {
         return previous
       }
       const next = new Map(previous)
@@ -147,25 +165,24 @@ export default function ActivityInbox({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- lineage, folders and the worktree rows are what the bot check reads from the store.
     [allThreads, bots, lineage, folders, worktreeRows, detectedRows]
   )
-  // Item rows only for bots the dot counts (live, unpaused, with items needing you); a chat-only bot's items are
-  // read to open its chat's item, not listed.
-  const countedBotKeys = useMemo(
-    () => new Set(sources.bots.map(({ bot }) => botRefKey(bot))),
+  // Item rows only for bots the dot counts (live, unpaused, with items needing you).
+  const countedBotsByKey = useMemo(
+    () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
   )
   const entries = useMemo(() => {
     const all: ActivityInboxEntry[] = [...agentEntries]
-    for (const [botKey, { bot, items, seen }] of itemsByBot) {
-      if (!countedBotKeys.has(botKey)) {
+    for (const [botKey, { items, seen }] of itemsByBot) {
+      const bot = countedBotsByKey.get(botKey)
+      if (!bot) {
         continue
       }
       // An older host keeps no mark the inbox can read: its items are to-dos, listed until answered.
       const todo = seen === null
       for (const item of items ?? []) {
         const key = itemEntryKey(bot, item)
-        // Seen items leave, except the one you have open: it stays until you leave Activity.
-        const cleared = !todo && (dismissed.get(key) ?? -1) >= othersLastOf(item)
-        if ((!isNewToYou(item, seen) || cleared) && openedKey !== key) {
+        // Seen items leave, except the one you have open: it stays until you open another or leave Activity.
+        if (!isNewToYou(bot, item, seen) && openedKey !== key) {
           continue
         }
         all.push({
@@ -188,15 +205,23 @@ export default function ActivityInbox({
         bot: bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
       })
     }
-    return withOpenedEntry(all, opened, allThreads).sort((a, b) => b.at - a.at)
+    const botOfThread = (thread: AgentPaneThread): Bot | null =>
+      botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
+    let retained = all
+    for (const outcome of openedOutcomes.values()) {
+      retained = withOpenedEntry(retained, outcome, allThreads, botOfThread)
+    }
+    return withOpenedEntry(retained, opened, allThreads, botOfThread).sort((a, b) => b.at - a.at)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- seenVersion invalidates per-item seen lookups in isNewToYou.
   }, [
     agentEntries,
     itemsByBot,
-    countedBotKeys,
-    dismissed,
+    countedBotsByKey,
+    seenVersion,
     sources.requests,
     bots,
     opened,
+    openedOutcomes,
     openedKey,
     allThreads
   ])
@@ -218,21 +243,33 @@ export default function ActivityInbox({
       unacknowledgeAgents: storeData.unacknowledgeAgents
     })
 
-  // Opening a row is seeing it: it is marked read (an agent's through its acknowledgement, even when its pane was
-  // already focused or its tab is closed; a bot item's through its bot's seen mark, which the host keeps for every
-  // device) and leaves once you open another or leave Activity. Until then it stays, highlighted. An access
-  // request is a to-do: opening it marks nothing; deciding it takes it away.
+  // Opening a row marks only that row read: an agent through its acknowledgement, and a bot item through its
+  // own per-item seen mark so the bot's other unread items stay listed and keep lighting the dot. Once every
+  // listed Needs you item of that bot is seen, advance the host's mark up to the newest shown event.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
       setOpened(entry)
       if (entry.kind === 'agent') {
+        if (activityInboxKind(entry.thread) === 'outcome') {
+          setOpenedOutcomes((previous) => new Map(previous).set(entry.key, entry))
+        }
         markThreadRead(entry.thread)
       } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
-        setDismissed((previous) => withDismissed(previous, [entry]))
-        void markBotItemsSeen(entry.bot)
+        noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
+        const botState = itemsByBot.get(botRefKey(entry.bot))
+        if (
+          botState?.items &&
+          botState.seen !== null &&
+          botState.items.every((item) => !isNewToYou(entry.bot, item, botState.seen))
+        ) {
+          const upTo = maxOthersLastOf(botState.items)
+          if (upTo > readBotItemsSeen(entry.bot)) {
+            void markBotItemsSeen(entry.bot, botItemEventId(upTo))
+          }
+        }
       }
     },
-    [markThreadRead]
+    [itemsByBot, markThreadRead]
   )
   // Bot items still new to you here: the one you have open is already read.
   const unreadItemRows = useMemo(
@@ -248,12 +285,29 @@ export default function ActivityInbox({
     if (unreadItemRows.length === 0) {
       return
     }
-    setDismissed((previous) => withDismissed(previous, unreadItemRows))
-    const botsToMark = new Map(unreadItemRows.map((entry) => [botRefKey(entry.bot), entry.bot]))
-    for (const bot of botsToMark.values()) {
-      void markBotItemsSeen(bot)
+    noteBotItemsSeenMany(
+      unreadItemRows.map((entry) => ({
+        bot: entry.bot,
+        uid: entry.item.uid,
+        eventId: othersLastOf(entry.item)
+      }))
+    )
+    const botsToMark = new Map<string, { bot: Bot; upTo: number }>()
+    for (const entry of unreadItemRows) {
+      const key = botRefKey(entry.bot)
+      if (botsToMark.has(key)) {
+        continue
+      }
+      const listed = itemsByBot.get(key)?.items
+      const upTo = listed ? maxOthersLastOf(listed) : othersLastOf(entry.item)
+      botsToMark.set(key, { bot: entry.bot, upTo })
     }
-  }, [markAllThreadsRead, unreadItemRows])
+    for (const { bot, upTo } of botsToMark.values()) {
+      if (upTo > readBotItemsSeen(bot)) {
+        void markBotItemsSeen(bot, botItemEventId(upTo))
+      }
+    }
+  }, [itemsByBot, markAllThreadsRead, unreadItemRows])
   // To-dos (access requests, an older host's items) are left alone by Mark all read, so they never keep it enabled.
   const hasUnread = hasUnreadThreads || unreadItemRows.length > 0
 
@@ -263,21 +317,6 @@ export default function ActivityInbox({
   const focusedKey = focusedPaneKey === null ? null : `agent:${focusedPaneKey}`
   const selectedKey =
     opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
-
-  // Items are read for bots with items needing you, and for bots whose chats are listed, so opening a chat's
-  // notification can open the item it is about.
-  const readBotsOf = useMemo(() => {
-    const byKey = new Map<string, Bot>()
-    for (const { bot } of sources.bots) {
-      byKey.set(botRefKey(bot), bot)
-    }
-    for (const entry of agentEntries) {
-      if (entry.bot && !byKey.has(botRefKey(entry.bot))) {
-        byKey.set(botRefKey(entry.bot), entry.bot)
-      }
-    }
-    return [...byKey.values()]
-  }, [sources.bots, agentEntries])
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
@@ -291,7 +330,7 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 scrollbar-sleek">
       {actions}
-      {readBotsOf.map((bot) => (
+      {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
       {entries.length > 0 ? (

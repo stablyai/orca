@@ -95,7 +95,7 @@ export function AppRail({
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
-  // Activity (bots on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
+  // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
   const partition = partitionAppRail(
     shownDestinations.length,
     activityInbox ? Math.max(0, capacity - 1) : capacity

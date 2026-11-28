@@ -33,19 +33,19 @@ export function useBotItemsSeenMark(
   return atOpen ?? (landed ? null : laterMark(seen, openedMarks.get(botRefKey(bot))))
 }
 
-/** The seen mark as the tab opened (`useBotItemsSeenMark`). Opening moves the bot's mark, once this
- *  open's first read has landed: a kept list alone never marks unseen changes seen. */
-export function useBotItemsSeenAtOpen(
+/** Marks the bot's Items list opened once this open's first read has landed and the list itself is shown:
+ *  a kept list or opening straight into one item never marks the bot's other unseen items seen. */
+export function useMarkBotItemsOpened(
   bot: Bot,
   read: BotItemsRead | null,
-  landed: boolean
-): string | null {
-  const atOpen = useBotItemsSeenMark(bot, read, landed)
+  landed: boolean,
+  listVisible = true
+): void {
   const sent = useRef(false)
   const seen = read?.seenEventId ?? null
   const { hostId, id } = bot
   useEffect(() => {
-    if (seen === null || !landed || sent.current) {
+    if (!listVisible || seen === null || !landed || sent.current) {
       return
     }
     sent.current = true
@@ -70,6 +70,17 @@ export function useBotItemsSeenAtOpen(
         }
       })
       .catch((error: unknown) => console.warn('[bots] items: marking the tab opened failed', error))
-  }, [hostId, id, seen, landed])
+  }, [hostId, id, seen, landed, listVisible])
+}
+
+/** The seen mark as the tab opened (`useBotItemsSeenMark`) plus marking the list opened when shown. */
+export function useBotItemsSeenAtOpen(
+  bot: Bot,
+  read: BotItemsRead | null,
+  landed: boolean,
+  listVisible = true
+): string | null {
+  const atOpen = useBotItemsSeenMark(bot, read, landed)
+  useMarkBotItemsOpened(bot, read, landed, listVisible)
   return atOpen
 }

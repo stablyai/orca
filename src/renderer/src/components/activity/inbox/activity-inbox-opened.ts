@@ -1,19 +1,22 @@
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import type { Bot } from '../../../../../shared/bot-types'
 
 /**
- * The row you opened stays listed until you open another or leave Activity, even once it no longer needs you
- * (read, answered, or its agent working again), so it never vanishes under you. An agent row shows its pane's
- * current state; a bot item or access request shows as you opened it. A row kept past its source is marked
- * `gone`: an answered access request or a closed pane opens nothing.
+ * Opened outcomes stay for this visit; the last opened agent or item stays until another opens. Agent rows
+ * follow their pane and bot ownership; missing panes/items are marked gone. Access requests must stay live.
  */
 export function withOpenedEntry(
   entries: ActivityInboxEntry[],
   opened: ActivityInboxEntry | null,
-  threads: readonly AgentPaneThread[]
+  threads: readonly AgentPaneThread[],
+  botOfThread?: (thread: AgentPaneThread) => Bot | null
 ): ActivityInboxEntry[] {
   if (!opened || entries.some((entry) => entry.key === opened.key)) {
+    return entries
+  }
+  if (opened.kind === 'access') {
     return entries
   }
   if (opened.kind !== 'agent') {
@@ -27,6 +30,12 @@ export function withOpenedEntry(
   const { todo: _wasToDo, ...rest } = opened
   return [
     ...entries,
-    { ...rest, thread, at: thread.latestTimestamp, ask: activityInboxKind(thread) === 'ask' }
+    {
+      ...rest,
+      thread,
+      bot: botOfThread ? botOfThread(thread) : opened.bot,
+      at: thread.latestTimestamp,
+      ask: activityInboxKind(thread) === 'ask'
+    }
   ]
 }

@@ -70,17 +70,51 @@ type RowProps<Kind extends ActivityInboxEntry['kind']> = {
   onOpened: (entry: ActivityInboxEntry) => void
 }
 
+type EntryRowProps = {
+  entry: ActivityInboxEntry
+  selected: boolean
+  onOpened: (entry: ActivityInboxEntry) => void
+  onOpenThread: (thread: AgentPaneThread) => void
+}
+
+function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
+    return false
+  }
+  switch (a.kind) {
+    case 'agent':
+      return (
+        b.kind === 'agent' &&
+        a.thread === b.thread &&
+        a.ask === b.ask &&
+        a.todo === b.todo &&
+        a.bot === b.bot
+      )
+    case 'item':
+      return b.kind === 'item' && a.bot === b.bot && a.item === b.item && a.todo === b.todo
+    case 'access':
+      return b.kind === 'access' && a.request === b.request && a.bot === b.bot
+  }
+}
+
+function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
+  return (
+    prev.selected === next.selected &&
+    prev.onOpened === next.onOpened &&
+    prev.onOpenThread === next.onOpenThread &&
+    sameEntry(prev.entry, next.entry)
+  )
+}
+
 export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   entry,
   selected,
   onOpened,
   onOpenThread
-}: {
-  entry: ActivityInboxEntry
-  selected: boolean
-  onOpened: (entry: ActivityInboxEntry) => void
-  onOpenThread: (thread: AgentPaneThread) => void
-}): React.JSX.Element {
+}: EntryRowProps): React.JSX.Element {
   switch (entry.kind) {
     case 'agent':
       return (
@@ -96,7 +130,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
     case 'access':
       return <AccessEntryRow entry={entry} selected={selected} onOpened={onOpened} />
   }
-})
+}, sameEntryRowProps)
 
 /** The bot's Home on the right, where its Needs you and items are; focus stays where the open put it. */
 function showBotHomePanel(): void {

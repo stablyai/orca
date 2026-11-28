@@ -28,19 +28,25 @@ function source(
   entries: Record<string, AgentStatusEntry>,
   {
     acked = {},
-    rows = Object.keys(entries)
-  }: { acked?: Record<string, number>; rows?: string[] } = {}
+    rows = Object.keys(entries),
+    runtimeOrchestration
+  }: {
+    acked?: Record<string, number>
+    rows?: string[]
+    runtimeOrchestration?: AppState['runtimeAgentOrchestrationByPaneKey']
+  } = {}
 ): Parameters<typeof hasActivityInboxAgentAttention>[0] {
   const map = new Map(Object.entries(entries))
   const statuses = Object.assign(map, {
     projection: { rowWorktree: (paneKey: string) => (rows.includes(paneKey) ? 'wt' : null) }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scan reads only entries() and projection.rowWorktree.
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scan reads only entries(), get() and projection.rowWorktree.
     agentStatusByPaneKey: statuses as unknown as AppState['agentStatusByPaneKey'],
     migrationUnsupportedByPtyId: {},
     acknowledgedAgentsByPaneKey: acked,
-    activityClearedAtByPaneKey: {}
+    activityClearedAtByPaneKey: {},
+    ...(runtimeOrchestration ? { runtimeAgentOrchestrationByPaneKey: runtimeOrchestration } : {})
   }
 }
 
@@ -72,7 +78,7 @@ describe('hasActivityInboxAgentAttention', () => {
     const working = entry({
       state: 'working',
       stateStartedAt: NOW - 10,
-      stateHistory: [{ state: 'done', startedAt: NOW - 500 } as AgentStatusEntry['stateHistory'][0]]
+      stateHistory: [{ state: 'done', prompt: '', startedAt: NOW - 500 }]
     })
     expect(
       hasActivityInboxAgentAttention(source({ a: working }, { acked: { a: NOW - 1000 } }), NOW)
@@ -93,16 +99,16 @@ describe('hasActivityInboxAgentAttention', () => {
     const failed = entry({
       state: 'working',
       stateStartedAt: NOW - 10,
-      mainAgent: { state: 'done', outcome: 'failure' }
-    } as Partial<AgentStatusEntry>)
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 10 }
+    })
     expect(hasActivityInboxAgentAttention(source({ a: failed }), NOW)).toBe(true)
     expect(hasActivityInboxAgentAttention(source({ a: failed }, { acked: { a: NOW } }), NOW)).toBe(
       false
     )
   })
 
-  it('ignores a migration-blocked pane with no Activity row', () => {
-    const blocked = {
+  it('ignores a migration-blocked pane with no Activity row or belonging to a child worker', () => {
+    const blocked: Parameters<typeof hasActivityInboxAgentAttention>[0] = {
       ...source({}),
       migrationUnsupportedByPtyId: {
         pty: {
@@ -113,8 +119,50 @@ describe('hasActivityInboxAgentAttention', () => {
           updatedAt: NOW
         }
       }
-    } as Parameters<typeof hasActivityInboxAgentAttention>[0]
+    }
     expect(hasActivityInboxAgentAttention(blocked, NOW)).toBe(false)
+
+    const childBlocked: Parameters<typeof hasActivityInboxAgentAttention>[0] = {
+      ...source(
+        {
+          'child:leaf': entry({
+            paneKey: 'child:leaf',
+            orchestration: { taskId: 't', dispatchId: 'd' }
+          })
+        },
+        { rows: ['child:leaf'] }
+      ),
+      migrationUnsupportedByPtyId: {
+        pty: {
+          ptyId: 'pty',
+          paneKey: 'child:leaf',
+          reason: 'legacy-numeric-pane-key',
+          source: 'local',
+          updatedAt: NOW
+        }
+      }
+    }
+    expect(hasActivityInboxAgentAttention(childBlocked, NOW)).toBe(false)
+
+    const runtimeChildBlocked: Parameters<typeof hasActivityInboxAgentAttention>[0] = {
+      ...source(
+        {},
+        {
+          rows: ['child:leaf'],
+          runtimeOrchestration: { 'child:leaf': { taskId: 't', dispatchId: 'd' } }
+        }
+      ),
+      migrationUnsupportedByPtyId: {
+        pty: {
+          ptyId: 'pty',
+          paneKey: 'child:leaf',
+          reason: 'legacy-numeric-pane-key',
+          source: 'local',
+          updatedAt: NOW
+        }
+      }
+    }
+    expect(hasActivityInboxAgentAttention(runtimeChildBlocked, NOW)).toBe(false)
   })
 
   it("stays dark for a bot's finished turn but lights for a bot waiting on you", () => {
@@ -129,8 +177,8 @@ describe('hasActivityInboxAgentAttention', () => {
     ).toBe(true)
     // A bot's failure still lights it: only you can fix it.
     const failed = entry({
-      mainAgent: { state: 'done', outcome: 'failure' }
-    } as Partial<AgentStatusEntry>)
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000 }
+    })
     expect(hasActivityInboxAgentAttention(source({ a: failed }), NOW, isBotWorkspace)).toBe(true)
     // Your own agent's finished turn still lights it.
     expect(hasActivityInboxAgentAttention(source({ a: entry() }), NOW, () => false)).toBe(true)

@@ -2,25 +2,29 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 
-const snapshot = vi.hoisted(() => ({
-  count: 0 as number | null,
-  othersLast: null as number | null,
-  hostState: 'live' as string | null
-}))
+const snapshot = vi.hoisted(
+  (): { count: number | null; othersLast: number | null; hostState: string | null } => ({
+    count: 0,
+    othersLast: null,
+    hostState: 'live'
+  })
+)
 
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readBots: () => [],
   readBotHostState: () => snapshot.hostState,
   readBotItemsNeedingOwner: () => snapshot.count,
-  readBotNeedsYouOthersLast: () => snapshot.othersLast
+  readBotNeedsYouOthersLast: () => snapshot.othersLast,
+  subscribeToBotChanges: () => () => {}
 }))
 
 const { botHasNewNeedingYou, nextAccessRequestExpiry } = await import('./activity-inbox')
 const { noteBotItemsSeen, resetBotItemsSeenForTest } = await import('@/lib/bot-items-seen')
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-const bot = (itemsSeen?: number): Bot =>
-  ({ id: 'b1', hostId: 'local', paused: false, itemsSeen }) as unknown as Bot
+function bot(itemsSeen?: number): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+  return { id: 'b1', hostId: 'local', paused: false, itemsSeen } as unknown as Bot
+}
 
 beforeEach(() => {
   snapshot.count = 2
@@ -47,7 +51,7 @@ describe('botHasNewNeedingYou', () => {
     snapshot.count = 0
     expect(botHasNewNeedingYou(bot())).toBe(false)
     snapshot.count = 2
-    expect(botHasNewNeedingYou({ ...bot(), paused: true } as Bot)).toBe(false)
+    expect(botHasNewNeedingYou({ ...bot(), paused: true })).toBe(false)
     snapshot.hostState = 'offline'
     expect(botHasNewNeedingYou(bot())).toBe(false)
   })

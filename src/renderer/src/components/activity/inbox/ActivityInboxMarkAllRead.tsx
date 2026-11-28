@@ -21,9 +21,8 @@ export function ActivityInboxMarkAllRead({
         <span className="inline-flex">
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
-            className="text-muted-foreground"
             aria-label={label}
             disabled={disabled}
             onClick={onMarkAllRead}

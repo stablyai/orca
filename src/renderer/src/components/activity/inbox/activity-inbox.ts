@@ -8,10 +8,11 @@ import {
   readBotHostState,
   readBotItemsNeedingOwner,
   readBotNeedsYouOthersLast,
-  readBots
+  readBots,
+  subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
-import { readBotItemsSeen } from '@/lib/bot-items-seen'
+import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
   freshActivityLiveAgentState,
   isHistoricalActivityState
@@ -86,11 +87,11 @@ function paneAttention(
 ): ActivityInboxKind | 'failed' | null {
   const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
   const mark = agentVerdictDisplayMark(entry)
+  const live = freshActivityLiveAgentState(entry, now)
   // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.
   if (mark === 'failed') {
-    return unread ? 'failed' : null
+    return unread && (live !== null || isHistoricalActivityState(entry.state)) ? 'failed' : null
   }
-  const live = freshActivityLiveAgentState(entry, now)
   if (live === 'waiting' || live === 'blocked') {
     // An agent blocked on you is a to-do: it lights the dot until it is answered, read or not.
     return 'ask'
@@ -111,7 +112,8 @@ type AgentAttentionSource = Pick<
   | 'migrationUnsupportedByPtyId'
   | 'acknowledgedAgentsByPaneKey'
   | 'activityClearedAtByPaneKey'
->
+> &
+  Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotWorkspace` says
@@ -123,17 +125,23 @@ export function hasActivityInboxAgentAttention(
   isBotWorkspace: ((worktreeId: string) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
+  const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
-    // Only a pane with a workspace row has an Activity row to show it.
+    // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
-    if (paneKey && projection.rowWorktree(paneKey)) {
+    if (
+      paneKey &&
+      projection.rowWorktree(paneKey) &&
+      !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
+      runtimeOrchestration?.[paneKey] === undefined
+    ) {
       return true
     }
   }
   for (const [paneKey, entry] of source.agentStatusByPaneKey.entries()) {
     // Panes with no workspace row have no Activity row to clear; child workers are never listed.
     const worktreeId = projection.rowWorktree(paneKey)
-    if (!worktreeId || isChildWorkerEntry(entry)) {
+    if (!worktreeId || isChildWorkerEntry(entry) || runtimeOrchestration?.[paneKey] !== undefined) {
       continue
     }
     const mutedAt = Math.max(
@@ -153,6 +161,16 @@ export function hasActivityInboxAgentAttention(
   return false
 }
 
+/** Subscribes to both the bot catalog (counts and host seen marks) and this window's own seen marks. */
+export function subscribeToBotsAndSeen(listener: () => void): () => void {
+  const unsubscribeBots = subscribeToBotChanges(listener)
+  const unsubscribeSeen = subscribeBotItemsSeen(listener)
+  return () => {
+    unsubscribeBots()
+    unsubscribeSeen()
+  }
+}
+
 export type ActivityInboxBot = { bot: Bot; count: number }
 
 // A paused bot shows nothing on its own row either; an offline host's counts are stale.
@@ -164,8 +182,11 @@ function botNeedsYou(bot: Bot): number {
 }
 
 /** Bots with tasks needing you, from counts the bot list already holds (no fetch). */
-export function readActivityInboxBots(): ActivityInboxBot[] {
+export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] {
   const result: ActivityInboxBot[] = []
+  if (!botsEnabled) {
+    return result
+  }
   for (const bot of readBots()) {
     const count = botNeedsYou(bot)
     if (count > 0) {
@@ -189,8 +210,8 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
 }
 
 /** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(): boolean {
-  return readBots().some(botHasNewNeedingYou)
+export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
+  return botsEnabled && readBots().some(botHasNewNeedingYou)
 }
 
 /**

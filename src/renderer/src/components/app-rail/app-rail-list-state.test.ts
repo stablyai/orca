@@ -5,14 +5,17 @@ import { decodeRailListState, selectRailListState } from './app-rail-list-state'
 function state(
   activeView: 'terminal' | 'automations',
   sidebarBody: 'agents' | 'workspaces',
-  botsEnabled = true
+  settings: { experimentalAppRail?: boolean; experimentalActivityCenter?: boolean } = {}
 ): Parameters<typeof selectRailListState>[0] {
   return {
     activeView,
     sidebarBody,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only these settings.
-    settings: { experimentalAppRail: true, botsEnabled } as AppState['settings'],
-    orcaProfileAuthStatus: null
+    settings: {
+      experimentalAppRail: true,
+      experimentalActivityCenter: true,
+      ...settings
+    } as AppState['settings']
   }
 }
 
@@ -38,10 +41,18 @@ describe('selectRailListState', () => {
     })
   })
 
-  it('has no Activity item with bots off, as the rail was before', () => {
-    const decoded = decodeRailListState(selectRailListState(state('terminal', 'agents', false)))
-    expect(decoded.activityInbox).toBe(false)
-    expect(decoded.activityActive).toBe(false)
-    expect(decoded.workspacesActive).toBe(false)
+  it('has no Activity item when experimental Activity Center or App rail is off', () => {
+    const centerOff = decodeRailListState(
+      selectRailListState(state('terminal', 'agents', { experimentalActivityCenter: false }))
+    )
+    expect(centerOff.activityInbox).toBe(false)
+    expect(centerOff.activityActive).toBe(false)
+    expect(centerOff.workspacesActive).toBe(false)
+
+    const railOff = decodeRailListState(
+      selectRailListState(state('terminal', 'agents', { experimentalAppRail: false }))
+    )
+    expect(railOff.activityInbox).toBe(false)
+    expect(railOff.activityActive).toBe(false)
   })
 })
