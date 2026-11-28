@@ -157,7 +157,10 @@ export function TaskSourceProviderCard({
       </div>
 
       {expanded ? (
-        <div id={setupId} className="border-t border-border/50 py-1 pl-12">
+        <div
+          id={setupId}
+          className="border-t border-border/50 py-1 pl-12 [[data-parent-narrow]_&]:pl-0"
+        >
           {children}
         </div>
       ) : null}

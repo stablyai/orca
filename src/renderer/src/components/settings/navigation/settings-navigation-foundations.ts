@@ -12,6 +12,7 @@ import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-wa
 import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
+import { isGeneralSubPageEntryAnchor } from '../general/general-setting-anchors'
 
 export const SETTINGS_NAV_GROUPS = [
   {
@@ -191,12 +192,12 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   const targetRect = target.getBoundingClientRect()
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
-  // Compact sub-pages: a target at the top of the page (or within the first screen) keeps the back row in view.
+  // Compact sub-pages: the page's own entry row, or a target that is fully visible from the top, arrives at
+  // scroll zero with the back row. Any deeper target wins over the back row, so it is never left off-screen.
   const backRow = container.querySelector<HTMLElement>('[data-settings-back-row]')
   if (backRow && backRow.getClientRects().length > 0) {
-    const backTop = backRow.getBoundingClientRect().top - containerRect.top + container.scrollTop
-    // The sub-page's own top block (back row, host row, gaps) is about 160px; tiny panes still show the route.
-    if (targetTop - backTop <= Math.max(container.clientHeight - 48, 160)) {
+    const targetBottom = targetTop + targetRect.height
+    if (isGeneralSubPageEntryAnchor(targetId) || targetBottom <= container.clientHeight) {
       container.scrollTo({ top: 0 })
       return
     }
