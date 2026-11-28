@@ -2,7 +2,7 @@ import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboa
 
 // Keep contracts/errors free of Expo imports so a page-side instanceof cannot pull native picker code into the bundle.
 
-export type MobileImageSource = 'library' | 'files'
+export type MobileImageSource = 'library' | 'camera' | 'files'
 
 export type PickedMobileImage = {
   // Raw base64 (no data: prefix); fed straight into the existing upload pipeline.
@@ -70,11 +70,20 @@ export class ImageLibraryPermissionError extends Error {
   }
 }
 
+export class CameraPermissionError extends Error {
+  constructor() {
+    super('Camera permission denied')
+    this.name = 'CameraPermissionError'
+  }
+}
+
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
   pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
   pickFiles: () => AsyncIterable<PickedMobileFile>
+  /** False where the phone can't take a photo for the page (older shells); 'camera' picks then fail. */
+  canTakePhoto: boolean
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
 }

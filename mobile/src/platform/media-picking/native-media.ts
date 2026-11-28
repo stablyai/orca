@@ -1,6 +1,7 @@
 import {
   BRIDGE_MEDIA_NAME_MAX_CHARS,
   BRIDGE_MEDIA_READ_MAX_BYTES,
+  mediaCameraParamsSchema,
   mediaNameParamsSchema,
   mediaPickParamsSchema,
   mediaReadParamsSchema,
@@ -45,6 +46,9 @@ export type NativeMediaDeps = {
   // Bound selection by remaining registry room when the picker supports a limit.
   readonly launchLibrary: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
   readonly launchFiles: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
+  // The camera, unlike the OS library picker, will not open until this resolves true.
+  readonly requestCameraPermission: () => Promise<boolean>
+  readonly launchCamera: () => Promise<PickerResult>
   readonly readClipboardImage: () => Promise<{
     readonly data: string
     readonly size?: { readonly width: number; readonly height: number }
@@ -135,7 +139,7 @@ export function createNativeMediaVerbServer(
   }
 
   async function pickFrom(
-    source: BridgeMediaSource,
+    source: BridgeMediaSource | 'camera',
     multiple: boolean,
     isCurrent: () => boolean
   ): Promise<StagedMedia[]> {
@@ -180,11 +184,19 @@ export function createNativeMediaVerbServer(
       return assets
     }
 
+    if (source === 'camera' && !(await deps.requestCameraPermission())) {
+      throw new BridgeNativeVerbRefusedError(
+        'native_media_permission_denied',
+        'the camera permission is denied'
+      )
+    }
     // Expo’s OS library picker needs no permission preflight; an extra denial could block a pick the OS would allow.
     const assets = readAssets(
-      await (source === 'library'
-        ? deps.launchLibrary({ multiple, limit: room })
-        : deps.launchFiles({ multiple, limit: room }))
+      await (source === 'camera'
+        ? deps.launchCamera()
+        : source === 'library'
+          ? deps.launchLibrary({ multiple, limit: room })
+          : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {
       for (const asset of assets) {
@@ -219,8 +231,11 @@ export function createNativeMediaVerbServer(
   }
 
   return async (verb, params) => {
-    if (verb === 'native.media.pick') {
-      const { source, multiple } = mediaPickParamsSchema.parse(params)
+    if (verb === 'native.media.pick' || verb === 'native.media.camera') {
+      const { source, multiple } =
+        verb === 'native.media.camera'
+          ? { ...mediaCameraParamsSchema.parse(params), source: 'camera' as const, multiple: false }
+          : mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
       const staged = await pickFrom(source, multiple, isCurrent)

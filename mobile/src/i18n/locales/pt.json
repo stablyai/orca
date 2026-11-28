@@ -798,7 +798,8 @@
       "attachFailed": "Falha ao anexar",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
-      "permissionDenied": "Permissão de acesso às fotos negada"
+      "permissionDenied": "Permissão de acesso às fotos negada",
+      "cameraPermissionDenied": "Permissão de acesso à câmera negada"
     },
     "textAttachmentPreview": {
       "unreadableReply": "A resposta do anexo não pode ser lida. Tente novamente.",
@@ -3324,6 +3325,7 @@
       "commands": "Comandos",
       "files": "Arquivos",
       "photos": "Fotos",
+      "takePhoto": "Tirar foto",
       "skills": "Skills",
       "workspaceFile": "Arquivo do espaço de trabalho"
     },
@@ -3595,7 +3597,8 @@
       "attachFailed": "Falha ao anexar",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
-      "permissionDenied": "Permissão de acesso às fotos negada"
+      "permissionDenied": "Permissão de acesso às fotos negada",
+      "cameraPermissionDenied": "Permissão de acesso à câmera negada"
     },
     "useMarkdownActions": {
       "copyFailed": "Não foi possível copiar",
@@ -3772,6 +3775,7 @@
       "sendKey": "Enviar {{label}}",
       "paste": "Colar",
       "photo": "Foto",
+      "takePhoto": "Tirar foto",
       "file": "Arquivo",
       "desktopWidth": "Largura de desktop",
       "phoneWidth": "Largura de celular",

@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "允許 Orca 使用相機掃描 QR 碼。",
+    "NSCameraUsageDescription": "允許 Orca 使用相機掃描 QR 碼，以及拍攝要附加至已配對電腦上工作階段的照片。",
     "NSLocalNetworkUsageDescription": "Orca 會透過區域網路連線至桌面版應用程式。",
     "NSMicrophoneUsageDescription": "允許 Orca 使用麥克風進行語音聽寫，在此手機或已配對的電腦上轉寫。",
     "NSPhotoLibraryAddUsageDescription": "允許 Orca 將工作階段中的影像儲存到「照片」。",

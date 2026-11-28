@@ -799,7 +799,8 @@
       "attachFailed": "Eklenemedi",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
-      "permissionDenied": "Fotoğraf erişim izni reddedildi"
+      "permissionDenied": "Fotoğraf erişim izni reddedildi",
+      "cameraPermissionDenied": "Kamera erişim izni reddedildi"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Ek yanıtı okunamıyor. Tekrar deneyin.",
@@ -3416,6 +3417,7 @@
       "commands": "Komutlar",
       "files": "Dosyalar",
       "photos": "Fotoğraflar",
+      "takePhoto": "Fotoğraf çek",
       "skills": "Beceriler",
       "workspaceFile": "Çalışma alanı dosyası",
       "plan": "Önce planla",
@@ -3702,7 +3704,8 @@
       "attachFailed": "Eklenemedi",
       "disconnected": "Eklenemedi (bağlantı kesildi)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
-      "permissionDenied": "Fotoğraflara erişim izni reddedildi"
+      "permissionDenied": "Fotoğraflara erişim izni reddedildi",
+      "cameraPermissionDenied": "Kamera erişim izni reddedildi"
     },
     "useMarkdownActions": {
       "copyFailed": "Kopyalanamadı",
@@ -3884,6 +3887,7 @@
       "sendKey": "{{label}} gönder",
       "paste": "Yapıştır",
       "photo": "Fotoğraf",
+      "takePhoto": "Fotoğraf çek",
       "file": "Dosya",
       "desktopWidth": "Masaüstü genişliği",
       "phoneWidth": "Telefon genişliği",

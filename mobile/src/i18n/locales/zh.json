@@ -813,7 +813,8 @@
       "attachFailed": "添加失败",
       "disconnected": "添加失败（连接已断开）",
       "imageTooLarge": "图片过大，无法添加",
-      "permissionDenied": "照片访问权限被拒绝"
+      "permissionDenied": "照片访问权限被拒绝",
+      "cameraPermissionDenied": "相机访问权限被拒绝"
     },
     "textAttachmentPreview": {
       "unreadableReply": "无法读取附件响应。请重试",
@@ -3521,6 +3522,7 @@
       "goal": "设定目标",
       "files": "文件",
       "photos": "照片",
+      "takePhoto": "拍照",
       "skills": "技能",
       "workspaceFile": "工作区文件"
     },
@@ -3799,7 +3801,8 @@
       "attachFailed": "添加附件失败",
       "disconnected": "添加附件失败（已断开连接）",
       "imageTooLarge": "图片过大，无法添加为附件",
-      "permissionDenied": "照片访问权限被拒绝"
+      "permissionDenied": "照片访问权限被拒绝",
+      "cameraPermissionDenied": "相机访问权限被拒绝"
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
@@ -3981,6 +3984,7 @@
       "sendKey": "发送 {{label}}",
       "paste": "Paste",
       "photo": "照片",
+      "takePhoto": "拍照",
       "file": "文件",
       "desktopWidth": "桌面宽度",
       "phoneWidth": "手机宽度",

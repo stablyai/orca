@@ -2814,6 +2814,7 @@
     },
     "nativeChatAttachActions": {
       "photos": "Photos",
+      "takePhoto": "Take photo",
       "files": "Files",
       "workspaceFile": "Workspace file",
       "skills": "Skills",
@@ -2953,6 +2954,7 @@
     "useImageAttachment": {
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
+      "cameraPermissionDenied": "Camera permission denied",
       "imageTooLarge": "Image too large to attach",
       "attachFailed": "Attach failed"
     },
@@ -3273,6 +3275,7 @@
       "sendKey": "Send {{label}}",
       "paste": "Paste",
       "photo": "Photo",
+      "takePhoto": "Take photo",
       "file": "File",
       "desktopWidth": "Desktop width",
       "phoneWidth": "Phone width",
@@ -3478,6 +3481,7 @@
     "useImageUpload": {
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
+      "cameraPermissionDenied": "Camera permission denied",
       "imageTooLarge": "Image too large to attach",
       "attachFailed": "Attach failed"
     },

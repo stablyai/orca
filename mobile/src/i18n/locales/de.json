@@ -757,7 +757,8 @@
       "attachFailed": "Anhängen fehlgeschlagen",
       "disconnected": "Anhängen fehlgeschlagen (nicht verbunden)",
       "imageTooLarge": "Bild zum Anhängen zu groß",
-      "permissionDenied": "Zugriff auf Fotos verweigert"
+      "permissionDenied": "Zugriff auf Fotos verweigert",
+      "cameraPermissionDenied": "Zugriff auf Kamera verweigert"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Die Antwort zum Anhang ist nicht lesbar. Erneut versuchen.",
@@ -3208,6 +3209,7 @@
       "commands": "Befehle",
       "files": "Dateien",
       "photos": "Fotos",
+      "takePhoto": "Foto aufnehmen",
       "skills": "Skills",
       "workspaceFile": "Datei im Arbeitsbereich"
     },
@@ -3478,7 +3480,8 @@
       "attachFailed": "Anhängen fehlgeschlagen",
       "disconnected": "Anhängen fehlgeschlagen (Verbindung getrennt)",
       "imageTooLarge": "Bild zu groß zum Anhängen",
-      "permissionDenied": "Zugriff auf Fotos verweigert"
+      "permissionDenied": "Zugriff auf Fotos verweigert",
+      "cameraPermissionDenied": "Zugriff auf Kamera verweigert"
     },
     "useMarkdownActions": {
       "copyFailed": "Kopieren fehlgeschlagen",
@@ -3655,6 +3658,7 @@
       "sendKey": "{{label}} senden",
       "paste": "Einfügen",
       "photo": "Foto",
+      "takePhoto": "Foto aufnehmen",
       "file": "Datei",
       "desktopWidth": "Desktopbreite",
       "phoneWidth": "Telefonbreite",

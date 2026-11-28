@@ -137,8 +137,8 @@ export function MobileQueuedMessageComposer({
         onRemoveAttachment={editor.imagesCapable ? editor.removeImage : undefined}
         onAttachImage={
           editor.imagesCapable
-            ? () => {
-                void images.attachImage('library')
+            ? (source = 'library') => {
+                void images.attachImage(source)
               }
             : undefined
         }

@@ -2,7 +2,10 @@ import * as Clipboard from 'expo-clipboard'
 import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File as FsFile, Paths } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
-import { agentReadableLibraryImageOptions } from '../../files/attachments/mobile-image-source-picker'
+import {
+  agentReadableCameraImageOptions,
+  agentReadableLibraryImageOptions
+} from '../../files/attachments/mobile-image-source-picker'
 import type { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type { NativeMediaDeps } from './native-media'
 
@@ -66,6 +69,9 @@ export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMedi
         ...(multiple ? { selectionLimit: limit, orderedSelection: true } : {}),
         ...agentReadableLibraryImageOptions()
       }),
+    requestCameraPermission: async () =>
+      (await ImagePicker.requestCameraPermissionsAsync()).granted,
+    launchCamera: () => ImagePicker.launchCameraAsync(agentReadableCameraImageOptions()),
     // DocumentPicker has no selection cap; enforce remaining room again before staging and minting.
     launchFiles: ({ multiple }) =>
       DocumentPicker.getDocumentAsync({ type: '*/*', multiple, copyToCacheDirectory: true }),

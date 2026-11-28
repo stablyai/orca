@@ -10,7 +10,10 @@ import {
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
 // Import permission errors from the Expo-free contract so page-side catches cannot pull native picker code into the bundle.
-import { ImageLibraryPermissionError } from '../../platform/media-picking/media-picker-contract'
+import {
+  CameraPermissionError,
+  ImageLibraryPermissionError
+} from '../../platform/media-picking/media-picker-contract'
 import type {
   MobileImageSource,
   PickedMobileImage
@@ -27,6 +30,11 @@ export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptio
     preferredAssetRepresentationMode:
       ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible
   }
+}
+
+/** Camera shots that agents can read: quality below 1 makes iOS re-encode the capture as JPEG, never HEIC; Android writes JPEG. */
+export function agentReadableCameraImageOptions(): ImagePicker.ImagePickerOptions {
+  return { mediaTypes: ['images'], base64: false, allowsEditing: false, quality: 0.9, exif: false }
 }
 
 type MobileImageFileHandle = {
@@ -118,6 +126,31 @@ async function* pickFromLibrary(
   }
 }
 
+async function* pickFromCamera(
+  requestPermission: typeof ImagePicker.requestCameraPermissionsAsync = ImagePicker.requestCameraPermissionsAsync,
+  launch: typeof ImagePicker.launchCameraAsync = ImagePicker.launchCameraAsync,
+  createFile: MobileImageFileFactory = defaultMobileImageFileFactory
+): AsyncGenerator<PickedMobileImage> {
+  // Unlike the library picker, the camera refuses to open without this grant.
+  const permission = await requestPermission()
+  if (!permission.granted) {
+    throw new CameraPermissionError()
+  }
+  const result = await launch(agentReadableCameraImageOptions())
+  if (result.canceled) {
+    return
+  }
+  for (const asset of result.assets) {
+    if (!asset.uri) {
+      continue
+    }
+    const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
+    if (base64) {
+      yield { base64, uri: asset.uri }
+    }
+  }
+}
+
 async function* pickFromFiles(
   multiple: boolean,
   launch: typeof DocumentPicker.getDocumentAsync = DocumentPicker.getDocumentAsync,
@@ -148,6 +181,8 @@ async function* pickFromFiles(
 type MobileImagePickerDeps = {
   readonly requestLibraryPermission?: typeof ImagePicker.requestMediaLibraryPermissionsAsync
   readonly launchLibrary?: typeof ImagePicker.launchImageLibraryAsync
+  readonly requestCameraPermission?: typeof ImagePicker.requestCameraPermissionsAsync
+  readonly launchCamera?: typeof ImagePicker.launchCameraAsync
   readonly launchFiles?: typeof DocumentPicker.getDocumentAsync
   readonly createFile?: MobileImageFileFactory
 }
@@ -164,6 +199,9 @@ function pickMobileImagesWithMode(
       deps?.launchLibrary,
       deps?.createFile
     )
+  }
+  if (source === 'camera') {
+    return pickFromCamera(deps?.requestCameraPermission, deps?.launchCamera, deps?.createFile)
   }
   return pickFromFiles(multiple, deps?.launchFiles, deps?.createFile)
 }

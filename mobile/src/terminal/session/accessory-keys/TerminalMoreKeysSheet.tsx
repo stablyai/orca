@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
+import { Camera, ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import {
@@ -85,6 +85,7 @@ type TerminalMoreKeysSheetProps = {
   readonly customKeys: readonly CustomKey[]
   readonly onPaste: () => void
   readonly onAttachImage: () => void
+  readonly onTakePhoto?: () => void
   readonly onAttachFile: () => void
   readonly onToggleDisplay: () => void
   readonly onBuiltInKey: (key: TerminalAccessoryKey) => void
@@ -107,6 +108,7 @@ export function TerminalMoreKeysSheet({
   customKeys,
   onPaste,
   onAttachImage,
+  onTakePhoto,
   onAttachFile,
   onToggleDisplay,
   onBuiltInKey,
@@ -190,6 +192,15 @@ export function TerminalMoreKeysSheet({
             disabled={!canSend || isAttaching}
             onPress={() => closeThen(onAttachImage)}
           />
+          {onTakePhoto ? (
+            <ListRow
+              key="takePhoto"
+              title={t('session.terminalMoreKeys.takePhoto', 'Take photo')}
+              leading={icon(Camera)}
+              disabled={!canSend || isAttaching}
+              onPress={() => closeThen(onTakePhoto)}
+            />
+          ) : null}
           <ListRow
             key="file"
             title={t('session.terminalMoreKeys.file', 'File')}

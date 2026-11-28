@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
 import {
   AtSign,
+  Camera,
   Goal,
   Image,
   Package,
@@ -14,6 +15,7 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -47,7 +49,7 @@ export function MobileNativeChatComposerAttachButton({
   plan,
   onGoal
 }: {
-  onAttachImage: (() => void) | undefined
+  onAttachImage: ((source?: 'library' | 'camera') => void) | undefined
   onAttachFiles: (() => void) | undefined
   structured: boolean
   isAttaching: boolean
@@ -62,9 +64,10 @@ export function MobileNativeChatComposerAttachButton({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
+  const { canTakePhoto } = useMediaPicker()
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
   const sheet = structured ? menu : undefined
-  const open = sheet ? () => setAttachOpen(true) : onAttachImage
+  const open = sheet ? () => setAttachOpen(true) : onAttachImage && (() => onAttachImage())
   if (!open) {
     return null
   }
@@ -96,7 +99,8 @@ export function MobileNativeChatComposerAttachButton({
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
           sheet={sheet}
-          onPhotos={onAttachImage}
+          onPhotos={onAttachImage && (() => onAttachImage('library'))}
+          onTakePhoto={onAttachImage && canTakePhoto ? () => onAttachImage('camera') : undefined}
           onFiles={onAttachFiles}
           plan={plan}
           onGoal={onGoal}
@@ -111,6 +115,7 @@ function AddToMessageSheet({
   onClose,
   sheet,
   onPhotos,
+  onTakePhoto,
   onFiles,
   plan,
   onGoal
@@ -119,6 +124,7 @@ function AddToMessageSheet({
   onClose: () => void
   sheet: AddSheet
   onPhotos: (() => void) | undefined
+  onTakePhoto: (() => void) | undefined
   onFiles: (() => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
@@ -155,7 +161,7 @@ function AddToMessageSheet({
       dragContentToDismiss
     >
       <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} onClose={onClose} />
-      {onPhotos || onFiles ? (
+      {onPhotos || onTakePhoto || onFiles ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
           {onPhotos ? (
             <ListRow
@@ -163,6 +169,14 @@ function AddToMessageSheet({
               title={t('session.nativeChatAttachActions.photos', 'Photos')}
               leading={icon(Image)}
               onPress={closeThen(onPhotos)}
+            />
+          ) : null}
+          {onTakePhoto ? (
+            <ListRow
+              key="takePhoto"
+              title={t('session.nativeChatAttachActions.takePhoto', 'Take photo')}
+              leading={icon(Camera)}
+              onPress={closeThen(onTakePhoto)}
             />
           ) : null}
           {onFiles ? (

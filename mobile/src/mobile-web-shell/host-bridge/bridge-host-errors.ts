@@ -47,7 +47,7 @@ export const BRIDGE_NATIVE_REFUSAL_CODES = [
   'native_media_handle_cap',
   // Keep oversized picks distinct from unreadable items so the page can offer the appropriate recovery.
   'native_media_too_large',
-  // Retain permission denial for future sources; current expo-image-picker 55.0.24 library/Files pickers require no permission.
+  // The camera needs a grant; the library and Files pickers still require none.
   'native_media_permission_denied',
   'native_verb_not_a_stream',
   // A missing capture means dictation ended, whether never started, stopped or disposed with its page.

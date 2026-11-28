@@ -50,9 +50,11 @@ export type NativeVerbs = {
   // Require pick/read/release together; swallowed release refusal would retain every staged file until TTL and exhaust eight handles. Clipboard image availability uses the same complete path.
   canPickMedia: boolean
   canNameMedia: boolean
+  canTakePhoto: boolean
   writeClipboardText: (value: string) => Promise<boolean>
   readClipboardText: () => Promise<string>
   pickMedia: (source: BridgeMediaSource, multiple: boolean) => Promise<readonly BridgeMediaItem[]>
+  takePhoto: () => Promise<readonly BridgeMediaItem[]>
   readMedia: (handle: string, offset: number, length: number) => Promise<BridgeMediaChunk>
   releaseMedia: (handle: string) => Promise<boolean>
   nameMedia: (handle: string) => Promise<string | null>
@@ -176,12 +178,15 @@ export function useNativeVerbs(): NativeVerbs {
       canPickMedia:
         has('native.media.pick') && has('native.media.read') && has('native.media.release'),
       canNameMedia: has('native.media.name'),
+      canTakePhoto:
+        has('native.media.camera') && has('native.media.read') && has('native.media.release'),
       writeClipboardText: async (value) =>
         (await call('native.clipboard.write', { mime, value }, clipboardWriteResultSchema)).written,
       readClipboardText: async () =>
         (await call('native.clipboard.read', { mime }, clipboardReadResultSchema)).value,
       pickMedia: async (source, multiple) =>
         (await call('native.media.pick', { source, multiple }, mediaPickResultSchema)).items,
+      takePhoto: async () => (await call('native.media.camera', {}, mediaPickResultSchema)).items,
       readMedia: (handle, offset, length) =>
         call('native.media.read', { handle, offset, length }, mediaReadResultSchema),
       releaseMedia: async (handle) =>

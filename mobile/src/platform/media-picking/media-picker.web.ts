@@ -11,6 +11,7 @@ import {
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import {
+  CameraPermissionError,
   MobileFileTooLargeError,
   MobilePickedFileGoneError,
   MobilePickedFilesBusyError,
@@ -103,6 +104,23 @@ async function* readPickedFiles(
   }
 }
 
+async function pickItems(
+  verbs: NativeVerbs,
+  source: MobileImageSource,
+  multiple: boolean
+): Promise<readonly BridgeMediaItem[]> {
+  if (source !== 'camera') {
+    return verbs.pickMedia(source, multiple)
+  }
+  try {
+    return await verbs.takePhoto()
+  } catch (error) {
+    throw error instanceof NativeVerbError && error.reason === 'native_media_permission_denied'
+      ? new CameraPermissionError()
+      : error
+  }
+}
+
 function goneWhenUnknown(error: unknown): never {
   throw error instanceof NativeVerbError && error.reason === 'native_media_handle_unknown'
     ? new MobilePickedFileGoneError()
@@ -144,14 +162,18 @@ export function useMediaPicker(): MediaPicker {
   return useMemo<MediaPicker>(
     () => ({
       pickImage: async (source) => {
-        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false), source)) {
+        for await (const image of readPicked(
+          verbs,
+          await pickItems(verbs, source, false),
+          source
+        )) {
           return image
         }
         return null
       },
       pickImages: (source) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true), source)
+          yield* readPicked(verbs, await pickItems(verbs, source, true), source)
         }
       }),
       pickFiles: () => ({
@@ -159,6 +181,7 @@ export function useMediaPicker(): MediaPicker {
           yield* readPickedFiles(verbs, await pickFileItems(verbs))
         }
       }),
+      canTakePhoto: verbs.canTakePhoto,
       ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
     }),
     [verbs]

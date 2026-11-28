@@ -351,7 +351,7 @@ function MobileNativeChatOverlayContent({
                       onComposerTextChange={controller.setChatComposerText}
                       onAttachImage={
                         controller.nativeChatAcceptsImages
-                          ? () => void images.attachImage('library')
+                          ? (source = 'library') => void images.attachImage(source)
                           : undefined
                       }
                       onPasteImages={

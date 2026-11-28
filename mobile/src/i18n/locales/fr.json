@@ -798,7 +798,8 @@
       "attachFailed": "Échec de l'ajout",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
-      "permissionDenied": "Accès aux photos refusé"
+      "permissionDenied": "Accès aux photos refusé",
+      "cameraPermissionDenied": "Accès à l'appareil photo refusé"
     },
     "textAttachmentPreview": {
       "unreadableReply": "La réponse de la pièce jointe est illisible. Réessayez.",
@@ -3318,6 +3319,7 @@
       "commands": "Commandes",
       "files": "Fichiers",
       "photos": "Photos",
+      "takePhoto": "Prendre une photo",
       "skills": "Skills",
       "workspaceFile": "Fichier d'espace de travail"
     },
@@ -3589,7 +3591,8 @@
       "attachFailed": "Impossible de joindre l'image",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
-      "permissionDenied": "Accès aux photos refusé"
+      "permissionDenied": "Accès aux photos refusé",
+      "cameraPermissionDenied": "Accès à l'appareil photo refusé"
     },
     "useMarkdownActions": {
       "copyFailed": "Impossible de copier",
@@ -3766,6 +3769,7 @@
       "sendKey": "Envoyer {{label}}",
       "paste": "Coller",
       "photo": "Photo",
+      "takePhoto": "Prendre une photo",
       "file": "Fichier",
       "desktopWidth": "Largeur bureau",
       "phoneWidth": "Largeur téléphone",

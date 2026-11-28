@@ -1021,7 +1021,8 @@
       "attachFailed": "첨부 실패",
       "disconnected": "첨부 실패(연결 끊김)",
       "imageTooLarge": "이미지가 너무 커서 첨부할 수 없습니다.",
-      "permissionDenied": "사진 접근 권한 거부됨"
+      "permissionDenied": "사진 접근 권한 거부됨",
+      "cameraPermissionDenied": "카메라 접근 권한이 거부되었습니다."
     },
     "textAttachmentPreview": {
       "unreadableReply": "첨부 파일 응답을 읽을 수 없습니다. 다시 시도하세요.",
@@ -3209,6 +3210,7 @@
       "commands": "명령어",
       "files": "파일",
       "photos": "사진",
+      "takePhoto": "사진 찍기",
       "skills": "스킬",
       "workspaceFile": "워크스페이스 파일"
     },
@@ -3479,7 +3481,8 @@
       "attachFailed": "첨부 실패",
       "disconnected": "첨부 실패 (연결 끊김)",
       "imageTooLarge": "이미지가 너무 커서 첨부할 수 없습니다.",
-      "permissionDenied": "사진 접근 권한이 거부되었습니다."
+      "permissionDenied": "사진 접근 권한이 거부되었습니다.",
+      "cameraPermissionDenied": "카메라 접근 권한이 거부되었습니다."
     },
     "useMarkdownActions": {
       "copyFailed": "복사하지 못함",
@@ -3656,6 +3659,7 @@
       "sendKey": "{{label}} 보내기",
       "paste": "붙여넣기",
       "photo": "사진",
+      "takePhoto": "사진 찍기",
       "file": "파일",
       "desktopWidth": "데스크톱 너비",
       "phoneWidth": "휴대폰 너비",

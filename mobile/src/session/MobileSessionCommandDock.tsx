@@ -26,6 +26,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { useMediaPicker } from '../platform/media-picking/media-picker'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -51,6 +52,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const { canTakePhoto } = useMediaPicker()
   const {
     insets,
     dictationMode,
@@ -93,6 +95,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
           buttonStyle={inputStyles.controlButton}
           disabledButtonStyle={inputStyles.disabled}
           onAttachImage={() => void attachImage('library')}
+          onTakePhoto={canTakePhoto ? () => void attachImage('camera') : undefined}
           onAttachFile={() => void attachImage('files')}
           onDismissKeyboard={controller.dismissSoftwareKeyboard}
         />

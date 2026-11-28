@@ -49,6 +49,9 @@ export const mediaPickResultSchema = z.strictObject({
   items: z.array(mediaItemSchema).max(BRIDGE_MEDIA_MAX_LIVE_HANDLES)
 })
 
+// A verb of its own rather than a pick source: older shells' strict source enum would refuse 'camera', while a missing grant lets the page hide the option.
+export const mediaCameraParamsSchema = z.strictObject({})
+
 export const mediaReadParamsSchema = z.strictObject({
   handle: handleSchema,
   offset: byteOffsetSchema,

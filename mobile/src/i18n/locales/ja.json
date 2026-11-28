@@ -753,7 +753,8 @@
       "attachFailed": "添付に失敗しました。",
       "disconnected": "添付に失敗しました（接続切断）。",
       "imageTooLarge": "画像が大きすぎて添付できません。",
-      "permissionDenied": "写真へのアクセスが拒否されました。"
+      "permissionDenied": "写真へのアクセスが拒否されました。",
+      "cameraPermissionDenied": "カメラへのアクセスが拒否されました。"
     },
     "textAttachmentPreview": {
       "unreadableReply": "添付ファイルの応答を読み取れません。もう一度お試しください。",
@@ -3200,6 +3201,7 @@
       "commands": "コマンド",
       "files": "ファイル",
       "photos": "写真",
+      "takePhoto": "写真を撮る",
       "skills": "スキル",
       "workspaceFile": "ワークスペースファイル"
     },
@@ -3470,7 +3472,8 @@
       "attachFailed": "添付に失敗しました。",
       "disconnected": "添付に失敗しました（切断済み）。",
       "imageTooLarge": "画像が大きすぎるため添付できません。",
-      "permissionDenied": "写真へのアクセスが拒否されました。"
+      "permissionDenied": "写真へのアクセスが拒否されました。",
+      "cameraPermissionDenied": "カメラへのアクセスが拒否されました。"
     },
     "useMarkdownActions": {
       "copyFailed": "コピーできませんでした",
@@ -3647,6 +3650,7 @@
       "sendKey": "{{label}}を送信",
       "paste": "貼り付け",
       "photo": "写真",
+      "takePhoto": "写真を撮る",
       "file": "ファイル",
       "desktopWidth": "デスクトップ幅",
       "phoneWidth": "スマートフォン幅",
