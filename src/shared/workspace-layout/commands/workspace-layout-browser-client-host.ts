@@ -4,7 +4,7 @@ import { applied, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf } from '../workspace-layout-command-types'
 import { withWorkspace } from './workspace-layout-removal'
 
-/** A desktop re-adopting its own tab refreshes when it last hosted it, nothing else. */
+/** A desktop re-adopting its own tab refreshes when it last hosted it and the pairing it came by. */
 export function withRefreshedClientHost(
   repeat: Extract<Applied, { ok: true }>,
   key: string,
@@ -22,7 +22,15 @@ export function withRefreshedClientHost(
       ...workspace,
       browserTabs: (workspace.browserTabs ?? []).map((entry) =>
         entry === record
-          ? { ...entry, clientHost: { ...saved, savedAt: clientHost.savedAt } }
+          ? {
+              ...entry,
+              clientHost: {
+                ...saved,
+                savedAt: clientHost.savedAt,
+                // Re-paired, the desktop comes by a new device id: unpairing that one must drop the tab.
+                ...(clientHost.pairedDeviceId ? { pairedDeviceId: clientHost.pairedDeviceId } : {})
+              }
+            }
           : entry
       )
     }),

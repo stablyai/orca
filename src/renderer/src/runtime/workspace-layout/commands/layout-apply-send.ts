@@ -90,7 +90,8 @@ export type WindowLayoutCommand =
       profileId: string | null
       sessionPartition: string | null
     })
-  | { type: 'openBrowserPage' | 'closeBrowserPage'; browserTabId: string; pageId: string }
+  | { type: 'openBrowserPage'; browserTabId: string; pageId: string }
+  | { type: 'closeBrowserPage'; browserTabId: string; pageId: string }
   | Omit<CommandOf<'replaceTabContent'>, 'workspace'>
   | {
       type: 'setBrowserTabProfile'

@@ -1,132 +1,195 @@
-import { randomUUID } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ServeBrowserTabs } from '../headless/serve-browser-tabs'
-import { forgetPairedDeviceBrowserTabs } from './client-hosted-browser-tab-records'
+// A windowless server's tab records for pages paired desktops run: an unpaired desktop's, and ones no
+// desktop came back for, are removed, and stay removed after a restart.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS } from '../../../../shared/workspace-session/client-hosted-browser-page-record'
+import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { Store } from '../../../persistence/loading-store/store'
+import {
+  closeTrackedTopologyStores,
+  emptyTerminalSessionProfile,
+  FIXTURE_GIT_WORKTREE_ID as WT,
+  openTopologyStore,
+  reopenTopologyStore
+} from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { OrcaRuntimeRpcServer } from '../../rpc/server/runtime-rpc'
+import { dropUnhostedClientBrowserTabs } from './client-hosted-browser-tab-records'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
+vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../ssh/config/ssh-config-parser', () => ({
+  loadUserSshConfig: () => ({ hosts: [] }),
+  sshConfigHostsToTargets: () => []
+}))
 
-const WT = 'repo-1::/work/one'
+const directories: string[] = []
 
-/** A windowless server's saved partition, written through main's real layout commands. */
-function windowlessServer() {
-  let session: WorkspaceSessionState = {
-    activeRepoId: null,
-    activeWorktreeId: null,
-    activeTabId: null,
-    tabsByWorktree: {},
-    terminalLayoutsByTabId: {}
+afterEach(async () => {
+  await closeTrackedTopologyStores()
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
   }
-  const apply = async (command: LayoutCommand) => {
-    const loaded = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
-    const outcome = applyLayoutCommand(loaded.layout, command, {
-      mintId: randomUUID,
-      mintLeafId: randomUUID,
-      now: Date.now
-    })
-    if (outcome.ok) {
-      session = saveWorkspaceLayout({ ...loaded, layout: outcome.model })
-      return { ok: true as const, result: outcome.result }
-    }
-    return outcome
-  }
-  const serveBrowserTabs = new ServeBrowserTabs({
-    backend: () => null,
-    windowless: () => true,
-    livePageIds: () => new Set(),
-    savedWorktreeIds: () => [WT],
-    session: () => session,
-    hostId: () => LOCAL_EXECUTION_HOST_ID,
-    save: (_worktreeId, next) => {
-      session = next
-    },
-    applyLayout: (command) => apply(command)
+})
+
+async function openServer() {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-client-hosted-tabs-'))
+  directories.push(directory)
+  const store = await openTopologyStore(directory, emptyTerminalSessionProfile())
+  return { directory, store, runtime: new OrcaRuntimeService(store) }
+}
+
+/** The saved browser tabs, as the store would load them, with the pairing each was recorded by. */
+function savedTabs(store: Store) {
+  return (store.getWorkspaceSession().browserTabsByWorktree?.[WT] ?? []).map((tab) => ({
+    id: tab.id,
+    device: tab.clientHost?.pairedDeviceId ?? null
+  }))
+}
+
+/** A desktop's own tab, opened (or re-adopted) as a paired desktop's layout.apply carries it. */
+async function openOwnTab(store: Store, tabId: string, clientHost: BrowserTabClientHost) {
+  const outcome = await store.applyLayoutCommand!({
+    type: 'openBrowserTab',
+    workspace: WT,
+    tabId,
+    browserTabId: tabId,
+    pageId: `${tabId}-page`,
+    clientHost: { ...clientHost, desktopOnly: true }
   })
-  const runtime = {
-    serveBrowserTabs,
-    retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, pageId: string) =>
-      serveBrowserTabs.closed(worktreeId, pageId)
-  }
-  const savedTabs = () =>
-    (session.browserTabsByWorktree?.[WT] ?? []).map((tab) => ({
-      id: tab.id,
-      device: tab.clientHost?.pairedDeviceId
-    }))
-  return { runtime, serveBrowserTabs, apply, savedTabs }
+  expect(outcome.ok).toBe(true)
+}
+
+/** A page a desktop runs for the server, written before it starts as the server writes it. */
+async function openClientPage(runtime: OrcaRuntimeService, pageId: string, device: string) {
+  await runtime.serveBrowserTabs.openThenStart(
+    {
+      worktreeId: WT,
+      pageId,
+      url: 'https://example.test/',
+      title: '',
+      clientHost: { browserHostClientId: `host-${device}`, pairedDeviceId: device, savedAt: 1 }
+    },
+    async () => {
+      getRuntimeBrowserPageRegistry(runtime).publishClientPage({
+        browserPageId: pageId,
+        workspaceId: WT,
+        browserProfileId: 'default',
+        executionHostKey: 'execution-host',
+        placement: {
+          kind: 'client',
+          browserHostClientId: `host-${device}`,
+          browserHostGeneration: 1,
+          pageHostGeneration: 1
+        },
+        pairedDeviceId: device,
+        url: 'https://example.test/',
+        loading: false,
+        active: false
+      })
+      return { browserPageId: pageId }
+    },
+    async () => {}
+  )
 }
 
 describe('unpairing a desktop', () => {
-  it("removes its client-hosted pages and its own tabs, and keeps another desktop's", async () => {
-    const server = windowlessServer()
-    const registry = getRuntimeBrowserPageRegistry(server.runtime)
-    // Client-hosted pages, written before their desktop starts them.
-    for (const [pageId, device] of [
-      ['page-a', 'device-a'],
-      ['page-b', 'device-b']
-    ] as const) {
-      await server.serveBrowserTabs.openThenStart(
-        {
-          worktreeId: WT,
-          pageId,
-          url: 'https://example.test/',
-          title: '',
-          clientHost: { browserHostClientId: `host-${device}`, pairedDeviceId: device, savedAt: 1 }
-        },
-        async () => {
-          registry.publishClientPage({
-            browserPageId: pageId,
-            workspaceId: WT,
-            browserProfileId: 'default',
-            executionHostKey: 'execution-host',
-            placement: {
-              kind: 'client',
-              browserHostClientId: `host-${device}`,
-              browserHostGeneration: 1,
-              pageHostGeneration: 1
-            },
-            pairedDeviceId: device,
-            url: 'https://example.test/',
-            loading: false,
-            active: false
-          })
-          return { browserPageId: pageId }
-        },
-        async () => {}
-      )
-    }
-    // Desktop A's own tab, which the server never opened.
-    await server.apply({
-      type: 'openBrowserTab',
-      workspace: WT,
-      tabId: 'own-tab-a',
-      browserTabId: 'own-tab-a',
-      pageId: 'own-page-a',
-      clientHost: {
-        browserHostClientId: 'host-device-a',
-        pairedDeviceId: 'device-a',
-        desktopOnly: true,
-        savedAt: 1
-      }
+  it('removes its pages and its own tabs, re-adopted under a new pairing too, and keeps the other desktop’s', async () => {
+    const { directory, store, runtime } = await openServer()
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-client-hosted-tabs-rpc-'))
+    directories.push(userDataPath)
+    const rpc = new OrcaRuntimeRpcServer({
+      runtime,
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0
     })
-    expect(server.savedTabs()).toEqual([
-      { id: 'page-a', device: 'device-a' },
-      { id: 'page-b', device: 'device-b' },
-      { id: 'own-tab-a', device: 'device-a' }
-    ])
+    await rpc.start()
+    try {
+      const pair = (name: string) => {
+        const made = rpc.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name })
+        if (!made.available) {
+          throw new Error('WebSocket pairing unavailable')
+        }
+        // Seen, as a scanned link is: an unscanned one is handed out again.
+        rpc.getDeviceRegistry()!.updateLastSeen(made.deviceId)
+        return made.deviceId
+      }
+      const [firstA, b] = [pair('Desktop A'), pair('Desktop B')]
+      await openOwnTab(store, 'own-a', {
+        browserHostClientId: 'host-a',
+        pairedDeviceId: firstA,
+        savedAt: 1
+      })
+      await openOwnTab(store, 'own-b', {
+        browserHostClientId: 'host-b',
+        pairedDeviceId: b,
+        savedAt: 1
+      })
+      // Desktop A pairs again: its re-adoption carries the new pairing.
+      const a = pair('Desktop A again')
+      await openOwnTab(store, 'own-a', {
+        browserHostClientId: 'host-a',
+        pairedDeviceId: a,
+        savedAt: 2
+      })
+      await openClientPage(runtime, 'page-a', a)
+      await openClientPage(runtime, 'page-b', b)
+      expect(savedTabs(store)).toEqual([
+        { id: 'own-a', device: a },
+        { id: 'own-b', device: b },
+        { id: 'page-a', device: a },
+        { id: 'page-b', device: b }
+      ])
 
-    forgetPairedDeviceBrowserTabs(server.runtime, 'device-a')
-    await vi.waitFor(() =>
-      expect(server.savedTabs()).toEqual([{ id: 'page-b', device: 'device-b' }])
-    )
-    expect(registry.listPages().map((page) => page.browserPageId)).toEqual(['page-b'])
+      expect(rpc.revokeRuntimeAccess(a)).toBe(true)
+      const kept = [
+        { id: 'own-b', device: b },
+        { id: 'page-b', device: b }
+      ]
+      await vi.waitFor(() => expect(savedTabs(store)).toEqual(kept))
+      await runtime.serveBrowserTabs.closesSettled()
+      expect(
+        getRuntimeBrowserPageRegistry(runtime)
+          .listPages()
+          .map((page) => page.browserPageId)
+      ).toEqual(['page-b'])
+      expect(savedTabs(await reopenTopologyStore(store, directory))).toEqual(kept)
+    } finally {
+      await rpc.stop()
+    }
+  })
+})
+
+describe('the startup sweep', () => {
+  it('drops pages no desktop runs and own tabs not re-adopted in time, and the drop is saved', async () => {
+    const { directory, store, runtime } = await openServer()
+    const now = Date.now()
+    await openOwnTab(store, 'own-fresh', {
+      browserHostClientId: 'host-a',
+      pairedDeviceId: 'a',
+      savedAt: now
+    })
+    await openOwnTab(store, 'own-stale', {
+      browserHostClientId: 'host-b',
+      pairedDeviceId: 'b',
+      savedAt: now - CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS - 1
+    })
+    await openClientPage(runtime, 'page-a', 'a')
+    // Restarted: no desktop has published its page again yet, and none ever will for this one.
+    const restarted = await reopenTopologyStore(store, directory)
+    const runtimeAfter = new OrcaRuntimeService(restarted)
+
+    dropUnhostedClientBrowserTabs(runtimeAfter, now)
+    await runtimeAfter.serveBrowserTabs.closesSettled()
+
+    const kept = [{ id: 'own-fresh', device: 'a' }]
+    expect(savedTabs(restarted)).toEqual(kept)
+    expect(savedTabs(await reopenTopologyStore(restarted, directory))).toEqual(kept)
   })
 })

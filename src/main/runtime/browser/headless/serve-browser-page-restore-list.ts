@@ -70,7 +70,8 @@ export function savedPagesInProfile(
 ): { worktreeId: string; pageId: string; tabId: string }[] {
   return saved.flatMap(({ worktreeId, session }) =>
     (session.browserTabsByWorktree?.[worktreeId] ?? [])
-      .filter((tab) => tab.sessionProfileId === profileId)
+      // A desktop-hosted tab's page runs in that desktop's webview, never in this host's profile.
+      .filter((tab) => tab.sessionProfileId === profileId && !tab.clientHost)
       .flatMap((tab) =>
         (session.browserPagesByWorkspace?.[tab.id] ?? [])
           .filter((page) => !page.docLocation && !page.remoteBrowserPageId)
@@ -79,12 +80,12 @@ export function savedPagesInProfile(
   )
 }
 
-/** Profiles that saved tabs name. */
+/** Profiles that this host's saved tabs name. */
 export function savedTabProfileIds(saved: readonly SavedPartition[]): Set<string> {
   return new Set(
     saved.flatMap(({ worktreeId, session }) =>
       (session.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) =>
-        tab.sessionProfileId ? [tab.sessionProfileId] : []
+        tab.sessionProfileId && !tab.clientHost ? [tab.sessionProfileId] : []
       )
     )
   )

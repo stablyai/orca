@@ -3,12 +3,16 @@
 import type { AppState } from '@/store/types'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
+import { areDesktopPages } from './desktop-own-browser-tab'
 
 /** One desktop tab handed to the server: the commands that write it, and the ids that show it here. */
 export type DesktopTabHandover = {
   tabId: string
   entityId: string
+  /** Sent in order, each once the one before was applied. */
   commands: WindowLayoutCommand[]
+  /** How the server closes it again: a browser tab by layout, an editor tab as a session tab. */
+  closesByLayout?: true
 }
 
 /**
@@ -34,15 +38,12 @@ export function desktopOnlyBrowserHandovers(
       (entry) => entry.id === tab?.entityId
     )
     const pages = browserTab ? (state.browserPagesByWorkspace[browserTab.id] ?? []) : []
-    const local = pages.every(
-      (page) =>
-        !state.remoteBrowserPageHandlesByPageId[page.id] && !page.browserRuntimeEnvironmentId
-    )
+    const local = areDesktopPages(state, pages)
     const record = records.get(browserTab?.id ?? '')
     const ours =
       record?.clientHost?.desktopOnly === true &&
       record.clientHost.browserHostClientId === ownHostClientId
-    if (!tab || !browserTab || pages.length === 0 || !local || (listed.has(tab.id) && !ours)) {
+    if (!tab || !browserTab || !local || (listed.has(tab.id) && !ours)) {
       return []
     }
     const [first, ...rest] = pages
@@ -73,14 +74,16 @@ export function desktopOnlyBrowserHandovers(
               savedAt: Date.now()
             }
           },
-          ...(ours
-            ? []
-            : rest.map((page): WindowLayoutCommand => ({
-                type: 'openBrowserPage',
-                browserTabId: browserTab.id,
-                pageId: page.id
-              })))
-        ]
+          // A tab the server holds keeps its pages; one added since it was handed over goes too.
+          ...rest
+            .filter((page) => !record?.pageIds?.includes(page.id))
+            .map((page): WindowLayoutCommand => ({
+              type: 'openBrowserPage',
+              browserTabId: browserTab.id,
+              pageId: page.id
+            }))
+        ],
+        closesByLayout: true
       }
     ]
   })

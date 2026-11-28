@@ -15,6 +15,41 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
+type HandedOver = Pick<DesktopTabHandover, 'tabId' | 'entityId' | 'closesByLayout'>
+
+/** Sends each command once the one before was applied; answers with the first refusal, else the last reply. */
+function sendInOrder(
+  environmentId: string,
+  key: string,
+  commands: readonly WindowLayoutCommand[],
+  answer: (reply: LayoutApplyReply | null) => void
+): void {
+  const [command, ...rest] = commands
+  if (!command) {
+    return
+  }
+  sendToServerMain(environmentId, key, command, (reply) =>
+    reply?.ok && rest.length > 0 ? sendInOrder(environmentId, key, rest, answer) : answer(reply)
+  )
+}
+
+/** Closes a handed-over tab on the server; true when it is gone there. */
+function closeServerTab(environmentId: string, key: string, tab: HandedOver): Promise<boolean> {
+  if (!tab.closesByLayout) {
+    return closeWebRuntimeSessionTab({
+      worktreeId: key,
+      tabId: tab.tabId,
+      environmentId,
+      reason: 'user'
+    }).then((outcome) => outcome !== 'failed')
+  }
+  // A desktop's own browser tab is a layout tab there, with no session row to close.
+  return new Promise((resolve) =>
+    sendToServerMain(environmentId, key, { type: 'closeTabs', tabIds: [tab.tabId] }, (reply) =>
+      resolve(reply?.ok === true || reply?.code === 'tab_not_found')
+    )
+  )
+}
 
 /** This desktop's editor tabs and own browser tabs, as server writes. */
 function desktopOnlyHandovers(
@@ -98,8 +133,8 @@ export function createServerEditorHandover(options: {
   /** A workspace's hand-overs all answered: it may gate now. */
   onAnswered: () => void
 }): ServerEditorHandover {
-  /** Per workspace: each handed-over tab's id and this desktop's file id for it. */
-  const handedOver = new Map<string, Map<string, string>>()
+  /** Per workspace: each handed-over tab, by its id. */
+  const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
   let closed = false
@@ -115,19 +150,14 @@ export function createServerEditorHandover(options: {
   }
 
   /** The server holds a tab the user closed meanwhile: its close goes there too. */
-  const closeOnServer = (key: string, tabId: string): void => {
-    void closeWebRuntimeSessionTab({
-      worktreeId: key,
-      tabId,
-      environmentId: options.environmentId,
-      reason: 'user'
-    }).then((outcome) => {
+  const closeOnServer = (key: string, tab: HandedOver): void => {
+    void closeServerTab(options.environmentId, key, tab).then((ok) => {
       if (closed) {
         return
       }
-      if (outcome === 'failed') {
+      if (!ok) {
         // A gate now would draw the server's copy back; an undelivered close replays meanwhile.
-        console.warn('[layout-owner] a closed editor tab could not be closed on the server')
+        console.warn('[layout-owner] a closed tab could not be closed on the server')
         notGateable.add(key)
       }
       answered(key)
@@ -141,12 +171,12 @@ export function createServerEditorHandover(options: {
         return
       }
       if (reply?.ok && !showsDesktopTab(options.getState(), key, open)) {
-        closeOnServer(key, open.tabId)
+        closeOnServer(key, open)
         return
       }
       if (reply?.ok) {
-        const tabs = handedOver.get(key) ?? new Map<string, string>()
-        handedOver.set(key, tabs.set(open.tabId, open.entityId))
+        const tabs = handedOver.get(key) ?? new Map<string, HandedOver>()
+        handedOver.set(key, tabs.set(open.tabId, open))
       } else {
         console.warn('[layout-owner] a tab stays on this desktop:', reply?.code ?? 'call_failed')
         notGateable.add(key)
@@ -166,24 +196,19 @@ export function createServerEditorHandover(options: {
         (open) => !tabs?.has(open.tabId)
       )
       // Handed over, then closed here before the gate: the server's frames would draw it back.
-      const closedSince = [...(tabs ?? [])].flatMap(([tabId, entityId]) =>
-        showsDesktopTab(state, key, { tabId, entityId }) ? [] : [tabId]
+      const closedSince = [...(tabs?.values() ?? [])].filter(
+        (tab) => !showsDesktopTab(state, key, tab)
       )
       if (opens.length === 0 && closedSince.length === 0) {
         return true
       }
-      waiting.set(
-        key,
-        opens.reduce((count, open) => count + open.commands.length, 0) + closedSince.length
-      )
-      for (const tabId of closedSince) {
-        tabs?.delete(tabId)
-        closeOnServer(key, tabId)
+      waiting.set(key, opens.length + closedSince.length)
+      for (const tab of closedSince) {
+        tabs?.delete(tab.tabId)
+        closeOnServer(key, tab)
       }
       for (const open of opens) {
-        for (const command of open.commands) {
-          sendToServerMain(options.environmentId, key, command, answer(key, open))
-        }
+        sendInOrder(options.environmentId, key, open.commands, answer(key, open))
       }
       return false
     },

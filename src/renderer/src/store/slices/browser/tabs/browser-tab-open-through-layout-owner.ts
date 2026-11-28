@@ -41,7 +41,7 @@ export function openBrowserTabThroughLayoutOwner(
   }
   const activate = options?.activate ?? true
   // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab (L315).
-  const hostClientId = page.browserRuntimeEnvironmentId ? null : readBrowserClientHostId()
+  const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
     worktreeId,
     entityId: browserTab.id,
