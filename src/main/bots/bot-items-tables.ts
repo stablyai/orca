@@ -30,6 +30,8 @@ export class BotItemsTables {
   private action: number | null = null
   /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
   private pendingAsks: PendingWaitingAsk[] | null = null
+  /** A read snapshot that rolls back is open: reads in it don't keep waiting asks either. */
+  protected snapshot = false
   private keeps: boolean | null = null
 
   constructor(
@@ -166,7 +168,9 @@ export class BotItemsTables {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
+    // A snapshot's keeps go to a list nobody saves: its rollback would undo them anyway.
+    const deferTo = this.pendingAsks ?? (this.snapshot ? [] : null)
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), deferTo)
   }
 
   /** The owning bot's question a Needs you item waits on, as a withdraw names it: the waiting

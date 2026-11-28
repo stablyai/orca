@@ -346,14 +346,21 @@ export class BotItemsReads extends BotItemsTables {
     rows: ReturnType<BotItemsReads['viewRows']>
     events: BotItemEventRecord[]
   } {
+    // The open ask is kept before the snapshot, so the read inside it (rolled back) never writes.
+    const item = this.get(uid)
+    if (item) {
+      this.openAskOf(item)
+    }
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
+    this.snapshot = true
     try {
       return {
         rows: this.viewRows([uid], false, BOT_ITEM_OWNER_VIEWER, true),
         events: this.events(uid, afterId, limit)
       }
     } finally {
+      this.snapshot = false
       this.db.exec('ROLLBACK')
     }
   }

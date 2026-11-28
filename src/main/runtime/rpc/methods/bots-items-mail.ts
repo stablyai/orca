@@ -108,9 +108,14 @@ async function claimItemMailUploads(
 const notedSelfEchoes = new WeakMap<object, Set<number>>()
 
 /** Every change is this bot's own, from another of its chats, so that chat only notes it. A
- *  reassignment is no echo, nor is a withdrawn question: the work it held waits in the item's
- *  chat, which wakes for it. */
-export function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
+ *  reassignment is no echo. Nor is a withdrawn question, since the work it held waits in the item's
+ *  chat, which wakes for it; unless that mail lands (`landsIn`, a chat root) in the very chat that
+ *  withdrew it. */
+export function isSameBotSelfEcho(
+  botId: string,
+  changes: BotItemMail['changes'],
+  landsIn?: string
+): boolean {
   return (
     changes.length > 0 &&
     changes.every(
@@ -118,7 +123,7 @@ export function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']
         event.kind !== 'reassigned' &&
         event.actor.kind === 'bot' &&
         event.actor.botId === botId &&
-        event.data.cause !== 'withdrawn'
+        (event.data.cause !== 'withdrawn' || event.actor.chatId === landsIn)
     )
   )
 }
@@ -148,8 +153,12 @@ export async function sendBotItemMail(
   if (!mail || !bot) {
     return true
   }
-  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  // Where it lands decides whether a withdrawal is news there: its item's chat may fall back to the
+  // Home Chat that withdrew it.
+  const withdrawn = owed.changes.some(({ event }) => event.data.cause === 'withdrawn')
+  const landsIn = withdrawn ? runtime.botItems.chatRootOf(sessionId) : undefined
+  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes, landsIn)
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
