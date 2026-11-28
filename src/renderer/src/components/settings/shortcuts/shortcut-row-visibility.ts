@@ -68,7 +68,8 @@ export function buildShortcutRowVisibility(
           terminalStatus: getShortcutTerminalStatus(
             item,
             options.terminalShortcutPolicy,
-            effective.length > 0,
+            effective.length > 0 &&
+              (options.agentDashboardEnabled || item.id !== 'dashboard.toggle'),
             t
           )
         }
