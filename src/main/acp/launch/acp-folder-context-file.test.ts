@@ -13,14 +13,14 @@ import {
 } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   removeFolderContextFile,
   writeFolderContextFile,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
-import { acquireFolderContextSlotChainResolved } from './acp-folder-context-slots'
+import { acquireFolderContextSlotChainResolved, folderChainDirs } from './acp-folder-context-slots'
 
 // Runs once right after the next read of the context file, as a user's editor saving meanwhile.
 let saveAfterNextRead: (() => Promise<void>) | null = null
@@ -421,6 +421,36 @@ it.each([
 // The production entry point takes a realpath-resolved cwd; tests resolve theirs the same way.
 const acquireChain = async (cwd: string, path: string, signal?: AbortSignal) =>
   acquireFolderContextSlotChainResolved(await realpath(cwd), path, signal)
+
+describe('folderChainDirs', () => {
+  it('walks ancestors to the root, dedupes extras, and orders deepest-first by total order', () => {
+    const nested = join(dir, 'a', 'b')
+    const chain = folderChainDirs(nested, [dir, join(dir, 'vibe-home')])
+    expect(chain[0]).toBe(nested)
+    expect(chain).toContain(dir)
+    expect(chain).toContain(join(dir, 'vibe-home'))
+    // dir appears once even though passed as an extra and as an ancestor.
+    expect(chain.filter((entry) => entry === dir)).toHaveLength(1)
+    // The chain reaches the filesystem root, which is last.
+    const last = chain.at(-1)
+    expect(last !== undefined && dirname(last)).toBe(last)
+    for (let i = 1; i < chain.length; i++) {
+      expect(chain[i].split(/[\\/]/).filter(Boolean).length).toBeLessThanOrEqual(
+        chain[i - 1].split(/[\\/]/).filter(Boolean).length
+      )
+    }
+    // NFC vs NFD variants are distinct strings and must order by code units, never compare equal.
+    const nfc = join(dir, 'caf\u00e9')
+    const nfd = join(dir, 'cafe\u0301')
+    const withVariants = folderChainDirs(nested, [nfc, nfd])
+    const sorted = [...withVariants].sort(
+      (a, b) =>
+        b.split(/[\\/]/).filter(Boolean).length - a.split(/[\\/]/).filter(Boolean).length ||
+        (a < b ? -1 : a > b ? 1 : 0)
+    )
+    expect(withVariants).toEqual(sorted)
+  })
+})
 
 describe('folder context slots', () => {
   it('serializes slots for one file until the holder releases', async () => {

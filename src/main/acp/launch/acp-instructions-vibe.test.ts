@@ -93,3 +93,23 @@ it('an abort mid-write holds the slot until the detached write settles, then cle
   const undo = await secondPromise
   await undo()
 })
+
+it('refuses the open when the placement lost every race to a concurrent saver', async () => {
+  let resolveWrite!: (value: 'published' | 'untouched' | 'raced') => void
+  const gate = {
+    promise: new Promise<'published' | 'untouched' | 'raced'>((resolve) => {
+      resolveWrite = resolve
+    }),
+    resolve: (value: 'published' | 'untouched' | 'raced') => resolveWrite(value),
+    started: false
+  }
+  mocks.gate = gate
+  const launch = await launchFor('rules')
+  const hookPromise = launch.aroundSessionOpen!(dir)
+  for (let attempt = 0; attempt < 100 && !gate.started; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  expect(gate.started).toBe(true)
+  resolveWrite('raced')
+  await expect(hookPromise).rejects.toThrow('save landed on every pass')
+})

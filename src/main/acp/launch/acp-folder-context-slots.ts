@@ -26,9 +26,14 @@ async function slotForTarget(target: string): Promise<() => void> {
 
 const depthOf = (dir: string): number => dir.split(/[\\/]/).filter(Boolean).length
 
+// Byte-wise, not localeCompare: that returns 0 for canonically equivalent but distinct strings
+// (NFC vs NFD), which would leave same-depth slots ordered by insertion order and allow ABBA.
+const comparePaths = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 /** The folders whose `path` file an agent may read at open, deepest first: `realCwd`'s
  *  ancestors up to the filesystem root plus any `extraDirs` (e.g. a resolved $VIBE_HOME),
- *  deduped. Deepest-first is a global lock order, so concurrent chains cannot deadlock. */
+ *  deduped. Deepest-first with a total-order tie-break is a global lock order, so concurrent
+ *  chains cannot deadlock. */
 export function folderChainDirs(realCwd: string, extraDirs: readonly string[] = []): string[] {
   const dirs = new Set<string>(extraDirs)
   for (let dir = realCwd; ; dir = dirname(dir)) {
@@ -37,7 +42,7 @@ export function folderChainDirs(realCwd: string, extraDirs: readonly string[] = 
       break
     }
   }
-  return [...dirs].sort((a, b) => depthOf(b) - depthOf(a) || a.localeCompare(b))
+  return [...dirs].sort((a, b) => depthOf(b) - depthOf(a) || comparePaths(a, b))
 }
 
 /** Serializes a folder-context file across every folder in `folderChainDirs`: holds the slot
