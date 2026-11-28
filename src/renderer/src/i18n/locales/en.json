@@ -15197,7 +15197,8 @@
         "accountsPaneActionErrors": {
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
-          "claudeSignInFailed": "Claude sign-in failed. Please try again."
+          "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+          "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
         "StatusBarUsageFormatSetting": {
           "reset": "Reset",
