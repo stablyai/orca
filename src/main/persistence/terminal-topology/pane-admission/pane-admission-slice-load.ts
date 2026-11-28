@@ -57,11 +57,13 @@ const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
 
 /** A workspace's refs, kept while the records they came from are the same objects (writes replace what they change). */
 type RefsMemo = { inputs: readonly unknown[]; refs: Set<string> | null }
-const refsMemo = new Map<string, RefsMemo>()
+/** Keyed on a workspace's own records, so a deleted workspace's entry goes with them. */
+const refsMemo = new WeakMap<object, RefsMemo>()
 
 function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
   const rows = session.tabsByWorktree?.[key]
   const inputs = [
+    key,
     rows,
     session.unifiedTabs?.[key],
     session.tabGroups?.[key],
@@ -69,7 +71,11 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
     session.browserTabsByWorktree?.[key],
     ...(rows ?? []).map((row) => session.terminalLayoutsByTabId?.[row.id])
   ]
-  const memo = refsMemo.get(key)
+  const owner = inputs.find((input): input is object => typeof input === 'object' && !!input)
+  if (!owner) {
+    return workspaceRefs(session, key)
+  }
+  const memo = refsMemo.get(owner)
   if (
     memo &&
     memo.inputs.length === inputs.length &&
@@ -78,7 +84,7 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
     return memo.refs
   }
   const refs = workspaceRefs(session, key)
-  refsMemo.set(key, { inputs, refs })
+  refsMemo.set(owner, { inputs, refs })
   return refs
 }
 
