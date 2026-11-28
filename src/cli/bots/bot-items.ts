@@ -195,6 +195,14 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('force') ? { force: true } : {})
     })
   },
+  'bot item ask withdraw': async (ctx) => {
+    const { flags, cwd } = ctx
+    await write(ctx, 'bots.items.withdrawAsk', {
+      item: itemId(flags),
+      ask: getRequiredStringFlag(flags, 'ask'),
+      reason: await readTextOrFileFlag(flags, cwd, 'reason', true)
+    })
+  },
   'bot item link': async (ctx) => {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),

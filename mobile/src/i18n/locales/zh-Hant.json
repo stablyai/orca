@@ -6728,7 +6728,8 @@
         "retry": "重試",
         "discard": "放棄",
         "mayHaveArrived": "可能已送達。",
-        "replyingTo": "回覆：{{question}}。前往該問題"
+        "replyingTo": "回覆：{{question}}。前往該問題",
+        "withdrew": "撤回了問題"
       },
       "comment": {
         "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",
@@ -6854,6 +6855,7 @@
         "replaced": "代理程式提出了新問題。請先閱讀，再回覆。",
         "replacedByNewer": "已由較新的問題取代",
         "skipped": "已略過",
+        "withdrawn": "已撤回",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張照片。請移除一些後再試一次。",
         "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請移除一些後再試一次。",
         "heldTextLimit": "你的回答會作為一則留言送出，一則留言最多 {{max}} 個字元。請縮短某則回答後再試一次。"

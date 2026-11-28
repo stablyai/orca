@@ -1,6 +1,11 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  type BotItemActor,
+  type BotItemLinkKind,
+  type BotItemStatus
+} from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -312,15 +317,25 @@ export class BotItemsReads extends BotItemsTables {
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
-    viewer = BOT_ITEM_OWNER_VIEWER
-  ): BotItemViewRows {
-    return readBotItemViewRows(
+    viewer = BOT_ITEM_OWNER_VIEWER,
+    /** Also each Needs you item's open ask, as a withdraw names it: for `bot item show`. */
+    withOpenAsks = false
+  ): BotItemViewRows & { openAsks: Record<string, string> } {
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       (item) => this.waitingAsk(item),
       withWaitingAsks,
       viewer
     )
+    const openAsks: Record<string, string> = {}
+    for (const item of withOpenAsks ? rows.items : []) {
+      const ask = this.openAskOf(item)
+      if (ask !== null) {
+        openAsks[item.uid] = botItemEventId(ask)
+      }
+    }
+    return { ...rows, openAsks }
   }
 
   showRows(
@@ -334,7 +349,10 @@ export class BotItemsReads extends BotItemsTables {
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
     try {
-      return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
+      return {
+        rows: this.viewRows([uid], false, BOT_ITEM_OWNER_VIEWER, true),
+        events: this.events(uid, afterId, limit)
+      }
     } finally {
       this.db.exec('ROLLBACK')
     }

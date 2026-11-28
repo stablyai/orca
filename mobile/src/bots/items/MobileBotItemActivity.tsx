@@ -101,6 +101,15 @@ function EventLine({ event, item, viewer }: EventLineProps) {
     }
     case 'status': {
       const note = str(data.note)
+      if (data.cause === 'withdrawn') {
+        return (
+          <Text style={styles.line}>
+            <Text style={styles.actor}>{by}</Text>{' '}
+            {t('bots.items.activity.withdrew', 'withdrew the question')}
+            {note ? `: ${note}` : null}
+          </Text>
+        )
+      }
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       return (

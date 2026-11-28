@@ -1,5 +1,6 @@
-// A bot takes back its open question by the ask id `orca bot item show` prints: only that question,
-// only while it is still open, with one plain reason; the item's own chat wakes to pick its work up.
+// A bot takes back its open question by the ask id `orca bot item show` prints: only that
+// question, only while it is still open, with one plain reason; the item's own chat wakes to pick
+// its work up.
 import { afterEach, expect, it } from 'vitest'
 import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
 import { botItemEventId } from '../../shared/bots/bot-items'
@@ -141,7 +142,7 @@ it('lets whichever lands first win between an owner answer and a withdraw', () =
   )
   expect(last(answered).data).toMatchObject({ cause: 'answer' })
 
-  // Withdrawn first: the owner's late quick reply posts as their comment; the item stays In progress.
+  // Withdrawn first: the owner's late quick reply posts as their comment; it stays In progress.
   const withdrawn = item()
   const withdrawnAsk = ask(withdrawn)
   store.withdrawAsk(withdrawn, withdrawnAsk, REASON, THREAD, NOW + MIN)

@@ -165,6 +165,13 @@ function EventBody({
         </>
       )
     case 'status': {
+      if (data.cause === 'withdrawn') {
+        return (
+          <>
+            {by} {t('bots.items.activity.withdrew', 'withdrew the question')}
+          </>
+        )
+      }
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)
