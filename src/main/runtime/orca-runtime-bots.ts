@@ -1,4 +1,3 @@
-import { CONNECTOR_SLACK_PRESENTATION_FEATURE } from '../../shared/connectors/slack-answer-presentation'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
@@ -262,8 +261,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({
         store,
-        slackAnswersAvailable: () =>
-          this.connectorCloud?.cloudFeatures()?.has(CONNECTOR_SLACK_PRESENTATION_FEATURE) === true,
+        cloudFeatures: () => this.connectorCloud?.cloudFeatures(),
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),

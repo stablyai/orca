@@ -1,4 +1,6 @@
 import { botSlackAnswerGuidance, slackAnswerRoute } from './bot-slack-answer-guidance'
+import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_SLACK_PRESENTATION_FEATURE } from '../../shared/connectors/slack-answer-presentation'
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -48,7 +50,7 @@ export type WiredBot = Bot
 export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
   store: () => { getBots?: () => readonly Bot[]; getRepos: () => readonly Repo[] }
-  slackAnswersAvailable?: () => boolean
+  cloudFeatures?: () => ReadonlySet<string> | null | undefined
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -248,11 +250,16 @@ export function botStructuredSessionWiring(deps: {
       ...turnContext,
       plan: async (sessionId, message, held) => {
         const plan = await turnContext.plan(sessionId, message, held)
-        const route = deps.slackAnswersAvailable?.() ? slackAnswerRoute(message) : null
+        const features = deps.cloudFeatures?.()
+        const route = features?.has(CONNECTOR_SLACK_PRESENTATION_FEATURE)
+          ? slackAnswerRoute(message)
+          : null
         if (!route) {
           return plan
         }
-        const guidance = botSlackAnswerGuidance(route)
+        const guidance = botSlackAnswerGuidance(
+          route === 'thread' && features?.has(CONNECTOR_REPLIES_OUTBOX_FEATURE) === true
+        )
         return plan
           ? { ...plan, text: [plan.text, guidance].filter(Boolean).join('\n\n') }
           : { text: guidance, given: () => {} }

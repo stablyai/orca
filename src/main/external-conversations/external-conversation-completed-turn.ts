@@ -25,7 +25,6 @@ function linkedSlackRunAnswer(
     link.source !== 'slack' ||
     end.news.outcome !== 'success' ||
     !words ||
-    words !== turn.turnBotProse ||
     opener?.kind !== 'message' ||
     opener.automationRun?.trigger !== 'event' ||
     opener.automationRun.event?.source !== 'slack'
@@ -33,7 +32,12 @@ function linkedSlackRunAnswer(
     return undefined
   }
   const { slackAnswer } = turn
-  return slackAnswer === null || (slackAnswer?.visual && slackAnswerText(slackAnswer) === words)
+  if (slackAnswer === null) {
+    return null
+  }
+  return words === turn.turnBotProse &&
+    slackAnswer?.visual &&
+    slackAnswerText(slackAnswer) === words
     ? slackAnswer
     : undefined
 }

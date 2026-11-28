@@ -183,7 +183,7 @@ const Presentation = lazyZodSchema(() => {
         stamps.every((stamp, index) => stamp === stamps[0]! + index * step)
       )
     },
-    { message: 'Expected unique labels and complete values on a common scale' }
+    { message: 'Expected unique labels and complete values on a common scale', abort: true }
   )
 
   return z.strictObject({

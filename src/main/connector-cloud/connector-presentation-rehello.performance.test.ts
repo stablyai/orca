@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
 import {
   CONNECTOR_SLACK_PRESENTATION_FEATURE,
   CONNECTOR_SLACK_PRESENTATION_TURN_END_FEATURE,
@@ -15,6 +16,7 @@ import {
 } from './connector-poll-client.test-fixture'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { FAKE_BOT } from './fake-connector-seam.test-fixture'
+import { withPlaceRefs } from '../automations/bot-automation-place-refs'
 
 const h = pollClientHarness()
 const presentation = SlackAnswerPresentationSchema.parse({
@@ -31,6 +33,34 @@ const presentation = SlackAnswerPresentationSchema.parse({
   }
 })
 const text = slackAnswerText(presentation)
+
+// #49372: a normalized plain post must not trigger another inventory refresh or send.
+it('does not refresh after refusal of a bot result stripped of its Slack presentation', async () => {
+  const saved = { resultsTo: { channel: 'C0123ABCD' } }
+  const { resultsTo } = await withPlaceRefs(
+    null,
+    'b1',
+    { resultsTo: { ...saved.resultsTo, ref: 'linear:workspace:issue' } },
+    saved
+  )
+  expect(resultsTo).toEqual({ channel: 'C0123ABCD', ref: 'linear:workspace:issue' })
+  if (typeof resultsTo !== 'object' || !resultsTo.ref) {
+    throw new Error('the saved result has no ref')
+  }
+  const { client } = h.startClient()
+  onTestFinished(() => client.stop())
+  await settle()
+  h.fake.requests.length = 0
+  h.fake.forced.set(CONNECTOR_ACTIONS_PATH, { status: 400, body: { error: 'invalid_request' } })
+  await expect(
+    client.postAsBot('b1', { postId: 'run-result', ref: resultsTo.ref, text, presentation })
+  ).resolves.toMatchObject({ ok: false, status: 400, error: 'invalid_request' })
+  const requests = h.fake.requestsTo(CONNECTOR_ACTIONS_PATH)
+  expect(requests[0]?.body).toMatchObject({ v: 1, args: { text, postId: 'run-result' } })
+  expect(requests[0]?.body).not.toHaveProperty('args.presentation')
+  expect(h.fake.requestsTo(CONNECTOR_PATHS.hello)).toHaveLength(0)
+  expect(requests).toHaveLength(1)
+})
 
 // #49372: mixed ingress restaged the entire bot inventory after each burst of direct rejections.
 it.each([

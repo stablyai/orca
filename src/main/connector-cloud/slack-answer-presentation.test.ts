@@ -33,6 +33,23 @@ describe.each([host, cloud])('Slack answer presentation', (contract) => {
     )
   })
 
+  it('rejects an overwide table before projecting it', () => {
+    const visual = {
+      kind: 'table',
+      title: 'Sales regions',
+      source: 'regional-sales.csv',
+      columns: [{ label: 'Region' }],
+      rows: [['East']]
+    }
+    const valid = { v: 1, text: 'East is represented.', visual }
+    expect(parse({ ...valid, visual: { ...visual, rows: [['East', 'Extra']] } }).success).toBe(
+      false
+    )
+    expect(contract.slackAnswerText(contract.SlackAnswerPresentationSchema.parse(valid))).toBe(
+      'East is represented.\n\nSales regions\nSource: regional-sales.csv\nRegion: East'
+    )
+  })
+
   it('rejects unknown destinations, unsafe strings, uneven time steps and incomplete data', () => {
     expect(parse({ ...trend, channel: 'C1234' }).success).toBe(false)
     expect(

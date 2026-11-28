@@ -63,11 +63,11 @@ export class ConnectorPostRequests {
     return sent
   }
 
-  readonly reply = (body: ConnectorReplyBody, proceed?: () => boolean) => {
+  readonly reply = (written: ConnectorReplyBody, proceed?: () => boolean) => {
+    const body = replyPresentationFor(written)
     const send = () => {
       const features = this.deps.features()
-      const eligible = replyPresentationFor(body)
-      const sent = features?.has('review') ? eligible : foldConnectorReview(eligible)
+      const sent = features?.has('review') ? body : foldConnectorReview(body)
       return postConnectorReply(
         this.deps.transport(),
         sent,
@@ -79,12 +79,13 @@ export class ConnectorPostRequests {
     return this.posted(body.presentation ? this.presented(send, proceed) : send())
   }
 
-  readonly postAsBot = (botId: string, body: ConnectorBotPostBody) => {
+  readonly postAsBot = (botId: string, written: ConnectorBotPostBody) => {
+    const body = botPostPresentationFor(written)
     const send = () =>
       postConnectorBotMessage(
         this.deps.transport(),
         botId,
-        botPostPresentationFor(body),
+        body,
         this.deps.signal,
         this.deps.random
       )

@@ -168,7 +168,7 @@ const Visual = z.discriminatedUnion('kind', [Line, Bar, Table]).refine(
       stamps.every((stamp, index) => stamp === stamps[0]! + index * step)
     )
   },
-  { message: 'Expected unique labels and complete values on a common scale' }
+  { message: 'Expected unique labels and complete values on a common scale', abort: true }
 )
 
 const Presentation = z.strictObject({

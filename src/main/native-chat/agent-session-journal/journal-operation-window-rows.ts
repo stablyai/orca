@@ -5,6 +5,7 @@ import type {
   JournalOperationWindowAnchors
 } from './journal-domain-operation-window'
 import { readSlackAnswerPresentation } from './connector-replies/journal-slack-answer-presentation'
+import { SLACK_ANSWER_MAX_BYTES } from '../../../shared/connectors/slack-answer-presentation'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
 import { shortenedJsonSql } from './journal-stored-json-bounds'
 import { JournalWindowNotIndexed } from './journal-operation-window-sends'
@@ -55,17 +56,30 @@ export function readOperationWindowItems(
   ) {
     throw new JournalWindowNotIndexed()
   }
+  const answerJson = `(SELECT presentation_json FROM journal_slack_answer_presentations p
+    WHERE p.session_id=journal_items.session_id AND p.epoch=journal_items.epoch
+      AND p.turn_item_id=journal_items.item_id)`
+  // The entry contains a key and either the parsed answer or the unreadable marker.
+  const answerSize = slackAnswers
+    ? `, CASE WHEN slack_answer_prepared=1 THEN octet_length(json_quote(item_id)) + 4
+        + COALESCE(MIN(octet_length(${answerJson}), ${SLACK_ANSWER_MAX_BYTES}), 4)
+        ELSE 0 END AS answer_bytes`
+    : ''
   // Plain sizes cost no parse; only a window past the budget sizes rows as projected.
-  const sizes = scope.db
-    .prepare(`SELECT item_id, octet_length(payload_json) AS bytes, ${CUTTABLE} AS cuttable ${rows}`)
+  const measuredSizes = scope.db
+    .prepare(`SELECT item_id, octet_length(payload_json) AS bytes, ${CUTTABLE} AS cuttable
+      ${answerSize} ${rows}`)
     .all(...scope.prefix, ...range)
-    .map((row) => ({
-      itemId: String(row.item_id),
-      bytes: Number(row.bytes),
-      cuttable: Boolean(row.cuttable),
-      diff: false
-    }))
-  let total = sizes.reduce((sum, row) => sum + row.bytes, 0)
+  const answerBytes = slackAnswers
+    ? measuredSizes.reduce((sum, row) => sum + Number(row.answer_bytes), 0)
+    : 0
+  const sizes = measuredSizes.map((row) => ({
+    itemId: String(row.item_id),
+    bytes: Number(row.bytes),
+    cuttable: Boolean(row.cuttable),
+    diff: false
+  }))
+  let total = sizes.reduce((sum, row) => sum + row.bytes, answerBytes)
   const large = sizes.filter((row) => row.cuttable && row.bytes > CUT_ROW_BYTES)
   if (total > WINDOW_BYTES && large.length > 0) {
     const measured = new Map(
@@ -93,7 +107,7 @@ export function readOperationWindowItems(
           .prepare(`SELECT SUM(CASE WHEN octet_length(payload_json)<=${CUT_ROW_BYTES}
           OR NOT ${CUTTABLE} THEN octet_length(${projected}) END) AS bytes ${rows}`)
           .get(...scope.prefix, ...range)?.bytes ?? 0
-      ) + large.reduce((sum, row) => sum + row.bytes, 0)
+      ) + large.reduce((sum, row) => sum + row.bytes, answerBytes)
   }
   // A cut row may keep a large input; the window total, not a per-row bound, admits it.
   // Largest first, Diff calls last: their patch names the files they edited. Each cut is
@@ -126,11 +140,7 @@ export function readOperationWindowItems(
     : projected
   const answerColumns = slackAnswers
     ? `,item_id,slack_answer_prepared,
-      CASE WHEN slack_answer_prepared=1 THEN (
-        SELECT presentation_json FROM journal_slack_answer_presentations p
-        WHERE p.session_id=journal_items.session_id AND p.epoch=journal_items.epoch
-          AND p.turn_item_id=journal_items.item_id
-      ) END AS slack_answer_json`
+      CASE WHEN slack_answer_prepared=1 THEN ${answerJson} END AS slack_answer_json`
     : ''
   return scope.db
     .prepare(
