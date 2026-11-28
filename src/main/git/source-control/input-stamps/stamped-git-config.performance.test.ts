@@ -32,7 +32,8 @@ function git(cwd: string, args: string[]): string {
 }
 
 function settleStampClock(): void {
-  vi.setSystemTime(Date.now() + 3_000)
+  // Advance past real wall-clock timestamps written during synchronous git setup (notably slower on Windows CI).
+  vi.setSystemTime(Math.max(Date.now(), vi.getRealSystemTime()) + 5_000)
 }
 
 async function createRepoWithWorktrees(

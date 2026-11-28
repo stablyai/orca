@@ -40,7 +40,7 @@ export type ConfigLocations = {
 }
 
 export function configFileKey(filePath: string): string {
-  return process.platform === 'win32' ? filePath.toLowerCase() : filePath
+  return process.platform === 'win32' ? path.normalize(filePath).toLowerCase() : filePath
 }
 
 export function dedupeConfigFiles(files: readonly string[]): string[] {
@@ -72,6 +72,7 @@ export function parseStampedGitConfigList(
 ): ParsedGitConfigList {
   const values = new Map<StampedGitConfigKey, string>()
   const inputFiles = new Map<string, string>()
+  const originKeys = new Set<string>()
   const originFiles = new Set<string>()
   const conditionalIncludeTargets = new Set<string>()
   let hasConditionalInclude = false
@@ -101,13 +102,16 @@ export function parseStampedGitConfigList(
       // Detach slices so cached config maps do not pin the full `git config --list -z` stdout.
       values.set(retainedKey, ownRetainedString(rawValue))
     }
-    // Every field repeats its origin; copy each file path once.
+    // Every field repeats its origin; track origin files independently so include targets still record as origins.
     if (originFile) {
       const originKey = configFileKey(originFile)
-      if (!inputFiles.has(originKey)) {
+      if (!originKeys.has(originKey)) {
+        originKeys.add(originKey)
         const owned = ownRetainedString(originFile)
-        inputFiles.set(originKey, owned)
         originFiles.add(owned)
+        if (!inputFiles.has(originKey)) {
+          inputFiles.set(originKey, owned)
+        }
       }
     }
     // Include targets may be empty or missing now and filled in later.

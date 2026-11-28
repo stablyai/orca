@@ -284,9 +284,17 @@ async function readUncachedConfig(
   const worktreeConfigMissing =
     worktreeConfigStamp !== null &&
     worktreeConfigStamp.newestTimestampMs === Number.NEGATIVE_INFINITY
+  let hasWorktreeConfigOrigin = false
+  for (const originFile of originFiles) {
+    if (configFileKey(originFile) === worktreeConfigKey) {
+      hasWorktreeConfigOrigin = true
+      break
+    }
+  }
   const hasWorktreeScopedInput =
-    configFileKey(locations.gitDir) !== configFileKey(locations.commonDir) &&
-    inputFiles.some((file) => isWithinDirectory(file, locations.gitDir))
+    hasWorktreeConfigOrigin ||
+    (configFileKey(locations.gitDir) !== configFileKey(locations.commonDir) &&
+      inputFiles.some((file) => isWithinDirectory(file, locations.gitDir)))
   if (
     allowRepoSharing &&
     provable &&
