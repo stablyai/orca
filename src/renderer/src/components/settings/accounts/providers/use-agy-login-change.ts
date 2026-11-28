@@ -8,14 +8,14 @@ import {
 } from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
 import { useOnLaterChange } from './use-on-later-change'
 
-// Saving the current login (as a sign-in does before it starts) changes the active account, not the
-// login, so it isn't part of the key.
+// Saving the current login (as a sign-in does before it starts) changes the active account, and
+// its token expiring changes its state, but neither changes the login, so they aren't in the key.
 function loginKey(state: AntigravityAccountState | null): string | null {
   if (!state) {
     return null
   }
   const current = state.currentAccount
-  return current ? [current.subject, current.email, current.expiredAt].join('|') : 'signedOut'
+  return current ? [current.subject, current.email].join('|') : 'signedOut'
 }
 
 /** Whether the window is shown, counting macOS's stale hidden state once input proves it shown. */
@@ -29,16 +29,13 @@ export function documentShown(): boolean {
 
 /** Whether the window is shown, calling `shown` each time it is shown again. macOS can leave the
  *  document reporting hidden after display sleep; input then proves it shown. */
-function useWindowShown(follow: boolean, shown: () => void): boolean {
+function useWindowShown(shown: () => void): boolean {
   const [visible, setVisible] = useState(documentShown)
   const latestShown = useRef(shown)
   useEffect(() => {
     latestShown.current = shown
   })
   useEffect(() => {
-    if (!follow) {
-      return
-    }
     let before = documentShown()
     const update = () => {
       const now = documentShown()
@@ -56,7 +53,7 @@ function useWindowShown(follow: boolean, shown: () => void): boolean {
       document.removeEventListener('visibilitychange', update)
       unregister()
     }
-  }, [follow])
+  }, [])
   return visible
 }
 
@@ -95,6 +92,7 @@ function useAgyLoginRevision(
 
 // setTimeout holds at most this long.
 const LONGEST_TIMEOUT_MS = 2 ** 31 - 1
+const OVERDUE_RECHECK_MS = 60_000
 
 /** When the shown login turns Expired: its token's deadline, where agy won't renew it (no refresh
  *  token, gcloud mode, or agy signed out). Time passing writes nothing for the host to see. */
@@ -121,33 +119,42 @@ export function useAgyLoginChange(
   // Showing the window again opens a new stream, whose first answer reads once, since the host
   // stops watching while nothing follows; a host without the stream reads on showing instead.
   const streamed = useRef(false)
-  const visible = useWindowShown(follow, () => {
-    if (!streamed.current) {
-      reread()
-    }
-  })
-  const login = useAgyLoginRevision(owner, follow, visible)
-  useEffect(() => {
-    if (login !== null) {
-      streamed.current = true
-    }
-  }, [login])
-  useOnLaterChange(login, reread)
-  useOnLaterChange(loginKey(state), loginChanged)
-  const deadline = expiryDeadline(state)
   const latestReread = useRef(reread)
   useEffect(() => {
     latestReread.current = reread
   })
+  const visible = useWindowShown(() => {
+    if (follow && !streamed.current) {
+      reread()
+    }
+  })
+  const login = useAgyLoginRevision(owner, follow, visible)
+  // Every stream's first frame reads too: it comes once the host watches, so a change between the
+  // rows' first read and the watch starting isn't missed.
+  useEffect(() => {
+    if (login !== null) {
+      streamed.current = true
+      latestReread.current()
+    }
+  }, [login])
+  useOnLaterChange(loginKey(state), loginChanged)
+  const deadline = expiryDeadline(state)
+  // Each read of a login still before its deadline sets the timer again: a capped wait, or a clock
+  // ahead of the host's, reads early. Past the deadline here, it reads at most once a minute.
+  const [checks, setChecks] = useState(0)
   useEffect(() => {
     if (deadline === null || !visible) {
       return
     }
+    const left = deadline - Date.now()
     const timer = setTimeout(
-      () => latestReread.current(),
-      Math.min(Math.max(deadline - Date.now(), 0) + 1000, LONGEST_TIMEOUT_MS)
+      () => {
+        latestReread.current()
+        setChecks((count) => count + 1)
+      },
+      left > 0 ? Math.min(left + 1000, LONGEST_TIMEOUT_MS) : OVERDUE_RECHECK_MS
     )
     return () => clearTimeout(timer)
-  }, [deadline, visible])
+  }, [deadline, visible, checks])
   return visible
 }

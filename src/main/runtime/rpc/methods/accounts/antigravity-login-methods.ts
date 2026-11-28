@@ -23,9 +23,13 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      dispose = followAgyLoginChanges((loginRevision) => emit({ loginRevision }))
-      // The first frame is the count so far, so the next one is a change.
-      emit({ loginRevision: agyLoginRevision() })
+      const following = followAgyLoginChanges((loginRevision) => emit({ loginRevision }))
+      dispose = following.release
+      // The first frame comes once a change would be seen, so a read after it misses none.
+      await following.ready
+      if (!stream.isClosed()) {
+        emit({ loginRevision: agyLoginRevision() })
+      }
     }
   }),
   defineMethod({

@@ -210,9 +210,17 @@ function watchFolder(
   return watcher
 }
 
+// Settles once the current watches are set up and each store's contents read, after which any
+// change to agy's login is seen.
+let watching: Promise<void> = Promise.resolve()
+
 /** Calls `follower` with a new revision each time agy's stored login changes, watching every store
- *  not watched yet; the returned release stops watching once the last follower leaves. */
-export function followAgyLoginChanges(follower: (loginRevision: number) => void): () => void {
+ *  not watched yet. `ready` settles once a change would be seen; `release` stops watching once the
+ *  last follower leaves. */
+export function followAgyLoginChanges(follower: (loginRevision: number) => void): {
+  ready: Promise<void>
+  release: () => void
+} {
   followers.add(follower)
   let stores: AgyLoginStore[] = []
   let home = ''
@@ -223,34 +231,43 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
     // Nothing to watch on this host.
   }
   const at = generation
+  const setups: Promise<void>[] = [watching]
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
-      void attach(store, home)
-      void storeContents(store).then((contents) => {
-        if (at === generation && !seen.has(store.dir)) {
-          seen.set(store.dir, contents)
-        }
-      })
+      setups.push(attach(store, home))
+      setups.push(
+        storeContents(store).then((contents) => {
+          if (at === generation && !seen.has(store.dir)) {
+            seen.set(store.dir, contents)
+          }
+        })
+      )
     }
   }
+  watching = Promise.all(setups).then(() => {})
   let released = false
-  return () => {
-    if (released) {
-      return
-    }
-    released = true
-    followers.delete(follower)
-    if (followers.size === 0) {
-      generation += 1
-      for (const watcher of watchers.values()) {
-        watcher.close()
+  const ready = watching
+  return {
+    ready,
+    release: () => {
+      if (released) {
+        return
       }
-      watchers.clear()
-      seen.clear()
-      pending.clear()
-      if (settle) {
-        clearTimeout(settle)
-        settle = null
+      released = true
+      followers.delete(follower)
+      if (followers.size === 0) {
+        generation += 1
+        for (const watcher of watchers.values()) {
+          watcher.close()
+        }
+        watchers.clear()
+        seen.clear()
+        pending.clear()
+        if (settle) {
+          clearTimeout(settle)
+          settle = null
+        }
+        watching = Promise.resolve()
       }
     }
   }
