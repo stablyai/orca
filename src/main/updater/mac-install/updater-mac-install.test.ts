@@ -318,7 +318,7 @@ describe.runIf(process.platform === 'darwin').each([
   it('is retired by a native failure and leaves no install or quit behind', async () => {
     const updater = await startStaging()
     vi.advanceTimersByTime(restartAt)
-    updater.quitAndInstall()
+    updater.quitAndInstall('manual')
     expect(isMacInstallRequested()).toBe(true)
     vi.advanceTimersByTime(902_000 - restartAt)
     expect(updater.getUpdateStatus()).toMatchObject({ messageCode: 'macStagingTimeout' })
@@ -347,7 +347,7 @@ it.runIf(process.platform === 'darwin')(
     const updater = await startStaging()
     vi.advanceTimersByTime(901_000)
     autoUpdater.emit('update-downloaded')
-    updater.quitAndInstall()
+    updater.quitAndInstall('manual')
     expect(isMacInstallRequested()).toBe(false)
     // The admitted install holds quits while its preflight runs.
     expect(requestQuit().preventDefault).toHaveBeenCalledOnce()
@@ -447,7 +447,7 @@ describe.runIf(process.platform === 'darwin').each([
 
   it('survives a Restart that arrives while held, then resumes once on native failure', async () => {
     const updater = await holdQuit()
-    updater.quitAndInstall()
+    updater.quitAndInstall('manual')
     jsUpdater.emit('error', new Error('ZIP read failed'))
     failNativeStaging('Could not locate update bundle')
     expect(isMacInstallRequested()).toBe(false)
