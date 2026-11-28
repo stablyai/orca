@@ -26,6 +26,9 @@ import {
 } from '../../../../../shared/browser/browser-favicon-url'
 
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
+  /** Whether main writes window pages' session rows, so their title and spinner churn reaches it. */
+  protected abstract observesWindowPages(): boolean
+
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
@@ -225,7 +228,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
     // Offscreen pages have no renderer; titles parse after commit and loads finish later.
     const offscreenStateChangedHandler = (): void => {
-      if (this.isListedAsServerPage(guest.id)) {
+      if (this.isListedAsServerPage(guest.id) || this.observesWindowPages()) {
         this.offscreenGuestStateNotices.schedule(String(guest.id))
       }
     }

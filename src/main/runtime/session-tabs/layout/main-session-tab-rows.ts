@@ -6,7 +6,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WindowWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import { placeInMainGroups, withStrayIn } from './main-session-tab-group-placement'
-import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-manager-queries'
+import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 
 /** Main's projection of the rows (projectSessionTabs): the snapshot minus the runtime's stamps. */
 export type MainSessionTabRows = Omit<
