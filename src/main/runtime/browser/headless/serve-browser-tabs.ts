@@ -1,20 +1,15 @@
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 // List saved headless browser tabs immediately; start pages lazily on first use, never merely on host restart.
 
-import type { BrowserBackend } from '../../../browser/browser-backend'
 import { BrowserError } from '../../../browser/browser-error'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   findSavedBrowserPage,
-  savedBrowserTabEntryId,
   withClosedServeBrowserTab,
   withOpenedServeBrowserTab,
-  withoutServeBrowserPage,
-  withoutServeBrowserPages,
   withServeBrowserPageRecord,
   withServeBrowserPageState,
   withServeBrowserTabProfile,
@@ -29,35 +24,27 @@ import {
   type OpenedServeBrowserPage
 } from './serve-browser-page-open'
 import {
+  clientHostedSavedTabs,
+  savedTabOfPage,
   savedPagesInProfile,
   savedPartitionsOf,
   savedTabProfileIds,
   startableSavedPages,
   unstartedTabInfos,
-  type RestorableBrowserPage,
-  type SavedPartition
+  type SavedPartition,
+  type RestorableBrowserPage
 } from './serve-browser-page-restore-list'
+import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   applyLoggedLayoutCommand,
   PendingLayoutApplies,
   type LayoutApply
 } from './serve-browser-layout-applies'
+import { serveBrowserClose, type ServeBrowserClose } from './serve-browser-tab-close'
+import type { ServeBrowserTabsDeps } from './serve-browser-tabs-deps'
 
 export class ServeBrowserTabs {
-  constructor(
-    private readonly deps: {
-      /** The page backend while no window hosts the browser tabs, else null. */
-      backend: () => BrowserBackend | null
-      livePageIds: (worktreeId: string) => ReadonlySet<string>
-      /** Every workspace that holds a saved browser tab, whatever else it holds. */
-      savedWorktreeIds: () => Iterable<string>
-      session: (worktreeId: string) => WorkspaceSessionState | null
-      hostId: (worktreeId: string) => ExecutionHostId
-      save: (worktreeId: string, session: WorkspaceSessionState) => void
-      /** `layout.apply` on one partition; set only in a layout-owner build. */
-      applyLayout?: LayoutApply
-    }
-  ) {}
+  constructor(private readonly deps: ServeBrowserTabsDeps) {}
 
   /** Pages whose tab main wrote and whose page is still starting: listed nowhere until they run. */
   private readonly starting = new StartingServeBrowserPages()
@@ -78,12 +65,17 @@ export class ServeBrowserTabs {
    */
   async openThenStart(
     page: OpenedServeBrowserPage,
-    start: () => Promise<{ browserPageId: string }>
+    start: () => Promise<{ browserPageId: string }>,
+    /** Stops a page that started after its tab was closed; a server page's by default. */
+    stop: (pageId: string) => Promise<void> = async (pageId) =>
+      this.deps.backend()?.closeTab(pageId)
   ): Promise<{ browserPageId: string }> {
-    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
     page = redactBrowserMetadata(page)
     const { worktreeId, pageId } = page
-    const saved = applyLayout && this.deps.backend() ? this.deps.session(worktreeId) : null
+    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
+    // With a window, main writes only a desktop-hosted page's tab: the window opens its own pages.
+    const writes = applyLayout && (this.deps.windowless() || page.clientHost !== undefined)
+    const saved = writes ? this.deps.session(worktreeId) : null
     if (!applyLayout || !saved) {
       throw new BrowserError('browser_error', 'This host does not support browser panes.')
     }
@@ -92,7 +84,11 @@ export class ServeBrowserTabs {
       await opening
       return { browserPageId: pageId }
     }
-    if (findSavedBrowserPage(saved, worktreeId, pageId)) {
+    if (this.savedTabOf(saved, worktreeId, pageId) && page.clientHost) {
+      // Its record outlived its page: its desktop starts it again, never this host's backend.
+      return this.starting.run(pageId, start)
+    }
+    if (this.savedTabOf(saved, worktreeId, pageId)) {
       // Another screen drew this page from the frame before it ran: it is this page, started once.
       const started = await this.start(worktreeId, pageId)
       if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
@@ -101,18 +97,23 @@ export class ServeBrowserTabs {
       return { browserPageId: pageId }
     }
     // Registered before the write, so no second caller starts it between the write and the start.
-    return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start))
+    return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start, stop))
   }
 
-  /** Whether a page is opening now: it is listed nowhere yet, but callers wait for it. */
+  /** A page opening now is listed nowhere yet, but callers wait for it. */
   isStarting(pageId: string): boolean {
     return this.starting.has(pageId)
+  }
+
+  private savedTabOf(session: WorkspaceSessionState, worktreeId: string, pageId: string) {
+    return savedTabOfPage(session, worktreeId, pageId, this.deps.windowless())
   }
 
   private async openAndStart(
     page: OpenedServeBrowserPage,
     applyLayout: LayoutApply,
-    start: () => Promise<{ browserPageId: string }>
+    start: () => Promise<{ browserPageId: string }>,
+    stop: (pageId: string) => Promise<void>
   ): Promise<{ browserPageId: string }> {
     const { worktreeId, pageId } = page
     const outcome = await applyLayout(serveBrowserOpenCommand(page), this.deps.hostId(worktreeId))
@@ -135,14 +136,11 @@ export class ServeBrowserTabs {
     if (
       this.starting.isCancelled(pageId) ||
       !session ||
-      !findSavedBrowserPage(session, worktreeId, pageId)
+      !this.savedTabOf(session, worktreeId, pageId)
     ) {
       // Closed while it started: the page goes too, so nothing runs that no tab shows.
       this.closed(worktreeId, pageId)
-      await this.deps
-        .backend()
-        ?.closeTab(pageId)
-        .catch(() => {})
+      await stop(pageId).catch(() => {})
       throw closedWhileOpening()
     }
     return started
@@ -160,7 +158,11 @@ export class ServeBrowserTabs {
       const session = this.deps.backend() ? this.deps.session(page.worktreeId) : null
       const command = session ? serveBrowserTabProfileCommand(session, page) : null
       if (command) {
-        void this.applyLogged(this.deps.applyLayout, page.worktreeId, command)
+        void applyLoggedLayoutCommand(
+          this.deps.applyLayout,
+          command,
+          this.deps.hostId(page.worktreeId)
+        )
       }
       return
     }
@@ -179,6 +181,26 @@ export class ServeBrowserTabs {
     return this.write(worktreeId, (hostId, session) =>
       withClosedServeBrowserTab(hostId, session, worktreeId, pageId)
     )
+  }
+
+  /** Closes the client-hosted tabs `drops` names: an unpaired desktop's, or ones no desktop came back for. */
+  closeClientHostedTabs(
+    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
+  ): number {
+    // A window keeps no record of these: main's is the only one, so it closes them either way.
+    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
+    if (!applyLayout) {
+      return 0
+    }
+    // By tab: a desktop's own tab has no page record here.
+    const closes = this.savedPartitions().flatMap(({ worktreeId, session }) =>
+      clientHostedSavedTabs(session, worktreeId, drops).map(
+        (tabId) => () =>
+          this.closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId), applyLayout)
+      )
+    )
+    closes.forEach((close) => close())
+    return closes.length
   }
 
   /** The unified tab showing a page, which a window keys pin and colour by: the saved one, else the page's. */
@@ -294,48 +316,25 @@ export class ServeBrowserTabs {
     pageId: string,
     applyLayout: LayoutApply
   ): boolean {
-    const session = this.deps.backend() ? this.deps.session(worktreeId) : null
-    const saved = session ? findSavedBrowserPage(session, worktreeId, pageId) : null
-    if (!session || !saved) {
+    const session = this.deps.session(worktreeId)
+    const tabId = session ? this.savedTabOf(session, worktreeId, pageId) : null
+    if (!session || !tabId) {
       return false
     }
-    // A page of a tab that keeps others closes alone.
-    if (withoutServeBrowserPage(session, saved.tabId, pageId)) {
-      this.write(worktreeId, (_hostId, next) => withoutServeBrowserPage(next, saved.tabId, pageId))
-      this.trackClose(applyLayout, worktreeId, {
-        type: 'closeBrowserPage',
-        workspace: worktreeId,
-        browserTabId: saved.tabId,
-        pageId
-      })
-      return true
-    }
-    // Drop pages first so close is visible immediately; refused closes leave only an unlisted tab record.
-    this.write(worktreeId, (_hostId, next) => withoutServeBrowserPages(next, saved.tabId))
-    this.trackClose(applyLayout, worktreeId, {
-      type: 'closeTabs',
-      workspace: worktreeId,
-      tabIds: [savedBrowserTabEntryId(session, worktreeId, saved.tabId)],
-      force: true
-    })
+    this.closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId, pageId), applyLayout)
     return true
+  }
+
+  private closeSaved(worktreeId: string, close: ServeBrowserClose, applyLayout: LayoutApply): void {
+    this.write(worktreeId, (_hostId, next) => close.change(next))
+    this.closes.track(
+      applyLoggedLayoutCommand(applyLayout, close.command, this.deps.hostId(worktreeId))
+    )
   }
 
   /** Settles once every close written so far is in main's layout, so a reply's frame shows it. */
   closesSettled(): Promise<void> {
     return this.closes.settled()
-  }
-
-  private trackClose(applyLayout: LayoutApply, worktreeId: string, command: LayoutCommand): void {
-    this.closes.track(this.applyLogged(applyLayout, worktreeId, command))
-  }
-
-  private applyLogged(
-    applyLayout: LayoutApply,
-    worktreeId: string,
-    command: LayoutCommand
-  ): Promise<boolean> {
-    return applyLoggedLayoutCommand(applyLayout, command, this.deps.hostId(worktreeId))
   }
 
   private write(
@@ -345,7 +344,7 @@ export class ServeBrowserTabs {
       session: WorkspaceSessionState
     ) => WorkspaceSessionState | null
   ): boolean {
-    const session = this.deps.backend() ? this.deps.session(worktreeId) : null
+    const session = this.deps.windowless() ? this.deps.session(worktreeId) : null
     const next = session ? change(this.deps.hostId(worktreeId), session) : null
     if (!next) {
       return false
