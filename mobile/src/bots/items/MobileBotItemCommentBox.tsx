@@ -204,9 +204,10 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
+  const displayedText = menu.display.text
   const forceOpen =
     photos.images.length > 0 || micActive || Boolean(mic?.micStarting || mic?.micProcessing)
-  const open = isCommentBoxExpanded({ forceOpen, text, ...compactMeasure })
+  const open = isCommentBoxExpanded({ forceOpen, text: displayedText, ...compactMeasure })
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
     online &&
@@ -297,12 +298,12 @@ export function MobileBotItemCommentBox({
       <MobileBotItemCommentBoxRow
         open={open}
         inputRef={input}
-        text={text}
+        text={displayedText}
         onCompactMeasure={setCompactMeasure}
         field={
           <MobileNativeChatComposerField
             ref={input}
-            value={menu.display.text}
+            value={displayedText}
             skillToken={menu.skillToken}
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
