@@ -52,11 +52,14 @@ function spyRemoteSpawns(): {
 }
 
 beforeEach(() => {
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(tmpdir(), `orca-no-global-gitconfig-${process.pid}`))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
@@ -145,10 +148,14 @@ describe('signed remote URL and stand-in probe caching', () => {
     })
 
     const firstRead = readRemoteUrl({ repoPath }, 'origin')
-    await firstStarted.promise
-    git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-new.git'])
-    const secondRead = readRemoteUrl({ repoPath }, 'origin')
-    releaseFirst.resolve()
+    let secondRead: Promise<string | null>
+    try {
+      await Promise.race([firstStarted.promise, firstRead])
+      git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-new.git'])
+      secondRead = readRemoteUrl({ repoPath }, 'origin')
+    } finally {
+      releaseFirst.resolve()
+    }
 
     const [firstUrl, secondUrl] = await Promise.all([firstRead, secondRead])
     expect(firstUrl?.trim()).toBe('https://github.com/stablyai/orca-old.git')

@@ -147,12 +147,17 @@ async function readSignedRemoteUrl(
     remoteUrlCache.delete(cacheKey)
   }
 
-  // Key in-flight coalescing by observed signature so callers seeing newer config never join an older probe.
-  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}`
+  if (configSignatureBefore === undefined) {
+    return readUncachedRemoteUrl(context, remoteName)
+  }
+
+  // Key in-flight coalescing by observed signature and admission tier so callers seeing newer config
+  // or running interactively never join an older or background probe.
+  const inFlightKey = `${cacheKey}\0${configSignatureBefore}\0${context.admissionTier ?? ''}`
   return runCoalescedProbe(remoteUrlInFlight, inFlightKey, async (ownsKey) => {
     try {
       const stdout = await readUncachedRemoteUrl(context, remoteName)
-      if (ownsKey() && configSignatureBefore !== undefined) {
+      if (ownsKey()) {
         const configSignatureAfter = await readLocalGitConfigSignature(context)
         if (configSignatureAfter === configSignatureBefore) {
           const cachedAt = Date.now()
@@ -167,11 +172,7 @@ async function readSignedRemoteUrl(
       }
       return stdout
     } catch (error) {
-      if (
-        ownsKey() &&
-        configSignatureBefore !== undefined &&
-        isStableMissingGitRemoteError(error)
-      ) {
+      if (ownsKey() && isStableMissingGitRemoteError(error)) {
         const configSignatureAfter = await readLocalGitConfigSignature(context)
         if (configSignatureAfter === configSignatureBefore) {
           const cachedAt = Date.now()
