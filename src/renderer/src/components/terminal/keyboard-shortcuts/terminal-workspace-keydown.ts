@@ -18,7 +18,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import { closeCrossWorkspacePaneFromKeyTarget } from '../../cross-workspace-pane/cross-workspace-pane-close-shortcut'
+import { closeSidePaneOnKey } from '../../cross-workspace-pane/cross-workspace-pane-close-shortcut'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -199,10 +199,7 @@ export function handleTerminalWorkspaceKeyDown(
       return
     }
     // The side pane's tab is another workspace's: Close returns it there and leaves it open.
-    if (
-      closeCrossWorkspacePaneFromKeyTarget(event.target) ||
-      dispatchWorkspaceTabCommand({ type: 'close', context })
-    ) {
+    if (closeSidePaneOnKey(event) || dispatchWorkspaceTabCommand({ type: 'close', context })) {
       event.preventDefault()
       notifyTerminalCapture('tab.close')
     }
