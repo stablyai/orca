@@ -9,6 +9,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   protected abstract suppressResizesForMs(ms: number): void
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   private paneGrids: PaneGridRecorder | null = null
+  private readonly fitMobileTerminalsOnOpen = process.env.ORCA_MOBILE_TERMINAL_FIT_ON_OPEN === '1'
 
   /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
   protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
@@ -165,12 +166,9 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     return this.mobileDisplayModes.get(ptyId) ?? this.getDefaultMobileDisplayMode()
   }
 
-  // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that
-  // only views a terminal must not shrink it for all of them. Phone input or an explicit
-  // phone-mode request still claims the size. servesHeadlessGraph is fixed for the process, so
-  // a desktop host keeps fitting phones on open and no PTY's mode flips mid-session.
+  // Passive phone viewers share the desktop grid on headless hosts unless the operator opts in.
   protected getDefaultMobileDisplayMode(): 'auto' | 'desktop' {
-    return this.servesHeadlessGraph ? 'desktop' : 'auto'
+    return this.servesHeadlessGraph && !this.fitMobileTerminalsOnOpen ? 'desktop' : 'auto'
   }
 
   // A phone opening a terminal no phone is on (or holding at phone size) starts passive again.

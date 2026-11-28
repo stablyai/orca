@@ -35,6 +35,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link. To pair later without restarting, run `orca pair`.',
       'Each start prints a new link and retires the unused one the previous start printed.',
       'On a packaged macOS app serve runs Electron, which needs a desktop login; over SSH with nobody logged in, set ORCA_SERVE_RUNTIME=orcad to run the Node server instead (it has no in-app updater).',
+      'Set ORCA_MOBILE_TERMINAL_FIT_ON_OPEN=1 before starting a headless host to fit terminals to the phone viewport when opened from the mobile app. By default, viewing a terminal on a phone keeps the desktop grid.',
       "Without --grant-desktop-control, Orca won't drive this machine's desktop (orca computer) for a paired client. Anything with a terminal here can, and a paired client can open terminals.",
       'When the web client bundle is available, the server also prints a browser URL with the pairing data embedded.',
       'Exits with code 3, without starting anything, when another Orca already serves this profile or cannot be shown to have stopped.',
