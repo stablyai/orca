@@ -58,8 +58,8 @@ export async function runCliChatResume(
   source: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  let key = keyFor(source)
-  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired) {
+  const key = keyFor(source)
+  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired || source.busy) {
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)

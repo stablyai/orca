@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { agentTabIsWorking } from '../../../../../shared/agent-session/view/agent-handoff-activity'
 import { prepareNativeChatCliFork } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
 import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
 import {
@@ -150,6 +152,18 @@ export async function runNativeChatCliFork(args: {
   if (!isCurrent()) {
     return
   }
+  // A working chat has reasoning that has not reached the saved session, so a fork started now
+  // would copy a turn that is still in flight and the terminal would never see the rest.
+  if (agentTabIsWorking(useAppStore.getState().agentStatusByPaneKey.values(), tab.id)) {
+    toast.info(
+      translate(
+        'components.native-chat.resumeInNewChat.agentBusy',
+        'Wait for the current turn to finish, then switch surfaces.'
+      )
+    )
+    args.onComplete?.()
+    return
+  }
   const release = () => {
     if (pending.get(key) === controller) {
       pending.delete(key)
@@ -224,6 +238,13 @@ export async function runNativeChatCliFork(args: {
         sessionId: subject.sessionId,
         workspaceId: subject.workspaceId
       })
+      // The terminal now owns a fork of this conversation; keeping the source chat open would
+      // leave two live surfaces whose messages silently diverge.
+      const state = useAppStore.getState()
+      const source = state.unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)
+      if (source?.contentType === 'agent-session' && source.entityId === subject.sessionId) {
+        state.closeUnifiedTab(tab.id)
+      }
     }
   } catch (error) {
     if (pending.get(key) === controller) {
