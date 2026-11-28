@@ -11,7 +11,7 @@ import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pan
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
-import { mobileSessionPublicationInputs } from './mobile-session-inputs'
+import { mobileSessionPublicationInputs } from './mobile-session-publication-inputs'
 import { withAcknowledgedBrowserPageInventory } from './browser-page-inventory'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'

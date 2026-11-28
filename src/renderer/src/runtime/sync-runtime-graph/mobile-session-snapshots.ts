@@ -8,10 +8,8 @@ import {
   jsonContentEquals,
   mobilePublicationEpoch
 } from './graph-state'
-import {
-  buildMobileSessionWorktreeInputs,
-  mobileSessionPublicationInputs
-} from './mobile-session-inputs'
+import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
+import { mobileSessionPublicationInputs } from './mobile-session-publication-inputs'
 import {
   isMobilePublishableBrowserWorkspace,
   isMobilePublishableOpenFile,
