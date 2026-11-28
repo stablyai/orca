@@ -53,6 +53,8 @@ export type StoreOptions = StoreRuntimeOptions & {
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
   initialAuthorityState?: ProfileStateAuthorityInitialState<ProfileStatePersistenceAuthority>
+  /** Set when the pre-repair profile copy failed; one-way repairs wait for a boot that has one. */
+  skipLayoutOwnerLoadRepairs?: boolean
 }
 
 export type PreparedProfileStateExport = {
@@ -142,7 +144,8 @@ export class Store {
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
       this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
       this.runtime.state = this.state

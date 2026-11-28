@@ -126,6 +126,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
             params.tabId,
             {
               reason: params.reason,
+              // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
               ...(context.pairedDeviceId ? { clientNavigationId: context.pairedDeviceId } : {})
