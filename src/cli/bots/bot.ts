@@ -92,6 +92,20 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
   },
+  'bot home': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --chat')
+    }
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<{ sessionId: string }>(client, 'bots.chat.promote', {
+      ...callerChat(),
+      ...(botId ? { botId } : {}),
+      sessionId: chatId
+    })
+    printResult(result, json, () => 'That chat is now the Home Chat. The old one stays in history.')
+  },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')
     if (!fact) {

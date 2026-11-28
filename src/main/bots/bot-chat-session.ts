@@ -14,6 +14,7 @@ import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
+import { promoteBotChat } from './bot-chat-promote'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -157,6 +158,18 @@ export function botChatSessions(deps: BotChatDependencies) {
       return shown(host, bot, of, sessionId)
     })
 
+  /** Makes an existing chat the owner's Home Chat; the one it replaces stops and stays in history. */
+  const promote = (botId: string, sessionId: string): Promise<string> =>
+    underLock(homeLockKey(botId, 'owner'), botId, async (host, bot) =>
+      promoteBotChat({
+        deps,
+        host,
+        bot,
+        sessionId,
+        show: (shownBot, id) => shown(host, shownBot, 'owner', id)
+      })
+    )
+
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
@@ -243,6 +256,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   return {
     ensure,
     reset,
+    promote,
     adoptContinuedHome,
     withChat,
     sendToChat: send,

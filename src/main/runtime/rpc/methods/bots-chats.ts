@@ -7,7 +7,12 @@ import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-o
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
+import {
+  BotChatOpen,
+  BotChatPromote,
+  BotChats,
+  BotChatsSeen
+} from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
@@ -48,6 +53,7 @@ import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
@@ -89,6 +95,32 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   handler: (params, { runtime, callerScope }) => {
     params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
     return { ok: true as const }
+  }
+})
+
+const BOT_CHAT_PROMOTE_METHOD = defineMethod({
+  name: 'bots.chat.promote',
+  ...notShared('workspace'),
+  params: BotChatPromote,
+  handler: async (params, context) => {
+    const { runtime } = context
+    runtime.bots.assertEnabled()
+    const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+    // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
+    if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
+      throw new InvalidArgumentError(
+        'Only the bot’s own Home Chat can make another chat its Home Chat.'
+      )
+    }
+    const raw = params.sessionId.trim()
+    const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX)
+      ? raw.slice(BOT_CHAT_ID_PREFIX.length)
+      : raw
+    const chat = await botChatTakingMail(runtime, bot, chatId)
+    if (!chat) {
+      throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
+    }
+    return { sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId) }
   }
 })
 
@@ -145,6 +177,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
 
 export const BOT_CHATS_METHODS = [
   BOT_CHATS_METHOD,
+  BOT_CHAT_PROMOTE_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_OPEN_METHOD
