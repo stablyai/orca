@@ -18,7 +18,8 @@ import type { SparsePreset } from '../../../shared/worktree/create-types'
 import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
 import '../profile-index-store'
 import {
-  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  TELEMETRY_ONLY_PROFILE_COHORT_SEEDS,
   isTelemetryOnlyProfile,
   newProfileSeededState
 } from '../../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
@@ -135,7 +136,8 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
     ...settingsDefaults
   } = defaults.settings
   // Whole-root provenance: only a never-loaded secondary profile is new.
-  const cohortSeeds = isTelemetryOnlyProfile(parsed) ? NEW_PROFILE_COHORT_SEEDS : {}
+  const telemetryOnly = isTelemetryOnlyProfile(parsed)
+  const cohortSeeds = telemetryOnly ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS : {}
   return rebuildRepoBackedProjectState({
     ...defaults,
     ...parsed,
@@ -161,7 +163,10 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
     settings: (isRecord(parsed.settings)
       ? { ...settingsDefaults, ...cohortSeeds, ...parsed.settings }
       : { ...settingsDefaults, ...cohortSeeds }) as PersistedState['settings'],
-    ui: isRecord(parsed.ui) ? { ...defaults.ui, ...parsed.ui } : defaults.ui,
+    ui: {
+      ...defaults.ui,
+      ...(telemetryOnly ? NEW_PROFILE_WORKTREE_CARD_NOTICES : recordOrEmpty(parsed.ui))
+    },
     githubCache: isRecord(parsed.githubCache)
       ? {
           pr: recordOrEmpty(parsed.githubCache.pr),

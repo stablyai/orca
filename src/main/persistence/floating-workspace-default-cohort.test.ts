@@ -130,14 +130,52 @@ describe('floating workspace default cohort', () => {
   it('seeds new profiles before an offline write expands their settings', async () => {
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await loadedCohort()).toEqual([false, false])
-    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps every telemetry-only first-load cohort through an offline hook update', async () => {
+    async function readCohorts() {
+      const store = createStore()
+      const settings = store.getSettings()
+      const ui = store.getUI()
+      await closeTestStores()
+      return {
+        tabSwitchKeybindingSeed: settings.tabSwitchKeybindingSeed,
+        searchKeybindingSeed: settings.searchKeybindingSeed,
+        nonMacSearchKeybindingSeed: settings.nonMacSearchKeybindingSeed,
+        experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle,
+        experimentalAppRail: settings.experimentalAppRail,
+        worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
+        worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
+        nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
+        nativeChatResumeWorkOnRestart: settings.nativeChatResumeWorkOnRestart,
+        floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
+        floatingTerminalEnabled: settings.floatingTerminalEnabled,
+        claudeCodeThemeSync: settings.claudeCodeThemeSync,
+        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer
+      }
+    }
 
     writeDataFile(TELEMETRY_ONLY)
+    const untouched = await readCohorts()
+    expect(untouched).toEqual({
+      tabSwitchKeybindingSeed: 'done',
+      searchKeybindingSeed: 'done',
+      nonMacSearchKeybindingSeed: 'done',
+      experimentalNewWorktreeCardStyle: true,
+      experimentalAppRail: true,
+      worktreeCardsIntroNoticeSeen: true,
+      worktreeCardsUpdateNoticeSeen: true,
+      nativeChatMarkNewMessages: false,
+      nativeChatResumeWorkOnRestart: false,
+      floatingWorkspaceInSettings: false,
+      floatingTerminalEnabled: false,
+      claudeCodeThemeSync: false,
+      claudeCodeThemeSyncOffer: 'pending'
+    })
+    rmSync(testState.dir, { recursive: true, force: true })
+    writeDataFile(TELEMETRY_ONLY)
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
-    const settings = createStore().getSettings()
-    expect(settings.floatingWorkspaceInSettings).toBe(false)
-    expect(settings.floatingTerminalEnabled).toBe(false)
-    expect(settings.nativeChatMarkNewMessages).toBe(false)
+    expect(await readCohorts()).toEqual(untouched)
   })
 
   it('keeps an existing root with telemetry-only settings existing', async () => {

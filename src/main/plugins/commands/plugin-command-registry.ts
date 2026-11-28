@@ -76,14 +76,17 @@ export class PluginCommandRegistry {
       this.previews.set(plugin.pluginKey, plugin.commands)
     }
 
-    const approved = registrations.filter((plugin) => plugin.approved)
+    const approved = registrations
+      .filter((plugin) => plugin.approved)
+      .map((plugin) => ({
+        ...plugin,
+        commands: plugin.commands.filter(
+          (command) => !isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)
+        )
+      }))
     const chordOwners = new Map<string, CommandOwner[]>()
     for (const plugin of approved) {
       for (const command of plugin.commands) {
-        // An alias of an inactive floating action never fires, so it owns no chord to clash over.
-        if (isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)) {
-          continue
-        }
         for (const keybinding of effectiveCommandKeybindings(command, overrides)) {
           const identity = getKeybindingConflictIdentity(keybinding.key, platform)
           const owners = chordOwners.get(identity) ?? []

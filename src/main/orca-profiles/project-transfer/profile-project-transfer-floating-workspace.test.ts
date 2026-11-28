@@ -73,9 +73,11 @@ async function transferThenLoad(targetRoot: unknown) {
   const persisted = readPersistedState(dataFile, TARGET).settings
   installFakeAppEnvironment({ getPath: () => testState.dir })
   initDataPath()
-  const loaded = createSqliteTestStore(Store, { dataFile }).getSettings()
+  const store = createSqliteTestStore(Store, { dataFile })
+  const loaded = store.getSettings()
+  const ui = store.getUI()
   await closeTestStores()
-  return { persisted, loaded }
+  return { persisted, loaded, ui }
 }
 
 describe('project transfer into a profile keeps its floating workspace choice', () => {
@@ -113,14 +115,24 @@ describe('project transfer into a profile keeps its floating workspace choice', 
   })
 
   it('treats a never-loaded telemetry-only target as new', async () => {
-    const { loaded } = await transferThenLoad({
+    const { loaded, ui } = await transferThenLoad({
       settings: {
         telemetry: { optedIn: true, existedBeforeTelemetryRelease: true, installId: 'install-1' }
       }
     })
-    expect([loaded.floatingWorkspaceInSettings, loaded.floatingTerminalEnabled]).toEqual([
-      false,
-      false
-    ])
+    expect(loaded).toMatchObject({
+      tabSwitchKeybindingSeed: 'done',
+      searchKeybindingSeed: 'done',
+      nonMacSearchKeybindingSeed: 'done',
+      experimentalNewWorktreeCardStyle: true,
+      experimentalAppRail: true,
+      nativeChatMarkNewMessages: false,
+      floatingWorkspaceInSettings: false,
+      floatingTerminalEnabled: false
+    })
+    expect(ui).toMatchObject({
+      worktreeCardsIntroNoticeSeen: true,
+      worktreeCardsUpdateNoticeSeen: true
+    })
   })
 })

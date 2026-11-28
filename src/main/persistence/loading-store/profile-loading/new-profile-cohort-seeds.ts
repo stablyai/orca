@@ -1,29 +1,56 @@
 import { homedir } from 'node:os'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
+  tabSwitchKeybindingSeed: 'done',
+  searchKeybindingSeed: 'done',
+  nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
-  floatingWorkspaceInSettings: false
+  floatingWorkspaceInSettings: false,
+  claudeCodeThemeSync: false,
+  claudeCodeThemeSyncOffer: 'pending',
+  experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
+  experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail
+} as const satisfies Partial<GlobalSettings>
+
+export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
+  worktreeCardsIntroNoticeSeen: true,
+  worktreeCardsUpdateNoticeSeen: true
+} as const satisfies Partial<PersistedState['ui']>
+
+export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
+  ...NEW_PROFILE_COHORT_SEEDS,
+  // Resume on restart uses saved-profile existence, independent of the rollout cohorts.
+  nativeChatResumeWorkOnRestart: false
 } as const satisfies Partial<GlobalSettings>
 
 /** Secondary profiles start with only the install's telemetry consent, before their first load. */
 export function isTelemetryOnlyProfile(profile: unknown): boolean {
-  const settings = isRecord(profile) ? profile.settings : undefined
-  return (
-    isRecord(profile) &&
-    Object.keys(profile).length === 1 &&
-    isRecord(settings) &&
-    Object.keys(settings).length === 1 &&
-    isRecord(settings.telemetry)
-  )
+  return readTelemetryOnlyProfileConsent(profile) !== undefined
+}
+
+function readTelemetryOnlyProfileConsent(profile: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(profile) || Object.keys(profile).length !== 1) {
+    return undefined
+  }
+  const { settings } = profile
+  if (!isRecord(settings) || Object.keys(settings).length !== 1 || !isRecord(settings.telemetry)) {
+    return undefined
+  }
+  return settings.telemetry
 }
 
 export function newProfileSeededState(): PersistedState {
   const defaults = getDefaultPersistedState(homedir())
-  return { ...defaults, settings: { ...defaults.settings, ...NEW_PROFILE_COHORT_SEEDS } }
+  return {
+    ...defaults,
+    settings: { ...defaults.settings, ...NEW_PROFILE_COHORT_SEEDS },
+    ui: { ...defaults.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
+  }
 }
 
 /** Seeds a telemetry-only root as new; any other root keeps its bytes and loads as existing. */
@@ -34,11 +61,14 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   } catch {
     return rawJson
   }
-  if (!isTelemetryOnlyProfile(root) || !isRecord(root)) {
+  const telemetry = readTelemetryOnlyProfileConsent(root)
+  if (!telemetry) {
     return rawJson
   }
-  const settings = isRecord(root.settings) ? root.settings : {}
-  return JSON.stringify({ ...root, settings: { ...settings, ...NEW_PROFILE_COHORT_SEEDS } })
+  return JSON.stringify({
+    settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
+    ui: NEW_PROFILE_WORKTREE_CARD_NOTICES
+  })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
