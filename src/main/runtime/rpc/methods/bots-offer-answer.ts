@@ -35,8 +35,8 @@ type CardLine = {
   /** The chat the card sits in; the bot's Chat when absent. */
   sessionId?: string
   compose: (current: BotOfferAnswer | undefined) => Promise<string | null>
-  /** Tells the bot under `operationId`, into `told.sessionId` or else the bot's Chat, whose id it writes
-   *  back to `told` and hands `pin` before sending; the same id again replays an admitted turn. */
+  /** Tells the bot under `operationId`, into `told.sessionId` or else the bot's Chat, which it hands `pin`
+   *  to save and then writes back to `told`, before sending; the same id again replays an admitted turn. */
   tell: (
     told: Told,
     operationId: string,
@@ -301,8 +301,10 @@ export async function tellBotCardAnswer(
     const { outcome } = into
       ? await chats.sendToSession(botId, into, told.text, run, 'card-answer')
       : await chats.sendToChat(botId, told.text, 'card-answer', run, async (chosen) => {
+          // Kept only once saved: a kept turn that names its chat is always on the card, so its retry,
+          // which skips this, never sends a turn a restart would forget.
+          await pin?.({ ...told, sessionId: chosen })
           told.sessionId = chosen
-          await pin?.(told)
         })
     return { sent: outcome.kind !== 'refused' }
   }

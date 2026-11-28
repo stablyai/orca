@@ -507,6 +507,26 @@ describe('host-confirmed offer answers', () => {
     }
   )
 
+  it("saves a Chat answer's turn before its retry is told, after the first save failed", async () => {
+    const homeAnswer = () =>
+      request(
+        'bots.offer.answer',
+        { botId: 'b1', text: 'Import 1', answer: { cardId: 'plan', sent: { chosen: ['1'] } } },
+        paired
+      )
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+      new Error('Profile unavailable')
+    )
+    await expect(homeAnswer()).rejects.toThrow('Profile unavailable')
+    expect(sends).toEqual([])
+    chat.failAfterAdmit = true
+    await expect(homeAnswer()).rejects.toThrow('failed after the host took it')
+    expect(persistedCard('plan')).toMatchObject({ turn: { sessionId: 'chat-1' } })
+    await restartHost()
+    await expect(homeAnswer()).resolves.toMatchObject({ sent: true })
+    expect(sends).toHaveLength(1)
+  })
+
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {
     const lostReply = importItems(['1', '2']).then(() => {
       throw new Error('The connection closed before the reply.')
