@@ -74,17 +74,20 @@ it('an abort mid-write holds the slot until the detached write settles, then cle
   expect(mocks.gate.started).toBe(true)
   controller.abort(new Error('stop'))
   await expect(hookPromise).rejects.toThrow('stop')
-  // The slot chain is still held while the detached write is pending: a second open waits.
+  // One-shot gate: the second open's own write must be real, so an early release would let it
+  // complete within the window below and fail the assertion.
+  mocks.gate = null
   let secondOpened = false
   const second = await launchFor('second rules')
   const secondPromise = second.aroundSessionOpen!(dir).then((undo) => {
     secondOpened = true
     return undo
   })
+  // The slot chain is still held while the detached write is pending: the second open waits.
   await new Promise((resolve) => setTimeout(resolve, 100))
   expect(secondOpened).toBe(false)
   // The detached write lands; the cleanup removes its block, releases, and the second open runs.
-  mocks.gate.resolve(true)
+  resolveWrite(true)
   await vi.waitFor(() => expect(secondOpened).toBe(true), { timeout: 2_000 })
   const undo = await secondPromise
   await undo()

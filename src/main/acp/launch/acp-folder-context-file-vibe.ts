@@ -1,4 +1,4 @@
-import { header } from './acp-folder-context-markers'
+import { header, markerLines } from './acp-folder-context-markers'
 
 /** The agent name folder-context files use for Mistral Vibe. */
 export const VIBE_AGENT_NAME = 'Mistral Vibe'
@@ -19,15 +19,15 @@ export function vibeOwnedRange(existing: string): { start: number; end: number }
   // and each begin must start exactly where the previous pair ended.
   let offset = prefix.length
   let end = 0
-  const marks = existing.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)
+  const marks = markerLines(existing)
   let next = marks.next()
-  while (!next.done && next.value[1] === 'begin' && next.value.index === offset) {
+  while (!next.done && next.value.kind === 'begin' && next.value.index === offset) {
     const after = marks.next()
-    if (after.done || after.value[1] !== 'end') {
+    if (after.done || after.value.kind !== 'end') {
       break
     }
-    end = after.value.index + after.value[0].length
-    // The match consumed a trailing \r; the \n it sits before is the line break.
+    end = after.value.end
+    // The marker line's \n (the match consumed a trailing \r) is the line break.
     offset = end + (existing.charCodeAt(end) === 10 ? 1 : 0)
     next = marks.next()
   }

@@ -17,12 +17,13 @@ import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-er
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { assertFolderPathReal, isFolderPathReal } from '../../filesystem/real-folder-under-root'
-import { BLOCK_END, BLOCK_START, header } from './acp-folder-context-markers'
+import { BLOCK_END, BLOCK_START, header, markerLines } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
 
-// Markers match CRLF files too, so placed-block comparisons drop \r first; a slice boundary can
-// also split a \r\n pair, leaving a lone trailing \r on the compared text.
-const normalizeEol = (text: string): string => text.replace(/\r/g, '')
+// Markers match CRLF files too, so placed-block comparisons collapse \r\n first; a slice
+// boundary can also split a \r\n pair, leaving one lone trailing \r, which is dropped. Lone \r
+// inside the text is kept, so texts differing by more than line endings never compare equal.
+const normalizeEol = (text: string): string => text.replace(/\r\n/g, '\n').replace(/\r$/, '')
 
 /** The block Orca writes for `rawText`, markers included; markers in the text itself are stripped. */
 function orcaBlockFor(rawText: string): string {
@@ -66,11 +67,11 @@ function withOrcaText(existing: string | null, rawText: string, agentName: strin
 function orcaBlockRange(existing: string): { start: number; end: number } | null {
   // Only markers alone on their lines count, so text that quotes them is left alone; the last
   // pair wins, so a stray one the user wrote earlier cannot swallow their text.
-  const marks = [...existing.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)]
+  const marks = [...markerLines(existing)]
   // Take the last begin that is followed by an end with no other begin between them.
-  const start = marks.findLast((mark, i) => mark[1] === 'begin' && marks[i + 1]?.[1] === 'end')
+  const start = marks.findLast((mark, i) => mark.kind === 'begin' && marks[i + 1]?.kind === 'end')
   const end = start && marks[marks.indexOf(start) + 1]
-  return start && end ? { start: start.index, end: end.index + end[0].length } : null
+  return start && end ? { start: start.index, end: end.end } : null
 }
 
 /** The context path must stay inside the chat folder; callers pass constants. */

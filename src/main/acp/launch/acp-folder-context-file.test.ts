@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -14,7 +15,11 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
+import {
+  removeFolderContextFile,
+  writeFolderContextFile,
+  writeFolderContextFileResolved
+} from './acp-folder-context-file'
 import { acquireFolderContextSlot, acquireFolderContextSlotChain } from './acp-folder-context-slots'
 
 // Runs once right after the next read of the context file, as a user's editor saving meanwhile.
@@ -261,6 +266,40 @@ it('a targeted removal that outlives its caller leaves a later chat’s block al
     removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
   ).resolves.toBe(true)
   expect(await readFile(path, 'utf8')).toBe(content)
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses to publish when an ancestor of the chat folder is swapped for a symlink mid-write',
+  async () => {
+    const base = join(dir, 'base')
+    const proj = join(base, 'a', 'proj')
+    const evil = join(base, 'evil', 'proj')
+    await mkdir(proj, { recursive: true })
+    await mkdir(evil, { recursive: true })
+    await writeFile(join(proj, 'AGENTS.md'), 'user file\n')
+    // The link target mirrors the file, so the read recheck still passes and the swap is caught
+    // by the pre-publish realpath guard instead.
+    await writeFile(join(evil, 'AGENTS.md'), 'evil file\n')
+    const realCwd = await realpath(proj)
+    // The next read of the context file triggers a swap of the ancestor a/ for a link to evil/.
+    saveAfterNextRead = async () => {
+      await rm(join(base, 'a'), { recursive: true, force: true })
+      await symlink(join(base, 'evil'), join(base, 'a'))
+    }
+    await expect(
+      writeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe', 'rules')
+    ).rejects.toThrow('left the folder')
+    // Nothing was written through the link.
+    expect(await readFile(join(evil, 'AGENTS.md'), 'utf8')).toBe('evil file\n')
+    saveAfterNextRead = null
+  }
+)
+
+it('write no-ops when the chat folder no longer exists', async () => {
+  await rm(dir, { recursive: true, force: true })
+  await expect(writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'rules')).resolves.toBe(
+    false
+  )
 })
 
 it('a targeted removal matches placed text that itself carries CR characters', async () => {

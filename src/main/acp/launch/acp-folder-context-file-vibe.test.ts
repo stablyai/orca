@@ -39,6 +39,10 @@ describe('vibeOwnedRange', () => {
     ['lone end marker', `${prefix}<!-- orca:end -->\n`],
     ['two begins then an end', `${prefix}<!-- orca:begin -->\n${block('x')}\n`],
     ['begin not at the prefix boundary', `${prefix}\n${block('rules')}\n`],
+    [
+      'end marker preceded by U+2028, not a real line break',
+      `${prefix}<!-- orca:begin -->\nEVIL\u2028<!-- orca:end -->\n`
+    ],
     ['empty file', ''],
     ['header alone', `${header(VIBE_AGENT_NAME)}\n`]
   ])('returns null for %s', (_label, content) => {

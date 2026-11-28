@@ -6,13 +6,14 @@ const folderSegmentsOf = (path: string): string[] =>
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
 
-/** Whether the folder itself and every intermediate folder on the way to `path` are still real
- *  directories, not symlinks — for a top-level `path` there are no segments, so the folder
- *  itself is lstat-checked directly. */
+/** Whether the folder itself — including against a swapped ancestor — and every intermediate
+ *  folder on the way to `path` are still the real directories they were when `realCwd` was
+ *  resolved. realCwd is canonical, so realpath must return it unchanged: that fails when the
+ *  folder was deleted or any folder on its way was swapped for a symlink. For a top-level
+ *  `path` there are no segments, so this realpath check is the whole guard. */
 export async function isFolderPathReal(realCwd: string, path: string): Promise<boolean> {
-  const self = await lstat(realCwd).catch(() => null)
   return (
-    self?.isSymbolicLink() !== true &&
+    (await realpath(realCwd).catch(() => null)) === realCwd &&
     (await realFolderUnderRoot(realCwd, realCwd, folderSegmentsOf(path))) !== 'other'
   )
 }
