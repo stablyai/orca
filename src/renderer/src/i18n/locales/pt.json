@@ -13960,6 +13960,7 @@
             "postCommentFailed": "Falha ao publicar comentário."
           },
           "FileExplorerRow": {
+            "paste": "Colar",
             "addc01145f": "Excluir",
             "fc747429bf": "Renomear",
             "0df0e5abac": "Localizar na Pasta",
@@ -14465,6 +14466,7 @@
             "29732f2fb0": "novo PR"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Colar",
             "3b5e2dcb8d": "Nova Pasta",
             "21fe46ed36": "Novo Arquivo"
           },
@@ -29374,6 +29376,7 @@
       "fileExplorerCopyPath": "Copiar caminho do arquivo",
       "fileExplorerCopyRelativePath": "Copiar caminho relativo do arquivo",
       "fileExplorerDelete": "Excluir arquivo",
+      "fileExplorerPaste": "Colar no explorador de arquivos",
       "fileExplorerToggleDotfiles": "Mostrar ou ocultar dotfiles",
       "terminalCopySelection": "Copiar seleção do terminal",
       "terminalSelectAll": "Selecionar todo o texto do terminal",

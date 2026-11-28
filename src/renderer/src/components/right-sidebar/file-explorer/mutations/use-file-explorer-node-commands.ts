@@ -37,6 +37,7 @@ type UseFileExplorerNodeCommandsParams = {
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
+  onPasteShortcut: () => void
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
@@ -71,6 +72,7 @@ export function useFileExplorerNodeCommands({
   startRename,
   requestDelete,
   requestDeleteAll,
+  onPasteShortcut,
   refreshDir,
   handleClick,
   toggleDir,
@@ -108,6 +110,7 @@ export function useFileExplorerNodeCommands({
     startRename,
     requestDelete,
     requestDeleteAll,
+    onPasteShortcut,
     scrollToIndex,
     onOpenSearch,
     activeWorktreeId,
