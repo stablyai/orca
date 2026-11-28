@@ -40,10 +40,12 @@ let quitting = false
 
 export function policyFor(
   markers: ProviderRelayWorkMarkers,
-  open?: ProviderRelayOpenWork | null
+  open?: ProviderRelayOpenWork | null,
+  /** In place of the user's idle-stop setting (a shared agent no chat uses). */
+  idleStopMs?: number
 ): RelayProtocol.ProviderRelayDetachPolicy {
   return {
-    idleStopMs: providerRelayRoute()?.idleStopMs() ?? null,
+    idleStopMs: idleStopMs ?? providerRelayRoute()?.idleStopMs() ?? null,
     markers: [...markers.markers],
     ...(markers.requests ? { workRequests: [...markers.requests] } : {}),
     ...(markers.quiet ? { quiet: [...markers.quiet] } : {}),
@@ -151,18 +153,20 @@ export async function detachProviderRelayForQuit(
 }
 
 /** A shared agent no chat here uses goes back to its daemon while the app runs: the daemon
- *  idle-stops it by `open` (null: never), and a later open reattaches it. */
+ *  idle-stops it by `open` (null: never) after `idleStopMs` quiet, and a later open reattaches it. */
 export async function detachProviderRelayToDaemon(
   chatKey: string,
-  open: () => ProviderRelayOpenWork | null
+  open: () => ProviderRelayOpenWork | null,
+  idleStopMs: number
 ): Promise<boolean> {
-  return (await detachAttached(chatKey, open)) ?? false
+  return (await detachAttached(chatKey, open, idleStopMs)) ?? false
 }
 
 /** Null when nothing live is attached under this key. */
 function detachAttached(
   chatKey: string,
-  open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null)
+  open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null),
+  idleStopMs?: number
 ) {
   const child = attached.get(chatKey)
   const markers = child ? markersFor.get(child) : undefined
@@ -179,7 +183,7 @@ function detachAttached(
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child
-    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work()))
+    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), idleStopMs))
     .catch(() => {})
     .then(() => true)
 }

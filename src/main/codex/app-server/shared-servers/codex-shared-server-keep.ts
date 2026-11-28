@@ -17,6 +17,10 @@ import {
 } from './codex-shared-server-open-work'
 import { CodexSharedServerRequests } from './codex-shared-server-requests'
 
+/** A shared server no chat here uses stops this soon after its work ends, whatever the chats' own
+ *  idle-stop setting: nothing is left to resume on it but what a reopen finds in Codex. */
+const HANDED_BACK_IDLE_STOP_MS = 60_000
+
 /** What the keep side reads of its server. */
 export type CodexKeptServer = {
   readonly leases: Set<CodexSharedServerLease>
@@ -154,7 +158,11 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
    */
   async handToDaemon(open: Record<string, string[][]> | null): Promise<boolean> {
     this.toDaemon = true
-    const handed = await detachProviderRelayToDaemon(this.server.relayed?.chatKey ?? '', () => open)
+    const handed = await detachProviderRelayToDaemon(
+      this.server.relayed?.chatKey ?? '',
+      () => open,
+      HANDED_BACK_IDLE_STOP_MS
+    )
     this.toDaemon = handed
     this.fenced &&= handed || providerRelayQuitting()
     return handed
