@@ -8333,6 +8333,7 @@
     "in": "場所",
     "createsWithGit": "{{path}} を Git 付きで作成します。",
     "cloneLost": "{{host}} との接続が切れました",
-    "cloneLostMessage": "そちらでまだ {{name}} をクローン中の可能性があります。完了するとプロジェクトに表示されます。"
+    "cloneLostMessage": "そちらでまだ {{name}} をクローン中の可能性があります。完了するとプロジェクトに表示されます。",
+    "hostUnavailable": "そのコンピューターに接続できません"
   }
 }

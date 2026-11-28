@@ -6,14 +6,13 @@ import {
   addHostProject,
   readHostPlaces,
   type HostPlaces,
-  checkHostCloneTarget,
   cloneHostProject,
-  createHostProject,
-  type CloneTargetCheck
+  createHostProject
 } from './project-admission-operations'
 import type { AddProjectWay } from './AddProjectChoices'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { useCloneTargetCheck } from './use-clone-target-check'
 
 export type AddProjectPage = 'choose' | AddProjectWay | 'cloneInto' | 'createIn'
 
@@ -29,7 +28,11 @@ type HostPath = { hostKey: string; path: string }
 
 // One frame between sheets: they share the drawer host's one Modal, as New workspace's pickers do.
 const PAGE_TRANSITION_MS = 16
-const CLONE_CHECK_DEBOUNCE_MS = 400
+
+// Read when Clone is pressed, never during render.
+function cloneStartTime(): number {
+  return Date.now()
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -62,8 +65,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const onHost = (picked: HostPath | null) =>
     picked && host && picked.hostKey === host.key ? picked.path : null
 
-  const [places, setPlaces] = useState<{ key: string; places: HostPlaces | null } | null>(null)
-  const hostPlaces = places && host && places.key === host.key ? places.places : null
+  // Read once per computer for this flow; at most one entry per computer it offers.
+  const [places, setPlaces] = useState<ReadonlyMap<string, HostPlaces>>(() => new Map())
+  const hostPlaces = host ? (places.get(host.key) ?? null) : null
   const [placesError, setPlacesError] = useState<string | null>(null)
 
   const [adding, setAdding] = useState(false)
@@ -72,12 +76,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
-  const [cloneCheck, setCloneCheck] = useState<
-    | { status: 'checking' }
-    | { status: 'checked'; check: CloneTargetCheck }
-    | { status: 'error'; error: string }
-    | null
-  >(null)
   const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
 
   const [createName, setCreateName] = useState('')
@@ -124,7 +122,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else if (from === 'createIn') {
       go('create')
-    } else if (from !== start && start === 'choose') {
+    } else if ((from !== start && start === 'choose') || (from === start && hosts.length > 1)) {
+      // A sheet opened directly (New workspace's empty state) goes back to where another computer can be chosen.
+      setStart('choose')
       go('choose')
     } else {
       exit()
@@ -142,13 +142,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // Each host's home and default parent, read once a Clone or New repository sheet needs them.
   const needsPlaces = page === 'clone' || page === 'create'
   useEffect(() => {
-    if (!needsPlaces || !host || (places && places.key === host.key)) {
+    if (!needsPlaces || !host || places.has(host.key)) {
       return
     }
     let live = true
     setPlacesError(null)
     readHostPlaces(host).then(
-      (read) => live && setPlaces({ key: host.key, places: read }),
+      (read) => live && setPlaces((known) => new Map(known).set(host.key, read)),
       (error: unknown) => live && setPlacesError(messageOf(error))
     )
     return () => {
@@ -163,27 +163,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // The host derives the folder from the URL and says whether it is taken, as the desktop asks it.
   // Only while the Clone sheet shows: a closed sheet's check would load the host for nothing.
   const checking = page === 'clone' && cloneJob.status === 'idle'
-  useEffect(() => {
-    if (!checking || !host || !into || !trimmedUrl) {
-      return
-    }
-    let live = true
-    setCloneCheck({ status: 'checking' })
-    const wait = setTimeout(() => {
-      checkHostCloneTarget(host.client, {
-        url: trimmedUrl,
-        destination: into,
-        ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
-      }).then(
-        (check) => live && setCloneCheck({ status: 'checked', check }),
-        (error: unknown) => live && setCloneCheck({ status: 'error', error: messageOf(error) })
-      )
-    }, CLONE_CHECK_DEBOUNCE_MS)
-    return () => {
-      live = false
-      clearTimeout(wait)
-    }
-  }, [checking, host, into, trimmedCloneName, trimmedUrl])
+  const cloneCheck = useCloneTargetCheck({
+    target:
+      checking && host && into && trimmedUrl
+        ? { client: host.client, url: trimmedUrl, destination: into, folderName: trimmedCloneName }
+        : null
+  })
 
   async function addFolder(folder: HostFolder): Promise<void> {
     if (!host || adding) {
@@ -214,7 +199,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     const name = cloneCheck.check.folderName
     const cloneHost = host
     const cloneTag = tag
-    setCloneJob({ status: 'cloning', name, startedAt: Date.now() })
+    setCloneJob({ status: 'cloning', name, startedAt: cloneStartTime() })
     try {
       const repo = await cloneHostProject(cloneHost.client, {
         url: trimmedUrl,
@@ -276,11 +261,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     setAddError(null)
   }
 
-  // A check for an emptied URL or another computer's folder isn't this form's.
-  const shownCheck = checking && trimmedUrl && into ? cloneCheck : null
   const clonePath =
-    into && shownCheck?.status === 'checked' && hostPlaces
-      ? joinHostBrowsePath(into, shownCheck.check.folderName, hostPlaces.pathFlavor)
+    into && cloneCheck?.status === 'checked' && hostPlaces
+      ? joinHostBrowsePath(into, cloneCheck.check.folderName, hostPlaces.pathFlavor)
       : null
   const createPath =
     parent && createName.trim() && hostPlaces
@@ -316,7 +299,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       name: cloneName,
       setName: setCloneName,
       into,
-      check: shownCheck,
+      check: cloneCheck,
       path: clonePath,
       job: cloneJob,
       clone,

@@ -8547,6 +8547,7 @@
     "in": "En",
     "createsWithGit": "Crea {{path}} con Git.",
     "cloneLost": "Se perdió la conexión con {{host}}",
-    "cloneLostMessage": "Puede que siga clonando {{name}} allí. Aparecerá en tus proyectos cuando termine."
+    "cloneLostMessage": "Puede que siga clonando {{name}} allí. Aparecerá en tus proyectos cuando termine.",
+    "hostUnavailable": "Ese equipo no está disponible"
   }
 }

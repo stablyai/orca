@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { worktreeCreateCapabilityRead } from '../new-workspace/creation/mobile-workspace-create-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useKeptByKey } from '../hooks/use-kept-by-key'
 
 /** A computer a project can be added on: the paired one (`executionHost` absent) or a server it relays. */
 export type ProjectAdmissionHost = {
@@ -60,19 +61,27 @@ export function useProjectAdmissionHosts(args: {
     }
   }, [active, pairedAdmits, serverClients])
 
+  // The relay feed rebuilds its label map every poll; equal labels must not rebuild the hosts (and refetch their groups).
+  const labels = useKeptByKey(
+    [...serverLabels].map(([id, name]) => `${id}\t${name}`).join('\n'),
+    serverLabels
+  )
+  const paired = useMemo<ProjectAdmissionHost | null>(
+    () => (pairedAdmits && client ? { key: 'paired', client, label } : null),
+    [client, label, pairedAdmits]
+  )
   return useMemo(() => {
-    if (!pairedAdmits || !client) {
+    if (!paired) {
       return []
     }
-    const paired: ProjectAdmissionHost = { key: 'paired', client, label }
     const servers = [...serverClients]
       .filter(([id]) => serversAdmitting.has(id))
       .map(([id, serverClient]) => ({
         key: id,
         executionHost: id,
         client: serverClient,
-        label: serverLabels.get(id) ?? id
+        label: labels.get(id) ?? id
       }))
     return [paired, ...servers]
-  }, [client, label, pairedAdmits, serverClients, serverLabels, serversAdmitting])
+  }, [labels, paired, serverClients, serversAdmitting])
 }

@@ -8366,6 +8366,7 @@
     "in": "In",
     "createsWithGit": "Erstellt {{path}} mit Git.",
     "cloneLost": "Verbindung zu {{host}} verloren",
-    "cloneLostMessage": "{{name}} wird dort eventuell noch geklont. Es erscheint in deinen Projekten, sobald es fertig ist."
+    "cloneLostMessage": "{{name}} wird dort eventuell noch geklont. Es erscheint in deinen Projekten, sobald es fertig ist.",
+    "hostUnavailable": "Dieser Computer ist nicht erreichbar"
   }
 }

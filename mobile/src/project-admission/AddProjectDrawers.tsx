@@ -1,5 +1,7 @@
 // Add project's sheets over New workspace (or Tasks): choose a way, then a folder on the computer, a clone, or a new repo.
 import { View } from 'react-native'
+import { WifiOff } from 'lucide-react-native'
+import { MobileStateView } from '../components/feedback/MobileStateView'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
@@ -24,7 +26,20 @@ export function AddProjectDrawers<Tag>({
   const styles = useThemedStyles(stylesSheet)
   const { page, host } = flow
   if (!host) {
-    return null
+    // The chosen computer dropped out: say so and offer the way out, never another computer's sheets.
+    return (
+      <BottomDrawer visible={visible && page !== null && page !== 'transition'} onClose={flow.exit}>
+        <SheetHeader
+          title={t('projectAdmission.addProject', 'Add project')}
+          onBack={{ label: t('common.back', 'Back'), onPress: flow.exit }}
+        />
+        <MobileStateView
+          icon={WifiOff}
+          title={t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')}
+          action={{ label: t('common.close', 'Close'), onPress: flow.exit }}
+        />
+      </BottomDrawer>
+    )
   }
   const onHost = t('hostFolders.onHost', 'On {{host}}', { host: host.label })
   const addLabel = (folder: HostFolder) => {

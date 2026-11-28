@@ -8333,6 +8333,7 @@
     "in": "位置",
     "createsWithGit": "使用 Git 建立 {{path}}。",
     "cloneLost": "與 {{host}} 的連線中斷",
-    "cloneLostMessage": "那裡可能仍在複製 {{name}}。完成後會顯示在你的專案中。"
+    "cloneLostMessage": "那裡可能仍在複製 {{name}}。完成後會顯示在你的專案中。",
+    "hostUnavailable": "無法連線到那台電腦"
   }
 }

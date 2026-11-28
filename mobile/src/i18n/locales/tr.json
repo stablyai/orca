@@ -8789,6 +8789,7 @@
     "in": "Konum",
     "createsWithGit": "{{path}} Git ile oluşturulur.",
     "cloneLost": "{{host}} ile bağlantı kesildi",
-    "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür."
+    "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
+    "hostUnavailable": "Bu bilgisayara ulaşılamıyor"
   }
 }

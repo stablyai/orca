@@ -8547,6 +8547,7 @@
     "in": "Dans",
     "createsWithGit": "Crée {{path}} avec Git.",
     "cloneLost": "Connexion à {{host}} perdue",
-    "cloneLostMessage": "Il clone peut-être encore {{name}}. Il apparaîtra dans vos projets une fois terminé."
+    "cloneLostMessage": "Il clone peut-être encore {{name}}. Il apparaîtra dans vos projets une fois terminé.",
+    "hostUnavailable": "Cet ordinateur est injoignable"
   }
 }

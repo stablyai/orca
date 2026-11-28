@@ -59,6 +59,15 @@ export function useNewWorkspaceRepositories(args: {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const lastVisitedRepo = useLastVisitedWorktreeRepoId(hostId, visible)
   // Why: trust checks count same-id rows on every host, as desktop does; only the picker filters.
+  // Listed now by its own host: that row stands for it from here on, even if it later goes.
+  if (
+    admitted &&
+    [...desktopRepos, ...[...serverRepos.values()].flat()].some((repo) =>
+      isSameMobileWorkspaceRepo(repo, admitted)
+    )
+  ) {
+    setAdmitted(null)
+  }
   const allRepos = useMemo(() => {
     const listed =
       serverRepos.size === 0 ? desktopRepos : [...desktopRepos, ...[...serverRepos.values()].flat()]
@@ -143,12 +152,6 @@ export function useNewWorkspaceRepositories(args: {
           return
         }
         setDesktopRepos(listed)
-        // Listed now: the host's row stands for it from here on.
-        setAdmitted((current) =>
-          current && listed.some((repo) => isSameMobileWorkspaceRepo(repo, current))
-            ? null
-            : current
-        )
       })
       .catch((err: unknown) => {
         if (!stale) {

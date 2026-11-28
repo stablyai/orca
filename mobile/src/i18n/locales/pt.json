@@ -8547,6 +8547,7 @@
     "in": "Em",
     "createsWithGit": "Cria {{path}} com Git.",
     "cloneLost": "Conexão com {{host}} perdida",
-    "cloneLostMessage": "Talvez ainda esteja clonando {{name}} lá. Ele aparece nos seus projetos quando terminar."
+    "cloneLostMessage": "Talvez ainda esteja clonando {{name}} lá. Ele aparece nos seus projetos quando terminar.",
+    "hostUnavailable": "Esse computador não está acessível"
   }
 }

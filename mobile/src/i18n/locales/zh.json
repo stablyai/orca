@@ -8786,6 +8786,7 @@
     "in": "位置",
     "createsWithGit": "使用 Git 创建 {{path}}。",
     "cloneLost": "与 {{host}} 的连接已断开",
-    "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。"
+    "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。",
+    "hostUnavailable": "无法连接到那台电脑"
   }
 }
