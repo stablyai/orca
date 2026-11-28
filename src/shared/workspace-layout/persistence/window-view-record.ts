@@ -2,7 +2,11 @@
 // it reports, per changed workspace. Main writes them into its own layout records; it never loads the window's layout.
 
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionEntriesPatch } from '../../workspace-session/workspace-session-entries-patch'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../workspace-session/workspace-session-state-types'
 import {
   VIEW_SESSION_FIELDS,
   type DesktopLayoutView,
@@ -15,6 +19,17 @@ import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
+
+/** Layout fields keyed by workspace key; terminal layouts are keyed by their row (terminal tab) id. */
+const WORKSPACE_KEYED = new Set([
+  'tabsByWorktree',
+  'unifiedTabs',
+  'tabGroups',
+  'tabGroupLayouts',
+  'openFilesByWorktree',
+  'browserTabsByWorktree'
+])
+const ROW_KEYED = new Set(['terminalLayoutsByTabId'])
 
 export type WindowViewRecord = {
   /** The workspaces the record covers: each one's view and facts replace main's. */
@@ -177,4 +192,38 @@ export function parseWindowViewRecord(value: unknown): WindowViewRecord | undefi
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked shape; entry values are the window's own view records, written as stored records.
   return value as WindowViewRecord
+}
+
+/** The workspaces a window's entries patch changed layout records of, which its view record covers; null when a layout field went whole. */
+export function viewRecordWorkspacesOf(
+  slice: WorkspaceSessionPatch,
+  patch: WorkspaceSessionEntriesPatch
+): Set<string> | null {
+  const changed = new Set<string>()
+  if (
+    Object.keys(patch.fields).some((field) => WORKSPACE_KEYED.has(field) || ROW_KEYED.has(field))
+  ) {
+    return null
+  }
+  let homeOfRow: Map<string, string> | null = null
+  for (const [field, changes] of Object.entries(patch.entries)) {
+    const keys = [...Object.keys(changes?.set ?? {}), ...(changes?.remove ?? [])]
+    if (WORKSPACE_KEYED.has(field)) {
+      keys.forEach((key) => changed.add(key))
+    } else if (ROW_KEYED.has(field)) {
+      homeOfRow ??= new Map(
+        Object.entries(slice.tabsByWorktree ?? {}).flatMap(([key, rows]) =>
+          rows.map((row) => [row.id, key] as const)
+        )
+      )
+      for (const rowId of keys) {
+        const home = homeOfRow.get(rowId)
+        if (home === undefined) {
+          return null
+        }
+        changed.add(home)
+      }
+    }
+  }
+  return changed
 }

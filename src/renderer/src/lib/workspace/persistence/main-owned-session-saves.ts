@@ -13,6 +13,7 @@ import {
   withoutLayoutSessionFields
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
+  viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
@@ -21,17 +22,6 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-
-/** Layout fields keyed by workspace key; terminal layouts are keyed by their row (terminal tab) id. */
-const WORKSPACE_KEYED = new Set([
-  'tabsByWorktree',
-  'unifiedTabs',
-  'tabGroups',
-  'tabGroupLayouts',
-  'openFilesByWorktree',
-  'browserTabsByWorktree'
-])
-const ROW_KEYED = new Set(['terminalLayoutsByTabId'])
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
 function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
@@ -70,40 +60,6 @@ export function patchWithMainOwnedView(
   }
 }
 
-/** The workspaces whose layout records the entries changed; null when a layout field went whole. */
-function changedWorkspaces(
-  slice: WorkspaceSessionPatch,
-  patch: WorkspaceSessionEntriesPatch
-): Set<string> | null {
-  const changed = new Set<string>()
-  if (
-    Object.keys(patch.fields).some((field) => WORKSPACE_KEYED.has(field) || ROW_KEYED.has(field))
-  ) {
-    return null
-  }
-  let homeOfRow: Map<string, string> | null = null
-  for (const [field, changes] of Object.entries(patch.entries)) {
-    const keys = [...Object.keys(changes?.set ?? {}), ...(changes?.remove ?? [])]
-    if (WORKSPACE_KEYED.has(field)) {
-      keys.forEach((key) => changed.add(key))
-    } else if (ROW_KEYED.has(field)) {
-      homeOfRow ??= new Map(
-        Object.entries(slice.tabsByWorktree ?? {}).flatMap(([key, rows]) =>
-          rows.map((row) => [row.id, key] as const)
-        )
-      )
-      for (const rowId of keys) {
-        const home = homeOfRow.get(rowId)
-        if (home === undefined) {
-          return null
-        }
-        changed.add(home)
-      }
-    }
-  }
-  return changed
-}
-
 function withoutLayoutEntries(patch: WorkspaceSessionEntriesPatch): WorkspaceSessionEntriesPatch {
   const entries = Object.fromEntries(
     Object.entries(patch.entries).filter(([field]) => !isLayoutSessionField(field))
@@ -120,7 +76,7 @@ export function entriesWithMainOwnedView(
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch }
   }
-  const workspaces = changedWorkspaces(slice, patch)
+  const workspaces = viewRecordWorkspacesOf(slice, patch)
   const stripped = withoutLayoutEntries(patch)
   if (workspaces?.size === 0) {
     return { patch: stripped }
