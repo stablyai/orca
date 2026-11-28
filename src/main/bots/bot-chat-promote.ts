@@ -1,6 +1,6 @@
 // Promoting an existing chat to the Home Chat: the one it replaces stops and stays in history.
 import type { Bot } from '../../shared/bot-types'
-import { carryQueuedMessages } from './bot-chat-queued-carry'
+import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
 import { nameNewHome } from './bot-home-chat-name'
 import { InvalidArgumentError } from '../runtime/rpc/core'
@@ -90,15 +90,11 @@ export async function promoteBotChat(input: {
     }
   }
   await deps.bots.setChatSession(bot.id, adopted.sessionId)
-  const carried = await carryQueuedMessages(host, replacedLive, adopted.sessionId)
-  if (!carried.complete) {
-    console.warn('[bots] promotion left queued messages in the retired Chat', {
-      botId: bot.id,
-      from: replacedLive,
-      to: adopted.sessionId,
-      moved: carried.moved
-    })
-  }
+  warnCarryIncomplete(await carryQueuedMessages(host, replacedLive, adopted.sessionId), {
+    botId: bot.id,
+    from: replacedLive,
+    to: adopted.sessionId
+  })
   // Mail is addressed to the /clear root, so end what the old Home never read by that id.
   await deps.dropUnreadMail(bot, replaced, 'moved-home')
   await nameNewHome(host, { ...bot, chatSessionId: adopted.sessionId }, replacedLive)

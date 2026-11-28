@@ -28,7 +28,7 @@ import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/s
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
-import { carryQueuedMessages } from './bot-chat-queued-carry'
+import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
@@ -91,7 +91,11 @@ export function botChatSessions(deps: BotChatDependencies) {
     await deps.createChat(bot, sessionId)
     // Saved before anything else can fail, so the bot never loses a Chat it made.
     await deps.bots.setChatSession(bot.id, sessionId)
-    await carryQueuedMessages(host, replacedLive, sessionId)
+    warnCarryIncomplete(await carryQueuedMessages(host, replacedLive, sessionId), {
+      botId: bot.id,
+      from: replacedLive,
+      to: sessionId
+    })
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, { ...bot, chatSessionId: sessionId }, replacedLive)
     return sessionId
