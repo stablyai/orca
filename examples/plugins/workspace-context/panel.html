@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Context</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 13px/1.45 var(--orca-font-sans, system-ui);
+        color: var(--orca-foreground);
+        background: var(--orca-background);
+      }
+      main {
+        padding: 12px;
+      }
+      header,
+      .picker,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      header {
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      button,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+        border-radius: var(--orca-radius, 4px);
+      }
+      button:hover,
+      .file[aria-expanded='true'] {
+        background: var(--orca-accent);
+        color: var(--orca-accent-foreground);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 2px solid var(--orca-ring);
+        outline-offset: -2px;
+      }
+      #refresh {
+        padding: 4px;
+        display: grid;
+        place-items: center;
+      }
+      .picker {
+        justify-content: space-between;
+      }
+      select,
+      textarea,
+      .actions button {
+        border: 1px solid var(--orca-input);
+        border-radius: var(--orca-radius, 4px);
+        background: var(--orca-background);
+      }
+      select {
+        padding: 4px 6px;
+        flex: 1;
+        min-width: 0;
+      }
+      nav {
+        display: flex;
+        gap: 4px;
+        margin: 12px 0 5px;
+        border-bottom: 1px solid var(--orca-border);
+      }
+      nav button {
+        padding: 5px 8px;
+        border-radius: 0;
+        border-bottom: 2px solid transparent;
+      }
+      nav [aria-pressed='true'] {
+        border-bottom-color: var(--orca-foreground);
+        font-weight: 600;
+      }
+      .file {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 6px 4px;
+        text-align: left;
+      }
+      .file svg {
+        color: var(--orca-muted-foreground);
+        flex-shrink: 0;
+      }
+      .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      small,
+      .hint,
+      .status {
+        color: var(--orca-muted-foreground);
+        font-size: 12px;
+      }
+      .scope {
+        margin-left: auto;
+        flex-shrink: 0;
+      }
+      .editor {
+        padding: 4px 0 10px 14px;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        padding: 8px;
+        min-height: 9em;
+        resize: vertical;
+        font: 12px/1.55 var(--orca-font-mono, monospace);
+        tab-size: 2;
+      }
+      .actions {
+        margin-top: 6px;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        padding: 3px 9px;
+      }
+      .status {
+        margin: 6px 0;
+        overflow-wrap: anywhere;
+      }
+      .status:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 id="workspace">Context</h1>
+        <button id="refresh" title="Refresh files" aria-label="Refresh files">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 7v5h-5M4 17v-5h5" />
+            <path d="M5.4 8.5A7.5 7.5 0 0 1 18 6l2 3M4 15l2 3a7.5 7.5 0 0 0 12.6-2.5" />
+          </svg>
+        </button>
+      </header>
+      <label class="picker">Agent<select id="agent"></select></label>
+      <nav aria-label="Context files">
+        <button aria-pressed="true">Instructions</button
+        ><button aria-pressed="false">Skills</button>
+      </nav>
+      <p class="status" role="status" id="notice"></p>
+      <div id="files"></div>
+    </main>
+    <template id="file-row">
+      <section>
+        <button class="file">
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"
+            />
+          </svg>
+          <span class="name"></span><small class="scope"></small>
+        </button>
+        <div class="editor" hidden></div>
+      </section>
+    </template>
+    <template id="edit-form">
+      <p class="hint">
+        This file is outside your Orca workspaces. Add its folder to Orca to open it in a Markdown
+        tab.
+      </p>
+      <textarea rows="12" spellcheck="false"></textarea>
+      <div class="actions">
+        <button class="save">Save</button><button class="discard">Discard changes</button>
+      </div>
+      <p class="status" role="status"></p>
+    </template>
+    <script type="module" src="src/panel.ts"></script>
+  </body>
+</html>
