@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 
 const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-newer-relay-'))
 vi.mock('./daemon-newer-protocol-hold', () => ({
+  installNewerDaemonRelayingCheck: () => {},
   heldNewerDaemonGenerations: () => ({
     runtimeDir,
     protocols: [999],
