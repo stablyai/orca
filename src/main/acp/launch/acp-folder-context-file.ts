@@ -29,8 +29,9 @@ const VIBE_AGENT_NAME = 'Mistral Vibe'
 /** For Mistral Vibe, the range of a file that is exactly Orca's header line, a blank line and
  *  Orca's block — nothing else. Only that range is ever replaced or removed, and the file is
  *  deleted only when nothing follows it, so a cloned repo's file carrying the (public, in-source)
- *  header prefix but its own content is never replaced or deleted whole. Other agents keep the
- *  legacy rule: the header alone marks an Orca-written file. */
+ *  header prefix but its own content is never replaced or deleted whole. Residual, documented:
+ *  a file byte-identical to Orca's own output is indistinguishable without a nonce and is
+ *  deleted whole. Other agents keep the legacy rule: the header alone marks an Orca-written file. */
 function vibeOwnedRange(existing: string): { start: number; end: number } | null {
   const prefix = `${header(VIBE_AGENT_NAME)}\n\n`
   if (!existing.startsWith(prefix)) {
@@ -47,7 +48,8 @@ function isOrcaOwned(existing: string, agentName: string): boolean {
     : existing.startsWith(header(agentName))
 }
 
-/** Orca's own file is replaced whole; a file the user wrote keeps their text and gets Orca's block. */
+/** Orca's own file is replaced whole — for Mistral Vibe only its owned header+block range is,
+ *  so text after it stays; a file the user wrote keeps their text and gets Orca's block. */
 function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
   const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
   const block = `${BLOCK_START}\n${text}\n${BLOCK_END}`

@@ -44,6 +44,10 @@ export type AcpInstructionsLaunch = {
   release?: () => Promise<void>
 }
 
+/** Bounds one session open: a hung agent process must not hold what the hook placed forever —
+ *  for vibe the folder slot chain is shared through the filesystem-root slot. */
+const ACP_SESSION_OPEN_TIMEOUT_MS = 60_000
+
 /** Opens a session with what `aroundSessionOpen` places there for the open. A failed undo never
  *  fails the open: an accepted reopen must not be replaced by a new session over it. On `signal`
  *  abort — before the call, while the hook places its file, or while the open runs — the open is
@@ -55,11 +59,15 @@ export async function withAcpSessionOpen<T>(
   open: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  throwIfSignalAborted(signal)
-  const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, signal))
+  const bounded = AbortSignal.any([
+    signal ?? new AbortController().signal,
+    AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
+  ])
+  throwIfSignalAborted(bounded)
+  const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, bounded))
   let undo: (() => Promise<void>) | undefined
   try {
-    undo = await waitForPromiseWithSignal(around, signal)
+    undo = await waitForPromiseWithSignal(around, bounded)
   } catch (error) {
     // Abandoned while the hook was still placing its file: undo it if the hook finishes anyway.
     void around.then(
@@ -72,7 +80,7 @@ export async function withAcpSessionOpen<T>(
     const opening = open()
     // Keep a rejection of the abandoned open from surfacing as unhandled.
     opening.catch(() => undefined)
-    return await waitForPromiseWithSignal(opening, signal)
+    return await waitForPromiseWithSignal(opening, bounded)
   } finally {
     await undo?.().catch((error: unknown) => {
       console.warn('[acp] removing what a session open placed failed', error)

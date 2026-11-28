@@ -249,18 +249,22 @@ describe('acquireFolderContextSlotChain', () => {
     const nested = join(dir, 'repo', 'sub')
     await mkdir(nested, { recursive: true })
     const release = await acquireFolderContextSlotChain(nested, 'AGENTS.md')
-    // A chat in the parent folder must wait on the same AGENTS.md slot the chain holds.
-    let parentAcquired = false
-    const parent = acquireFolderContextSlot(join(dir, 'repo'), 'AGENTS.md').then((r) => {
-      parentAcquired = true
-      return r
-    })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(parentAcquired).toBe(false)
-    release()
-    const parentRelease = await parent
-    expect(parentAcquired).toBe(true)
-    parentRelease()
+    try {
+      // A chat in the parent folder must wait on the same AGENTS.md slot the chain holds.
+      let parentAcquired = false
+      const parent = acquireFolderContextSlot(join(dir, 'repo'), 'AGENTS.md').then((r) => {
+        parentAcquired = true
+        return r
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(parentAcquired).toBe(false)
+      release()
+      const parentRelease = await parent
+      expect(parentAcquired).toBe(true)
+      parentRelease()
+    } finally {
+      release()
+    }
   })
 
   it('releases every slot in the chain', async () => {

@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import {
   removeFolderContextFileResolved,
@@ -19,7 +20,7 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
   launch: async ({ text }) => ({
     aroundSessionOpen: async (cwd, signal) => {
       // One resolution for the whole open, so the slot keys and the write target cannot diverge.
-      const realCwd = await realpath(cwd).catch(() => cwd)
+      const realCwd = await realpath(cwd).catch(() => resolve(cwd))
       const release = await acquireFolderContextSlotChainResolved(realCwd, 'AGENTS.md', signal)
       try {
         if (text) {

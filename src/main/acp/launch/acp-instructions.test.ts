@@ -92,18 +92,22 @@ describe('deliverVibeInstructions', () => {
     await mkdir(sub)
     const first = await launchFor('first rules')
     const undoFirst = await first.aroundSessionOpen!(dir)
-    let secondOpened = false
-    const second = launchFor('second rules').then(async (launch) => {
-      const undo = await launch.aroundSessionOpen!(sub)
-      secondOpened = true
-      return undo
-    })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(secondOpened).toBe(false)
-    await undoFirst()
-    const undoSecond = await second
-    expect(secondOpened).toBe(true)
-    await undoSecond()
+    try {
+      let secondOpened = false
+      const second = launchFor('second rules').then(async (launch) => {
+        const undo = await launch.aroundSessionOpen!(sub)
+        secondOpened = true
+        return undo
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(secondOpened).toBe(false)
+      await undoFirst()
+      const undoSecond = await second
+      expect(secondOpened).toBe(true)
+      await undoSecond()
+    } finally {
+      await undoFirst()
+    }
   })
 })
 
