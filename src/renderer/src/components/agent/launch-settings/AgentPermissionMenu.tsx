@@ -73,7 +73,12 @@ export function AgentPermissionMenu({
             className={cn('min-w-0 max-w-full', layout === 'stacked' && 'w-full justify-between')}
           >
             <span className="flex min-w-0 items-center gap-1.5 text-xs">
-              {permission.source === 'all' ? <span className="shrink-0">{followAll} ·</span> : null}
+              {permission.source === 'all' ? (
+                // Below a 400px Settings column the prefix truncates too, so the chevron stays in the button.
+                <span className="shrink-0 [[data-parent-narrow]_&]:min-w-0 [[data-parent-narrow]_&]:shrink [[data-parent-narrow]_&]:truncate">
+                  {followAll} ·
+                </span>
+              ) : null}
               <AgentPermissionChoiceName
                 choice={rawValue ? 'own' : permission.choice}
                 ownLabel={rawValue ?? ownLabel}

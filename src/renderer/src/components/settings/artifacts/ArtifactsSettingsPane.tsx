@@ -242,10 +242,11 @@ export function ArtifactsSettingsPane({
           <Button
             type="button"
             variant="ghost"
+            data-settings-card-button=""
             className="h-auto w-full justify-start whitespace-normal rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left hover:bg-muted/35 hover:text-foreground"
             onClick={openArtifactsPage}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground [[data-parent-narrow]_&]:hidden">
               <Files className="size-4" />
             </span>
             <span className="min-w-0 flex-1 space-y-0.5">
@@ -259,7 +260,7 @@ export function ArtifactsSettingsPane({
                 )}
               </span>
             </span>
-            <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+            <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground [[data-parent-narrow]_&]:hidden" />
           </Button>
         </div>
       </SettingsGroup>

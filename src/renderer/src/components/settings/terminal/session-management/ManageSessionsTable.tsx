@@ -139,25 +139,27 @@ export function ManageSessionsTable({
                         : undefined
                     }
                   >
-                    <td className="px-3 py-1.5">
+                    <td className="px-3 py-1.5 [[data-parent-narrow]_&]:px-1.5">
                       <span
                         className={`block size-1.5 rounded-full ${dotClass}`}
                         aria-label={formatState(session)}
                         title={formatState(session)}
                       />
                     </td>
-                    <td className="px-3 py-1.5">
-                      <span className="truncate font-mono font-medium">
+                    <td className="px-3 py-1.5 [[data-parent-narrow]_&]:px-1.5">
+                      <span className="truncate font-mono font-medium group-data-[compact]/settings-shell:whitespace-normal group-data-[compact]/settings-shell:wrap-anywhere">
                         {formatWorkspace(session)}
                       </span>
                     </td>
                     <td
-                      className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
+                      className="px-3 py-1.5 [[data-parent-narrow]_&]:px-1.5 font-mono text-[11px] text-muted-foreground"
                       title={session.sessionId}
                     >
-                      <span className="block max-w-[280px] truncate">{session.sessionId}</span>
+                      <span className="block max-w-[280px] truncate group-data-[compact]/settings-shell:whitespace-normal group-data-[compact]/settings-shell:wrap-anywhere">
+                        {session.sessionId}
+                      </span>
                     </td>
-                    <td className="px-3 py-1.5 text-right">
+                    <td className="px-3 py-1.5 [[data-parent-narrow]_&]:px-1.5 text-right">
                       <Button
                         variant="ghost"
                         size="icon-xs"

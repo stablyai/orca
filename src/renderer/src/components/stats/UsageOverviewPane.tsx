@@ -161,7 +161,7 @@ export function UsageOverviewPane(): React.JSX.Element {
 
   return (
     <div className="space-y-4" data-testid="usage-overview-pane">
-      <section className="@container rounded-lg border border-border/60 bg-card/30 p-4">
+      <section className="@container rounded-lg border border-border/60 bg-card/30 p-4 [[data-parent-narrow]_&]:p-3">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-foreground">
@@ -204,7 +204,7 @@ export function UsageOverviewPane(): React.JSX.Element {
         </div>
 
         {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
-          <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
+          <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 [[data-parent-narrow]_&]:px-2">
             <div className="max-w-xl space-y-3">
               <div>
                 <h4 className="text-sm font-semibold text-foreground">

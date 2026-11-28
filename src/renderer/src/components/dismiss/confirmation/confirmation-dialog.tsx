@@ -42,22 +42,24 @@ export function ConfirmationDialogProvider({
         resolve(false)
         return
       }
+      const onAbort = (): void => {
+        resolve(false)
+        setQueue((currentQueue) =>
+          currentQueue.filter((queuedRequest) => queuedRequest.id !== request.id)
+        )
+      }
       const request: ConfirmationDialogRequest = {
         id: nextIdRef.current,
         options,
-        resolve
+        // Why: an answered request releases its abort handler, so a long-lived caller signal doesn't keep
+        // every settled request (and its options) alive until that signal finally aborts.
+        resolve: (confirmed) => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve(confirmed)
+        }
       }
       nextIdRef.current += 1
-      signal?.addEventListener(
-        'abort',
-        () => {
-          resolve(false)
-          setQueue((currentQueue) =>
-            currentQueue.filter((queuedRequest) => queuedRequest.id !== request.id)
-          )
-        },
-        { once: true }
-      )
+      signal?.addEventListener('abort', onAbort, { once: true })
       setQueue((currentQueue) => [...currentQueue, request])
     })
   }, [])

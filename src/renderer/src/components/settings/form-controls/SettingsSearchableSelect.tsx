@@ -204,7 +204,7 @@ export function SettingsSearchableSelect({
               ? 'w-auto min-w-0 max-w-56 justify-between'
               : fitValue
                 ? 'min-w-32 justify-between'
-                : 'min-w-[220px] justify-between'
+                : 'min-w-[220px] justify-between group-data-[compact]/settings-shell:min-w-[min(220px,100%)]'
           }
         >
           <span className="inline-flex min-w-0 flex-1 items-center gap-2">
@@ -216,7 +216,8 @@ export function SettingsSearchableSelect({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="flex max-h-(--radix-popover-content-available-height) w-[max(var(--radix-popover-trigger-width),18rem)] flex-col"
+        className="flex max-h-(--radix-popover-content-available-height) w-[min(max(var(--radix-popover-trigger-width),18rem),var(--radix-popover-content-available-width))] flex-col"
+        collisionPadding={8}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           requestAnimationFrame(() => {

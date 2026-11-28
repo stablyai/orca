@@ -21,7 +21,10 @@ import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
 import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
-import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
+import {
+  GENERAL_SUB_PAGE_ENTRY_ANCHORS,
+  generalSubPageEntryTargetId
+} from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
 import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
@@ -149,7 +152,8 @@ export function useSettingsNavigationModel(
         (descriptor) => [descriptor.entry.title, descriptor.sectionId] as const
       ),
       ...GENERAL_SUB_PAGE_ENTRY_ANCHORS.map(
-        ([page, anchor]) => [getGeneralSubPageTitle(page, translate), anchor] as const
+        ([page]) =>
+          [getGeneralSubPageTitle(page, translate), generalSubPageEntryTargetId(page)] as const
       )
     ])
     return buildSettingsSearchResults(navSections, (section, entry) =>

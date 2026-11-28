@@ -169,8 +169,8 @@ function SeededSettingsSidebar({
         projectTree={projectTree}
         searchCandidates={buildSettingsSearchResults(navSections, () => undefined)}
         onBack={() => {}}
-        onSelectSection={() => {}}
-        onOpenSearchResult={() => {}}
+        onSelectSection={async () => true}
+        onOpenSearchResult={async () => true}
       />
     </div>
   )

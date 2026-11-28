@@ -25,7 +25,11 @@ function ScopeTriggerLabel({
 }): React.JSX.Element {
   const t = useTranslate()
   if (showAll) {
-    return <span>{t('auto.components.settings.QuickCommandsPane.c6b155911b', 'All commands')}</span>
+    return (
+      <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+        {t('auto.components.settings.QuickCommandsPane.c6b155911b', 'All commands')}
+      </span>
+    )
   }
   const includesGlobal = effectiveSelection.has(GLOBAL_SCOPE_KEY)
   const selectedRepos = repos.filter((repo) => effectiveSelection.has(repo.id))
@@ -63,7 +67,7 @@ export function QuickCommandsScopeFilter({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:max-w-full">
       <Popover open={scopePopoverOpen} onOpenChange={setScopePopoverOpen}>
         <PopoverTrigger asChild>
           <Button

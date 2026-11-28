@@ -1,7 +1,59 @@
 /** Async rows can mount after the scroll effect; observe them so pending deep links resume. */
-const TARGET_WAIT_TIMEOUT_MS = 5000
+export const TARGET_WAIT_TIMEOUT_MS = 5000
 
-export type SettingsDeepLinkTargetWatch = { cancel: () => void }
+export type SettingsDeepLinkTargetWatch = {
+  cancel: () => void
+  /** False once the watch has reached any outcome or was cancelled. */
+  isActive: () => boolean
+  /** Runs `listener` once, in a microtask after the outcome callback (or cancel) has returned. */
+  whenSettled: (listener: () => void) => () => void
+  /** Focus watches only: which navigation generation owns it, and whether it is the pre-reveal hold. */
+  kind?: 'hold' | 'focus'
+  gen?: number | null
+}
+
+/** Shared settle bookkeeping: listeners run after the outcome code, so handoffs are already installed. */
+export function createSettleNotifier(): {
+  isSettled: () => boolean
+  markSettled: () => void
+  notify: () => void
+  whenSettled: (listener: () => void) => () => void
+} {
+  let settled = false
+  let notified = false
+  const listeners = new Set<() => void>()
+  const run = (listener: () => void): void => {
+    queueMicrotask(() => {
+      if (listeners.delete(listener)) {
+        listener()
+      }
+    })
+  }
+  return {
+    isSettled: () => settled,
+    markSettled: () => {
+      settled = true
+    },
+    notify: () => {
+      if (notified) {
+        return
+      }
+      notified = true
+      for (const listener of listeners) {
+        run(listener)
+      }
+    },
+    whenSettled: (listener) => {
+      listeners.add(listener)
+      if (notified) {
+        run(listener)
+      }
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+}
 
 export function watchForSettingsDeepLinkTarget(args: {
   root: HTMLElement | null
@@ -19,8 +71,24 @@ export function watchForSettingsDeepLinkTarget(args: {
   onCancel?: () => void
 }): SettingsDeepLinkTargetWatch {
   const root = args.root ?? (typeof document === 'undefined' ? null : document.body)
+  const notifier = createSettleNotifier()
   if (!root || typeof MutationObserver === 'undefined') {
-    return { cancel: () => {} }
+    // Nothing can observe the target: report one unavailable outcome so the caller releases its pending state.
+    notifier.markSettled()
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) {
+        args.onTimeout?.()
+      }
+      notifier.notify()
+    })
+    return {
+      cancel: () => {
+        cancelled = true
+      },
+      isActive: () => false,
+      whenSettled: notifier.whenSettled
+    }
   }
   const owner = root.ownerDocument
   let settled = false
@@ -40,6 +108,7 @@ export function watchForSettingsDeepLinkTarget(args: {
       return
     }
     settled = true
+    notifier.markSettled()
     observer?.disconnect()
     observer = null
     if (frame !== null) {
@@ -66,6 +135,7 @@ export function watchForSettingsDeepLinkTarget(args: {
     }
     finish()
     args.onCancel?.()
+    notifier.notify()
   }
   const check = (): void => {
     if (settled) {
@@ -85,15 +155,18 @@ export function watchForSettingsDeepLinkTarget(args: {
             }
             finish()
             args.onTargetPresent()
+            notifier.notify()
           })
         })
       } else if (!args.waitForLayout) {
         finish()
         args.onTargetPresent()
+        notifier.notify()
       }
     } else if (args.isTargetUnavailable?.()) {
       finish()
       args.onTimeout?.()
+      notifier.notify()
     }
   }
   observer = new MutationObserver(check)
@@ -105,10 +178,18 @@ export function watchForSettingsDeepLinkTarget(args: {
   timeout = window.setTimeout(() => {
     finish()
     args.onTimeout?.()
+    notifier.notify()
   }, args.timeoutMs ?? TARGET_WAIT_TIMEOUT_MS)
   for (const name of interactionEvents) {
     owner.addEventListener(name, onInteraction, true)
   }
   check()
-  return { cancel: finish }
+  return {
+    cancel: () => {
+      finish()
+      notifier.notify()
+    },
+    isActive: () => !settled,
+    whenSettled: notifier.whenSettled
+  }
 }

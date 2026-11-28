@@ -32,7 +32,9 @@ function DevToastActionButton({ action }: { action: DevToastAction }): React.JSX
       onClick={action.onClick}
       className="h-auto min-h-9 justify-start gap-2 whitespace-normal px-3 py-2 text-left"
     >
-      <span className="mt-0.5 text-muted-foreground">{action.icon}</span>
+      <span className="mt-0.5 text-muted-foreground [[data-parent-narrow]_&]:hidden">
+        {action.icon}
+      </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium text-foreground">{action.title}</span>
         <span className="block text-xs leading-4 text-muted-foreground">{action.description}</span>

@@ -40,7 +40,9 @@ export function BrowserPasswordImportMenu({
     <DropdownMenu onOpenChange={(open) => open && void fetchDetectedBrowsers()}>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" size="xs" disabled={disabled}>
-          {t('settings.browser.passwords.import', 'Import')}
+          <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+            {t('settings.browser.passwords.import', 'Import')}
+          </span>
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>

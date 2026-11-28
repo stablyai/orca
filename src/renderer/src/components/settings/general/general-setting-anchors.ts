@@ -33,13 +33,39 @@ export const GENERAL_SETTING_ANCHORS = {
   reviewNotes: 'general-editor-review-notes'
 } as const
 
-// A search result for a General sub-page opens that page at this row.
+// Each General sub-page's first row. A hit on the page's title arrives there, at the top of the page.
 export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage, string])[] = [
   ['folder', GENERAL_SETTING_ANCHORS.folder],
   ['worktrees', GENERAL_SETTING_ANCHORS.worktrees],
   ['open-in', GENERAL_SETTING_ANCHORS.openIn],
-  ['editor', GENERAL_SETTING_ANCHORS.autoSaveDelay]
+  ['editor', GENERAL_SETTING_ANCHORS.formatOnSave]
 ]
+
+const GENERAL_SUB_PAGE_ENTRY_PREFIX = 'general-page-entry:'
+const GENERAL_SUB_PAGE_FIRST_ROW = new Map(GENERAL_SUB_PAGE_ENTRY_ANCHORS)
+
+/**
+ * The target of a hit on a sub-page's title. It is not the first row's own id: a title hit opens the page at
+ * its top, while an explicit search or deep link to that first row is revealed like any other row.
+ */
+export function generalSubPageEntryTargetId(page: GeneralSubPage): string {
+  return `${GENERAL_SUB_PAGE_ENTRY_PREFIX}${page}`
+}
+
+/** The sub-page a title-entry target opens, or null for any other target. */
+export function parseGeneralSubPageEntryTargetId(targetId: string): GeneralSubPage | null {
+  if (!targetId.startsWith(GENERAL_SUB_PAGE_ENTRY_PREFIX)) {
+    return null
+  }
+  const slug = targetId.slice(GENERAL_SUB_PAGE_ENTRY_PREFIX.length)
+  return GENERAL_SUB_PAGE_ENTRY_ANCHORS.find(([page]) => page === slug)?.[0] ?? null
+}
+
+/** The first row a title-entry target stands for (its highlight and presence), or null. */
+export function resolveGeneralSubPageEntryRowId(targetId: string): string | null {
+  const page = parseGeneralSubPageEntryTargetId(targetId)
+  return page ? (GENERAL_SUB_PAGE_FIRST_ROW.get(page) ?? null) : null
+}
 
 export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',

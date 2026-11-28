@@ -1,8 +1,10 @@
 import { getVisibleOverlays, isVisibleOverlay } from './visible-overlay'
 
-const NON_OWNING_SURFACES =
+export const NON_OWNING_SURFACES =
   '[data-focus-behavior="page"], [data-focus-behavior="composer-suggestions"]'
 const overlayParents = new WeakMap<HTMLElement, () => HTMLElement | null>()
+// Shared overlay primitives register here; only they emit `subscribeOverlayCloses` after restoring focus.
+const registeredOwners = new WeakSet<HTMLElement>()
 const dismissedOwners = new WeakSet<HTMLElement>()
 const listeners = new Set<() => void>()
 
@@ -113,6 +115,7 @@ export function registerOverlayFocusOwner(
   owner: HTMLElement,
   parent?: () => HTMLElement | null
 ): void {
+  registeredOwners.add(owner)
   if (parent) {
     overlayParents.set(owner, parent)
   } else {
@@ -134,4 +137,9 @@ export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHa
     const closed = owner instanceof HTMLElement ? owner : null
     closeListeners.forEach((listener) => listener(closed))
   })
+}
+
+/** Whether `owner` is a shared overlay primitive whose close is reported by `subscribeOverlayCloses`. */
+export function isRegisteredOverlayFocusOwner(owner: HTMLElement): boolean {
+  return registeredOwners.has(owner)
 }

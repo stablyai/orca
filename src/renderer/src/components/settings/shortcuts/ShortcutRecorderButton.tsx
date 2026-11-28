@@ -246,10 +246,12 @@ export function ShortcutRecorderButton({
             />
           ) : (
             <span className="flex flex-wrap items-center justify-end gap-1.5 overflow-hidden">
+              {/* A compact Settings pane can be narrower than a long chord: its key caps wrap instead of
+                  the first one being clipped. */}
               <ShortcutKeyCombo
                 keys={isDigitIndex ? toDigitRangeKeys(keys) : keys}
                 doubleTap={isDoubleTapBinding(binding)}
-                className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end"
+                className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end group-data-[compact]/settings-shell:flex-wrap group-data-[compact]/settings-shell:justify-end"
               />
             </span>
           )}

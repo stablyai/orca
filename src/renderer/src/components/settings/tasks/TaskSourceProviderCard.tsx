@@ -163,7 +163,9 @@ export function TaskSourceProviderCard({
       </div>
 
       <Collapse open={expanded} id={setupId}>
-        <div className="border-t border-border/50 py-1 pl-12">{children}</div>
+        <div className="border-t border-border/50 py-1 pl-12 [[data-parent-narrow]_&]:pl-0">
+          {children}
+        </div>
       </Collapse>
     </div>
   )

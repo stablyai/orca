@@ -160,7 +160,7 @@ export function ShortcutsPane(): React.JSX.Element {
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden group-data-[compact]/settings-shell:h-auto group-data-[compact]/settings-shell:overflow-visible">
       <section className="flex min-h-0 flex-1 flex-col space-y-3">
         {showPolicy ? (
           <SettingsGroup>
@@ -210,7 +210,7 @@ export function ShortcutsPane(): React.JSX.Element {
 
           <ShortcutRowsList
             // Hide overflow-x to avoid a phantom horizontal scrollbar from overflow-y-auto.
-            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
+            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek group-data-[compact]/settings-shell:flex-none group-data-[compact]/settings-shell:overflow-y-visible"
             groups={visibleShortcutGroups}
             platform={platform}
             errors={errors}

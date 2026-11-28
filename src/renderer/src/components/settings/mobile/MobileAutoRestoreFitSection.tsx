@@ -37,7 +37,10 @@ export function MobileAutoRestoreFitSection({
           onAutoRestoreFitChange(opt.ms)
         }}
       >
-        <SelectTrigger size="sm" className="min-w-[220px]">
+        <SelectTrigger
+          size="sm"
+          className="min-w-[220px] group-data-[compact]/settings-shell:min-w-[min(220px,100%)]"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

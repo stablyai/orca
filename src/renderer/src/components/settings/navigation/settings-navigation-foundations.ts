@@ -12,6 +12,10 @@ import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-wa
 import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
+import {
+  parseGeneralSubPageEntryTargetId,
+  resolveGeneralSubPageEntryRowId
+} from '../general/general-setting-anchors'
 
 export const SETTINGS_NAV_GROUPS = [
   {
@@ -125,6 +129,11 @@ export function getSettingsScrollTarget(
   sectionId: string,
   container?: HTMLElement | null
 ): HTMLElement | null {
+  // A sub-page title hit stands for that page's first row.
+  const entryRowId = resolveGeneralSubPageEntryRowId(sectionId)
+  if (entryRowId !== null) {
+    return getSettingsScrollTarget(entryRowId, container)
+  }
   const title = parseSettingsTitleTargetId(sectionId)
   if (title !== null) {
     return (
@@ -187,24 +196,68 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
     target.scrollIntoView({ block: container ? 'center' : 'start' })
     return
   }
+  // A hit on a sub-page's title opens the page at its top, wide or compact, so its first heading shows in
+  // full under the header. An explicit target, even the page's first row, is revealed below.
+  if (parseGeneralSubPageEntryTargetId(targetId) !== null) {
+    container.scrollTo({ top: 0 })
+    return
+  }
   const containerRect = container.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
-  container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
+  // A target that fits in the pane is revealed whole (its control included); only a target taller than the
+  // whole pane, which can never be fully visible, settles for filling half the pane.
+  const fitsPane = targetRect.height <= container.clientHeight
+  // Compact sub-pages: a target visible that way from the top arrives at scroll zero with the back row. Any
+  // deeper target wins over the back row, so it is never left off-screen.
+  const backRow = container.querySelector<HTMLElement>('[data-settings-back-row]')
+  if (backRow && backRow.getClientRects().length > 0) {
+    const shownFromTop = fitsPane ? targetRect.height : container.clientHeight / 2
+    if (targetTop + shownFromTop <= container.clientHeight) {
+      container.scrollTo({ top: 0 })
+      return
+    }
+  }
+  // Keep a 16px lead above the target, less when that lead would push a fitting target's bottom out of view.
+  const lead = fitsPane ? Math.min(16, container.clientHeight - targetRect.height) : 16
+  container.scrollTo({ top: Math.min(Math.max(0, targetTop - lead), maxScrollTop) })
 }
 
+function nearestVerticalScroller(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return node
+    }
+  }
+  return null
+}
+
+/**
+ * Centers the active nav item in the scroller that holds it when it is out of view: the nav list in wide
+ * Settings, the drawer in compact Settings (its sticky head excluded). Only that scroller moves.
+ */
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
   const active = container?.querySelector<HTMLElement>('[data-current="true"]')
-  if (!container || !active) {
+  const scroller = active ? nearestVerticalScroller(active) : null
+  if (!active || !scroller) {
     return
   }
-  const containerRect = container.getBoundingClientRect()
+  const scrollerRect = scroller.getBoundingClientRect()
+  const head = scroller.querySelector<HTMLElement>('[data-settings-drawer-head]')
+  const top =
+    head && getComputedStyle(head).position === 'sticky'
+      ? Math.max(scrollerRect.top, head.getBoundingClientRect().bottom)
+      : scrollerRect.top
   const activeRect = active.getBoundingClientRect()
-  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+  if (activeRect.top >= top && activeRect.bottom <= scrollerRect.bottom) {
     return
   }
-  active.scrollIntoView({ block: 'center' })
+  // Why not scrollIntoView: it also scrolls clipped ancestors, which shifted the whole Settings page up
+  // (header off-screen) when the active item sat near the end of a short window.
+  const visibleHeight = scrollerRect.bottom - top
+  scroller.scrollTop += activeRect.top - top - (visibleHeight - activeRect.height) / 2
 }
 
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {

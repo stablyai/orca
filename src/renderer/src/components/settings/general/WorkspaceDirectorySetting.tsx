@@ -166,7 +166,7 @@ export function WorkspaceDirectorySetting({
           )}
         </Label>
         {showScopePicker && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 [[data-parent-narrow]_&]:w-full [[data-parent-narrow]_&]:flex-wrap">
             <span className="text-xs text-muted-foreground">
               {t('auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f', 'Apply to')}
             </span>
@@ -180,12 +180,14 @@ export function WorkspaceDirectorySetting({
               }}
               options={choices.map((choice) => ({ id: choice.scope, label: choice.label }))}
               size="xs"
-              className="w-44"
+              className="w-44 [[data-parent-narrow]_&]:w-full"
             />
           </div>
         )}
       </div>
-      <div className="flex gap-2">
+      {/* Below a 400px column the path field takes the full content width, edge to edge with the scope
+          select and the hint, and Browse sits under it. */}
+      <div className="flex gap-2 [[data-parent-narrow]_&]:flex-col [[data-parent-narrow]_&]:*:data-[slot=button]:self-start">
         <Input
           id={inputId}
           value={draftValue}

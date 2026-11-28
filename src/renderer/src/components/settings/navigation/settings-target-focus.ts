@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react'
 import {
+  createSettleNotifier,
   watchForSettingsDeepLinkTarget,
   type SettingsDeepLinkTargetWatch
 } from './settings-deep-link-target-watcher'
@@ -61,12 +62,18 @@ export function holdSettingsTargetFocusRequest(
     pendingFocusTargetRef: MutableRefObject<string | null>
     pendingFocusWatchRef: MutableRefObject<SettingsDeepLinkTargetWatch | null>
   },
-  targetId: string
+  targetId: string,
+  gen: number | null = null
 ): void {
   cancelPendingSettingsTargetFocus(refs)
   refs.pendingFocusTargetRef.current = targetId
   const userInputEvents = ['pointerdown', 'keydown'] as const
+  const notifier = createSettleNotifier()
   const stopListening = (): void => {
+    if (notifier.isSettled()) {
+      return
+    }
+    notifier.markSettled()
     for (const name of userInputEvents) {
       document.removeEventListener(name, dropRequest, true)
     }
@@ -76,8 +83,18 @@ export function holdSettingsTargetFocusRequest(
     if (refs.pendingFocusWatchRef.current === hold) {
       cancelPendingSettingsTargetFocus(refs)
     }
+    notifier.notify()
   }
-  const hold: SettingsDeepLinkTargetWatch = { cancel: stopListening }
+  const hold: SettingsDeepLinkTargetWatch = {
+    cancel: () => {
+      stopListening()
+      notifier.notify()
+    },
+    isActive: () => !notifier.isSettled(),
+    whenSettled: notifier.whenSettled,
+    kind: 'hold',
+    gen
+  }
   for (const name of userInputEvents) {
     document.addEventListener(name, dropRequest, true)
   }
@@ -100,7 +117,30 @@ export function startRevealedSettingsTargetFocus(
   if (refs.pendingFocusTargetRef.current !== targetId) {
     return
   }
+  const gen = refs.pendingFocusWatchRef.current?.gen ?? null
   refs.pendingFocusTargetRef.current = null
   refs.pendingFocusWatchRef.current?.cancel()
-  refs.pendingFocusWatchRef.current = focusSettingsTargetWhenVisible({ root, sectionId: targetId })
+  // The hold's settle listeners run in a microtask, after this successor is installed.
+  refs.pendingFocusWatchRef.current = {
+    ...focusSettingsTargetWhenVisible({ root, sectionId: targetId }),
+    kind: 'focus',
+    gen
+  }
+}
+
+/**
+ * Releases the pre-reveal hold only when it belongs to `gen`: a successor focus watch, or another
+ * navigation's hold, is never cancelled by this generation's failure.
+ */
+export function cancelMatchingSettingsTargetFocusHold(
+  refs: {
+    pendingFocusTargetRef: MutableRefObject<string | null>
+    pendingFocusWatchRef: MutableRefObject<SettingsDeepLinkTargetWatch | null>
+  },
+  gen: number
+): void {
+  const watch = refs.pendingFocusWatchRef.current
+  if (watch?.kind === 'hold' && watch.gen === gen) {
+    cancelPendingSettingsTargetFocus(refs)
+  }
 }

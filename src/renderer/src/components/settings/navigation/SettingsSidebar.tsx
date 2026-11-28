@@ -1,13 +1,10 @@
 import type { KeyboardEvent, RefObject, UIEvent } from 'react'
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import type {
-  SettingsNavIcon,
-  SettingsNavInstallStatus
-} from '@/components/settings/navigation/settings-navigation-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { ArrowLeft, PanelLeftClose } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { cn } from '@/lib/class-names'
+import { Button } from '../../ui/button'
 import {
   useSettingsSetupGuideProgress,
   type SettingsSetupGuideProgress
@@ -16,40 +13,20 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { useAppStore } from '@/store/index'
-import { BotAvatar } from '../../bots/BotAvatar'
-import type { Bot } from '../../../../../shared/bot-types'
 import {
   rankSettingsSearchResults,
   SETTINGS_SEARCH_RESULT_LIMIT,
   type SettingsSearchResult
 } from './settings-search-results'
-import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
-import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
-import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import { useSettingsNavDrawer } from '../page/settings-nav-drawer-context'
+import type { SettingsActionAuthority } from '../page/settings-view-model'
+import { SettingsSidebarNavList, type NavGroup } from './SettingsSidebarNavList'
 import { SettingsSetupGuideNavRow } from './SettingsSetupGuideNavRow'
-import {
-  SettingsProjectGroupNav,
-  useSettingsProjectGroupCollapse,
-  useSettingsProjectSuffixes
-} from './SettingsProjectGroupNav'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-
-type NavSection = {
-  id: string
-  title: string
-  icon: SettingsNavIcon
-  badge?: string
-  installStatus?: SettingsNavInstallStatus
-  bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
-}
-
-type NavGroup = {
-  id: string
-  title: string
-  sections: NavSection[]
-}
+import { useSettingsProjectGroupCollapse } from './SettingsProjectGroupNav'
 
 type SettingsSidebarProps = {
   activeSectionId: string
@@ -64,19 +41,15 @@ type SettingsSidebarProps = {
   searchAutoFocus?: boolean
   setupGuideProgress?: SettingsSetupGuideProgress
   onBack: () => void
-  onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
-  onOpenSearchResult: (result: SettingsSearchResult) => void
-}
-
-type VisibleInstallStatus = Extract<
-  SettingsNavInstallStatus,
-  'update-available' | 'needs-attention'
->
-
-function isVisibleInstallStatus(
-  status: SettingsNavInstallStatus | undefined
-): status is VisibleInstallStatus {
-  return status === 'update-available' || status === 'needs-attention'
+  onSelectSection: (
+    sectionId: string,
+    checkout?: SettingsProjectHostSelection,
+    authority?: SettingsActionAuthority
+  ) => Promise<boolean>
+  onOpenSearchResult: (
+    result: SettingsSearchResult,
+    authority?: SettingsActionAuthority
+  ) => Promise<boolean>
 }
 
 export function SettingsSidebar({
@@ -96,9 +69,45 @@ export function SettingsSidebar({
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
+  const drawer = useSettingsNavDrawer()
+  const { setCloseButtonNode } = drawer
+  const { compact } = drawer
+  // Compact picks ask without side effects, re-check their token, then close and navigate together.
+  const runPick = (navigate: (authority?: SettingsActionAuthority) => Promise<boolean>): void => {
+    if (!compact) {
+      void navigate()
+      return
+    }
+    const token = drawer.beginAction()
+    const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    void navigate({
+      isCurrent: () => drawer.isCurrent(token),
+      onAccepted: () => drawer.closeDrawer('pick', { owner: token }),
+      onTokenRetired: (listener) => drawer.onTokenRetired(token, listener)
+    }).then((accepted) => {
+      if (accepted) {
+        drawer.requestFocus(drawer.pickChain(), { token, ready: 'drawerClosed' })
+        return
+      }
+      // Cancel keeps the drawer: once the prompt has released focus, it returns to the invoking row.
+      if (drawer.isCurrent(token)) {
+        drawer.requestFocus(
+          [
+            () => (invoker ? { element: invoker } : null),
+            () => {
+              const search = searchInputRef?.current
+              return search ? { element: search } : null
+            }
+          ],
+          { token, ready: 'drawerOpen' }
+        )
+      }
+    })
+  }
+  const selectSection = (sectionId: string, checkout?: SettingsProjectHostSelection): void =>
+    runPick((authority) => onSelectSection(sectionId, checkout, authority))
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
   const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
-  const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -119,7 +128,7 @@ export function SettingsSidebar({
       setIsListScrolled(false)
     }
   }
-  const handleListScroll = (event: UIEvent<HTMLDivElement>): void => {
+  const handleListScroll = (event: UIEvent<HTMLElement>): void => {
     const scrolled = event.currentTarget.scrollTop > 0
     if (scrolled !== isListScrolled) {
       setIsListScrolled(scrolled)
@@ -134,7 +143,6 @@ export function SettingsSidebar({
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
   )
-  const projectSuffixes = useSettingsProjectSuffixes(repoSections)
   const groupTitleById = useMemo(
     () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
     [generalGroups]
@@ -149,7 +157,7 @@ export function SettingsSidebar({
   const pickResult = (result: SettingsSearchResult): void => {
     setSelectedResultKey(result.key)
     revealSection(result.section.id)
-    onOpenSearchResult(result)
+    runPick((authority) => onOpenSearchResult(result, authority))
   }
   const changeSearchQuery = (query: string): void => {
     setSearchQuery(query)
@@ -192,196 +200,135 @@ export function SettingsSidebar({
   const showSearchHairline = isListScrolled && !showOnboardingHairline
   const resolvedActiveCheckout =
     activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
-  useEffect(() => {
-    if (isSearching) {
-      return
-    }
-    scrollActiveSettingsNavItemIntoView(navScrollRef.current)
-    const frameId = requestAnimationFrame(() =>
-      scrollActiveSettingsNavItemIntoView(navScrollRef.current)
-    )
-    return () => cancelAnimationFrame(frameId)
-  }, [
-    activeSectionId,
-    resolvedActiveCheckout,
-    revealRequestTick,
-    isSearching,
-    showSetupGuideTopRow,
-    repoSections.length,
-    projectTree.length
-  ])
-  const navItemClassName = (isActive: boolean): string =>
-    cn(
-      'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
-      isActive
-        ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground ring-1 ring-worktree-sidebar-ring/25'
-        : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground'
-    )
-  const installStatusLabel = (status: VisibleInstallStatus): string => {
-    switch (status) {
-      case 'update-available':
-        return t(
-          'auto.components.skills.SkillFreshnessStatusPill.updateAvailable',
-          'Update available'
-        )
-      case 'needs-attention':
-        return t('auto.components.skills.SkillFreshnessStatusPill.needsAttention', 'Review skill')
-    }
-  }
-  const installStatusClassName =
-    'ml-auto shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300'
-
   return (
     <aside
       data-settings-sidebar=""
       className="flex w-[280px] shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
       style={leftSidebarStyle}
+      data-compact={compact ? '' : undefined}
+      data-open={drawer.open ? '' : undefined}
+      // Closed compact drawer: off-canvas and out of Tab order; the open one leaves the rail live.
+      inert={(compact && !drawer.open) || undefined}
     >
-      {/* Match SettingsHeader's 48px height so Back to app aligns across the sidebar edge. */}
-      <div className="box-border flex h-12 shrink-0 items-center px-3">
-        {/* Raw button matches navItemClassName's 12/24/48px rail geometry without Button restyle overrides. */}
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex h-8 w-full items-center gap-2 rounded-lg px-3 text-left text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50"
-        >
-          <ArrowLeft className="size-4 shrink-0" />
-          <span className="truncate">
-            {t('auto.components.settings.SettingsSidebar.60f8a673a7', 'Back to app')}
-          </span>
-        </button>
-      </div>
+      <nav
+        id={drawer.drawerId || undefined}
+        onScroll={handleListScroll}
+        aria-label={t('settings.navigation.sections', 'Settings sections')}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {/* Wide: display contents, so the Back and search boxes lay out as before. Compact: the sticky head. */}
+        <div data-settings-drawer-head="" className="contents bg-worktree-sidebar">
+          {compact ? (
+            <Button
+              ref={setCloseButtonNode}
+              variant="ghost"
+              size="icon-sm"
+              data-settings-drawer-close=""
+              aria-label={t('settings.navigation.hide', 'Hide settings navigation')}
+              onClick={() => drawer.closeDrawer('close')}
+            >
+              <PanelLeftClose className="size-4" />
+            </Button>
+          ) : null}
+          {/* Same 48px height as SettingsHeader so both bottom borders meet in one line. */}
+          <div
+            data-settings-drawer-back=""
+            className="box-border flex h-12 shrink-0 items-center px-3"
+          >
+            <SettingsBackButton onBack={onBack} />
+          </div>
 
-      <SettingsSearchField
-        searchInputRef={searchInputRef}
-        searchAutoFocus={searchAutoFocus}
-        query={searchQuery}
-        listboxId={listboxId}
-        expanded={isSearching && searchResults.length > 0}
-        activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
-        showScrollHairline={showSearchHairline}
-        onQueryChange={changeSearchQuery}
-        onKeyDown={handleSearchKeyDown}
-      />
-
-      {isSearching ? (
-        <SettingsSearchResultsList
-          results={searchResults}
-          selectedIndex={selectedResultIndex}
-          query={searchQuery}
-          listboxId={listboxId}
-          getOptionId={getOptionId}
-          repoSectionById={repoSectionById}
-          groupTitleById={groupTitleById}
-          hiddenResultCount={hiddenResultCount}
-          // The deferred ranking can trail typing by a frame; don't announce a false empty state.
-          pending={deferredSearchQuery !== searchQuery}
-          onSelect={pickResult}
-          onScroll={handleListScroll}
-        />
-      ) : null}
-
-      {!isSearching && showSetupGuideTopRow ? (
-        <div
-          className={cn(
-            'border-b px-3 pb-2 transition-colors',
-            showOnboardingHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
-          )}
-        >
-          <SettingsSetupGuideNavRow
-            progress={setupGuideProgress}
-            setupActive={setupActive}
-            onSelect={() => onSelectSection('setup-guide')}
+          <SettingsSearchField
+            searchInputRef={searchInputRef}
+            searchAutoFocus={searchAutoFocus && !compact}
+            query={searchQuery}
+            listboxId={listboxId}
+            expanded={isSearching && searchResults.length > 0}
+            activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
+            showScrollHairline={showSearchHairline}
+            onQueryChange={changeSearchQuery}
+            onKeyDown={handleSearchKeyDown}
           />
         </div>
-      ) : null}
 
-      {/* Not rendered while searching so typing never re-renders every project row. */}
-      {isSearching ? null : (
-        <div
-          ref={navScrollRef}
-          onScroll={handleListScroll}
-          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4"
-        >
-          <div className="space-y-5">
-            {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-2">
-                <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                  {group.title}
-                </p>
-                <div className="space-y-1">
-                  {group.sections
-                    .filter((section) => section.id !== 'setup-guide')
-                    .map((section) => {
-                      const Icon = section.icon
-                      const isActive = activeSectionId === section.id
+        {/* Short compact band: Back to app sits in the list (first while browsing, after results while searching). */}
+        {compact && !isSearching ? <CompactListBack onBack={onBack} /> : null}
 
-                      return (
-                        <button
-                          key={section.id}
-                          aria-current={isActive ? 'page' : undefined}
-                          data-current={isActive ? 'true' : undefined}
-                          onClick={() => onSelectSection(section.id)}
-                          className={navItemClassName(isActive)}
-                        >
-                          {section.bot ? (
-                            <BotAvatar
-                              bot={section.bot}
-                              className="size-4 rounded-[4px] text-3xs"
-                            />
-                          ) : (
-                            <Icon className="size-4 shrink-0" />
-                          )}
-                          <span className="truncate">{section.title}</span>
-                          {section.id === 'workspace-cleanup' ? (
-                            <WorkspaceCleanupNavProgress />
-                          ) : null}
-                          {isVisibleInstallStatus(section.installStatus) ? (
-                            <span className={installStatusClassName}>
-                              {installStatusLabel(section.installStatus)}
-                            </span>
-                          ) : section.badge ? (
-                            <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
-                              {section.badge}
-                            </span>
-                          ) : null}
-                        </button>
-                      )
-                    })}
-                </div>
-              </div>
-            ))}
+        {isSearching ? (
+          <SettingsSearchResultsList
+            results={searchResults}
+            selectedIndex={selectedResultIndex}
+            query={searchQuery}
+            listboxId={listboxId}
+            getOptionId={getOptionId}
+            repoSectionById={repoSectionById}
+            groupTitleById={groupTitleById}
+            hiddenResultCount={hiddenResultCount}
+            // The deferred ranking can trail typing by a frame; don't announce a false empty state.
+            pending={deferredSearchQuery !== searchQuery}
+            onSelect={pickResult}
+            onScroll={handleListScroll}
+          />
+        ) : null}
+        {compact && isSearching ? <CompactListBack onBack={onBack} /> : null}
 
-            <div className="space-y-2">
-              <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
-              </p>
-
-              {projectTree.length > 0 ? (
-                <div className="space-y-1">
-                  <SettingsProjectGroupNav
-                    nodes={projectTree}
-                    collapsedGroupIds={collapsedGroupIds}
-                    onToggleGroup={toggleGroup}
-                    activeSectionId={activeSectionId}
-                    activeCheckout={resolvedActiveCheckout}
-                    projectSuffixes={projectSuffixes}
-                    navItemClassName={navItemClassName}
-                    onSelectSection={onSelectSection}
-                  />
-                </div>
-              ) : (
-                <p className="px-3 text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.SettingsSidebar.df38d612b7',
-                    'No projects added yet.'
-                  )}
-                </p>
-              )}
-            </div>
+        {!isSearching && showSetupGuideTopRow ? (
+          <div
+            className={cn(
+              'border-b px-3 pb-2 transition-colors',
+              showOnboardingHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
+            )}
+          >
+            <SettingsSetupGuideNavRow
+              progress={setupGuideProgress}
+              setupActive={setupActive}
+              onSelect={() => selectSection('setup-guide')}
+            />
           </div>
-        </div>
-      )}
+        ) : null}
+
+        {/* Not rendered while searching so typing never re-renders every project row. */}
+        {isSearching ? null : (
+          <SettingsSidebarNavList
+            generalGroups={generalGroups}
+            repoSections={repoSections}
+            projectTree={projectTree}
+            collapsedGroupIds={collapsedGroupIds}
+            onToggleGroup={toggleGroup}
+            activeCheckout={resolvedActiveCheckout}
+            revealRequestTick={revealRequestTick}
+            activeSectionId={activeSectionId}
+            compact={compact}
+            setupRowVisible={showSetupGuideTopRow}
+            onSelect={selectSection}
+            onScroll={handleListScroll}
+          />
+        )}
+      </nav>
     </aside>
+  )
+}
+
+function CompactListBack({ onBack }: { onBack: () => void }): React.JSX.Element {
+  return (
+    <div data-settings-drawer-back-list="" className="px-3">
+      <SettingsBackButton onBack={onBack} />
+    </div>
+  )
+}
+
+function SettingsBackButton({ onBack }: { onBack: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      className="flex h-8 w-full items-center gap-2 rounded-lg px-3 text-left text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50"
+    >
+      <ArrowLeft className="size-4 shrink-0" />
+      <span className="truncate">
+        {t('auto.components.settings.SettingsSidebar.60f8a673a7', 'Back to app')}
+      </span>
+    </button>
   )
 }

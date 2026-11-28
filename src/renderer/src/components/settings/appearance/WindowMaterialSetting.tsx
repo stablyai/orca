@@ -158,7 +158,11 @@ export function WindowMaterialSetting({
               }
             }}
           >
-            <SelectTrigger size="sm" className="min-w-[160px]" aria-label={label}>
+            <SelectTrigger
+              size="sm"
+              className="min-w-[160px] group-data-[compact]/settings-shell:min-w-[min(160px,100%)]"
+              aria-label={label}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

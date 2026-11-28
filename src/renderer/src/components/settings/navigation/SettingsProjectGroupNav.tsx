@@ -150,13 +150,14 @@ function SettingsProjectGroupScriptsRow({
       type="button"
       aria-current={active ? 'page' : undefined}
       data-current={active ? 'true' : undefined}
+      data-settings-nav-row=""
       onClick={() => onSelectSection(entry.sectionId)}
       style={{ paddingInlineStart: getSettingsProjectNavPaddingStart(depth) }}
       className={navItemClassName(active)}
       title={pathTooltip}
     >
       <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">
+      <span data-nav-label="" className="min-w-0 truncate">
         {t('settings.projects.scripts', 'Scripts')}
         {showHostSuffix && hostLabel ? (
           <span className="font-normal text-muted-foreground"> ({hostLabel})</span>

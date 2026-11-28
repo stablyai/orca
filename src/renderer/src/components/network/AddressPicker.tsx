@@ -287,6 +287,9 @@ export function AddressPicker({
         <PopoverContent
           align="start"
           sideOffset={4}
+          // At least 14rem, but never wider than the viewport less two 8px margins, which collision keeps.
+          collisionPadding={8}
+          style={{ minWidth: 'min(14rem, calc(100vw - 1rem))' }}
           className="w-[var(--radix-popover-trigger-width)] min-w-[14rem] p-0"
           onOpenAutoFocus={(event) => {
             event.preventDefault()

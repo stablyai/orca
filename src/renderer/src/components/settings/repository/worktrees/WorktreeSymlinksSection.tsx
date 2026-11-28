@@ -138,7 +138,9 @@ export function WorktreeSymlinksSection({
             <PopoverTrigger asChild>
               <Button type="button" variant="outline" size="sm">
                 <Plus className="size-3.5" />
-                {t('auto.components.settings.WorktreeSymlinksSection.9a7cd44772', 'Add path')}
+                <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+                  {t('auto.components.settings.WorktreeSymlinksSection.9a7cd44772', 'Add path')}
+                </span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 p-0">

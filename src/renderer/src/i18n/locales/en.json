@@ -2312,7 +2312,11 @@
     "navigation": {
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
-      }
+      },
+      "toggle": "Settings navigation",
+      "hide": "Hide settings navigation",
+      "sections": "Settings sections",
+      "backToParent": "Back to {{value0}}"
     },
     "mcpServers": {
       "custom": {

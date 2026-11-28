@@ -95,7 +95,7 @@ export function PluginCard({
               type="button"
               data-plugin-row-name=""
               aria-label={[entry.name, publisher, statusText].filter(Boolean).join(', ')}
-              className="text-left outline-none after:absolute after:inset-0 after:content-['']"
+              className="text-left outline-none after:absolute after:inset-0 after:content-[''] group-data-[compact]/settings-shell:max-w-full group-data-[compact]/settings-shell:truncate"
               onClick={onOpen}
             >
               {entry.name}
@@ -131,7 +131,9 @@ export function PluginCard({
         </p>
         {/* Why the footer wraps: the card clips overflow, so when chips and the action can't share a row the action drops below them instead of a chip being cut off. */}
         <div className="mt-auto flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-1 pt-1.5">
-          <div className="flex min-w-0 flex-wrap gap-1">{chips}</div>
+          <div className="flex min-w-0 flex-wrap gap-1 [[data-parent-narrow]_&]:*:max-w-full [[data-parent-narrow]_&]:*:whitespace-normal [[data-parent-narrow]_&]:*:[overflow-wrap:anywhere]">
+            {chips}
+          </div>
           {/* Why a minimum width: Install and its in-flight label share one slot, so the footer never moves mid-install; installed controls may be wider. */}
           <div className="relative z-10 ml-auto flex min-w-32 shrink-0 items-center justify-end gap-1.5">
             {action}
