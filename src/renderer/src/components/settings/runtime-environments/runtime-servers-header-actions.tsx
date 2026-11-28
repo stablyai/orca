@@ -75,7 +75,7 @@ export function RuntimeServersHeaderActions(): React.JSX.Element {
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-1rem)]">
           <AddServerMenuItem
             icon={<Link2 />}
             label={t('auto.components.settings.serverList.pasteAccessLink', 'Paste access link')}
