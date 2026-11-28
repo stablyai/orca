@@ -4837,10 +4837,6 @@
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
             "addAnotherAccount": "Adicionar outra conta…",
-            "c1df0d67ec": "Uso do Gemini",
-            "7657e3db9c": "Conta do Codex",
-            "d450654fa2": "Conta do Claude",
-            "antigravityUsage": "Uso do Antigravity",
             "zcode": {
               "oneFiveHourCard": "1 redefinição do limite de cinco horas disponível",
               "fiveHourCards": "{{value0}} redefinições do limite de cinco horas disponíveis",
@@ -22231,53 +22227,6 @@
         "notAttachedShort": "Não reconectou.",
         "dispatchRejectedShort": "O agente se recusou a continuar.",
         "unsupportedShort": "O Orca não pode retomar este agente."
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "Abrir chat",
-        "retry": "Tentar novamente",
-        "dismiss": "Dispensar",
-        "unconfirmed": "Não foi possível confirmar a retomada do chat",
-        "failed": "Não foi possível retomar",
-        "statusFor": "{{value0}}: {{value1}}",
-        "dismissChat": "Dispensar \"{{value0}}\" em {{value1}}",
-        "toResume": "Para retomar:"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "Cada chat é restaurado com seu contexto completo e recebe um pedido para verificar onde parou. Você pode fechar isto; a barra de status acompanha o progresso.",
-        "finished": "Estes chats estavam trabalhando quando o Orca fechou. O Orca restaurou cada um de onde parou, com seu contexto completo, e pediu ao agente que verificasse o que estava fazendo antes de continuar. Suas próprias instruções não foram reenviadas.",
-        "finishedUpdate": "Estes chats estavam trabalhando quando o Orca instalou uma atualização. O Orca restaurou cada um de onde parou, com seu contexto completo, e pediu ao agente que verificasse o que estava fazendo antes de continuar. Suas próprias instruções não foram reenviadas.",
-        "finishedPartial": "Estes chats estavam trabalhando quando o Orca fechou. Os chats retomados pelo Orca foram restaurados de onde pararam, com seu contexto completo, e receberam um pedido para verificar o que estavam fazendo antes de continuar. Suas próprias instruções não foram reenviadas. Confira na lista os chats que ainda precisam de atenção ou podem ser retomados.",
-        "finishedPartialUpdate": "Estes chats estavam trabalhando quando o Orca instalou uma atualização. Os chats retomados pelo Orca foram restaurados de onde pararam, com seu contexto completo, e receberam um pedido para verificar o que estavam fazendo antes de continuar. Suas próprias instruções não foram reenviadas. Confira na lista os chats que ainda precisam de atenção ou podem ser retomados.",
-        "resumedOfTotal_one": "Chats retomados: {{resumed}} de {{count}}",
-        "resumedOfTotal_other": "Chats retomados: {{resumed}} de {{count}}",
-        "resumedOfTotal_many": "Chats retomados: {{resumed}} de {{count}}",
-        "resumingCount_one": "Retomando {{count}} chat",
-        "resumingCount_other": "Retomando {{count}} chats",
-        "resumingCount_many": "Retomando {{count}} chats"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "Aguardando resposta",
-        "starting": "Iniciando",
-        "waitingToStart": "Aguardando início",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "Retomado"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value0}} de {{value1}} concluídos",
-        "starting": "{{value0}} iniciando",
-        "waitingForReply": "{{value0}} aguardando resposta",
-        "waitingToStart": "{{value0}} aguardando início",
-        "all": "Todos",
-        "inProgress": "Em andamento",
-        "resumed": "Retomados",
-        "attention": "Precisam de você",
-        "running": "Executando {{value0}}",
-        "filter": "Mostrar chats"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "Retomando automaticamente após a reinicialização.",
-        "resumed": "Retomado automaticamente após a reinicialização.",
-        "changeInSettings": "Alterar nas Configurações"
       }
     },
     "startup": {

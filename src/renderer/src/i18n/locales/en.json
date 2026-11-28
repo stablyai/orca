@@ -6143,11 +6143,7 @@
               "useWeekCard": "Use weekly reset"
             },
             "windowWeeks": "{{value0}}wk",
-            "museUsageMenu": "Muse Usage",
-            "c1df0d67ec": "Gemini Usage",
-            "7657e3db9c": "Codex Account",
-            "d450654fa2": "Claude Account",
-            "antigravityUsage": "Antigravity Usage"
+            "museUsageMenu": "Muse Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -21054,51 +21050,6 @@
         "noWslDistros": "No WSL distros found",
         "wslDistro": "WSL distro",
         "wslDistroHint": "A Linux distro on this PC"
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "Open chat",
-        "retry": "Retry",
-        "dismiss": "Dismiss",
-        "unconfirmed": "Couldn’t confirm the chat was resumed",
-        "failed": "Couldn’t resume",
-        "statusFor": "{{value0}}: {{value1}}",
-        "dismissChat": "Dismiss \"{{value0}}\" in {{value1}}",
-        "toResume": "To resume:"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "Each chat is restored with its full context and asked to check where it stopped. You can close this; the status bar keeps track.",
-        "finished": "These chats were working when Orca closed. Orca restored each one where it stopped, with its full context, and asked the agent to check what it was doing before carrying on. Your own prompts weren’t re-sent.",
-        "finishedUpdate": "These chats were working when Orca installed an update. Orca restored each one where it stopped, with its full context, and asked the agent to check what it was doing before carrying on. Your own prompts weren’t re-sent.",
-        "finishedPartial": "These chats were working when Orca closed. The ones Orca resumed were restored where they stopped, with their full context, and asked to check what they were doing before carrying on. Your own prompts weren’t re-sent. Check the list for chats that still need attention or can be resumed.",
-        "finishedPartialUpdate": "These chats were working when Orca installed an update. The ones Orca resumed were restored where they stopped, with their full context, and asked to check what they were doing before carrying on. Your own prompts weren’t re-sent. Check the list for chats that still need attention or can be resumed.",
-        "resumedOfTotal_one": "Resumed {{resumed}} of {{count}} chat",
-        "resumedOfTotal_other": "Resumed {{resumed}} of {{count}} chats",
-        "resumingCount_one": "Resuming {{count}} chat",
-        "resumingCount_other": "Resuming {{count}} chats"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "Waiting for a reply",
-        "starting": "Starting",
-        "waitingToStart": "Waiting to start",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "Resumed"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value0}} of {{value1}} done",
-        "starting": "{{value0}} starting",
-        "waitingForReply": "{{value0}} waiting for a reply",
-        "waitingToStart": "{{value0}} waiting to start",
-        "all": "All",
-        "inProgress": "In progress",
-        "resumed": "Resumed",
-        "attention": "Need you",
-        "running": "Running {{value0}}",
-        "filter": "Show chats"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "Resuming automatically after the restart.",
-        "resumed": "Resumed automatically after the restart.",
-        "changeInSettings": "Change in Settings"
       }
     },
     "i18n": {

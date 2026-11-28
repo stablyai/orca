@@ -5439,10 +5439,6 @@
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
             "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
-            "c1df0d67ec": "Uso de Gemini",
-            "7657e3db9c": "Cuenta del Codex",
-            "d450654fa2": "Cuenta de Claude",
-            "antigravityUsage": "Uso de Antigravity",
             "zcode": {
               "oneFiveHourCard": "1 restablecimiento del límite de uso de cinco horas disponible",
               "fiveHourCards": "{{value0}} restablecimientos del límite de uso de cinco horas disponibles",
@@ -20577,53 +20573,6 @@
         "notAttachedShort": "No se reconectó.",
         "dispatchRejectedShort": "El agente se negó a continuar.",
         "unsupportedShort": "Orca no puede reanudar este agente."
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "Abrir chat",
-        "retry": "Reintentar",
-        "dismiss": "Descartar",
-        "unconfirmed": "No se pudo confirmar que el chat se reanudó",
-        "failed": "No se pudo reanudar",
-        "statusFor": "{{value0}}: {{value1}}",
-        "dismissChat": "Descartar \"{{value0}}\" en {{value1}}",
-        "toResume": "Para reanudar:"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "Cada chat se restaura con todo su contexto y se le pide que revise dónde se detuvo. Puedes cerrar esto; la barra de estado sigue el progreso.",
-        "finished": "Estos chats estaban trabajando cuando Orca se cerró. Orca restauró cada uno donde se detuvo, con todo su contexto, y pidió al agente que revisara lo que estaba haciendo antes de continuar. Tus propios mensajes no se reenviaron.",
-        "finishedUpdate": "Estos chats estaban trabajando cuando Orca instaló una actualización. Orca restauró cada uno donde se detuvo, con todo su contexto, y pidió al agente que revisara lo que estaba haciendo antes de continuar. Tus propios mensajes no se reenviaron.",
-        "finishedPartial": "Estos chats estaban trabajando cuando Orca se cerró. Los que Orca reanudó se restauraron donde se detuvieron, con todo su contexto, y se les pidió revisar lo que estaban haciendo antes de continuar. Tus propios mensajes no se reenviaron. Consulta la lista para ver los chats que aún necesitan atención o que se pueden reanudar.",
-        "finishedPartialUpdate": "Estos chats estaban trabajando cuando Orca instaló una actualización. Los que Orca reanudó se restauraron donde se detuvieron, con todo su contexto, y se les pidió revisar lo que estaban haciendo antes de continuar. Tus propios mensajes no se reenviaron. Consulta la lista para ver los chats que aún necesitan atención o que se pueden reanudar.",
-        "resumedOfTotal_one": "Chats reanudados: {{resumed}} de {{count}}",
-        "resumedOfTotal_other": "Chats reanudados: {{resumed}} de {{count}}",
-        "resumedOfTotal_many": "Chats reanudados: {{resumed}} de {{count}}",
-        "resumingCount_one": "Reanudando {{count}} chat",
-        "resumingCount_other": "Reanudando {{count}} chats",
-        "resumingCount_many": "Reanudando {{count}} chats"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "Esperando respuesta",
-        "starting": "Iniciando",
-        "waitingToStart": "Esperando para iniciar",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "Reanudado"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value0}} de {{value1}} listos",
-        "starting": "{{value0}} iniciando",
-        "waitingForReply": "{{value0}} esperando respuesta",
-        "waitingToStart": "{{value0}} esperando para iniciar",
-        "all": "Todos",
-        "inProgress": "En curso",
-        "resumed": "Reanudados",
-        "attention": "Requieren tu atención",
-        "running": "En curso desde hace {{value0}}",
-        "filter": "Mostrar chats"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "Reanudando automáticamente tras el reinicio.",
-        "resumed": "Reanudados automáticamente tras el reinicio.",
-        "changeInSettings": "Cambiar en Ajustes"
       }
     },
     "i18n": {

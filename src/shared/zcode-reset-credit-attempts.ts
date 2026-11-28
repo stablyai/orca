@@ -1,25 +1,32 @@
 import { z } from 'zod'
+import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 /** Main-owned record of rate-limit reset (重置卡) redemptions whose outcome may still be unknown.
  *  The pending idempotency key survives restarts so a retry reuses the server's dedupe instead
  *  of spending a second card. Never expose this through renderer settings APIs. */
 
-const pendingAttemptSchema = z.strictObject({
-  resetType: z.enum(['FIVE_HOUR', 'WEEK']),
-  idempotencyKey: z.string().min(1).max(64),
-  accountId: z.string().min(1).max(128),
-  startedAt: z.number().int().positive()
-})
+const pendingAttemptSchema = lazyZodSchema(() =>
+  z.strictObject({
+    resetType: z.enum(['FIVE_HOUR', 'WEEK']),
+    idempotencyKey: z.string().min(1).max(64),
+    accountId: z.string().min(1).max(128),
+    startedAt: z.number().int().positive()
+  })
+)
 
-export const zcodeResetCreditAttemptsSchema = z.strictObject({
-  version: z.literal(2),
-  pending: z.array(pendingAttemptSchema)
-})
+export const zcodeResetCreditAttemptsSchema = lazyZodSchema(() =>
+  z.strictObject({
+    version: z.literal(2),
+    pending: z.array(pendingAttemptSchema)
+  })
+)
 
-const emptyLegacyAttemptsSchema = z.strictObject({
-  version: z.literal(1),
-  pending: z.tuple([])
-})
+const emptyLegacyAttemptsSchema = lazyZodSchema(() =>
+  z.strictObject({
+    version: z.literal(1),
+    pending: z.tuple([])
+  })
+)
 
 export type ZcodeResetCreditAttempts = z.infer<typeof zcodeResetCreditAttemptsSchema>
 

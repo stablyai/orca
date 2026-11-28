@@ -5329,10 +5329,6 @@
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
             "museUsageMenu": "Muse 使用量",
-            "c1df0d67ec": "Gemini 使用量",
-            "7657e3db9c": "Codex アカウント",
-            "d450654fa2": "Claude アカウント",
-            "antigravityUsage": "Antigravity の使用状況",
             "zcode": {
               "oneFiveHourCard": "5時間のレート制限リセットが1回利用可能",
               "fiveHourCards": "5時間のレート制限リセットが{{value0}}回利用可能",
@@ -20067,49 +20063,6 @@
         "notAttachedShort": "再接続できませんでした。",
         "dispatchRejectedShort": "Agent が続行を拒否しました。",
         "unsupportedShort": "Orca はこの Agent を再開できません。"
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "チャットを開く",
-        "retry": "再試行",
-        "dismiss": "閉じる",
-        "unconfirmed": "チャットが再開されたことを確認できませんでした",
-        "failed": "再開できませんでした",
-        "statusFor": "{{value0}}: {{value1}}",
-        "dismissChat": "\"{{value0}}\" ({{value1}}) を閉じる",
-        "toResume": "再開するチャット:"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "各チャットは全コンテキストとともに復元され、中断した箇所を確認するよう依頼されます。このダイアログは閉じても構いません。進行状況はステータスバーで確認できます。",
-        "finished": "これらのチャットは Orca が終了したときに作業中でした。Orca は各チャットを停止した時点から、すべてのコンテキストとともに復元し、続行する前に何をしていたかを確認するよう Agent に依頼しました。あなた自身のプロンプトは再送信されていません。",
-        "finishedUpdate": "これらのチャットは Orca がアップデートをインストールしたときに作業中でした。Orca は各チャットを停止した時点から、すべてのコンテキストとともに復元し、続行する前に何をしていたかを確認するよう Agent に依頼しました。あなた自身のプロンプトは再送信されていません。",
-        "finishedPartial": "これらのチャットは Orca が終了したときに作業中でした。Orca が再開したチャットは停止した時点から、すべてのコンテキストとともに復元され、続行する前に何をしていたかを確認するよう依頼されました。あなた自身のプロンプトは再送信されていません。対応が必要なチャットや再開できるチャットは、この一覧で確認してください。",
-        "finishedPartialUpdate": "これらのチャットは Orca がアップデートをインストールしたときに作業中でした。Orca が再開したチャットは停止した時点から、すべてのコンテキストとともに復元され、続行する前に何をしていたかを確認するよう依頼されました。あなた自身のプロンプトは再送信されていません。対応が必要なチャットや再開できるチャットは、この一覧で確認してください。",
-        "resumedOfTotal_other": "{{count}} 件中 {{resumed}} 件のチャットを再開しました",
-        "resumingCount_other": "{{count}} 件のチャットを再開中"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "返信を待っています",
-        "starting": "起動中",
-        "waitingToStart": "起動待ち",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "再開しました"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value1}} 件中 {{value0}} 件完了",
-        "starting": "{{value0}} 件起動中",
-        "waitingForReply": "{{value0}} 件が返信待ち",
-        "waitingToStart": "{{value0}} 件が起動待ち",
-        "all": "すべて",
-        "inProgress": "進行中",
-        "resumed": "再開済み",
-        "attention": "要対応",
-        "running": "経過 {{value0}}",
-        "filter": "表示するチャット"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "再起動後に自動で再開しています。",
-        "resumed": "再起動後に自動で再開しました。",
-        "changeInSettings": "設定で変更"
       }
     },
     "i18n": {

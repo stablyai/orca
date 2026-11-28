@@ -1,10 +1,13 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 
-const resetEnvelopeSchema = z.object({
-  code: z.number(),
-  data: z.unknown().optional()
-})
+const resetEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    code: z.number(),
+    data: z.unknown().optional()
+  })
+)
 
 export async function readZcodeResetEnvelope(
   response: Response

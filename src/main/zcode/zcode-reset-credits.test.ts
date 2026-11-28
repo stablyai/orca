@@ -158,6 +158,25 @@ describe('zcode reset credits', () => {
     })
   })
 
+  it('distinguishes an exhausted inventory from an unavailable endpoint', async () => {
+    const path = store(accountTokens())
+    install(() =>
+      json({
+        code: 200,
+        data: {
+          available_five_hour_resets: [],
+          available_week_resets: [],
+          latest_five_hour_reset_history: null,
+          latest_week_reset_history: null,
+          has_unread_history: false
+        }
+      })
+    )
+    await expect(
+      fetchZcodeResetCredits({ credentialStorePath: path, host: standaloneHost })
+    ).resolves.toEqual({ availableCount: 0, nextExpiresAt: null, credits: [] })
+  })
+
   it('answers null without credentials or on endpoint failure', async () => {
     expect(
       await fetchZcodeResetCredits({ credentialStorePath: join(tmpdir(), 'absent.json') })
