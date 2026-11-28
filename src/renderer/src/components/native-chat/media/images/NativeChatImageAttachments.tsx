@@ -113,50 +113,49 @@ export function NativeChatImageTile({
   const previewable = Boolean(source) && (external || runtimeContext !== null)
   const showPreview = previewable && near && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
 
-  if (!previewable) {
-    return (
-      <div ref={ref} className="min-w-0">
-        <ImageLabelChip label={label} />
-      </div>
-    )
-  }
-  // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
-  if (!showPreview) {
-    return (
-      <TooltipLabel label={label}>
-        <div
-          ref={ref}
-          className={cn(
-            'flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
-            className
-          )}
-        >
-          <ImageIcon className="size-4 shrink-0" />
-          <span className="max-w-full truncate">{label}</span>
-        </div>
-      </TooltipLabel>
-    )
-  }
+  // Why one root: the observed div must survive load/preview changes, or the observer watches a removed node.
   return (
-    <div ref={ref} className={cn('relative shrink-0', className)}>
-      <TooltipLabel label={label}>
-        <button
-          type="button"
-          aria-label={`${viewImageLabel}: ${label}`}
-          data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
-          onClick={onOpen}
-          className="flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <img
-            src={displaySrc}
-            alt={label}
-            loading="lazy"
-            onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
-            className={imageClassName}
-          />
-        </button>
-      </TooltipLabel>
-    </div>
+    <TooltipLabel label={previewable ? label : undefined}>
+      <div
+        ref={ref}
+        className={
+          !previewable
+            ? 'min-w-0'
+            : showPreview
+              ? cn('relative shrink-0', className)
+              : // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
+                cn(
+                  'flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
+                  className
+                )
+        }
+      >
+        {!previewable ? (
+          <ImageLabelChip label={label} />
+        ) : showPreview ? (
+          <button
+            type="button"
+            aria-label={`${viewImageLabel}: ${label}`}
+            data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
+            onClick={onOpen}
+            className="flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <img
+              src={displaySrc}
+              alt={label}
+              loading="lazy"
+              onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
+              className={imageClassName}
+            />
+          </button>
+        ) : (
+          <>
+            <ImageIcon className="size-4 shrink-0" />
+            <span className="max-w-full truncate">{label}</span>
+          </>
+        )}
+      </div>
+    </TooltipLabel>
   )
 }
 
