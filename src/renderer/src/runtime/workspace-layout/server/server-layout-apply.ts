@@ -24,7 +24,8 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'renameTab',
   'movePaneToNewTab',
   'setDefaultTabsApplied',
-  'openEditorTab'
+  'openEditorTab',
+  'openBrowserTab'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
 type ServerRoutedCommand = Extract<
@@ -42,6 +43,10 @@ function isServerRouted(command: WindowLayoutCommand): command is ServerRoutedCo
   // This desktop's guess that a launched agent exited must not clear the server's relaunch record.
   if (command.type === 'setTabProps' && command.clearLaunchAgent) {
     return false
+  }
+  // Only this desktop's own browser tab: a server's page is created there (browser.tabCreate).
+  if (command.type === 'openBrowserTab') {
+    return command.clientHost?.desktopOnly === true
   }
   return ROUTED.has(command.type)
 }
@@ -72,8 +77,12 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
-  if (command.type === 'setGroupRatios' || command.type === 'setDefaultTabsApplied') {
-    // Group ids are the server's own: frames carry them unchanged; the mark names no tab.
+  if (
+    command.type === 'setGroupRatios' ||
+    command.type === 'setDefaultTabsApplied' ||
+    command.type === 'openBrowserTab'
+  ) {
+    // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
     return { route, command }
   }
   if (command.type === 'openEditorTab') {

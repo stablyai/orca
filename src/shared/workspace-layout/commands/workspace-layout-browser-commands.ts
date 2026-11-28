@@ -90,3 +90,31 @@ function withRecord(
     { tabId: command.browserTabId }
   )
 }
+
+/** A desktop re-adopting its own tab refreshes when it last hosted it, nothing else. */
+export function withRefreshedClientHost(
+  repeat: Extract<Applied, { ok: true }>,
+  key: string,
+  browserTabId: string,
+  clientHost: NonNullable<CommandOf<'openBrowserTab'>['clientHost']>
+): Applied {
+  const workspace = repeat.model.workspaces[key]!
+  const record = workspace.browserTabs?.find((entry) => entry.id === browserTabId)
+  if (
+    !record?.clientHost ||
+    record.clientHost.browserHostClientId !== clientHost.browserHostClientId
+  ) {
+    return repeat
+  }
+  return applied(
+    withWorkspace(repeat.model, key, {
+      ...workspace,
+      browserTabs: (workspace.browserTabs ?? []).map((entry) =>
+        entry === record
+          ? { ...entry, clientHost: { ...record.clientHost!, savedAt: clientHost.savedAt } }
+          : entry
+      )
+    }),
+    repeat.result
+  )
+}

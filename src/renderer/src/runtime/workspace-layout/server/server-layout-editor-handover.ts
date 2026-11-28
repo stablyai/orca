@@ -1,5 +1,10 @@
-// Hand desktop-only editors to server main before gating frame drawing (H5d); server-only frames would otherwise drop local open files/drafts.
+// Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
 
+import {
+  desktopOnlyBrowserHandovers,
+  type DesktopTabHandover
+} from './server-layout-browser-handover'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -10,6 +15,22 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
+
+/** This desktop's editor tabs and own browser tabs, as server writes. */
+function desktopOnlyHandovers(
+  state: AppState,
+  key: string,
+  layout: PublishedWorkspaceLayout | undefined
+): DesktopTabHandover[] {
+  return [
+    ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
+      tabId: open.tabId,
+      entityId: open.fileId,
+      commands: [serverEditorOpen(key, open)]
+    })),
+    ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId())
+  ]
+}
 
 /** One server stream's hand-overs; a new stream starts with none. */
 export type ServerEditorHandover = {
@@ -62,10 +83,10 @@ function desktopOnlyEditorOpens(
 function showsDesktopTab(
   state: AppState,
   key: string,
-  open: Pick<EditorOpen, 'tabId' | 'fileId'>
+  open: Pick<DesktopTabHandover, 'tabId' | 'entityId'>
 ): boolean {
   return (state.unifiedTabsByWorktree[key] ?? []).some(
-    (tab) => tab.id === open.tabId && tab.entityId === open.fileId
+    (tab) => tab.id === open.tabId && tab.entityId === open.entityId
   )
 }
 
@@ -114,7 +135,7 @@ export function createServerEditorHandover(options: {
   }
 
   const answer =
-    (key: string, open: EditorOpen) =>
+    (key: string, open: DesktopTabHandover) =>
     (reply: LayoutApplyReply | null): void => {
       if (closed) {
         return
@@ -125,12 +146,9 @@ export function createServerEditorHandover(options: {
       }
       if (reply?.ok) {
         const tabs = handedOver.get(key) ?? new Map<string, string>()
-        handedOver.set(key, tabs.set(open.tabId, open.fileId))
+        handedOver.set(key, tabs.set(open.tabId, open.entityId))
       } else {
-        console.warn(
-          '[layout-owner] an editor tab stays on this desktop:',
-          reply?.code ?? 'call_failed'
-        )
+        console.warn('[layout-owner] a tab stays on this desktop:', reply?.code ?? 'call_failed')
         notGateable.add(key)
       }
       answered(key)
@@ -144,23 +162,28 @@ export function createServerEditorHandover(options: {
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
       const tabs = handedOver.get(key)
-      const opens = desktopOnlyEditorOpens(state, key, options.serverLayout(key)).filter(
+      const opens = desktopOnlyHandovers(state, key, options.serverLayout(key)).filter(
         (open) => !tabs?.has(open.tabId)
       )
       // Handed over, then closed here before the gate: the server's frames would draw it back.
-      const closedSince = [...(tabs ?? [])].flatMap(([tabId, fileId]) =>
-        showsDesktopTab(state, key, { tabId, fileId }) ? [] : [tabId]
+      const closedSince = [...(tabs ?? [])].flatMap(([tabId, entityId]) =>
+        showsDesktopTab(state, key, { tabId, entityId }) ? [] : [tabId]
       )
       if (opens.length === 0 && closedSince.length === 0) {
         return true
       }
-      waiting.set(key, opens.length + closedSince.length)
+      waiting.set(
+        key,
+        opens.reduce((count, open) => count + open.commands.length, 0) + closedSince.length
+      )
       for (const tabId of closedSince) {
         tabs?.delete(tabId)
         closeOnServer(key, tabId)
       }
       for (const open of opens) {
-        sendToServerMain(options.environmentId, key, serverEditorOpen(key, open), answer(key, open))
+        for (const command of open.commands) {
+          sendToServerMain(options.environmentId, key, command, answer(key, open))
+        }
       }
       return false
     },

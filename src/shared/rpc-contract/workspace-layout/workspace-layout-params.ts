@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { browserTabClientHostSchema } from '../../browser/client-hosting/browser-tab-client-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SleepCommand, StartPaneCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
@@ -59,7 +60,9 @@ function buildWorkspaceLayoutApplySchema() {
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
     browserCreatedAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    // A paired desktop's own tab; its server stamps the pairing. Older servers drop it.
+    clientHost: browserTabClientHostSchema.optional()
   })
 
   /** Preserve window chat IDs for status/attention; refuse collisions and replay opens idempotently. */

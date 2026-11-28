@@ -1,0 +1,34 @@
+// A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
+
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+/** Another desktop's own browser tab is that desktop's alone: this one never draws it. */
+export function withoutOtherDesktopsOwnTabs(
+  layout: PublishedWorkspaceLayout,
+  ownHostClientId: string | null
+): PublishedWorkspaceLayout {
+  const hidden = new Set(
+    layout.browserTabs.flatMap((tab) =>
+      tab.clientHost?.desktopOnly && tab.clientHost.browserHostClientId !== ownHostClientId
+        ? [tab.id]
+        : []
+    )
+  )
+  if (hidden.size === 0) {
+    return layout
+  }
+  const tabIds = new Set(
+    layout.tabs.flatMap((tab) =>
+      tab.kind === 'browser' && hidden.has(tab.entityId) ? [tab.id] : []
+    )
+  )
+  return {
+    ...layout,
+    groups: layout.groups.map((group) => ({
+      ...group,
+      tabIds: group.tabIds.filter((id) => !tabIds.has(id))
+    })),
+    tabs: layout.tabs.filter((tab) => !tabIds.has(tab.id)),
+    browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id))
+  }
+}

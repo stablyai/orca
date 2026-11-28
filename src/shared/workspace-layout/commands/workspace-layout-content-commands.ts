@@ -12,6 +12,7 @@ import type {
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
+import { withRefreshedClientHost } from './workspace-layout-browser-commands'
 import { placeContentTab, promotePreviewTab } from './workspace-layout-tab-commands'
 
 function contentTab(
@@ -140,7 +141,9 @@ export function openBrowserTab(
     ? takenBrowserTabIds(model, key, { tabId, browserTabId, pageId })
     : null
   if (taken) {
-    return taken
+    return taken.ok && command.clientHost
+      ? withRefreshedClientHost(taken, key, browserTabId, command.clientHost)
+      : taken
   }
   const tab = contentTab(context, {
     kind: 'browser',
@@ -155,7 +158,8 @@ export function openBrowserTab(
     sessionProfileId: command.profileId ?? null,
     ...(command.sessionPartition ? { sessionPartition: command.sessionPartition } : {}),
     pageIds: [pageId],
-    createdAt: command.browserCreatedAt ?? tab.createdAt
+    createdAt: command.browserCreatedAt ?? tab.createdAt,
+    ...(command.clientHost ? { clientHost: command.clientHost } : {})
   }
   return applied(
     withWorkspace(next, key, {

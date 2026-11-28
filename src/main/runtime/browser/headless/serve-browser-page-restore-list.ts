@@ -1,6 +1,8 @@
 // Saved headless pages that can start on first use, read from the partition alone.
 
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { findSavedBrowserPage } from './serve-browser-tab-layout'
 
 export type RestorableBrowserPage = {
@@ -20,6 +22,10 @@ export function startableSavedPages(
   allPages: boolean
 ): RestorableBrowserPage[] {
   return (session.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) => {
+    // A paired desktop runs a client-hosted tab's page; the server never starts it.
+    if (tab.clientHost) {
+      return []
+    }
     const shown = tab.activePageId ?? tab.pageIds?.[0]
     const pageIds = allPages && tab.pageIds?.length ? tab.pageIds : shown ? [shown] : []
     return pageIds.flatMap((pageId) => {
@@ -40,4 +46,62 @@ export function startableSavedPages(
       ]
     })
   })
+}
+
+/** The client-hosted tabs `drops` names, by the tab's host record and pages. */
+export function clientHostedSavedTabs(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
+): string[] {
+  return (session.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) =>
+    tab.clientHost && drops(tab.clientHost, tab.pageIds?.length ? tab.pageIds : [tab.id])
+      ? [tab.id]
+      : []
+  )
+}
+
+export type SavedPartition = { worktreeId: string; session: WorkspaceSessionState }
+
+/** Saved web pages, started or not and active or not, whose tab names this profile. */
+export function savedPagesInProfile(
+  saved: readonly SavedPartition[],
+  profileId: string
+): { worktreeId: string; pageId: string; tabId: string }[] {
+  return saved.flatMap(({ worktreeId, session }) =>
+    (session.browserTabsByWorktree?.[worktreeId] ?? [])
+      .filter((tab) => tab.sessionProfileId === profileId)
+      .flatMap((tab) =>
+        (session.browserPagesByWorkspace?.[tab.id] ?? [])
+          .filter((page) => !page.docLocation && !page.remoteBrowserPageId)
+          .map((page) => ({ worktreeId, pageId: page.id, tabId: tab.id }))
+      )
+  )
+}
+
+/** Profiles that saved tabs name. */
+export function savedTabProfileIds(saved: readonly SavedPartition[]): Set<string> {
+  return new Set(
+    saved.flatMap(({ worktreeId, session }) =>
+      (session.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) =>
+        tab.sessionProfileId ? [tab.sessionProfileId] : []
+      )
+    )
+  )
+}
+
+/** Saved tabs whose page has not started, listed as running tabs are. */
+export function unstartedTabInfos(
+  pages: readonly RestorableBrowserPage[],
+  worktreeId: string
+): BrowserTabInfo[] {
+  return pages.map((page, index) => ({
+    browserPageId: page.pageId,
+    index,
+    url: page.url,
+    title: page.title,
+    active: false,
+    worktreeId,
+    ...(page.profileId ? { profileId: page.profileId } : {})
+  }))
 }

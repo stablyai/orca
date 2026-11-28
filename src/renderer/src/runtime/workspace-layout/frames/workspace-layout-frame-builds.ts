@@ -1,5 +1,7 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
+import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
@@ -46,7 +48,9 @@ function patchFromSlices(
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   const built = buildLayoutFrameSlices({
-    layouts: Object.fromEntries(keys.map((key) => [key, cache[key]!])),
+    layouts: Object.fromEntries(
+      keys.map((key) => [key, withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId())])
+    ),
     // A tab this window asked main to open draws with the window's facts for it.
     facts: withPendingTabFacts(facts, keys),
     view
