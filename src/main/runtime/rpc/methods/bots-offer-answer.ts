@@ -36,8 +36,12 @@ type CardLine = {
   sessionId?: string
   compose: (current: BotOfferAnswer | undefined) => Promise<string | null>
   /** Tells the bot under `operationId`, into `told.sessionId` or else the bot's Chat, whose id it writes
-   *  back to `told` once chosen; the same id again replays an admitted turn. */
-  tell: (told: Told, operationId: string) => Promise<BotOfferTold>
+   *  back to `told` and hands `pin` before sending; the same id again replays an admitted turn. */
+  tell: (
+    told: Told,
+    operationId: string,
+    pin?: (told: Told) => Promise<void>
+  ) => Promise<BotOfferTold>
 }
 
 const queuesByRuntime = new WeakMap<OrcaRuntimeService, Map<string, Promise<void>>>()
@@ -182,7 +186,12 @@ function confirmCardAnswer(
     if (earlier?.told && earlier.told.googleAction?.id !== googleActionId) {
       const heard = earlier.told
       operations.set(key, earlier)
-      const told = await tell(heard, earlier.operationId)
+      const told = await tell(heard, earlier.operationId, (chosen) =>
+        saveCardTurn(runtime, botId, selection.cardId, {
+          operationId: earlier.operationId,
+          ...chosen
+        })
+      )
       if (told.sent) {
         const write = { botId, googleAction: heard.googleAction, selection: heard.selection }
         pending.set(key, write)
@@ -230,7 +239,10 @@ function confirmCardAnswer(
     let told: BotOfferTold | null = null
     if (line) {
       operations.set(key, { botId, operationId, told: line })
-      told = await tell(line, operationId)
+      // The bot's Chat is recorded on the saved turn before the turn can be admitted there.
+      told = await tell(line, operationId, (chosen) =>
+        saveCardTurn(runtime, botId, selection.cardId, { operationId, ...chosen })
+      )
     }
     if (told && !told.sent) {
       await saveCardTurn(runtime, botId, selection.cardId)
@@ -274,9 +286,10 @@ export async function tellBotCardAnswer(
   }
   const compose = async (current?: BotOfferAnswer): Promise<string | null> =>
     typeof line === 'string' ? line : line(current)
-  const tell = async (
-    told: Pick<Told, 'text' | 'sessionId'>,
-    operationId?: string
+  const tell = async <T extends Pick<Told, 'text' | 'sessionId'>>(
+    told: T,
+    operationId?: string,
+    pin?: (told: T) => Promise<void>
   ): Promise<BotOfferTold> => {
     const chats = runtimeBotChats(runtime)
     const run = operationId ? { messageId: operationId } : undefined
@@ -284,8 +297,9 @@ export async function tellBotCardAnswer(
     const into = told.sessionId
     const { outcome } = into
       ? await chats.sendToSession(botId, into, told.text, run, 'card-answer')
-      : await chats.sendToChat(botId, told.text, 'card-answer', run, (chosen) => {
+      : await chats.sendToChat(botId, told.text, 'card-answer', run, async (chosen) => {
           told.sessionId = chosen
+          await pin?.(told)
         })
     return { sent: outcome.kind !== 'refused' }
   }

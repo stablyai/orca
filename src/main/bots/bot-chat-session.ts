@@ -213,17 +213,18 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  `card-answer` is an owner's click on a card, which the chat draws as nothing; `took-over` is
    *  Orca's turn handing the bot a workspace.
    *  Returns the Chat it went to, and the fingerprint of the body it sent, which a queued card keeps
-   *  until it is edited. `chosen` hears that Chat before the send, so it is known even if the send throws. */
+   *  until it is edited. `chosen` hears that Chat, and is awaited, before the send, so a caller can record
+   *  where the turn goes before it can be admitted. */
   const send = (
     botId: string,
     text: string,
     from?: BotChatSender,
     run?: BotRunFields,
-    chosen?: (sessionId: string) => void
+    chosen?: (sessionId: string) => Promise<void> | void
   ): Promise<Delivered> =>
     deliverUnderLock(botId, async (host, bot, admitting) => {
       const sessionId = await open(host, bot)
-      chosen?.(sessionId)
+      await chosen?.(sessionId)
       return deliver(host, admitting, botId, sessionId, text, from, run)
     })
 

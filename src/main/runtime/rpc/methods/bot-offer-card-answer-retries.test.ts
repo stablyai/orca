@@ -479,26 +479,33 @@ describe('host-confirmed offer answers', () => {
     expect(persistedCard('plan')).not.toHaveProperty('turn')
   })
 
-  it("replays a lost Chat answer into that Chat after the bot's Chat is replaced", async () => {
-    const homeAnswer = () =>
-      request(
-        'bots.offer.answer',
-        {
-          botId: 'b1',
-          text: 'Import 1',
-          answer: { cardId: 'plan', sent: { chosen: ['1'] } }
-        },
-        paired
-      )
-    chat.failAfterAdmit = true
-    await expect(homeAnswer()).rejects.toThrow('failed after the host took it')
-    await bots.setChatSession('b1', 'chat-2')
-    await expect(homeAnswer()).resolves.toMatchObject({
-      sent: true,
-      answer: { sent: { chosen: ['1'] } }
-    })
-    expect(sends.map((send) => send.envelope.sessionId)).toEqual(['chat-1'])
-  })
+  it.each([false, true])(
+    "replays a lost Chat answer into that Chat after the bot's Chat is replaced (restart: %s)",
+    async (restart) => {
+      const homeAnswer = () =>
+        request(
+          'bots.offer.answer',
+          {
+            botId: 'b1',
+            text: 'Import 1',
+            answer: { cardId: 'plan', sent: { chosen: ['1'] } }
+          },
+          paired
+        )
+      chat.failAfterAdmit = true
+      await expect(homeAnswer()).rejects.toThrow('failed after the host took it')
+      expect(persistedCard('plan')).toMatchObject({ turn: { sessionId: 'chat-1' } })
+      if (restart) {
+        await restartHost()
+      }
+      await bots.setChatSession('b1', 'chat-2')
+      await expect(homeAnswer()).resolves.toMatchObject({
+        sent: true,
+        answer: { sent: { chosen: ['1'] } }
+      })
+      expect(sends.map((send) => send.envelope.sessionId)).toEqual(['chat-1'])
+    }
+  )
 
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {
     const lostReply = importItems(['1', '2']).then(() => {
