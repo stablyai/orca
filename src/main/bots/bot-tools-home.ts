@@ -1,4 +1,5 @@
 import type { BotAgent } from '../../shared/bot-types'
+import type { CodexChatArgs } from './bot-tools-codex-args'
 
 export type BotToolsFolder = {
   /** The relay grant's owner: the bot, or the host list's reserved owner. */
@@ -22,6 +23,9 @@ export type BotToolsCli = BotToolsFolder & {
   env: Record<string, string>
   /** Claude: its config dir when not the default; Codex: its CODEX_HOME. */
   accountHome: string | null
+  /** Codex: the root options a chat's app-server gets from the Codex Arguments setting, such as
+   *  `-c` overrides, so a check here loads the config the bot's chats do; or why a chat can't. */
+  chatArgs?: CodexChatArgs
 }
 
 /** A bot's tools on this host. Only Claude Code and Codex have a CLI Orca checks and signs them in

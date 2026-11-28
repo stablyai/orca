@@ -112,11 +112,8 @@ export function useBotToolsPage(
   const runCheck = useCallback(
     (own: readonly PhoneOwnTool[]) => {
       stopCheck()
-      // Only URL servers whose state isn't already known (sign-in or missing key) are checked.
-      const checked =
-        scope === 'all'
-          ? own
-          : own.filter((tool) => isBotAppTool(tool) && !tool.signIn && !tool.keyMissing)
+      // An app Orca signs in to or whose key is missing is checked too: its name can be taken in the agent's config.
+      const checked = scope === 'all' ? own : own.filter(isBotAppTool)
       if (!client || checked.length === 0) {
         setProblems({})
         shareTools(hostKey, botId, { problems: {} })

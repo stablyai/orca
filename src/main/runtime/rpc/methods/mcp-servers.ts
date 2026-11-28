@@ -187,7 +187,7 @@ export const MCP_SERVER_METHODS = [
           context.signal,
           async (signal) => {
             const { ids, names } = await mcpServerProblemTargets(agent, only, folder)
-            const home = await toolsHomeFor(context.runtime, agent, {
+            const home = await toolsHomeFor(context.runtime, agent, undefined, {
               botId: MCP_HOST_LIST_RELAY_OWNER,
               folder,
               signInFolder: join(folder, '.orca', 'sign-in'),
