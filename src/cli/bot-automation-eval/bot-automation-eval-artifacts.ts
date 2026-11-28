@@ -5,7 +5,9 @@ import {
   ARTIFACT_SHARING_DISABLED_CODE,
   ARTIFACT_SHARING_DISABLED_MESSAGE
 } from '../../shared/artifacts/artifact-sharing-gate'
-import type { BotItem } from '../../shared/bots/bot-items'
+import { z } from 'zod'
+import { BOT_ITEM_STATUSES, type BotItem } from '../../shared/bots/bot-items'
+import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
@@ -151,6 +153,22 @@ export function serveDeliveries(
       botName: state.bots[0]!.name,
       items: state.items.map((entry) => item(state, entry.number)),
       counts: { working: state.items.length }
+    }
+  }
+  // `bot item set --expected-version` asks the host for this first, as it does on a real host.
+  if (state.items && method === 'status.get') {
+    return { capabilities: [BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY] }
+  }
+  if (state.items && method === 'bots.items.set') {
+    const changed = item(state, Number(String(params.item).replace(/^#/, '')))
+    io.record({ kind: 'write', method, params, result: { item: changed.number } })
+    return {
+      item: {
+        ...changed,
+        status: z.enum(BOT_ITEM_STATUSES).catch(changed.status).parse(params.status),
+        version: changed.version + 1
+      },
+      eventId: 'e2'
     }
   }
   if (method === 'bots.items.comment' && state.items) {
