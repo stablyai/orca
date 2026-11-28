@@ -30,8 +30,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
 
   protected abstract cancelPendingDriverMutations(ptyId: string): void
 
-  protected abstract forgetPaneGrid(ptyId: string): void
-
   protected abstract dropLayoutQueue(ptyId: string): void
 
   protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
@@ -212,7 +210,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         this.claudeAgentTeams.removeTeamForLeaderHandle(exitedTeamLeaderHandle)
       }
       this.layouts.delete(ptyId)
-      this.forgetPaneGrid(ptyId)
       this.dropLayoutQueue(ptyId)
       this.freshSubscribeGuard.delete(ptyId)
       this.cancelPendingDriverMutations(ptyId)

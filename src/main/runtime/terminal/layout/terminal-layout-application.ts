@@ -20,7 +20,9 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     this.paneGridRecorder()?.recordStart(ptyId, grid, keepSaved)
   }
 
-  protected forgetPaneGrid(ptyId: string): void {
+  /** Runs on terminal exit; an exited id may come back for a new start. */
+  protected override dropLayoutQueue(ptyId: string): void {
+    super.dropLayoutQueue(ptyId)
     this.paneGrids?.forget(ptyId)
   }
 
