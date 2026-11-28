@@ -2,6 +2,8 @@
 // they press Create bot. Creating a bot is the owner's, in Orca.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import { BOT_AGENTS } from '../../shared/bots/bot-record-schemas'
+import { isBotAgent } from '../../shared/bot-types'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsSummary,
@@ -80,6 +82,10 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
       '--offer needs --purpose: what the bot is for, in one sentence.'
     )
   }
+  const agent = getOptionalStringFlag(flags, 'agent')
+  if (agent !== undefined && !isBotAgent(agent)) {
+    throw new RuntimeClientError('invalid_argument', `--agent is one of: ${BOT_AGENTS.join(', ')}`)
+  }
   const field = (name: 'watches' | 'does' | 'reports') =>
     getOptionalStringFlag(flags, name) ?? template?.[name]
   const worktrees = await worktreesOf(client, getRepeatedStringFlag(flags, 'worktree'))
@@ -97,7 +103,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(does ? { does } : {}),
     ...(reports ? { reports } : {}),
     ...(template ? { templateId: template.id } : {}),
-    ...(worktrees.length ? { worktrees } : {})
+    ...(worktrees.length ? { worktrees } : {}),
+    ...(agent ? { agent } : {})
   })
   printResult(result, json, (value) => value.message)
 }

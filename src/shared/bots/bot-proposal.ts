@@ -8,7 +8,7 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
-import { type Bot, type BotAgent, BotNameSchema } from '../bot-types'
+import { type Bot, type BotAgent, BotNameSchema, isBotAgent } from '../bot-types'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -58,11 +58,23 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** A mascot id; absent, the new bot gets a random one. */
     mascot: z.string().refine(isBotMascotId).optional(),
     /** Workspaces it is made for: its first turn offers to take them over. */
-    worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional()
+    worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
+    /** The agent a bot's offer asks for; a string so a build that doesn't know it still reads the card. */
+    agent: z.string().max(64).optional()
   })
 )
 
 export type BotProposal = z.infer<typeof BotProposalSchema>
+
+/** The agent an offer card creates with: the one it asks for, else its proposer's. Null when this
+ *  build doesn't know that agent, so the owner picks one in Edit instead of getting another. */
+export function offeredBotAgent(
+  proposal: Pick<BotProposal, 'agent'>,
+  proposerAgent: string
+): BotAgent | null {
+  const agent = proposal.agent ?? proposerAgent
+  return isBotAgent(agent) ? agent : null
+}
 
 /** A template as a proposal, for the owner to edit before creating. */
 export function templateProposal(

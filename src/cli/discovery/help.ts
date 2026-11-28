@@ -201,6 +201,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'orchestration task-create' && flag === 'display-name') {
     return '--display-name <text> UI label shown for dispatched worker rows'
   }
+  if (command === 'bot create' && flag === 'agent') {
+    return "--agent <id>           Agent the new bot runs on (default: the proposing bot's)"
+  }
   if (command === 'account add' && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }

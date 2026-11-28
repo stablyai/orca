@@ -3,6 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { botCreateOfferBody } from '../../../../shared/bots/bot-proposal'
+import { BOT_AGENTS } from '../../../../shared/bots/bot-record-schemas'
+import { isBotAgent } from '../../../../shared/bot-types'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
@@ -23,6 +25,9 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     }
     if (runtime.lookAround.botOfLook(callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
+    if (proposal.agent !== undefined && !isBotAgent(proposal.agent)) {
+      throw new InvalidArgumentError(`--agent is one of: ${BOT_AGENTS.join(', ')}`)
     }
     const wanted = proposal.name.toLowerCase()
     if (runtime.bots.list().some((entry) => entry.name.toLowerCase() === wanted)) {

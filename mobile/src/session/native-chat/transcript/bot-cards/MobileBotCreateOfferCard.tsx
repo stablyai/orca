@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
-import { isBotAgent } from '../../../../../../src/shared/bot-types'
 import {
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
@@ -14,6 +13,7 @@ import {
 import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
 import {
   botCreateOfferState,
+  offeredBotAgent,
   proposalCreateParams,
   type BotCreateOffer
 } from '../../../../../../src/shared/bots/bot-proposal'
@@ -117,8 +117,8 @@ export function MobileBotCreateOfferCard({
     botTemplateText(text, t)
   )
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
-  // The new bot runs on its proposer's agent. One this build doesn't know isn't made directly; Edit picks one.
-  const agent = isBotAgent(proposer.agent) ? proposer.agent : null
+  // The agent the offer asks for, else its proposer's. One this build doesn't know isn't made directly; Edit picks one.
+  const agent = offeredBotAgent(proposal, proposer.agent)
   const edit = () =>
     host.editOffer({
       proposal,

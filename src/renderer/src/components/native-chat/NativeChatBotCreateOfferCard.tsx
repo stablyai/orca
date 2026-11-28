@@ -21,6 +21,7 @@ const LazyNewBotDialog = lazy(() =>
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botCreateOfferState,
+  offeredBotAgent,
   proposalCreateParams,
   type BotCreateOffer,
   type BotProposal
@@ -185,12 +186,17 @@ function OfferCard({
     }
   }
 
+  // The agent the offer asks for, else its proposer's, which the owner already uses.
+  const agent = offeredBotAgent(proposal, proposer.agent)
   const create = (): void => {
+    if (!agent) {
+      setEditing(true)
+      return
+    }
     setCreating(true)
-    // The new bot runs on the agent its proposer runs on, which the owner already uses.
     void createBot(
       proposer.hostId,
-      proposalCreateParams(proposal, proposer.agent, {
+      proposalCreateParams(proposal, agent, {
         templatePackages: botHostHas(proposer.hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY),
         fromOffer
       })
@@ -299,6 +305,7 @@ function OfferCard({
             open
             onOpenChange={setEditing}
             proposal={proposal}
+            {...(agent ? { initialAgent: agent } : {})}
             fromOffer={fromOffer}
             offerHostId={proposer.hostId}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
