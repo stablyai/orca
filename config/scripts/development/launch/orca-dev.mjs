@@ -4,10 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
-import {
-  resolveDevCliUserDataPath,
-  sameFilesystemPath
-} from '../instance-isolation/dev-instance-isolation.mjs'
+import { resolveDevCliUserDataPath } from '../instance-isolation/dev-instance-isolation.mjs'
 
 const scriptPath = realpathSync(import.meta.filename)
 const scriptDir = path.dirname(scriptPath)
@@ -15,10 +12,7 @@ const repoRoot = path.resolve(scriptDir, '..', '..', '..', '..')
 const cliEntry =
   process.env.ORCA_DEV_CLI_ENTRY_PATH ?? path.join(repoRoot, 'out', 'cli', 'index.js')
 
-const sessionUserDataPath = process.env.ORCA_USER_DATA_PATH
-// Why: target the profile this checkout's `pnpm dev` uses (per-worktree in linked worktrees).
-const userDataPath = resolveDevCliUserDataPath({ repoRoot })
-refuseSessionCliNameForAnotherRuntime()
+// Why: a production `orca` launcher marks its hop with this; it means nothing to the dev CLI.
 delete process.env.ORCA_CLI_HANDOFF
 
 if (!existsSync(cliEntry)) {
@@ -26,7 +20,14 @@ if (!existsSync(cliEntry)) {
   process.exit(1)
 }
 
-process.env.ORCA_USER_DATA_PATH = userDataPath
+// Why: target the profile this checkout's `pnpm dev` uses (per-worktree in linked worktrees).
+process.env.ORCA_USER_DATA_PATH = resolveDevCliUserDataPath({ repoRoot })
+// Why: in a session this is easy to mistake for the session's own CLI; stderr keeps stdout parseable.
+if (process.env.ORCA_CLI_COMMAND) {
+  console.error(
+    `orca-dev: running this checkout's dev build on profile ${process.env.ORCA_USER_DATA_PATH}, not this session's CLI (ORCA_CLI_COMMAND=${process.env.ORCA_CLI_COMMAND})`
+  )
+}
 // Why: custom dev profiles do not necessarily contain "orca-dev" in their path; carry explicit provenance into the CLI.
 process.env.ORCA_DEV_CLI_INVOCATION = '1'
 
@@ -74,31 +75,4 @@ function isRunnableFile(candidate) {
   } catch {
     return false
   }
-}
-
-// Reached under the name of the session's own CLI (a login shell can put this launcher first on
-// PATH, or the caller ran a link by that name), the caller may have meant either. Run only when both
-// reach the same profile; otherwise stop rather than guess, since a wrong guess can write to another
-// runtime, such as the real app from a release session.
-function refuseSessionCliNameForAnotherRuntime() {
-  const sessionCli = process.env.ORCA_CLI_COMMAND
-  const invokedAs = path.basename(process.argv[1] ?? '')
-  if (
-    !sessionCli ||
-    !path.isAbsolute(sessionCli) ||
-    invokedAs !== path.basename(sessionCli) ||
-    !isRunnableFile(sessionCli) ||
-    realpathSync(sessionCli) === scriptPath ||
-    (sessionUserDataPath && sameFilesystemPath(sessionUserDataPath, userDataPath))
-  ) {
-    return
-  }
-  console.error(
-    [
-      `${invokedAs}: reached this checkout's dev launcher, not this session's CLI, and they use different profiles, so nothing ran. Run one of:`,
-      `  this session's app:         "${sessionCli}" <command>`,
-      `  this checkout's dev build:  node "${scriptPath}" <command>`
-    ].join('\n')
-  )
-  process.exit(2)
 }
