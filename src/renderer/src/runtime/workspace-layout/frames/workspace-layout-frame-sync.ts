@@ -136,6 +136,7 @@ export function openWorkspaceLayoutFrameSync(
     const holds: LayoutFrameBuildHolds = {
       ...FRAME_BUILD_HOLDS,
       held: eitherHeld(FRAME_BUILD_HOLDS.held, source.heldTabs),
+      hidesHosted: source.target.kind === 'local' ? 'everyHosted' : 'desktopOnly',
       newRowFields: (tabId) => {
         const fields = takeTabRowFields(tabId)
         if (fields) {
@@ -327,7 +328,7 @@ export function openWorkspaceLayoutFrameSync(
   }
 }
 
-const FRAME_BUILD_HOLDS: Omit<LayoutFrameBuildHolds, 'newRowFields'> = {
+const FRAME_BUILD_HOLDS: Omit<LayoutFrameBuildHolds, 'newRowFields' | 'hidesHosted'> = {
   keepsTerminalLayout: isTabPaneTreeHeld,
   held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 }

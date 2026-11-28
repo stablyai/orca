@@ -33,6 +33,8 @@ export type LayoutFrameBuildHolds = {
   keepsTerminalLayout: (tabId: string) => boolean
   newRowFields: (tabId: string) => Partial<TerminalTab> | null
   held: HeldDrawnTabs
+  /** Main's own frames hide every tab another desktop hosts (its client row shows it); a server's, only other desktops' own tabs. */
+  hidesHosted: 'desktopOnly' | 'everyHosted'
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -51,7 +53,7 @@ function patchFromSlices(
     layouts: Object.fromEntries(
       keys.map((key) => [
         key,
-        withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId(), 'everyHosted')
+        withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId(), holds.hidesHosted)
       ])
     ),
     // A tab this window asked main to open draws with the window's facts for it.
