@@ -29,7 +29,7 @@ export function UsageOverflowChip({
     hostLabel
   ]
     .filter(Boolean)
-    .join('\n')
+    .join(' · ')
   const chip = (
     <span className="inline-grid h-4 items-center justify-items-center rounded-full border border-border px-1.5 text-[11px] font-medium tabular-nums text-foreground">
       {/* Why: reserve the widest count so the measured width doesn't depend on how many are hidden. */}

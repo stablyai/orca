@@ -326,7 +326,7 @@ export function ProviderSegment({
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && tightest && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
+      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join(' · ')
       : undefined
 
   const segment = (
