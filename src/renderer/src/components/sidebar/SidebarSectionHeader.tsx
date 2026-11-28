@@ -100,7 +100,7 @@ export function SidebarSectionHeader({
               align="start"
               sideOffset={4}
               showArrow={false}
-              className="max-w-xs"
+              variant="single-line"
             >
               {fold.tooltip ?? fold.label}
             </TooltipContent>

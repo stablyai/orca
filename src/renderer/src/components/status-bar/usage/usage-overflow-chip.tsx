@@ -42,7 +42,7 @@ export function UsageOverflowChip({
   return hidden.length > 0 ? (
     <Tooltip>
       <TooltipTrigger asChild>{chip}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="max-w-xs whitespace-pre-line">
+      <TooltipContent side="top" sideOffset={4} variant="single-line">
         {label}
       </TooltipContent>
     </Tooltip>

@@ -368,7 +368,7 @@ export function ProviderSegment({
   return compactTitle ? (
     <Tooltip>
       <TooltipTrigger asChild>{segment}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="max-w-xs whitespace-pre-line">
+      <TooltipContent side="top" sideOffset={4} variant="single-line">
         {compactTitle}
       </TooltipContent>
     </Tooltip>
