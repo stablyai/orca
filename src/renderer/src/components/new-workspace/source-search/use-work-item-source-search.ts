@@ -157,7 +157,8 @@ export function useWorkItemSourceSearch({
     ...foundation,
     ...presentation,
     resolveRow,
-    linearStatusId: foundation.linearStatusId
+    linearStatusId: foundation.linearStatusId,
+    itsaplanReadFailed: itsaplan.itsaplanReadFailed
   }
 }
 

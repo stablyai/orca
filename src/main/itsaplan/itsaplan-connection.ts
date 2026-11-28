@@ -17,6 +17,9 @@ import { detectItsaplanApiUrl, normalizeItsaplanAppUrl } from './instance-url'
 import { clearItsaplanProjectCaches } from './itsaplan-project-queries'
 
 let cachedViewer: { instanceId: string; viewer: ItsaplanViewer } | null = null
+// Why: two accounts on one API URL share an instance id, so a test that began before a
+// connect or disconnect must not cache the previous account's viewer.
+let connectionGeneration = 0
 
 export function itsaplanDetectApiUrl(args: { appUrl: string }) {
   return detectItsaplanApiUrl(args.appUrl)
@@ -53,6 +56,7 @@ export async function itsaplanConnect(args: {
   const instance = { id: itsaplanInstanceIdForApiUrl(apiUrl), appUrl, apiUrl }
   await saveItsaplanInstance(instance, apiKey)
   clearItsaplanProjectCaches()
+  connectionGeneration += 1
   cachedViewer = { instanceId: instance.id, viewer: verified.viewer }
   return verified
 }
@@ -60,12 +64,14 @@ export async function itsaplanConnect(args: {
 export async function itsaplanDisconnect(): Promise<void> {
   await clearItsaplanInstance()
   clearItsaplanProjectCaches()
+  connectionGeneration += 1
   cachedViewer = null
 }
 
 export async function itsaplanTestConnection(): Promise<
   ItsaplanResult<{ viewer: ItsaplanViewer }>
 > {
+  const generation = connectionGeneration
   const instance = await readItsaplanInstance()
   if (!instance) {
     return { ok: false, error: 'notConnected', message: 'It’s a Plan is not connected.' }
@@ -78,7 +84,7 @@ export async function itsaplanTestConnection(): Promise<
     return { ok: false, error: 'invalidApiKey', message: 'API key invalid, reconnect.' }
   }
   const result = await verifyItsaplanKey(instance.apiUrl, apiKey)
-  if (result.ok) {
+  if (result.ok && generation === connectionGeneration) {
     cachedViewer = { instanceId: instance.id, viewer: result.viewer }
   }
   return result

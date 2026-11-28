@@ -30,6 +30,7 @@ export function useItsaplanComposerSource({
 }): {
   itsaplanIssues: ItsaplanIssue[]
   itsaplanLoading: boolean
+  itsaplanReadFailed: boolean
   itsaplanSourceContext: TaskSourceContext | null
 } {
   const { hostContext, status } = connection
@@ -84,7 +85,11 @@ export function useItsaplanComposerSource({
     [projectRef, scopeKey, search]
   )
   const requestKey = query ? `${scopeKey}::${JSON.stringify(query)}` : null
-  const [issues, setIssues] = useState<{ requestKey: string; list: ItsaplanIssue[] } | null>(null)
+  const [issues, setIssues] = useState<{
+    requestKey: string
+    list: ItsaplanIssue[]
+    failed: boolean
+  } | null>(null)
   useEffect(() => {
     if (!client || !query || !requestKey) {
       return
@@ -92,17 +97,20 @@ export function useItsaplanComposerSource({
     let cancelled = false
     void client
       .listIssues(query)
-      .catch(() => EMPTY_ISSUES)
-      .then((list) => {
+      .then(
+        (list) => ({ list, failed: false }),
+        () => ({ list: EMPTY_ISSUES, failed: true })
+      )
+      .then((result) => {
         if (!cancelled) {
-          setIssues({ requestKey, list })
+          setIssues({ requestKey, ...result })
         }
       })
     return () => {
       cancelled = true
     }
   }, [client, query, requestKey])
-  const currentIssues = issues && issues.requestKey === requestKey ? issues.list : null
+  const currentIssues = issues && issues.requestKey === requestKey ? issues : null
 
   const itsaplanSourceContext = useMemo(
     () =>
@@ -119,8 +127,9 @@ export function useItsaplanComposerSource({
   )
 
   return {
-    itsaplanIssues: currentIssues ?? EMPTY_ISSUES,
+    itsaplanIssues: currentIssues?.list ?? EMPTY_ISSUES,
     itsaplanLoading: requestKey !== null && currentIssues === null,
+    itsaplanReadFailed: currentIssues?.failed === true,
     itsaplanSourceContext
   }
 }

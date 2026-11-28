@@ -100,10 +100,16 @@ export async function readItsaplanApiKey(instanceId: string): Promise<string | n
   return tokenFileCache.read(instanceId)
 }
 
-export async function saveItsaplanInstance(
-  instance: ItsaplanInstance,
-  apiKey: string
-): Promise<void> {
+// Why: an overlapping connect and disconnect could leave the instance file pointing at a deleted key.
+function inInstanceMutationOrder(run: () => Promise<void>): Promise<void> {
+  return inCredentialFileOrder(`${getInstanceFilePath()}.instance-mutation`, run)
+}
+
+export function saveItsaplanInstance(instance: ItsaplanInstance, apiKey: string): Promise<void> {
+  return inInstanceMutationOrder(() => saveInstanceUnordered(instance, apiKey))
+}
+
+async function saveInstanceUnordered(instance: ItsaplanInstance, apiKey: string): Promise<void> {
   const previous = await readStoredInstance()
   await inCredentialFileOrder(`${getKeyPath(instance.id)}.mutation`, async () => {
     await mkdir(getKeyDir(), { recursive: true })
@@ -117,7 +123,11 @@ export async function saveItsaplanInstance(
   }
 }
 
-export async function clearItsaplanInstance(): Promise<void> {
+export function clearItsaplanInstance(): Promise<void> {
+  return inInstanceMutationOrder(clearInstanceUnordered)
+}
+
+async function clearInstanceUnordered(): Promise<void> {
   const previous = await readStoredInstance()
   await writeInstanceFile({ instances: [] })
   if (previous) {

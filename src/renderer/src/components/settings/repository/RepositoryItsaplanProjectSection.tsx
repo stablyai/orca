@@ -188,7 +188,8 @@ export function RepositoryItsaplanProjectSection({
           "Search It's a Plan projects"
         )}
         emptyLabel={t('components.RepositoryItsaplanProjectSection.empty', 'No projects found.')}
-        disabled={loading || saving || instanceId === null}
+        // Why: while disconnected there are no projects, but a saved default can still be cleared.
+        disabled={loading || saving || (instanceId === null && saved === null)}
       />
       {!loading && instanceId === null ? (
         <p className="text-xs text-muted-foreground">

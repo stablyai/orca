@@ -56,9 +56,22 @@ function ItsaplanIssueWorkspaceIssue({
   const loadItsaplanProjectMetadata = useAppStore((s) => s.loadItsaplanProjectMetadata)
   const [detailLoading, setDetailLoading] = useState(true)
   const [detailError, setDetailError] = useState<string | null>(null)
+  const [metadataFailed, setMetadataFailed] = useState(false)
+  const [metadataAttempt, setMetadataAttempt] = useState(0)
   useEffect(() => {
     let cancelled = false
     void loadItsaplanIssueDetail(issue.id, { projectRef: issue.projectRef })
+      .then((loaded) => {
+        // A null detail means the issue was deleted or is no longer visible to this key.
+        if (!cancelled && loaded === null) {
+          setDetailError(
+            t(
+              'taskProviders.itsaplan.issueUnavailable',
+              'This issue was deleted, or your API key can no longer see it.'
+            )
+          )
+        }
+      })
       .catch((error: unknown) => {
         if (!cancelled) {
           setDetailError(getItsaplanErrorMessage(error))
@@ -72,15 +85,21 @@ function ItsaplanIssueWorkspaceIssue({
     return () => {
       cancelled = true
     }
-  }, [issue.id, issue.projectRef, loadItsaplanIssueDetail])
+  }, [issue.id, issue.projectRef, loadItsaplanIssueDetail, t])
   useEffect(() => {
     if (metadata) {
       return
     }
+    let cancelled = false
     void loadItsaplanProjectMetadata(issue.projectRef).catch(() => {
-      console.warn("[ItsaplanIssueWorkspace] Failed to load It's a Plan project metadata")
+      if (!cancelled) {
+        setMetadataFailed(true)
+      }
     })
-  }, [issue.projectRef, loadItsaplanProjectMetadata, metadata])
+    return () => {
+      cancelled = true
+    }
+  }, [issue.projectRef, loadItsaplanProjectMetadata, metadata, metadataAttempt])
   const displayed: ItsaplanIssue = detail ?? issue
   const description = displayed.description.trim()
   const noneLabel = t('taskProviders.itsaplan.none', 'None')
@@ -147,6 +166,26 @@ function ItsaplanIssueWorkspaceIssue({
             ) : detailError ? (
               <div className="mb-6 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {detailError}
+              </div>
+            ) : null}
+            {metadataFailed && !metadata ? (
+              <div className="mb-6 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <span>
+                  {t(
+                    'taskProviders.itsaplan.metadataLoadFailed',
+                    "Couldn't load this project's states and members."
+                  )}
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    setMetadataFailed(false)
+                    setMetadataAttempt((attempt) => attempt + 1)
+                  }}
+                >
+                  {t('taskProviders.itsaplan.retry', 'Retry')}
+                </Button>
               </div>
             ) : null}
             <h1 className="text-2xl font-semibold text-foreground">{displayed.title}</h1>

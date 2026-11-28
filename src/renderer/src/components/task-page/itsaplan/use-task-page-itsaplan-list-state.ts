@@ -133,11 +133,16 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
   }, [])
   useTaskSearchDebouncedApply(itsaplanSearchInput, itsaplanActive, applyItsaplanSearch)
 
-  // Label and member ids are per project, so a project switch drops those filters.
-  const selectItsaplanProject = useCallback((projectRef: string) => {
-    setChosenItsaplanProjectRef(projectRef)
+  // Label and member ids are per project, so any effective project change (a pick, a repo
+  // switch or a reconnect) drops those filters before paint.
+  const [filtersProjectRef, setFiltersProjectRef] = useState(itsaplanProjectRef)
+  if (filtersProjectRef !== itsaplanProjectRef) {
+    setFiltersProjectRef(itsaplanProjectRef)
     setItsaplanLabelIds([])
     setItsaplanAssignee((current) => (typeof current === 'object' ? 'me' : current))
+  }
+  const selectItsaplanProject = useCallback((projectRef: string) => {
+    setChosenItsaplanProjectRef(projectRef)
   }, [])
 
   const itsaplanQuery = useMemo<ItsaplanIssueListQuery | null>(() => {

@@ -20,6 +20,7 @@ export function ItsaplanIntegrationCard(): React.JSX.Element {
   const disconnectItsaplan = useAppStore((s) => s.disconnectItsaplan)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [disconnectError, setDisconnectError] = useState<string | null>(null)
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
 
   const checking = itsaplanStatus === null && refreshError === null
@@ -74,9 +75,9 @@ export function ItsaplanIntegrationCard(): React.JSX.Element {
             "Your It's a Plan API key"
           )}
         />
-        {refreshError ? (
+        {refreshError || disconnectError ? (
           <p role="alert" className="text-xs text-destructive">
-            {refreshError}
+            {disconnectError ?? refreshError}
           </p>
         ) : null}
         {itsaplanStatus?.credentialError ? (
@@ -95,7 +96,16 @@ export function ItsaplanIntegrationCard(): React.JSX.Element {
                 {itsaplanStatus.viewer?.email ? ` · ${itsaplanStatus.viewer.email}` : ''}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => void disconnectItsaplan()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setDisconnectError(null)
+                disconnectItsaplan().catch((caught: unknown) => {
+                  setDisconnectError(caught instanceof Error ? caught.message : String(caught))
+                })
+              }}
+            >
               <Unlink className="size-3.5 mr-1.5" />
               {t('components.itsaplanIntegrationCard.disconnect', 'Disconnect')}
             </Button>
@@ -104,7 +114,7 @@ export function ItsaplanIntegrationCard(): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'components.itsaplanIntegrationCard.credentialCopy',
-              "Connect a self-hosted It's a Plan with an API key. The key is stored locally and encrypted when local storage supports it."
+              "Connect a self-hosted It's a Plan with an API key. The key is saved on the Orca runtime that connects to It's a Plan, encrypted when that runtime supports it."
             )}
           </p>
         ) : null}

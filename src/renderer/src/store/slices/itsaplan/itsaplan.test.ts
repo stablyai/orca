@@ -9,13 +9,15 @@ const listIssues = vi.fn()
 const updateIssue = vi.fn()
 const disconnect = vi.fn()
 const status = vi.fn()
+const createIssue = vi.fn()
 
 vi.mock('@/runtime/itsaplan/runtime-itsaplan-client', () => ({
   createRuntimeItsaplanClient: () => ({
     listIssues: (...args: unknown[]) => listIssues(...args),
     updateIssue: (...args: unknown[]) => updateIssue(...args),
     disconnect: (...args: unknown[]) => disconnect(...args),
-    status: (...args: unknown[]) => status(...args)
+    status: (...args: unknown[]) => status(...args),
+    createIssue: (...args: unknown[]) => createIssue(...args)
   })
 }))
 
@@ -86,6 +88,27 @@ describe('itsaplan slice', () => {
     expect(entry.issues.map((item) => item.id)).toEqual([4])
     expect(entry.error).toBe('invalidApiKey: API key invalid, reconnect')
     expect(entry.loading).toBe(false)
+  })
+
+  it('refetches a list whose read was in flight when an issue was created', async () => {
+    const query = { projectRef: 'a.E', filters: {} }
+    let resolveList!: (issues: ItsaplanIssue[]) => void
+    listIssues.mockReturnValueOnce(
+      new Promise<ItsaplanIssue[]>((resolve) => {
+        resolveList = resolve
+      })
+    )
+    createIssue.mockResolvedValue({ ok: true, issue: issue(6, 1) })
+    const store = createTestStore()
+    const pending = store.getState().loadItsaplanIssues(query)
+
+    await store.getState().createItsaplanIssue({ projectRef: 'a.E', title: 'New' })
+    resolveList([issue(4, 1)])
+    await pending
+
+    listIssues.mockResolvedValueOnce([issue(4, 1), issue(6, 1)])
+    const reloaded = await store.getState().loadItsaplanIssues(query)
+    expect(reloaded.map((item) => item.id)).toEqual([4, 6])
   })
 
   it('drops a list read that resolves after disconnect', async () => {

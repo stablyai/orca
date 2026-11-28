@@ -4,62 +4,16 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import type {
   ItsaplanConnectionStatus,
-  ItsaplanIssue,
   ItsaplanIssueDetail
 } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { AppState } from '../../types'
+import { itsaplanIssueListCacheKey, type ItsaplanSlice } from './itsaplan-slice-contract'
 import {
-  itsaplanIssueListCacheKey,
-  type ItsaplanIssueListEntry,
-  type ItsaplanSlice
-} from './itsaplan-slice-contract'
-
-const DISCONNECTED_STATUS: ItsaplanConnectionStatus = {
-  connected: false,
-  viewer: null,
-  instance: null
-}
-
-// In-flight reads shared by concurrent callers; cleared on disconnect so stale results are dropped.
-let inflight = new Map<string, Promise<unknown>>()
-
-function dedupe<T>(key: string, start: () => Promise<T>): Promise<T> {
-  const existing = inflight.get(key)
-  if (existing) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each dedupe key is always used with one result type.
-    return existing as Promise<T>
-  }
-  const request = start().finally(() => {
-    if (inflight.get(key) === request) {
-      inflight.delete(key)
-    }
-  })
-  inflight.set(key, request)
-  return request
-}
-
-function replaceIssue(issues: ItsaplanIssue[], updated: ItsaplanIssue): ItsaplanIssue[] {
-  return issues.some((item) => item.id === updated.id)
-    ? issues.map((item) => (item.id === updated.id ? updated : item))
-    : issues
-}
-
-// fetchedAt 0 makes each list refetch on its next load, so the server decides list membership.
-function markIssueListsStale(
-  lists: Record<string, ItsaplanIssueListEntry>,
-  updated?: ItsaplanIssue
-): Record<string, ItsaplanIssueListEntry> {
-  return Object.fromEntries(
-    Object.entries(lists).map(([key, entry]) => [
-      key,
-      {
-        ...entry,
-        issues: updated ? replaceIssue(entry.issues, updated) : entry.issues,
-        fetchedAt: 0
-      }
-    ])
-  )
-}
+  DISCONNECTED_STATUS,
+  dedupe,
+  markIssueListsStale,
+  resetInflightReads
+} from './itsaplan-slice-cache'
 
 export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> = (set, get) => {
   const client = () => createRuntimeItsaplanClient(defaultScopeSource(get().settings))
@@ -74,9 +28,16 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       set(update)
     }
   }
+  // Why: a read that started before a create or update must not mark its stale result fresh.
+  let listsVersion = 0
+  const detailVersions = new Map<number, number>()
+  const invalidateIssue = (issueId: number): void => {
+    listsVersion += 1
+    detailVersions.set(issueId, (detailVersions.get(issueId) ?? 0) + 1)
+  }
   const resetConnectionScope = (): void => {
     generation += 1
-    inflight = new Map()
+    resetInflightReads()
     set({
       itsaplanProjects: null,
       itsaplanProjectMetadata: {},
@@ -130,8 +91,13 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
 
     disconnectItsaplan: async () => {
       // Reset before and after so reads racing the credential removal are dropped too.
+      const contextKey = runtimeContextKey()
       resetConnectionScope()
       await client().disconnect()
+      if (runtimeContextKey() !== contextKey) {
+        // Another runtime is focused now; its own status refresh owns the caches.
+        return
+      }
       resetConnectionScope()
       set({
         itsaplanStatus: DISCONNECTED_STATUS,
@@ -176,6 +142,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       }
       return dedupe(`issues:${key}`, async () => {
         const gen = generation
+        const version = listsVersion
         const previous = get().itsaplanIssueLists[key]
         setIfCurrent(gen, (state) => ({
           itsaplanIssueLists: {
@@ -193,7 +160,12 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
           setIfCurrent(gen, (state) => ({
             itsaplanIssueLists: {
               ...state.itsaplanIssueLists,
-              [key]: { issues, fetchedAt: Date.now(), error: null, loading: false }
+              [key]: {
+                issues,
+                fetchedAt: version === listsVersion ? Date.now() : 0,
+                error: null,
+                loading: false
+              }
             }
           }))
           return issues
@@ -221,10 +193,11 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       if (cached && !opts?.force) {
         return cached
       }
-      return dedupe(`detail:${issueId}`, async () => {
+      const version = detailVersions.get(issueId) ?? 0
+      return dedupe(`detail:${issueId}:${version}`, async () => {
         const gen = generation
         const detail = await client().getIssue({ issueId, projectRef: opts?.projectRef })
-        if (detail) {
+        if (detail && version === (detailVersions.get(issueId) ?? 0)) {
           setIfCurrent(gen, (state) => ({
             itsaplanIssueDetails: { ...state.itsaplanIssueDetails, [issueId]: detail }
           }))
@@ -237,6 +210,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       const gen = generation
       const result = await client().createIssue(args)
       if (result.ok) {
+        listsVersion += 1
         setIfCurrent(gen, (state) => ({
           itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists)
         }))
@@ -247,6 +221,18 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
     updateItsaplanIssue: async (issueId, updates, projectRef) => {
       const gen = generation
       const result = await client().updateIssue({ issueId, projectRef, updates })
+      invalidateIssue(issueId)
+      if (!result.ok) {
+        // The PATCH may have committed before a later step failed, so reread from the server.
+        setIfCurrent(gen, (state) => ({
+          itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists)
+        }))
+        if (get().itsaplanIssueDetails[issueId]) {
+          void get()
+            .loadItsaplanIssueDetail(issueId, { force: true, projectRef })
+            .catch(() => {})
+        }
+      }
       if (result.ok) {
         const updated = result.issue
         setIfCurrent(gen, (state) => {

@@ -35,7 +35,7 @@ export function SmartWorkspaceSourceResultList({
     | 'jiraConnectionStatus'
     | 'reserveLinearLoadingResults'
     | 'showLinearUrlLoadingFeedback'
-  >
+  > & { itsaplanReadFailed?: boolean }
   onSelect: (row: RowEntry) => void
   isLinked?: (row: RowEntry) => boolean
   beforeResults?: React.ReactNode
@@ -162,7 +162,12 @@ export function SmartWorkspaceSourceResultList({
                     'auto.components.new.workspace.SmartWorkspaceNameField.3e8bb1176a',
                     'Connect Linear in Settings to search issues.'
                   )
-                : (emptyHint ?? translateSmartWorkspaceEmptyHint(mode))}
+                : mode === 'itsaplan' && model.itsaplanReadFailed
+                  ? t(
+                      'auto.components.new.workspace.SmartWorkspaceNameField.itsaplanReadFailed',
+                      "Couldn't load It's a Plan issues. Try again or check the connection in Settings."
+                    )
+                  : (emptyHint ?? translateSmartWorkspaceEmptyHint(mode))}
           </div>
         ) : searchResultRows.length > 0 ? (
           <CommandGroup>

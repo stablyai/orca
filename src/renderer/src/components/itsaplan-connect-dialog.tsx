@@ -301,7 +301,7 @@ export function ItsaplanConnectDialog({
               <Lock className="size-3 shrink-0" />
               {t(
                 'components.itsaplanConnectDialog.storage',
-                'The API key is stored locally and encrypted when local storage supports it.'
+                "The API key is saved on the Orca runtime that connects to It's a Plan, encrypted when that runtime supports it."
               )}
             </p>
           </div>
