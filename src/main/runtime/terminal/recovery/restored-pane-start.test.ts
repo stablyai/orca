@@ -74,3 +74,73 @@ describe('PaneStarter on a held pane', () => {
     expect(starts).toEqual([automatic])
   })
 })
+
+describe('PaneStarter.startWith', () => {
+  it('is the one start of its pane: others join it, an attach waits for it, it settles consumed', async () => {
+    const live = new Set<string>()
+    const starts: string[] = []
+    const starter = new PaneStarter({
+      boundPtyId: () => undefined,
+      isLive: (id) => live.has(id),
+      start: async () => {
+        starts.push('restore')
+        return { id: 'pty-restored' }
+      }
+    })
+    let finish!: () => void
+    const windowTab = starter.startWith(
+      pane,
+      () =>
+        new Promise<{ ptyId: string }>((resolve) => {
+          finish = () => {
+            live.add('pty-tab')
+            resolve({ ptyId: 'pty-tab' })
+          }
+        }),
+      (created) => created.ptyId
+    )
+    expect(
+      starter.startWith(
+        pane,
+        async () => ({ ptyId: 'second' }),
+        (c) => c.ptyId
+      )
+    ).toBeNull()
+    const joined = starter.ensureStarted(pane)
+    let attached = false
+    const attach = starter.settled(paneKey).then(() => {
+      attached = true
+    })
+    await Promise.resolve()
+    expect(attached).toBe(false)
+    expect(starter.isConsumed(paneKey)).toBe(false)
+
+    finish()
+    await expect(windowTab).resolves.toEqual({ ptyId: 'pty-tab' })
+    await expect(joined).resolves.toEqual({ id: 'pty-tab' })
+    await attach
+    expect(starter.liveStart(paneKey)).toBe('pty-tab')
+    expect(starts).toEqual([])
+    expect(starter.isConsumed(paneKey)).toBe(true)
+
+    // Stopping its terminal to restart the pane opens it again.
+    starter.forget('pty-tab')
+    expect(starter.isConsumed(paneKey)).toBe(false)
+  })
+
+  it('a failed start is consumed too: nothing runs its startup again on its own', async () => {
+    const starter = new PaneStarter({
+      boundPtyId: () => undefined,
+      isLive: () => false,
+      start: async () => ({ id: 'pty-restored' })
+    })
+    const failed = starter.startWith(
+      pane,
+      () => Promise.reject(new Error('spawn ENOENT')),
+      () => null
+    )
+    await expect(failed).rejects.toThrow('spawn ENOENT')
+    await starter.settled(paneKey)
+    expect(starter.isConsumed(paneKey)).toBe(true)
+  })
+})

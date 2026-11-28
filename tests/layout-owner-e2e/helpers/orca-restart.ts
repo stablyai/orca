@@ -1,3 +1,4 @@
+import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 // Retain one isolated user-data directory across launches; the ordinary per-test fixture deletes it on close.
 
 import {
@@ -180,7 +181,7 @@ export function createRestartSession(
   }
 
   const close = async (app: ElectronApplication): Promise<void> => {
-    await closeElectronAppForE2E(app)
+    await closeHoldingMainStartedPanes(app, () => closeElectronAppForE2E(app))
   }
 
   // Startup refusals exit before a renderer exists; capture their output from process creation.
@@ -203,7 +204,9 @@ export function createRestartSession(
 
   const dispose = async (app?: ElectronApplication): Promise<void> => {
     await (app
-      ? closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+      ? closeHoldingMainStartedPanes(app, () =>
+          closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+        )
       : cleanupE2EDaemons(userDataDir))
     if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
       console.log(`[e2e] Preserved restart profile at ${userDataDir}`)

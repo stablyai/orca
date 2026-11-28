@@ -274,49 +274,86 @@ async function recordDraftNotPasted(app: ElectronApplication): Promise<void> {
 }
 
 /** Main answers this tab's window start with host_not_owned, as for a tab main's layout does not hold. */
-async function declineWindowTabStart(app: ElectronApplication, tabIdPrefix: string): Promise<void> {
-  await app.evaluate(({ ipcMain }, prefix) => {
-    type Handler = (event: unknown, args: { method?: string; params?: unknown }) => unknown
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
-    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
-      ._invokeHandlers
-    const call = handlers.get('runtime:call')!
-    ipcMain.removeHandler('runtime:call')
-    ipcMain.handle('runtime:call', (event, args: { method?: string; params?: unknown }) => {
-      const params = args?.params
-      if (
-        args?.method === 'terminal.create' &&
-        params &&
-        typeof params === 'object' &&
-        'windowTab' in params &&
-        'tabId' in params &&
-        String(params.tabId).startsWith(prefix)
-      ) {
-        return {
-          id: 'desktop-ipc',
-          ok: false,
-          error: { code: 'host_not_owned', message: 'host_not_owned' }
+async function declineWindowTabStart(
+  app: ElectronApplication,
+  tabIdPrefix: string,
+  delayMs = 0
+): Promise<void> {
+  await app.evaluate(
+    ({ ipcMain }, { prefix, delay }) => {
+      type Handler = (event: unknown, args: { method?: string; params?: unknown }) => unknown
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+        ._invokeHandlers
+      const call = handlers.get('runtime:call')!
+      ipcMain.removeHandler('runtime:call')
+      ipcMain.handle('runtime:call', async (event, args: { method?: string; params?: unknown }) => {
+        const params = args?.params
+        if (
+          args?.method === 'terminal.create' &&
+          params &&
+          typeof params === 'object' &&
+          'windowTab' in params &&
+          'tabId' in params &&
+          String(params.tabId).startsWith(prefix)
+        ) {
+          // Held: the window keeps asking while it lasts.
+          await new Promise((resolve) => setTimeout(resolve, delay))
+          return {
+            id: 'desktop-ipc',
+            ok: false,
+            error: { code: 'host_not_owned', message: 'host_not_owned' }
+          }
         }
-      }
-      return call(event, args)
-    })
-  }, tabIdPrefix)
+        return call(event, args)
+      })
+    },
+    { prefix: tabIdPrefix, delay: delayMs }
+  )
 }
 
 type CreateTabOptions = NonNullable<
   Parameters<ReturnType<NonNullable<Window['__store']>['getState']>['createTab']>[3]
 >
 
-async function openTab(page: Page, worktreeId: string, options: CreateTabOptions): Promise<string> {
+async function openTab(
+  page: Page,
+  worktreeId: string,
+  options: CreateTabOptions,
+  { background = false }: { background?: boolean } = {}
+): Promise<string> {
   return page.evaluate(
-    ({ id, opts }) => {
+    ({ id, opts, show }) => {
       const state = window.__store!.getState()
       const tab = state.createTab(id, undefined, undefined, opts)
-      state.setActiveTab(tab.id)
+      if (show) {
+        state.setActiveTab(tab.id)
+      }
       return tab.id
     },
-    { id: worktreeId, opts: options }
+    { id: worktreeId, opts: options, show: !background }
   )
+}
+
+/** Remounts the tab's panes, as render recovery does; each remount bumps its generation. */
+async function remountTab(page: Page, tabId: string): Promise<void> {
+  await page.evaluate((id) => window.__store!.getState().remountTerminalTabForRecovery(id), tabId)
+}
+
+async function tabGeneration(page: Page, worktreeId: string, tabId: string): Promise<number> {
+  return page.evaluate(
+    ({ worktree, id }) =>
+      (window.__store!.getState().tabsByWorktree[worktree] ?? []).find((tab) => tab.id === id)
+        ?.generation ?? 0,
+    { worktree: worktreeId, id: tabId }
+  )
+}
+
+async function leafPaneKey(page: Page, tabId: string): Promise<string> {
+  return page.evaluate((id) => {
+    const root = window.__store!.getState().terminalLayoutsByTabId[id]?.root
+    return root?.type === 'leaf' ? `${id}:${root.leafId}` : ''
+  }, tabId)
 }
 
 test('agent launch, model start, status seed, unpasted draft and give-back go through main', async ({
@@ -473,6 +510,137 @@ test('agent launch, model start, status seed, unpasted draft and give-back go th
       expect(launchesOf(log, bound[tabId]!.paneKey)).toHaveLength(1)
     }
     expect(launchesOf(log, declinedPane)).toHaveLength(1)
+  } finally {
+    await session.dispose(app)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a pane main starts never starts again: exit before view, remounts, a slow answer', async ({
+  testRepoPath
+}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Main starts window tabs only on the layout-owner path')
+  test.skip(process.platform === 'win32', 'Uses a POSIX node script as the agent')
+  test.setTimeout(240_000)
+  const dir = testInfo.outputPath()
+  const { agent, log, input } = writeFakeAgent(dir)
+  const exiting = writeExitingAgent(dir, log)
+  const session = createRestartSession(testInfo, {
+    PATH: [STUB_DIR, process.env.PATH ?? ''].join(path.delimiter)
+  })
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    const { page } = first
+    await waitForSessionReady(page)
+    const worktreeId = await attachRepoAndOpenTerminal(page, testRepoPath)
+    await page.evaluate(
+      (command) =>
+        window.__store!.getState().updateSettings({
+          agentCmdOverrides: { codex: command, opencode: command, 'command-code': command },
+          agentDefaultArgs: { codex: '', opencode: '', 'command-code': '' }
+        }),
+      agent
+    )
+    await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 }).toHaveLength(1)
+    await recordWindowSpawns(app)
+    const slowPrefix = 'slow-declined-'
+    await declineWindowTabStart(app, slowPrefix, 3_000)
+
+    // A command that exits before any view attaches: revealing and remounting it runs it again never.
+    const exitedTab = await openTab(
+      page,
+      worktreeId,
+      {
+        launchAgent: 'autohand',
+        pendingStartup: {
+          command: `exec ${exiting}`,
+          launchConfig: { agentCommand: exiting, agentArgs: '', agentEnv: {} },
+          launchAgent: 'autohand'
+        }
+      },
+      { background: true }
+    )
+    const exitedPane = await leafPaneKey(page, exitedTab)
+    await expect.poll(() => launchesOf(log, exitedPane).length, { timeout: 30_000 }).toBe(1)
+    await page.waitForTimeout(1_000)
+    // Its terminal ended with the command, so the tab closes, as when the window ran it.
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), exitedTab)
+    await remountTab(page, exitedTab)
+    await expect
+      .poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 })
+      .not.toContain(exitedTab)
+
+    // OpenCode's model start, remounted while main starts it.
+    const modelTab = await openTab(page, worktreeId, {
+      launchAgent: 'opencode',
+      pendingStartup: { launchAgent: 'opencode', sessionOptions: { model: 'test/fake-model' } }
+    })
+    await remountTab(page, modelTab)
+    const modelPane = await leafPaneKey(page, modelTab)
+
+    // The status a start seeds survives a remount during the start.
+    const statusTab = await openTab(page, worktreeId, {
+      launchAgent: 'command-code',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'command-code',
+        initialAgentStatus: { agent: 'command-code', prompt: 'REMOUNT_STATUS' }
+      }
+    })
+    await remountTab(page, statusTab)
+    const statusPane = await leafPaneKey(page, statusTab)
+
+    // A slow decline: remounted while the window is still asking, it still starts once, pastes once.
+    const declinedTab = await openTab(page, worktreeId, {
+      id: `${slowPrefix}${crypto.randomUUID()}`,
+      launchAgent: 'autohand',
+      pendingStartup: {
+        command: agent,
+        launchConfig: { agentCommand: agent, agentArgs: '', agentEnv: {} },
+        launchAgent: 'autohand',
+        launchToken: 'slow-declined-token',
+        draftPrompt: 'SLOW_DECLINED_DRAFT'
+      }
+    })
+    const declinedGeneration = await tabGeneration(page, worktreeId, declinedTab)
+    await page.waitForTimeout(500)
+    await remountTab(page, declinedTab)
+    const declinedPane = await leafPaneKey(page, declinedTab)
+
+    for (const pane of [modelPane, statusPane, declinedPane]) {
+      await expect.poll(() => launchesOf(log, pane).length, { timeout: 30_000 }).toBe(1)
+    }
+    await expect
+      .poll(() => readFileSync(input, 'utf8').split('SLOW_DECLINED_DRAFT').length - 1, {
+        timeout: 30_000
+      })
+      .toBe(1)
+    await page.evaluate((id) => window.__store!.getState().setActiveTab(id), statusTab)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.prompt ?? null,
+          statusPane
+        )
+      )
+      .toBe('REMOUNT_STATUS')
+
+    // Long enough for a second start, a recovery remount loop or a second paste to show.
+    await page.waitForTimeout(5_000)
+    expect(launchesOf(log, exitedPane)).toHaveLength(1)
+    for (const pane of [modelPane, statusPane, declinedPane]) {
+      expect(launchesOf(log, pane)).toHaveLength(1)
+    }
+    expect(readFileSync(input, 'utf8').split('SLOW_DECLINED_DRAFT').length - 1).toBe(1)
+    // Only the remount this test made: the decline hands the start back without one.
+    expect(await tabGeneration(page, worktreeId, declinedTab)).toBe(declinedGeneration + 1)
+    await expect(page.getByText('The terminal could not start')).toHaveCount(0)
+    const started = await windowSpawnTabs(app)
+    expect(started.filter((tabId) => [exitedTab, modelTab, statusTab].includes(tabId))).toEqual([])
+    expect(started.filter((tabId) => tabId === declinedTab)).toEqual([declinedTab])
   } finally {
     await session.dispose(app)
     rmSync(dir, { recursive: true, force: true })

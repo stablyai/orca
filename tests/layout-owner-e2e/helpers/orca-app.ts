@@ -1,3 +1,4 @@
+import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
 // Give each test an isolated Electron profile and fixture repo; globalSetup builds the E2E output first.
 
 import {
@@ -203,7 +204,9 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     }
     await provideFixture(app)
     // Await process-tree shutdown; Playwright close may settle before Electron/PTy descendants exit.
-    await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+    await closeHoldingMainStartedPanes(app, () =>
+      closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+    )
     await removeUserDataDirAfterShutdown(userDataDir)
   },
 

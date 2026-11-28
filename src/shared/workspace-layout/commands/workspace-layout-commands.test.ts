@@ -160,6 +160,60 @@ describe('layout command refusals', () => {
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
   })
 
+  it('startPane runs a consumed start again only from a resume record', () => {
+    const { model, tabB, leafB } = setup()
+    const paneKey = `${tabB}:${leafB}`
+    const workspace = model.workspaces[WS]!
+    const exited: WorkspaceLayoutModel = {
+      ...model,
+      workspaces: {
+        ...model.workspaces,
+        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-gone' } } }
+      }
+    }
+    const start = { type: 'startPane', workspace: WS, paneKey } as const
+    const consumed = {
+      ...context,
+      isBindingLive: () => false,
+      isStartConsumed: (key: string) => key === paneKey
+    }
+    // A view's miss never runs a settled start's startup from tab facts again.
+    expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
+      ok: true,
+      effects: { startPaneKeys: [] }
+    })
+    expect(
+      applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
+    ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
+    const slept = build(
+      testContext(),
+      [
+        {
+          type: 'sleep',
+          workspace: WS,
+          records: [
+            {
+              paneKey,
+              tabId: tabB,
+              worktreeId: WS,
+              agent: 'codex' as const,
+              providerSession: { key: 'session_id' as const, id: 's' },
+              prompt: 'p',
+              state: 'done' as const,
+              capturedAt: 1,
+              updatedAt: 1
+            }
+          ]
+        }
+      ],
+      exited
+    ).model
+    expect(applyLayoutCommand(slept, start, consumed)).toMatchObject({
+      ok: true,
+      effects: { startPaneKeys: [paneKey] }
+    })
+  })
+
   it('startPane replaces an empty shell a hibernated agent left, as a restart does', () => {
     const { model, tabB, leafB } = setup()
     const paneKey = `${tabB}:${leafB}`
