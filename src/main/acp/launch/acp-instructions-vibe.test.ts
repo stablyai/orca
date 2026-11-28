@@ -7,8 +7,8 @@ import type * as FolderContextFile from './acp-folder-context-file'
 // The write stays in flight until the test resolves it, so the abort lands mid-placement.
 const mocks = vi.hoisted(() => ({
   gate: null as null | {
-    promise: Promise<boolean>
-    resolve: (value: boolean) => void
+    promise: Promise<'published' | 'untouched' | 'raced'>
+    resolve: (value: 'published' | 'untouched' | 'raced') => void
     started: boolean
   }
 }))
@@ -56,22 +56,23 @@ const launchFor = async (text: string) => {
 }
 
 it('an abort mid-write holds the slot until the detached write settles, then cleans up', async () => {
-  let resolveWrite!: (value: boolean) => void
-  mocks.gate = {
-    promise: new Promise<boolean>((resolve) => {
+  let resolveWrite!: (value: 'published' | 'untouched' | 'raced') => void
+  const gate = {
+    promise: new Promise<'published' | 'untouched' | 'raced'>((resolve) => {
       resolveWrite = resolve
     }),
-    resolve: (value: boolean) => resolveWrite(value),
+    resolve: (value: 'published' | 'untouched' | 'raced') => resolveWrite(value),
     started: false
   }
+  mocks.gate = gate
   const launch = await launchFor('rules')
   const controller = new AbortController()
   const hookPromise = launch.aroundSessionOpen!(dir, controller.signal)
   // Wait until the placement write is in flight, then abort.
-  for (let attempt = 0; attempt < 100 && !mocks.gate.started; attempt++) {
+  for (let attempt = 0; attempt < 100 && !gate.started; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
-  expect(mocks.gate.started).toBe(true)
+  expect(gate.started).toBe(true)
   controller.abort(new Error('stop'))
   await expect(hookPromise).rejects.toThrow('stop')
   // One-shot gate: the second open's own write must be real, so an early release would let it
@@ -87,7 +88,7 @@ it('an abort mid-write holds the slot until the detached write settles, then cle
   await new Promise((resolve) => setTimeout(resolve, 100))
   expect(secondOpened).toBe(false)
   // The detached write lands; the cleanup removes its block, releases, and the second open runs.
-  resolveWrite(true)
+  resolveWrite('published')
   await vi.waitFor(() => expect(secondOpened).toBe(true), { timeout: 2_000 })
   const undo = await secondPromise
   await undo()

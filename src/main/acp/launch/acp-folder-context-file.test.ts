@@ -321,6 +321,15 @@ it('reports not-clean when a non-UTF-8 file still carries an ASCII block', async
   await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe')).resolves.toBe(false)
 })
 
+it('reports not-clean when a UTF-16 file still carries an ASCII block', async () => {
+  const path = join(dir, 'AGENTS.md')
+  const text = '<!-- orca:begin -->\nstale\n<!-- orca:end -->\n'
+  const ascii = Array.from(text, (char) => char.charCodeAt(0))
+  const utf16le = new Uint8Array([0xff, 0xfe, ...ascii.flatMap((byte) => [byte, 0])])
+  await writeFile(path, utf16le)
+  await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe')).resolves.toBe(false)
+})
+
 it('write no-ops when the chat folder no longer exists', async () => {
   await rm(dir, { recursive: true, force: true })
   await expect(writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'rules')).resolves.toBe(

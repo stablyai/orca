@@ -214,7 +214,8 @@ async function readableBlock(
   if (bytes === null) {
     return false
   }
-  const raw = bytes.toString('latin1')
+  // NUL-stripped so UTF-16 (either endian) still exposes the ASCII markers contiguously.
+  const raw = bytes.toString('latin1').replace(/\0/g, '')
   return raw.includes(BLOCK_START) || raw.includes(header(agentName))
 }
 

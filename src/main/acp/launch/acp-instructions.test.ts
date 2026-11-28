@@ -14,13 +14,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const launchFor = async (text: string) => {
+const launchFor = async (text: string, env: Record<string, string> = {}) => {
   const delivered = await deliverVibeInstructions.launch({
     text,
     file: async () => '',
     folder: async () => '',
     emptyFolder: async () => '',
-    env: {},
+    env,
     cwd: dir,
     version: null
   })
@@ -130,6 +130,36 @@ describe('deliverVibeInstructions', () => {
       // chat's instructions: the open must refuse.
       await expect(launch.aroundSessionOpen!(sub)).rejects.toThrow('could not be removed')
       expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    }
+  )
+
+  it('an open also clears a stale block in $VIBE_HOME/AGENTS.md', async () => {
+    const vibeHome = join(dir, 'vibe-home')
+    const chatDir = join(dir, 'chat')
+    await mkdir(vibeHome)
+    await mkdir(chatDir)
+    await writeFolderContextFile(vibeHome, 'AGENTS.md', 'Mistral Vibe', 'stale global rules')
+    const launch = await launchFor('chat rules', { VIBE_HOME: vibeHome })
+    const undo = await launch.aroundSessionOpen!(chatDir)
+    // The global vibe file was Orca-written, so the stale block's removal deletes it whole.
+    await expect(readFile(join(vibeHome, 'AGENTS.md'), 'utf8')).rejects.toThrow()
+    expect(await readFile(join(chatDir, 'AGENTS.md'), 'utf8')).toContain('chat rules')
+    await undo()
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'an open refuses while a stale $VIBE_HOME block is readable through a symlink',
+    async () => {
+      const vibeHome = join(dir, 'vibe-home')
+      const chatDir = join(dir, 'chat')
+      await mkdir(vibeHome)
+      await mkdir(chatDir)
+      const real = join(vibeHome, 'real.md')
+      await writeFolderContextFile(vibeHome, 'real.md', 'Mistral Vibe', 'stale global rules')
+      await symlink(real, join(vibeHome, 'AGENTS.md'))
+      const launch = await launchFor('chat rules', { VIBE_HOME: vibeHome })
+      await expect(launch.aroundSessionOpen!(chatDir)).rejects.toThrow('could not be removed')
+      expect((await lstat(join(vibeHome, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
     }
   )
 

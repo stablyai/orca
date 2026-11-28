@@ -24,19 +24,35 @@ async function slotForTarget(target: string): Promise<() => void> {
   }
 }
 
-/** Serializes a folder-context file across the whole chain of folders an agent walking up from
- *  `realCwd` would read it in: holds the slot for `path` in `realCwd` and in every ancestor,
- *  acquired deepest first so concurrent chains cannot deadlock. The chain must reach the
- *  filesystem root — the agent reads AGENTS.md from any ancestor up to it, so the root slot is
- *  what keeps two opens in unrelated folders from overlapping; that global serialization is
- *  deliberate, and each open is bounded by ACP_SESSION_OPEN_TIMEOUT_MS, so a hung open delays
- *  others by at most that bound. `realCwd` must already be realpath-resolved: ancestors of a
- *  resolved path are canonical. Release runs the releases in reverse. On `signal` abort the
- *  slots taken so far are released and the error is thrown. */
+const depthOf = (dir: string): number => dir.split(/[\\/]/).filter(Boolean).length
+
+/** The folders whose `path` file an agent may read at open, deepest first: `realCwd`'s
+ *  ancestors up to the filesystem root plus any `extraDirs` (e.g. a resolved $VIBE_HOME),
+ *  deduped. Deepest-first is a global lock order, so concurrent chains cannot deadlock. */
+export function folderChainDirs(realCwd: string, extraDirs: readonly string[] = []): string[] {
+  const dirs = new Set<string>(extraDirs)
+  for (let dir = realCwd; ; dir = dirname(dir)) {
+    dirs.add(dir)
+    if (dirname(dir) === dir) {
+      break
+    }
+  }
+  return [...dirs].sort((a, b) => depthOf(b) - depthOf(a) || a.localeCompare(b))
+}
+
+/** Serializes a folder-context file across every folder in `folderChainDirs`: holds the slot
+ *  for `path` in each, acquired deepest first so concurrent chains cannot deadlock. The chain
+ *  must reach the filesystem root — the agent reads AGENTS.md from any ancestor up to it, so
+ *  the root slot is what keeps two opens in unrelated folders from overlapping; that global
+ *  serialization is deliberate, and each open is bounded by ACP_SESSION_OPEN_TIMEOUT_MS, so a
+ *  hung open delays others by at most that bound. `realCwd` and `extraDirs` must already be
+ *  realpath-resolved: ancestors of a resolved path are canonical. Release runs the releases
+ *  in reverse. On `signal` abort the slots taken so far are released and the error is thrown. */
 export async function acquireFolderContextSlotChainResolved(
   realCwd: string,
   path: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  extraDirs: readonly string[] = []
 ): Promise<() => void> {
   const releases: (() => void)[] = []
   const releaseAll = (): void => {
@@ -44,8 +60,7 @@ export async function acquireFolderContextSlotChainResolved(
       release()
     }
   }
-  let dir = realCwd
-  for (;;) {
+  for (const dir of folderChainDirs(realCwd, extraDirs)) {
     if (signal?.aborted) {
       releaseAll()
       throwIfSignalAborted(signal)
@@ -63,11 +78,6 @@ export async function acquireFolderContextSlotChainResolved(
       releaseAll()
       throw error
     }
-    const parent = dirname(dir)
-    if (parent === dir) {
-      break
-    }
-    dir = parent
   }
   return releaseAll
 }
