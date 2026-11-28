@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: giant repos (thousands of worktrees) previously re-probed and re-ran full
+// Fleet-scale stall fix (#51984): giant repos (thousands of worktrees) previously re-probed and re-ran full
 // `git worktree list` every 5s whenever any single worktree moved a ref. Guards duty-cycle-bounded
 // adaptive TTL through the real listDetectedGitWorktrees entry point while keeping small repos at 5s
 // and explicit invalidations immediate.
