@@ -177,21 +177,20 @@ async function runCodexLoginProcess(
     let timeout: ReturnType<typeof setTimeout> | null = null
     let authWatchInterval: ReturnType<typeof setInterval> | null = null
     let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
-    let postAuthTreeKill: Promise<void> | null = null
+    let postAuthKillStarted = false
+    let treeKill: Promise<void> | null = null
     const authJsonPath = join(managedHomePath, 'auth.json')
+    // One tree kill per login: a second would overlap the first, or walk a pid the first freed.
+    const killTree = (): Promise<void> =>
+      (treeKill ??= dependencies.killProcessTree(child, spawnConfig.interactiveLogin))
+    const stopTimers = (): void => {
+      clearTimeout(timeout ?? undefined)
+      clearInterval(authWatchInterval ?? undefined)
+      clearTimeout(postAuthExitTimeout ?? undefined)
+      timeout = authWatchInterval = postAuthExitTimeout = null
+    }
     const cleanupListeners = (): void => {
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
-      if (authWatchInterval) {
-        clearInterval(authWatchInterval)
-        authWatchInterval = null
-      }
-      if (postAuthExitTimeout) {
-        clearTimeout(postAuthExitTimeout)
-        postAuthExitTimeout = null
-      }
+      stopTimers()
       child.stdout?.off('data', readStdout)
       child.stderr?.off('data', readStderr)
       child.off('error', onError)
@@ -205,9 +204,9 @@ async function runCodexLoginProcess(
         return
       }
       settled = true
-      const treeStopped = killTreeFirst
-        ? dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-        : (postAuthTreeKill ?? Promise.resolve())
+      // No timer may start another kill while this one settles.
+      stopTimers()
+      const treeStopped = killTreeFirst ? killTree() : (treeKill ?? Promise.resolve())
       void treeStopped.then(() => {
         cleanupListeners()
         callback()
@@ -241,7 +240,9 @@ async function runCodexLoginProcess(
           authWatchInterval = null
         }
         postAuthExitTimeout = setTimeout(() => {
-          postAuthTreeKill = dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+          postAuthExitTimeout = null
+          postAuthKillStarted = true
+          void killTree()
         }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
       }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
     }
@@ -262,10 +263,7 @@ async function runCodexLoginProcess(
       settle(() => {
         // A forced post-auth exit remains successful unless credentials are definitively absent.
         // An unreadable snapshot cannot revoke success and trigger destructive rollback.
-        if (
-          code === 0 ||
-          (postAuthTreeKill !== null && readLoginAuthSnapshot(authJsonPath) !== null)
-        ) {
+        if (code === 0 || (postAuthKillStarted && readLoginAuthSnapshot(authJsonPath) !== null)) {
           resolvePromise()
           return
         }

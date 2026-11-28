@@ -150,4 +150,66 @@ describe('runCodexLoginSession cancellation', () => {
       rmSync(home, { recursive: true, force: true })
     }
   })
+
+  // The sign-in deadline is three minutes; fake timers reach it without waiting.
+  const windowsLogin = (home: string, kill: ReturnType<typeof pendingKill>) =>
+    runCodexLoginSession(home, {
+      wslCommand: 'wsl.exe',
+      spawn: () => loginChild(),
+      killProcessTree: kill.killProcessTree,
+      setCancel: () => {},
+      onAuthUrl: vi.fn()
+    })
+
+  it.each([
+    ['just before', 179_000],
+    ['just after', 180_000]
+  ])(
+    'starts one tree kill when credentials change %s the sign-in deadline',
+    async (_case, credentialsChangeAtMs) => {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      vi.useFakeTimers()
+      const home = mkdtempSync(join(tmpdir(), 'codex-login-home-'))
+      try {
+        const kill = pendingKill()
+        const done = windowsLogin(home, kill).catch((error: Error) => error)
+
+        await vi.advanceTimersByTimeAsync(credentialsChangeAtMs)
+        writeFileSync(join(home, 'auth.json'), '{"tokens":{}}')
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(kill.killProcessTree).toHaveBeenCalledOnce()
+
+        kill.finish()
+        expect(await done).toBeInstanceOf(Error)
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it('waits for an in-flight post-sign-in kill at the deadline instead of starting another', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    vi.useFakeTimers()
+    const home = mkdtempSync(join(tmpdir(), 'codex-login-home-'))
+    try {
+      const kill = pendingKill()
+      let outcome: 'pending' | 'settled' = 'pending'
+      const done = windowsLogin(home, kill)
+        .catch(() => {})
+        .then(() => {
+          outcome = 'settled'
+        })
+
+      writeFileSync(join(home, 'auth.json'), '{"tokens":{}}')
+      await vi.advanceTimersByTimeAsync(181_000)
+      expect(kill.killProcessTree).toHaveBeenCalledOnce()
+      expect(outcome).toBe('pending')
+
+      kill.finish()
+      await done
+      expect(outcome).toBe('settled')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
 })
