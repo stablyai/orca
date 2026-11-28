@@ -5357,10 +5357,6 @@
             "staleCodexSessions_other": "Codex 세션 {{count}}개가 아직 이전 계정을 사용하고 있습니다.",
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
-            "c1df0d67ec": "Gemini 사용량",
-            "7657e3db9c": "Codex 계정",
-            "d450654fa2": "Claude 계정",
-            "antigravityUsage": "Antigravity 사용량",
             "zcode": {
               "oneFiveHourCard": "5시간 속도 제한 재설정 1회 사용 가능",
               "fiveHourCards": "5시간 속도 제한 재설정 {{value0}}회 사용 가능",
@@ -20250,49 +20246,6 @@
         "notAttachedShort": "다시 연결되지 않았습니다.",
         "dispatchRejectedShort": "에이전트가 계속하기를 거부했습니다.",
         "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다."
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "채팅 열기",
-        "retry": "다시 시도",
-        "dismiss": "닫기",
-        "unconfirmed": "채팅이 재개되었는지 확인하지 못했습니다",
-        "failed": "재개하지 못했습니다",
-        "statusFor": "{{value0}}: {{value1}}",
-        "dismissChat": "\"{{value0}}\"({{value1}}) 닫기",
-        "toResume": "재개할 항목:"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "각 채팅은 전체 컨텍스트와 함께 복원되며, 멈춘 지점을 확인하도록 요청됩니다. 이 창을 닫아도 상태 표시줄에서 진행 상황을 계속 볼 수 있습니다.",
-        "finished": "이 채팅들은 Orca가 종료될 때 작업 중이었습니다. Orca는 각 채팅을 멈춘 지점에서 전체 컨텍스트와 함께 복원하고, 계속하기 전에 하던 작업을 확인하도록 에이전트에게 요청했습니다. 사용자의 프롬프트는 다시 전송되지 않았습니다.",
-        "finishedUpdate": "이 채팅들은 Orca가 업데이트를 설치할 때 작업 중이었습니다. Orca는 각 채팅을 멈춘 지점에서 전체 컨텍스트와 함께 복원하고, 계속하기 전에 하던 작업을 확인하도록 에이전트에게 요청했습니다. 사용자의 프롬프트는 다시 전송되지 않았습니다.",
-        "finishedPartial": "이 채팅들은 Orca가 종료될 때 작업 중이었습니다. Orca가 재개한 채팅은 멈춘 지점에서 전체 컨텍스트와 함께 복원되었고, 계속하기 전에 하던 작업을 확인하도록 요청받았습니다. 사용자의 프롬프트는 다시 전송되지 않았습니다. 아직 확인이 필요하거나 재개할 수 있는 채팅은 목록에서 확인하세요.",
-        "finishedPartialUpdate": "이 채팅들은 Orca가 업데이트를 설치할 때 작업 중이었습니다. Orca가 재개한 채팅은 멈춘 지점에서 전체 컨텍스트와 함께 복원되었고, 계속하기 전에 하던 작업을 확인하도록 요청받았습니다. 사용자의 프롬프트는 다시 전송되지 않았습니다. 아직 확인이 필요하거나 재개할 수 있는 채팅은 목록에서 확인하세요.",
-        "resumedOfTotal_other": "채팅 {{count}}개 중 {{resumed}}개 재개됨",
-        "resumingCount_other": "채팅 {{count}}개 재개 중"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "응답 대기 중",
-        "starting": "시작 중",
-        "waitingToStart": "시작 대기 중",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "재개됨"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value1}}개 중 {{value0}}개 완료",
-        "starting": "{{value0}}개 시작 중",
-        "waitingForReply": "{{value0}}개 응답 대기 중",
-        "waitingToStart": "{{value0}}개 시작 대기 중",
-        "all": "전체",
-        "inProgress": "진행 중",
-        "resumed": "재개됨",
-        "attention": "확인 필요",
-        "running": "경과 {{value0}}",
-        "filter": "표시할 채팅"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "다시 시작한 후 자동으로 재개하는 중입니다.",
-        "resumed": "다시 시작한 후 자동으로 재개했습니다.",
-        "changeInSettings": "설정에서 변경"
       }
     },
     "i18n": {

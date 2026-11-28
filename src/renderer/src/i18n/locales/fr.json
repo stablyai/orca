@@ -5812,10 +5812,6 @@
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
-            "c1df0d67ec": "Utilisation Gemini",
-            "7657e3db9c": "Compte Codex",
-            "d450654fa2": "Compte Claude",
-            "antigravityUsage": "Utilisation Antigravity",
             "zcode": {
               "oneFiveHourCard": "1 réinitialisation de la limite de cinq heures disponible",
               "fiveHourCards": "{{value0}} réinitialisations de la limite de cinq heures disponibles",
@@ -20946,53 +20942,6 @@
         "notAttachedShort": "Pas reconnecté.",
         "dispatchRejectedShort": "L’agent a refusé de continuer.",
         "unsupportedShort": "Orca ne peut pas reprendre cet agent."
-      },
-      "NativeChatResumeOutcomeRow": {
-        "openChat": "Ouvrir le chat",
-        "retry": "Réessayer",
-        "dismiss": "Ignorer",
-        "unconfirmed": "Impossible de confirmer que le chat a repris",
-        "failed": "Reprise impossible",
-        "statusFor": "{{value0}} : {{value1}}",
-        "dismissChat": "Ignorer \"{{value0}}\" dans {{value1}}",
-        "toResume": "À reprendre :"
-      },
-      "NativeChatResumeRunPanel": {
-        "description": "Chaque discussion est restaurée avec tout son contexte, et l’agent vérifie où il s’était arrêté. Vous pouvez fermer cette fenêtre ; la barre d’état suit la progression.",
-        "finished": "Ces discussions étaient en cours quand Orca s’est fermé. Orca a restauré chacune là où elle s’était arrêtée, avec tout son contexte, et a demandé à l’agent de vérifier ce qu’il faisait avant de continuer. Vos propres messages n’ont pas été renvoyés.",
-        "finishedUpdate": "Ces discussions étaient en cours quand Orca a installé une mise à jour. Orca a restauré chacune là où elle s’était arrêtée, avec tout son contexte, et a demandé à l’agent de vérifier ce qu’il faisait avant de continuer. Vos propres messages n’ont pas été renvoyés.",
-        "finishedPartial": "Ces discussions étaient en cours quand Orca s’est fermé. Celles qu’Orca a reprises ont été restaurées là où elles s’étaient arrêtées, avec tout leur contexte, et invitées à vérifier ce qu’elles faisaient avant de continuer. Vos propres messages n’ont pas été renvoyés. Consultez la liste pour voir les discussions qui nécessitent encore votre attention ou qui peuvent être reprises.",
-        "finishedPartialUpdate": "Ces discussions étaient en cours quand Orca a installé une mise à jour. Celles qu’Orca a reprises ont été restaurées là où elles s’étaient arrêtées, avec tout leur contexte, et invitées à vérifier ce qu’elles faisaient avant de continuer. Vos propres messages n’ont pas été renvoyés. Consultez la liste pour voir les discussions qui nécessitent encore votre attention ou qui peuvent être reprises.",
-        "resumedOfTotal_one": "Discussions reprises : {{resumed}} sur {{count}}",
-        "resumedOfTotal_other": "Discussions reprises : {{resumed}} sur {{count}}",
-        "resumedOfTotal_many": "Discussions reprises : {{resumed}} sur {{count}}",
-        "resumingCount_one": "Reprise de {{count}} discussion",
-        "resumingCount_other": "Reprise de {{count}} discussions",
-        "resumingCount_many": "Reprise de {{count}} discussions"
-      },
-      "NativeChatResumeRunStatusIcon": {
-        "waitingForReply": "En attente de réponse",
-        "starting": "Démarrage",
-        "waitingToStart": "En attente de démarrage",
-        "inFlight": "{{value0}} · {{value1}}",
-        "resumed": "Reprise"
-      },
-      "NativeChatResumeRunSummary": {
-        "done": "{{value0}} sur {{value1}} terminées",
-        "starting": "{{value0}} en démarrage",
-        "waitingForReply": "{{value0}} en attente de réponse",
-        "waitingToStart": "{{value0}} en attente de démarrage",
-        "all": "Toutes",
-        "inProgress": "En cours",
-        "resumed": "Reprises",
-        "attention": "À traiter",
-        "running": "En cours depuis {{value0}}",
-        "filter": "Afficher les discussions"
-      },
-      "NativeChatResumeAutoNote": {
-        "resuming": "Reprise automatique après le redémarrage.",
-        "resumed": "Reprises automatiquement après le redémarrage.",
-        "changeInSettings": "Modifier dans les paramètres"
       }
     },
     "i18n": {
