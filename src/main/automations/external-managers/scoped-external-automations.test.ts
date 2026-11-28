@@ -55,4 +55,24 @@ describe('scoped external automations', () => {
     expect((await readAfterAction).manager?.label).toBe('after action')
     expect((await automations.listManager(request)).manager?.label).toBe('after action')
   })
+
+  it('gives a refresh its own probe and keeps its answer over an older probe that ends later', async () => {
+    let releaseOlderProbe!: (value: ExternalAutomationManager) => void
+    vi.mocked(listLocalManager)
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseOlderProbe = resolve)))
+      .mockResolvedValue(manager('after retry'))
+    const automations = createScopedExternalAutomations({
+      registry: { getSshTargets: () => [] },
+      scheduler: new ExternalAutomationProbeScheduler(),
+      cache: new ExternalAutomationManagerCache()
+    })
+
+    const olderRead = automations.listManager(request)
+    const retry = automations.listManager({ ...request, refresh: true })
+    expect((await retry).manager?.label).toBe('after retry')
+    releaseOlderProbe(manager('before retry'))
+    await olderRead
+
+    expect((await automations.listManager(request)).manager?.label).toBe('after retry')
+  })
 })

@@ -100,7 +100,7 @@ function Page({
 }: {
   summary: ExternalAutomationUncheckedSummary
   withRows?: boolean
-  /** Retry succeeds and `window.__fixtureClearUnchecked()` clears the failure, as a fixed or removed host would. */
+  /** Retry succeeds; `window.__fixtureClearUnchecked()` / `__fixtureMakeUnremovable()` change the data under the line. */
   dynamic?: boolean
 }): React.JSX.Element {
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -109,10 +109,21 @@ function Page({
     if (!dynamic) {
       return
     }
-    const fixtureWindow = window as Window & { __fixtureClearUnchecked?: () => void }
+    const fixtureWindow = window as Window & {
+      __fixtureClearUnchecked?: () => void
+      __fixtureMakeUnremovable?: () => void
+    }
     fixtureWindow.__fixtureClearUnchecked = () => setSummary(null)
+    // The host stays unchecked but can no longer be removed here (e.g. a managed server now serves it).
+    fixtureWindow.__fixtureMakeUnremovable = () =>
+      setSummary((current) =>
+        current
+          ? { ...current, hosts: current.hosts.map((host) => ({ ...host, removal: null })) }
+          : current
+      )
     return () => {
       delete fixtureWindow.__fixtureClearUnchecked
+      delete fixtureWindow.__fixtureMakeUnremovable
     }
   }, [dynamic])
   return (

@@ -37,16 +37,19 @@ export function createScopedExternalAutomations(
 ): ScopedExternalAutomations {
   const resolve = (request: ScopedExternalAutomationRequest): ResolvedExternalAutomationScope =>
     resolveExternalAutomationScope(request, deps.registry)
+  let refreshSequence = 0
   return {
     async listManager(request) {
       const scope = resolve(request)
       const key = { ownerKey: scope.ownerKey, provider: scope.provider }
+      // An explicit refresh (Retry) must not join a probe that was already running when it was asked for.
+      const refreshSuffix = request.refresh ? `#refresh-${++refreshSequence}` : ''
       return await deps.cache.resolve(
         key,
         (ownerGeneration) =>
           deps.scheduler.schedule({
             // A probe begun before an action must not answer reads that start after it.
-            key: `${externalAutomationManagerCacheKey(key)}#${ownerGeneration}`,
+            key: `${externalAutomationManagerCacheKey(key)}#${ownerGeneration}${refreshSuffix}`,
             scopeKey: scope.ownerKey,
             run: () =>
               scope.sshTarget

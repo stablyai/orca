@@ -28,7 +28,6 @@ import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
 import { removeWslHost } from './wsl-host-removal'
-import { refusesManagedSshHostRemoval } from '../../settings/ssh/targets/SshManagedHostRemoveDialog'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -44,6 +43,11 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
+  /**
+   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
+   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
+   */
+  allowWorkspaceCleanup?: boolean
 }
 
 export function HostRemoveDialog(props: HostRemoveDialogProps): React.JSX.Element {
@@ -68,6 +72,7 @@ function HostRemoveDialogBody({
   hostId,
   label,
   target,
+  allowWorkspaceCleanup = true,
   busy,
   setBusy
 }: HostRemoveDialogProps & {
@@ -136,21 +141,7 @@ function HostRemoveDialogBody({
     await runWithFinally(
       async () => {
         try {
-          if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
-            // Main refuses a managed server's host only after cleanup would already have run; check first.
-            const stored = (await window.api.ssh.listTargets()).find(
-              (candidate) => candidate.id === target.targetId
-            )
-            if (stored && refusesManagedSshHostRemoval(stored, hasWorkspaces)) {
-              toast.error(
-                t(
-                  'auto.components.settings.sshManagedHostRemove.descriptionServerHost',
-                  'Orca runs on {{label}}. In Remote Orca Servers, open the ⋯ menu on {{label}} and choose Stop… to remove Orca from the host, or Forget… if the host is gone. Then you can remove this SSH host.',
-                  { label }
-                )
-              )
-              return
-            }
+          if (target.kind === 'ssh' && allowWorkspaceCleanup && deleteWorkspaces && sshResolution) {
             const { failedIds } = await clearSshHostWorkspaces(
               sshResolution,
               confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
@@ -239,7 +230,7 @@ function HostRemoveDialogBody({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
-      {target.kind === 'ssh' && hasWorkspaces ? (
+      {target.kind === 'ssh' && hasWorkspaces && allowWorkspaceCleanup ? (
         <div>
           <Button
             type="button"

@@ -39,6 +39,9 @@ export class ExternalAutomationManagerCache {
   private readonly entries = new Map<string, ExternalAutomationManagerCacheEntry>()
   /** Bumped per invalidation so reads that began earlier cannot repopulate the owner. */
   private readonly ownerGenerations = new Map<string, number>()
+  /** When each stored entry's load began, so a slower older probe cannot replace a newer answer. */
+  private readonly loadStarts = new WeakMap<ExternalAutomationManagerCacheEntry, number>()
+  private loadSequence = 0
   private readonly ttlMs: number
   private readonly now: () => number
 
@@ -86,6 +89,7 @@ export class ExternalAutomationManagerCache {
       }
     }
     const generation = this.ownerGeneration(key.ownerKey)
+    const loadStart = ++this.loadSequence
     let entry: ExternalAutomationManagerCacheEntry
     try {
       entry = { manager: await load(generation), error: null, updatedAt: this.now() }
@@ -95,15 +99,24 @@ export class ExternalAutomationManagerCache {
       }
       entry = { manager: null, error: describeExternalManagerFailure(error), updatedAt: this.now() }
     }
-    return generation === this.ownerGeneration(key.ownerKey) ? this.store(key, entry) : entry
+    return generation === this.ownerGeneration(key.ownerKey)
+      ? this.store(key, entry, loadStart)
+      : entry
   }
 
   private store(
     key: ExternalAutomationManagerCacheKey,
-    entry: ExternalAutomationManagerCacheEntry
+    entry: ExternalAutomationManagerCacheEntry,
+    loadStart: number
   ): ExternalAutomationManagerCacheEntry {
     this.pruneExpired()
     const cacheKey = externalAutomationManagerCacheKey(key)
+    const current = this.entries.get(cacheKey)
+    if (current && (this.loadStarts.get(current) ?? 0) > loadStart) {
+      // This caller still gets its own answer; the cache keeps the newer one.
+      return entry
+    }
+    this.loadStarts.set(entry, loadStart)
     this.entries.delete(cacheKey)
     this.entries.set(cacheKey, entry)
     while (this.entries.size > MAX_EXTERNAL_AUTOMATION_MANAGER_CACHE_ENTRIES) {

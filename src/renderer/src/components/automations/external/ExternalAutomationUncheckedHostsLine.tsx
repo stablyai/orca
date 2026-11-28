@@ -50,6 +50,7 @@ export function ExternalAutomationUncheckedHostsLine({
   // The dialog keeps rendering the host it opened for while it animates closed.
   const [dialogHost, setDialogHost] = useState<RemovableUncheckedHost | null>(null)
   const actionsRef = useRef<HTMLButtonElement>(null)
+  const retryRef = useRef<HTMLButtonElement>(null)
   const focusWithinRef = useRef(false)
 
   const selected = currentRemovableUncheckedHost(summary, selectedKey)
@@ -59,18 +60,25 @@ export function ExternalAutomationUncheckedHostsLine({
     setRemoveOpen(false)
   }
 
+  const removable = summary?.hosts.filter(isRemovableUncheckedHost) ?? []
   const hidden = summary === null
+  const hasActions = removable.length > 0
   useEffect(() => {
-    // Focus inside a line that just unmounted would otherwise fall to the page body.
-    if (hidden && focusWithinRef.current) {
+    // Focus inside a control that just unmounted (the whole line, or ⋯ and its menu) would otherwise fall to the body.
+    if (!focusWithinRef.current) {
+      return
+    }
+    const lost = !document.activeElement || document.activeElement === document.body
+    if (hidden) {
       focusWithinRef.current = false
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (lost) {
         focusAutomationListFallback(focusFallbackRef.current)
       }
+    } else if (!hasActions && lost) {
+      retryRef.current?.focus()
     }
-  }, [hidden, focusFallbackRef])
+  }, [hidden, hasActions, focusFallbackRef])
 
-  const removable = summary?.hosts.filter(isRemovableUncheckedHost) ?? []
   const nameEachHost = (summary?.hosts.length ?? 0) > 1
 
   return (
@@ -93,6 +101,7 @@ export function ExternalAutomationUncheckedHostsLine({
           </span>
           <Button
             type="button"
+            ref={retryRef}
             variant="link-quiet"
             size="inlineText"
             className="shrink-0"
@@ -100,7 +109,7 @@ export function ExternalAutomationUncheckedHostsLine({
           >
             {t('auto.components.automations.externalScope.retryUncheckedHosts', 'Retry')}
           </Button>
-          {removable.length > 0 ? (
+          {hasActions ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -160,11 +169,16 @@ export function ExternalAutomationUncheckedHostsLine({
           hostId={dialogHost.removal.hostId}
           label={dialogHost.label}
           target={dialogHost.removal.target}
+          // This line may lag the server catalog; only main's atomic host check is safe here.
+          allowWorkspaceCleanup={false}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            const actions = actionsRef.current
-            if (actions?.isConnected) {
-              actions.focus()
+            // ⋯ if it is still there, else this line's Retry, else the list's own fallback.
+            const target = [actionsRef.current, retryRef.current].find(
+              (control) => control?.isConnected
+            )
+            if (target) {
+              target.focus()
             } else {
               focusAutomationListFallback(focusFallbackRef.current)
             }

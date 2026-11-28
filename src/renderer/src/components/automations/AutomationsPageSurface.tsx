@@ -266,7 +266,8 @@ export function AutomationsPageSurface({
         />
       )
     }
-    const loadingList = isLoading && !hasListItems
+    // While hosts are unchecked, a refresh keeps the list so that line, an open Remove confirmation and their focus survive.
+    const loadingList = isLoading && !hasListItems && !list.externalManagersUnchecked
     if (
       pageView === 'run' ||
       (isDetailOpen &&
