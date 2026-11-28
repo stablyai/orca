@@ -1,10 +1,21 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   SkillCloudOperation,
   SkillCloudOwnedShare
 } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import { SkillSharedLinksView } from './SkillSharedLinksView'
 import { useOwnedSkillShares } from './use-owned-skill-shares'
 
 type ShareInventory = SkillCloudOperation<SkillCloudOwnedShare[]>
@@ -59,6 +70,33 @@ it('keeps a revoked share out of a refresh that started before the revoke comple
   await act(async () => refresh.resolve(inventory))
   expect(result.current.shares).toEqual([secondShare])
   expect(result.current.loading).toBe(false)
+})
+
+it('keeps the alert visible until Retry loads fresh links', async () => {
+  const retry = Promise.withResolvers<ShareInventory>()
+  vi.stubGlobal('api', {
+    skills: {
+      listOwnedShares: vi
+        .fn()
+        .mockResolvedValueOnce(reconnectRequired)
+        .mockReturnValueOnce(retry.promise)
+    }
+  })
+  function SharedLinks() {
+    const shares = useOwnedSkillShares()
+    return createElement(SkillSharedLinksView, { query: '', shares })
+  }
+  render(createElement(TooltipProvider, null, createElement(SharedLinks)))
+
+  const alert = await screen.findByRole('alert')
+  const retryButton = screen.getByRole('button', { name: 'Retry' })
+  fireEvent.click(retryButton)
+  expect(retryButton).toHaveProperty('disabled', true)
+  expect(screen.getByRole('alert')).toBe(alert)
+
+  await act(async () => retry.resolve({ status: 'ok', value: [firstShare] }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('https://example.com/first')).toBeTruthy()
 })
 
 it.each(['refresh', 'revoke'] as const)(

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import type { SkillCloudOwnedShare } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 import { translate } from '@/i18n/i18n'
 
-function inventoryError(status: string): string {
+function revokeStatusError(status: string): string {
   return status === 'reconnect-required'
     ? translate(
         'auto.components.settings.shareSkills.linksReconnect',
@@ -39,9 +39,12 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     const current = ++generation.current
     const revokedIds = new Set<string>()
     revokedDuringLoad.current = revokedIds
-    const reportError = (status: string): void => {
+    const reportError = (): void => {
       if (generation.current === current) {
-        const message = inventoryError(status)
+        const message = translate(
+          'auto.components.skills.SkillSharedLinksView.refreshFailed',
+          "Couldn't refresh links"
+        )
         setError((previous) =>
           previous?.generation === current ? previous : { generation: current, message }
         )
@@ -54,14 +57,14 @@ export function useOwnedSkillShares(): OwnedSkillShares {
         return
       }
       if (operation.status !== 'ok') {
-        reportError(operation.status)
+        reportError()
         return
       }
       setShares(operation.value.filter((share) => !revokedIds.has(share.id)))
       // A revoke that failed during this refresh still needs a newer inventory read.
       setError((previous) => (previous && previous.generation < current ? null : previous))
     } catch {
-      reportError('unavailable')
+      reportError()
     } finally {
       if (generation.current === current) {
         revokedDuringLoad.current = null
@@ -88,7 +91,7 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        setError({ generation: generation.current, message: inventoryError(operation.status) })
+        setError({ generation: generation.current, message: revokeStatusError(operation.status) })
         return
       }
       revokedDuringLoad.current?.add(share.id)
