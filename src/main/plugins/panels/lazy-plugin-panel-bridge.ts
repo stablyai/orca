@@ -13,6 +13,8 @@ export class LazyPluginPanelBridge {
   private bridge: PluginPanelBridge | null = null
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
+  private closeEpoch = 0
+  private readonly closedBeforeLoad = new Map<string, number>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -44,15 +46,30 @@ export class LazyPluginPanelBridge {
   async open(
     ...args: Parameters<PluginPanelBridge['open']>
   ): Promise<ReturnType<PluginPanelBridge['open']>> {
-    return (await this.load()).open(...args)
+    const epoch = this.closeEpoch
+    const bridge = await this.load()
+    if (this.disposed || (this.closedBeforeLoad.get(args[0].id) ?? 0) > epoch) {
+      return () => {}
+    }
+    return bridge.open(...args)
   }
 
   close(panelId: string): void {
-    this.bridge?.close(panelId)
+    if (this.bridge) {
+      this.bridge.close(panelId)
+      return
+    }
+    this.closedBeforeLoad.set(panelId, ++this.closeEpoch)
   }
 
   async subscribe(...args: Parameters<PluginPanelBridge['subscribe']>): Promise<void> {
-    ;(await this.load()).subscribe(...args)
+    const epoch = this.closeEpoch
+    const bridge = await this.load()
+    // args[1] is the panel id; close() keys the pre-load tombstones by it.
+    if (this.disposed || (this.closedBeforeLoad.get(args[1]) ?? 0) > epoch) {
+      return
+    }
+    bridge.subscribe(...args)
   }
 
   hasSubscribers(event: PluginEventName): boolean {
