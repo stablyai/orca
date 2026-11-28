@@ -41,13 +41,19 @@ export type HostRemoveDialogProps = {
   label: string
   /** `wsl`: a WSL host, removed in place (Settings → Orca servers → WSL hosts). */
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
+  /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function HostRemoveDialog(props: HostRemoveDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent surface="security" className="sm:max-w-md">
+      <DialogContent
+        surface="security"
+        className="sm:max-w-md"
+        onCloseAutoFocus={props.onCloseAutoFocus}
+      >
         <HostRemoveDialogBody {...props} busy={busy} setBusy={setBusy} />
       </DialogContent>
     </Dialog>

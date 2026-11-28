@@ -10,6 +10,7 @@ import type { AutomationsPageController } from './use-automations-page-controlle
 import { AutomationsListPanel } from './listing/AutomationsListPanel'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { nextAutomationListSort } from './listing/automation-list-view'
+import { ExternalAutomationUncheckedHostsLine } from './external/ExternalAutomationUncheckedHostsLine'
 
 export function AutomationsPageListPanel({
   loadingList,
@@ -123,7 +124,21 @@ export function AutomationsPageListPanel({
           onListFilterChange={onListFilterChange}
           searchCounts={searchCounts}
           hostCatalog={hostCatalog}
-          externalManagersUncheckedNotice={list.externalManagersUncheckedNotice}
+          uncheckedHostsLine={
+            list.externalManagersUnchecked ? (
+              <ExternalAutomationUncheckedHostsLine
+                summary={list.externalManagersUnchecked}
+                onRetry={() => {
+                  for (const host of list.externalManagersUnchecked?.hosts ?? []) {
+                    if (host.entry) {
+                      hostCatalog.recover('retry', host.entry)
+                    }
+                  }
+                  void pageRefresh.refresh()
+                }}
+              />
+            ) : null
+          }
           onSelectHost={hostCatalog.selectHost}
           onRecoverHost={(action, entry) => {
             hostCatalog.recover(action, entry)
