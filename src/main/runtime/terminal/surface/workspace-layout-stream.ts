@@ -147,9 +147,19 @@ export class WorkspaceLayoutStream {
     this.schedule()
   }
 
-  settledSeq(): number {
+  /**
+   * The only reply to a client's layout-changing request: once the write and every write queued
+   * before it commit, the frame position that shows it. A refusal passes through, a failure throws.
+   */
+  async replyAfterCommit<T extends object>(
+    write: Promise<T>,
+    writesCommitted: () => Promise<void> | undefined
+  ): Promise<T & { frameSeq: number }> {
+    const result = await write
+    // A handler can answer before a write it only queued (a close it started) commits.
+    await writesCommitted()
     this.flush()
-    return this.seq
+    return { ...result, frameSeq: this.seq }
   }
 
   private watch(): void {

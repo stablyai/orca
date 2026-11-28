@@ -52,6 +52,8 @@ export function withDurableRuntimeStore<
       )
       return write
     },
+    /** Settles once every mutation queued so far has, as the Store's does. */
+    waitForPendingWrite: (): Promise<void> => pending,
     /** The Store's binding-only retirement, over the fake's own session accessors. */
     retirePtyBinding(
       binding: { worktreeId: string; tabId: string; leafId: string; ptyId: string },

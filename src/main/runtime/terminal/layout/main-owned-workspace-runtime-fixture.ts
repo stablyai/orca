@@ -1,4 +1,4 @@
-// Windowless main-owned layout fixture: apply in memory and notify writes so terminal listings refresh.
+// Windowless main-owned layout fixture: apply in memory through a queued durable write and notify writes so terminal listings refresh.
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -83,13 +83,15 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
         return () => written.delete(listener)
       },
       setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
-      applyLayoutCommand: async (command: LayoutCommand, hostIds: readonly string[] = []) => {
-        const change = applyCommandToSession(resolveHostId(hostIds[0]), current, command)
-        if (change.session) {
-          write(change.session)
-        }
-        return change.value
-      },
+      // Queued behind earlier writes, as the Store's durable mutations are.
+      applyLayoutCommand: (command: LayoutCommand, hostIds: readonly string[] = []) =>
+        store.runDurableMutation(() => {
+          const change = applyCommandToSession(resolveHostId(hostIds[0]), current, command)
+          if (change.session) {
+            write(change.session)
+          }
+          return { value: change.value, persist: false }
+        }),
       getSettings: () => ({}),
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
