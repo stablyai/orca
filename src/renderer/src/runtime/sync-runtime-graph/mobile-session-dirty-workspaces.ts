@@ -15,7 +15,7 @@ export type MobileSessionPublicationSources = {
 }
 
 // Every field workspace owner resolution reads; the check below fails to compile on a new one.
-const OWNER_FIELDS = [
+export const OWNER_FIELDS = [
   'repos',
   'worktreesByRepo',
   'detectedWorktreesByRepo',
@@ -28,7 +28,7 @@ const OWNER_FIELDS = [
   'removedRuntimeEnvironmentIds'
 ] as const satisfies readonly (keyof AppState)[]
 // Owner rules compare these only with the workspace they resolve, so they dirty just those two.
-const ACTIVE_OWNER_FIELDS = [
+export const ACTIVE_OWNER_FIELDS = [
   'activeWorktreeId',
   'activeWorkspaceExecutionHostId'
 ] as const satisfies readonly (keyof AppState)[]

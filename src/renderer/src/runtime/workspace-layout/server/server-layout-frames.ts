@@ -129,11 +129,13 @@ function openServerFrames(
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId)
+  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
+    translator.serverTabId(key, desktopTabId)
+  )
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
-      viewReport.update(store.getState().activeGroupIdByWorktree, gated)
+      viewReport.update(store.getState(), gated)
     }
   }
   const reportAgain = (): void => {
@@ -211,7 +213,7 @@ function openServerFrames(
   let routing: unknown[] = []
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
-      viewReport.update(state.activeGroupIdByWorktree, gated, applyingFrames)
+      viewReport.update(state, gated, applyingFrames)
     }
     const next = routingInputs(state, statuses)
     if (sameValues(next, routing)) {

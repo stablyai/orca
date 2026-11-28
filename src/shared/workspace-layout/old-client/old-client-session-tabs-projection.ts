@@ -14,6 +14,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalLayoutSnapshot } from '../terminal-tab-types'
+import type { ReportedWorkspaceView } from '../workspace-layout-reported-view'
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
 import { diffTabRow, editorTabRow } from './old-client-session-editor-rows'
 import { agentSessionRowId, publishedTabOrderId, terminalRowId } from './old-client-session-row-ids'
@@ -57,6 +58,7 @@ type Scope = {
   activeTabId: string | null
   /** The user's generated-titles setting, which today's title order reads. */
   generatedTitlesEnabled: boolean
+  reportedEditorFiles?: ReportedWorkspaceView['editorFiles']
 }
 
 export function projectSessionTabs(
@@ -64,8 +66,13 @@ export function projectSessionTabs(
   workspace: WorkspaceLayout,
   view: SessionTabsView,
   facts: SessionTabsFacts,
-  generatedTitlesEnabled: boolean
+  generatedTitlesEnabled: boolean,
+  /** A client's live view, laid over the saved one (workspace-layout-reported-view.ts). */
+  reported?: ReportedWorkspaceView
 ): ProjectedSessionTabs {
+  if (reported) {
+    view = withReportedView(view, key, reported)
+  }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const groupViews = view.groups[key] ?? {}
   const scope: Scope = {
@@ -74,6 +81,7 @@ export function projectSessionTabs(
     view,
     facts,
     generatedTitlesEnabled,
+    ...(reported?.editorFiles ? { reportedEditorFiles: reported.editorFiles } : {}),
     activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
   }
   const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
@@ -121,6 +129,35 @@ export function projectSessionTabs(
     ...(tabGroupLayout ? { tabGroupLayout } : {}),
     tabs
   }
+}
+
+/** The saved view with each fact the report names in its place. */
+function withReportedView(
+  view: SessionTabsView,
+  key: string,
+  reported: ReportedWorkspaceView
+): SessionTabsView {
+  const groups = { ...view.groups[key] }
+  for (const [groupId, activeTabId] of Object.entries(reported.activeTabByGroup ?? {})) {
+    groups[groupId] = { ...groups[groupId], activeTabId }
+  }
+  for (const [groupId, recentTabIds] of Object.entries(reported.recentTabsByGroup ?? {})) {
+    groups[groupId] = { activeTabId: groups[groupId]?.activeTabId ?? null, recentTabIds }
+  }
+  const panes = { ...view.panes }
+  for (const [tabId, activeLeafId] of Object.entries(reported.focusedLeafByTab ?? {})) {
+    panes[tabId] = { expandedLeafId: panes[tabId]?.expandedLeafId ?? null, activeLeafId }
+  }
+  for (const [tabId, expandedLeafId] of Object.entries(reported.expandedLeafByTab ?? {})) {
+    panes[tabId] = { activeLeafId: panes[tabId]?.activeLeafId ?? null, expandedLeafId }
+  }
+  const activeGroupIdByWorktree = { ...view.activeGroupIdByWorktree }
+  if (reported.activeGroupId) {
+    activeGroupIdByWorktree[key] = reported.activeGroupId
+  } else {
+    delete activeGroupIdByWorktree[key]
+  }
+  return { ...view, activeGroupIdByWorktree, groups: { ...view.groups, [key]: groups }, panes }
 }
 
 /** As a window restores it: the saved group while the workspace has it, else the first group. */

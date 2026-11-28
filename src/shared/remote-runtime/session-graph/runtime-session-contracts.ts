@@ -14,6 +14,7 @@ import type {
   RuntimeDegradation
 } from '../protocol/runtime-capability-degradation'
 import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
+import type { WindowWorkspaceView } from '../../workspace-layout/workspace-layout-reported-view'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type {
   RuntimeMobileSessionClientTab,
@@ -178,8 +179,8 @@ export type RuntimeSyncWindowGraph = {
   terminalGroupGridSizes?: Record<string, { cols: number; rows: number }>
   /** The grid a workspace with a single tab group gets, for one the window is not showing. */
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
-  /** Merge changed workspace selections; absent leaves prior entries, null means none shown. Layout-owner builds only. */
-  activeGroupByWorkspace?: Record<string, string | null>
+  /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
+  viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
   /** The orchestration revision this window last applied; main omits an unchanged projection. */
