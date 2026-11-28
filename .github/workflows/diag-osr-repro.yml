@@ -1,0 +1,34 @@
+name: DIAG osr repro (temporary)
+on:
+  push:
+    branches: [layout-owner-browser-create-flake]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [nocast-captures-only, setsize, emulation, all]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb libgbm1 libnss3 libasound2t64 >/dev/null
+      - run: mkdir -p /tmp/e && cd /tmp/e && npm init -y >/dev/null && npm i electron@45.4.1 >/dev/null
+      - name: run
+        run: |
+          cp .github/diag-osr/main.js /tmp/e/main.js
+          cd /tmp/e
+          M='${{ matrix.mode }}'
+          for i in 1 2 3 4 5 6; do
+            case "$M" in
+              nocast-captures-only) export REPRO_MODE=nocast REPRO_NORESIZE=1 ;;
+              *) export REPRO_MODE="$M" ;;
+            esac
+            set +e
+            REPRO_MS=25000 REPRO_RATE=1 xvfb-run -a ./node_modules/.bin/electron --no-sandbox main.js 2>&1 | grep -v dbus | tail -3
+            echo "iteration $i exit=${PIPESTATUS[0]}"
+          done
