@@ -7,7 +7,10 @@ import {
   textGenerationFailure,
   textGenerationFailureCodeFields
 } from '../../shared/text-generation/text-generation-failure-copy'
-import { runClaudeGenerationAttempts } from '../../shared/text-generation/launch/claude-background-run-isolation'
+import {
+  runClaudeGenerationAttempts,
+  withoutClaudeSessionPersistence
+} from '../../shared/text-generation/launch/claude-background-run-isolation'
 import { stripPrefilledReasoningPreamble } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { CommandTemplateBackslash } from '../../shared/source-control/ai/generation/commit-message-prompt'
 import { isCustomAgentId } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
@@ -97,8 +100,16 @@ export async function runGenerationRequest(input: {
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     run: (attempt): Promise<InternalTextGenerationResult> => {
+      const launch = (
+        next: CommitMessagePlan<GenerationArgument>
+      ): Promise<InternalTextGenerationResult> =>
+        execute(
+          attempt.omitSessionPersistence
+            ? { ...next, args: withoutClaudeSessionPersistence(next.args) }
+            : next
+        )
       if (attempt.strictMcp && !attempt.legacyToolPolicy) {
-        return execute(plan)
+        return launch(plan)
       }
       // Old CLIs can't deny MCP tools by pattern, so a tool-free task stops rather than load them.
       if (params.toolFree && !attempt.strictMcp && attempt.legacyToolPolicy) {
@@ -109,7 +120,7 @@ export async function runGenerationRequest(input: {
       }
       const retry = planCommitMessageGeneration(params, prompt, attempt)
       return retry.ok
-        ? execute(localPlan(retry))
+        ? launch(localPlan(retry))
         : Promise.resolve({
             success: false,
             error: retry.error,

@@ -1,4 +1,5 @@
 import {
+  CLAUDE_NO_SESSION_PERSISTENCE_ARG,
   claudeBackgroundArgs,
   claudeTextGenerationToolArgs
 } from '../../../text-generation/launch/claude-background-run-isolation'
@@ -43,6 +44,8 @@ export function buildPrimaryCommitMessageAgentSpecs({
       promptDelivery: 'stdin',
       buildArgs: ({ model, thinkingLevel, strictMcp, legacyToolPolicy, toolFree, userArgs }) => [
         '-p',
+        // One-shot text runs must not land in Claude session history (#51998).
+        CLAUDE_NO_SESSION_PERSISTENCE_ARG,
         '--output-format',
         'text',
         '--model',

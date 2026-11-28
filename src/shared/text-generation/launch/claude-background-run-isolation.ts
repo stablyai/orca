@@ -2,6 +2,9 @@ const ENTERPRISE_REFUSAL =
   'You cannot use --strict-mcp-config when an enterprise MCP config is present'
 // Commander's refusal on every CLI that runs Orca's other flags but predates `dontAsk` (1.0.69-2.0.42).
 const TOOL_POLICY_REFUSAL = "argument 'dontAsk' is invalid"
+// Commander on CLIs older than 2.0.63, which have no `--no-session-persistence`.
+const SESSION_PERSISTENCE_REFUSAL = "unknown option '--no-session-persistence'"
+export const CLAUDE_NO_SESSION_PERSISTENCE_ARG = '--no-session-persistence'
 
 /** Built-in tools text generation may call: prompts carry their context, but saved templates may name repo files to read. */
 export const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
@@ -111,7 +114,16 @@ export async function runClaudeBackgroundAttempts<T>(input: {
   return input.run(false)
 }
 
-export type ClaudeGenerationAttempt = { strictMcp: boolean; legacyToolPolicy: boolean }
+export type ClaudeGenerationAttempt = {
+  strictMcp: boolean
+  legacyToolPolicy: boolean
+  /** Older CLIs reject `--no-session-persistence`; the next argv omits it. */
+  omitSessionPersistence: boolean
+}
+
+export function withoutClaudeSessionPersistence<T>(args: readonly T[]): T[] {
+  return args.filter((arg) => arg !== CLAUDE_NO_SESSION_PERSISTENCE_ARG)
+}
 
 /** Text generation also steps down once to legacy tool syntax; both steps are one-way, so either survives the other. */
 export async function runClaudeGenerationAttempts<T>(input: {
@@ -119,11 +131,20 @@ export async function runClaudeGenerationAttempts<T>(input: {
   run: (attempt: ClaudeGenerationAttempt) => Promise<T>
   failedExit: (result: T) => ClaudeBackgroundFailedExit | undefined
 }): Promise<T> {
-  let attempt: ClaudeGenerationAttempt = { strictMcp: true, legacyToolPolicy: false }
+  let attempt: ClaudeGenerationAttempt = {
+    strictMcp: true,
+    legacyToolPolicy: false,
+    omitSessionPersistence: false
+  }
   for (;;) {
     const result = await input.run(attempt)
     const failure = input.agentId === 'claude' ? input.failedExit(result) : undefined
-    if (attempt.strictMcp && isEnterpriseRefusal(failure)) {
+    if (
+      !attempt.omitSessionPersistence &&
+      isCompletedRefusal(failure, (f) => `${f.stdout}\n${f.stderr}`, [SESSION_PERSISTENCE_REFUSAL])
+    ) {
+      attempt = { ...attempt, omitSessionPersistence: true }
+    } else if (attempt.strictMcp && isEnterpriseRefusal(failure)) {
       attempt = { ...attempt, strictMcp: false }
     } else if (
       !attempt.legacyToolPolicy &&
