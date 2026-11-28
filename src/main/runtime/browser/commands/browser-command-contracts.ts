@@ -75,6 +75,7 @@ export type RuntimeBrowserCommandHost = {
     | 'opened'
     | 'start'
     | 'hasStartable'
+    | 'openThenStart'
     | 'savedWorktreeOf'
     | 'profileChanged'
     | 'pagesInProfile'

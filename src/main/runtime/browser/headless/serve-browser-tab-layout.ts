@@ -9,6 +9,7 @@ import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persis
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { randomUUID } from 'node:crypto'
 
 export type ServeBrowserPageState = {
@@ -75,27 +76,45 @@ export function withOpenedServeBrowserTab(
   })
 }
 
-function servePageRecord(page: ServeBrowserPageState, createdAt: number): BrowserPage {
+function servePageRecord(
+  page: ServeBrowserPageState,
+  createdAt: number,
+  browserTabId = page.pageId
+): BrowserPage {
   return {
     ...BLANK_BROWSER_TAB_STATE,
     url: page.url,
     title: page.title,
     id: page.pageId,
-    workspaceId: page.pageId,
+    workspaceId: browserTabId,
     worktreeId: page.worktreeId,
     createdAt
   }
 }
 
-/** Attach the page record/address after openBrowserTab; null if the tab vanished or its page was already saved. */
+/** Attach the page record after openBrowserTab (tab named by the page) or openBrowserPage (an existing tab it joined); null if the tab vanished or the page is saved already. */
 export function withServeBrowserPageRecord(
   session: WorkspaceSessionState,
-  page: ServeBrowserPageState
+  page: ServeBrowserPageState,
+  browserTabId = page.pageId
 ): WorkspaceSessionState | null {
   const tabs = session.browserTabsByWorktree?.[page.worktreeId] ?? []
-  const tab = tabs.find((entry) => entry.id === page.pageId)
+  const tab = tabs.find((entry) => entry.id === browserTabId)
   if (!tab || findSavedBrowserPage(session, page.worktreeId, page.pageId)) {
     return null
+  }
+  if (browserTabId !== page.pageId) {
+    // A joined page is not the tab's first, so the tab's own address stays its shown page's.
+    return {
+      ...session,
+      browserPagesByWorkspace: {
+        ...session.browserPagesByWorkspace,
+        [browserTabId]: [
+          ...(session.browserPagesByWorkspace?.[browserTabId] ?? []),
+          servePageRecord(page, Date.now(), browserTabId)
+        ]
+      }
+    }
   }
   return {
     ...session,
@@ -109,6 +128,23 @@ export function withServeBrowserPageRecord(
       ...session.browserPagesByWorkspace,
       [page.pageId]: [servePageRecord(page, tab.createdAt)]
     }
+  }
+}
+
+/** The partition without one page of a tab that keeps others; null when the tab holds no other. */
+export function withoutServeBrowserPage(
+  session: WorkspaceSessionState,
+  browserTabId: string,
+  pageId: string
+): WorkspaceSessionState | null {
+  const pages = session.browserPagesByWorkspace?.[browserTabId] ?? []
+  const kept = pages.filter((entry) => entry.id !== pageId)
+  if (kept.length === 0 || kept.length === pages.length) {
+    return null
+  }
+  return {
+    ...session,
+    browserPagesByWorkspace: { ...session.browserPagesByWorkspace, [browserTabId]: kept }
   }
 }
 
@@ -152,11 +188,9 @@ export function withServeBrowserPageState(
     ...session,
     browserTabsByWorktree: {
       ...session.browserTabsByWorktree,
-      // The tab mirrors its active page only.
+      // The tab mirrors its shown page only.
       [page.worktreeId]: tabs.map((tab) =>
-        tab.id === saved.tabId && (!tab.activePageId || tab.activePageId === page.pageId)
-          ? { ...tab, ...state }
-          : tab
+        tab.id === saved.tabId && showsPage(tab, page.pageId) ? { ...tab, ...state } : tab
       )
     },
     browserPagesByWorkspace: {
@@ -166,6 +200,16 @@ export function withServeBrowserPageState(
       )
     }
   }
+}
+
+/** Switch point: a host's tab records no active page, so the page it shows is its first. */
+function showsPage(
+  tab: { id: string; activePageId?: string | null; pageIds?: string[] },
+  pageId: string
+): boolean {
+  return ORCA_LAYOUT_OWNER_IS_MAIN
+    ? (tab.activePageId ?? tab.pageIds?.[0] ?? tab.id) === pageId
+    : !tab.activePageId || tab.activePageId === pageId
 }
 
 export type ServeBrowserPageProfile = {

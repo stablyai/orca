@@ -81,6 +81,32 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           })
           return
         }
+        // A paired desktop's page joins the tab it named (main sends one only with the switch on).
+        const joinedTab = data.browserTabId
+          ? (store.browserTabsByWorktree[worktreeId] ?? []).find(
+              (tab) => tab.id === data.browserTabId
+            )
+          : undefined
+        if (data.browserTabId && !joinedTab) {
+          window.api.ui.replyTabCreate({
+            requestId: data.requestId,
+            error: 'browser_tab_not_found'
+          })
+          return
+        }
+        const joinedPage = joinedTab
+          ? store.createBrowserPage(joinedTab.id, data.url, {
+              title: data.url,
+              ...(data.browserPageId ? { browserPageId: data.browserPageId } : {}),
+              browserRuntimeEnvironmentId: null,
+              activate: data.activate === true
+            })
+          : null
+        if (joinedPage) {
+          acquireBrowserAutomationBootstrapLease(worktreeId, joinedPage.id)
+          window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId: joinedPage.id })
+          return
+        }
         // Why: CLI-created tabs should land in the active browser tab's group, not the terminal's UI-active group.
         const activeBrowserTabId = store.activeBrowserTabIdByWorktree[worktreeId]
         const activeBrowserUnifiedTab = activeBrowserTabId
@@ -111,6 +137,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               }),
           // A split open asked to see the page beside the caller: show it there, keeping focus.
           ...(browserPaneGroupId ? { showInGroup: true } : {}),
+          ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
           sessionProfileId: data.sessionProfileId,
           sessionPartition: data.sessionPartition,
           // This runtime asks for desktop-rendered pages, including managed-SSH workspaces; explicit null prevents streaming another host’s page.
