@@ -83,3 +83,37 @@ it('reports a remembered Linux keyring failure as "can\'t check", never signed o
   expect(second.checkUnavailable).toBe(true)
   expect(readCursorLinuxKeyringSecret).toHaveBeenCalledTimes(1)
 })
+
+// "Prefer a readable live fallback": an expired CLI token is not live, so it can't stand in for a
+// keychain that didn't answer and may hold the current login.
+it('does not show expired-login guidance over a keychain that did not answer', async () => {
+  platform('darwin')
+  vi.mocked(readKeychainPassword).mockImplementation(async () => {
+    throw Object.assign(new Error('security timed out after 3000ms'), { code: 'ETIMEDOUT' })
+  })
+  const expired = `e30.${Buffer.from(JSON.stringify({ sub: 'auth0|user_stale', exp: 1 })).toString(
+    'base64url'
+  )}.sig`
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: expired }))
+  const status = await getCursorAccountStatus()
+  expect(status.signedIn).toBe(false)
+  expect(status.checkUnavailable).toBe(true)
+  expect(status.unavailableStore).toBe('macos-keychain')
+})
+
+// The store that failed picks the words, so Linux and Windows never read "macOS Keychain".
+it.each([
+  ['linux', 'linux-keyring'],
+  ['win32', 'windows-dpapi']
+] as const)('names the %s store that could not be read', async (os, store) => {
+  platform(os)
+  markSecretStore()
+  if (os === 'win32') {
+    mkdirSync(join(dir, 'auth.dpapi'))
+  } else {
+    vi.mocked(readCursorLinuxKeyringSecret).mockResolvedValue({ status: 'error', error: 'locked' })
+  }
+  const status = await getCursorAccountStatus()
+  expect(status.checkUnavailable).toBe(true)
+  expect(status.unavailableStore).toBe(store)
+})

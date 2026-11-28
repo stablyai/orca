@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { startAntigravityChatSignIn } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import {
@@ -64,20 +65,27 @@ vi.mock('../pane/ownership/native-chat-view-memory', () => ({
 function SwitchToGoogle(): React.JSX.Element {
   const auth = useNativeChatAntigravityAuth()
   return (
-    <button type="button" onClick={() => auth?.switchTo('oauth-personal')}>
-      Use Google account
-    </button>
+    <>
+      <button type="button" onClick={() => auth?.switchTo('oauth-personal')}>
+        Use Google account
+      </button>
+      <button type="button" onClick={() => auth?.signInWithGoogle()}>
+        Sign in
+      </button>
+    </>
+  )
+}
+
+function renderChat(host: RuntimeClientTarget = { kind: 'local' }): void {
+  render(
+    <NativeChatAntigravityAuthProvider target={{ host, ownLogin: false }}>
+      <SwitchToGoogle />
+    </NativeChatAntigravityAuthProvider>
   )
 }
 
 function renderSwitch(): void {
-  render(
-    <NativeChatAntigravityAuthProvider
-      target={{ host: { kind: 'local' }, agy: 'yours', managedVersion: null, ownLogin: false }}
-    >
-      <SwitchToGoogle />
-    </NativeChatAntigravityAuthProvider>
-  )
+  renderChat()
   fireEvent.click(screen.getByRole('button', { name: 'Use Google account' }))
 }
 
@@ -99,14 +107,19 @@ beforeEach(() => {
 afterEach(cleanup)
 
 // Incident replay, worst visible effect: one keychain read that didn't answer made Orca itself
-// open a Google sign-in for a login that was there the whole time.
+// open a Google sign-in for a login that was there the whole time. The owner's decision ("Ship
+// the smaller fix") goes further: switching never starts a sign-in, even when the host has no
+// Google login at all. The switch is saved and Sign in waits for a click.
 it.each([
-  ['versioned unknown', { ...base, agySignIn: { version: 1, state: 'unknown' } }],
-  ['legacy false', { ...base, agySignedOut: false }]
-] satisfies [string, Detection][])(
+  ['versioned unknown', { ...base, agySignIn: { version: 1, state: 'unknown' } }, undefined],
+  ['legacy false', { ...base, agySignedOut: false }, undefined],
+  ['a definitely absent Google login', base, undefined],
+  ['a reserved signed-out state after the switch', base, { version: 1, state: 'signedOut' }]
+] satisfies [string, Detection, Detection['agySignIn']][])(
   'switches without auto-sign-in on %s',
-  async (_classification, value) => {
+  async (_classification, value, after) => {
     detection = value
+    afterSwitch = after
     renderSwitch()
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     expect(callAntigravityChatAuthConfig).toHaveBeenCalledWith(
@@ -127,11 +140,14 @@ it('never starts a sign-in while there is no detection at all', async () => {
   expect(startAntigravityChatSignIn).not.toHaveBeenCalled()
 })
 
-it('still starts a sign-in when the host definitively has no Google login', async () => {
-  detection = base
-  afterSwitch = { version: 1, state: 'signedOut' }
-  renderSwitch()
-  await waitFor(() =>
-    expect(startAntigravityChatSignIn).toHaveBeenCalledWith({ kind: 'local' }, 'signIn')
-  )
+// Manual recovery goes to the chat's own host and its configured Google method.
+it("signs in only on click, on the chat's own host", async () => {
+  detection = { ...base, method: 'oauth-personal' }
+  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-1' }
+  renderChat(host)
+  expect(startAntigravityChatSignIn).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  await waitFor(() => expect(startAntigravityChatSignIn).toHaveBeenCalledTimes(1))
+  expect(startAntigravityChatSignIn).toHaveBeenCalledWith(host, 'signIn')
+  expect(callAntigravityChatAuthConfig).not.toHaveBeenCalled()
 })

@@ -60,3 +60,18 @@ it('reports a refused or unanswered keychain write as keychain access, and other
   const other = await writeAntigravityMacOSCredential(login).catch((error: unknown) => error)
   expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
 })
+
+// Incident telemetry: a keychain read that timed out logs how loaded the host was.
+it('logs host load and concurrent starts when agy’s keychain item read times out', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  answer({ code: null, timedOut: true })
+  await expect(readAntigravityMacOSCredentialRevision()).rejects.toBeInstanceOf(
+    AntigravityKeychainAccessError
+  )
+  const logged = warn.mock.calls.find(([message]) => String(message).includes('[agent-readiness]'))
+  expect(logged?.[1]).toMatchObject({
+    what: 'keychain',
+    loadAverage: expect.any(Array),
+    agentStartsInFlight: expect.any(Number)
+  })
+})

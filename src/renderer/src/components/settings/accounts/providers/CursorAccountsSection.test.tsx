@@ -65,6 +65,17 @@ it('says it cannot check the sign-in right now when the keychain did not answer'
   expect(screen.queryByText(/^Signed in/)).toBeNull()
 })
 
+// Linux and Windows hold the Cursor login in their own stores; the words name the one that failed.
+it.each([
+  ['linux-keyring', /keyring is locked or didn['’]t answer/i],
+  ['windows-dpapi', /Windows couldn['’]t read the Cursor login/i]
+] as const)('words a %s that could not be read without naming macOS', async (store, detail) => {
+  showStatus({ ...unchecked, unavailableStore: store } as CursorAccountStatus)
+  expect(await screen.findByText(CANT_CHECK)).toBeTruthy()
+  expect(screen.getByText(detail).className).toContain('text-muted-foreground')
+  expect(screen.queryByText(/macOS/)).toBeNull()
+})
+
 it('keeps last known usage without a raw failure reason while it cannot check', async () => {
   cursorUsage = {
     provider: 'cursor',
