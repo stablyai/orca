@@ -53,6 +53,35 @@ describe('omp model list probe', () => {
     const [model] = parseOmpModelList(listing([{ provider: 'acme', id: 'x', thinking: 'low' }]))
     expect(model?.thinkingLevels).toBeUndefined()
   })
+
+  it('keeps one entry per level when a listing repeats one', () => {
+    const [model] = parseOmpModelList(
+      listing([{ provider: 'acme', id: 'x', thinking: ['low', 'low', 'high'] }])
+    )
+    expect(model?.thinkingLevels).toEqual([
+      { id: 'low', label: 'Low' },
+      { id: 'high', label: 'High' }
+    ])
+  })
+
+  it('keeps the context window beside a ladder', () => {
+    const [model] = parseOmpModelList(
+      listing([{ provider: 'acme', id: 'x', contextWindow: 200000, thinking: ['high'] }])
+    )
+    expect(model).toEqual({
+      id: 'acme/x',
+      label: 'Acme X',
+      description: 'acme',
+      contextWindowTokens: 200000,
+      thinkingLevels: [{ id: 'high', label: 'High' }]
+    })
+  })
+
+  it('keeps a level outside the documented set with its own text', () => {
+    // A host may ship a level OMP has not documented yet; the picker shows what the host said.
+    const [model] = parseOmpModelList(listing([{ provider: 'acme', id: 'x', thinking: ['none'] }]))
+    expect(model?.thinkingLevels).toEqual([{ id: 'none', label: 'none' }])
+  })
 })
 
 describe('omp session option catalog', () => {

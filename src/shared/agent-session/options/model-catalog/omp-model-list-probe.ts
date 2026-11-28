@@ -49,11 +49,14 @@ function parseThinkingLevels(value: object): ThinkingLevel[] {
   if (!('thinking' in value) || !Array.isArray(value.thinking)) {
     return []
   }
-  return value.thinking.flatMap((level: unknown) =>
-    typeof level === 'string' && level.trim()
-      ? [{ id: level.trim(), label: ompThinkingLabel(level.trim()) }]
-      : []
-  )
+  const seen = new Set<string>()
+  return value.thinking.flatMap((level: unknown) => {
+    if (typeof level !== 'string' || !level.trim() || seen.has(level.trim())) {
+      return []
+    }
+    seen.add(level.trim())
+    return [{ id: level.trim(), label: ompThinkingLabel(level.trim()) }]
+  })
 }
 
 /** OMP's `provider/model` selector, the id its listing and `--model` share. */
