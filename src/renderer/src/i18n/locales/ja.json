@@ -67,7 +67,12 @@
         "customCommandDescription": "「カスタムコマンド」を選ぶレシピで共有するコマンドです。{prompt} を使うと入力を引数として渡し、使わない場合は標準入力で渡します。",
         "saveFailed": "チャット名の設定を保存できませんでした。",
         "searchAgent": "Agent",
-        "searchTemplate": "コマンドテンプレート"
+        "searchTemplate": "コマンドテンプレート",
+        "antigravity": "Antigravity でチャット名を生成",
+        "antigravityEnterprise": "名前を付けるために各チャットの最初のメッセージを Antigravity に送信します。Gemini Enterprise のクォータを使用します。",
+        "antigravityApiKey": "名前を付けるために各チャットの最初のメッセージを Antigravity に送信します。料金は Gemini API キーに請求されます。",
+        "antigravityAgentPlatform": "名前を付けるために各チャットの最初のメッセージを Antigravity に送信します。料金は Google Cloud プロジェクトに請求されます。",
+        "antigravityGoogle": "名前を付けるために各チャットの最初のメッセージを Antigravity に送信します。Google アカウントの Antigravity クォータを使用します。"
       },
       "providers": {
         "title": "プロバイダー",
@@ -326,7 +331,7 @@
           "localNetwork": "ローカル ネットワーク",
           "apps": "アプリ"
         },
-        "description": "サイトはカメラ、マイク、位置情報などを使用する前に許可を求めます。サイトごとに許可またはブロックした内容を変更できます。",
+        "description": "サイトはカメラ、マイク、位置情報の使用や他のアプリの起動などの前に許可を求めます。サイトごとに許可またはブロックした内容を変更できます。",
         "profile": "ブラウザプロファイル",
         "title": "サイトの権限",
         "ask": "再度確認する",
@@ -2372,6 +2377,12 @@
         "hostCannotOpen": "Orca が更新されるまで、このチャットを再度開くことはできません。",
         "notLocatedNamed": "{{agent}} の実行場所が見つからないため、Orca はそれを開けません。",
         "notLocated": "この Agent の実行場所が見つからないため、Orca はそれを開けません。",
+        "pairedServerUnpaired": "{{agent}} は、この Orca とのペアリングが解除されたコンピュータで実行されているため、開けません。",
+        "pairedServerUnreachable": "Orca は {{server}} に接続できず、{{agent}} を開けませんでした。",
+        "pairedServerGone": "{{agent}} は {{server}} で実行されなくなりました。",
+        "pairedServerElsewhere": "{{agent}} が実行されているコンピュータは {{server}} とはペアリングされていますが、このコンピュータとはペアリングされていないため、Orca はここで開けません。",
+        "thisAgent": "この Agent",
+        "theAgent": "Agent",
         "worktreeDeleted": "ワークツリーは削除されました。",
         "projectRemoved": "プロジェクトは Orca から削除されました。",
         "folderWorkspaceRemoved": "フォルダーワークスペースは削除されました。",
@@ -4992,7 +5003,8 @@
             "cliTag": "(CLI)",
             "terminalListNeedsServerUpdate": "ターミナル Agent を一覧表示するには、このサーバーの Orca を更新してください",
             "terminalListFailed": "このワークスペースのターミナル Agent を一覧表示できませんでした",
-            "chatNotOnWindows": "Windows ではまだチャットを利用できません"
+            "chatNotOnWindows": "Windows ではまだチャットを利用できません",
+            "chatUpdateRequired": "チャットには CLI の更新が必要"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "タブの切り替え",
@@ -5606,7 +5618,9 @@
                   "sessionsGroupedByWorkspace": "ターミナルセッションはワークスペースごとにグループ化されます。",
                   "noTerminalSessions": "ターミナルセッションはまだありません。",
                   "ariaLabel": "リソースマネージャー、{{sessions}}",
-                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}"
+                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}",
+                  "appMemory": "Orca アプリのメモリ: {{memory}}",
+                  "appMemoryAndSessions": "Orca アプリのメモリ {{memory}}（ターミナルや Agent CLI を除く、Orca 自体のプロセス）、{{sessions}}"
                 }
               }
             }
@@ -7918,8 +7932,9 @@
         },
         "wslHostRemoval": {
           "keptForOthers": "この Orca から削除しました。ホストは {{value0}} のために動作し続けます。",
+          "forgotten": "サーバーを停止せずにホストを Orca から削除しました。サーバーはディストリビューション内でまだ実行中の可能性があります: {{value0}}",
           "partial": "ホストは削除されましたが、ディストリビューション内でまだ実行中のものがあります: {{value0}}",
-          "pending": "Orca はまだホストを削除していません: {{value0}} 再試行するにはもう一度削除し、残す場合は接続してください。",
+          "pending": "Orca はまだホストを削除していません: {{value0}} 再試行するにはもう一度削除してください。それでも Orca がサーバーを停止できない場合、ホストはそのまま削除されます。残す場合は接続してください。",
           "unavailable": "このコンピュータでは WSL ホストを利用できません。"
         },
         "addRepoWslHostFolderPicker": {
@@ -10576,7 +10591,11 @@
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
-            "aff6e6afdf": "IDE フォント"
+            "aff6e6afdf": "IDE フォント",
+            "statusBarMemory": {
+              "title": "ステータスバーにメモリを表示",
+              "description": "リソースマネージャーのアイコンの横に Orca アプリのメモリを表示します。ウィンドウにフォーカスがある間、30 秒ごとに更新されます。"
+            }
           }
         },
         "auto": {
@@ -13326,7 +13345,10 @@
               "disconnectFailed": "保存された Bitbucket 認証情報を削除できませんでした。",
               "statusLoadFailed": "保存された Bitbucket 認証情報を確認できませんでした。",
               "replaceCredentials": "認証情報を管理",
-              "credentialName": "Bitbucket 認証情報"
+              "credentialName": "Bitbucket 認証情報",
+              "storedCredentialRemote": "選択したサーバーの Orca に保存されています。そのサーバーで ORCA_BITBUCKET_* 環境変数が設定されている場合は、そちらが優先されます。",
+              "account_scope_prefix": "アカウントスコープ",
+              "scopeFollowsWorkspace": "開いているワークスペースを実行しているホストで確認されます。ここで保存した認証情報は、そのホストに保存されます。"
             }
           }
         },
@@ -20120,6 +20142,9 @@
       },
       "runtimeGitWorkingTreeClient": {
         "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Orca が必要です。このホストの Orca を更新してください。"
+      },
+      "bitbucket": {
+        "credentialsNeedNewerServer": "リモート Orca サーバーに Bitbucket の認証情報を保存するには、そのサーバーを更新してください。"
       }
     },
     "ssh": {
@@ -20993,6 +21018,8 @@
         "autoReviewApproveFailed": "承認を記録できませんでした。もう一度お試しください。",
         "autoReviewApproveHint": "{{agent}} は、まったく同じ操作を 1 回だけ再試行する場合があります。再試行も自動レビューで確認されます。",
         "truncatedResponse": "プロバイダーの応答は切り詰められています（元のサイズ：{{bytes}} バイト）。",
+        "accountSwitch": "このターンは {{from}} で完了します。次のメッセージでは {{to}} を使用します。",
+        "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
         "forkedFromUnknown": "別のチャットから分岐"
@@ -21543,6 +21570,10 @@
         "continuesAt": "{{time}} に続行",
         "autoContinuesAt": "{{time}} に自動続行",
         "srSummary": "{{sentence}} {{status}}",
+        "accountOutOfQuota": "{{account}} は {{time}} までクォータ切れです",
+        "statusAccountOutOfQuota": "{{account}} は {{time}} までクォータ切れです。",
+        "unnamedAccountOutOfQuota": "そのアカウントは {{time}} までクォータ切れです",
+        "statusUnnamedAccountOutOfQuota": "そのアカウントは {{time}} までクォータ切れです。",
         "canContinueAt": "{{time}} に続行可能",
         "titleWeeklyReached": "{{agent}} の週間上限に達しました",
         "titleExtraUsageReached": "{{agent}} の追加使用量の上限に達しました",
@@ -22921,7 +22952,8 @@
             "requiredScopes": "必要なスコープ",
             "apiBaseUrl": "API ベース URL",
             "close": "閉じる",
-            "verifyingEllipsis": "確認中…"
+            "verifyingEllipsis": "確認中…",
+            "savedOnSelectedServer": "選択したサーバーに送信され、そこに保存されます。サーバーが対応している場合は暗号化されます。"
           }
         }
       },
@@ -22961,7 +22993,9 @@
           "updateFailed": "{{host}} の通知を更新できませんでした。",
           "unsupported": "ここで通知を変更するには、{{host}} の Orca を更新してください。",
           "enabledDescription": "{{host}} がその Agent とターミナルについて送信する通知です（スマートフォンへのプッシュ通知を含む）。",
-          "sectionDescription": "{{host}} がその Agent とターミナルについて送信する通知です。"
+          "sectionDescription": "{{host}} がその Agent とターミナルについて送信する通知です。",
+          "loadFailed": "{{host}} の通知を読み込めませんでした。",
+          "retry": "再試行"
         }
       },
       "orcaAccount": {
@@ -23353,7 +23387,7 @@
       "openChat": "チャットを開く",
       "copiedAddress": "{{name}} のアドレスをコピーしました",
       "copyAddress": "アドレスをコピー",
-      "showDetails": "{{name}} のタスクと最新のメッセージを表示",
+      "showDetails": "{{name}} のタスクと返信を表示",
       "task": "タスク",
       "openFailed": "{{name}}: {{detail}}",
       "terminalExited": "このターミナルは終了しています。",
@@ -24194,6 +24228,8 @@
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピューター上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
+        "serverIdentityReset": "このデスクトップとペアリングしたサーバーではなく、リセットまたは再インストールされたサーバーが実行されています。ペアリングするには、ホストを追加し直してください。",
+        "runsAsOtherUser": "{{user}} として実行されます。{{defaultUser}} を使用するには、ホストを削除してから追加し直してください。",
         "installLockWait_other": "このディストリビューションで別の Orca のインストールが終わるのを待っています。終わらない場合、約 {{count}} 分後に Orca が引き継ぎます。",
         "installLockWaitGivesUp_other": "このディストリビューションで別の Orca のインストールが終わるのを待っています。終わらない場合、約 {{count}} 分後に Orca は待機をやめます。",
         "installLockWaitHolderGone": "このディストリビューションの別の Orca のインストールが停止しました。数秒後に Orca が引き継ぎます。"
@@ -25122,6 +25158,9 @@
         "accounts": "アカウント"
       },
       "windowsChanged": "ホストのデフォルトのアカウントが変更されました。もう一度適用するには、保存済みのアカウントを選択してください。",
+      "switched": "{{account}} に切り替えました",
+      "switchedDescription": "新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
+      "switchFailedToast": "Antigravity アカウントを更新できませんでした。",
       "authMethod": "サインイン方法",
       "personal": "Google アカウント",
       "enterprise": "Gemini Enterprise",
@@ -25183,7 +25222,30 @@
       "loginNow": "現在の agy のログイン",
       "signedInUnread": "agy はサインイン済みです",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
-      "showAccount": "アカウントを表示"
+      "showAccount": "アカウントを表示",
+      "agyCli": "agy CLI",
+      "agyUpdateAvailable": "v{{installed}} · v{{latest}} が利用可能",
+      "agyNotInstalled": "このホストにインストールされていません。",
+      "agyInstallLink": "Google のインストーラーでインストール",
+      "switchSessions": {
+        "bodyFresh": "1 件の Antigravity セッションがまだ {{previous}} で実行中です。Orca はその会話を特定できないため、再起動すると {{next}} で新規会話が始まります。処理中のセッションは現在の作業を中断してすぐに再起動します。",
+        "body_other": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中です。再起動すると、各会話が {{next}} で続行されます。処理中のセッションは現在の作業を中断してすぐに再起動します。",
+        "bodyFreshCount_other": "そのうち {{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。",
+        "reviewBody_other": "{{count}} 件の Antigravity セッションは {{next}} に移動されませんでした。",
+        "listLabel": "再起動する Antigravity セッション",
+        "session": "Antigravity セッション",
+        "reasonNewConversation": "新規会話を開始",
+        "restartingOne": "{{account}} で Antigravity セッションを 1 件再起動中",
+        "restartingOther": "{{account}} で Antigravity セッションを {{count}} 件再起動中",
+        "hostAskOne": "1 件の Antigravity セッションがまだ {{previous}} で実行中です。",
+        "hostAskOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中です。",
+        "strandedOne": "1 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
+        "strandedOther": "{{count}} 件の Antigravity セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
+        "settingTitle": "ターミナルで agy を実行中にアカウントを切り替える場合",
+        "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
+        "unsavedLogin": "agy の以前のログイン",
+        "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
+      }
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
@@ -26556,6 +26618,7 @@
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",
       "selfPairingCode": "このペアリングコードは、この Orca 自身のものです。もう一方のコンピューターでコードを生成してください。",
       "managedDeployment": "Orca が SSH ホスト上でこのサーバーを実行しているため、ここではペアリングを置き換えたり解除したりできません。廃止するには `orca environment stop --environment <name> --yes` を実行するか、設定 > SSH ホスト上の Orca を使用してください。ホストが存在しない場合は `orca environment forget --environment <name> --yes` を実行してください。",
+      "wslHostDeployment": "Orca が WSL ディストリビューション内でこのサーバーを実行しているため、ここではペアリングを置き換えたり解除したりできません。Orca で WSL ホストを削除するか、ディストリビューションに接続せずに削除するには `orca environment forget --environment <name> --yes` を実行してください。",
       "sshAccessChangePending": "このサーバーの SSH アクセスの変更が完了しませんでした。ペアリングの置き換えやサーバーの削除を行う前に、設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスで再試行するかキャンセルしてください。",
       "sshAccessLinked": "設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスでこのサーバーの SSH アクセスのリンクを解除してから、ペアリングを置き換えるかサーバーを削除してください。",
       "alreadyPairedCloudWorkspace": "このサーバーはすでに「{{name}}」としてペアリングされています。クラウドワークスペースに属しており、ワークスペースの再開時に再びペアリングされます。",
@@ -26925,10 +26988,12 @@
     "orchestrator": {
       "showTerminal": "ターミナルを表示",
       "moveAgain": "再度移動",
+      "move": "移動",
       "checkAgain": "再確認",
       "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルがまだ使用中です。",
       "stuck": "{{distro}} ホストへの以前の移動がまだ完了していません。",
       "declined": "これらのプロジェクトをこのコンピューターに戻したため、移動は一時停止しています。",
+      "stateLost": "{{distro}} に対する以前の選択内容が失われたため、Orca がこれらのプロジェクトを自動的に移動することはありません。",
       "doneToast": "プロジェクトを {{distro}} ホストに移動しました",
       "terminalGone": "そのターミナルはこのウィンドウで開かれていません。再確認して更新してください。",
       "blocker": "{{title}}。{{hint}}",
@@ -28737,7 +28802,8 @@
       "pausedMatches_other": "検索に一致した一時停止中のボット {{count}} 件",
       "showPaused": "一時停止中のボットを表示",
       "show": "表示",
-      "matchCount_other": "{{count}} 件一致"
+      "matchCount_other": "{{count}} 件一致",
+      "announcement": "{{matches}}。{{paused}}"
     },
     "setup": {
       "copyHowToAsk": "「{{text}}」をコピー",
@@ -30538,6 +30604,7 @@
     "qwenCodeProduct": "Qwen Code",
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
+    "antigravityProduct": "Antigravity CLI",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

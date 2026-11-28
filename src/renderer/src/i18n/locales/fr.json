@@ -434,7 +434,12 @@
         "customCommandDescription": "Ligne de commande partagée par les recettes qui sélectionnent Commande personnalisée. Utilisez {prompt} pour transmettre le texte en argument ; sinon, il est envoyé sur l’entrée standard.",
         "saveFailed": "Impossible d’enregistrer les paramètres de nom des chats.",
         "searchAgent": "agent",
-        "searchTemplate": "modèle de commande"
+        "searchTemplate": "modèle de commande",
+        "antigravity": "Générer les titres des chats avec Antigravity",
+        "antigravityEnterprise": "Envoie le premier message de chaque chat à Antigravity pour nommer le chat, ce qui utilise votre quota Gemini Enterprise.",
+        "antigravityApiKey": "Envoie le premier message de chaque chat à Antigravity pour nommer le chat, avec facturation sur votre clé API Gemini.",
+        "antigravityAgentPlatform": "Envoie le premier message de chaque chat à Antigravity pour nommer le chat, avec facturation sur votre projet Google Cloud.",
+        "antigravityGoogle": "Envoie le premier message de chaque chat à Antigravity pour nommer le chat, ce qui utilise le quota Antigravity de votre compte Google."
       },
       "providers": {
         "title": "Fournisseurs",
@@ -705,7 +710,7 @@
           "notifications": "notifications"
         },
         "empty": "Aucun site n'a encore été autorisé ou bloqué.",
-        "description": "Les sites demandent votre autorisation avant d’utiliser votre caméra, votre microphone, votre position et d’autres ressources. Modifiez les autorisations accordées ou bloquées pour chaque site.",
+        "description": "Les sites demandent votre autorisation avant d’utiliser votre caméra, votre microphone, votre position, d’ouvrir d’autres applications et plus encore. Modifiez les autorisations accordées ou bloquées pour chaque site.",
         "title": "Autorisations du site",
         "ask": "Demander à nouveau",
         "profile": "Profil du navigateur"
@@ -2783,6 +2788,12 @@
         "hostCannotOpen": "Ce chat ne peut pas être rouvert tant qu'Orca n'est pas mis à jour.",
         "notLocatedNamed": "Orca ne trouve pas où {{agent}} s'exécute, il ne peut donc pas l'ouvrir.",
         "notLocated": "Orca ne trouve pas où cet agent s'exécute, il ne peut donc pas l'ouvrir.",
+        "pairedServerUnpaired": "{{agent}} s'exécute sur un ordinateur avec lequel cet Orca n'est plus appairé, Orca ne peut donc pas l'ouvrir.",
+        "pairedServerUnreachable": "Orca n'a pas pu joindre {{server}} pour ouvrir {{agent}}.",
+        "pairedServerGone": "{{agent}} ne s'exécute plus sur {{server}}.",
+        "pairedServerElsewhere": "{{agent}} s'exécute sur un ordinateur appairé avec {{server}}, et non avec cet Orca. Orca ne peut donc pas l'ouvrir ici.",
+        "thisAgent": "Cet agent",
+        "theAgent": "l'agent",
         "worktreeDeleted": "Le worktree a été supprimé.",
         "projectRemoved": "Le projet a été retiré d’Orca.",
         "folderWorkspaceRemoved": "L’espace de travail de type dossier a été retiré.",
@@ -5466,7 +5477,8 @@
             "agentsLoading": "Chargement des agents",
             "terminalListNeedsServerUpdate": "Mettez à jour Orca sur ce serveur pour lister les agents de terminal",
             "terminalListFailed": "Impossible de lister les agents de terminal de cet espace de travail",
-            "chatNotOnWindows": "Pas encore de chat sous Windows"
+            "chatNotOnWindows": "Pas encore de chat sous Windows",
+            "chatUpdateRequired": "Chat : mettre à jour le CLI"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Changer d'onglet",
@@ -6106,7 +6118,9 @@
                   "sessionsGroupedByWorkspace": "Les sessions de terminal sont regroupées par espace de travail.",
                   "noTerminalSessions": "Aucune session de terminal pour le moment.",
                   "ariaLabel": "Gestionnaire de ressources, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}"
+                  "ariaLabelWithSpaceScan": "Gestionnaire de ressources, {{sessions}}, {{spaceScan}}",
+                  "appMemory": "Mémoire de l'application Orca : {{memory}}",
+                  "appMemoryAndSessions": "mémoire de l'application Orca {{memory}} (processus propres à Orca, hors terminaux et CLI d'agents), {{sessions}}"
                 }
               }
             }
@@ -8568,8 +8582,9 @@
         },
         "wslHostRemoval": {
           "keptForOthers": "Retiré de cet Orca. L'hôte reste actif pour {{value0}}.",
+          "forgotten": "L'hôte a été retiré d'Orca sans arrêter son serveur, qui est peut-être encore en cours d'exécution dans la distro : {{value0}}",
           "partial": "L'hôte a été retiré, mais quelque chose dans la distro est encore en cours d'exécution : {{value0}}",
-          "pending": "Orca n'a pas encore supprimé l'hôte : {{value0}} Supprimez-le à nouveau pour réessayer, ou connectez-le pour le conserver.",
+          "pending": "Orca n'a pas encore retiré l'hôte : {{value0}} Retirez-le à nouveau pour réessayer ; si Orca ne peut toujours pas arrêter son serveur, il retire quand même l'hôte. Vous pouvez aussi le connecter pour le conserver.",
           "unavailable": "Les hôtes WSL ne sont pas disponibles sur cet ordinateur."
         },
         "addRepoWslHostFolderPicker": {
@@ -11272,7 +11287,11 @@
             "c29089716e": "Utilisation Kimi",
             "96e32c1118": "Utilisation MiniMax",
             "e8d2710689": "Utilisation de Muse",
-            "aff6e6afdf": "Police de l'IDE"
+            "aff6e6afdf": "Police de l'IDE",
+            "statusBarMemory": {
+              "title": "Afficher la mémoire dans la barre d'état",
+              "description": "Afficher la mémoire de l'application Orca à côté de l'icône du gestionnaire de ressources. Mise à jour toutes les 30 secondes tant que la fenêtre est active."
+            }
           }
         },
         "auto": {
@@ -13971,7 +13990,10 @@
               "disconnectFailed": "Impossible de supprimer l'identifiant Bitbucket enregistré.",
               "statusLoadFailed": "Impossible de rechercher un identifiant Bitbucket enregistré.",
               "replaceCredentials": "Gérer les identifiants",
-              "credentialName": "Votre identifiant Bitbucket"
+              "credentialName": "Votre identifiant Bitbucket",
+              "storedCredentialRemote": "Enregistré dans Orca sur le serveur sélectionné. Les variables d'environnement ORCA_BITBUCKET_* de ce serveur ont priorité quand elles sont définies.",
+              "account_scope_prefix": "Portée des comptes",
+              "scopeFollowsWorkspace": "Vérifié sur l'hôte qui exécute l'espace de travail ouvert. Les identifiants enregistrés ici sont stockés sur cet hôte."
             }
           }
         },
@@ -20989,6 +21011,9 @@
       "runtimeGitWorkingTreeClient": {
         "resolveConflictNeedsNewerHost": "Pour résoudre les conflits, une version plus récente d’Orca est nécessaire sur cet hôte. Mettez Orca à jour sur cet hôte."
       },
+      "bitbucket": {
+        "credentialsNeedNewerServer": "Mettez à jour le serveur Orca distant pour y enregistrer des identifiants Bitbucket."
+      },
       "remoteTerminal": {
         "connectionClosed": "La connexion à l’environnement distant est fermée.",
         "streamClosed": "Le flux du terminal distant est fermé.",
@@ -21820,6 +21845,8 @@
         "autoReviewApproveFailed": "Impossible d’enregistrer votre approbation. Réessayez.",
         "autoReviewApproveHint": "{{agent}} peut retenter cette action exacte une fois. Sa revue vérifie toujours la nouvelle tentative.",
         "truncatedResponse": "Réponse du fournisseur tronquée (taille d’origine : {{bytes}} octets).",
+        "accountSwitch": "Ce tour se termine sur {{from}}. Votre prochain message utilisera {{to}}.",
+        "accountNotMoved": "Impossible de déplacer ce chat vers {{to}} : {{reason}}",
         "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
         "forkedFrom": "Branche créée à partir de",
         "forkedFromUnknown": "Branche créée à partir d’une autre conversation"
@@ -22408,6 +22435,10 @@
         "continuesAt": "Reprise à {{time}}",
         "autoContinuesAt": "Reprise automatique à {{time}}",
         "srSummary": "{{sentence}} {{status}}",
+        "accountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}",
+        "statusAccountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}.",
+        "unnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}",
+        "statusUnnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}.",
         "canContinueAt": "Reprise possible à {{time}}",
         "titleWeeklyReached": "Limite hebdomadaire atteinte pour {{agent}}",
         "titleExtraUsageReached": "Limite d’utilisation supplémentaire atteinte pour {{agent}}",
@@ -24187,7 +24218,8 @@
             "requiredScopes": "Portées requises",
             "apiBaseUrl": "URL de base de l'API",
             "close": "Fermer",
-            "verifyingEllipsis": "Vérification…"
+            "verifyingEllipsis": "Vérification…",
+            "savedOnSelectedServer": "Envoyé au serveur sélectionné et stocké sur celui-ci, chiffré si le serveur le permet."
           }
         }
       },
@@ -24227,7 +24259,9 @@
           "updateFailed": "Impossible de mettre à jour les notifications sur {{host}}.",
           "unsupported": "Mettez à jour Orca sur {{host}} pour modifier ses notifications ici.",
           "enabledDescription": "Alertes que {{host}} envoie pour ses agents et ses terminaux, y compris les notifications push vers vos téléphones.",
-          "sectionDescription": "Alertes que {{host}} envoie pour ses agents et ses terminaux."
+          "sectionDescription": "Alertes que {{host}} envoie pour ses agents et ses terminaux.",
+          "loadFailed": "Impossible de charger les notifications de {{host}}.",
+          "retry": "Réessayer"
         }
       },
       "orcaAccount": {
@@ -25085,6 +25119,8 @@
         "serviceUnconfirmed": "Le service WSL n'a pas confirmé si la distro est en cours d'exécution.",
         "peerCheckFailed": "Orca n'a pas pu demander à l'hôte WSL si un autre Orca sur cet ordinateur l'utilise encore : {{detail}}",
         "removalUnrecorded": "Orca n'a pas pu enregistrer ce qui est resté en cours d'exécution après cette suppression : {{detail}}",
+        "serverIdentityReset": "La distro exécute un serveur réinitialisé ou réinstallé, et non celui avec lequel cet ordinateur a été appairé. Ajoutez à nouveau l'hôte pour l'appairer.",
+        "runsAsOtherUser": "S'exécute en tant que {{user}}. Pour utiliser {{defaultUser}}, retirez l'hôte et ajoutez-le à nouveau.",
         "installLockWait_one": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca prend le relais dans environ {{count}} minute.",
         "installLockWait_many": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca prend le relais dans environ {{count}} minutes.",
         "installLockWait_other": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca prend le relais dans environ {{count}} minutes.",
@@ -25886,6 +25922,9 @@
         "accounts": "comptes"
       },
       "windowsChanged": "Le compte par défaut de l'hôte a changé. Sélectionnez un compte enregistré pour l'appliquer à nouveau.",
+      "switched": "Passé à {{account}}",
+      "switchedDescription": "Les nouveaux chats l'utilisent dès maintenant. Les chats dont un tour est en cours changeront de compte à leur prochain message.",
+      "switchFailedToast": "Échec de la mise à jour du compte Antigravity.",
       "authMethod": "Se connecter avec",
       "personal": "Compte Google",
       "enterprise": "Gemini Enterprise",
@@ -25947,7 +25986,38 @@
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
-      "showAccount": "Afficher le compte"
+      "showAccount": "Afficher le compte",
+      "agyCli": "agy CLI",
+      "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",
+      "agyNotInstalled": "Non installé sur cet hôte.",
+      "agyInstallLink": "Installez-le avec le programme d'installation de Google",
+      "switchSessions": {
+        "bodyFresh": "1 session Antigravity est toujours active sur {{previous}}. Orca ne connaît pas sa conversation ; le redémarrage en commence donc une nouvelle sur {{next}}. Une session occupée interrompt son travail en cours et redémarre maintenant.",
+        "body_one": "{{count}} session Antigravity est toujours active sur {{previous}}. Le redémarrage poursuit la conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
+        "body_other": "{{count}} sessions Antigravity sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
+        "bodyFreshCount_one": "{{count}} d’entre elles commence une nouvelle conversation, car Orca ne sait pas dans laquelle elle se trouvait.",
+        "bodyFreshCount_other": "{{count}} d’entre elles commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
+        "reviewBody_one": "{{count}} session Antigravity n’a pas été déplacée vers {{next}}.",
+        "reviewBody_other": "{{count}} sessions Antigravity n’ont pas été déplacées vers {{next}}.",
+        "reviewBody_many": "{{count}} sessions Antigravity n’ont pas été déplacées vers {{next}}.",
+        "listLabel": "Sessions Antigravity à redémarrer",
+        "session": "Session Antigravity",
+        "reasonNewConversation": "Commence une nouvelle conversation",
+        "restartingOne": "Redémarrage d’une session Antigravity sur {{account}}",
+        "restartingOther": "Redémarrage de {{count}} sessions Antigravity sur {{account}}",
+        "hostAskOne": "1 session Antigravity est encore sur {{previous}}.",
+        "hostAskOther": "{{count}} sessions Antigravity sont encore sur {{previous}}.",
+        "strandedOne": "1 session Antigravity est peut-être encore sur {{previous}}. Redémarrez-la manuellement pour basculer.",
+        "strandedOther": "{{count}} sessions Antigravity sont peut-être encore sur {{previous}}. Redémarrez-les manuellement pour basculer.",
+        "settingTitle": "Lorsque vous changez de compte alors qu'agy est en cours d'exécution dans des terminaux",
+        "settingDescription": "Le redémarrage poursuit chaque conversation dans un terminal sur le nouveau compte, ou en commence une nouvelle lorsqu'Orca ne la connaît pas. Les sessions occupées interrompent leur travail en cours.",
+        "unsavedLogin": "la connexion agy précédente",
+        "freshRestarts_one": "{{count}} session commence une nouvelle conversation, car Orca ne sait pas dans laquelle elle se trouvait.",
+        "freshRestarts_other": "{{count}} sessions commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
+        "freshRestarts_many": "{{count}} sessions commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
+        "bodyFreshCount_many": "{{count}} d’entre elles commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
+        "body_many": "{{count}} sessions Antigravity sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant."
+      }
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
@@ -27351,6 +27421,7 @@
       "invalidPairingCode": "Code d’appairage invalide. Une URL orca://pair?... ou des données d’appairage brutes sont attendues.",
       "selfPairingCode": "Ce code d’appairage concerne cette instance même d’Orca. Générez plutôt le code sur l’autre ordinateur.",
       "managedDeployment": "Orca exécute ce serveur pour vous sur un hôte SSH ; son appairage ne peut être ni remplacé ni supprimé ici. Pour le mettre hors service, exécutez `orca environment stop --environment <name> --yes` ou utilisez Paramètres > Orca sur vos hôtes SSH ; si l’hôte n’existe plus, exécutez `orca environment forget --environment <name> --yes`.",
+      "wslHostDeployment": "Orca exécute ce serveur pour vous dans une distro WSL ; son appairage ne peut être ni remplacé ni supprimé ici. Retirez l’hôte WSL dans Orca, ou exécutez `orca environment forget --environment <name> --yes` pour le retirer sans contacter sa distro.",
       "sshAccessChangePending": "La modification de l’accès SSH de ce serveur n’a pas abouti. Réessayez ou annulez-la dans Paramètres > Serveurs Orca distants > Accès SSH aux serveurs appairés avant de remplacer son appairage ou de le supprimer.",
       "sshAccessLinked": "Dissociez l’accès SSH de ce serveur dans Paramètres > Serveurs Orca distants > Accès SSH aux serveurs appairés avant de remplacer son appairage ou de le supprimer.",
       "alreadyPairedCloudWorkspace": "Ce serveur est déjà appairé sous le nom « {{name}} ». Il appartient à un espace de travail cloud, qui l’appaire à nouveau à chaque reprise.",
@@ -27728,10 +27799,12 @@
     "orchestrator": {
       "showTerminal": "Afficher le terminal",
       "moveAgain": "Relancer le déplacement",
+      "move": "Déplacer",
       "checkAgain": "Revérifier",
       "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux sont encore occupés.",
       "stuck": "Un déplacement précédent vers l'hôte {{distro}} n'est pas encore entièrement finalisé.",
       "declined": "Le déplacement est en pause, car vous avez ramené ces projets sur cet ordinateur.",
+      "stateLost": "Orca a perdu votre choix précédent pour {{distro}} et ne déplacera donc pas ces projets de lui-même.",
       "doneToast": "Projets déplacés vers l'hôte {{distro}}",
       "terminalGone": "Ce terminal n'est plus ouvert dans cette fenêtre. Revérifiez pour actualiser.",
       "blocker": "{{title}}. {{hint}}",
@@ -29304,6 +29377,7 @@
       "pausedMatches_many": "{{count}} bots en pause correspondants",
       "matchCount_one": "{{count}} résultat",
       "matchCount_other": "{{count}} résultats",
+      "announcement": "{{matches}}. {{paused}}",
       "matchCount_many": "{{count}} résultats"
     },
     "setup": {
@@ -31408,6 +31482,7 @@
     "qwenCodeProduct": "Qwen Code",
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
+    "antigravityProduct": "Antigravity CLI",
     "commandCopied": "Commande copiée",
     "commandNotCopied": "Impossible de copier la commande",
     "copyCommand": "Copier",
