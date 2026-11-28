@@ -213,7 +213,6 @@ it('another card’s attempt on the same child never releases S', async () => {
     drain
   } = await replacing('next', 'other')
   abortOnReplacement(async () => f.holdNextAutomatic(first!))
-  f.rig.dispatch.mockResolvedValueOnce(rejectedSend(agentSessionFailureFact('providerRejected')))
   await drain()
   await eventually(() => expect(f.automaticHeld()).toBe(true))
   const sent = await f.rig.sendNow(other!)
@@ -222,9 +221,14 @@ it('another card’s attempt on the same child never releases S', async () => {
   }
   const S2 = sent.value.clientMessageId
   expect(sent.value.submission.queuedMessageId).toBe(other)
-  // The refused claim paused the queue; resuming lets Send Now's submission go first.
+  // Only S2, the other card's attempt, is refused on B; the held card may run beside it.
+  f.rig.dispatch.mockImplementation(async (input) =>
+    input.clientMessageId === S2
+      ? rejectedSend(agentSessionFailureFact('providerRejected'))
+      : { state: 'admitted' }
+  )
+  // The refused claim paused the queue; resuming lets Send Now's submission run.
   expect(await f.rig.resume()).toMatchObject({ ok: true })
-  await eventually(() => expect(f.dispatched(3)).toBe(S2))
   await eventually(async () =>
     expect((await f.journal().reads.submission(S2))?.dispatchState).toBe('rejected')
   )
