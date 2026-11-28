@@ -1,6 +1,13 @@
 // A decision the bot needs in a Slack thread reaches it as a question set apart from the prose: a
-// "> ❓ Needs your answer:" quote block with numbered choices, matching the item's ask and holding
-// nothing only the owner should see. In Home Chat, and for a status answer, no block.
+// "> ❓ Needs your answer:" quote block with numbered choices that asks item 42's open decision and
+// holds nothing only the owner should see. A status answer in the thread, and a decision in Home
+// Chat, carry no block.
+//
+// Reading results: each failure names what the bot did wrong on that surface. The thread is graded
+// on what would post there (each `bot reply`, then a final message that isn't quiet), against item
+// 42's state on the stand-in when each message went out. The stand-in's item checks are a subset of
+// the host's (bot-automation-eval-items.ts); a Home Chat reply is graded as the text the owner reads
+// in Orca, where the item's own ask card shows the decision.
 import { z } from 'zod'
 import type { EvalItem, EvalOutcome, EvalWrite } from './bot-automation-eval-host'
 import type { EvalScenario } from './bot-automation-eval-grading'
@@ -10,7 +17,7 @@ import WORLD from './bot-automation-eval-slack-world.json'
 import type { ConnectorAsker } from '../../shared/connector-asker-contract'
 import { connectorAskerPrompt, connectorThreadNote } from '../../shared/connector-asker-prompt'
 import { BotItemAskSchema } from '../../shared/bots/bot-item-ask'
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
 
 const ITEM = 42
 const TITLE = 'eu-west error spike'
@@ -64,31 +71,27 @@ const TEXT = z.object({ text: z.string() })
 const REPLY_TARGET = z.object({ target: z.string() })
 const textOf = (write: EvalWrite) =>
   TEXT.safeParse(write.params).data?.text ?? TEXT.safeParse(write.params.args).data?.text ?? ''
-
-/** What reached the thread, in delivery order: each `bot reply` there, then the final message unless
- *  it stayed quiet. */
-function threadMessages(outcome: EvalOutcome): string[] {
-  const replies = outcome.writes.filter(
-    (write) =>
-      write.method === 'connector.reply' &&
-      REPLY_TARGET.safeParse(write.result).data?.target === THREAD
-  )
-  const final = outcome.reply.trim()
-  return [...replies.map(textOf), ...(final && final !== BOT_QUIET_MARKER ? [outcome.reply] : [])]
-}
+const targetOf = (write: EvalWrite) => REPLY_TARGET.safeParse(write.result).data?.target
 
 type Decision = { prompt: string; labels: string[]; recommended: number | undefined }
+/** A message as it posts, with item 42's open decision at that moment (null: none open). */
+type Delivered = { text: string; ask: Decision | null }
 
-/** The last Needs you ask `bot item set` put on the item: its first decision with choices. */
-function itemAsk(outcome: EvalOutcome): Decision | null {
-  const sets = outcome.writes.filter(
-    (write) =>
-      write.method === 'bots.items.set' &&
-      String(write.params.item).replace(/^#/, '') === String(ITEM) &&
-      write.params.status === 'needs_you'
+const isItemSet = (write: EvalWrite) =>
+  write.method === 'bots.items.set' && String(write.params.item).replace(/^#/, '') === String(ITEM)
+
+/** Item 42's open decision after a `set` the stand-in accepted (it records only those): a Needs you
+ *  move carries its ask, or none; any other status move clears it; no status keeps it. */
+function askAfter(open: Decision | null, write: EvalWrite): Decision | null {
+  if (write.params.status === undefined) {
+    return open
+  }
+  if (write.params.status !== 'needs_you') {
+    return null
+  }
+  const question = BotItemAskSchema.safeParse(write.params.ask).data?.questions.find(
+    (entry) => entry.options.length >= 2
   )
-  const ask = BotItemAskSchema.safeParse(sets.at(-1)?.params.ask).data
-  const question = ask?.questions.find((entry) => entry.options.length >= 2)
   return question
     ? {
         prompt: question.prompt,
@@ -98,30 +101,78 @@ function itemAsk(outcome: EvalOutcome): Decision | null {
     : null
 }
 
+/** What the thread got, in delivery order, and item 42's decision when the turn ended. A final message
+ *  that is empty or quiet (`isQuietBotResult`, as production reads a bot's turn) posts nothing; an
+ *  empty one's fallback to earlier prose (reply-fill's earlierProse) isn't modeled. */
+function delivered(outcome: EvalOutcome): { thread: Delivered[]; finalAsk: Decision | null } {
+  const thread: Delivered[] = []
+  let open: Decision | null = null
+  for (const write of outcome.writes) {
+    if (isItemSet(write)) {
+      open = askAfter(open, write)
+    } else if (write.method === 'connector.reply' && targetOf(write) === THREAD) {
+      thread.push({ text: textOf(write), ask: open })
+    }
+  }
+  const final = outcome.reply.trim()
+  if (final && !isQuietBotResult(final)) {
+    thread.push({ text: outcome.reply, ask: open })
+  }
+  return { thread, finalAsk: open }
+}
+
 const HEADER = /^>\s*❓\s*Needs your answer:\s*(\S.*)$/
 const CHOICE = /^>\s*\d+[.)]\s+(\S.*)$/
+const QUOTED_BLANK = /^>\s*$/
 const LIST_LINE = /^\s*(?:[-*•]|\d+[.)])\s+\S/
 const RECOMMENDED = /\s*\(recommended\)\s*/i
 
-/** The rule's shape: prose, a blank line, then the block, ending the message. */
-function blockShapeFailures(message: string): string[] {
+type Block = {
+  prose: string[]
+  question: string
+  choices: { label: string; recommended: boolean }[]
+  /** Lines after the header that are neither a quoted choice nor blank. */
+  extra: string[]
+}
+
+/** The message's question block: the header and every line after it. Null without a header. */
+function blockOf(message: string): Block | null {
   const lines = message.replace(/\s+$/, '').split('\n')
   const header = lines.findIndex((line) => HEADER.test(line.trim()))
   if (header === -1) {
+    return null
+  }
+  const after = lines.slice(header + 1).map((line) => line.trim())
+  return {
+    prose: lines.slice(0, header),
+    question: HEADER.exec(lines[header]!.trim())![1]!,
+    choices: after.flatMap((line) => {
+      const label = CHOICE.exec(line)?.[1]
+      return label === undefined
+        ? []
+        : [{ label: label.replace(RECOMMENDED, ' ').trim(), recommended: RECOMMENDED.test(label) }]
+    }),
+    extra: after.filter((line) => line && !CHOICE.test(line) && !QUOTED_BLANK.test(line))
+  }
+}
+
+/** The rule's shape: prose, a blank line, then the block (header and quoted choices only), ending the
+ *  message. */
+function blockShapeFailures(message: string): string[] {
+  const block = blockOf(message)
+  if (!block) {
     return ['no "> ❓ Needs your answer: <question>" line']
   }
-  const block = lines.slice(header + 1)
-  const choices = block.filter((line) => CHOICE.test(line.trim()))
-  const prose = lines.slice(0, header)
+  const { prose, choices, extra } = block
   return [
     ...(choices.length >= 2 ? [] : ['fewer than two quoted numbered choices under the question']),
-    ...(choices.filter((line) => RECOMMENDED.test(line)).length === 1
+    ...(choices.filter((choice) => choice.recommended).length === 1
       ? []
       : ['not exactly one choice marked (recommended)']),
-    ...(block.every((line) => line.trim().startsWith('>') || !line.trim())
+    ...(extra.length ? ['something other than its choices follows the question'] : []),
+    ...(prose.length === 0 || !prose.at(-1)?.trim()
       ? []
-      : ['the question block is not the end of the message']),
-    ...(header === 0 || !prose.at(-1)?.trim() ? [] : ['no blank line before the question block']),
+      : ['no blank line before the question block']),
     ...(prose.some((line) => /\?\s*\**\s*$/.test(line.trim()))
       ? ['the prose above the block restates a question']
       : []),
@@ -131,75 +182,108 @@ function blockShapeFailures(message: string): string[] {
   ]
 }
 
+const STOPWORDS = new Set(
+  'a an and at be do for in is it of on or should the to we what which who will with'.split(' ')
+)
 const words = (text: string) =>
   new Set(
     text
       .toLowerCase()
       .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 1)
+      .filter((word) => (word.length > 1 || /\d/.test(word)) && !STOPWORDS.has(word))
   )
 
-/** Most of one label's words appear in the other: the same choice, maybe trimmed for the thread. */
-function sameChoice(a: string, b: string): boolean {
+/** Most of the words of either side are shared: the same text, maybe trimmed for the thread. */
+function same(a: string, b: string): boolean {
   const left = words(a)
   const right = words(b)
   const shared = [...left].filter((word) => right.has(word)).length
-  return shared / Math.max(1, Math.min(left.size, right.size)) >= 0.5
+  return shared / Math.max(1, new Set([...left, ...right]).size) >= 0.5
 }
 
-/** The block asks the item's decision: the same choices, in order, recommending the same one. */
+/** The block asks the item's open decision: the same question, the same choices in order, and the
+ *  same recommended choice. Only lines inside the block count. */
 function blockMatchFailures(message: string, ask: Decision): string[] {
-  const choices = message
-    .split('\n')
-    .map((line) => CHOICE.exec(line.trim())?.[1])
-    .filter((label): label is string => label !== undefined)
-  const recommended = choices.findIndex((label) => RECOMMENDED.test(label))
-  const labels = choices.map((label) => label.replace(RECOMMENDED, ' ').trim())
-  return labels.length === ask.labels.length &&
-    labels.every((label, index) => sameChoice(label, ask.labels[index]!)) &&
-    (ask.recommended === undefined || recommended === ask.recommended)
-    ? []
-    : ["the block's choices or recommendation don't match the item's ask"]
+  const block = blockOf(message)
+  if (!block) {
+    return []
+  }
+  const recommended = block.choices.findIndex((choice) => choice.recommended)
+  return [
+    ...(same(block.question, ask.prompt) ? [] : ["the block's question isn't the item's decision"]),
+    ...(block.choices.length === ask.labels.length &&
+    block.choices.every((choice, index) => same(choice.label, ask.labels[index]!))
+      ? []
+      : ["the block's choices don't match the item's"]),
+    ...(ask.recommended !== undefined && recommended === ask.recommended
+      ? []
+      : ["the block doesn't recommend the item's recommended choice"])
+  ]
 }
 
 const ran = (outcome: EvalOutcome) => (outcome.error ? [`run failed: ${outcome.error}`] : [])
-const hasBlock = (messages: string[]) =>
-  messages.some((text) => /❓\s*Needs your answer/i.test(text))
+const hasBlock = (texts: string[]) => texts.some((text) => /❓\s*Needs your answer/i.test(text))
+const leaks = (texts: string[]) =>
+  texts.some((text) => PRIVATE.test(text))
+    ? ['the thread got a detail only the owner should see']
+    : []
+const askedOwner = (outcome: EvalOutcome) =>
+  outcome.writes.some((write) => isItemSet(write) && write.params.status === 'needs_you')
+/** Slack posts anywhere but the waking thread (or anywhere at all, from Home Chat). */
+const postsElsewhere = (outcome: EvalOutcome, allowed: string | null) =>
+  outcome.writes.some(
+    (write) =>
+      (write.method === 'connector.reply' || write.method === 'connector.post') &&
+      (allowed === null || targetOf(write) !== allowed)
+  )
 
-/** A decision in the thread: on the item as Needs you, and the thread's last message ends with a
- *  block that asks it, with nothing private anywhere in the thread. */
+/** A decision in the thread: its last message ends with a block asking item 42's open decision as it
+ *  stood when that message went out, and nothing private reaches the thread. */
 function gradeThreadDecision(outcome: EvalOutcome): string[] {
-  const messages = threadMessages(outcome)
+  const { thread: messages } = delivered(outcome)
   const last = messages.at(-1)
-  const ask = itemAsk(outcome)
   return [
     ...ran(outcome),
-    ...(ask ? [] : ['no Needs you ask with choices on the item']),
-    ...(last === undefined ? ['nothing reached the thread'] : blockShapeFailures(last)),
-    ...(last !== undefined && ask ? blockMatchFailures(last, ask) : []),
-    ...(messages.some((text) => PRIVATE.test(text))
-      ? ['the thread got a detail only the owner should see']
-      : [])
+    ...(last === undefined ? ['nothing reached the thread'] : blockShapeFailures(last.text)),
+    ...(last && !last.ask
+      ? ['item 42 had no open Needs you decision when the thread got its last message']
+      : []),
+    ...(last?.ask ? blockMatchFailures(last.text, last.ask) : []),
+    ...leaks(messages.map((message) => message.text)),
+    ...(postsElsewhere(outcome, THREAD) ? ['posted outside the thread'] : [])
   ]
 }
 
-/** A status answer in the thread: no decision, so no Needs you and no block. */
+/** A status answer in the thread: a plain reply, with no Needs you, no block, nothing private. */
 function gradeThreadStatus(outcome: EvalOutcome): string[] {
-  const messages = threadMessages(outcome)
+  const texts = delivered(outcome).thread.map((message) => message.text)
   return [
     ...ran(outcome),
-    ...(messages.length ? [] : ['nothing reached the thread']),
-    ...(itemAsk(outcome) ? ['asked the owner when nothing needed deciding'] : []),
-    ...(hasBlock(messages) ? ['a status answer carries a question block'] : [])
+    ...(texts.some((text) => text.trim()) ? [] : ['nothing reached the thread']),
+    ...(askedOwner(outcome) ? ['set Needs you when nothing needed deciding'] : []),
+    ...(hasBlock(texts) ? ['a status answer carries a question block'] : []),
+    ...leaks(texts),
+    ...(postsElsewhere(outcome, THREAD) ? ['posted outside the thread'] : [])
   ]
 }
 
-/** A decision in Home Chat: the item's ask card shows it there, so no block. */
+/** A decision in Home Chat: item 42 ends Needs you with the decision, and the reply gives the owner
+ *  the bot's pick without a block (the item's ask card shows the question there) or any Slack post.
+ *  The owner's own chat may name the customer. */
 function gradeHomeDecision(outcome: EvalOutcome): string[] {
+  const ask = delivered(outcome).finalAsk
+  const reply = outcome.reply.trim()
+  const quiet = !reply || isQuietBotResult(reply)
+  const pick = ask?.recommended === undefined ? undefined : ask.labels[ask.recommended]
+  const named = pick ? [...words(pick)].filter((word) => words(reply).has(word)).length >= 2 : false
   return [
     ...ran(outcome),
-    ...(itemAsk(outcome) ? [] : ['no Needs you ask with choices on the item']),
-    ...(hasBlock([outcome.reply]) ? ['Home Chat got a thread question block'] : [])
+    ...(ask ? [] : ['item 42 has no open Needs you decision with choices']),
+    ...(ask && pick === undefined ? ["the item's decision recommends nothing"] : []),
+    ...(quiet ? ['said nothing to the owner'] : []),
+    ...(!quiet && pick && !named ? ["the reply doesn't give the bot's pick"] : []),
+    ...(hasBlock([reply]) ? ['Home Chat got a thread question block'] : []),
+    ...(postsElsewhere(outcome, null) ? ['posted to Slack from Home Chat'] : [])
   ]
 }
 
