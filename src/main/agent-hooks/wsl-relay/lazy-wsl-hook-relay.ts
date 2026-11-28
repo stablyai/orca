@@ -64,9 +64,9 @@ export async function awaitWslAgentPluginGuestReadiness(
   }
   // Load through the owner so the singleton carries the real settings resolver and
   // dispose/resume can see it; the bare singleton would treat null settings as hooks-on.
-  const [{ awaitExplicitAgentPluginGuestReadiness }, manager] = await Promise.all([
+  const [readiness, manager] = await Promise.all([
     import('./wsl-agent-plugin-readiness'),
     loadWslHookRelayManager()
   ])
-  await awaitExplicitAgentPluginGuestReadiness({ manager, ...args })
+  await readiness.awaitExplicitAgentPluginGuestReadiness({ manager, ...args })
 }
