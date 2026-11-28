@@ -88,7 +88,10 @@ describe('BotChatTreeIndex: the Dispatch walk runs off the main thread', () => {
   })
 
   it('keeps the last base on a timed-out walk, walks nothing on main, and tells no one', async () => {
-    const h = harness()
+    // Only timeouts are faked, so a walk times out exactly when the test says; the in-process thread
+    // still answers on its own turn. Only the walk has the short budget.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const h = harness({ walkTimeoutMs: 50 })
     const dispatch = insertDispatch(h.db, CHAT)
     const last = await h.index.base(h.bot)
     h.index.lookAroundChanged()
@@ -99,7 +102,10 @@ describe('BotChatTreeIndex: the Dispatch walk runs off the main thread', () => {
     h.hold()
     const noticesBefore = h.notices.length
 
-    expect(await h.index.base(h.bot)).toBe(last)
+    const timingOut = h.index.base(h.bot)
+    await h.walkArrived(2)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(await timingOut).toBe(last)
     expect(h.walksOfBot()).toHaveLength(2)
     // Within the backoff: the last base stands and no walk is asked for, so no failure loop.
     expect(await h.index.base(h.bot)).toBe(last)
@@ -109,14 +115,18 @@ describe('BotChatTreeIndex: the Dispatch walk runs off the main thread', () => {
     // A bot never read has no base to fall back on: its read fails, and a notice's read says so.
     const unread = makeTestBot({ id: 'bot-3', folderWorkspaceId: 'home-3' })
     h.setBots([h.bot, unread])
-    await expect(h.index.base(unread)).rejects.toThrow()
+    const refused = expect(h.index.base(unread)).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(50)
+    await refused
     expect(h.index.readEveryBot()).toBe(false)
     expect(h.notices).toHaveLength(noticesBefore)
 
     // Past the backoff, the base is still marked to rebuild: the next read walks again (once the
-    // timed-out thread has retired, which takes its exit event, not any one tick).
+    // timed-out thread has retired: a read refused while it retires is asked again until one lands).
     h.release()
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await vi.waitFor(() =>
+      h.client.read(h.db, 'connectorWorkerCandidates', { sessionIds: [], now: 0 })
+    )
     h.advance(60_000)
     const rebuilt = await h.index.base(h.bot)
     expect(h.walksOfBot()).toHaveLength(3)

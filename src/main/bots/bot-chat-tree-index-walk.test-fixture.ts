@@ -32,15 +32,16 @@ import { BotLookAroundStore } from './bot-look-around-store'
 import { makeTestBot } from './bot.test-fixture'
 
 export const CHAT = testOrcaSessionId('chat-session')
-/** Every read's budget unless a harness gives the walk its own. */
-const READ_TIMEOUT_MS = 50
+/** Every read's budget unless a harness says otherwise: room for a held walk to be released. */
+const READ_TIMEOUT_MS = 5_000
 const HOME = 'home-1'
 
 const cleanups: (() => void)[] = []
 /** For each test file's afterEach. */
 export function cleanupWalkHarnesses(): void {
+  vi.useRealTimers()
   closeReaderConnection()
-  for (const cleanup of cleanups.splice(0).reverse()) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     cleanup()
   }
 }
@@ -92,7 +93,10 @@ export function frontierQueries(prepare: { mock: { calls: unknown[][] } }): numb
   return prepare.mock.calls.filter(([sql]) => sql === DISPATCH_LINKS_CREATED_BY_ANY_SQL).length
 }
 
-export function walkHarness(options: { walkTimeoutMs?: number; idle?: () => boolean } = {}) {
+/** `readTimeoutMs` is every read's budget; `walkTimeoutMs`, the walk's, defaults to it. */
+export function walkHarness(
+  options: { readTimeoutMs?: number; walkTimeoutMs?: number; idle?: () => boolean } = {}
+) {
   let db = openDb().db
   const walks: OrchestrationReaderRequest[] = []
   // Each read runs on arrival, its snapshot then, as on the thread; a held answer waits for release().
@@ -106,8 +110,9 @@ export function walkHarness(options: { walkTimeoutMs?: number; idle?: () => bool
     }
     return response
   })
-  const client = new OrchestrationReaderClient(worker.factory, READ_TIMEOUT_MS, {
-    dispatchLinkWalk: options.walkTimeoutMs ?? READ_TIMEOUT_MS
+  const readTimeoutMs = options.readTimeoutMs ?? READ_TIMEOUT_MS
+  const client = new OrchestrationReaderClient(worker.factory, readTimeoutMs, {
+    dispatchLinkWalk: options.walkTimeoutMs ?? readTimeoutMs
   })
   cleanups.push(() => client.dispose())
   const bot = makeTestBot({ id: 'bot-1', folderWorkspaceId: HOME })
@@ -139,6 +144,7 @@ export function walkHarness(options: { walkTimeoutMs?: number; idle?: () => bool
               sessionId: CHAT,
               agent: 'claude',
               paneKey: 'p',
+              createdAt: 0,
               ...(title ? { title } : {})
             }
           ]

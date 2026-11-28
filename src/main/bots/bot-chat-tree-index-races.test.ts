@@ -2,6 +2,7 @@
 // inputs, a record commit, a full check's own walk, and a full check that fails.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botChatInputsKey } from './bot-chat-tree-base'
 import { BotChatTreeFullChecks } from './bot-chat-tree-full-checks'
 import {
@@ -23,19 +24,21 @@ afterEach(() => {
 
 describe('the walk has its own read budget', () => {
   it('lands a walk slower than the default budget without retiring the shared thread', async () => {
-    const h = walkHarness({ walkTimeoutMs: 5_000 })
+    // Only timeouts are faked: the in-process thread still answers on its own turn.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const h = walkHarness({ readTimeoutMs: 50, walkTimeoutMs: 5_000 })
     const dispatch = insertDispatch(h.db, CHAT)
     h.hold()
     const reading = h.index.base(h.bot)
     await h.walkArrived(1)
     // Four of the default 50 ms budgets pass before the answer does.
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await vi.advanceTimersByTimeAsync(200)
     h.release()
 
     expect((await reading).placement.has(dispatch)).toBe(true)
     // The connector's read still has its thread: none was killed and none respawned.
     await expect(
-      h.client.read(h.db, 'connectorWorkerCandidates', { sessionIds: [], now: Date.now() })
+      h.client.read(h.db, 'connectorWorkerCandidates', { sessionIds: [], now: 0 })
     ).resolves.toBeDefined()
     expect(h.controls.spawned).toBe(1)
   })
@@ -83,7 +86,7 @@ describe('a record commit during a walk', () => {
     h.hold()
     const reading = h.index.base(h.bot)
     await h.walkArrived(1)
-    h.commit(chatRecord(SIDE_CHAT, 'Draft', 'workspace-elsewhere'))
+    h.commit(chatRecord(SIDE_CHAT, 'Draft', folderWorkspaceKey('elsewhere')))
     h.release()
     await reading
     expect(h.walksOfBot()).toHaveLength(1)
