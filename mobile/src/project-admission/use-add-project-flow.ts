@@ -122,7 +122,10 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else if (from === 'createIn') {
       go('create')
-    } else if ((from !== start && start === 'choose') || (from === start && hosts.length > 1)) {
+    } else if (
+      (from !== start && start === 'choose') ||
+      (from !== 'choose' && from === start && hosts.length > 1)
+    ) {
       // A sheet opened directly (New workspace's empty state) goes back to where another computer can be chosen.
       setStart('choose')
       go('choose')

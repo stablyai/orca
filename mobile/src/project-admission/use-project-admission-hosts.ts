@@ -3,7 +3,6 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { worktreeCreateCapabilityRead } from '../new-workspace/creation/mobile-workspace-create-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useKeptByKey } from '../hooks/use-kept-by-key'
 
 /** A computer a project can be added on: the paired one (`executionHost` absent) or a server it relays. */
 export type ProjectAdmissionHost = {
@@ -33,6 +32,7 @@ export function useProjectAdmissionHosts(args: {
   label: string
   capabilities: readonly string[]
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
+  /** Kept by content by the caller: a rebuilt but equal map would rebuild every host. */
   serverLabels: ReadonlyMap<ExecutionHostId, string>
   active: boolean
 }): ProjectAdmissionHost[] {
@@ -61,11 +61,6 @@ export function useProjectAdmissionHosts(args: {
     }
   }, [active, pairedAdmits, serverClients])
 
-  // The relay feed rebuilds its label map every poll; equal labels must not rebuild the hosts (and refetch their groups).
-  const labels = useKeptByKey(
-    [...serverLabels].map(([id, name]) => `${id}\t${name}`).join('\n'),
-    serverLabels
-  )
   const paired = useMemo<ProjectAdmissionHost | null>(
     () => (pairedAdmits && client ? { key: 'paired', client, label } : null),
     [client, label, pairedAdmits]
@@ -80,8 +75,8 @@ export function useProjectAdmissionHosts(args: {
         key: id,
         executionHost: id,
         client: serverClient,
-        label: labels.get(id) ?? id
+        label: serverLabels.get(id) ?? id
       }))
     return [paired, ...servers]
-  }, [labels, paired, serverClients, serversAdmitting])
+  }, [paired, serverClients, serverLabels, serversAdmitting])
 }

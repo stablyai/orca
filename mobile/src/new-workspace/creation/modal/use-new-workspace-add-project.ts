@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useHostProfile } from '../../../host-catalog/use-host-profile'
@@ -9,6 +9,7 @@ import { useProjectAdmissionHosts } from '../../../project-admission/use-project
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import { useKeptByKey } from '../../../hooks/use-kept-by-key'
 
 const NO_CAPABILITIES: readonly string[] = []
 
@@ -28,12 +29,18 @@ export function useNewWorkspaceAddProject(args: {
   const label = useHostDisplay(useHostProfile(args.hostId ?? '')).title
   // Servers are asked whether they take projects only once Add project opens, not on every form.
   const [opened, setOpened] = useState(false)
+  // The relay feed rebuilds its label map every poll; an equal one keeps the hosts as they are.
+  const labelsKey = useMemo(
+    () => [...args.hostLabelById].map(([id, name]) => `${id}\t${name}`).join('\n'),
+    [args.hostLabelById]
+  )
+  const serverLabels = useKeptByKey(labelsKey, args.hostLabelById)
   const hosts = useProjectAdmissionHosts({
     client: args.client,
     label,
     capabilities: args.hostCapabilities ?? NO_CAPABILITIES,
     serverClients: args.serverClients,
-    serverLabels: args.hostLabelById,
+    serverLabels,
     active: args.visible && opened
   })
   // Back from the first sheet returns to where Add project was opened: the picker or the form.
