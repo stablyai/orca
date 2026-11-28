@@ -68,17 +68,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     return bot
   }
 
+  /** The session running a chat now, following /clear without requiring it to take mail. */
+  const liveChatId = (host: BotChatHost, sessionId: string): string =>
+    lineageLiveSession(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
+      host.deps.store as unknown as AgentSessionRecordReader,
+      sessionId
+    )?.sessionId ?? sessionId
+
   /** Retired first, so a failure leaves the bot pointing at its old Chat for the retry. */
   const replace = async (host: BotChatHost, bot: Bot): Promise<string> => {
     // The old Chat may have been /clear'd: close and carry from the session running it now.
     const replaced = bot.chatSessionId
-    const replacedLive = replaced
-      ? (lineageLiveSession(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
-          host.deps.store as unknown as AgentSessionRecordReader,
-          replaced
-        )?.sessionId ?? replaced)
-      : null
+    const replacedLive = replaced ? liveChatId(host, replaced) : null
     if (replacedLive && host.deps.store.getConversation(replacedLive)) {
       const closed = await deps.closeChat(replacedLive)
       if (!closed.stopped) {
@@ -139,6 +141,7 @@ export function botChatSessions(deps: BotChatDependencies) {
         sessionId,
         callerSessionId: caller,
         resolveTarget,
+        resolveLive: liveChatId,
         startFreshHome: replace,
         show: shown
       })

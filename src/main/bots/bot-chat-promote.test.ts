@@ -8,6 +8,9 @@ import { promoteBotChat } from './bot-chat-promote'
 const HOME = randomUUID()
 const LIVE = randomUUID()
 const CALLER = randomUUID()
+const CLEARED_TARGET = randomUUID()
+const CLEARED_LIVE = randomUUID()
+const MOVED = randomUUID()
 
 function conversation(sessionId: string, clearedInto?: string): AgentSessionConversationView {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads provider and the root resolver reads conversationCommand; both are set.
@@ -38,7 +41,14 @@ function rig(input: {
   afterClose?: { sessionId: string } | null
 }) {
   const revision = {}
-  const records = [conversation(HOME, LIVE), conversation(LIVE), conversation(CALLER)]
+  const records = [
+    conversation(HOME, LIVE),
+    conversation(LIVE),
+    conversation(CALLER),
+    conversation(CLEARED_TARGET, CLEARED_LIVE),
+    conversation(CLEARED_LIVE),
+    conversation(MOVED)
+  ]
   const emptyQueue = { list: async () => [], get: async () => null }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only the store reads, the empty queue and the tab methods below.
   const host = {
@@ -76,6 +86,8 @@ function rig(input: {
         bot,
         sessionId: input.target,
         callerSessionId: input.caller,
+        resolveLive: (_host, sessionId) =>
+          sessionId === input.home ? (input.homeLive ?? sessionId) : sessionId,
         resolveTarget: (_bot, sessionId) => {
           if (sessionId === input.target) {
             targetResolves += 1
@@ -133,13 +145,24 @@ describe('promoting a chat to the Home Chat', () => {
     expect(calls).toEqual({ close: 0, save: 0, drop: 0, show: 1 })
   })
 
+  it('promotes the successor of a /clear-ed target after the old Home closes', async () => {
+    const { run } = rig({
+      home: HOME,
+      homeLive: LIVE,
+      caller: null,
+      target: CLEARED_TARGET,
+      live: CLEARED_LIVE
+    })
+    await expect(run()).resolves.toBe(CLEARED_LIVE)
+  })
+
   it('starts a fresh Home when the target stops while the old Home closes', async () => {
     const { run, calls, freshHomes } = rig({
       home: HOME,
       homeLive: LIVE,
       caller: null,
-      target: CALLER,
-      live: CALLER,
+      target: CLEARED_TARGET,
+      live: CLEARED_LIVE,
       afterClose: null
     })
     await expect(run()).rejects.toThrow('a new Home Chat was started')
@@ -152,11 +175,11 @@ describe('promoting a chat to the Home Chat', () => {
       home: HOME,
       homeLive: LIVE,
       caller: null,
-      target: CALLER,
-      live: CALLER,
-      afterClose: { sessionId: LIVE }
+      target: CLEARED_TARGET,
+      live: CLEARED_LIVE,
+      afterClose: { sessionId: MOVED }
     })
-    await expect(run()).resolves.toBe(LIVE)
+    await expect(run()).resolves.toBe(MOVED)
     expect(calls.save).toBe(1)
   })
 
@@ -165,10 +188,10 @@ describe('promoting a chat to the Home Chat', () => {
       home: HOME,
       homeLive: LIVE,
       caller: null,
-      target: CALLER,
-      live: CALLER
+      target: CLEARED_TARGET,
+      live: CLEARED_LIVE
     })
-    await expect(run()).resolves.toBe(CALLER)
+    await expect(run()).resolves.toBe(CLEARED_LIVE)
     expect(closeIds).toEqual([LIVE])
   })
 })
