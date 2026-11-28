@@ -3,7 +3,6 @@
 // in turn (ORCA_LAYOUT_LATENCY_CENSUS=1); the lane runs layout-latency-budget.spec.ts instead.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
-import type * as PerfHooksModule from 'node:perf_hooks'
 import path from 'node:path'
 import { test, expect } from './helpers/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
@@ -12,8 +11,11 @@ import { waitForActiveTerminalManager, waitForPaneCount } from './helpers/termin
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { timeLayoutAction as timed } from './helpers/layout-action-latency'
+import {
+  summarizeEventLoopDelay,
+  waitForEventLoopDelayWindow
+} from './helpers/event-loop-delay-report'
 
-type PerfHooks = typeof PerfHooksModule
 const env = process.env
 const OUT = env.ORCA_LAYOUT_LATENCY_OUT ?? path.resolve('layout-latency-census')
 const SAMPLES = Number(env.ORCA_LAYOUT_LATENCY_SAMPLES ?? 13)
@@ -157,19 +159,8 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
         ;(samples[name] ??= []).push(+ms.toFixed(2))
       }
     }
-    // Main-process event-loop delay over the timed actions.
-    await launched.app.evaluate(() => {
-      const g = globalThis as unknown as {
-        __censusLoop?: unknown
-        process: { mainModule?: { require: (id: string) => PerfHooks } }
-      }
-      const perf = g.process.mainModule?.require('node:perf_hooks')
-      if (perf) {
-        const h = perf.monitorEventLoopDelay({ resolution: 5 })
-        h.enable()
-        g.__censusLoop = h
-      }
-    })
+    // Main's event-loop delay over the timed actions, from the app's own e2e probe.
+    const loopFrom = Date.now()
     for (let i = 0; i < SAMPLES; i++) {
       record('newTab', await timed(page, 'newTab', null), i)
       await page.keyboard.press('Escape').catch(() => {})
@@ -183,7 +174,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
             .slice(0, 2),
         worktreeId
       )
-      record('tabSwitch', await timed(page, 'tabSwitch', tabIds), i)
+      record('tabSwitch', await timed(page, 'tabSwitch', { ids: tabIds }), i)
       record(
         'reorder',
         await timed(page, 'reorder', null).catch((e: Error) => {
@@ -212,7 +203,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       // Workspace switch away and back; time the switch into a workspace with a drawn terminal.
       record(
         'workspaceSwitch',
-        await timed(page, 'workspaceSwitch', [worktreeId, other]).catch((e: Error) => {
+        await timed(page, 'workspaceSwitch', { ids: [worktreeId, other] }).catch((e: Error) => {
           errors.add(String(e.message).slice(0, 200))
           return Number.NaN
         }),
@@ -230,16 +221,9 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       }, worktreeId)
       await page.waitForTimeout(150)
     }
-    loop = await launched.app.evaluate(() => {
-      const h = (
-        globalThis as unknown as {
-          __censusLoop?: { percentile(p: number): number; max: number; mean: number }
-        }
-      ).__censusLoop
-      return h
-        ? { p50Ms: h.percentile(50) / 1e6, p99Ms: h.percentile(99) / 1e6, maxMs: h.max / 1e6 }
-        : null
-    })
+    const loopTo = Date.now()
+    await waitForEventLoopDelayWindow(session.userDataDir, loopTo)
+    loop = summarizeEventLoopDelay(session.userDataDir, 'main', loopFrom, loopTo)
     // Relaunch: time from launch to a drawn restored terminal; the first relaunch is a warm-up.
     for (let i = 0; i <= RELAUNCHES; i++) {
       await session.close(launched.app)

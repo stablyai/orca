@@ -7,6 +7,9 @@ import {
 // Input-to-drawn latency of one layout action, timed in the page: from the input until the change
 // is in the store and on screen, plus one frame so it is drawn.
 
+/** Tab or workspace ids to switch between, or the file to open (its first line shows it opened). */
+export type LayoutActionArg = { ids?: string[]; filePath?: string; firstLine?: string } | null
+
 export type LayoutAction =
   | 'newTab'
   | 'split'
@@ -28,14 +31,14 @@ export function percentile(samples: readonly number[], p: number): number {
 export async function timeLayoutAction(
   page: Page,
   name: LayoutAction,
-  arg: unknown = null,
+  arg: LayoutActionArg = null,
   { drawn = true }: { drawn?: boolean } = {}
 ): Promise<number> {
   return page.evaluate(
     async ({ name, arg, drawn, splitEvent, closeEvent }) => {
       const S = window.__store!
       const st = () => S.getState()
-      const wt = st().activeWorktreeId as string
+      const wt = st().activeWorktreeId ?? ''
       const tick = () =>
         new Promise<void>((r) => {
           const channel = new MessageChannel()
@@ -57,7 +60,7 @@ export async function timeLayoutAction(
           await frame()
         }
       }
-      const tabs = () => (st().tabsByWorktree[wt] ?? []) as { id: string }[]
+      const tabs = () => st().tabsByWorktree[wt] ?? []
       const panes = () => window.__paneManagers?.get(st().activeTabId ?? '')?.getPanes().length ?? 0
       const xterms = () => document.querySelectorAll('.xterm').length
       const text = (s: string) => document.body.innerText.includes(s)
@@ -68,7 +71,7 @@ export async function timeLayoutAction(
           const find = (re: RegExp) =>
             [...document.querySelectorAll('button')].find((b) =>
               re.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim())
-            ) as HTMLButtonElement | undefined
+            )
           if (!find(/^New Terminal/i)) {
             const trigger = find(/^New tab$/)
             for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
@@ -115,22 +118,24 @@ export async function timeLayoutAction(
           break
         }
         case 'tabSwitch': {
-          const target = (arg as string[]).find((id) => id !== st().activeTabId)!
+          const target = arg?.ids?.find((id) => id !== st().activeTabId) ?? ''
           t0 = performance.now()
           st().activateTab(target)
           await until(() => {
             const m = window.__paneManagers?.get(target)
-            const el = m?.getPanes()[0]?.container as HTMLElement | undefined
+            const el = m?.getPanes()[0]?.container
             return st().activeTabId === target && !!el && el.offsetParent !== null
           })
           break
         }
         case 'reorder': {
-          const group = (st().groupsByWorktree?.[wt] ?? [])[0] as { id: string; tabOrder: string[] }
+          const group = st().groupsByWorktree?.[wt]?.[0]
+          if (!group) {
+            throw new Error('reorder: no tab group')
+          }
           const order = group.tabOrder.toReversed()
           const firstTitle = () =>
-            ([...document.querySelectorAll('[data-tab-id]')][0] as HTMLElement | undefined)?.dataset
-              .tabId
+            document.querySelector<HTMLElement>('[data-tab-id]')?.dataset.tabId
           const before = firstTitle()
           t0 = performance.now()
           st().reorderUnifiedTabs(group.id, order)
@@ -138,7 +143,7 @@ export async function timeLayoutAction(
           break
         }
         case 'workspaceSwitch': {
-          const target = (arg as string[]).find((id) => id !== st().activeWorktreeId)!
+          const target = arg?.ids?.find((id) => id !== st().activeWorktreeId) ?? ''
           t0 = performance.now()
           st().setActiveWorktree(target)
           await until(() => {
@@ -146,15 +151,14 @@ export async function timeLayoutAction(
               return false
             }
             const tabId = st().activeTabId
-            const el = window.__paneManagers?.get(tabId ?? '')?.getPanes()[0]?.container as
-              | HTMLElement
-              | undefined
+            const el = window.__paneManagers?.get(tabId ?? '')?.getPanes()[0]?.container
             return !!el && el.offsetParent !== null
           })
           break
         }
         case 'openFile': {
-          const { filePath, firstLine } = arg as { filePath: string; firstLine: string }
+          const filePath = arg?.filePath ?? ''
+          const firstLine = arg?.firstLine ?? ''
           t0 = performance.now()
           st().openFile({
             filePath,
@@ -164,9 +168,9 @@ export async function timeLayoutAction(
             mode: 'edit'
           })
           await until(() => {
-            return [...document.querySelectorAll('.monaco-editor .view-lines')].some(
+            return [...document.querySelectorAll<HTMLElement>('.monaco-editor .view-lines')].some(
               (lines) =>
-                (lines as HTMLElement).offsetParent !== null &&
+                lines.offsetParent !== null &&
                 (lines.textContent ?? '').replace(/\u00a0/g, ' ').includes(firstLine)
             )
           })

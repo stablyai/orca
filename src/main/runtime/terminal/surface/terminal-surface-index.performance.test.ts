@@ -64,10 +64,10 @@ describe('TerminalSurfaceIndex at 1,900 workspaces', () => {
     )
     let partition = { layout: loaded.layout, desktopView: loaded.desktopView, facts: loaded.facts }
     let routingReads = 0
-    const reads = {
+    const reads: WorkspaceLayoutReads = {
       readPartition: () => partition,
       onLayoutOperationCommitted: () => () => {}
-    } as unknown as WorkspaceLayoutReads
+    }
     const index = new TerminalSurfaceIndex({
       reads: () => reads,
       hostIds: () => [LOCAL_EXECUTION_HOST_ID],

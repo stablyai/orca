@@ -21,12 +21,12 @@ type Budgeted = (typeof BUDGETED)[number]
 type Timing = 'drawn' | 'committed'
 
 type Baseline = { timing: Timing } & Record<Budgeted, number>
-const baselines = JSON.parse(
+const baselines: Record<string, Baseline> = JSON.parse(
   readFileSync(
     path.join(process.cwd(), 'tests', 'layout-owner-e2e', 'layout-latency-baselines.json'),
     'utf8'
   )
-).switchOffP95Ms as Record<string, Baseline>
+).switchOffP95Ms
 
 /** Over budget with the switch on: split waits for main's answering frame (census, Performance). */
 const KNOWN_OVER_BUDGET: Partial<Record<Budgeted, string>> = { split: 'Performance: split' }
@@ -81,7 +81,7 @@ test.beforeAll(
               .slice(0, 2),
           worktreeId
         )
-        const tabSwitch = await timeLayoutAction(page, 'tabSwitch', tabIds, options)
+        const tabSwitch = await timeLayoutAction(page, 'tabSwitch', { ids: tabIds }, options)
         // Keep the tab count bounded: close the tab this round made.
         await page.evaluate((id) => {
           const s = window.__store!.getState()
@@ -97,9 +97,8 @@ test.beforeAll(
         }
       }
 
-      const p95 = Object.fromEntries(
-        BUDGETED.map((action) => [action, +percentile(samples[action], 95).toFixed(1)])
-      ) as Record<Budgeted, number>
+      const p95ms = (action: Budgeted): number => +percentile(samples[action], 95).toFixed(1)
+      const p95 = { newTab: p95ms('newTab'), split: p95ms('split'), tabSwitch: p95ms('tabSwitch') }
       const layoutOwner = LAYOUT_OWNER_SWITCH_ON ? 'on' : 'off'
       const report = { layoutOwner, platform: process.platform, timing, p95 }
       console.log(`layout-latency-p95 ${JSON.stringify(report)}`)
@@ -117,7 +116,7 @@ for (const action of BUDGETED) {
     const baseline = baselines[process.platform]
     test.skip(
       !LAYOUT_OWNER_SWITCH_ON || !baseline,
-      'the budget applies to the main-owned layout path'
+      'the budget applies to the main-owned layout path on a platform with a baseline'
     )
     const known = KNOWN_OVER_BUDGET[action]
     if (known) {
