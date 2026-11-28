@@ -28,6 +28,11 @@ export const windowTabStartInputParams = () => {
     launchPreferences: LaunchPreferences.optional().catch(undefined),
     startupPrompt: z.string().optional().catch(undefined),
     startupPromptDelivery: PromptDelivery.optional().catch(undefined),
+    /** View facts only: main hands them back to the view that attaches to this start. */
+    initialAgentStatus: z
+      .object({ agent: tuiAgent, prompt: z.string() })
+      .optional()
+      .catch(undefined),
     /** A draft the agent takes only once ready; main pastes it then. */
     draftPaste: z
       .object({ agent: tuiAgent, content: z.string().min(1) })

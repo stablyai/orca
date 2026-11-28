@@ -36,12 +36,10 @@ import {
 import { applyRecordOperations } from './terminal-companion-record-operations'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
-import type { AppState } from '../../../types'
 
 export function createTerminalTabCreationActions(
   set: TerminalStoreSet,
-  get: TerminalStoreGet,
-  subscribe: (listener: (state: AppState) => void) => () => void
+  get: TerminalStoreGet
 ): Pick<TerminalSlice, 'createTab'> {
   return {
     createTab: (worktreeId, targetGroupId, shellOverride, options) => {
@@ -295,7 +293,7 @@ export function createTerminalTabCreationActions(
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
         recordCreatedTerminalTabInLayoutOwner(get(), terminalTabCreateCommand(get(), tab), {
           tab,
-          store: { getState: get, setState: (patch) => set(patch), subscribe }
+          store: { getState: get }
         })
       }
       if (options?.initialPtyId) {

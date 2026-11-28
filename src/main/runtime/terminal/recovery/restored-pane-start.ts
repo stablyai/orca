@@ -52,10 +52,13 @@ export function restoredPaneStartPlan(
     : {}
 }
 
-export class RestoredPaneStarter {
+/** Every start of a main-owned pane, from any trigger: one in flight per pane, consumed once settled. */
+export class PaneStarter {
   private readonly inFlight = new Map<string, Promise<StartedPty | null>>()
   /** Each pane's last started terminal: its bind write can land after the start resolves. */
   private readonly started = new Map<string, StartedPty>()
+  /** Panes a window tab's start settled for: a later startPane never runs them again from tab facts. */
+  private readonly consumed = new Set<string>()
 
   constructor(private readonly ports: RestoredPaneStartPorts) {}
 
@@ -85,6 +88,7 @@ export class RestoredPaneStarter {
     if (trigger.automatic && this.ports.isHeld?.(pane, bound)) {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
     }
+    this.consumed.delete(key)
     this.ports.starting?.(pane)
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
@@ -111,11 +115,61 @@ export class RestoredPaneStarter {
     return start
   }
 
+  /**
+   * A start that brings its own inputs (a window tab's first terminal), registered before its first
+   * await so an attach can wait for it. Null while another start of the pane runs.
+   */
+  startWith<T>(
+    pane: RestoredPane,
+    run: () => Promise<T>,
+    ptyIdOf: (result: T) => string | null | undefined
+  ): Promise<T> | null {
+    const key = makePaneKey(pane.tabId, pane.leafId)
+    if (this.inFlight.has(key)) {
+      return null
+    }
+    const result = run()
+    const start: Promise<StartedPty | null> = result
+      .then((created) => {
+        const id = ptyIdOf(created)
+        if (!id) {
+          return null
+        }
+        this.started.set(key, { id })
+        return { id }
+      })
+      .finally(() => {
+        this.consumed.add(key)
+        if (this.inFlight.get(key) === start) {
+          this.inFlight.delete(key)
+        }
+      })
+    this.inFlight.set(key, start)
+    start.catch(() => {})
+    return result
+  }
+
+  /** Settles once the pane's in-flight start does; at once when none runs. */
+  async settled(paneKey: string): Promise<void> {
+    await this.inFlight.get(paneKey)?.catch(() => {})
+  }
+
+  /** The terminal the pane's last start bound, while it lives: its binding write may still trail. */
+  liveStart(paneKey: string): string | undefined {
+    const started = this.started.get(paneKey)
+    return started && this.ports.isLive(started.id) ? started.id : undefined
+  }
+
+  isConsumed(paneKey: string): boolean {
+    return this.consumed.has(paneKey)
+  }
+
   /** A stopped terminal is no pane's start any more, so a restart into its pane starts afresh. */
   forget(ptyId: string): void {
     for (const [key, started] of this.started) {
       if (started.id === ptyId) {
         this.started.delete(key)
+        this.consumed.delete(key)
       }
     }
   }

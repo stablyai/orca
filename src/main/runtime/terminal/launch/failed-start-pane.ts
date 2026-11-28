@@ -11,7 +11,8 @@ import {
   PaneStartStatuses,
   isPaneStartHeld,
   paneStartFailure,
-  type PaneFactSources
+  type PaneFactSources,
+  type PaneStartFact
 } from '../surface/pane-start-statuses'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import {
@@ -32,8 +33,26 @@ import {
 } from './window-tab-start-inputs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { PaneLaunchFacts } from '../../../../shared/terminal/pty/lifecycle/pane-launch-facts'
 
 export type FailedStartPane = { tabId: string; leafId: string }
+
+const MAX_PANE_LAUNCH_FACTS = 256
+
+function rememberPaneLaunchFacts(
+  facts: Map<string, PaneLaunchFacts>,
+  paneKey: string,
+  launch: PaneLaunchFacts
+): void {
+  facts.delete(paneKey)
+  facts.set(paneKey, launch)
+  for (const oldest of facts.keys()) {
+    if (facts.size <= MAX_PANE_LAUNCH_FACTS) {
+      break
+    }
+    facts.delete(oldest)
+  }
+}
 
 /** Runs `start` under ids drawn up front, so a failure at any step can still name its pane. */
 export async function startKeepingFailedPane<T>(
@@ -62,6 +81,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ? new PaneStartStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
     : null
 
+  /** What each window tab main started launched, for the views that attach to it. */
+  private readonly paneLaunchFacts = new Map<string, PaneLaunchFacts>()
+
   /** Switch point: whether main's start of a pane resumed its agent, published while it stays bound. */
   protected readonly paneResumeOutcomes = ORCA_LAYOUT_OWNER_IS_MAIN
     ? new PaneResumeOutcomes((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
@@ -83,6 +105,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           (this.ptysById.get(ptyId)?.connected === true ||
             this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable') &&
           !this.paneStartStatuses?.peek(paneKey),
+        isStartConsumed: (paneKey: string) => this.isPaneStartConsumed(paneKey),
         // Why local only: a remote or SSH terminal may hold output this host never saw.
         retiresBinding: (paneKey: string, ptyId: string) => {
           const pty = this.ptysById.get(ptyId)
@@ -200,27 +223,67 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.notifier?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
-    return startWindowTabWithInputs(
-      {
-        runtime: this,
-        store: this.store,
-        pasteDraft: (handle, draft) =>
-          this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
-        draftNotPasted
-      },
-      { worktreeId, ...pane },
-      opts,
-      (createOpts) =>
-        // Background: the window already shows the tab, so main reveals nothing.
-        this.createTerminal(`id:${worktreeId}`, {
-          ...createOpts,
-          ...pane,
-          presentation: 'background',
-          keepPaneOnStartFailure: true,
-          // The window's own new tab: a user act, as New Terminal is for a window spawn.
-          wslUserAct: true
-        })
+    const run = (): Promise<RuntimeTerminalCreate> =>
+      startWindowTabWithInputs(
+        {
+          runtime: this,
+          store: this.store,
+          pasteDraft: (handle, draft) =>
+            this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
+          draftNotPasted
+        },
+        { worktreeId, ...pane },
+        opts,
+        (createOpts) =>
+          // Background: the window already shows the tab, so main reveals nothing.
+          this.createTerminal(`id:${worktreeId}`, {
+            ...createOpts,
+            ...pane,
+            presentation: 'background',
+            keepPaneOnStartFailure: true,
+            // The window's own new tab: a user act, as New Terminal is for a window spawn.
+            wslUserAct: true
+          })
+      )
+    const paneKey = `${pane.tabId}:${pane.leafId}`
+    const launch: PaneLaunchFacts = {
+      ...(opts.initialAgentStatus ? { initialAgentStatus: opts.initialAgentStatus } : {}),
+      ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+      ...(opts.launchToken ? { launchToken: opts.launchToken } : {})
+    }
+    // One start per pane: a view's attach waits for this one, and a later startPane joins it.
+    return (
+      this.startPaneWith(
+        { worktreeId, ...pane },
+        async () => {
+          const created = await run()
+          if (Object.keys(launch).length > 0) {
+            rememberPaneLaunchFacts(this.paneLaunchFacts, paneKey, launch)
+          }
+          return created
+        },
+        (created) => created.ptyId
+      ) ??
+      // Another start of the pane runs: the window attaches to that one.
+      Promise.reject(new Error('terminal_pane_owner_changed'))
     )
+  }
+
+  /** Layout-owner build: what a view's attach finds once any start of the pane settled. */
+  async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
+    ptyId: string | null | undefined
+    consumed: boolean
+    start: PaneStartFact | null
+    launch?: PaneLaunchFacts
+  }> {
+    const found = await this.settledPaneStart(pane)
+    const paneKey = `${pane.tabId}:${pane.leafId}`
+    const launch = this.paneLaunchFacts.get(paneKey)
+    return {
+      ...found,
+      start: this.paneStartStatuses?.peek(paneKey) ?? null,
+      ...(launch ? { launch } : {})
+    }
   }
 
   protected notePaneSleeping(paneKey: string): void {

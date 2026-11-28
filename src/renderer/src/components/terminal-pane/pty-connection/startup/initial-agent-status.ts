@@ -5,10 +5,10 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
   session.applyInitialAgentStatus = (terminalTitle?: string): void => {
-    // A pane main started has no startup of its own, only the view facts main's start left.
+    // A pane main started may hold no startup of its own (a remount, a reload): main's facts stand in.
     const startup = session.paneStartup?.initialAgentStatus
       ? session.paneStartup
-      : session.mainStartedPaneView
+      : session.mainLaunchFacts
     const initialStatus = startup?.initialAgentStatus
     const routing = session.resolveCurrentAgentStatusRouting()
     if (!initialStatus || !routing || startup.resumeSource?.cancelled) {

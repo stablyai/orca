@@ -16,8 +16,7 @@ import {
   releaseAgentStartupDeliveryAttempt
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 
-import { peekMainStartedPaneView } from '@/store/terminals/tabs/creation/main-started-pane-view'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
@@ -84,10 +83,6 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
     session.paneStartup?.launchConfig || session.paneStartup?.freshAgentLaunch
       ? (session.paneStartup.launchToken ?? createBrowserUuid())
       : undefined
-  // Switch point: a pane main starts keeps its startup's view facts by pane key.
-  session.mainStartedPaneView = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? peekMainStartedPaneView(session.cacheKey)
-    : undefined
   session.startupDraftAgent =
     session.paneStartup?.launchAgent ?? session.paneStartup?.initialAgentStatus?.agent
   session.startupDraftAgentConfig = session.startupDraftAgent
@@ -105,11 +100,11 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.startupDraftDeliveryClaimed = false
   session.startupDraftPasteAttempted = false
   session.claimStartupDraftPasteDelivery = (): boolean => {
-    // Main pastes the draft of a pane it starts, even one that captured the startup first.
+    // Main pastes the draft of a pane it starts, or is asked to, though the pane captured it too.
     if (
       !session.startupDraftPromptNeedsPaste ||
       session.launchToken === undefined ||
-      session.mainStartedPaneView
+      mainRunsPaneStart(session.cacheKey)
     ) {
       return false
     }
@@ -141,8 +136,6 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   }
   // Why: reserve before deferred connect so the creation sidecar cannot time out during setup and strand this pane's live scanner.
   session.ownsStartupDraftPaste = session.claimStartupDraftPasteDelivery()
-  // Main runs this pane's start: until the pane attaches, the window must not start one itself.
-  session.windowSpawnFencedByMainStart = Boolean(session.mainStartedPaneView)
   if (session.paneStartup?.launchConfig) {
     useAppStore
       .getState()

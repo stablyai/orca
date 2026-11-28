@@ -6,7 +6,7 @@ import {
   isPaneStartHeld,
   paneStartFailure
 } from '../surface/pane-start-statuses'
-import { RestoredPaneStarter, type RestoredPaneTrigger } from './restored-pane-start'
+import { PaneStarter, type RestoredPaneTrigger } from './restored-pane-start'
 
 const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-111111111111' }
 const paneKey = `${pane.tabId}:${pane.leafId}`
@@ -19,7 +19,7 @@ function heldPaneStarter() {
   const changes: string[] = []
   const statuses = new PaneStartStatuses(() => changes.push(String(statuses.peek(paneKey)?.status)))
   const starts: RestoredPaneTrigger[] = []
-  const starter = new RestoredPaneStarter({
+  const starter = new PaneStarter({
     boundPtyId: () => world.bound,
     isLive: () => false,
     isHeld: (_pane, bound) => isPaneStartHeld(statuses, paneKey, bound, world.newerDaemonHolding),
@@ -41,7 +41,7 @@ function heldPaneStarter() {
 
 const automatic = { automatic: true }
 
-describe('RestoredPaneStarter on a held pane', () => {
+describe('PaneStarter on a held pane', () => {
   it('leaves the held status untouched on automatic polls, and starts on a user Reopen', async () => {
     const { starter, statuses, changes, starts } = heldPaneStarter()
 

@@ -41,6 +41,10 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PtyManagementApi } from './pty-management-api'
+import type {
+  PaneAttachReply,
+  PaneAttachRequest
+} from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
@@ -119,6 +123,10 @@ export type PtyApi = {
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
     shellReadyArmed?: boolean
   }>
+  /** Layout-owner build: a main-owned pane's view attaches to main's terminal; never starts one. */
+  attachPane: (
+    request: PaneAttachRequest
+  ) => Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>>
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
   /** Genuine xterm input admitted by a local or remote transport; carries no terminal bytes. */
   noteUserInput?: () => void

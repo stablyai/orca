@@ -23,6 +23,8 @@ export type WindowTabStartInputs = {
   agentLaunch?: unknown
   /** A draft its agent takes only after start: pasted once the agent is ready. */
   draftPaste?: { agent: TuiAgent; content: string }
+  /** View facts only, for the view that attaches: never a start input. */
+  initialAgentStatus?: { agent: TuiAgent; prompt: string }
 }
 
 type StartInputParams = {
@@ -34,6 +36,7 @@ type StartInputParams = {
   startupPrompt?: string
   startupPromptDelivery?: 'auto-submit' | 'draft'
   draftPaste?: { agent: TuiAgent; content: string }
+  initialAgentStatus?: { agent: TuiAgent; prompt: string }
 }
 
 /** The window tab's start inputs from its `terminal.create` params, as main's create reads them. */
@@ -61,7 +64,8 @@ export function windowTabStartOptions(
     ...(params.startupPromptDelivery
       ? { startupPromptDelivery: params.startupPromptDelivery, startupPromptCarry: 'force-line' }
       : {}),
-    ...(params.draftPaste ? { draftPaste: params.draftPaste } : {})
+    ...(params.draftPaste ? { draftPaste: params.draftPaste } : {}),
+    ...(params.initialAgentStatus ? { initialAgentStatus: params.initialAgentStatus } : {})
   }
 }
 
@@ -82,7 +86,12 @@ export type WindowTabStartHost = {
 export async function startWindowTabWithInputs(
   host: WindowTabStartHost,
   pane: { worktreeId: string; tabId: string; leafId: string },
-  { agentLaunch, draftPaste, ...opts }: WindowTabCreateOptions & WindowTabStartInputs,
+  {
+    agentLaunch,
+    draftPaste,
+    initialAgentStatus: _viewFacts,
+    ...opts
+  }: WindowTabCreateOptions & WindowTabStartInputs,
   create: Create
 ): Promise<RuntimeTerminalCreate> {
   if (opts.startupAgent && opts.resumeProviderSession) {

@@ -5,7 +5,6 @@ import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import { setRendererPtyVisibilityClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../reattach/pane-pty-layout-binding'
-import { applyMainStartedPaneView } from '../startup/main-started-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installActivePanePtyBinding(session: ConnectPanePtySession): void {
@@ -110,8 +109,6 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     if (options.seedInitialAgentStatus) {
       session.applyInitialAgentStatus()
-    } else {
-      applyMainStartedPaneView(session)
     }
     // Sync again at concrete binding because the frame-level sync may have run before async spawn/attach resolved.
     scheduleRuntimeGraphSync()

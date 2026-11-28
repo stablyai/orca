@@ -8,8 +8,6 @@ import {
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
-import { forgetMainStartedPane, noteMainStartsPane } from './main-started-pane-view'
-import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
@@ -70,12 +68,17 @@ export function windowTabStartupParams(startup: TabStartup | undefined): Record<
   if (!startup) {
     return {}
   }
+  // View facts only: main hands them back with the terminal to the view that attaches.
+  const viewFacts = startup.initialAgentStatus
+    ? { initialAgentStatus: startup.initialAgentStatus }
+    : {}
   const openCode = openCodeModelStart(startup)
   if (openCode) {
-    return openCode
+    return { ...openCode, ...viewFacts }
   }
   const draftPaste = startupDraftPaste(startup)
   return {
+    ...viewFacts,
     ...(startup.command ? { command: startup.command } : {}),
     ...(startup.startupCommandDelivery
       ? { startupCommandDelivery: startup.startupCommandDelivery }
@@ -106,58 +109,42 @@ function startupDelivery(
 }
 
 type StartupStore = {
-  getState: () => Pick<AppState, 'pendingStartupByTabId' | 'terminalLayoutsByTabId'>
-  setState: (patch: Partial<AppState>) => void
+  getState: () => Pick<AppState, 'pendingStartupByTabId' | 'consumeTabStartupCommand'>
 }
 
 /**
- * Main runs this startup: it leaves the window's store at once, so a pane mounting meanwhile
- * captures nothing to spawn; its paste and status seed stand down, and a workspace create's
- * delayed draft delivery is fenced, so main's paste is the only one.
+ * Asked main to run this startup: a workspace create's delayed draft delivery stands down, so
+ * main's paste is the only one. The startup stays in the store, where a pane that never sends it
+ * keeps it for the window's own start if main declines.
  */
 export function handStartupToMain(
-  store: StartupStore,
   worktreeId: string,
   tabId: string,
-  paneKey: string,
   startup: TabStartup | undefined
 ): void {
-  noteMainStartsPane(paneKey, {
-    ...(startup?.initialAgentStatus ? { initialAgentStatus: startup.initialAgentStatus } : {}),
-    ...(startup?.launchConfig ? { launchConfig: startup.launchConfig } : {}),
-    ...(startup?.launchToken ? { launchToken: startup.launchToken } : {})
-  })
-  if (startup && store.getState().pendingStartupByTabId[tabId] === startup) {
-    store.setState({
-      pendingStartupByTabId: replaceRecordEntries<TabStartup>(
-        store.getState().pendingStartupByTabId,
-        [[tabId, null]]
-      )
-    })
-  }
   const delivery = startupDelivery(worktreeId, tabId, startup)
   if (delivery) {
     markAgentStartupDeliveryConsumed(agentStartupDeliveryKey(delivery))
   }
 }
 
-/** Main declined it: the startup returns to the store for the pane's own spawn, as before. */
-export function takeStartupBackFromMain(
+/** Main ran it, or may have: it leaves the store, so no later pane carries it. */
+export function mainTookStartup(
   store: StartupStore,
-  worktreeId: string,
   tabId: string,
-  paneKey: string,
   startup: TabStartup | undefined
 ): void {
-  forgetMainStartedPane(paneKey)
-  // Not for a tab the user closed meanwhile: nothing would ever take the startup back.
-  if (startup && store.getState().terminalLayoutsByTabId[tabId]) {
-    store.setState({
-      pendingStartupByTabId: replaceRecordEntries(store.getState().pendingStartupByTabId, [
-        [tabId, startup]
-      ])
-    })
+  if (startup) {
+    store.getState().consumeTabStartupCommand(tabId, startup)
   }
+}
+
+/** Main declined having run nothing: the window's own start delivers it, as before. */
+export function startupBackToWindow(
+  worktreeId: string,
+  tabId: string,
+  startup: TabStartup | undefined
+): void {
   const delivery = startupDelivery(worktreeId, tabId, startup)
   if (delivery) {
     releaseAgentStartupDeliveryConsumed(agentStartupDeliveryKey(delivery))

@@ -368,6 +368,8 @@ export type LayoutContext = {
   isBindingLive?: (paneKey: string, ptyId: string) => boolean
   /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's own start already ran and settled: only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string) => boolean
 }
 
 export type DroppedLeafReason = 'live-edit'
