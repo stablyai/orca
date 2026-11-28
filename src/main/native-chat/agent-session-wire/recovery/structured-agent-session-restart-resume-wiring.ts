@@ -6,7 +6,7 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../startup/structured-agent-session-startup-attempt-contract'
 import {
   STRUCTURED_AGENT_SESSION_START_WAIT_MS,
   type SendSettlementWaitOptions
@@ -23,15 +23,18 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   awaitSendSettlement: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendDispatched: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   readChildWork: (sessionId: string) => readonly AgentChildWorkView[] | undefined
   childWorkOpen: (sessionId: string) => boolean
@@ -70,19 +73,24 @@ export function structuredAgentSessionRestartResumeSurfaces(
     send: (params) =>
       host.send({ callerKey: STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER }, params),
     // Provider settlement decides delivery; cold startup may exceed ordinary client waits.
-    awaitSendSettlement: (sessionId, clientMessageId) =>
-      host.waitForSendSettlement(sessionId, clientMessageId, { budgetMs: MAX_TIMER_DELAY_MS }),
+    awaitSendSettlement: (sessionId, clientMessageId, signal) =>
+      host.waitForSendSettlement(sessionId, clientMessageId, {
+        budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS,
+        signal
+      }),
     // Release batch capacity at handover/start failure or an inconclusive ended wait.
-    awaitSendHandedOver: (sessionId, clientMessageId) =>
+    awaitSendHandedOver: (sessionId, clientMessageId, signal) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
         until: 'handed-over',
-        budgetMs: MAX_TIMER_DELAY_MS
+        budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS,
+        signal
       }),
     // Bounded: a provider that never takes the send must not hold the restart action open.
-    awaitSendDispatched: (sessionId, clientMessageId) =>
+    awaitSendDispatched: (sessionId, clientMessageId, signal) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
         until: 'dispatched',
-        budgetMs: STRUCTURED_AGENT_SESSION_START_WAIT_MS
+        budgetMs: STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+        signal
       }),
     now
   }

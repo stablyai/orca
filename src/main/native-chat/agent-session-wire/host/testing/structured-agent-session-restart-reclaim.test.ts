@@ -19,7 +19,7 @@ afterEach(async () => {
   rig = undefined
 })
 
-async function abandonedLaunch(failFirstReclaim: boolean) {
+async function abandonedLaunch(mode: 'none' | 'once' | 'always') {
   let now = HOST_TEST_NOW
   rig = await createQueuedMessageTestRig({
     recoveryCapsule: true,
@@ -35,18 +35,25 @@ async function abandonedLaunch(failFirstReclaim: boolean) {
   expect(offers[0]?.recordedAt).toBeLessThan(previousRunStart)
   // The run that just ended reserved it automatically, then died (within the lease).
   const capsule = new AgentSessionRecoveryCapsule(rig.root)
-  expect(await capsule.beginResume(undefined, 'gone-run', now, true)).toHaveLength(1)
+  if (mode !== 'always') {
+    expect(await capsule.beginResume(undefined, 'gone-run', now, true)).toHaveLength(1)
+  }
   // Replacing the test host does not kill the old host's in-process lease timer.
   await rig.host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
   now += 1
   rig.crashRestartHostProcess()
-  if (failFirstReclaim) {
+  if (mode === 'once') {
     const real = AgentSessionRecoveryCapsule.prototype.reclaimResumes
     vi.spyOn(AgentSessionRecoveryCapsule.prototype, 'reclaimResumes')
       .mockRejectedValueOnce(new Error('busy'))
       .mockImplementation(function (this: AgentSessionRecoveryCapsule, ...args) {
         return real.apply(this, args)
       })
+  }
+  if (mode === 'always') {
+    vi.spyOn(AgentSessionRecoveryCapsule.prototype, 'reclaimResumes').mockRejectedValue(
+      new Error('busy')
+    )
   }
   rig.dispatch.mockImplementationOnce(async () => acceptedDispatch())
   const result = await continueStructuredAgentSessionsAtLaunch({
@@ -60,9 +67,13 @@ async function abandonedLaunch(failFirstReclaim: boolean) {
 }
 
 it('takes a chat whose only offer a gone run left reserved', async () => {
-  await abandonedLaunch(false)
+  await abandonedLaunch('none')
 })
 
 it('still takes it when the first reclaim on the launch path fails', async () => {
-  await abandonedLaunch(true)
+  await abandonedLaunch('once')
+})
+
+it('continues a readable pending cut when reclaim fails throughout the launch', async () => {
+  await abandonedLaunch('always')
 })

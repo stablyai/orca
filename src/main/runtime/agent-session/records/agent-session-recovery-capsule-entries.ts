@@ -169,7 +169,7 @@ export function settledFailureRecord(
 export function normalizeState(
   state: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
   now: number,
-  activeOperations: ReadonlySet<string>
+  activeOperations: { has: (operationId: string) => boolean }
 ): Pick<RecoveryCapsuleState, 'entries' | 'failed'> {
   const bySession = new Map<string, RecoveryEntry>()
   for (const entry of state.entries) {
@@ -193,8 +193,9 @@ export function normalizeState(
     bySession.set(normalized.marker.sessionId, normalized)
   }
   const failed: AgentSessionResumeFailureRecord[] = []
+  const seenFailures = new Set<string>()
   for (const failure of state.failed) {
-    if (failed.some((kept) => kept.marker.sessionId === failure.marker.sessionId)) {
+    if (seenFailures.has(failure.marker.sessionId)) {
       throw new Error('agent_session_recovery_capsule_duplicate_session')
     }
     const entry = bySession.get(failure.marker.sessionId)
@@ -206,6 +207,7 @@ export function normalizeState(
       // Failed retries stay failures after rollback/lease expiry; resume-all must not silently run them again.
       bySession.delete(failure.marker.sessionId)
     }
+    seenFailures.add(failure.marker.sessionId)
     failed.push(failure)
   }
   return { entries: [...bySession.values()], failed }

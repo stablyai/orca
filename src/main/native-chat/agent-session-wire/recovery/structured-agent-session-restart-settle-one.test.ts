@@ -67,10 +67,14 @@ describe('settling each chat as its outcome is known', () => {
     async (writeFails) => {
       await capsule.record([offer('a'), offer('b'), offer('c')], NOW)
       const reserved = await capsule.beginResume(undefined, 'pass', NOW, true)
-      if (writeFails) {
-        vi.spyOn(capsule, 'completeResume').mockRejectedValueOnce(new Error('write failed'))
-        vi.spyOn(capsule, 'failResume').mockRejectedValueOnce(new Error('write failed'))
-      }
+      let failWrites = writeFails
+      const settle = capsule.settleResume.bind(capsule)
+      vi.spyOn(capsule, 'settleResume').mockImplementation(async (...args) => {
+        if (failWrites) {
+          throw new Error('write failed')
+        }
+        await settle(...args)
+      })
       const markers = new Map(reserved.map((entry) => [entry.sessionId, entry]))
       const ledger = failures()
       const held = Promise.withResolvers<ContinuationSubmission>()
@@ -114,6 +118,7 @@ describe('settling each chat as its outcome is known', () => {
       if (writeFails) {
         expect(await capsule.listFailed(NOW)).toEqual([])
       }
+      failWrites = false
       await ledger.flushUnwritten()
       expect((await capsule.listFailed(NOW)).map((f) => f.marker.sessionId)).toEqual(['c'])
       // B is done (no longer offered); C can be retried by name; A still belongs to the pass.
@@ -174,3 +179,63 @@ describe('restart reservation custody', () => {
     expect((await capsule.list(NOW)).map((m) => m.sessionId)).toEqual(['gone'])
   })
 })
+
+it('keeps the original outcome and reservation across a failed write, its lease expiry, and retry', async () => {
+  const cut = offer('a')
+  await capsule.record([cut], NOW)
+  const release = capsule.holdResume('pass')
+  await capsule.beginResume(['a'], 'pass', NOW)
+  const refusal = {
+    code: 'agent_session_journal_unreadable',
+    details: { reason: 'journalCorrupt' }
+  } as const
+  const ledger = failures()
+  const settle = vi.spyOn(capsule, 'settleResume').mockRejectedValue(new Error('write failed'))
+  await ledger.settleOne(
+    'pass',
+    { sessionId: 'a', outcome: 'refused', reason: refusal.code, refusal },
+    { marker: cut, latestPrompt: 'Original request' }
+  )
+  release()
+  const expiredAt = NOW + 11 * 60_000
+  expect(await capsule.list(expiredAt)).toEqual([])
+  expect(await capsule.beginResume(['a'], 'duplicate', expiredAt)).toEqual([])
+  const afterCrash = new AgentSessionRecoveryCapsule(directory)
+  expect((await afterCrash.list(expiredAt)).map((entry) => entry.sessionId)).toEqual(['a'])
+  settle.mockRestore()
+  await ledger.flushUnwritten()
+  expect(await capsule.listFailed(expiredAt)).toMatchObject([
+    {
+      marker: { sessionId: 'a' },
+      reason: refusal.code,
+      details: refusal.details,
+      latestPrompt: 'Original request'
+    }
+  ])
+})
+
+it.each(['immediate', 'batch'] as const)(
+  'leaves newer-journal refusal available to unnamed Resume after %s settlement',
+  async (path) => {
+    const offered = offer('newer')
+    const refusal = {
+      code: 'agent_session_journal_unreadable',
+      details: { reason: 'journalWrittenByNewerOrca' }
+    } as const
+    await capsule.record([offered], NOW)
+    await capsule.beginResume(undefined, 'pass', NOW)
+    const ledger = failures()
+    const outcome = { sessionId: 'newer', outcome: 'refused' as const, reason: refusal.code }
+    await (path === 'immediate'
+      ? ledger.settleOne('pass', { ...outcome, refusal }, { marker: offered, latestPrompt: '' })
+      : ledger.settle('pass', [{ ...outcome, details: refusal.details }], {
+          candidates: [],
+          markers: new Map([['newer', offered]]),
+          reported: new Set()
+        }))
+    expect(await capsule.listFailed(NOW)).toEqual([])
+    expect(
+      (await capsule.beginResume(undefined, 'new-build', NOW)).map((row) => row.sessionId)
+    ).toEqual(['newer'])
+  }
+)

@@ -129,7 +129,8 @@ export function withinAutomaticResumeWindow(
   now: number
 ): boolean {
   const age = now - marker.recordedAt
-  return age >= 0 && age <= AUTOMATIC_OFFER_MAX_AGE_MS
+  // A modest backward clock correction must not hide a genuinely recent cut.
+  return marker.recordedAt > 0 && Math.abs(age) <= AUTOMATIC_OFFER_MAX_AGE_MS
 }
 
 /** Older offers remain available to manual Resume. Takes only throttle sends for a chat. */
@@ -148,9 +149,9 @@ export function automaticallyContinuable(
   )
 }
 
-function ledgerWithTake(
+export function ledgerWithTakes(
   ledger: AutomaticRestartLedger,
-  marker: AgentSessionResumeMarker,
+  markers: readonly AgentSessionResumeMarker[],
   now: number
 ): AutomaticRestartLedger {
   const taken: AutomaticRestartLedger['taken'] = {}
@@ -160,20 +161,11 @@ function ledgerWithTake(
       taken[sessionId] = kept
     }
   }
-  taken[marker.sessionId] = [...(taken[marker.sessionId] ?? []), { at: now, work: cutOf(marker) }]
-  return { ...ledger, taken }
-}
-
-/** Count a send attempt under the capsule lock; preserve an unreadable ledger. */
-export async function recordAutomaticTake(
-  capsulePath: string,
-  marker: AgentSessionResumeMarker,
-  now: number
-): Promise<void> {
-  const ledger = await readAutomaticReservationLedger(capsulePath)
-  if (ledger) {
-    await writeAutomaticRestartLedger(capsulePath, ledgerWithTake(ledger, marker, now))
+  for (const marker of markers) {
+    const entries = (taken[marker.sessionId] ??= [])
+    entries.push({ at: now, work: cutOf(marker) })
   }
+  return { ...ledger, taken }
 }
 
 /** A crash cut is read again while its chat stays held, giving the same offer; a dismissed one stays gone. */
@@ -194,8 +186,8 @@ export async function recordDismissedOffers(
   if (!ledger) {
     return
   }
-  const keys = markers.map(offerKey)
-  const kept = ledger.dismissed.filter((key) => !keys.includes(key))
+  const keys = new Set(markers.map(offerKey))
+  const kept = ledger.dismissed.filter((key) => !keys.has(key))
   await writeAutomaticRestartLedger(capsulePath, {
     ...ledger,
     dismissed: [...kept, ...keys].slice(-DISMISSED_LIMIT)

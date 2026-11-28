@@ -11,14 +11,14 @@ export function unstartedRestartRefusals(
   continued: readonly StructuredAgentSessionContinuationOutcome[]
 ): StructuredAgentSessionContinuationOutcome[] {
   const refused: StructuredAgentSessionContinuationOutcome[] = []
-  for (const outcome of resumed) {
-    const reported = (entry: StructuredAgentSessionContinuationOutcome) =>
-      entry.sessionId === outcome.sessionId
-    if (outcome.outcome !== 'resumed' && !continued.some(reported) && !refused.some(reported)) {
+  const seen = new Set(continued.map(({ sessionId }) => sessionId))
+  for (const { sessionId, outcome, reason } of resumed) {
+    if (outcome !== 'resumed' && !seen.has(sessionId)) {
+      seen.add(sessionId)
       refused.push({
-        sessionId: outcome.sessionId,
+        sessionId,
         outcome: 'refused',
-        reason: outcome.reason ?? 'agent_session_resume_refused'
+        reason: reason ?? 'agent_session_resume_refused'
       })
     }
   }
@@ -34,18 +34,14 @@ export async function remainingRestartRows(
   sessions?: StructuredAgentSessionResumeCandidate[]
   failed?: StructuredAgentSessionResumeFailure[]
 }> {
-  let sessions: StructuredAgentSessionResumeCandidate[] | undefined
-  let failed: StructuredAgentSessionResumeFailure[] | undefined
-  try {
-    sessions = await list()
-    failed = await listFailures()
-  } catch {
+  const [sessions, failed] = await Promise.allSettled([list(), listFailures()])
+  if (sessions.status === 'rejected' || failed.status === 'rejected') {
     logger.warn('refreshing restart offers after an action failed', {
       scope: 'restart-offer-refresh'
     })
   }
   return {
-    ...(sessions === undefined ? {} : { sessions }),
-    ...(failed === undefined ? {} : { failed })
+    ...(sessions.status === 'fulfilled' ? { sessions: sessions.value } : {}),
+    ...(failed.status === 'fulfilled' ? { failed: failed.value } : {})
   }
 }

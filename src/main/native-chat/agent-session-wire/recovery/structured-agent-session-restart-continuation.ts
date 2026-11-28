@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   refusedBy,
+  RestartContinuationSupersededError,
   settledVerdict,
   type ContinuationSubmission
 } from './structured-agent-session-continuation-verdict'
@@ -55,15 +56,18 @@ export type StructuredAgentSessionContinuationHost = {
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   awaitSendSettlement: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendDispatched: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   logger: StructuredAgentSessionLogger
   now: () => number
@@ -74,7 +78,8 @@ export type StructuredAgentSessionContinuationHost = {
 /** Bind serialized acceptance checks, settlement waits and attribution notes to the host. */
 export function continuationDeps(
   host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
-  stillWanted: () => Promise<boolean>
+  stillWanted: () => Promise<boolean>,
+  signal?: AbortSignal
 ): StructuredAgentSessionContinuationDeps {
   return {
     currentFence: host.conversationFence,
@@ -83,25 +88,25 @@ export function continuationDeps(
         ...input,
         continuation: true,
         beforeRun: async () => {
-          if (!(await stillWanted())) {
+          if (signal?.aborted || !(await stillWanted()) || signal?.aborted) {
             throw new RestartContinuationSupersededError()
           }
         }
       }),
     awaitSettlement: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
-        (await host.awaitSendSettlement(sessionId, clientMessageId))?.value
+        (await host.awaitSendSettlement(sessionId, clientMessageId, signal))?.value
       ),
     awaitHandedOver: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
-        (await host.awaitSendHandedOver(sessionId, clientMessageId))?.value
+        (await host.awaitSendHandedOver(sessionId, clientMessageId, signal))?.value
       ),
     awaitDispatched: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
-        (await host.awaitSendDispatched(sessionId, clientMessageId))?.value
+        (await host.awaitSendDispatched(sessionId, clientMessageId, signal))?.value
       ),
     logger: host.logger,
-    note: restartNoteWriter(host),
+    note: restartNoteWriter(host, signal),
     liftRestartHold: async (sessionId) => {
       const session = host.sessions.get(sessionId)
       const fence = host.conversationFence(sessionId)
@@ -113,12 +118,13 @@ export function continuationDeps(
 }
 
 function restartNoteWriter(
-  host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>
+  host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>,
+  signal?: AbortSignal
 ): StructuredAgentSessionContinuationDeps['note'] {
   return async (sessionId, text, tone) => {
     const session = host.sessions.get(sessionId)
     const fence = host.conversationFence(sessionId)
-    if (!session || fence === null) {
+    if (signal?.aborted || !session || fence === null) {
       return
     }
     await session.journal.appendItem(
@@ -138,16 +144,6 @@ const OWNERSHIP_REFUSALS = new Set([
   'agent_session_ownership_unknown',
   'execution_owner_reconciling'
 ])
-
-export const RESTART_CONTINUATION_SUPERSEDED = 'agent_session_restart_work_superseded'
-
-/** Pre-dispatch proof that supersession delivered nothing. */
-export class RestartContinuationSupersededError extends AgentSessionPreDispatchError {
-  constructor() {
-    super(RESTART_CONTINUATION_SUPERSEDED)
-    this.name = 'RestartContinuationSupersededError'
-  }
-}
 
 export type StructuredAgentSessionContinuationDeps = {
   currentFence: (sessionId: string) => number | null
@@ -196,33 +192,31 @@ export async function startStructuredAgentSessionContinuation(
   marker: Pick<AgentSessionResumeMarker, 'activity'>,
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
-  let started: StartedStructuredAgentSessionContinuation
-  try {
-    started = await sendContinuation(deps, sessionId, marker, continuationId)
-  } catch (error) {
-    // Supersession is not failure and needs no chat note.
-    if (!(error instanceof RestartContinuationSupersededError) && !deps.answerAtAcceptance) {
-      await noteNotContinued(deps, sessionId, 'refused')
+  const started = await sendContinuation(deps, sessionId, marker, continuationId).catch(
+    async (error: unknown) => {
+      // Supersession is not failure and needs no chat note.
+      if (!(error instanceof RestartContinuationSupersededError) && !deps.answerAtAcceptance) {
+        await noteNotContinued(deps, sessionId, 'refused')
+      }
+      throw error
     }
-    throw error
-  }
+  )
   if ('done' in started) {
     if (!(deps.answerAtAcceptance && started.done.outcome === 'refused')) {
       await noteOutcome(deps, sessionId, started.done)
     }
     return started
   }
-  const { verdict } = started
   return {
     verdict: async () => {
-      const outcome = await verdict()
+      const outcome = await started.verdict()
       await noteOutcome(deps, sessionId, outcome)
       return outcome
     }
   }
 }
 
-async function noteOutcome(
+export async function noteOutcome(
   deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger' | 'liftRestartHold'>,
   sessionId: string,
   result: StructuredAgentSessionContinuationOutcome
@@ -286,8 +280,8 @@ async function sendContinuation(
   if (fence === null) {
     return { done: { sessionId, outcome: 'refused', reason: 'agent_session_not_attached' } }
   }
-  const { envelope, body } = await continuationEnvelopeOf(sessionId, fence, marker, continuationId)
-  const sent = await deps.send({ envelope, body }).catch((error: unknown) => {
+  const input = await continuationEnvelopeOf(sessionId, fence, marker, continuationId)
+  const sent = await deps.send(input).catch((error: unknown) => {
     if (error instanceof AgentSessionPreDispatchError) {
       throw error
     }
@@ -311,7 +305,7 @@ async function sendContinuation(
       }
     }
   }
-  const clientMessageId = envelope.clientOperationId
+  const clientMessageId = input.envelope.clientOperationId
   const handOver = () => deps.awaitHandedOver(sessionId, clientMessageId).catch(() => undefined)
   const settle = (handedOver: ContinuationSubmission | undefined) =>
     settledVerdict(deps, sessionId, clientMessageId, handedOver ?? sent.value?.submission)

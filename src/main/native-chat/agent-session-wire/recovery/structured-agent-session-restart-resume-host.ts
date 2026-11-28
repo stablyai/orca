@@ -7,10 +7,7 @@ import {
   createNewerOrcaChats,
   createStructuredAgentSessionRestartCandidateReaders
 } from './structured-agent-session-restart-candidates'
-import {
-  continuationFailureOutcome,
-  createStructuredAgentSessionRestartFailureLedger
-} from './structured-agent-session-restart-failure-ledger'
+import { createStructuredAgentSessionRestartFailureLedger } from './structured-agent-session-restart-failure-ledger'
 import { createStructuredAgentSessionRestartOperationQueue } from './structured-agent-session-restart-operation-queue'
 import { createStructuredAgentSessionRestartOfferRecords } from './structured-agent-session-restart-offer-records'
 import {
@@ -31,6 +28,7 @@ import {
   restartActionContinueOne,
   type RestartContinueOne
 } from './structured-agent-session-restart-continue-one'
+import { RestartContinuationSupersededError } from './structured-agent-session-continuation-verdict'
 import { restartContinuationId } from './structured-agent-session-restart-continuation-envelope'
 import { createRestartCustody } from './structured-agent-session-restart-custody'
 import { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
@@ -61,7 +59,6 @@ export function createStructuredAgentSessionRestartResume(
   const capsule = deps.recoveryCapsule
   const admission = new StructuredAgentSessionResumeAdmission()
   /** Offered prompts of reserved chats, for a failure filed as soon as its outcome is known. */
-  const prompts = new Map<string, string>()
   const enqueueRecoveryOperation = createStructuredAgentSessionRestartOperationQueue()
 
   const custody = createRestartCustody({
@@ -91,10 +88,11 @@ export function createStructuredAgentSessionRestartResume(
     enqueue: enqueueRecoveryOperation
   })
   const newerOrca = createNewerOrcaChats(() => deps.journalDatabase.readOnly)
-  const { derive, deriveAtSend } = createStructuredAgentSessionRestartCandidateReaders({
+  const { derive, stillResumable } = createStructuredAgentSessionRestartCandidateReaders({
     sessions,
     getRecord: deps.store.getRecord,
     adapter: deps.adapter,
+    logger: deps.logger,
     agents: deps.agents,
     movedOn: withdrawal.movedOn,
     savedByNewerOrca: newerOrca.has
@@ -127,6 +125,7 @@ export function createStructuredAgentSessionRestartResume(
     audience?: StructuredAgentSessionRestartAudience
   ): Promise<StructuredAgentSessionResumeCandidate[]> => {
     await custody.reclaim()
+    await failures.flushUnwritten()
     const markers = await readMarkers()
     // Inspection alone must not withdraw the offer.
     const { candidates, superseded } = await derive(markers, 'may-be-held')
@@ -146,8 +145,7 @@ export function createStructuredAgentSessionRestartResume(
       deps.store.getRecord(sessionId)
         ? structuredAgentSessionConversationFence(deps.store, sessionId)
         : null,
-    stillResumable: async (marker) =>
-      (await deriveAtSend([marker], 'may-be-held')).candidates.length === 1
+    stillResumable
   }
 
   /** Reserve then continue under the shared host-wide startup limit. */
@@ -158,9 +156,11 @@ export function createStructuredAgentSessionRestartResume(
     continueOne: RestartContinueOne,
     progress: ReturnType<typeof createRestartResumeProgress>,
     operationId: string,
-    automatic: boolean
+    automatic: boolean,
+    prompts: Map<string, string>,
+    reported: ReadonlySet<string>
   ) => {
-    await custody.reclaim(automatic)
+    await custody.reclaim()
     await failures.flushUnwritten()
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
@@ -186,11 +186,10 @@ export function createStructuredAgentSessionRestartResume(
       async () => (await capsule?.beginResume(eligibleIds, operationId, actionAt, automatic)) ?? []
     )
     const markersBySession = new Map(reserved.map((marker) => [marker.sessionId, marker]))
-    const candidates = (await derive(reserved, 'may-be-held')).candidates
-    candidates.forEach((candidate) => prompts.set(candidate.sessionId, candidate.latestPrompt))
-    // Only eligible chats were reserved, so these rows are already this audience's.
-    progress.reserved(eligibleIds, candidates)
     try {
+      const candidates = (await derive(reserved, 'may-be-held')).candidates
+      candidates.forEach((candidate) => prompts.set(candidate.sessionId, candidate.latestPrompt))
+      progress.reserved(eligibleIds, candidates)
       const outcomes = await resumeStructuredAgentSessionsFromRestart(
         {
           admission,
@@ -198,10 +197,10 @@ export function createStructuredAgentSessionRestartResume(
           onRefused: (sessionId) => progress.set(sessionId, 'refused'),
           consumeMarker: async (sessionId) => {
             const marker = markersBySession.get(sessionId)
-            return (
-              marker !== undefined &&
-              (await deriveAtSend([marker], 'may-be-held')).candidates.length === 1
-            )
+            if (marker && !(await stillResumable(marker))) {
+              throw new RestartContinuationSupersededError()
+            }
+            return marker !== undefined
           },
           resume: async (sessionId) => {
             const marker = markersBySession.get(sessionId)
@@ -215,16 +214,11 @@ export function createStructuredAgentSessionRestartResume(
       )
       return { outcomes, candidates, markers: markersBySession }
     } catch (error) {
-      if (capsule) {
-        await enqueueRecoveryOperation(() =>
-          capsule.rollbackResume(operationId, surfaces.now())
-        ).catch(() => {
-          deps.logger.warn('rolling back a restart offer reservation failed', {
-            scope: 'restart-offer-rollback',
-            operationId
-          })
-        })
-      }
+      await failures.settle(operationId, [], {
+        candidates: [],
+        markers: markersBySession,
+        reported
+      })
       throw error
     }
   }
@@ -237,6 +231,8 @@ export function createStructuredAgentSessionRestartResume(
   ) => {
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
     const operationId = randomUUID()
+    const prompts = new Map<string, string>()
+    const reported = new Set<string>()
     const releaseReservation = capsule?.holdResume(operationId)
     try {
       const continued: StructuredAgentSessionContinuationOutcome[] = []
@@ -245,12 +241,18 @@ export function createStructuredAgentSessionRestartResume(
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
       const continueOne = restartActionContinueOne({
         host: continuationHost,
-        automatic: automatic ? { custody, capStartCeiling: surfaces.capStartCeiling } : undefined,
+        automatic,
+        ...(automatic && surfaces.capStartCeiling
+          ? { capStartCeiling: surfaces.capStartCeiling }
+          : {}),
         settled: async (outcome, { operationId, marker }) => {
+          reported.add(outcome.sessionId)
           continued.push(outcome)
-          progress.verdict(outcome)
           const latestPrompt = prompts.get(marker.sessionId)
-          await failures.settleOne(operationId, outcome, { marker, latestPrompt })
+          prompts.delete(marker.sessionId)
+          const durable = failures.settleOne(operationId, outcome, { marker, latestPrompt })
+          progress.verdict(outcome)
+          await durable
         },
         verdicts
       })
@@ -261,7 +263,9 @@ export function createStructuredAgentSessionRestartResume(
         continueOne,
         progress,
         operationId,
-        automatic
+        automatic,
+        prompts,
+        reported
       )
       await Promise.all(verdicts)
       const resumed = action?.outcomes ?? []
@@ -269,14 +273,7 @@ export function createStructuredAgentSessionRestartResume(
         await failures.settle(operationId, resumed, {
           candidates: action.candidates,
           markers: action.markers,
-          failureAfterResume: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome ? continuationFailureOutcome(outcome.outcome) : null
-          },
-          failureReason: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome?.reason ?? outcome?.outcome ?? 'agent_session_continuation_unknown'
-          }
+          reported
         })
       }
       continued.push(...unstartedRestartRefusals(resumed, continued))

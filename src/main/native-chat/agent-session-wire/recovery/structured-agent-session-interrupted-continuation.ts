@@ -3,9 +3,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { RestartContinuationSupersededError } from './structured-agent-session-continuation-verdict'
 import {
   continuationDeps,
-  RestartContinuationSupersededError,
   startStructuredAgentSessionContinuation,
   type StructuredAgentSessionContinuationHost,
   type StructuredAgentSessionContinuationOutcome

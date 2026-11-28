@@ -89,7 +89,13 @@ export async function continueStructuredAgentSessionsAtLaunch(
       const cuts = [...gone].flatMap((sessionId) => {
         const replaced = deps.store.replacedRuntime(sessionId)
         return held.has(sessionId) && replaced?.runtime
-          ? [{ sessionId, crashedRuntime: replaced.runtime }]
+          ? [
+              {
+                sessionId,
+                crashedRuntime: replaced.runtime,
+                lastProvenAliveAt: replaced.lastProvenAliveAt
+              }
+            ]
           : []
       })
       if (cuts.length > 0) {
@@ -118,48 +124,63 @@ async function continueColdChats(
         !finished.has(sessionId) &&
         deps.store.replacedRuntime(sessionId)?.runtime !== undefined
     )
-  const offers = async () => [
-    ...(await deps.restartResume.list()),
-    ...(await deps.restartResume.listFailures())
-  ]
-  const offered = new Set((await offers()).map((offer) => offer.sessionId))
+  const offers = async () => {
+    const results = await Promise.allSettled([
+      deps.restartResume.list(),
+      deps.restartResume.listFailures()
+    ])
+    return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+  }
+  const before = await offers()
+  const offered = new Set(before.map((offer) => offer.sessionId))
   // Each chat's own owner says how its run ended: a crash, or a quit killed before it recorded its
   // offers (the chat is still held and has none). Recorded whatever the setting: with it off, the
   // person still gets the offer.
   const cuts = heldByLastRun.flatMap((sessionId) => {
     const replaced = deps.store.replacedRuntime(sessionId)
     return replaced?.runtime && (replaced.runtimeEnd === 'crash' || !offered.has(sessionId))
-      ? [{ sessionId, crashedRuntime: replaced.runtime }]
+      ? [
+          {
+            sessionId,
+            crashedRuntime: replaced.runtime,
+            lastProvenAliveAt: replaced.lastProvenAliveAt
+          }
+        ]
       : []
   })
   if (cuts.length > 0) {
-    await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt)
+    await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt).catch((error: unknown) => {
+      console.warn('[agent-session] recording crash offers at launch failed', error)
+    })
   }
-  // A crash offer is recorded by this start, so it is always newer than the run it read.
-  const since = await deps.previousRunStartedAt()
-  const cutByLastRun = async (continued: ReadonlySet<string> = new Set()) => {
-    const recorded = await offers()
-      .then((rows) =>
-        rows.flatMap((offer) =>
-          since === undefined || offer.recordedAt < since ? [] : [offer.sessionId]
-        )
-      )
-      .catch((error: unknown) => {
-        console.warn('[agent-session] reading restart offers after continuing failed', error)
-        return []
-      })
+  const since = await deps.previousRunStartedAt().catch(() => undefined)
+  const cutByLastRun = async (
+    continued: ReadonlySet<string> = new Set(),
+    after?: readonly StructuredAgentSessionResumeCandidate[]
+  ) => {
+    const recorded = [...before, ...(after ?? (await offers()))].flatMap((offer) =>
+      since === undefined || offer.recordedAt < since ? [] : [offer.sessionId]
+    )
     return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
   }
   if (!deps.resumeWorkOnRestart()) {
     return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
   }
   // The capsule uses offer age and the per-chat send rate to select this launch's attempts.
-  const answer = await deps.restartResume.continueAfterRestart(
-    undefined,
-    STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
-    undefined,
-    { automatic: true, onReserved }
-  )
+  const answer = await deps.restartResume
+    .continueAfterRestart(
+      undefined,
+      STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
+      undefined,
+      { automatic: true, onReserved }
+    )
+    .catch((error: unknown) => {
+      console.warn('[agent-session] continuing restart offers failed', error)
+      return undefined
+    })
+  if (!answer) {
+    return { continued: new Set(), automatic: true, cutByLastRun: await cutByLastRun() }
+  }
   const continued = new Set(
     answer.continued.flatMap((outcome) =>
       outcome.outcome === 'continued' ? [outcome.sessionId] : []
@@ -171,7 +192,8 @@ async function continueColdChats(
       outcome.outcome === 'refused' ? [] : [outcome.sessionId]
     )
   )
-  return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff) }
+  const after = answer.sessions && answer.failed && [...answer.sessions, ...answer.failed]
+  return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff, after) }
 }
 
 /** What an installed host continues with; no host means nothing to continue this start. */

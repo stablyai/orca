@@ -1,12 +1,16 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   marker,
   NOW,
-  SESSION
+  record,
+  SESSION,
+  turnItem
 } from '../../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
+import * as durableWrite from '../../../filesystem/durable-file-write'
+import { crashCutResumeMarker } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import { parseState } from './agent-session-recovery-capsule-entries'
 import {
@@ -35,23 +39,17 @@ const MINUTE = 60_000
 const GONE = Number.POSITIVE_INFINITY
 const reserved = (markers: readonly { sessionId: string }[]) => markers.map((m) => m.sessionId)
 
-/** One launch: reclaim what a gone run reserved, take what the ledger allows and, unless the run
- *  dies first, send each (a take is counted at its send). */
-async function launch(startedAt: number, operationId: string, sends = true) {
+/** One launch reclaims abandoned rows and counts the selected reservations as one batch. */
+async function launch(startedAt: number, operationId: string) {
   await capsule.reclaimResumes(startedAt, GONE)
   const taken = await capsule.beginResume(undefined, operationId, startedAt, true)
-  if (sends) {
-    for (const offer of taken) {
-      await capsule.recordAutomaticTake(offer, startedAt)
-    }
-  }
   return reserved(taken)
 }
 
 describe('automatic restart continuation across a crash loop', () => {
   it('retries a cut after a queued reservation and a crash before send admission', async () => {
     await capsule.record([marker()], NOW)
-    expect(await launch(NOW + MINUTE, 'launch-a', false)).toEqual([SESSION])
+    expect(await launch(NOW + MINUTE, 'launch-a')).toEqual([SESSION])
     // B counts toward the rate before admission, then crashes before the send reaches the agent.
     expect(await launch(NOW + 2 * MINUTE, 'launch-b')).toEqual([SESSION])
     expect(await launch(NOW + 3 * MINUTE, 'launch-c')).toEqual([SESSION])
@@ -146,6 +144,62 @@ describe('automatic restart continuation across a crash loop', () => {
     expect(reserved(await capsule.beginResume([SESSION], 'manual', boundary + 1))).toEqual([
       SESSION
     ])
+  })
+
+  it('uses the replaced lease timestamp even when recovering an old unrecorded crash now', async () => {
+    const turn = { ...turnItem('crash', 'interrupted'), recovered: true, recoveredAt: NOW }
+    const cut = {
+      turn,
+      recovered: [turn],
+      cursor: { epoch: 'epoch', sequence: 1 },
+      movedOn: false
+    }
+    const age = (sessionId: string, lastProvenAliveAt?: number) =>
+      crashCutResumeMarker({
+        sessionId,
+        cut,
+        record: record(),
+        settledSince: NOW,
+        crashedRuntime: 'crashed-runtime',
+        lastProvenAliveAt
+      })
+    const markers = [
+      age('offline', NOW - 60 * MINUTE),
+      age('unknown'),
+      age('clock-went-back', NOW + MINUTE),
+      age('far-future', NOW + 31 * MINUTE)
+    ].filter((cut) => cut !== null)
+    expect(markers.map(({ recordedAt }) => recordedAt)).toEqual([
+      NOW - 60 * MINUTE,
+      0,
+      NOW + MINUTE,
+      NOW + 31 * MINUTE
+    ])
+    await capsule.record(markers, NOW)
+    expect(await launch(NOW, 'launch-a')).toEqual(['clock-went-back'])
+    expect(reserved(await capsule.beginResume(undefined, 'manual', NOW))).toEqual([
+      'offline',
+      'unknown',
+      'far-future'
+    ])
+  })
+
+  it('writes the rate ledger once for a multi-chat reservation and never for an empty pass', async () => {
+    const markers = Array.from({ length: 20 }, (_, index) => marker({ sessionId: `chat-${index}` }))
+    await capsule.record(markers, NOW)
+    const writes = vi.spyOn(durableWrite, 'renameDurable')
+    try {
+      expect(await launch(NOW, 'launch-a')).toEqual(reserved(markers))
+      const file = join(directory, 'agent-session-recovery-automatic.json')
+      expect(writes.mock.calls.filter(([, target]) => target === file)).toHaveLength(1)
+      expect(Object.keys((await readAutomaticReservationLedger(file))?.taken ?? {})).toHaveLength(
+        20
+      )
+      expect(await capsule.beginResume(undefined, 'empty', NOW, true)).toEqual([])
+      expect(writes.mock.calls.filter(([, target]) => target === file)).toHaveLength(1)
+    } finally {
+      writes.mockRestore()
+    }
   })
 
   it('never takes a chat waiting on a person or whose agent may still run', async () => {

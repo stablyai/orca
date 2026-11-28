@@ -23,10 +23,7 @@ export type StructuredAgentSessionRestartWitnesses = {
   stopped: (sessionId: string) => void
   record: () => Promise<void>
   /** After a crash: open each chat the dead run held (which settles it) and record what it cut. */
-  recordCrashCuts: (
-    cuts: readonly { sessionId: string; crashedRuntime: string }[],
-    settledSince: number
-  ) => Promise<number>
+  recordCrashCuts: StructuredAgentSessionRestartResume['adoptCrashCuts']
   cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf'>
   /** Explicit actions supersede unwritten witnesses only for readable agents in their audience. */
   clear: (audience?: (agent: string) => boolean) => void
@@ -69,7 +66,11 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
     }
   }
   const crashCutOf = async (
-    { sessionId, crashedRuntime }: { sessionId: string; crashedRuntime: string },
+    {
+      sessionId,
+      crashedRuntime,
+      lastProvenAliveAt
+    }: Parameters<StructuredAgentSessionRestartWitnesses['recordCrashCuts']>[0][number],
     settledSince: number
   ): Promise<AgentSessionResumeMarker | null> => {
     const readable = (await deps.open(sessionId)).readable
@@ -83,7 +84,8 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
       cut: await journal.reads.restartCut(),
       record,
       crashedRuntime,
-      settledSince
+      settledSince,
+      lastProvenAliveAt
     })
   }
   // Every chat's offered cut, from one read of the capsule.

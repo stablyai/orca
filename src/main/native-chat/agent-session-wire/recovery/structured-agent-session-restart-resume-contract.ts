@@ -42,7 +42,11 @@ export type StructuredAgentSessionRestartResume = {
   ) => Promise<StructuredAgentSessionResumeFailure[]>
   /** Record the offers a crash left in these chats, read from what this start's settlement wrote. */
   adoptCrashCuts: (
-    cuts: readonly { sessionId: string; crashedRuntime: string }[],
+    cuts: readonly {
+      sessionId: string
+      crashedRuntime: string
+      lastProvenAliveAt?: number
+    }[],
     settledSince: number
   ) => Promise<number>
   /** Every chat's offered cut, from one read of the offers. */

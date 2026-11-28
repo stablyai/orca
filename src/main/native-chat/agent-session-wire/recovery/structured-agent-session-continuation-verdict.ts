@@ -4,7 +4,18 @@ import {
   readAgentSessionFailureFact,
   type UnreadAgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import type { StructuredAgentSessionContinuationOutcome } from './structured-agent-session-restart-continuation'
+
+export const RESTART_CONTINUATION_SUPERSEDED = 'agent_session_restart_work_superseded'
+
+/** Pre-dispatch proof that supersession delivered nothing. */
+export class RestartContinuationSupersededError extends AgentSessionPreDispatchError {
+  constructor() {
+    super(RESTART_CONTINUATION_SUPERSEDED)
+    this.name = 'RestartContinuationSupersededError'
+  }
+}
 
 export type ContinuationSubmission = {
   dispatchState?: string

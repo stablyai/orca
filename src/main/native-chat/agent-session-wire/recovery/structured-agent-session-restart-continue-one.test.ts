@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { marker } from './testing/structured-agent-session-restart-resume.test-fixture'
 import {
   RESTART_CONTINUATION_START_CEILING_MS,
@@ -82,3 +82,55 @@ describe('a restart continuation whose agent start hangs', () => {
     expect(notes.some((text) => text.includes("couldn't continue"))).toBe(true)
   })
 })
+
+it.each(['handover', 'answer'] as const)(
+  'bounds the automatic %s wait and releases the startup slot',
+  async (phase) => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const reached = Promise.withResolvers<void>()
+    const never = Promise.withResolvers<ContinuationSubmission>()
+    const wait = () => {
+      reached.resolve()
+      return never.promise
+    }
+    const refused: StructuredAgentSessionContinuationOutcome[] = []
+    const onTimeout = vi.fn()
+    const release = vi.fn()
+    const verdicts: Promise<void>[] = []
+    const provider = deps(
+      phase === 'handover' ? wait : async () => ({ dispatchState: 'pending' }),
+      []
+    )
+    if (phase === 'answer') {
+      provider.awaitSettlement = wait
+    }
+    const continueOne = restartContinueOne({
+      deps: () => provider,
+      automatic: true,
+      capStartCeiling: () => release,
+      settled: async (outcome) => {
+        refused.push(outcome)
+      },
+      onTimeout,
+      verdicts
+    })
+    try {
+      const started = continueOne(marker({ sessionId: 'silent' }), 'continuation', 'launch')
+      await reached.promise
+      if (phase === 'answer') {
+        await started
+        expect(release).toHaveBeenCalledTimes(1)
+      }
+      controller.abort()
+      await started
+      await Promise.all(verdicts)
+      expect(release).toHaveBeenCalledTimes(1)
+      expect(timeout).toHaveBeenCalledWith(RESTART_CONTINUATION_START_CEILING_MS)
+      expect(onTimeout).toHaveBeenCalledExactlyOnceWith('silent', 'continuation')
+      expect(refused).toEqual([{ sessionId: 'silent', outcome: 'unknown' }])
+    } finally {
+      timeout.mockRestore()
+    }
+  }
+)

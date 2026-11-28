@@ -67,7 +67,8 @@ export type StructuredAgentSessionResumeSetInput = {
   getRecord: (sessionId: string) => AgentSessionRecord | null
   supportsRecord: (record: AgentSessionRecord) => boolean
   latestPrompt: (sessionId: string) => string | Promise<string>
-  movedOn: (marker: AgentSessionResumeMarker) => boolean | Promise<boolean>
+  /** Undefined when a journal could not be read. Keep its marker for a later read. */
+  movedOn: (marker: AgentSessionResumeMarker) => boolean | undefined | Promise<boolean | undefined>
   savedByNewerOrca: (sessionId: string) => boolean
   /** may-be-held relaxes ownership only, preserving all other eligibility checks. */
   leaseState?: 'must-be-released' | 'may-be-held'
@@ -100,12 +101,13 @@ export async function structuredAgentSessionResumableSet(
       superseded.push(marker)
       continue
     }
-    if (await input.movedOn(marker)) {
+    const movedOn = await input.movedOn(marker)
+    if (movedOn) {
       superseded.push(marker)
       continue
     }
     // Preserve newer-chat offers for a build that can act on them.
-    if (input.savedByNewerOrca(marker.sessionId)) {
+    if (movedOn === undefined || input.savedByNewerOrca(marker.sessionId)) {
       continue
     }
     const model = normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)

@@ -92,6 +92,7 @@ export function crashCutResumeMarker(input: {
   cut: JournalRestartCut
   record: Pick<AgentSessionRecord, 'providerHandleChain' | 'providerContextBoundary'>
   crashedRuntime: string
+  lastProvenAliveAt?: number
   /** Only what settlement wrote since then counts: an older crash's rows were offered by its start. */
   settledSince: number
 }): AgentSessionResumeMarker | null {
@@ -122,7 +123,8 @@ export function crashCutResumeMarker(input: {
     sessionId: input.sessionId,
     work: { kind: 'turn', id: turn.turnId },
     latestUserItemId: turn.userItemId ?? null,
-    recordedAt: Math.max(...settled.map((item) => item.recoveredAt ?? 0)),
+    // Reconciliation can run hours later. Unknown crash age is manual-only.
+    recordedAt: input.lastProvenAliveAt ?? 0,
     // Settlement stamps the cut with how its run ended: a quit killed mid-teardown reads as a quit.
     trigger:
       settled.flatMap(

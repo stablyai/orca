@@ -40,4 +40,39 @@ describe('continueStructuredAgentSessionsAtLaunch', () => {
     expect(settled.automatic).toBe(true)
     expect([...settled.cutByLastRun]).toEqual(['cut-chat'])
   })
+  it('preserves a listed cut and the crashed owner when adoption and continuation fail', async () => {
+    const { launch, continueAfterRestart } = deps(true)
+    const cut = {
+      sessionId: 'listed-cut',
+      workspaceId: 'work',
+      agent: 'codex' as const,
+      work: { kind: 'turn' as const, id: 'turn' },
+      trigger: 'quit' as const,
+      recordedAt: launch.startedAt - 1,
+      latestPrompt: '',
+      executionHostId: 'local' as const,
+      workspaceKind: 'git-worktree' as const
+    }
+    const adopt = vi.fn().mockRejectedValue(new Error('capsule busy'))
+    launch.restartResume.adoptCrashCuts = adopt
+    launch.restartResume.list = vi
+      .fn()
+      .mockResolvedValueOnce([cut])
+      .mockRejectedValue(new Error('capsule busy'))
+    launch.restartResume.listFailures = vi.fn().mockRejectedValue(new Error('capsule busy'))
+    launch.store.replacedRuntime = () => ({
+      runtime: 'last-run',
+      fence: 1,
+      runtimeEnd: 'crash',
+      lastProvenAliveAt: 1_100
+    })
+    continueAfterRestart.mockRejectedValueOnce(new Error('capsule busy'))
+    const result = await continueStructuredAgentSessionsAtLaunch(launch)
+    expect(result.cutByLastRun).toEqual(new Set(['cut-chat', 'listed-cut']))
+    expect(adopt).toHaveBeenCalledExactlyOnceWith(
+      [{ sessionId: 'cut-chat', crashedRuntime: 'last-run', lastProvenAliveAt: 1_100 }],
+      launch.startedAt
+    )
+    expect(continueAfterRestart).toHaveBeenCalledTimes(1)
+  })
 })

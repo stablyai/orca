@@ -6,8 +6,14 @@ import {
   agentSessionRefusalFromReference
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { verdictOf } from './structured-agent-session-continuation-verdict'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import {
   continuationDeps,
+  noteOutcome,
   startStructuredAgentSessionContinuation,
   type StructuredAgentSessionContinuationHost,
   type StructuredAgentSessionContinuationDeps,
@@ -26,7 +32,12 @@ export type RestartContinueOne = (
 ) => Promise<void>
 
 export function restartContinueOne(input: {
-  deps: (marker: AgentSessionResumeMarker) => StructuredAgentSessionContinuationDeps
+  deps: (
+    marker: AgentSessionResumeMarker,
+    signal?: AbortSignal
+  ) => StructuredAgentSessionContinuationDeps
+  automatic?: boolean
+  onTimeout?: (sessionId: string, continuationId: string) => void
   /** Set for automatic actions: caps the start this continuation's own send causes. */
   capStartCeiling?: (sessionId: string, startedFor: string, ceilingMs: number) => () => void
   /** Each chat's outcome as soon as it is known. */
@@ -45,12 +56,25 @@ export function restartContinueOne(input: {
       continuationId,
       RESTART_CONTINUATION_START_CEILING_MS
     )
-    const started = await startStructuredAgentSessionContinuation(
-      input.deps(marker),
+    const signal = input.automatic
+      ? AbortSignal.timeout(RESTART_CONTINUATION_START_CEILING_MS)
+      : undefined
+    const unknown = { sessionId: marker.sessionId, outcome: 'unknown' as const }
+    const bounded = <T>(work: Promise<T>, fallback: T) =>
+      waitForPromiseWithSignal(work, signal).catch((error: unknown) => {
+        if (!isAbortSignalReason(signal, error)) {
+          throw error
+        }
+        input.onTimeout?.(marker.sessionId, continuationId)
+        return fallback
+      })
+    const starting = startStructuredAgentSessionContinuation(
+      input.deps(marker, signal),
       marker.sessionId,
       marker,
       continuationId
-    ).finally(() => release?.())
+    )
+    const started = await bounded(starting, { done: unknown }).finally(() => release?.())
     if ('done' in started) {
       await settled(started.done)
       const { outcome, reason, refusal } = started.done
@@ -62,36 +86,34 @@ export function restartContinueOne(input: {
       }
       return
     }
-    input.verdicts.push(started.verdict().then(settled))
+    input.verdicts.push(bounded(started.verdict(), unknown).then(settled))
   }
 }
 
-/** Automatic actions count toward the send rate just before admission and cap their agent starts. */
+/** Automatic actions cap their own start and the wait for a provider answer. */
 export function restartActionContinueOne(input: {
   host: StructuredAgentSessionContinuationHost
-  automatic:
-    | {
-        custody: { take: (marker: AgentSessionResumeMarker) => Promise<void> }
-        capStartCeiling:
-          | ((sessionId: string, startedFor: string, ms: number) => () => void)
-          | undefined
-      }
-    | undefined
+  automatic: boolean
+  capStartCeiling?: (sessionId: string, startedFor: string, ms: number) => () => void
   settled: Parameters<typeof restartContinueOne>[0]['settled']
   verdicts: Promise<void>[]
 }): RestartContinueOne {
-  const { host, automatic } = input
   return restartContinueOne({
-    deps: (marker) =>
-      continuationDeps(host, async () => {
-        const wanted = await host.stillResumable(marker)
-        if (wanted && automatic) {
-          await automatic.custody.take(marker)
-        }
-        return wanted
-      }),
-    ...(automatic?.capStartCeiling ? { capStartCeiling: automatic.capStartCeiling } : {}),
-    settled: input.settled,
-    verdicts: input.verdicts
+    ...input,
+    onTimeout: (sessionId, continuationId) => {
+      const deps = continuationDeps(input.host, () => Promise.resolve(false))
+      // The send still owns its journal work. Observe a late acceptance without cancelling it.
+      void deps
+        .awaitDispatched(sessionId, continuationId)
+        .catch(() => undefined)
+        .then((submission) => {
+          const outcome = verdictOf(sessionId, submission)
+          if (outcome.outcome === 'continued') {
+            return noteOutcome(deps, sessionId, outcome)
+          }
+        })
+    },
+    deps: (marker, signal) =>
+      continuationDeps(input.host, () => input.host.stillResumable(marker), signal)
   })
 }

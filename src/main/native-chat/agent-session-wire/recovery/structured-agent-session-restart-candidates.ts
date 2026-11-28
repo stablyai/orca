@@ -4,6 +4,9 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
+import { STRUCTURED_AGENT_SESSION_RESUME_NOT_ELIGIBLE } from './structured-agent-session-restart-resume-runner'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -33,6 +36,7 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
   sessions: ReadonlyMap<string, StructuredAgentSessionRestartJournalSource>
   getRecord: (sessionId: string) => AgentSessionRecord | null
   adapter: StructuredAgentSessionAdapter
+  logger: StructuredAgentSessionLogger
   agents: Pick<StructuredAgentRegistry, 'definition'>
   movedOn: (marker: AgentSessionResumeMarker) => Promise<boolean>
   savedByNewerOrca: (sessionId: string) => boolean
@@ -43,13 +47,19 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
       markers: await withoutKeptRunningChats(markers, deps.getRecord),
       getRecord: deps.getRecord,
       supportsRecord: (record) => hostCanStartRecord(deps, record),
-      movedOn: deps.movedOn,
+      movedOn: (marker) =>
+        deps.movedOn(marker).catch(() => {
+          deps.logger.warn('reading journal progress for restart failed', {
+            scope: 'restart-offer-progress',
+            sessionId: marker.sessionId
+          })
+          return undefined
+        }),
       savedByNewerOrca: deps.savedByNewerOrca,
       latestPrompt: (sessionId) => {
         const session = deps.sessions.get(sessionId)
-        return session
-          ? session.journal.reads.latestPrompt()
-          : (deps.getRecord(sessionId)?.lastTurn?.prompt ?? '')
+        const saved = deps.getRecord(sessionId)?.lastTurn?.prompt ?? ''
+        return session ? session.journal.reads.latestPrompt().catch(() => saved) : saved
       },
       leaseState
     })
@@ -96,14 +106,22 @@ export function createStructuredAgentSessionRestartCandidateReaders(
   deps: Parameters<typeof createStructuredAgentSessionRestartCandidateReader>[0]
 ): {
   derive: StructuredAgentSessionRestartCandidateReader
-  deriveAtSend: StructuredAgentSessionRestartCandidateReader
+  stillResumable: (marker: AgentSessionResumeMarker) => Promise<boolean>
 } {
+  const deriveAtSend = createStructuredAgentSessionRestartCandidateReader({
+    ...deps,
+    savedByNewerOrca: () => false
+  })
   return {
     derive: createStructuredAgentSessionRestartCandidateReader(deps),
-    deriveAtSend: createStructuredAgentSessionRestartCandidateReader({
-      ...deps,
-      savedByNewerOrca: () => false
-    })
+    stillResumable: async (marker) => {
+      const { candidates, superseded } = await deriveAtSend([marker], 'may-be-held')
+      if (candidates.length === 0 && superseded.length === 0) {
+        // An unreadable row is not proof its offer ended.
+        throw new AgentSessionPreDispatchError(STRUCTURED_AGENT_SESSION_RESUME_NOT_ELIGIBLE)
+      }
+      return candidates.length > 0
+    }
   }
 }
 
