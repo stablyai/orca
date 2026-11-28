@@ -14,7 +14,6 @@ export const COMPAT_FOLDERS = [
       'old-client-session-tabs-projection'
     ],
     importers: [
-      'src/main/persistence/terminal-topology/pane-admission/held-tab-pane-admission.ts',
       'src/main/runtime/session-tabs/layout/main-layout-session-tab-move.ts',
       'src/main/runtime/terminal/launch/mobile-terminal-chat-fork-create.ts',
       'src/main/runtime/terminal/surface/terminal-surface-index.ts'

@@ -7,7 +7,11 @@ import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../shared/brows
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { MoveTab } from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import {
+  CloseTab,
+  MoveTab
+} from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { TerminalCreateParams } from '../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import {
   asLoaded,
   build,
@@ -23,7 +27,13 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { admitPaneToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
+import {
+  admitPaneToSession,
+  type TerminalPaneAdmission
+} from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
+import { heldTabAdmission } from '../../../persistence/terminal-topology/pane-admission/held-tab-pane-admission'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { spawnInAdmittedPane } from '../../terminal/launch/runtime-pane-admission'
 import { projectSessionTabsForClient } from '../../rpc/methods/session-tabs/session-tabs-client-projection'
 import { translateProjectedSessionTabMove } from '../../rpc/methods/session-tabs/session-tab-browser-placement-projection'
 import { allocateTerminalPaneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -36,11 +46,7 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 type Sample = keyof typeof samples
 const leaf = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
 type Client = { kind: 'mobile' | 'runtime'; capabilities: RuntimeCapability[] }
-const PHONE_PAGE: Client = {
-  kind: 'mobile',
-  capabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
-}
-const NO_CHATS: Client = { kind: 'runtime', capabilities: [] }
+/** v1.4.280's desktop draws chats and other desktops' pages; no client is shown a Git graph tab. */
 const DESKTOP: Client = {
   kind: 'runtime',
   capabilities: [
@@ -48,6 +54,13 @@ const DESKTOP: Client = {
     STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
   ]
 }
+/** A client without browser.clientHost.v1 is not shown pages another desktop hosts. */
+const NO_CLIENT_PAGES: Client = {
+  kind: 'runtime',
+  capabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+}
+/** Nor, without agent-session.structured.v1, chats. */
+const NO_CHATS: Client = { kind: 'runtime', capabilities: [] }
 
 /** One group: a pinned split terminal, a pinned terminal, a Git graph, a page, a terminal, a page another desktop hosts, a chat. */
 function session(): WorkspaceLayoutModel {
@@ -174,7 +187,7 @@ function move(
 
 /** session.tabs.close as main runs it for a terminal row: the row, then main's pane or tab close. */
 async function close(model: WorkspaceLayoutModel, name: Sample) {
-  const { tabId } = samples[name].params
+  const { tabId } = CloseTab.parse(samples[name].params)
   const rows = heldRows(model, false).tabs
   const row =
     rows.find((candidate) => candidate.id === tabId) ??
@@ -217,28 +230,44 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
   }
 }
 
-/** terminal.create as main admits it: the sent ids when valid, then the pane admission. */
-function create(model: WorkspaceLayoutModel, name: Sample) {
-  const { tabId, leafId } = allocateTerminalPaneIdentity(samples[name].params)
-  const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, saveWorkspaceLayout(asLoaded(model)), {
-    type: 'createTerminalTab',
-    workspace: WS,
-    tabId,
-    leafId
-  })
-  const after = change.session
-    ? loadWorkspaceLayoutWithoutReport(
-        LOCAL_EXECUTION_HOST_ID,
-        change.session,
-        nameBasedLoadContext()
-      ).layout.workspaces[WS]
-    : undefined
-  const tab = after?.tabs.find((entry) => entry.id === tabId)
+/** terminal.create as main starts it: the sent ids when valid, then the pane admission before the spawn. */
+async function create(model: WorkspaceLayoutModel, name: Sample) {
+  const params = TerminalCreateParams.parse(samples[name].params)
+  const { tabId, leafId } = allocateTerminalPaneIdentity(params)
+  let session = saveWorkspaceLayout(asLoaded(model))
+  let written = false
+  const store = {
+    admitTerminalPane: async (admission: TerminalPaneAdmission) => {
+      const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, admission)
+      written = change.session !== null
+      session = change.session ?? session
+      return change.value
+    },
+    withdrawTerminalPane: async () => null
+  }
+  let reply: string
+  try {
+    await spawnInAdmittedPane(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create reads only the store's pane admission and withdrawal.
+      store as unknown as RuntimeStore,
+      { spawn: async () => ({ id: 'pty-1' }) },
+      { worktreeId: WS, tabId, leafId, cols: 80, rows: 24 }
+    )
+    reply = 'started'
+  } catch (error) {
+    reply = error instanceof Error ? error.message : String(error)
+  }
+  const after = loadWorkspaceLayoutWithoutReport(
+    LOCAL_EXECUTION_HOST_ID,
+    session,
+    nameBasedLoadContext()
+  ).layout.workspaces[WS]!
+  const tab = after.tabs.find((entry) => entry.id === tabId)
   return {
-    outcome: change.value,
-    written: change.session !== null,
+    reply,
+    written,
     panes: tab?.kind === 'terminal' ? tab.panes.root : undefined,
-    order: after?.groups[0]?.tabOrder
+    after
   }
 }
 
@@ -259,7 +288,7 @@ describe('v1.4.280 reorders from a client that sees only some tabs', () => {
       samples['reorder-past-hidden-tabs'].params.targetGroupId
     )
     expect(order(model)).toEqual(BEFORE)
-    expect(move(model, 'reorder-past-hidden-tabs', PHONE_PAGE)).toEqual({
+    expect(move(model, 'reorder-past-a-git-graph-tab', DESKTOP)).toEqual({
       order: [
         'tab-api',
         'tab-pinned',
@@ -270,7 +299,18 @@ describe('v1.4.280 reorders from a client that sees only some tabs', () => {
         'tab-chat'
       ]
     })
-    expect(move(model, 'reorder-chat-to-front-past-hidden-tabs', PHONE_PAGE)).toEqual({
+    expect(move(model, 'reorder-past-hidden-tabs', NO_CLIENT_PAGES)).toEqual({
+      order: [
+        'tab-api',
+        'tab-pinned',
+        'tab-graph',
+        'tab-shell',
+        'tab-docs',
+        'tab-shared',
+        'tab-chat'
+      ]
+    })
+    expect(move(model, 'reorder-chat-to-front-past-hidden-tabs', NO_CLIENT_PAGES)).toEqual({
       order: [
         'tab-api',
         'tab-pinned',
@@ -281,7 +321,6 @@ describe('v1.4.280 reorders from a client that sees only some tabs', () => {
         'tab-shell'
       ]
     })
-    // A client that draws no chats, nor other desktops' pages, sees neither; both keep their slots.
     expect(move(model, 'reorder-from-a-client-without-chats', NO_CHATS)).toEqual({
       order: [
         'tab-api',
@@ -301,7 +340,7 @@ describe('v1.4.280 reorders from a client that sees only some tabs', () => {
     ['reorder-repeating-a-tab', 'invalid_tab_order'],
     ['move-a-hidden-tab', 'tab_not_found']
   ] as const)('refuse %s with %s', (name, code) => {
-    expect(move(session(), name, PHONE_PAGE)).toEqual({ refused: code })
+    expect(move(session(), name, NO_CLIENT_PAGES)).toEqual({ refused: code })
   })
 })
 
@@ -378,41 +417,69 @@ describe('v1.4.280 terminal row closes', () => {
 })
 
 describe('v1.4.280 terminal creates naming their own tab and pane ids', () => {
-  it('start the pane main holds without writing', () => {
-    expect(create(session(), 'create-the-pane-main-holds')).toMatchObject({
-      outcome: 'exists',
+  it('start the pane main holds without writing', async () => {
+    expect(await create(session(), 'create-the-pane-main-holds')).toMatchObject({
+      reply: 'started',
       written: false
     })
   })
 
-  it('split a new pane into the tab main holds', () => {
-    expect(create(session(), 'create-a-new-pane-in-a-held-tab')).toEqual({
-      outcome: 'admitted',
-      written: true,
-      panes: {
-        type: 'split',
-        direction: 'vertical',
-        first: { type: 'leaf', leafId: leaf('a4') },
-        second: { type: 'leaf', leafId: leaf('b1') }
-      },
-      order: BEFORE
-    })
-  })
-
-  it('create a tab for ids main does not hold', () => {
-    const created = create(session(), 'create-a-new-tab')
+  it('create a tab for ids main does not hold', async () => {
+    const created = await create(session(), 'create-a-new-tab')
     expect(created).toMatchObject({
-      outcome: 'admitted',
+      reply: 'started',
       written: true,
       panes: { type: 'leaf', leafId: leaf('b2') }
     })
-    expect(created.order).toContain('tab-new')
+    expect(created.after.groups[0]!.tabOrder).toContain('tab-new')
   })
 
-  it('refuse a pane id another tab holds', () => {
-    expect(create(session(), 'create-a-pane-another-tab-holds')).toMatchObject({
-      outcome: 'invalid_params',
-      written: false
+  it.each([
+    // No v1.4.280 create adds a pane to a held tab (splits use terminal.split): it is a late restore or reopen.
+    ['create-a-pane-the-held-tab-lacks', 'terminal_pane_closed'],
+    ['create-a-pane-another-tab-holds', 'terminal_pane_closed']
+  ] as const)('refuse %s with %s and write nothing', async (name, code) => {
+    const before = session()
+    const created = await create(before, name)
+    expect(created).toMatchObject({ reply: code, written: false })
+    expect(created.after.tabs).toEqual(
+      loadWorkspaceLayoutWithoutReport(
+        LOCAL_EXECUTION_HOST_ID,
+        saveWorkspaceLayout(asLoaded(before)),
+        nameBasedLoadContext()
+      ).layout.workspaces[WS]!.tabs
+    )
+  })
+
+  it('start, not duplicate, a tab named by its tab id when that differs from its entity id', () => {
+    const model = session()
+    const workspace = model.workspaces[WS]!
+    const tabs = workspace.tabs.map((tab) =>
+      tab.id === 'tab-shell' ? { ...tab, entityId: 'shell-entity' } : tab
+    )
+    const renamed = { ...model, workspaces: { [WS]: { ...workspace, tabs } } }
+    expect(
+      heldTabAdmission(renamed, {
+        type: 'createTerminalTab',
+        workspace: WS,
+        tabId: 'tab-shell',
+        leafId: leaf('a4')
+      })
+    ).toBe('exists')
+  })
+
+  it('never bring back a pane the user closed while its create was in flight', async () => {
+    const ctx = testContext()
+    const closed = build(
+      ctx,
+      [{ type: 'closePane', workspace: WS, tabId: 'tab-api', leafId: leaf('a1') }],
+      session()
+    ).model
+    const created = await create(closed, 'create-a-pane-closed-in-flight')
+    expect(created).toMatchObject({
+      reply: 'terminal_pane_closed',
+      written: false,
+      panes: { type: 'leaf', leafId: leaf('a3') }
     })
   })
 })

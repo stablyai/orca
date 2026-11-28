@@ -1,6 +1,24 @@
 {
+  "reorder-past-a-git-graph-tab": {
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
+    "method": "session.tabs.move",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "tabId": "tab-docs",
+      "targetGroupId": "1a5387f9-46df-5b0c-807c-4cf31d90223e",
+      "kind": "reorder",
+      "tabOrder": [
+        "tab-api",
+        "tab-pinned",
+        "tab-shell",
+        "tab-docs",
+        "tab-shared",
+        "agent-session:session-1"
+      ]
+    }
+  },
   "reorder-past-hidden-tabs": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -11,7 +29,7 @@
     }
   },
   "reorder-chat-to-front-past-hidden-tabs": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -22,7 +40,7 @@
     }
   },
   "reorder-from-a-client-without-chats": {
-    "sender": "client without agent-session.structured.v1 or browser.clientHost.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -33,7 +51,7 @@
     }
   },
   "reorder-naming-a-hidden-tab": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -51,7 +69,7 @@
     }
   },
   "reorder-missing-a-shown-tab": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -62,7 +80,7 @@
     }
   },
   "reorder-repeating-a-tab": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -73,7 +91,7 @@
     }
   },
   "move-a-hidden-tab": {
-    "sender": "phone page without browser.clientHost.rows.v1 (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -84,7 +102,7 @@
     }
   },
   "drop-before-a-row-main-does-not-hold": {
-    "sender": "desktop (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -95,7 +113,7 @@
     }
   },
   "drop-past-the-end": {
-    "sender": "desktop (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -106,7 +124,7 @@
     }
   },
   "reorder-naming-a-row-main-does-not-hold": {
-    "sender": "desktop (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -125,7 +143,7 @@
     }
   },
   "reorder-dropping-a-row-main-does-not-hold": {
-    "sender": "desktop (web-runtime-session-tab-move)",
+    "sender": "desktop or web renderer (web-runtime-session-tab-move)",
     "method": "session.tabs.move",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
@@ -161,19 +179,21 @@
     }
   },
   "close-the-only-pane-of-a-pinned-tab": {
-    "sender": "phone (session.tabs-close)",
+    "sender": "phone (use-mobile-session-close-actions)",
     "method": "session.tabs.close",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
-      "tabId": "tab-pinned::00000000-0000-4000-8000-0000000000a2"
+      "tabId": "tab-pinned::00000000-0000-4000-8000-0000000000a2",
+      "reason": "user"
     }
   },
   "close-a-terminal-tab": {
-    "sender": "phone (session.tabs-close)",
+    "sender": "phone (use-mobile-session-close-actions)",
     "method": "session.tabs.close",
     "params": {
       "worktree": "id:repo-1::/Users/dev/orca",
-      "tabId": "tab-shell::00000000-0000-4000-8000-0000000000a4"
+      "tabId": "tab-shell::00000000-0000-4000-8000-0000000000a4",
+      "reason": "user"
     }
   },
   "create-the-pane-main-holds": {
@@ -188,7 +208,7 @@
       "presentation": "background"
     }
   },
-  "create-a-new-pane-in-a-held-tab": {
+  "create-a-pane-the-held-tab-lacks": {
     "sender": "desktop pane transport (remote-runtime-pty-transport)",
     "method": "terminal.create",
     "params": {
@@ -196,6 +216,18 @@
       "clientMutationId": "create-2",
       "tabId": "tab-shell",
       "leafId": "00000000-0000-4000-8000-0000000000b1",
+      "focus": false,
+      "presentation": "background"
+    }
+  },
+  "create-a-pane-closed-in-flight": {
+    "sender": "desktop pane transport (remote-runtime-pty-transport)",
+    "method": "terminal.create",
+    "params": {
+      "worktree": "id:repo-1::/Users/dev/orca",
+      "clientMutationId": "create-4",
+      "tabId": "tab-api",
+      "leafId": "00000000-0000-4000-8000-0000000000a1",
       "focus": false,
       "presentation": "background"
     }

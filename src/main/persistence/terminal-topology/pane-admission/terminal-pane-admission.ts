@@ -31,7 +31,7 @@ import {
 } from '../pane-moves/pane-remote-session-follow'
 import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { intoHeldTab } from './held-tab-pane-admission'
+import { heldTabAdmission } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
 import {
   editorViewsOfModel,
@@ -78,15 +78,12 @@ export function admitPaneToSession(
   if (workspace && locatePane(workspace, paneKeyOf(admission.tabId, leafId))) {
     return { value: 'exists', session: null }
   }
-  const split =
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    admission.type === 'createTerminalTab' &&
-    intoHeldTab(loaded.layout, admission)
-  if (typeof split === 'string') {
-    return { value: split, session: null }
-  }
-  if (split) {
-    return admitPaneToSession(hostId, session, split)
+  const held =
+    ORCA_LAYOUT_OWNER_IS_MAIN && admission.type === 'createTerminalTab'
+      ? heldTabAdmission(loaded.layout, admission)
+      : null
+  if (held) {
+    return { value: held, session: null }
   }
   const change = applyToSession(loaded, admission, false, {}, write)
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
