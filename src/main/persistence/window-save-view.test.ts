@@ -45,14 +45,13 @@ function entriesOf(stored: WorkspaceSessionState, edit: Edit): WorkspaceSessionE
   const was: Record<string, unknown> = stored
   const is: Record<string, unknown> = window
   for (const field of Object.keys(is)) {
-    const [before, after] = [was[field], is[field]] as [unknown, unknown]
+    const before = was[field]
+    const after = is[field]
     if (JSON.stringify(before) === JSON.stringify(after)) {
       continue
     }
     const record = (value: unknown): Record<string, unknown> =>
-      value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : {}
+      value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {}
     const [from, to] = [record(before), record(after)]
     const set = Object.fromEntries(
       Object.keys(to)
