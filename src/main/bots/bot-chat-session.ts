@@ -14,8 +14,6 @@ import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
-import { promoteBotChat } from './bot-chat-promote'
-import { assertCallerIsHome } from './bot-home-rule'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -194,16 +192,9 @@ export function botChatSessions(deps: BotChatDependencies) {
         sessionId,
         callerSessionId: caller,
         resolveTarget,
-<<<<<<< HEAD
         resolveLive: liveChatId,
         startFreshHome: (freshHost, freshBot) => replace(freshHost, freshBot, 'owner'),
         show: (shownBot, id) => shown(host, shownBot, 'owner', id)
-||||||| parent of a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
-        show: shown
-=======
-        startFreshHome: replace,
-        show: shown
->>>>>>> a69be7b1d7f (fix(bots): follow the target through the close and recover a lost Home)
       })
     )
 
