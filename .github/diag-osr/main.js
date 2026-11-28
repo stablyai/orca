@@ -11,7 +11,7 @@ app.on('child-process-gone', (_e, d) =>
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const useCapture = mode.includes('cap')
 const useCast = mode.includes('cast')
-const useRate = mode.includes('rate')
+const useRate = mode.includes('rate') || mode.includes('change')
 const useEmu = mode.includes('emu')
 
 async function exercisePage(resizes, ms) {
@@ -41,6 +41,20 @@ async function exercisePage(resizes, ms) {
     await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 60 })
   }
   const rateLoop = async () => {
+    if (mode.includes('samerate')) {
+      while (Date.now() < deadline) {
+        win.webContents.setFrameRate(60)
+        await sleep(Math.random() * 50)
+      }
+      return
+    }
+    if (mode.includes('slowchange')) {
+      while (Date.now() < deadline) {
+        win.webContents.setFrameRate(win.webContents.getFrameRate() === 60 ? 5 : 60)
+        await sleep(2000)
+      }
+      return
+    }
     while (useRate && Date.now() < deadline) {
       win.webContents.setFrameRate(Math.random() < 0.5 ? 5 : 60)
       await sleep(Math.random() * 50)
