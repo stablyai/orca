@@ -59,4 +59,34 @@ export function driveBreadcrumbPath(
   const kept = segments.slice(0, endIndex + 1)
   return kept.length === 0 ? driveRoot : `${driveRoot}${kept.join('\\')}`
 }
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+// Paths on the host a browser lists, spelled as that host spells them (desktop's server browser, the phone's).
+import type { FilesystemPathFlavor } from './filesystem-path-flavor'
+
+export function joinHostBrowsePath(
+  resolvedPath: string,
+  name: string,
+  pathFlavor: FilesystemPathFlavor = 'posix'
+): string {
+  // Drive rows in a Windows host-root listing are already absolute (`M:\`).
+  if (pathFlavor === 'win32' && resolvedPath === '/' && isDrivePath(name)) {
+    return driveRootOf(name)
+  }
+  if (pathFlavor === 'win32' && isDrivePath(resolvedPath)) {
+    return joinDrivePath(resolvedPath, name)
+  }
+  return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
+}
+
+export function parentHostBrowsePath(
+  p: string,
+  pathFlavor: FilesystemPathFlavor = 'posix'
+): string {
+  if (pathFlavor === 'win32' && isDrivePath(p)) {
+    return parentOfDrivePath(p)
+  }
+  if (p === '/' || p === '') {
+    return '/'
+  }
+  const parent = p.replace(/\/[^/]+\/?$/, '')
+  return parent || '/'
+}

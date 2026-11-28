@@ -7359,8 +7359,6 @@
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
     },
     "import": {
-      "onHost": "Em {{host}}",
-      "selectFolder": "Selecionar pasta",
       "oldBot": "Bot antigo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil padrão",
@@ -7385,8 +7383,6 @@
       "update": "Atualizar {{bot}}",
       "updateDraft": "Traga tudo o que houver de novo em {{name}} no {{app}}.",
       "keysStay": "Chaves e logins ficam para trás",
-      "chooseFolderTitle": "Escolher uma pasta",
-      "loadingFolders": "Carregando pastas…",
       "lookingOn": "Procurando em {{host}}…",
       "foundOn": "Encontramos {{count}} em {{host}}",
       "copyAgain": "Copiar novamente",
@@ -7394,7 +7390,6 @@
       "chooseFolderRow": "Escolher uma pasta…",
       "nudgeOne": "Encontramos um bot no {{app}}.",
       "nudgeMany": "Encontramos {{count}} bots no {{app}}.",
-      "noFolders": "Nenhuma pasta",
       "more": "Mais ações",
       "makeNew": "Criar um novo bot em vez disso",
       "folderItems_many": "{{count}} itens",
@@ -8516,5 +8511,15 @@
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
     "servers": "Servidores",
     "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Escolher uma pasta",
+    "onHost": "Em {{host}}",
+    "loadingFolders": "Carregando pastas…",
+    "noFolders": "Nenhuma pasta",
+    "computer": "Computador",
+    "enclosingFolder": "Pasta acima",
+    "chooseADrive": "Escolha uma unidade",
+    "selectFolder": "Selecionar pasta"
   }
 }

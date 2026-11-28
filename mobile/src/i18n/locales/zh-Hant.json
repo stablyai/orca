@@ -7193,8 +7193,6 @@
       "leftMoved": "{{reason}} {{name}} 現在在 {{bot}} 下；可從其選單移回。"
     },
     "import": {
-      "onHost": "位於 {{host}}",
-      "selectFolder": "選擇資料夾",
       "oldBot": "舊機器人",
       "importedAs": "之前已匯入為 {{bot}}",
       "defaultProfile": "預設設定",
@@ -7217,8 +7215,6 @@
       "update": "更新 {{bot}}",
       "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "keysStay": "金鑰和登入資訊不會帶過來",
-      "chooseFolderTitle": "選擇資料夾",
-      "loadingFolders": "正在載入資料夾…",
       "lookingOn": "正在 {{host}} 上查詢…",
       "foundOn": "在 {{host}} 上找到 {{count}} 個",
       "copyAgain": "再次複製",
@@ -7228,7 +7224,6 @@
       "chooseFolderRow": "選擇資料夾…",
       "nudgeOne": "我們在 {{app}} 中找到一個機器人。",
       "nudgeMany": "我們在 {{app}} 中找到 {{count}} 個機器人。",
-      "noFolders": "沒有資料夾",
       "more": "更多操作",
       "makeNew": "改為建立新的機器人",
       "needsNewerOrca": "匯入機器人需要更新的版本。"
@@ -8302,5 +8297,15 @@
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
     "servers": "伺服器",
     "unreadable": "無法開啟已儲存的登入或金鑰。請重新登入。"
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "選擇資料夾",
+    "onHost": "位於 {{host}}",
+    "loadingFolders": "正在載入資料夾…",
+    "noFolders": "沒有資料夾",
+    "computer": "電腦",
+    "enclosingFolder": "上層資料夾",
+    "chooseADrive": "選擇磁碟機",
+    "selectFolder": "選擇資料夾"
   }
 }

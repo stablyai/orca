@@ -7600,8 +7600,6 @@
       "leftMoved": "{{reason}}。{{name}} 现在位于 {{bot}} 下，可从其菜单中移回"
     },
     "import": {
-      "onHost": "位于 {{host}}",
-      "selectFolder": "选择文件夹",
       "oldBot": "旧 bot",
       "importedAs": "之前已导入为 {{bot}}",
       "defaultProfile": "默认配置文件",
@@ -7628,14 +7626,11 @@
       "keysStay": "密钥和登录信息不会迁移过来",
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
       "nudgeMany": "在 {{app}} 中发现了 {{count}} 个 bot",
-      "chooseFolderTitle": "选择文件夹",
-      "loadingFolders": "正在加载文件夹…",
       "lookingOn": "正在 {{host}} 上查找…",
       "foundOn": "在 {{host}} 上找到 {{count}} 个",
       "copyAgain": "再次复制",
       "chooseAnother": "选择其他文件夹…",
       "chooseFolderRow": "选择文件夹…",
-      "noFolders": "没有文件夹",
       "more": "更多操作",
       "makeNew": "改为新建 bot",
       "needsNewerOrca": "导入机器人需要更新的版本。"
@@ -8755,5 +8750,15 @@
       "home": "托管智能体的主聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天"
     }
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "选择文件夹",
+    "onHost": "位于 {{host}}",
+    "loadingFolders": "正在加载文件夹…",
+    "noFolders": "没有文件夹",
+    "computer": "电脑",
+    "enclosingFolder": "上级文件夹",
+    "chooseADrive": "选择驱动器",
+    "selectFolder": "选择文件夹"
   }
 }

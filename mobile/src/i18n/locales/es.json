@@ -7359,8 +7359,6 @@
       "leftMoved": "{{reason}} {{name}} ahora está bajo {{bot}}; devuélvelo desde su menú."
     },
     "import": {
-      "onHost": "En {{host}}",
-      "selectFolder": "Seleccionar carpeta",
       "oldBot": "Bot antiguo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil predeterminado",
@@ -7383,8 +7381,6 @@
       "update": "Actualizar {{bot}}",
       "updateDraft": "Trae todo lo nuevo de {{name}} en {{app}}.",
       "keysStay": "Las claves y los inicios de sesión se quedan atrás",
-      "chooseFolderTitle": "Elegir una carpeta",
-      "loadingFolders": "Cargando carpetas…",
       "lookingOn": "Buscando en {{host}}…",
       "foundOn": "Bots encontrados en {{host}}: {{count}}",
       "copyAgain": "Copiar de nuevo",
@@ -7394,7 +7390,6 @@
       "chooseFolderRow": "Elegir una carpeta…",
       "nudgeOne": "Encontramos un bot en {{app}}.",
       "nudgeMany": "Encontramos {{count}} bots en {{app}}.",
-      "noFolders": "No hay carpetas",
       "more": "Más acciones",
       "makeNew": "Crear un bot nuevo en su lugar",
       "folderItems_many": "{{count}} elementos",
@@ -8516,5 +8511,15 @@
     "headerMissing": "Rellena {{header}} para añadir este servidor.",
     "servers": "Servidores",
     "unreadable": "El inicio de sesión o la clave guardados no se pueden abrir. Vuelve a iniciar sesión."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Elegir una carpeta",
+    "onHost": "En {{host}}",
+    "loadingFolders": "Cargando carpetas…",
+    "noFolders": "No hay carpetas",
+    "computer": "Equipo",
+    "enclosingFolder": "Carpeta superior",
+    "chooseADrive": "Elige una unidad",
+    "selectFolder": "Seleccionar carpeta"
   }
 }

@@ -7731,8 +7731,6 @@
       "leftMoved": "{{reason}} {{name}} теперь под {{bot}}; верните его через его меню."
     },
     "import": {
-      "onHost": "На {{host}}",
-      "selectFolder": "Выбрать папку",
       "oldBot": "Старый бот",
       "importedAs": "уже импортирован как {{bot}}",
       "defaultProfile": "профиль по умолчанию",
@@ -7753,8 +7751,6 @@
       "newBot": "Новый бот",
       "nameAnother": "Назовите нового бота",
       "keysStay": "Ключи и логины остаются на месте",
-      "chooseFolderTitle": "Выбрать папку",
-      "loadingFolders": "Загрузка папок…",
       "lookingOn": "Поиск на {{host}}…",
       "foundOn": "На {{host}} найдено: {{count}}",
       "copyAgain": "Копировать снова",
@@ -7766,7 +7762,6 @@
       "chooseFolderRow": "Выбрать папку…",
       "nudgeOne": "В {{app}} найден бот.",
       "nudgeMany": "В {{app}} найдено ботов: {{count}}.",
-      "noFolders": "Нет папок",
       "more": "Другие действия",
       "update": "Обновить {{bot}}",
       "updateDraft": "Перенеси сюда всё новое из {{name}} ({{app}}).",
@@ -9106,5 +9101,15 @@
     "headerMissing": "Заполните заголовок {{header}}, чтобы добавить этот сервер.",
     "servers": "Серверы",
     "unreadable": "Сохранённый вход или ключ нельзя открыть. Войдите снова."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Выбрать папку",
+    "onHost": "На {{host}}",
+    "loadingFolders": "Загрузка папок…",
+    "noFolders": "Нет папок",
+    "computer": "Компьютер",
+    "enclosingFolder": "Папка выше",
+    "chooseADrive": "Выберите диск",
+    "selectFolder": "Выбрать папку"
   }
 }

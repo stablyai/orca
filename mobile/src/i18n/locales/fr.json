@@ -7359,8 +7359,6 @@
       "leftMoved": "{{reason}} {{name}} est maintenant sous {{bot}} ; remettez-le en place depuis son menu."
     },
     "import": {
-      "onHost": "Sur {{host}}",
-      "selectFolder": "Sélectionner un dossier",
       "oldBot": "Ancien bot",
       "importedAs": "déjà importé sous le nom {{bot}}",
       "defaultProfile": "profil par défaut",
@@ -7383,8 +7381,6 @@
       "update": "Mettre à jour {{bot}}",
       "updateDraft": "Importe tout ce qui est nouveau de {{name}} dans {{app}}.",
       "keysStay": "Les clés et identifiants restent sur place",
-      "chooseFolderTitle": "Choisir un dossier",
-      "loadingFolders": "Chargement des dossiers…",
       "lookingOn": "Recherche sur {{host}}…",
       "foundOn": "Bots trouvés sur {{host}} : {{count}}",
       "copyAgain": "Copier à nouveau",
@@ -7394,7 +7390,6 @@
       "chooseFolderRow": "Choisir un dossier…",
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
       "nudgeMany": "Nous avons trouvé {{count}} bots dans {{app}}.",
-      "noFolders": "Aucun dossier",
       "more": "Plus d’actions",
       "makeNew": "Créer plutôt un nouveau bot",
       "folderItems_many": "{{count}} éléments",
@@ -8516,5 +8511,15 @@
     "headerMissing": "Renseignez {{header}} pour ajouter ce serveur.",
     "servers": "Serveurs",
     "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte. Reconnectez-vous."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choisir un dossier",
+    "onHost": "Sur {{host}}",
+    "loadingFolders": "Chargement des dossiers…",
+    "noFolders": "Aucun dossier",
+    "computer": "Ordinateur",
+    "enclosingFolder": "Dossier parent",
+    "chooseADrive": "Choisissez un lecteur",
+    "selectFolder": "Sélectionner un dossier"
   }
 }

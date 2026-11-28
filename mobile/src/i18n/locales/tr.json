@@ -7983,8 +7983,6 @@
       "leftMoved": "{{reason}} {{name}} artık {{bot}} altında; menüsünden geri taşıyabilirsiniz."
     },
     "import": {
-      "onHost": "{{host}} üzerinde",
-      "selectFolder": "Klasör seç",
       "oldBot": "Eski bot",
       "importedAs": "daha önce {{bot}} olarak içe aktarıldı",
       "defaultProfile": "varsayılan profil",
@@ -8005,8 +8003,6 @@
       "newBot": "Yeni bot",
       "nameAnother": "Yeni bota ad verin",
       "keysStay": "Anahtarlar ve girişler geride kalır",
-      "chooseFolderTitle": "Klasör seçin",
-      "loadingFolders": "Klasörler yükleniyor…",
       "lookingOn": "{{host}} üzerinde aranıyor…",
       "foundOn": "{{host}} üzerinde {{count}} bulundu",
       "copyAgain": "Yeniden kopyala",
@@ -8016,7 +8012,6 @@
       "chooseFolderRow": "Klasör seç…",
       "nudgeOne": "{{app}} içinde bir bot bulduk.",
       "nudgeMany": "{{app}} içinde {{count}} bot bulduk.",
-      "noFolders": "Klasör yok",
       "more": "Diğer işlemler",
       "makeNew": "Bunun yerine yeni bir bot oluştur",
       "update": "{{bot}} botunu güncelle",
@@ -8758,5 +8753,15 @@
     "headerMissing": "Bu sunucuyu eklemek için {{header}} alanını doldurun.",
     "servers": "Sunucular",
     "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar açılamıyor. Yeniden oturum açın."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Klasör seçin",
+    "onHost": "{{host}} üzerinde",
+    "loadingFolders": "Klasörler yükleniyor…",
+    "noFolders": "Klasör yok",
+    "computer": "Bilgisayar",
+    "enclosingFolder": "Üst klasör",
+    "chooseADrive": "Bir sürücü seçin",
+    "selectFolder": "Klasör seç"
   }
 }
