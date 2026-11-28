@@ -106,8 +106,9 @@ const BOT_CHAT_PROMOTE_METHOD = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-    // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
-    if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
+    // Another bot's chat cannot end this bot's Home Chat; whether the caller is still this bot's
+    // Home Chat is rechecked under the bot's lock, where a concurrent promotion is visible.
+    if (caller && callerBot && callerBot.id !== bot.id) {
       throw new InvalidArgumentError(
         'Only the bot’s own Home Chat can make another chat its Home Chat.'
       )
@@ -120,7 +121,9 @@ const BOT_CHAT_PROMOTE_METHOD = defineMethod({
     if (!chat) {
       throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
     }
-    return { sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId) }
+    return {
+      sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId, caller ?? null)
+    }
   }
 })
 

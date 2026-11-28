@@ -159,13 +159,18 @@ export function botChatSessions(deps: BotChatDependencies) {
     })
 
   /** Makes an existing chat the owner's Home Chat; the one it replaces stops and stays in history. */
-  const promote = (botId: string, sessionId: string): Promise<string> =>
+  const promote = (
+    botId: string,
+    sessionId: string,
+    caller: string | null
+  ): Promise<string> =>
     underLock(homeLockKey(botId, 'owner'), botId, async (host, bot) =>
       promoteBotChat({
         deps,
         host,
         bot,
         sessionId,
+        callerSessionId: caller,
         show: (shownBot, id) => shown(host, shownBot, 'owner', id)
       })
     )
