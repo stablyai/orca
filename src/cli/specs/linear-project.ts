@@ -30,6 +30,7 @@ export const LINEAR_PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'target-date',
       'workspace'
     ],
+    repeatableFlags: ['team'],
     examples: [
       'orca linear project create --name "Launch" --team ENG',
       'orca linear project create --name "Q3 audit" --team ENG --team OPS --target-date 2026-09-30 --body-file - --json'
