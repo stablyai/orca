@@ -16,6 +16,7 @@ import type {
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
+import { repaintAfterScrollbackClear } from './session-repaint-nudge'
 
 // Count UTF-16 units; even JSON escape expansion stays below the NDJSON line cap.
 const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
@@ -35,12 +36,16 @@ export type SessionOutputPlaneOptions = {
   windowsPty?: XtermConptyOptions | undefined
   /** Read ownership after the barrier scans bytes, keeping snapshot metadata aligned with the emulator. */
   getTerminalOwner?: (() => TerminalOwner | undefined) | undefined
+  /** Asks the PTY's program to redraw after a clear, or leaves that to a lone plane with no program. */
+  repaintAfterClear?: { requestRepaint(): void } | undefined
 }
 
 export class SessionOutputPlane {
   readonly historySeeded: boolean | undefined
   private readonly emulator: HeadlessEmulator
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
+  /** Redraws the PTY's program after a clear; none on a lone plane, as in history replay. */
+  private readonly repaintAfterClear: { requestRepaint(): void } | undefined
   private attachedClients: AttachedClient[] = []
   private pendingOutputRecords: PendingOutputRecord[] = []
   private pendingOutputBytes = 0
@@ -68,6 +73,7 @@ export class SessionOutputPlane {
         ? undefined
         : opts.historySeedChunks.every((chunk) => this.emulator.writeSync(chunk))
     this.readTerminalOwner = opts.getTerminalOwner
+    this.repaintAfterClear = opts.repaintAfterClear
   }
 
   get responderParser(): HeadlessEmulator['responderParser'] {
@@ -122,11 +128,13 @@ export class SessionOutputPlane {
     this.emulator.clearScrollback()
     this.record({ kind: 'clear' })
     subprocess.clear?.()
+    const onEmptyPowerShellPrompt = this.isCursorOnEmptyPromptLine()
     nudgePowerShellPromptRepaint({
       subprocess,
       isGatingWrites,
-      isCursorOnEmptyPromptLine: () => this.isCursorOnEmptyPromptLine()
+      isCursorOnEmptyPromptLine: () => onEmptyPowerShellPrompt
     })
+    repaintAfterScrollbackClear(this.repaintAfterClear, process.platform, onEmptyPowerShellPrompt)
   }
 
   /** Ground emulator and recovery records only; attached renderers perform their own reset. */

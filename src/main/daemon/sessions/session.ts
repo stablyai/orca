@@ -50,7 +50,7 @@ export class Session extends SessionProcessInspection {
     this.wslDistro = opts.wslDistro ?? null
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
-    const pipeline = createSessionOutputPipeline(opts, isAlive)
+    const pipeline = createSessionOutputPipeline(opts, isAlive, this)
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
     this.producerPause = new SessionProducerPause(this.subprocess)
