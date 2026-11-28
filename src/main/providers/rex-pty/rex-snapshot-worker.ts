@@ -66,12 +66,12 @@ export function createRexSnapshotDecoder(
   if (!isAbsolute(wasmPath) || !isAbsolute(workerPath)) {
     throw new Error('Absolute Rex decoder paths required')
   }
-  let active = false
+  let active = 0
   const decode: RexSnapshotDecoder = async (snapshot) => {
-    if (active || snapshot.length > REX_MAX_SNAPSHOT_BYTES) {
+    if (active >= 2 || snapshot.length > REX_MAX_SNAPSHOT_BYTES) {
       throw new Error('Rex decoder busy or snapshot too large')
     }
-    active = true
+    active++
     let release: (() => void) | undefined
     try {
       release = await rexDecoderJobs.acquire()
@@ -120,7 +120,7 @@ export function createRexSnapshotDecoder(
       })
     } finally {
       release?.()
-      active = false
+      active--
     }
   }
   decode.validateArtifact = async () => {

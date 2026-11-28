@@ -81,28 +81,36 @@ export class RexThemeController {
       if (!theme) {
         return
       }
-      const size = await session.control.call(
-        'com.superlogical.terminal.size',
-        {
+      try {
+        const size = await session.control.call(
+          'com.superlogical.terminal.size',
+          {
+            session_id: session.sessionId,
+            block_id: session.blockId,
+            args: {}
+          },
+          rexTerminalSize.parse
+        )
+        if (
+          size.owner !== session.clientId ||
+          session.closing ||
+          session.lost ||
+          session.exitCode !== undefined
+        ) {
+          return
+        }
+        await session.control.call('com.superlogical.terminal.set_theme', {
           session_id: session.sessionId,
           block_id: session.blockId,
-          args: {}
-        },
-        rexTerminalSize.parse
-      )
-      if (
-        size.owner !== session.clientId ||
-        session.closing ||
-        session.lost ||
-        session.exitCode !== undefined
-      ) {
-        return
+          args: theme
+        })
+      } catch (error) {
+        if (theme === (session.record.launcherTheme ?? this.host)) {
+          throw error
+        }
+        // A different update arrived; check ownership again and send only that update.
+        continue
       }
-      await session.control.call('com.superlogical.terminal.set_theme', {
-        session_id: session.sessionId,
-        block_id: session.blockId,
-        args: theme
-      })
       if (theme === (session.record.launcherTheme ?? this.host)) {
         return
       }

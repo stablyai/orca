@@ -36,6 +36,26 @@ describe('Rex pending restore ownership', () => {
     }
   })
 
+  it('releases a canceled waiting slot before the active capture completes', async () => {
+    const restores = new RexPendingRestores()
+    const finish = Promise.withResolvers<void>()
+    const first = restores.serializeAttach('a', undefined, () => finish.promise)
+    const cancel = new AbortController()
+    const never = vi.fn(async () => {})
+    const canceled = restores.serializeAttach('a', cancel.signal, never)
+    const rejected = expect(canceled).rejects.toThrow('cancelled')
+    cancel.abort(new Error('cancelled'))
+    await rejected
+    const next = restores.serializeAttach('a', undefined, async () => 2)
+    await expect(restores.serializeAttach('a', undefined, async () => 3)).rejects.toThrow(
+      'queue full'
+    )
+    finish.resolve()
+    await first
+    expect(await next).toBe(2)
+    expect(never).not.toHaveBeenCalled()
+  })
+
   it('serializes captures through activation and refuses a third overlapping request', async () => {
     const restores = new RexPendingRestores()
     const entered = Promise.withResolvers<void>()

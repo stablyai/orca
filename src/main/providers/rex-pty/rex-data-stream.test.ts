@@ -4,6 +4,7 @@ import { mkdtemp, rm, chmod } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { RexWire } from './rex-wire'
 import { RexDataStream } from './rex-data-stream'
 import { rexDataReceiveBudget, rexDataWireBudget } from './rex-memory-budget'
 
@@ -63,6 +64,8 @@ describe.skipIf(process.platform === 'win32')('Rex data stream reconnect', () =>
       expect(opened.tail.toString()).toBe('abc')
       // A paused consumer must not initiate resume or advance its byte offset.
       stream.pauseDelivery()
+      const read = vi.spyOn(RexWire.prototype, 'next')
+      const gate = vi.spyOn(stream, 'waitForDelivery')
       const next = stream.next()
       const checked =
         mode === 'wrong-nonce'
@@ -71,8 +74,11 @@ describe.skipIf(process.platform === 'win32')('Rex data stream reconnect', () =>
             ? expect(next).rejects.toThrow('Rex data stream closed')
             : expect(next).resolves.toEqual(Buffer.from('def'))
       void checked.catch(() => undefined)
-      await Promise.resolve()
+      expect(gate).toHaveBeenCalledOnce()
+      expect(read).not.toHaveBeenCalled()
       expect(connections).toBe(1)
+      read.mockRestore()
+      gate.mockRestore()
       stream.resumeDelivery()
       if (mode === 'close-during-resume' || mode === 'concurrent-read') {
         await vi.waitFor(() => expect(resumePeer).toBeDefined())

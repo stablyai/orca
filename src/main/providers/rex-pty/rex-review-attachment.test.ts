@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RexPtyProvider } from './rex-pty-provider'
 import { RexSessionStore } from './rex-session-store'
+import { RexThemeController } from './rex-theme'
 import { RexRpcGuardRefusal } from './rex-control'
 import { RexAttachmentState } from './rex-attachment-state'
 import type { RexFreshSession } from './rex-fresh-session'
@@ -114,6 +115,31 @@ describe('Rex review regressions', () => {
       expect(() => validateRexFreshLaunch({ ...opts, commandDelivery: 'renderer' })).toThrow()
     }
   )
+  it('sends only the latest theme after a failed older update', async () => {
+    const { session, control } = fixture()
+    session.clientId = 'fixture-owner'
+    const previous = Promise.withResolvers<unknown>()
+    control.call
+      .mockResolvedValueOnce({ owner: session.clientId })
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce({ owner: session.clientId })
+      .mockResolvedValueOnce(undefined)
+    const theme = new RexThemeController()
+    theme.update({ foreground: '#111111', background: '#222222' }, [session])
+    await vi.waitFor(() => expect(control.call).toHaveBeenCalledTimes(2))
+    const completed = theme.apply(session)
+    theme.update({ foreground: '#aaaaaa', background: '#bbbbbb' }, [session])
+    previous.reject(new Error('old theme failed'))
+    await completed
+    expect(
+      control.call.mock.calls
+        .filter(([method]) => method.endsWith('.set_theme'))
+        .map(([, payload]) => payload.args)
+    ).toEqual([
+      { foreground: '#111111', background: '#222222' },
+      { foreground: '#aaaaaa', background: '#bbbbbb' }
+    ])
+  })
   it('isolates throwing exit subscribers and still reclaims', () => {
     const { session } = fixture()
     const after = vi.fn(),

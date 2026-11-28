@@ -12,7 +12,8 @@ import { rexServerIdentity, verifyRexIdentity } from './rex-session-record'
 export async function captureRexSnapshot(
   socketPath: string,
   session: Pick<RexFreshSession, 'control' | 'record'>,
-  decode: RexSnapshotDecoder
+  decode: RexSnapshotDecoder,
+  beforeCapture?: () => void
 ): Promise<{ data: RexDataStream; snapshot: RexDecodedSnapshot; tail: Buffer; nonce: bigint }> {
   const { control, record } = session
   const verifyRootStart = async () => {
@@ -37,6 +38,7 @@ export async function captureRexSnapshot(
   }
   const release = await rexSnapshotJobs.acquire()
   try {
+    beforeCapture?.()
     const ticket = await control.call(
       'data.connect',
       { ...target, data_ref_id: 'terminal', subprotocol: 'rex.data.terminal.v1' },

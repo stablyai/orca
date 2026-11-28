@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRexLaunchPlan } from './rex-launch-plan'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createRexLaunchPayloadFactory } from './rex-launch-worker'
@@ -50,6 +50,40 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         expect(result.env[key]).toBeUndefined()
       }
     })
+    it.skipIf(process.platform !== 'darwin')(
+      'preserves a pane zsh configuration directory behind the wrapper',
+      async () => {
+        const directory = await mkdtemp(join(tmpdir(), 'rex-zdotdir-test-'))
+        try {
+          const ambient = join(directory, 'ambient')
+          const explicit = join(directory, 'explicit')
+          await mkdir(ambient)
+          await mkdir(explicit)
+          await writeFile(join(ambient, '.zshrc'), '# ambient')
+          await writeFile(join(explicit, '.zshrc'), '# pane')
+          vi.stubEnv('ZDOTDIR', ambient)
+          vi.stubEnv('ORCA_USER_DATA_PATH', directory)
+          const opts = {
+            cols: 80,
+            rows: 24,
+            shellOverride: '/bin/zsh',
+            env: { ZDOTDIR: explicit, ORCA_HISTFILE: join(directory, 'history') }
+          }
+          const plan = createRexLaunchPlan(opts, directory)
+          expect(plan.env.ORCA_ORIG_ZDOTDIR).toBe(explicit)
+          expect(plan.env.ZDOTDIR).not.toBe(explicit)
+          expect(plan.env.ZDOTDIR).toMatch(/\/zsh$/)
+          expect(() =>
+            createRexLaunchPlan({ ...opts, envToDelete: ['ZDOTDIR'] }, directory)
+          ).toThrow('wrapper conflicts')
+          expect(() =>
+            createRexLaunchPlan({ ...opts, envToDelete: ['ORCA_ORIG_ZDOTDIR'] }, directory)
+          ).toThrow('wrapper conflicts')
+        } finally {
+          await rm(directory, { recursive: true, force: true })
+        }
+      }
+    )
     it('reuses only an idle matching planner and isolates concurrent launch cancellation', async () => {
       const directory = await mkdtemp(join(tmpdir(), 'rex-planner-test-'))
       try {

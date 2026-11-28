@@ -91,6 +91,27 @@ describe('Rex terminal stream framing', () => {
     expect(output).toBe('ordinary output')
   })
 
+  it('handles a near-limit metadata record in tiny fragments with split terminator', () => {
+    const event = { text: '日本語😀'.repeat(65000) }
+    const frame = Buffer.from(`\x1b_rex1;42;${JSON.stringify(event)}\x1b\\tail`)
+    const events: unknown[] = []
+    let output = ''
+    const parser = new RexStreamParser(
+      42n,
+      (text) => {
+        output += text
+      },
+      (value) => events.push(value)
+    )
+    for (let offset = 0; offset < frame.length - 5; offset += 31) {
+      parser.feed(frame.subarray(offset, Math.min(offset + 31, frame.length - 5)))
+    }
+    parser.feed(frame.subarray(-5))
+    expect(events).toEqual([event])
+    expect(output).toBe('tail')
+    expect(parser['pending'].length).toBe(0)
+  })
+
   it('does not retain a large consumed frame behind an empty or partial record', () => {
     const prefix = Buffer.from('\x1b_rex1;42;')
     const metadata = Buffer.from('{"type":"resize"}\x1b\\')

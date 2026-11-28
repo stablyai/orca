@@ -113,6 +113,8 @@ export function createRexLaunchPayloadFactory(
     const signal = deadline.signal
     try {
       await waitForPromiseWithSignal(planner.ready, signal)
+      await waitForPromiseWithSignal(planner.queue.retired(), signal)
+      signal.throwIfAborted()
       const response = await planner.queue
         .dispatch((id) => rexLaunchJob.parse({ id, profile, cwd, opts }), TIMEOUT_MS, signal)
         .catch((error: unknown) => {

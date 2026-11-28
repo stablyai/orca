@@ -127,7 +127,8 @@ export async function decodeRexGhosttySnapshot(
     let ansi = format(abi, terminal)
     if (screen === 1) {
       const primary = restore(abi, snapshot, false)
-      const exit = Buffer.from('\x18\x1b[?1049l')
+      // Clear every alternate-screen mode before formatting primary text.
+      const exit = Buffer.from('\x18\x1b[?1049l\x1b[?1047l\x1b[?47l')
       const ptr = abi.alloc(exit.length)
       try {
         abi.bytes(ptr, exit.length).set(exit)

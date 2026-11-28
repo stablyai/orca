@@ -27,12 +27,29 @@ export class RexSnapshotPtyProvider extends RexFreshPtyProvider {
     ) {
       throw new Error('Rex active capture unavailable')
     }
-    this.restoring.add(id)
-    // Stop old output before requesting the replacement snapshot. Never combine the old
-    // buffered stream with the new snapshot. The new snapshot covers the intervening output.
+    let disrupted = false
     try {
-      session.data.close()
-      const opened = await captureRexSnapshot(this.socketPath, session, this.snapshotDecoder)
+      const opened = await captureRexSnapshot(
+        this.socketPath,
+        session,
+        this.snapshotDecoder,
+        () => {
+          if (
+            session.control.isClosed ||
+            session.closing ||
+            session.exitCode !== undefined ||
+            this.sessions.get(id) !== session ||
+            this.restoring.has(id) ||
+            this.pendingRestore.has(id)
+          ) {
+            throw new Error('Rex active capture unavailable')
+          }
+          // Admission and identity checks precede disruption. The snapshot covers intervening output.
+          this.restoring.add(id)
+          disrupted = true
+          session.data.close()
+        }
+      )
       await this.store.retirements.assertAvailable(session.record).catch((error) => {
         opened.data.close()
         throw error
@@ -57,10 +74,14 @@ export class RexSnapshotPtyProvider extends RexFreshPtyProvider {
         attachedGrid: { cols: opened.snapshot.cols, rows: opened.snapshot.rows }
       }
     } catch (error) {
-      this.markLost(session, true)
+      if (disrupted) {
+        this.markLost(session, true)
+      }
       throw error
     } finally {
-      this.restoring.delete(id)
+      if (disrupted) {
+        this.restoring.delete(id)
+      }
     }
   }
 }

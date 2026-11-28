@@ -44,8 +44,14 @@ export const rexDataReceiveBudget = new RexMemoryBudget(64 * MiB, 32768)
 export const rexControlReceiveBudget = new RexMemoryBudget(8 * MiB, 8192)
 export const rexPendingRpcBudget = new RexMemoryBudget(16 * MiB, 4096)
 export const rexSendBudget = new RexMemoryBudget(16 * MiB, 8192)
-export const rexDataWireBudget = new RexMemoryBudget(0, 128)
-export const rexControlWireBudget = new RexMemoryBudget(0, 256)
+// Revision 24 /llms.txt: terminal data messages contain at most 64 KiB.
+export const REX_DATA_MESSAGE_BYTES = 64 * 1024
+export const REX_CONTROL_MESSAGE_BYTES = MiB
+// Reserve message assembly capacity before ws receives any fragments. Keep the
+// original connection counts and separate complete-frame budgets. These are
+// logical payload allowances, not bounds on receiver object overhead or RSS.
+export const rexDataWireBudget = new RexMemoryBudget(128 * REX_DATA_MESSAGE_BYTES, 128)
+export const rexControlWireBudget = new RexMemoryBudget(256 * REX_CONTROL_MESSAGE_BYTES, 256)
 
 /** Bounded FIFO admission: don't accumulate snapshots or workers while waiting. */
 export class RexJobBudget {

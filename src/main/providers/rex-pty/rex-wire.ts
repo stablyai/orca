@@ -9,8 +9,19 @@ import {
   rexSendBudget,
   rexDataWireBudget,
   rexControlWireBudget,
-  REX_MAX_SNAPSHOT_BYTES
+  REX_DATA_MESSAGE_BYTES,
+  REX_CONTROL_MESSAGE_BYTES
 } from './rex-memory-budget'
+
+function isTransportInterruption(error: Error): boolean {
+  return (
+    'code' in error &&
+    (error.code === 'ECONNRESET' ||
+      error.code === 'EPIPE' ||
+      error.code === 'ETIMEDOUT' ||
+      error.code === 'ECONNABORTED')
+  )
+}
 
 const MAX = 64 * 1024 * 1024
 const TIMEOUT = 5000
@@ -36,7 +47,8 @@ export class RexWire {
   constructor(path: string, route: string, protocol: string) {
     const dataRoute = route === '/api/data'
     const budget = dataRoute ? rexDataReceiveBudget : rexControlReceiveBudget
-    const wireLease = (dataRoute ? rexDataWireBudget : rexControlWireBudget).reserve(0)
+    const maxPayload = dataRoute ? REX_DATA_MESSAGE_BYTES : REX_CONTROL_MESSAGE_BYTES
+    const wireLease = (dataRoute ? rexDataWireBudget : rexControlWireBudget).reserve(maxPayload)
     if (!wireLease) {
       throw new Error('Rex connection budget exhausted')
     }
@@ -45,7 +57,7 @@ export class RexWire {
       this.socket = new WebSocket(`ws://localhost${route}`, protocol, {
         createConnection: () => connect({ path }),
         handshakeTimeout: TIMEOUT,
-        maxPayload: dataRoute ? REX_MAX_SNAPSHOT_BYTES : 1024 * 1024,
+        maxPayload,
         perMessageDeflate: false
       })
     } catch (error) {
@@ -89,12 +101,7 @@ export class RexWire {
       if (!this.failure) {
         // Only a transport interruption permits replay from the acknowledged offset.
         // WebSocket protocol/size/UTF-8 violations and unknown errors fail closed.
-        this.interrupted =
-          'code' in error &&
-          (error.code === 'ECONNRESET' ||
-            error.code === 'EPIPE' ||
-            error.code === 'ETIMEDOUT' ||
-            error.code === 'ECONNABORTED')
+        this.interrupted = !this.disposed && isTransportInterruption(error)
       }
       this.fail(error)
     })
@@ -115,10 +122,6 @@ export class RexWire {
   }
 
   private async waitUntil(ready: () => boolean, timeout?: number): Promise<void> {
-    if (this.pending) {
-      throw new Error('Rex wire requires a single reader')
-    }
-    this.pending = true
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       await new Promise<void>((resolve, reject) => {
@@ -137,39 +140,49 @@ export class RexWire {
     } finally {
       clearTimeout(timer)
       this.wake = undefined
+    }
+  }
+
+  private async read<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.pending) {
+      throw new Error('Rex wire requires a single reader')
+    }
+    this.pending = true
+    try {
+      return await operation()
+    } finally {
       this.pending = false
     }
   }
 
   async ready(): Promise<void> {
-    await this.waitUntil(() => this.socket.readyState === WebSocket.OPEN, TIMEOUT)
+    await this.read(() => this.waitUntil(() => this.socket.readyState === WebSocket.OPEN, TIMEOUT))
   }
 
   async next(timeout?: number): Promise<Buffer> {
-    if (this.pending) {
-      throw new Error('Rex wire requires a single reader')
-    }
-    // The previous frame is owned by the single reader until it asks for the next.
-    this.releaseFrame?.()
-    this.releaseFrame = undefined
-    await this.waitUntil(() => this.queue.length > 0, timeout)
-    const frame = this.queue.shift()
-    if (!frame) {
-      throw this.failure ?? new Error('Rex receive queue unavailable')
-    }
-    this.bytes -= frame.data.length
-    this.releaseFrame = frame.release
-    if (
-      this.receivePaused &&
-      this.bytes <= LOW_BYTES &&
-      this.queue.length <= LOW_FRAMES &&
-      this.socket.readyState === WebSocket.OPEN &&
-      !this.failure
-    ) {
-      this.receivePaused = false
-      this.socket.resume()
-    }
-    return frame.data
+    return this.read(async () => {
+      // The previous frame is owned by the single reader until it asks for the next.
+      this.releaseFrame?.()
+      this.releaseFrame = undefined
+      await this.waitUntil(() => this.queue.length > 0, timeout)
+      const frame = this.queue.shift()
+      if (!frame) {
+        throw this.failure ?? new Error('Rex receive queue unavailable')
+      }
+      this.bytes -= frame.data.length
+      this.releaseFrame = frame.release
+      if (
+        this.receivePaused &&
+        this.bytes <= LOW_BYTES &&
+        this.queue.length <= LOW_FRAMES &&
+        this.socket.readyState === WebSocket.OPEN &&
+        !this.failure
+      ) {
+        this.receivePaused = false
+        this.socket.resume()
+      }
+      return frame.data
+    })
   }
 
   send(data: string | Buffer): void {
@@ -191,8 +204,13 @@ export class RexWire {
       this.socket.send(data, (error) => {
         release()
         if (error) {
+          if (!this.failure && !this.disposed) {
+            this.interrupted = isTransportInterruption(error)
+          }
           this.fail(error)
-          this.close()
+          // Let the reader drain complete frames and decide whether to resume.
+          // Explicit close() would discard them and erase transport eligibility.
+          this.socket.terminate()
         }
       })
     } catch (error) {

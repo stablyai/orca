@@ -3,6 +3,10 @@ import {
   createDaemonPtyEnvironment,
   finalizeDaemonPtyEnvironment
 } from '../../daemon/pty-subprocess/spawn-environment'
+import {
+  inheritedZdotdirEnv,
+  resolveInheritedZdotdir
+} from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
 import { getShellLaunchConfig } from '../local-pty/local-pty-shell-ready'
 import { injectHistoryEnv, resolveShellKind } from '../../pty/history/terminal-history'
 import {
@@ -71,9 +75,24 @@ export function createRexLaunchPlan(
   ) {
     throw new Error('Rex zsh startup wrapper unavailable')
   }
+  const wrappedZsh = resolveShellKind(shell) === 'zsh' && !!launch.env.ZDOTDIR
+  if (wrappedZsh) {
+    if (opts.envToDelete?.includes('ZDOTDIR') || opts.envToDelete?.includes('ORCA_ORIG_ZDOTDIR')) {
+      throw new Error('Rex zsh startup wrapper conflicts with requested environment deletion')
+    }
+    const inherited = inheritedZdotdirEnv(resolveInheritedZdotdir(env))
+    delete env.ORCA_ORIG_ZDOTDIR
+    delete launch.env.ORCA_ORIG_ZDOTDIR
+    Object.assign(launch.env, inherited)
+  }
   Object.assign(env, launch.env)
   const args = opts.terminalShellArgs ?? launch.args ?? ['-il']
   finalizeDaemonPtyEnvironment(env, opts.env, opts.envToDelete)
+  if (wrappedZsh) {
+    // Finalization may merge the explicit pane values again; keep the wrapper and its handback.
+    delete env.ORCA_ORIG_ZDOTDIR
+    Object.assign(env, launch.env)
+  }
   if (opts.env?.COLORTERM !== undefined) {
     env.COLORTERM = opts.env.COLORTERM
   }

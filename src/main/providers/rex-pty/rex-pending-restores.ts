@@ -3,7 +3,7 @@ import {
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
 
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 
 type Pending = { tail: Buffer; nonce: bigint; continuation: Buffer }
 
@@ -18,8 +18,7 @@ export class RexPendingRestores {
       release: (activated: boolean) => void
     }
   >()
-  private readonly attaching = new Map<string, Promise<void>>()
-  private readonly waitingAttaches = new Set<string>()
+  private readonly attaching = new Map<string, { semaphore: PrioritySemaphore; users: number }>()
 
   constructor(private readonly timeoutMs = 15_000) {}
 
@@ -34,30 +33,38 @@ export class RexPendingRestores {
     return waitForPromiseWithSignal(this.entries.get(id)?.settled ?? Promise.resolve(true), signal)
   }
 
-  serializeAttach<T>(
+  async serializeAttach<T>(
     id: string,
     signal: AbortSignal | undefined,
     capture: () => Promise<T>
   ): Promise<T> {
-    const queued = this.attaching.has(id)
-    if (queued && this.waitingAttaches.has(id)) {
-      return Promise.reject(new Error('Rex attach queue full'))
+    throwIfSignalAborted(signal)
+    let queue = this.attaching.get(id)
+    if (!queue) {
+      queue = { semaphore: new PrioritySemaphore(1), users: 0 }
+      this.attaching.set(id, queue)
     }
-    if (queued) {
-      this.waitingAttaches.add(id)
+    if (queue.users >= 2) {
+      throw new Error('Rex attach queue full')
     }
-    return runKeyedSerializedOperation(this.attaching, id, async () => {
-      if (queued) {
-        this.waitingAttaches.delete(id)
-      }
+    queue.users++
+    let release: (() => void) | undefined
+    try {
+      release = await queue.semaphore.acquire(0, signal)
       // Main adoption and renderer attachment need distinct snapshots, never the same tail.
       throwIfSignalAborted(signal)
       if (!(await this.wait(id, signal))) {
         throw new Error('Rex previous restore was not activated')
       }
       throwIfSignalAborted(signal)
-      return capture()
-    })
+      return await capture()
+    } finally {
+      queue.users--
+      release?.()
+      if (!queue.users) {
+        this.attaching.delete(id)
+      }
+    }
   }
 
   set(id: string, value: Pending, expire: () => void): void {
