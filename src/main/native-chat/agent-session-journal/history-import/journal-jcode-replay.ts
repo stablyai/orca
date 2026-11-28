@@ -3,6 +3,7 @@ import { arrayValue, asRecord } from '../../../ai-vault/parsing/session-record-f
 import { extractString } from '../../../../shared/text/trimmed-string'
 
 export const JCODE_IMPORT_TOO_LARGE = 'The saved conversation is too large to import.'
+export const JCODE_JOURNAL_CORRUPT = 'The saved conversation journal is corrupt.'
 
 export type JcodeJournalMerge = { ok: true; messages: unknown[] } | { ok: false; error: string }
 
@@ -41,7 +42,8 @@ export async function mergeJcodeJournalMessages(
       .map((message) => extractString(asRecord(message)?.id))
       .filter((messageId): messageId is string => messageId !== null)
   )
-  for (const line of journal.split('\n')) {
+  const lines = journal.split('\n')
+  for (const [lineIndex, line] of lines.entries()) {
     signal?.throwIfAborted()
     if (!line.trim()) {
       continue
@@ -50,8 +52,12 @@ export async function mergeJcodeJournalMessages(
     try {
       entry = asRecord(JSON.parse(line))
     } catch {
-      // A crash can leave one partial trailing line; earlier appends stay valid.
-      continue
+      // A crash can leave the final write without its newline. Anything else is corruption,
+      // and skipping it would return a conversation with a silent hole.
+      if (lineIndex === lines.length - 1) {
+        continue
+      }
+      return { ok: false, error: JCODE_JOURNAL_CORRUPT }
     }
     for (const appended of arrayValue(entry?.append_messages)) {
       const message = asRecord(appended)

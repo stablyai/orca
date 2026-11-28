@@ -50,6 +50,17 @@ type ImportedBlock = {
   suffix: string
 }
 
+function hasImagePart(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(hasImagePart)
+  }
+  const record = asRecord(value)
+  if (!record) {
+    return false
+  }
+  return record.type === 'image' || Object.values(record).some(hasImagePart)
+}
+
 function toolResultOutput(value: unknown): string {
   if (typeof value === 'string') {
     return value
@@ -57,6 +68,10 @@ function toolResultOutput(value: unknown): string {
   const text = extractContentText(value)
   if (text !== null) {
     return text
+  }
+  // An image-only result has no text, so the JSON fallback would copy its base64 payload whole.
+  if (hasImagePart(value)) {
+    return '[image omitted]'
   }
   try {
     return JSON.stringify(value)
@@ -172,9 +187,13 @@ export async function prepareJcodeImport(
       await assertAdoptedSourceIdentity(source, { sessionId: storedId, cwd }, Boolean(cwd), signal)
     }
 
+    const messageContainer = record.messages
+    if (messageContainer !== undefined && !Array.isArray(messageContainer)) {
+      return { ok: false, error: 'The saved conversation has invalid message history.' }
+    }
     const merged = await mergeJcodeJournalMessages(
       filePath,
-      arrayValue(record.messages),
+      arrayValue(messageContainer),
       retainedBytes,
       signal
     )
@@ -222,6 +241,9 @@ export async function prepareJcodeImport(
         }
         imported++
       }
+    }
+    if (newest.dropped() > 0) {
+      return { ok: false, error: JCODE_IMPORT_TOO_LARGE }
     }
     // ACP session/fork always copies the whole saved snapshot, so only its newest reply is a
     // provable tip. Older replies would need provider-native turn boundaries Jcode does not keep.

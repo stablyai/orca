@@ -87,6 +87,31 @@ describe('jcode chat transcript import', () => {
     ).toBeNull()
   })
 
+  it('surfaces a malformed snapshot when adoption asks for strict errors', async () => {
+    await writeFile(join(dir, `${id}.json`), 'not json')
+    await expect(
+      find({
+        providerSessionId: id,
+        store: dir,
+        workspaceCwd: dir,
+        launchEnv: {},
+        strictErrors: true
+      })
+    ).rejects.toThrow()
+  })
+
+  it('still treats a missing snapshot as a normal miss under strict lookup', async () => {
+    await expect(
+      find({
+        providerSessionId: id,
+        store: dir,
+        workspaceCwd: dir,
+        launchEnv: {},
+        strictErrors: true
+      })
+    ).resolves.toBeNull()
+  })
+
   it('does not read an oversized snapshot just to check its workspace', async () => {
     const file = join(dir, `${id}.json`)
     await writeFile(file, 'not json')

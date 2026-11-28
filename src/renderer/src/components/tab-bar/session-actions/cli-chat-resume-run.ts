@@ -27,6 +27,7 @@ import {
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { resolveLiveCliChatResumeSource } from './cli-chat-resume-live-source'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = new Set<() => void>()
@@ -51,11 +52,15 @@ export function useCliChatResumePending(source: CliChatResumeSource | null): boo
 }
 
 export async function runCliChatResume(
-  source: CliChatResumeSource,
+  requestedSource: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
+  const source = resolveLiveCliChatResumeSource(requestedSource)
+  if (!source) {
+    return
+  }
   const key = keyFor(source)
-  if (pending.has(key) || source.hostUpdateRequired || source.busy) {
+  if (pending.has(key)) {
     return
   }
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
@@ -100,7 +105,8 @@ export async function runCliChatResume(
       current.executionHostId === source.executionHostId &&
       current.providerSessionId === source.providerSessionId &&
       CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
-        CLI_CONVERSATION_ADOPTING_AGENTS[source.agent]
+        CLI_CONVERSATION_ADOPTING_AGENTS[source.agent] &&
+      current.busy !== true
     )
   }
   if (!isCurrent()) {
