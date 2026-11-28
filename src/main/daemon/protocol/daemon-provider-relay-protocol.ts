@@ -1,4 +1,5 @@
-// Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
+// Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
+// downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 
@@ -298,6 +299,23 @@ export type ProviderRelayInfo = {
   pendingCount: number
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** A relay whose agent's tools point at its daemon start's front needs an app that serves it. */
+export const TOOL_RELAY_FRONT_REQUIREMENT = 'toolRelayFront'
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set([
+  TOOL_RELAY_FRONT_REQUIREMENT
+])
+
+export function providerRelayRequirementsMet(info: Pick<ProviderRelayInfo, 'requires'>): boolean {
+  return (info.requires ?? []).every((entry) => SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry))
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */

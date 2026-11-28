@@ -5,7 +5,8 @@ import {
   type ProviderRelayAttachResult,
   type ProviderRelayListResult,
   type ProviderRelaySpawnResult,
-  type ProviderRelaySpawnSpec
+  type ProviderRelaySpawnSpec,
+  TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
@@ -256,7 +257,10 @@ export class ProviderRelayHost {
     const kept = this.toolRelayFront?.kept
     return {
       relays: [...this.relays.values()].map((relay) =>
-        kept?.holds(relay.relayId) ? { ...relay.info(), toolGrants: true } : relay.info()
+        // Its tools answer only through this start's front, which an older app can't serve.
+        kept?.holds(relay.relayId)
+          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
+          : relay.info()
       )
     }
   }
