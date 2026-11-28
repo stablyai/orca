@@ -57,6 +57,19 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.addSelectionToChat',
+    title: 'Add selection to chat',
+    group: 'Chat',
+    scope: 'chat',
+    // Why: global and tab chords run first wherever focus is, so a rebind there would shadow this.
+    conflictGroups: ['global', 'tabs', 'chat'],
+    searchKeywords: ['shortcut', 'chat', 'selection', 'quote', 'add to chat', 'reply', 'cite'],
+    // R quotes the selection on GitHub too.
+    defaultBindings: platformBindings(['R']),
+    // Why: runs only while the Add to chat offer shows over a selection, and never in a text field.
+    allowBareTextKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
