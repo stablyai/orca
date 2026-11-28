@@ -54,6 +54,8 @@ export type LspProcessSessionOptions = {
   rootPath: string
   languageId: string
   server: LanguageServerCommand
+  /** Directory passed through server.workspaceDataFlag. */
+  workspaceDataDir?: string
   connectionId?: string
   onDiagnostics?: (event: {
     filePath: string
@@ -123,6 +125,7 @@ export class LspProcessSession {
   private readonly rootPath: string
   private readonly languageId: string
   private readonly server: LanguageServerCommand
+  private readonly workspaceDataDir?: string
   private readonly onDiagnostics?: LspProcessSessionOptions['onDiagnostics']
   private child: ChildProcessWithoutNullStreams | null = null
   private buffer = Buffer.alloc(0)
@@ -145,7 +148,12 @@ export class LspProcessSession {
     this.rootPath = options.rootPath
     this.languageId = options.languageId
     this.server = options.server
+    this.workspaceDataDir = options.workspaceDataDir
     this.onDiagnostics = options.onDiagnostics
+  }
+
+  private get requestTimeoutMs(): number {
+    return this.server.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
   }
 
   getStats(): LspProcessStats {
@@ -246,7 +254,7 @@ export class LspProcessSession {
         textDocument: { uri: lspPathToUri(filePath) },
         position
       },
-      DEFAULT_REQUEST_TIMEOUT_MS
+      this.requestTimeoutMs
     )) as LspCompletionResult | null
   }
 
@@ -258,7 +266,7 @@ export class LspProcessSession {
         textDocument: { uri: lspPathToUri(filePath) },
         position
       },
-      DEFAULT_REQUEST_TIMEOUT_MS
+      this.requestTimeoutMs
     )) as LspHover | null
   }
 
@@ -270,7 +278,7 @@ export class LspProcessSession {
         textDocument: { uri: lspPathToUri(filePath) },
         position
       },
-      DEFAULT_REQUEST_TIMEOUT_MS
+      this.requestTimeoutMs
     )
     if (!result) {
       return []
@@ -295,7 +303,7 @@ export class LspProcessSession {
         position,
         context: { includeDeclaration }
       },
-      DEFAULT_REQUEST_TIMEOUT_MS
+      this.requestTimeoutMs
     )
     return Array.isArray(result) ? result.flatMap((item) => this.normalizeLocation(item)) : []
   }
@@ -373,7 +381,14 @@ export class LspProcessSession {
 
   private async start(): Promise<void> {
     this.stats.startedAt = Date.now()
-    const { spawnCmd, spawnArgs } = getSpawnArgsForWindows(this.server.command, this.server.args)
+    const dataArgs =
+      this.server.workspaceDataFlag && this.workspaceDataDir
+        ? [this.server.workspaceDataFlag, this.workspaceDataDir]
+        : []
+    const { spawnCmd, spawnArgs } = getSpawnArgsForWindows(this.server.command, [
+      ...this.server.args,
+      ...dataArgs
+    ])
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: this.rootPath,
       stdio: 'pipe',
@@ -399,6 +414,9 @@ export class LspProcessSession {
         'initialize',
         {
           processId: process.pid,
+          ...(this.server.initializationOptions
+            ? { initializationOptions: this.server.initializationOptions }
+            : {}),
           rootUri: lspPathToUri(this.rootPath),
           workspaceFolders: [
             {
@@ -435,7 +453,7 @@ export class LspProcessSession {
             }
           }
         },
-        10_000
+        Math.max(10_000, this.requestTimeoutMs)
       )) as { capabilities?: Record<string, unknown> } | null
 
       this.textDocumentSyncKind = extractTextDocumentSyncKind(result?.capabilities ?? {})
