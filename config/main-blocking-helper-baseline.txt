@@ -499,7 +499,7 @@
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-5 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
+6 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential moves the OpenCode Go credential SQLite reads off main (opencode-go-api-key-source.ts was 4 sync SQLite uses); its only sync step is the entry stat at worker spawn
 1 src/main/git/command-runner/git-environment/git-ssh-policy-env.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 3 src/main/git/command-runner/git-exec-file.ts
