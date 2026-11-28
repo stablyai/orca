@@ -23,12 +23,17 @@ function createDefaultCollapsedSections(): Set<string> {
 
 // Preserve per-worktree disclosure across sidebar-tab unmounts for this renderer session.
 const collapsedSectionsByWorktree = new BoundedMap<string, Set<string>>({ maxEntries: 512 })
+const collapsedTreeDirsByWorktree = new BoundedMap<string, Set<string>>({ maxEntries: 512 })
 
 function readCollapsedSections(worktreeId: string | null): Set<string> {
   return (
     (worktreeId ? collapsedSectionsByWorktree.get(worktreeId) : undefined) ??
     createDefaultCollapsedSections()
   )
+}
+
+function readCollapsedTreeDirs(worktreeId: string | null): Set<string> {
+  return (worktreeId ? collapsedTreeDirsByWorktree.get(worktreeId) : undefined) ?? new Set()
 }
 
 export function useSourceControlPanelViewState({
@@ -64,7 +69,9 @@ export function useSourceControlPanelViewState({
   )
   const sourceControlViewMode = persistedSourceControlViewMode
   const sourceControlGroupOrder = resolveSourceControlGroupOrder(settings?.sourceControlGroupOrder)
-  const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(new Set())
+  const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(() =>
+    readCollapsedTreeDirs(activeWorktreeId)
+  )
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
   const [changeScope, setChangeScopeState] = useState<SourceControlChangeScope>(() =>
@@ -101,7 +108,7 @@ export function useSourceControlPanelViewState({
     setViewStateWorktreeId(viewIdentity)
     setFilterExpanded(false)
     setCollapsedSections(readCollapsedSections(activeWorktreeId))
-    setCollapsedTreeDirs(new Set())
+    setCollapsedTreeDirs(readCollapsedTreeDirs(activeWorktreeId))
     setBaseRefDialogOpen(false)
     // Preserve repo-scoped defaultBaseRef and per-worktree in-flight commits so switches cannot clobber defaults or enable duplicate commits.
     setFilterQuery('')
@@ -128,17 +135,21 @@ export function useSourceControlPanelViewState({
     [activeWorktreeId, collapsedSections]
   )
 
-  const toggleTreeDir = useCallback((key: string) => {
-    setCollapsedTreeDirs((prev) => {
-      const next = new Set(prev)
+  const toggleTreeDir = useCallback(
+    (key: string) => {
+      const next = new Set(collapsedTreeDirs)
       if (next.has(key)) {
         next.delete(key)
       } else {
         next.add(key)
       }
-      return next
-    })
-  }, [])
+      setCollapsedTreeDirs(next)
+      if (activeWorktreeId) {
+        collapsedTreeDirsByWorktree.set(activeWorktreeId, next)
+      }
+    },
+    [activeWorktreeId, collapsedTreeDirs]
+  )
 
   return {
     baseRefDialogOpen,
