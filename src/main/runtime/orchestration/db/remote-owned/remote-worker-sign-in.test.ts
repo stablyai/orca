@@ -28,7 +28,12 @@ function importReport(
   return importReportMail(payload, body).body
 }
 
-function importReportMail(payload: Record<string, unknown>, body: string) {
+function importReportMail(
+  payload: Record<string, unknown>,
+  body: string,
+  options: { server?: OrchestrationWorkerServer; liveName?: string } = {}
+) {
+  const paired = options.server ?? SERVER
   const home = new OrchestrationDb(':memory:')
   const server = new OrchestrationDb(':memory:')
   open.push(home, server)
@@ -37,7 +42,7 @@ function importReportMail(payload: Record<string, unknown>, body: string) {
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
   }).id
-  const link = openRemoteRunLink(home, runId, SERVER)
+  const link = openRemoteRunLink(home, runId, paired)
   reserveRemotePlacement(home, {
     link,
     taskId: TASK,
@@ -74,14 +79,20 @@ function importReportMail(payload: Record<string, unknown>, body: string) {
        WHERE dispatch_id = ? AND direction = 'to_home' ORDER BY sequence`
     )
     .all(link.conversation_id)
-  for (const item of items) {
-    importRemoteOwnedItem(home, remoteServerPin(SERVER), {
-      sequence: Number(item.sequence),
-      messageId: String(item.messageId),
-      kind: String(item.kind),
-      payload: String(item.payload),
-      conversationId: link.conversation_id
-    })
+  // Twice, as a replay after a crash before the ack would: the second import changes nothing.
+  for (const item of [...items, ...items]) {
+    importRemoteOwnedItem(
+      home,
+      remoteServerPin(paired),
+      {
+        sequence: Number(item.sequence),
+        messageId: String(item.messageId),
+        kind: String(item.kind),
+        payload: String(item.payload),
+        conversationId: link.conversation_id
+      },
+      options.liveName === undefined ? undefined : { name: options.liveName }
+    )
   }
   const mail = home.getMessageById(sent.id)!
   return { body: mail.body, payload: JSON.parse(mail.payload ?? '{}') }
@@ -118,4 +129,45 @@ it('adds the paired server to a start-stopped report from an older server', () =
     `It was starting on g16. Orca could not tell why it didn't finish.\n${STOPPED}`
   )
   expect(mail.payload).toMatchObject({ computer: 'g16' })
+})
+
+it('names the paired server by its current name, falling back when that is blank', () => {
+  const report = `${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+  const facts = { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' }
+  // Renamed since it was paired: the live name wins over the stored one.
+  expect(importReportMail(facts, report, { liveName: 'M4 Air' }).body).toContain(
+    'It was starting on M4 Air.'
+  )
+  expect(importReportMail(facts, report, { liveName: '  ' }).body).toContain(
+    'It was starting on g16.'
+  )
+  const unnamed = { ...SERVER, environmentId: 'env_blank', name: ' ' }
+  expect(importReportMail(facts, report, { server: unnamed, liveName: '' }).body).toContain(
+    'It was starting on env_blank.'
+  )
+  // Two paired servers: each report names its own.
+  const other = { ...SERVER, environmentId: 'env_mini', name: 'mini' }
+  expect(importReportMail(facts, report, { server: other }).body).toContain(
+    'It was starting on mini.'
+  )
+})
+
+it("says Orca could not tell why for an older server's report, whatever detail it carried", () => {
+  for (const detail of ['', '   ', 'npm WARN deprecated fixture-package@1.0.0']) {
+    const mail = importReportMail({ agent: 'claude', failureKind: 'hostStopped', detail }, STOPPED)
+    expect(mail.body).toBe(
+      `It was starting on g16. Orca could not tell why it didn't finish.\n${STOPPED}`
+    )
+  }
+})
+
+it('renames only the report line, never the same words in a task title', () => {
+  const title = 'Worker x hit an error while running task "It was starting on Mac. fix copy".'
+  const mail = importReportMail(
+    { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' },
+    `${title}\n${STOPPED}\nIt was starting on Mac. Orca could not tell why it didn't finish.`
+  )
+  expect(mail.body).toBe(
+    `${title}\n${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.`
+  )
 })

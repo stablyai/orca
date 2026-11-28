@@ -18,12 +18,7 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** The chat's agent has not finished starting; its start reports its own failure. */
-  starting?: (sessionId: string) => boolean
 }
-
-/** How often a watch looks again while its chat's agent is still starting. */
-const STARTING_RECHECK_MS = 60_000
 
 const hostJournal: ChatModelWaitJournal = {
   observe: (sessionId, onItems) => {
@@ -48,8 +43,7 @@ const hostJournal: ChatModelWaitJournal = {
   },
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  starting: (sessionId) => getStructuredAgentSessionHost()?.reads.agentStarting(sessionId) ?? false
+    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null
 }
 
 type Watch = {
@@ -230,13 +224,6 @@ export class ChatWorkerModelWait {
 
   private elapsed(sessionId: string, watch: Watch): void {
     if (this.watches.get(sessionId) !== watch) {
-      return
-    }
-    // No model is awaited before the agent has started: its start reports a failure itself, so
-    // "no progress" would guess at a cause. Model time counts from when the start settles.
-    if (this.journal.starting?.(sessionId)) {
-      watch.activityAt = this.now()
-      this.arm(sessionId, watch, STARTING_RECHECK_MS)
       return
     }
     // A tool or person ending is itself a change, which restarts the stopwatch from there.

@@ -58,12 +58,12 @@ export function importRemoteOwnedItem(
   server: RemoteServerPin,
   item: PulledRemoteOwnedItem,
   options: {
-    /** For a link a re-pair closed: the server's name, and how to wake the Run's coordinator. */
-    name: string
+    /** The server's current name, which reports and a re-pair's notice name it by. */
+    name?: string
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
     deletedChat?: (run: RunRow) => string | undefined
-  } = { name: server.environment_id }
+  } = {}
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
   return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
@@ -80,7 +80,7 @@ export function importRemoteOwnedItem(
       closeRemoteRunLink(
         db,
         link.conversation_id,
-        `The pairing with ${options.name} was re-made.`,
+        `The pairing with ${options.name ?? server.environment_id} was re-made.`,
         options.notify
       )
     }
@@ -98,7 +98,7 @@ export function importRemoteOwnedItem(
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
+      ? importWorkerMail(db, link, parsed.value, options)
       : importWorkerState(db, link, parsed.value)
   })
 }
@@ -167,7 +167,7 @@ function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   mail: RemoteOwnedWorkerMail,
-  deletedChat: ((run: RunRow) => string | undefined) | undefined
+  { name, deletedChat }: { name?: string; deletedChat?: (run: RunRow) => string | undefined }
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
@@ -193,8 +193,8 @@ function importWorkerMail(
     from: mail.message.from,
     body: mail.message.body
   })
-  // The server can only name itself; here it has the name this Orca paired it under.
-  const computer = link.server_name ?? link.environment_id
+  // The server can only name itself; here it has this Orca's name for it, current over stored.
+  const computer = name?.trim() || link.server_name?.trim() || link.environment_id
   const signIn = workerReportSignInMessage(mail.message.payload, computer)
   const report = workerReportStartStoppedOn(
     { body: presented.body, payload: mail.message.payload ?? null },

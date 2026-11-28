@@ -20,7 +20,11 @@ afterEach(() => {
 })
 
 /** A chat worker whose start Orca stopped at its ceiling, reported with this computer's name. */
-async function stoppedStart(machineName: string | undefined, providerDetail?: string) {
+async function stoppedStart(
+  machineName: string | undefined,
+  providerDetail?: string,
+  options: { kind?: 'hostStopped' | 'providerResponseFailed'; startUnknown?: boolean } = {}
+) {
   const db = new OrchestrationDb(':memory:')
   open.push(db)
   const run = db.createRun({
@@ -29,9 +33,18 @@ async function stoppedStart(machineName: string | undefined, providerDetail?: st
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
   const taskId = db.createTask({ spec: 'work', runId: run.id }).id
-  createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION))
+  const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+  if (options.startUnknown) {
+    db.db
+      .prepare(
+        "INSERT INTO worker_dispatches (dispatch_id, state, updated_at) VALUES (?, 'start_unknown', ?)"
+      )
+      .run(dispatchId, new Date().toISOString())
+    // A start Orca could not confirm leaves its Dispatch pending.
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'pending' WHERE id = ?").run(dispatchId)
+  }
   const failure = agentSessionFailureFact(
-    'hostStopped',
+    options.kind ?? 'hostStopped',
     providerDetail ? { detail: { text: providerDetail, audience: 'person' } } : {}
   )
   const words = agentSessionFailureWords(failure, { agentName: 'Claude', surface: 'row' })
@@ -63,8 +76,14 @@ async function stoppedStart(machineName: string | undefined, providerDetail?: st
     }
   )
   const [mail] = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
-  return { body: mail?.body ?? '', payload: JSON.parse(mail?.payload ?? '{}') }
+  return {
+    body: mail?.body ?? '',
+    payload: JSON.parse(mail?.payload ?? '{}'),
+    state: db.getWorkerDispatch(dispatchId)?.state
+  }
 }
+
+const UNKNOWN = "It was starting on M4 Air. Orca could not tell why it didn't finish."
 
 it('names this computer when a start never finished, and claims no cause it was not given', async () => {
   const { body, payload } = await stoppedStart('M4 Air')
@@ -86,9 +105,27 @@ it('says "this computer" when the machine has no name', async () => {
   }
 })
 
-it("leaves the reason to the agent's own words when the failure carried some", async () => {
-  const { body } = await stoppedStart('M4 Air', 'fixture: adapter crashed during handshake')
-  expect(body).toContain('It was starting on M4 Air.\n')
-  expect(body).not.toContain('could not tell why')
-  expect(body).toContain('fixture: adapter crashed during handshake')
+it("keeps the agent's details as details: Orca still could not tell why", async () => {
+  // Words the agent wrote on its way down, whether an explanation or incidental stderr, are shown
+  // as the agent's own; they never stand in for a cause Orca established.
+  for (const detail of [
+    'fixture: adapter crashed during handshake',
+    'npm WARN deprecated fixture-package@1.0.0'
+  ]) {
+    const { body } = await stoppedStart('M4 Air', detail)
+    expect(body).toContain(`${UNKNOWN}\nDetails from the agent: ${detail}`)
+  }
+})
+
+it('leaves an unknown start unconfirmed when its start is what failed', async () => {
+  const stopped = await stoppedStart('M4 Air', undefined, { startUnknown: true })
+  expect(stopped.body).toContain(UNKNOWN)
+  expect(stopped.state).toBe('start_unknown')
+  // A turn that failed after the agent answered still proves the start.
+  const turn = await stoppedStart('M4 Air', undefined, {
+    kind: 'providerResponseFailed',
+    startUnknown: true
+  })
+  expect(turn.body).toContain('hit an error')
+  expect(turn.state).toBe('ready')
 })

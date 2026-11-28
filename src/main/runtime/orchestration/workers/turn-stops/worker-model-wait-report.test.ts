@@ -136,46 +136,11 @@ describe('the model-wait notice', () => {
     })
     expect(lastSeenField(waiting.body)).toBe(expected)
     expect(waiting.body).toContain('10 min')
+    // Silence is all Orca saw: the notice says so and guesses at no cause.
+    expect(waiting.body).toBe(
+      `Worker ${handle} has made no progress on task "work" (${taskId}) for 10 min. Last seen: ${expected} It is still running; nothing was stopped.`
+    )
     expectOnlySanitized([waiting.body, waiting.payload ?? ''], inside, past)
-
-    watch.dispose()
-    db.close()
-  })
-  it('says nothing while the chat is still starting, then times model silence from its start', async () => {
-    const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
-      objective: 'ship',
-      coordinatorHandle: 'term_coordinator',
-      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
-    })
-    createRootDispatch(
-      db,
-      db.createTask({ spec: 'work', runId: run.id }).id,
-      formatOrcaSessionAddress(SESSION)
-    )
-    let starting = true
-    const journal: ChatModelWaitJournal = {
-      observe: () => () => {},
-      item: async () => null,
-      starting: () => starting
-    }
-    const watch = new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-      journal
-    )
-    const waiting = () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
-    watch.observe(SESSION, 'working')
-    // A start that never finishes is the start's own failure to report, not a model wait.
-    await vi.advanceTimersByTimeAsync(25 * MINUTE)
-    expect(waiting()).toHaveLength(0)
-
-    // Started, then silent: the watch is still there and times from the start.
-    starting = false
-    await vi.advanceTimersByTimeAsync(9 * MINUTE)
-    expect(waiting()).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(2 * MINUTE)
-    expect(waiting()).toHaveLength(1)
-    expect(waiting()[0]?.body).toContain('has made no progress')
 
     watch.dispose()
     db.close()

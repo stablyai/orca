@@ -113,7 +113,7 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
     return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. Its transcript records no model request since the tool returned at ${at}, so it looks stuck after a tool call.${seen} It is still running; nothing was stopped.`
   }
   // Inferred from silence, so it names no cause.
-  return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. It may be waiting on a slow reply, stuck on a tool, or the machine may be busy.${seen} It is still running; nothing was stopped.`
+  return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min.${seen} It is still running; nothing was stopped.`
 }
 
 /** The screen line as mail carries it: one line, capped, with no capability or credential it showed. */

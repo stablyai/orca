@@ -92,7 +92,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     return [
       `Worker ${stop.from} hit an error while running task ${context.task}.`,
       `Error: ${text}`,
-      ...(kind === 'hostStopped' && computer ? [workerStartStoppedWhere(computer, !!detail)] : []),
+      ...(kind === 'hostStopped' && computer ? [workerStartStoppedWhere(computer)] : []),
       ...(detail ? [`Details from the agent: ${detail}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
       ...(kind === 'usageLimitReached'

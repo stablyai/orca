@@ -119,8 +119,10 @@ export function observeWorker(
     return sent
   }
   const { rest } = observation
-  // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
-  if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
+  // A rest proves its turn ran, though a missed hook may have hidden the turn's start; a start
+  // Orca stopped proves the opposite.
+  const startFailed = isWorkerStartRest(rest.reason) || rest.requestError?.kind === 'hostStopped'
+  if (target.kind === 'local' && !startFailed) {
     confirmUnknownWorkerStart(db, dispatchId)
   }
   // Seen again, an undecided rest is decided again: what held it back may have cleared.

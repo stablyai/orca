@@ -26,10 +26,10 @@ export function workerAgentSignInMessage(agent: unknown, computer: string): stri
   return `${agentName(agent)} on ${computer} isn't signed in${login ? `: run \`${login}\` there` : ''}.`
 }
 
-/** Where a start Orca stopped ran. The reason only when the failure itself gave one: host state
- *  read around it (load, other starts, a keychain once reachable) never proves why it failed. */
-export function workerStartStoppedWhere(computer: string, reasonGiven: boolean): string {
-  return `It was starting on ${computer}.${reasonGiven ? '' : " Orca could not tell why it didn't finish."}`
+/** Where a start Orca stopped ran. Never why: host state read around it (load, other starts, a
+ *  keychain once reachable) and the agent's own output, shown apart as its details, prove no cause. */
+export function workerStartStoppedWhere(computer: string): string {
+  return `It was starting on ${computer}. Orca could not tell why it didn't finish.`
 }
 
 function reportFacts(payload: string | null): Record<string, unknown> | null {
@@ -61,12 +61,14 @@ export function workerReportStartStoppedOn(
   if (facts?.failureKind !== 'hostStopped') {
     return report
   }
-  const own = typeof facts.computer === 'string' ? `It was starting on ${facts.computer}.` : null
-  const named = `It was starting on ${computer}.`
-  // A function replacement: a server name is taken literally, never as a `$` pattern.
-  const body =
-    own && report.body.includes(own)
-      ? report.body.replace(own, () => named)
-      : `${workerStartStoppedWhere(computer, typeof facts.detail === 'string')}\n${report.body}`
-  return { body, payload: JSON.stringify({ ...facts, computer }) }
+  // Only the report's own line, a whole line: the same words elsewhere (a task title) stay.
+  const own = typeof facts.computer === 'string' ? workerStartStoppedWhere(facts.computer) : null
+  const lines = report.body.split('\n')
+  const at = own === null ? -1 : lines.indexOf(own)
+  if (at >= 0) {
+    lines[at] = workerStartStoppedWhere(computer)
+  } else {
+    lines.unshift(workerStartStoppedWhere(computer))
+  }
+  return { body: lines.join('\n'), payload: JSON.stringify({ ...facts, computer }) }
 }
