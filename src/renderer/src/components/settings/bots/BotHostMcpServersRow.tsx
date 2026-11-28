@@ -31,7 +31,7 @@ function HostServerNames({
   if (error) {
     // Never "none": the list wasn't read. It reads again on the next change or visit.
     return (
-      <span className="block truncate text-xs text-muted-foreground" title={error}>
+      <span className="block text-xs text-muted-foreground" title={error}>
         {t('settings.bots.tools.hostMcpLoadFailed', 'Couldn’t load this host’s servers')}
       </span>
     )
@@ -42,7 +42,7 @@ function HostServerNames({
   }
   if (list.servers.length === 0) {
     return (
-      <span className="block truncate text-xs text-muted-foreground">
+      <span className="block text-xs text-muted-foreground">
         {t('settings.bots.tools.hostMcpNone', 'None on this host yet')}
       </span>
     )
@@ -54,7 +54,7 @@ function HostServerNames({
   const off = list.servers.length - names.length
   if (names.length === 0) {
     return (
-      <span className="block truncate text-xs text-muted-foreground">
+      <span className="block text-xs text-muted-foreground">
         {t('settings.bots.tools.hostMcpAllOff', '{{count}} on this host, all off for {{agent}}', {
           count: off,
           agent,
@@ -63,16 +63,18 @@ function HostServerNames({
       </span>
     )
   }
-  // The count wins the line: it never shrinks, so the names give way, down to nothing. Only when the
-  // count alone is wider than the line does it truncate, capped at the line so it never runs under the
-  // switch. Flex sizing, not measured widths, so it holds for any font's metrics.
-  // The no-break space keeps "Linear, Sentry · 2 off" one phrase in the text and to screen readers.
+  // Names then the off count on one line when the count fits whole beside at least a sliver of names;
+  // otherwise the count wraps to its own line(s) at word breaks, so it's never cut mid-word and never
+  // leads the subtitle. The names truncate and never vanish: basis-10 (their floor) decides the wrap,
+  // and they grow only up to their own width, so the count follows them. Pure flex wrapping, no
+  // measured widths, so every font lands in one of these readable layouts.
+  // The space starts the count's text (collapsed at a line start, kept for screen readers).
   return (
-    <span className="flex min-w-0 text-xs text-muted-foreground">
-      <span className="min-w-0 truncate">{names.join(', ')}</span>
+    <span className="flex min-w-0 flex-wrap gap-x-1 text-xs text-muted-foreground">
+      <span className="max-w-max grow basis-10 truncate">{names.join(', ')}</span>
       {off > 0 ? (
-        <span className="max-w-full shrink-0 truncate">
-          {'\u00a0'}
+        <span className="max-w-full shrink-0">
+          {' '}
           {t('settings.bots.tools.hostMcpSomeOff', '· {{count}} off for {{agent}}', {
             count: off,
             agent,
@@ -107,7 +109,7 @@ export function BotHostMcpServersRow({
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
         <Plug className="size-4 text-muted-foreground" />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 pr-1">
         <span className="block text-sm font-medium">{title}</span>
         {/* One per host and bot: switching hosts under the same bot id never shows the last host's
             list or error, nor lets its late reply land. */}

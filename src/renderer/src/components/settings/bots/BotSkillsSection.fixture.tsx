@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/bots/bot-skill-projects'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import { RIGHT_SIDEBAR_MIN_WIDTH } from '../../right-sidebar/layout/right-sidebar-width'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { BotSkillsSection } from './BotSkillsSection'
 import { BotToolsSection } from './BotToolsSection'
@@ -247,7 +248,7 @@ const LONG_NAMES_SOME_OFF: McpServer[] = [
   'stripe-billing'
 ].map((name, index) => hostServer(name, index, index >= 3 ? ['claude'] : []))
 
-/** The narrow Tools panel: "· 3 off for Claude Code" stays whole; the names give way, even to nothing. */
+/** A narrow settings page: names and the whole "· 3 off for Claude Code" on one line, or the count wraps. */
 export const hostMcpServersSomeOffNarrow = defineFixture({
   width: 360,
   store: { repos: REPOS },
@@ -255,12 +256,32 @@ export const hostMcpServersSomeOffNarrow = defineFixture({
   render: () => <Page bot={linked} skills={false} />
 })
 
-/** Narrower than the count itself: no names, and the count truncates at the line, clear of the switch. */
-export const hostMcpServersSomeOffTooNarrow = defineFixture({
-  width: 240,
+/** Tools as the bot panel shows it: the right sidebar's own padding (px-3), not the settings page's. */
+function PanelPage({ bot }: { bot: Bot }): React.JSX.Element {
+  return (
+    <div className="px-3 pt-3.5 pb-6">
+      <BotToolsSection bot={bot} />
+    </div>
+  )
+}
+
+/**
+ * The narrowest place production draws this row: the bot panel at the right sidebar's minimum width.
+ * The count wraps to its own lines at word breaks under a truncated, still visible name list.
+ */
+export const hostMcpServersSomeOffPanelMin = defineFixture({
+  width: RIGHT_SIDEBAR_MIN_WIDTH,
   store: { repos: REPOS },
   setup: () => stubRuntime(true, LONG_NAMES_SOME_OFF),
-  render: () => <Page bot={linked} skills={false} />
+  render: () => <PanelPage bot={linked} />
+})
+
+/** The all-off sentence at the same width: it wraps whole, never cut into a fragment. */
+export const hostMcpServersAllOffPanelMin = defineFixture({
+  width: RIGHT_SIDEBAR_MIN_WIDTH,
+  store: { repos: REPOS },
+  setup: () => stubRuntime(true, offFrom(0, ['claude'])),
+  render: () => <PanelPage bot={linked} />
 })
 
 /** The host's list couldn't be read: say so, never "none". */
