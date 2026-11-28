@@ -139,7 +139,8 @@ it('releases nothing when saving that preparation failure fails', async () => {
     .mockRejectedValueOnce(new Error('still full'))
   rig.send('first message')
   await eventually(() => expect(settle).toHaveBeenCalled())
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // A release runs only after this save resolves, so its rejection settles the case.
+  await expect(settle.mock.results[0]!.value).rejects.toThrow('still full')
   expect(released()).not.toHaveBeenCalled()
 })
 
