@@ -22,6 +22,19 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     includeAgentSenders = true,
     projectFor?: { clientNavigationId: string | undefined }
   ): RuntimeMobileSessionTabsResult {
+    const framed = this.teammateWorkspaceSnapshot(list, includeAgentSenders)
+    // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
+    return toWireTabList(
+      projectFor
+        ? this.projectMobileSessionTabsForClient(framed, projectFor.clientNavigationId)
+        : framed
+    ).frame
+  }
+
+  protected override teammateWorkspaceSnapshot(
+    list: string,
+    includeAgentSenders = true
+  ): RuntimeMobileSessionTabsResult {
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
     // Read empty, it is published empty, so its first tab moves it to a new version, not a new list.
     const snapshot =
@@ -31,13 +44,7 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
         publicationEpoch: `headless:${Date.now().toString(36)}`
       })
     const frame = this.toMobileSessionTabsResult(snapshot)
-    const framed = includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
-    // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
-    return toWireTabList(
-      projectFor
-        ? this.projectMobileSessionTabsForClient(framed, projectFor.clientNavigationId)
-        : framed
-    ).frame
+    return includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
   }
 
   /** The stamp a caller's terminal in `worktreeSelector` takes: theirs in their agent's Home. */

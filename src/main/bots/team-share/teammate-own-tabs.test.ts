@@ -460,7 +460,7 @@ describe('a teammate’s devices, once their reads come from their own workspace
   })
 
   // A device's pick after its tab reopens across a restart: the chat open's own choice (piece D).
-  it.skip('never returns to a closed tab when it opens again, after a restart too (#50219 round 1, 4; round 2, 2)', async () => {
+  it('never returns to a closed tab when it opens again, after a restart too (#50219 round 1, 4; round 2, 2)', async () => {
     const r = await rig()
     await r.reveal('mate-desk', B)
     await r.reveal('mate-desk', C)

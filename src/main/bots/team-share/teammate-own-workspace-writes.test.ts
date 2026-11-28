@@ -499,3 +499,27 @@ it("starts a terminal worker from a teammate's chat in the Home in their own wor
     probe.close()
   }
 })
+
+it("moves a teammate's device to the terminal it opens selected, as a paired server does", async () => {
+  const { r, probe, openTerminal } = await teammateHome()
+  probe.close()
+  const worktree = `id:${r.home}`
+  const first = await openTerminal('mate-desk')
+  await r.call('mate-desk', 'session.tabs.activate', { worktree, tabId: first.id })
+  const second = Terminal.parse(
+    await r.call('mate-desk', 'session.tabs.createTerminal', {
+      worktree,
+      select: true,
+      navigation: 'caller'
+    })
+  ).tab
+  await chatTabCommandsSettled()
+
+  expect((await r.list('mate-desk', worktree)).activeTabId).toBe(second.id)
+  // Kept under their own workspace alone, never also under the Home.
+  expect(
+    Object.keys(r.runtime['clientSessionTabSelections'].serialize()['mate-desk'] ?? {})
+  ).toEqual([
+    personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
+  ])
+})

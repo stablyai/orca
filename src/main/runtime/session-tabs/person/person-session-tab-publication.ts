@@ -32,7 +32,7 @@ import {
 import { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { PersonSessionTabLists } from './person-session-tab-lists'
-import { tabListOfPty, windowOwns } from './person-workspace-target'
+import { tabListOfPty, tabOwnerOfDevice, windowOwns } from './person-workspace-target'
 import { HeldTerminalStamps, heldPageOf } from './teammate-workspace-surfaces'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PersonSurface } from './person-tab-list-snapshot'
@@ -87,6 +87,11 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     includeAgentSenders?: boolean,
     projectFor?: { clientNavigationId: string | undefined }
   ): RuntimeMobileSessionTabsResult
+  /** A teammate's own workspace as the host keeps it, under its own key. */
+  protected abstract teammateWorkspaceSnapshot(
+    list: string,
+    includeAgentSenders?: boolean
+  ): RuntimeMobileSessionTabsResult
   abstract listMobileSessionTabs(
     worktreeSelector: string,
     clientNavigationId?: string,
@@ -108,7 +113,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     const teammate = clientNavigationId
       ? (this.botShareDevices?.teammateOfDevice(clientNavigationId) ?? null)
       : null
-    return teammate ? tabOwnerOf(worktreeId, teammate, this.store?.getBots?.() ?? []) : 'shared'
+    return tabOwnerOfDevice(worktreeId, teammate, this.store?.getBots?.() ?? [])
   }
 
   protected sessionTabListOf(
@@ -265,17 +270,19 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       : []
   }
 
-  /** The tab list a client reads in a workspace, before its own focus is applied. */
+  /** The tab list a client reads in a workspace, before its own focus is applied, keyed as the host
+   *  keeps it (a teammate's own workspace by its own key). */
   protected async sessionTabListOfClient(
     worktreeId: string,
     clientNavigationId: string | undefined
   ): Promise<RuntimeMobileSessionTabsResult> {
-    return (
-      this.ownSessionTabListFrame(worktreeId, clientNavigationId, false) ??
-      (await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
-        includeAgentSenders: false
-      }))
-    )
+    const owner = this.tabOwnerOfClient(clientNavigationId, worktreeId)
+    // A teammate's own workspace as the host keeps it: picks and navigation apply to it there.
+    return isTeammateTabList(owner)
+      ? this.teammateWorkspaceSnapshot(tabListOfPty({ worktreeId, holder: owner }), false)
+      : await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        })
   }
 
   /** The list a read of `person`'s tabs names (`viewedTabListOf`), as it is: no device's pick laid

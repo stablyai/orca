@@ -14,8 +14,11 @@ import {
   homeTabListOf,
   isTeammateTabList,
   tabListTeammate,
+  tabOwnerOf,
   teammateTabListKey,
+  type TabOwner,
   type TabPerson,
+  type TabTeammate,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
@@ -107,4 +110,18 @@ export function toWireTabList<F extends { worktree: string }>(
   return holder
     ? { frame: { ...frame, worktree: toWireWorkspaceId(frame.worktree) }, list: holder }
     : { frame, list: 'host' }
+}
+
+/** Whose tab list a device (a teammate's, or `null` for anyone else's) reads in `worktreeId`. A
+ *  teammate's own workspace is theirs alone: no one else's device reads it. */
+export function tabOwnerOfDevice(
+  worktreeId: string,
+  teammate: TabTeammate | null,
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
+): TabOwner {
+  const own = holderOfTabList(worktreeId).holder
+  if (own) {
+    return teammate && teammateTabListKey(teammate) === own ? own : 'owner'
+  }
+  return teammate ? tabOwnerOf(worktreeId, teammate, bots) : 'shared'
 }

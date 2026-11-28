@@ -7,6 +7,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
+import { tabListOfPty } from '../person/person-workspace-target'
 export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorkspaceFileTargets {
   onMobileSessionTabsChanged(
     listener: MobileSessionTabSubscription['listener'],
@@ -72,7 +73,14 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     clientNavigationId?: string,
     observer?: ClientHostedPageObservation
   ): void {
-    this.clientHostedPageReconciliation.observe(frames, clientNavigationId, observer)
+    // A device read its own workspace as the Home; its pages are observed where the host keeps them.
+    const kept = frames.map((frame) => {
+      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      return list === 'host'
+        ? frame
+        : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
+    })
+    this.clientHostedPageReconciliation.observe(kept, clientNavigationId, observer)
   }
 
   forgetClientHostedPageObservation(
