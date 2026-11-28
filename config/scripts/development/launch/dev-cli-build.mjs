@@ -1,6 +1,6 @@
-import { buildCli } from './build-cli.mjs'
-import { resolveBuildSourceCommit } from './build-source-commit.mjs'
-import { verifyPackageCliBin } from './verify-cli-bin.mjs'
+import { buildCli } from '../../cli-build/build-cli.mjs'
+import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
+import { verifyPackageCliBin } from '../../cli-build/verify-cli-bin.mjs'
 
 // Why: the dev wrappers run out/cli, which electron-vite never rebuilds; a stale CLI can predate the app's protocol.
 export async function buildDevCli() {
