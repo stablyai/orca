@@ -31117,7 +31117,9 @@
     "customize": "自定义",
     "account": "账户",
     "pageRegion": "页面",
-    "signIn": "登录"
+    "signIn": "登录",
+    "activity": "活动",
+    "activityNew": "新活动"
   },
   "chats": {
     "delete": {
@@ -31153,5 +31155,14 @@
       "none": "Orca 未找到可添加的服务器。SSE 服务器、自带 OAuth 客户端或工具筛选器的服务器，以及从环境读取的值（${VAR}）都不支持",
       "unsupported": "这个服务器用了 SSE、自带的 OAuth 客户端，或从环境读取的值，Orca 无法按原样添加"
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} 请求访问权限",
+    "accessContext": "访问请求 · {{source}}",
+    "caughtUp": "已全部处理",
+    "caughtUpDetail": "等待你的代理、有待办任务的机器人以及已完成的工作会显示在这里。运行中的代理留在工作区卡片上。",
+    "itemNeedsYou": "需要你",
+    "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
+    "toDo": "待办"
   }
 }

@@ -30992,7 +30992,9 @@
     "customize": "Anpassen",
     "pageRegion": "Seite",
     "account": "Konto",
-    "signIn": "Anmelden"
+    "signIn": "Anmelden",
+    "activity": "Aktivität",
+    "activityNew": "Neue Aktivität"
   },
   "perfNotices": {
     "hiddenTabs": {
@@ -31044,5 +31046,14 @@
       "badJson": "Prüfe das eingefügte JSON: Es lässt sich nicht parsen.",
       "none": "Orca hat keinen Server gefunden, den es hinzufügen kann. SSE-Server, Server mit eigenem OAuth-Client oder Tool-Filtern sowie aus der Umgebung gelesene Werte (${VAR}) werden nicht unterstützt."
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} hat Zugriff angefordert",
+    "accessContext": "Zugriffsanfrage · {{source}}",
+    "caughtUp": "Alles erledigt",
+    "caughtUpDetail": "Agenten, die auf dich warten, Bots mit Aufgaben für dich und abgeschlossene Arbeit erscheinen hier. Laufende Agenten bleiben auf ihren Arbeitsbereichskarten.",
+    "itemNeedsYou": "Braucht dich",
+    "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
+    "toDo": "Offen"
   }
 }

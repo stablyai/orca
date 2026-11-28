@@ -31500,7 +31500,9 @@
     "customize": "Personalizar",
     "pageRegion": "Página",
     "account": "Cuenta",
-    "signIn": "Iniciar sesión"
+    "signIn": "Iniciar sesión",
+    "activity": "Actividad",
+    "activityNew": "Actividad nueva"
   },
   "chats": {
     "delete": {
@@ -31536,5 +31538,14 @@
       "badJson": "Revisa el JSON pegado: no se puede analizar.",
       "none": "Orca no encontró ningún servidor que pueda agregar. No se admiten servidores SSE, servidores con su propio cliente OAuth o filtros de herramientas, ni valores leídos del entorno (${VAR})."
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} solicitó acceso",
+    "accessContext": "Solicitud de acceso · {{source}}",
+    "caughtUp": "Estás al día",
+    "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
+    "itemNeedsYou": "Te necesita",
+    "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
+    "toDo": "Pendiente"
   }
 }

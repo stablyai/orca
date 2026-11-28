@@ -31301,7 +31301,9 @@
     "customize": "Özelleştir",
     "pageRegion": "Sayfa",
     "account": "Hesap",
-    "signIn": "Oturum aç"
+    "signIn": "Oturum aç",
+    "activity": "Etkinlik",
+    "activityNew": "Yeni etkinlik"
   },
   "chats": {
     "delete": {
@@ -31466,5 +31468,14 @@
       "differingState": "Orca bu klasör için WSL yolu ile {{drivePath}} konumunda farklı bilgiler kaydetmiş. Hiçbir değişiklik yapılmadı.",
       "projectSplit": "Bu projede dönüşüme dâhil olmayan bir repository de var. Hiçbir değişiklik yapılmadı."
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} erişim istedi",
+    "accessContext": "Erişim isteği · {{source}}",
+    "caughtUp": "Her şey güncel",
+    "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
+    "itemNeedsYou": "Sizi bekliyor",
+    "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
+    "toDo": "Yapılacak"
   }
 }

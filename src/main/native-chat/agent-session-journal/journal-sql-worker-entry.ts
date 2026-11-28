@@ -303,6 +303,6 @@ function scheduleNextDrain(): void {
           // Best-effort idle memory release.
         }
       }
-    }, 10_000).unref?.()
+    }, 30_000).unref?.()
   }
 }

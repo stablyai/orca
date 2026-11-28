@@ -30606,7 +30606,9 @@
     "customize": "カスタマイズ",
     "pageRegion": "ページ",
     "account": "アカウント",
-    "signIn": "サインイン"
+    "signIn": "サインイン",
+    "activity": "アクティビティ",
+    "activityNew": "新しいアクティビティ"
   },
   "chats": {
     "delete": {
@@ -30642,5 +30644,14 @@
       "badJson": "貼り付けた JSON を確認してください。解析できません。",
       "none": "Orca は追加できるサーバーを見つけられませんでした。SSE サーバー、独自の OAuth クライアントやツールフィルターを持つサーバー、環境から読み取る値（${VAR}）には対応していません。"
     }
+  },
+  "activityInbox": {
+    "accessRequest": "{{name}} がアクセスをリクエストしました",
+    "accessContext": "アクセスリクエスト · {{source}}",
+    "caughtUp": "すべて確認済みです",
+    "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
+    "itemNeedsYou": "要対応",
+    "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
+    "toDo": "要対応"
   }
 }
