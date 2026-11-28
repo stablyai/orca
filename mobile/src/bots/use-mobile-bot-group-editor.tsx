@@ -17,6 +17,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type MobileBotGroupEditor = {
@@ -26,6 +27,8 @@ export type MobileBotGroupEditor = {
   chooseNew: (newBot: () => void, botCount: number) => void
   /** A group row's long press: Manage members and Delete, as the desktop's row menu, on the row's host. */
   showActions: (group: BotGroup, on?: ExecutionHostId) => void
+  /** Opens the room on its host; a relayed server's keeps the paired computer in the route and rides
+   *  along as `executionHost`, as a workspace route does. */
   open: (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => void
   sheets: ReactNode
 }
@@ -63,11 +66,14 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
-  // A row opens on the computer its group runs on: the paired one, or a server it relays.
-  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
+  // `/h/<hostId>` names the paired connection, so a server's room cannot stand there: it keeps this
+  // computer and names the server in `executionHost`, which the page scopes the room's calls by.
+  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => {
+    const href = `/h/${encodeURIComponent(hostId ?? '')}/group/${encodeURIComponent(group.id)}`
     router.push(
-      `/h/${encodeURIComponent(String(on ?? hostId ?? ''))}/group/${encodeURIComponent(group.id)}`
+      workspaceRouteHref(href, on === LOCAL_EXECUTION_HOST_ID || on === hostId ? undefined : on)
     )
+  }
   const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
     const scoped = scopedClient(on)
     if (!scoped || !hostId) {
@@ -162,8 +168,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     // With New bot the only choice, + opens it straight away instead of a one-row menu.
     chooseNew: (next, botCount) =>
       supported && (botCount >= 2 || canReorder) ? setNewBot({ open: next, botCount }) : next(),
-    showActions: (group, on) =>
-      setActions({ group, hostId: on ?? hostId ?? LOCAL_EXECUTION_HOST_ID }),
+    // The route's `hostId` is a plain string; an action with no row host means this computer.
+    showActions: (group, on) => setActions({ group, hostId: on ?? LOCAL_EXECUTION_HOST_ID }),
     open,
     sheets
   }

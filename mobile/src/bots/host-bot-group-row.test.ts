@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { hostBotGroupRow } from './host-bot-group-row'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
@@ -23,7 +26,7 @@ const HOME = {
   view: {}
 } as unknown as WorkspaceListItem
 
-const draw = (hostId: string, hostLabel: string): WorkspaceListItem =>
+const draw = (hostId: ExecutionHostId, hostLabel: string): WorkspaceListItem =>
   hostBotGroupRow({
     group: GROUP,
     hostId,
@@ -42,7 +45,8 @@ describe('hostBotGroupRow', () => {
   })
 
   it('names the server a relayed room runs on, so its row says where it lives', () => {
-    const row = draw('runtime:studio-mac', 'Studio Mac')
-    expect(row.view.botGroupFacts?.host).toEqual({ id: 'runtime:studio-mac', label: 'Studio Mac' })
+    const server: ExecutionHostId = 'runtime:studio-mac'
+    const row = draw(server, 'Studio Mac')
+    expect(row.view.botGroupFacts?.host).toEqual({ id: server, label: 'Studio Mac' })
   })
 })

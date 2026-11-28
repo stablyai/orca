@@ -141,12 +141,10 @@ export function drawHostBotEntries(
   })
   const entries = getBotSidebarEntries(
     listing.bots.map((bot) => ({ ...bot, hostId })),
-    // Groups relay like their bots: bots.groups.list runs on this host, so a server's rooms list here too.
-    (listing.groups ?? []).map((group) => ({
-      ...group,
-      // A group's own `hostId` is always 'local'; the row's host is the one it was listed by.
-      host: hostId
-    })),
+    // Groups relay like their bots: bots.groups.list runs on this host's own client, so a server's rooms
+    // list here too. `isBotHome` compares `hostId`, not `host` (a recorded group's is always 'local'), so
+    // each row carries the host that listed it or a server's rooms match no home and vanish.
+    (listing.groups ?? []).map((group) => ({ ...group, hostId })),
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
