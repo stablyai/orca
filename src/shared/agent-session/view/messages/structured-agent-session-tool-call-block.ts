@@ -43,6 +43,7 @@ export function structuredAgentSessionToolCallBlock(
     state: action.state,
     ...(action.endedAs !== undefined ? { endedAs: action.endedAs } : {}),
     callId: action.callId ?? itemId,
+    ...(action.title !== undefined ? { title: action.title } : {}),
     ...(action.mcpIdentity !== undefined ? { mcpIdentity: action.mcpIdentity } : {}),
     ...(action.exitCode !== undefined ? { exitCode: action.exitCode } : {}),
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),

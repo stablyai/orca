@@ -20,7 +20,9 @@ export function NativeChatToolRunMemberList({
   revealedDiff,
   onRevealDiff,
   disclosureId,
-  asides
+  asides,
+  standalone,
+  runStatus
 }: {
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
@@ -32,6 +34,8 @@ export function NativeChatToolRunMemberList({
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
+  standalone: boolean
+  runStatus?: React.ReactNode
 }): React.JSX.Element {
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
@@ -83,6 +87,8 @@ export function NativeChatToolRunMemberList({
             <NativeChatToolLine
               block={row.block}
               result={row.result}
+              standalone={standalone}
+              runStatus={row.block.type === 'tool-call' ? runStatus : undefined}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -90,13 +96,14 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, onRevealDiff, revealedDiff]
+    [disclosureId, onRevealDiff, revealedDiff, runStatus, standalone]
   )
 
   return (
     <NativeChatToolRunMembers
       rows={rows}
       renderRow={renderRow}
+      standalone={standalone}
       measurementKey={disclosureId}
       revealRowKey={revealedDiff ? `edit:${revealedDiff.editKey}` : undefined}
     />

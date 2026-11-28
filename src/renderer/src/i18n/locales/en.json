@@ -21569,6 +21569,7 @@
         "progress": "{{completed}} of {{total}} tasks completed"
       },
       "turnDiff": {
+        "changed": "Changed",
         "partial": "Partial diff",
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files",

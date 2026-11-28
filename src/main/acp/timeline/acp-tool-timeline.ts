@@ -216,6 +216,7 @@ export class AcpToolTimeline {
               : boundToolInput(input, JOURNAL_RUNNING_PREVIEW_LIMITS)
             : input,
       state,
+      title: update.title?.trim() || previous?.body.title,
       ...(exitCode === undefined ? {} : { exitCode }),
       ...(output === undefined
         ? previous?.body.output

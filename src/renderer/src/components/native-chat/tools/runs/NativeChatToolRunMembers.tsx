@@ -58,11 +58,13 @@ const WindowRows = memo(function WindowRows({
 export function NativeChatToolRunMembers({
   rows,
   renderRow,
+  standalone,
   measurementKey,
   revealRowKey
 }: {
   rows: readonly NativeChatToolRunRow[]
   renderRow: (row: NativeChatToolRunRow) => React.ReactNode
+  standalone: boolean
   measurementKey?: string
   revealRowKey?: string
 }): React.JSX.Element {
@@ -125,7 +127,9 @@ export function NativeChatToolRunMembers({
   return (
     <div
       ref={membersRef}
-      className="relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25"
+      className={
+        standalone ? 'relative' : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
+      }
       data-native-chat-tool-run-members
       onClickCapture={retainInteractedRow}
       onKeyDownCapture={retainInteractedRow}
