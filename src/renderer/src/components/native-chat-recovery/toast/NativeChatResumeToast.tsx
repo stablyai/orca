@@ -2,8 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
 import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
+import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import {
   resumeToastShowsDetails,
   type ResumeToastRow,
@@ -17,6 +19,8 @@ export type NativeChatResumeToastProps = {
   machineName?: string
   listedAt: number
   nameFor: (sessionId: string, fallback: string) => string
+  /** The bot whose chat a row is, named on its row; none outside a bot's home. */
+  botFor?: (candidate: ResumeCandidate) => Bot | null
   defaultExpanded?: boolean
   onResume: (sessionIds: readonly string[]) => void
   onRowAction: (action: ResumeFailureAction, sessionId: string) => void
@@ -148,6 +152,7 @@ export function NativeChatResumeToast({
   machineName,
   listedAt,
   nameFor,
+  botFor,
   defaultExpanded = false,
   onResume,
   onRowAction,
@@ -164,18 +169,22 @@ export function NativeChatResumeToast({
   const listRef = useRef<HTMLUListElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
   const rowCount = view.rows.length
+  const offering = view.phase === 'offer'
+  // Once something needs the person or is still going, the agents that resumed fold into one quiet line.
+  const grouped = !offering && view.rows.some((row) => row.state !== 'resumed')
+  const listedRows = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
+  const listedCount = listedRows.length
   useEffect(() => {
     if (expanded && listRef.current) {
       setMoreBelow(hasMoreBelow(listRef.current))
     }
-  }, [expanded, rowCount])
+  }, [expanded, listedCount])
   const rowName = (row: ResumeToastRow): string =>
     nameFor(
       row.candidate.sessionId,
       firstLine(row.candidate.latestPrompt) ||
         t('auto.components.NativeChatResumeToast.untitled', 'Untitled agent')
     )
-  const offering = view.phase === 'offer'
   const onlyRow = rowCount === 1 ? view.rows[0] : undefined
   const namesAgent = onlyRow !== undefined && !offering && !leftForPerson(view)
   const title = headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined)
@@ -294,6 +303,13 @@ export function NativeChatResumeToast({
       </div>
       {showDetails && (
         <div id={listId} hidden={!expanded} className="border-t border-border">
+          {grouped && view.counts.needsYou > 0 && (
+            <p className="px-3 pt-2 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              {t('auto.components.NativeChatResumeToast.stateNeedsYou', 'Needs you')}
+              <span aria-hidden="true"> · </span>
+              <span className="tabular-nums">{view.counts.needsYou}</span>
+            </p>
+          )}
           <div className="relative">
             <ul
               ref={listRef}
@@ -301,11 +317,12 @@ export function NativeChatResumeToast({
               className="scrollbar-sleek max-h-64 overflow-y-auto p-1"
               onScroll={(event) => setMoreBelow(hasMoreBelow(event.currentTarget))}
             >
-              {view.rows.map((row) => (
+              {listedRows.map((row) => (
                 <NativeChatResumeToastRow
                   key={row.candidate.sessionId}
                   row={row}
                   name={rowName(row)}
+                  bot={botFor?.(row.candidate)}
                   age={formatShortTimeAgo(row.candidate.recordedAt, listedAt)}
                   busy={busy}
                   remote={machineName !== undefined}
@@ -318,6 +335,19 @@ export function NativeChatResumeToast({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-popover to-transparent" />
             )}
           </div>
+          {grouped && view.counts.resumed > 0 && (
+            <p className="flex min-w-0 items-center gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+              <span className="inline-flex size-4 shrink-0 items-center justify-center">
+                <CheckCircle2 aria-hidden="true" className="size-3.5 text-status-success" />
+              </span>
+              <span className="min-w-0 truncate">
+                {t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
+                  count: view.counts.resumed,
+                  defaultValue_one: 'Resumed {{count}}'
+                })}
+              </span>
+            </p>
+          )}
           {(showDismissAll || view.startedBy === 'launch') && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground">
               {view.startedBy === 'launch' && (

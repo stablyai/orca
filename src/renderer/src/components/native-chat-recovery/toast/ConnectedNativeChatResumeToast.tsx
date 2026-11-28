@@ -4,6 +4,10 @@ import { useAppStore } from '../../../store/index'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredChatShownName } from '@/runtime/native-chat/naming/structured-chat-shown-name'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from '../../settings/chat/native-chat-resume-setting-target'
 import {
   useNativeChatRestartOffer,
@@ -14,6 +18,7 @@ import type { ResumeFailureAction } from '../failures/native-chat-resume-failure
 import { resumeRunFailures } from '../runs/native-chat-resume-run-view'
 import { resumeToastShowsDetails, resumeToastView } from './native-chat-resume-toast-view'
 import { NativeChatResumeToast } from './NativeChatResumeToast'
+import { resumeRowBot } from './resume-toast-row-bot'
 import { useResumeToastAutoDismiss } from './use-resume-toast-auto-dismiss'
 
 /** Closing is a snooze: the host keeps the offer and the status bar keeps the way back to it. */
@@ -94,6 +99,12 @@ export function ConnectedNativeChatResumeToast({
   const feed = getStructuredAgentSessionStatusFeed(store.target)
   const nameFor = (sessionId: string, fallback: string) =>
     structuredChatShownName(feed, sessionId)?.trim() || fallback
+  // With bots off a home is a plain folder, so nothing is listed and no row names a bot.
+  const botsEnabled = useBotsEnabled()
+  const hostId = getRuntimeTargetHostId(store.target)
+  const hostBots = useHostBots(hostId, botsEnabled)
+  const botFor = (candidate: ResumeCandidate): Bot | null =>
+    resumeRowBot(hostBots, candidate, hostId)
 
   const onRowAction = (action: ResumeFailureAction, sessionId: string): void => {
     if (action === 'dismiss') {
@@ -132,6 +143,7 @@ export function ConnectedNativeChatResumeToast({
           machineName={remote ? machineName : undefined}
           listedAt={listedAt}
           nameFor={nameFor}
+          botFor={botFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onRowAction={onRowAction}
           onDetailsOpened={onDetailsOpened}

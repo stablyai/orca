@@ -1,12 +1,17 @@
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
+import { BotAvatar } from '@/components/bots/BotAvatar'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
 import {
   resumeFailureGuidance,
   type ResumeFailureAction
 } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
+
+// Quietest first, so the way back into the chat ends the row on the times' right edge.
+const ACTION_ORDER: Record<ResumeFailureAction, number> = { dismiss: 0, retry: 1, open: 2 }
 
 function rowActions(row: ResumeToastRow, remote: boolean, t: Translate): ResumeFailureAction[] {
   if (row.state !== 'needs-you') {
@@ -27,9 +32,10 @@ function rowActions(row: ResumeToastRow, remote: boolean, t: Translate): ResumeF
   const shown =
     row.candidate.surface === 'terminal' ? guided.filter((action) => action !== 'open') : guided
   // A server's chats can only be hidden by closing; this machine's can always be dismissed.
-  return remote
+  const actions = remote
     ? shown.filter((action) => action !== 'dismiss')
-    : [...shown.filter((action) => action !== 'dismiss'), 'dismiss']
+    : [...shown.filter((action) => action !== 'dismiss'), 'dismiss' as const]
+  return actions.sort((a, b) => ACTION_ORDER[a] - ACTION_ORDER[b])
 }
 
 function actionLabel(action: ResumeFailureAction, row: ResumeToastRow, t: Translate): string {
@@ -42,6 +48,19 @@ function actionLabel(action: ResumeFailureAction, row: ResumeToastRow, t: Transl
   return row.failure
     ? t('auto.components.NativeChatResumeToast.retry', 'Retry')
     : t('auto.components.NativeChatResumeToast.resume', 'Resume')
+}
+
+function actionVariant(
+  action: ResumeFailureAction,
+  index: number,
+  actions: readonly ResumeFailureAction[]
+): 'muted-field-icon' | 'outline' | 'ghost' {
+  if (action === 'dismiss') {
+    // Dismiss deletes the offer, so it is the quietest choice.
+    return 'muted-field-icon'
+  }
+  // The last way to continue is outlined: a drawn edge that ends exactly on the times' edge.
+  return index === actions.length - 1 ? 'outline' : 'ghost'
 }
 
 function StateMark({ row }: { row: ResumeToastRow }): React.JSX.Element {
@@ -91,6 +110,7 @@ function StateMark({ row }: { row: ResumeToastRow }): React.JSX.Element {
 export function NativeChatResumeToastRow({
   row,
   name,
+  bot,
   age,
   busy,
   remote,
@@ -98,6 +118,8 @@ export function NativeChatResumeToastRow({
 }: {
   row: ResumeToastRow
   name: string
+  /** The bot whose chat this is; named beside the title so two "Home" chats stay apart. */
+  bot?: Bot | null
   age: string
   busy: boolean
   remote: boolean
@@ -112,48 +134,55 @@ export function NativeChatResumeToastRow({
       : row.state === 'needs-you' || row.state === 'stopped'
         ? resumeActivityLabel(row.candidate.activity, t)?.summary
         : undefined
+  const fullName = bot ? `${name} · ${bot.name}` : name
   return (
     <li className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
       <StateMark row={row} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-xs text-foreground/90" title={name}>
             {name}
           </span>
+          {bot && (
+            // Capped so a long bot name never pushes the chat's own title out of sight.
+            <span
+              className="flex max-w-[45%] shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+              title={bot.name}
+            >
+              <BotAvatar bot={bot} className="size-3 rounded-sm border-0 text-[8px]" />
+              <span className="min-w-0 truncate">{bot.name}</span>
+            </span>
+          )}
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>
         </div>
-        {reason && (
-          // One line beside the buttons; a long activity label truncates, its full text on hover.
-          <p
-            className="mt-0.5 truncate text-[11px] leading-snug text-muted-foreground"
-            title={reason}
-          >
-            {reason}
-          </p>
-        )}
-        {actions.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {actions.map((action) => (
-              <Button
-                key={action}
-                // Dismiss deletes the offer, so it sits apart and quieter than the ways to continue.
-                variant={
-                  action === 'dismiss'
-                    ? 'muted-field-icon'
-                    : action === actions[0]
-                      ? 'outline'
-                      : 'ghost'
-                }
-                size="xs"
-                className={action === 'dismiss' ? 'ml-auto' : undefined}
-                // Open is read-only, so it stays available while a resume runs.
-                disabled={busy && action !== 'open'}
-                aria-label={`${actionLabel(action, row, t)}: ${name}`}
-                onClick={() => onAction(action, row.candidate.sessionId)}
+        {(reason || actions.length > 0) && (
+          // The reason takes what the buttons leave; when they don't fit beside it they wrap below, still right-aligned.
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            {reason && (
+              <p
+                className="min-w-24 flex-1 truncate text-[11px] leading-snug text-muted-foreground"
+                title={reason}
               >
-                {actionLabel(action, row, t)}
-              </Button>
-            ))}
+                {reason}
+              </p>
+            )}
+            {actions.length > 0 && (
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {actions.map((action, index) => (
+                  <Button
+                    key={action}
+                    variant={actionVariant(action, index, actions)}
+                    size="xs"
+                    // Open is read-only, so it stays available while a resume runs.
+                    disabled={busy && action !== 'open'}
+                    aria-label={`${actionLabel(action, row, t)}: ${fullName}`}
+                    onClick={() => onAction(action, row.candidate.sessionId)}
+                  >
+                    {actionLabel(action, row, t)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
