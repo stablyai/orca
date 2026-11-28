@@ -1,148 +1,122 @@
-// A window's entries patch merged over only its workspaces must store exactly what the whole-partition merge stores.
+// A window's view record must store what merging the window's whole save into main's layout stored, so dropping the
+// window's layout fields loses no focus, selection, title, draft or scrollback.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import {
-  applyWorkspaceSessionEntriesPatch,
-  type WorkspaceSessionEntriesPatch
-} from '../../shared/workspace-session/workspace-session-entries-patch'
+import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { patchStoredSession } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
+import { windowViewRecordOf } from '../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
-import type * as SliceLoad from './terminal-topology/pane-admission/pane-admission-slice-load'
 import {
   addTerminal,
   fleet,
   key,
   leaf
 } from './terminal-topology/pane-admission/pane-admission-slice.test-fixture'
-import { isLayoutField, windowViewPatchForMain } from './window-save-view'
-import { windowPatchScope } from './window-session-written-workspaces'
-import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { isLayoutField, windowViewPatchForMain, windowViewSaveForMain } from './window-save-view'
 
-const layoutTouched = (touched: TouchedSessionRecords | null) =>
-  [...(touched ?? [])].filter(([field]) => isLayoutField(field))
+const host = LOCAL_EXECUTION_HOST_ID
 
-const slices = vi.hoisted(() => ({ loaded: 0 }))
-
-vi.mock('./terminal-topology/pane-admission/pane-admission-slice-load', async (importOriginal) => {
-  const actual = await importOriginal<typeof SliceLoad>()
-  return {
-    ...actual,
-    loadTiedSlice: (...args: Parameters<typeof actual.loadTiedSlice>) => {
-      const load = actual.loadTiedSlice(...args)
-      slices.loaded += load ? 1 : 0
-      return load
+/** The merge window saves used to get: main's layout with the window's whole view and facts. */
+function mergedWindowSave(
+  stored: WorkspaceSessionState,
+  window: WorkspaceSessionState
+): WorkspaceSessionState {
+  const context = nameBasedLoadContext()
+  const main = loadWorkspaceLayoutWithoutReport(host, stored, context)
+  const windows = loadWorkspaceLayoutWithoutReport(host, window, context)
+  const owners = { ...main.layout.legacy.terminalRowOwners }
+  for (const visited of Object.keys(windows.desktopView.lastVisitedAtByWorktreeId ?? {})) {
+    if (main.layout.workspaces[visited]) {
+      owners[visited] = true
     }
   }
-})
-
-type Edit = (window: WorkspaceSessionState) => void
-
-/** The window's copy after `edit`, sent as entries of the keys it changed. */
-function entriesOf(stored: WorkspaceSessionState, edit: Edit): WorkspaceSessionEntriesPatch {
-  const window = structuredClone(stored)
-  edit(window)
-  const entries: WorkspaceSessionEntriesPatch['entries'] = {}
-  const was: Record<string, unknown> = stored
-  const is: Record<string, unknown> = window
-  for (const field of Object.keys(is)) {
-    const [before, after] = [was[field], is[field]] as [unknown, unknown]
-    if (JSON.stringify(before) === JSON.stringify(after)) {
-      continue
-    }
-    const record = (value: unknown): Record<string, unknown> =>
-      value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : {}
-    const [from, to] = [record(before), record(after)]
-    const set = Object.fromEntries(
-      Object.keys(to)
-        .filter((k) => JSON.stringify(from[k]) !== JSON.stringify(to[k]))
-        .map((k) => [k, to[k]])
-    )
-    const remove = Object.keys(from).filter((k) => !Object.hasOwn(to, k))
-    Object.assign(entries, { [field]: { set, remove } })
-  }
-  return { fields: {}, entries }
+  const joined = saveWorkspaceLayout({
+    layout: { ...main.layout, legacy: { ...main.layout.legacy, terminalRowOwners: owners } },
+    desktopView: windows.desktopView,
+    facts: windows.facts,
+    carried: main.carried
+  })
+  return patchStoredSession(stored, saveWorkspaceLayout(main), joined)
 }
 
-const CASES: [string, (session: WorkspaceSessionState) => Edit][] = [
+function layoutOf(session: WorkspaceSessionState): Record<string, unknown> {
+  const fields: Record<string, unknown> = session
+  return Object.fromEntries(Object.entries(fields).filter(([field]) => isLayoutField(field)))
+}
+
+function withoutLayout(session: WorkspaceSessionState): WorkspaceSessionState {
+  const fields: Record<string, unknown> = { ...session }
+  for (const field of Object.keys(fields)) {
+    if (isLayoutField(field)) {
+      delete fields[field]
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a session copy minus its layout fields.
+  return fields as WorkspaceSessionState
+}
+
+type Edit = (window: WorkspaceSessionState) => string[]
+
+const CASES: [string, Edit][] = [
   [
-    'a renamed row and a moved selection',
-    () => (w) => {
+    'a renamed row, a focused pane and a group selection',
+    (w) => {
       w.tabsByWorktree[key(3)]![0]!.title = 'renamed'
       w.terminalLayoutsByTabId.t3!.activeLeafId = leaf(3)
       w.tabGroups![key(3)]![0]!.activeTabId = 'orphan'
+      return [key(3)]
+    }
+  ],
+  [
+    'scrollback saved at shutdown',
+    (w) => {
+      w.terminalLayoutsByTabId.t4!.buffersByLeafId = { [leaf(4)]: 'echo hi\r\nhi\r\n' }
+      return [key(4)]
     }
   ],
   [
     'a tab only the window drew',
-    () => (w) => addTerminal(w, key(4), 'window-only', [leaf(700)], { groupId: 'group-t4' })
-  ],
-  [
-    'a tab the window dropped',
-    () => (w) => {
-      w.unifiedTabs![key(5)] = []
-      w.tabGroups![key(5)] = []
+    (w) => {
+      addTerminal(w, key(5), 'window-only', [leaf(700)], { groupId: 'group-t5' })
+      return [key(5)]
     }
   ],
   [
-    'a row another workspace also lists',
-    () => (w) => {
+    'a split row another workspace also lists',
+    (w) => {
       w.tabsByWorktree[key(22)]![0]!.title = 'shared'
+      w.terminalLayoutsByTabId.t22!.activeLeafId = leaf(122)
+      return [key(22)]
     }
   ],
   [
     'a workspace sharing a pane id',
-    () => (w) => {
+    (w) => {
       w.tabsByWorktree[key(21)]![0]!.title = 'reminted'
-    }
-  ],
-  [
-    'a pane layout of a split row',
-    () => (w) => {
-      w.terminalLayoutsByTabId.t22!.activeLeafId = leaf(122)
-    }
-  ],
-  [
-    'a visit to a workspace with no rows',
-    (s) => {
-      s.unifiedTabs![key(41)] = []
-      return (w) => {
-        w.lastVisitedAtByWorktreeId = { ...w.lastVisitedAtByWorktreeId, [key(41)]: 5 }
-        w.tabsByWorktree[key(3)]![0]!.title = 'visited'
-      }
-    }
-  ],
-  [
-    'an active group change',
-    () => (w) => {
-      w.activeGroupIdByWorktree = { ...w.activeGroupIdByWorktree, [key(6)]: 'group-t6' }
-      w.tabsByWorktree[key(7)]![0]!.title = 'grouped'
+      w.terminalLayoutsByTabId.t21!.buffersByLeafId = { [leaf(99)]: 'scrollback' }
+      return [key(21)]
     }
   ]
 ]
 
-describe('a window entries patch on a main-owned layout', () => {
-  it.each(CASES)('merges %s over a slice as the whole merge does', (_case, editOf) => {
+describe('a window view record on a main-owned layout', () => {
+  it.each(CASES)('stores %s as the merged window save did', (_case, edit) => {
     const stored = fleet()
-    const edit = editOf(stored)
-    const entries = entriesOf(stored, edit)
-    const patch = applyWorkspaceSessionEntriesPatch(stored, entries)
-    expect(Object.keys(patch).length).toBeGreaterThan(0)
+    const window = structuredClone(stored)
+    const workspaces = edit(window)
+    const expected = layoutOf(mergedWindowSave(stored, window))
+    expect(expected).not.toEqual(layoutOf(stored))
 
-    const whole = windowViewPatchForMain(stored, patch, LOCAL_EXECUTION_HOST_ID)
-    slices.loaded = 0
-    const sliced = windowViewPatchForMain(
-      stored,
-      patch,
-      LOCAL_EXECUTION_HOST_ID,
-      undefined,
-      windowPatchScope(stored, patch, entries)
-    )
+    const record = windowViewRecordOf(host, window, workspaces)
+    const { patch } = windowViewPatchForMain(stored, withoutLayout(window), host, record)
+    expect(layoutOf({ ...stored, ...patch })).toEqual(expected)
 
-    expect(slices.loaded).toBe(2)
-    expect(sliced.patch).toEqual(whole.patch)
-    // Only layout fields' written keys are read (windowWrittenWorkspaces).
-    expect(layoutTouched(sliced.touched)).toEqual(layoutTouched(whole.touched))
+    // A full save (session:set, shutdown) with every workspace's record stores the same.
+    const all = windowViewRecordOf(host, window, null)
+    const saved = windowViewSaveForMain(stored, withoutLayout(window), host, all)
+    expect(layoutOf(saved)).toEqual(expected)
   })
 })

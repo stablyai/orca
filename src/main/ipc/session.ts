@@ -7,11 +7,11 @@ import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/qui
 import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
+import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
-  windowPatchScope,
-  windowWrittenWorkspaces
-} from '../persistence/window-session-written-workspaces'
-import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
+  parseWindowViewRecord,
+  type WindowViewRecord
+} from '../../shared/workspace-layout/persistence/window-view-record'
 import { windowSaveKeepingMainSleepRecords } from '../persistence/window-save-sleep-records'
 import {
   windowSaveKeepingRelayOwnership,
@@ -58,28 +58,33 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
-  // Main owns layout membership; merge the window's view and facts, then report layout drift.
-  const sessionForMain = (args: WorkspaceSessionState, hostId: string | null | undefined) => {
-    const stored = store.getWorkspaceSession(hostId)
-    reportWindowSaveDrift(stored, args, hostId, 'session:set')
-    return windowViewSaveForMain(stored, args, hostId, (session, partition) =>
-      runtime.shutdownReconnectFactsFor(session, partition)
+  // Main owns layout membership: it writes the window's view record into its own layout records.
+  const sessionForMain = (
+    args: WorkspaceSessionState,
+    hostId: string | null | undefined,
+    view: WindowViewRecord | undefined
+  ) =>
+    windowViewSaveForMain(
+      store.getWorkspaceSession(hostId),
+      args,
+      hostId,
+      view,
+      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
     )
-  }
   /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,
     hostId: string | null | undefined,
-    entries?: WorkspaceSessionEntriesPatch
+    entries: WorkspaceSessionEntriesPatch | undefined,
+    view: WindowViewRecord | undefined
   ) => {
     const stored = store.getWorkspaceSession(hostId)
-    reportWindowSaveDrift(stored, { ...stored, ...args }, hostId, 'session:patch')
     const { patch, touched } = windowViewPatchForMain(
       stored,
       args,
       hostId,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
-      windowPatchScope(stored, args, entries)
+      view,
+      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
@@ -104,7 +109,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       const stored = store.getWorkspaceSession(hostId)
       const save = windowSaveKeepingRelayOwnership(stored, args, 'set', options)
       const next = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? sessionForMain(save, hostId)
+        ? sessionForMain(save, hostId, parseWindowViewRecord(options?.view))
         : windowSaveKeepingMainSleepRecords(stored, save, 'set')
       // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
       const relays = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -125,7 +130,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     toPatch: (stored: WorkspaceSessionState) => WorkspaceSessionPatch,
     hostId: string | null | undefined,
     entries?: WorkspaceSessionEntriesPatch,
-    relays?: DesktopRelayHostWrite | null
+    relays?: DesktopRelayHostWrite | null,
+    view?: WindowViewRecord
   ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> => {
     if (isFenced(hostId)) {
       return { status: 'skipped' }
@@ -133,7 +139,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     const stored = store.getWorkspaceSession(hostId)
     const args = windowSaveKeepingRelayOwnership(stored, toPatch(stored), 'patch')
     const { save, written } = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchForMain(args, hostId, entries)
+      ? patchForMain(args, hostId, entries, view)
       : { save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'), written: undefined }
     // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
     const relayHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
@@ -158,9 +164,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return { status: 'applied', ...withRelays }
   }
 
-  ipcMain.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
-    patchWindowSession(() => args, hostId)
-  })
+  // `view`: the window's view record of the workspaces main owns (main-owned layouts).
+  ipcMain.handle(
+    'session:patch',
+    (_event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
+      patchWindowSession(() => args, hostId, undefined, null, parseWindowViewRecord(view))
+    }
+  )
 
   // Changed keys only: rebuilt into whole fields from the stored partition, then saved as a patch.
   ipcMain.handle(
@@ -169,13 +179,15 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       _event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
-      relays?: unknown
+      relays?: unknown,
+      view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
       const result = patchWindowSession(
         (stored) => applyWorkspaceSessionEntriesPatch(stored, args),
         hostId,
         args,
-        parseCarriedDesktopRelays(relays, hostId)
+        parseCarriedDesktopRelays(relays, hostId),
+        parseWindowViewRecord(view)
       )
       if (result.status === 'skipped') {
         return result
