@@ -1,6 +1,8 @@
 // COMPAT(layout-owner): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
+import { redactBrowserMetadata } from '../../browser/browser-metadata-redaction'
+import { remoteTabFaviconUrl } from '../../browser/browser-favicon-url'
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
 import { resolveTerminalTabTitle } from '../tab-groups/tab-title-resolution'
 import type {
@@ -287,21 +289,27 @@ function browserRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSessionBr
   if (live.docLocation || record?.clientHost) {
     return null
   }
-  return {
+  return redactBrowserMetadata<RuntimeMobileSessionBrowserTab>({
     type: 'browser',
     id: tab.id,
     title: live.title || live.url || 'Browser',
     browserWorkspaceId: tab.entityId,
     browserPageId: live.activePageId ?? record?.pageIds?.[0] ?? null,
+    // A tab with no saved profile names none; a null one is the default profile.
+    ...(record && record.sessionProfileId !== undefined
+      ? { browserProfileId: record.sessionProfileId ?? 'default' }
+      : {}),
     url: live.url || 'about:blank',
     loading: live.loading,
     canGoBack: live.canGoBack,
     canGoForward: live.canGoForward,
+    // The saved icon; the runtime lays a live page's own over it.
+    faviconUrl: remoteTabFaviconUrl(live.faviconUrl),
     loadError: live.loadError,
     color: tab.color ?? null,
     isPinned: tab.isPinned === true,
     isActive: scope.activeTabId === tab.id
-  }
+  })
 }
 
 /** The row names its agent; a chat tab whose agent is unknown has nothing to open. */

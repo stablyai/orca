@@ -8,6 +8,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { BoundTerminal } from './terminal-surface-index'
 import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
+import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-manager-queries'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 export type MainTerminalSurfacesHost = {
@@ -40,6 +41,10 @@ export type MainTerminalSurfacesHost = {
    *  (headless activation reads that prefix), kept while the publisher stays the same. */
   publicationEpoch: (previous: string | undefined) => string
   worktreeInstanceId: (worktreeId: string) => string | undefined
+  /** Pages the runtime runs in the workspace: client-hosted, offscreen, or saved and not started. */
+  runtimePageIds: (worktreeId: string) => ReadonlySet<string>
+  /** A browser tab's live row fields from the guests main holds for its pages. */
+  livePage: (row: RuntimeMobileSessionBrowserTab) => BrowserTabLiveRowFields
   /** Whether a held browser row is a page the runtime runs that main's layout does not list. */
   keepsRuntimePage: (
     held: RuntimeMobileSessionTabsSnapshot,

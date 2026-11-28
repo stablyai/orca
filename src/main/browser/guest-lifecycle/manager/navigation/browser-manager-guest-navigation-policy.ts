@@ -208,12 +208,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    // Renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    // A page's icon arriving publishes; later swaps (animated or status icons) ride the page's next
+    // publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id)) {
-        return
-      }
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
       const hadIcon = this.remoteTabFaviconUrlByGuestId.has(guest.id)
       if (next) {

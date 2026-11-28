@@ -17,6 +17,8 @@ import {
 import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
 
 const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } as const
@@ -64,6 +66,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
     this.mainSurfaces().refreshOwnedRows(only)
+  }
+
+  /** A window page's live row fields changed: main's rows of its workspace take them. */
+  windowBrowserPageChanged(worktreeId: string): void {
+    if (this.mainWritesSessionRows(worktreeId)) {
+      this.refreshMainOwnedRows([worktreeId])
+    }
   }
 
   protected mainOwnedViewReported = (workspaces: Iterable<string>): void =>
@@ -133,9 +142,32 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
-      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row)
+      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
+      runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
+      livePage: (row) =>
+        browserManager.getBrowserTabLiveRowFields(row.browserWorkspaceId, row.browserPageId)
     })
     return mainTerminalSurfaces(this, host)
+  }
+
+  private runtimeBrowserPageIds(worktreeId: string): ReadonlySet<string> {
+    const ids = new Set(
+      getRuntimeBrowserPageRegistry(this)
+        .listPages(worktreeId)
+        .map((page) => page.browserPageId)
+    )
+    const backend = this.offscreenBrowserBackend
+    if (backend) {
+      for (const pageId of this.agentBrowserBridge?.getRegisteredTabs(worktreeId).keys() ?? []) {
+        if (backend.ownsTab(pageId)) {
+          ids.add(pageId)
+        }
+      }
+      for (const tab of this.serveBrowserTabs.listUnstarted(worktreeId)) {
+        ids.add(tab.browserPageId)
+      }
+    }
+    return ids
   }
 
   protected abstract applyMobileSessionRetirementFences(

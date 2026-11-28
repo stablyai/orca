@@ -1,7 +1,6 @@
 // What a client shows of a workspace main owns: the view facts session.tabs rows take from it.
 // Each report names a workspace whole; layout (tabs, groups, panes) always comes from main.
 
-import type { RuntimeMobileSessionBrowserTab } from '../remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { BrowserPageInventoryEntry } from '../browser/runtime/browser-page-inventory'
 
 export type ReportedEditorFile = { isDirty?: true; isUntitled?: true; draftVersion?: string }
@@ -23,7 +22,5 @@ export type ReportedWorkspaceView = {
 export type WindowWorkspaceView = ReportedWorkspaceView & {
   /** COMPAT(layout-owner) temporary window field: pane key → a launch prompt not yet sent. Removed when main records launch drafts. */
   launchDrafts?: Record<string, { text: string; createdAt: number }>
-  /** COMPAT(layout-owner) temporary window field: browser rows whole, with live page state main does not read yet. */
-  browserRows?: RuntimeMobileSessionBrowserTab[]
   browserPageInventory?: BrowserPageInventoryEntry[]
 }

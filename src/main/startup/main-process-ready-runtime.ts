@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -142,6 +143,12 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
         runtime.notifyMobileSessionTabsChanged(worktreeId)
       })
+      // Main writes the rows of what it owns, so a window page's live fields reach them from here.
+      browserManager.setWindowPageRowChangedListener(
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
+          : null
+      )
       browserManager.setOffscreenTabOpener(async (request) => {
         const { openOffscreenBrowserPageLink } =
           await import('../runtime/browser/commands/offscreen-browser-page-link')

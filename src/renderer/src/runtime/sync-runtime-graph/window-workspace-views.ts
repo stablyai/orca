@@ -7,7 +7,6 @@ import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
 } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
-import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
 import { buildBrowserPageInventory } from './browser-page-inventory'
 import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
 import { isMobilePublishableBrowserWorkspace } from './mobile-session-surfaces'
@@ -112,21 +111,11 @@ export function windowWorkspaceView(
       launchDrafts[paneKey] = { text: draft.text, createdAt: draft.createdAt }
     }
   }
-  const unifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-  const browserRows = inputs.browserWorkspaces
-    .filter(isMobilePublishableBrowserWorkspace)
-    .map((workspace) =>
-      buildMobileBrowserTab(
-        inputs,
-        workspace,
-        unifiedTabs.find((tab) => tab.contentType === 'browser' && tab.entityId === workspace.id)
-      )
-    )
   return {
     ...view,
     ...(Object.keys(launchDrafts).length > 0 ? { launchDrafts } : {}),
-    ...(browserRows.length > 0
-      ? { browserRows, browserPageInventory: buildBrowserPageInventory(inputs) }
+    ...(inputs.browserWorkspaces.some(isMobilePublishableBrowserWorkspace)
+      ? { browserPageInventory: buildBrowserPageInventory(inputs) }
       : {})
   }
 }
@@ -148,8 +137,6 @@ export function changedWindowWorkspaceViews(
     publication.browserTabsByWorktree,
     state.browserPagesByWorkspace,
     state.browserCertificateFailuresByPageId,
-    state.browserAudiblePageIds,
-    state.browserAudioMutedTabIds,
     state.nativeChatLaunchDraftByTabId,
     // What decides whether main lists a workspace's terminals (mainListsWorkspaceTerminals).
     ...[...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS].map((field) => state[field])

@@ -80,6 +80,7 @@ function retireBrowsers(): NamedQuitTeardown[] {
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
+  browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [

@@ -156,6 +156,12 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     })
   }
 
+  /** The window's own mute of a page it draws: no echo back to it; session rows take it. */
+  setWindowGuestAudioMuted(guest: Electron.WebContents, muted: boolean): void {
+    guest.setAudioMuted(muted)
+    this.notifyBrowserGuestStateChanged(guest.id)
+  }
+
   /** A viewer's mute of a page this host runs; the window drawing it updates its tab, server pages republish. */
   setGuestAudioMuted(guest: Electron.WebContents, muted: boolean): void {
     guest.setAudioMuted(muted)

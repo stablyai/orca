@@ -14,8 +14,21 @@ import {
 } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/browser-popup-page-id'
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+
+export type BrowserTabLiveRowFields = Required<
+  Pick<RuntimeMobileSessionBrowserTab, 'faviconUrl' | 'certificateFailure'>
+> &
+  Pick<RuntimeMobileSessionBrowserTab, 'audible' | 'audioMuted' | 'agentDriving'>
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
+  private windowPageRowChangedListener: ((worktreeId: string) => void) | null = null
+
+  /** A window page's sound, icon, certificate error or agent mark changed: main-written rows take it. */
+  setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
+    this.windowPageRowChangedListener = listener
+  }
+
   isGuestMemoryProtected(browserPageId: string): boolean {
     const guestId = this.webContentsIdByTabId.get(browserPageId)
     if (
@@ -193,6 +206,31 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     }
   }
 
+  /** A browser tab's live session-row fields from the guests of its pages: the shown page's icon and
+   *  certificate error; sound and the agent mark when any of its pages has them, as its tab strip shows. */
+  getBrowserTabLiveRowFields(
+    browserTabId: string,
+    shownPageId: string | null
+  ): BrowserTabLiveRowFields {
+    const pageIds = new Set(shownPageId ? [shownPageId] : [])
+    for (const [pageId, workspaceId] of this.workspaceIdByPageId) {
+      if (workspaceId === browserTabId) {
+        pageIds.add(pageId)
+      }
+    }
+    const pages = [...pageIds]
+    const audio = pages.map((pageId) => this.getBrowserPageAudioRowFields(pageId))
+    return {
+      faviconUrl: shownPageId ? this.getBrowserPageRemoteTabFaviconUrl(shownPageId) : null,
+      certificateFailure: shownPageId ? this.getBrowserPageCertificateFailure(shownPageId) : null,
+      ...(audio.some((fields) => fields.audible) ? { audible: true as const } : {}),
+      ...(audio.some((fields) => fields.audioMuted) ? { audioMuted: true as const } : {}),
+      ...(pages.some((pageId) => this.isAgentUsingPage(pageId))
+        ? { agentDriving: true as const }
+        : {})
+    }
+  }
+
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
     return this.certificateTrustController?.getFailure(browserPageId) ?? null
   }
@@ -245,8 +283,8 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     if (!browserPageId) {
       return
     }
+    this.notifyBrowserGuestStateChanged(webContentsId)
     if (this.offscreenGuestIds.has(webContentsId)) {
-      this.notifyBrowserGuestStateChanged(webContentsId)
       return
     }
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
@@ -255,13 +293,19 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
-    if (!this.isListedAsServerPage(webContentsId)) {
-      return
-    }
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
-    if (worktreeId) {
+    if (!worktreeId) {
+      return
+    }
+    if (this.isListedAsServerPage(webContentsId)) {
       this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+      return
+    }
+    try {
+      this.windowPageRowChangedListener?.(worktreeId)
+    } catch (error) {
+      console.error('[browser-manager] windowPageRowChanged listener failed', error)
     }
   }
 

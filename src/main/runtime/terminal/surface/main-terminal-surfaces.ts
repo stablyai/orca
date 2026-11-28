@@ -92,7 +92,9 @@ class MainSurfacePublisher {
       const rows = withMainRowFacts(projected, {
         windowView: report?.fromWindow ? report.view : null,
         held: previous,
-        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row)
+        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row),
+        runtimePageIds: this.host.runtimePageIds(worktreeId),
+        livePage: this.host.livePage
       })
       const instanceId = this.host.worktreeInstanceId(worktreeId)
       const next = this.host.fenceRows({

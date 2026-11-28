@@ -112,7 +112,7 @@ export function registerBrowserGuestViewHandlers(): void {
       if (!guest || typeof args.muted !== 'boolean') {
         return false
       }
-      guest.setAudioMuted(args.muted)
+      browserManager.setWindowGuestAudioMuted(guest, args.muted)
       return true
     }
   )
