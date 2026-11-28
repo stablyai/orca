@@ -9,7 +9,7 @@ import {
 } from '../surface/pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
-import { resolvePtyFirstSize, type PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
+import type { PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { randomUUID } from 'node:crypto'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -115,7 +115,12 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     ).catch((error: unknown) => this.keepSplitThatCannotStart(source, opts, error))
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
     const result = await spawnInAdmittedPane(this.store, controller, {
-      ...resolvePtyFirstSize({ pane: opts.initialSize }),
+      ...this.firstPaneSize({
+        workspaceId: workspace.id,
+        tabId: source.tabId,
+        leafId,
+        initialSize: opts.initialSize
+      }),
       cwd: opts.cwd ?? workspace.path,
       command: opts.command,
       commandDelivery: 'provider',
