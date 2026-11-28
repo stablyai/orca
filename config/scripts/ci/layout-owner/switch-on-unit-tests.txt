@@ -4,6 +4,7 @@ src/main/persistence/terminal-topology/terminal-leaf-move-concurrent-close.test.
 src/main/persistence/terminal-topology/terminal-topology-commit.test.ts
 src/main/persistence/terminal-topology/workspace-layout-rules.test.ts
 src/main/runtime/orchestration/mailbox/routing/slept-agent-wake-no-window.test.ts
+src/main/runtime/terminal/launch/restart-pane-late-exit.test.ts
 src/main/runtime/terminal/layout/unbound-pane-drag-out-folder.test.ts
 src/main/runtime/terminal/lifecycle/floating-tab-poll.performance.test.ts
 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-close-during-create.test.ts
@@ -17,3 +18,4 @@ src/shared/workspace-layout/persistence/workspace-layout-legacy-persistence.test
 src/shared/workspace-layout/terminal-topology/terminal-owner-invariants.test.ts
 src/shared/workspace-layout/workspace-layout-command-model.test.ts
 src/shared/workspace-layout/workspace-layout-round-trip.test.ts
+||||||| 66222add9f8
