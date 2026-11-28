@@ -8,8 +8,11 @@ import {
   personTabListOf,
   resolveTabListTarget,
   toWireTabList,
+  toWireWorkspaceId,
   windowOwns
 } from './person-workspace-target'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { findAddressedSessionTab } from '../layout/addressed-session-tab'
 import { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
 import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
@@ -69,6 +72,28 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
       (await this.resolveWorkspaceSelector(worktreeSelector)).id
     const { list } = resolveTabListTarget(this.store?.getBots?.() ?? [], worktreeId, scope)
     return list === worktreeId ? worktreeSelector : `id:${list}`
+  }
+
+  /** The teammate's own list a browser call lands in (`tabListSelectorOf`), or undefined for the
+   *  host's. Named by its workspace, else by the page it names, else their agent's Home. */
+  async browserTabListOf(
+    params: { worktree?: string; page?: string },
+    scope: RpcCallerScope | undefined
+  ): Promise<string | undefined> {
+    if (scope?.kind !== 'bot-share') {
+      return undefined
+    }
+    const page = params.page ? getRuntimeBrowserPageRegistry(this).getPage(params.page) : undefined
+    const agent = this.store?.getBots?.().find((bot) => bot.id === scope.botId)
+    const worktree =
+      params.worktree ??
+      (page ? `id:${toWireWorkspaceId(page.workspaceId)}` : undefined) ??
+      (agent ? `id:${folderWorkspaceKey(agent.folderWorkspaceId)}` : undefined)
+    if (worktree === undefined) {
+      return undefined
+    }
+    const selector = await this.tabListSelectorOf(worktree, scope)
+    return selector === worktree ? undefined : selector.slice('id:'.length)
   }
 
   /** The teammate list a terminal's PTY is stamped with (`holder`), by its handle. */

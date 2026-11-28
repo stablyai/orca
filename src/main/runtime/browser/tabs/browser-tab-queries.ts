@@ -12,8 +12,6 @@ import {
   browserManager
 } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { BrowserError } from '../../../browser/browser-error'
-import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import type {
   BrowserCommandTargetParams,
@@ -53,24 +51,16 @@ export class RuntimeBrowserTabQueries {
     >
   ) {}
 
-  /** `holder`: the teammate whose own list in the workspace the caller reads (`tabListHolderOf`). */
-  async browserTabList(
-    params: { worktree?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabListResult> {
-    return { tabs: await this.tabsOf({ worktree: params.worktree }, holder) }
+  async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
+    return { tabs: await this.tabsOf({ worktree: params.worktree }) }
   }
 
-  /** The tabs of one list: a teammate's own, a named page's own, else the host's (`tab list`). */
-  private async tabsOf(params: { worktree?: string; page?: string }, holder?: TeammateTabListKey) {
+  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
+  private async tabsOf(params: { worktree?: string; page?: string }) {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
     const pages = this.host.getRuntimeBrowserPageRegistry()
-    if (workspaceId && holder) {
-      const list = tabListOfPty({ worktreeId: workspaceId, holder })
-      return this.catalog.listLogicalBrowserTabs(list, pages.pagesOf(list))
-    }
     const named = params.page ? pages.getPage(params.page) : undefined
     return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }
@@ -97,28 +87,20 @@ export class RuntimeBrowserTabQueries {
     return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
   }
 
-  async browserTabAnnotations(
-    params: { page?: string; worktree?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabAnnotationsResult> {
+  async browserTabAnnotations(params: {
+    page?: string
+    worktree?: string
+  }): Promise<BrowserTabAnnotationsResult> {
     if (!params.page) {
-      return readBrowserTabAnnotations(
-        this.host,
-        (await this.browserTabCurrent(params, holder)).tab
-      )
+      return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
     }
     // A named page's notes are saved state: list the tab bar as saved rather than waking a browser.
-    const tabs = await this.tabsOf(params, holder)
+    const tabs = await this.tabsOf(params)
     return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
   }
 
-  async browserTabCurrent(
-    params: { worktree?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabCurrentResult> {
-    const tab = (await this.browserTabList(params, holder)).tabs.find(
-      (candidate) => candidate.active
-    )
+  async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
+    const tab = (await this.browserTabList(params)).tabs.find((candidate) => candidate.active)
     if (!tab) {
       throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
     }
@@ -129,10 +111,9 @@ export class RuntimeBrowserTabQueries {
     params: {
       index?: number
       focus?: boolean
-    } & BrowserCommandTargetParams,
-    holder?: TeammateTabListKey
+    } & BrowserCommandTargetParams
   ): Promise<BrowserTabSwitchResult> {
-    const listed = { tabs: await this.tabsOf(params, holder) }
+    const listed = { tabs: await this.tabsOf(params) }
     const switchedIndex = params.page
       ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
       : (params.index ?? -1)

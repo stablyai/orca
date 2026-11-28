@@ -91,8 +91,7 @@ export type HostWindowCaller = {
    *  is stamped with (`holder`). */
   teammate?: TabTeammate
   terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
-  /** Whether the call's workspace is where the caller's own list is (`tabListHolderOf`); read only
-   *  for the methods `hostWindowReadsOwnList` names. */
+  /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
   inOwnList?: boolean
 }
 
@@ -153,20 +152,10 @@ const CONDITION_OF = new Map(
   )
 )
 
-const READS_OWN_LIST: ReadonlySet<HostWindowCondition> = new Set([
-  'unfocusedInOwnList',
-  'inOwnListOrOwnClientPage'
-])
-
-/** The workspace whose list `inOwnList` asks about, for a method whose host-window check reads it. */
-export function hostWindowOwnListWorktree(
-  methodName: string,
-  rawParams: unknown
-): string | undefined {
-  const condition = CONDITION_OF.get(methodName)
-  return condition !== undefined && READS_OWN_LIST.has(condition)
-    ? HostWindowParams.safeParse(rawParams).data?.worktree
-    : undefined
+/** The workspace and page a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
+export function browserTarget(rawParams: unknown): { worktree?: string; page?: string } {
+  const { worktree, page } = HostWindowParams.safeParse(rawParams).data ?? {}
+  return { ...(worktree ? { worktree } : {}), ...(page ? { page } : {}) }
 }
 
 export function reachesHostWindow(

@@ -101,9 +101,7 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.tabList',
     ...notShared('workspace'),
     params: TabList,
-    // A teammate reads their own list in their agent's Home, as a paired computer reads a server's.
-    handler: async (params, { runtime, callerScope }) =>
-      runtime.browserTabList(params, await runtime.tabListHolderOf(params.worktree, callerScope))
+    handler: async (params, { runtime }) => runtime.browserTabList(params)
   }),
   defineMethod({
     name: 'browser.tabShow',
@@ -115,25 +113,19 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.tabCurrent',
     ...notShared('workspace'),
     params: TabCurrent,
-    handler: async (params, { runtime, callerScope }) =>
-      runtime.browserTabCurrent(params, await runtime.tabListHolderOf(params.worktree, callerScope))
+    handler: async (params, { runtime }) => runtime.browserTabCurrent(params)
   }),
   defineMethod({
     name: 'browser.tabAnnotations',
     ...notShared('workspace'),
     params: BrowserTarget,
-    handler: async (params, { runtime, callerScope }) =>
-      runtime.browserTabAnnotations(
-        params,
-        await runtime.tabListHolderOf(params.worktree, callerScope)
-      )
+    handler: async (params, { runtime }) => runtime.browserTabAnnotations(params)
   }),
   defineMethod({
     name: 'browser.tabSwitch',
     ...notShared('workspace'),
     params: TabSwitch,
-    handler: async (params, { runtime, callerScope }) =>
-      runtime.browserTabSwitch(params, await runtime.tabListHolderOf(params.worktree, callerScope))
+    handler: async (params, { runtime }) => runtime.browserTabSwitch(params)
   }),
   ...BROWSER_TAB_CREATE_METHODS,
   defineMethod({

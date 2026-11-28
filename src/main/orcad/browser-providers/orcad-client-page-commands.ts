@@ -1,5 +1,4 @@
 // Paired desktops can host pages without a local engine; present engine and desktop pages as one tab list.
-import { isTeammateTabList, type TeammateTabListKey } from '../../bots/team-share/teammate-rules'
 import { BrowserError } from '../../browser/browser-error'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
@@ -107,14 +106,10 @@ export function orcadClientPageCommand(
   if (name === 'browserTabAnnotations') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabAnnotations']>) => {
       const { page, worktree } = args[0] ?? {}
-      const holder = args[1]
       // The engine's active flags are global, so a worktree's current tab needs its own query.
       const tab = page
-        ? findListedBrowserTab(
-            (await logicalTabs().browserTabList({ worktree }, holder)).tabs,
-            page
-          )
-        : (await logicalTabs().browserTabCurrent({ worktree }, holder)).tab
+        ? findListedBrowserTab((await logicalTabs().browserTabList({ worktree })).tabs, page)
+        : (await logicalTabs().browserTabCurrent({ worktree })).tab
       return readBrowserTabAnnotations(host, tab)
     }
   }
@@ -284,29 +279,22 @@ function callTabQuery(
   const page = typeof params.page === 'string' ? params.page : undefined
   switch (name) {
     case 'browserTabList':
-      return queries.browserTabList({ worktree }, holderArg(args[1]))
+      return queries.browserTabList({ worktree })
     case 'browserTabCurrent':
-      return queries.browserTabCurrent({ worktree }, holderArg(args[1]))
+      return queries.browserTabCurrent({ worktree })
     case 'browserTabShow':
       if (!page) {
         throw new BrowserError('invalid_argument', 'Missing required --page')
       }
       return queries.browserTabShow({ page, worktree })
     case 'browserTabSwitch':
-      return queries.browserTabSwitch(
-        {
-          worktree,
-          page,
-          index: typeof params.index === 'number' ? params.index : undefined,
-          focus: typeof params.focus === 'boolean' ? params.focus : undefined
-        },
-        holderArg(args[1])
-      )
+      return queries.browserTabSwitch({
+        worktree,
+        page,
+        index: typeof params.index === 'number' ? params.index : undefined,
+        focus: typeof params.focus === 'boolean' ? params.focus : undefined
+      })
   }
-}
-
-function holderArg(value: unknown): TeammateTabListKey | undefined {
-  return typeof value === 'string' && isTeammateTabList(value) ? value : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,4 +1,3 @@
-import { isTeammateTabList } from '../../../bots/team-share/teammate-rules'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -50,11 +49,7 @@ export function admitBrowserPageCommands(
         }
         let target = params
         if (name === 'browserTabSwitch' && !params.page) {
-          const holder = rest[0]
-          const listed = await queries.browserTabList(
-            params,
-            typeof holder === 'string' && isTeammateTabList(holder) ? holder : undefined
-          )
+          const listed = await queries.browserTabList(params)
           const page = listed.tabs[params.index ?? -1]?.browserPageId
           if (page) {
             target = { ...params, page }

@@ -11,6 +11,28 @@ import type {
 } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 
+/** A client page's row in a tab list (index 0 until the list numbers it). */
+export function clientPageTab(
+  page: RuntimeBrowserClientPage
+): BrowserTabListResult['tabs'][number] {
+  const profile =
+    browserSessionRegistry.getProfile(page.browserProfileId) ??
+    browserSessionRegistry.getDefaultProfile()
+  return {
+    browserPageId: page.browserPageId,
+    index: 0,
+    url: page.url,
+    title: page.title,
+    active: page.active,
+    loadError: null,
+    certificateFailure: null,
+    // A teammate's page is in their own workspace, which callers know as the Home.
+    worktreeId: toWireWorkspaceId(page.workspaceId),
+    profileId: profile.id,
+    profileLabel: profile.label
+  }
+}
+
 export class RuntimeBrowserTabCatalog {
   constructor(
     private readonly host: Pick<
@@ -36,24 +58,7 @@ export class RuntimeBrowserTabCatalog {
             active: clientPageActive ? false : tab.active
           }))
         : []
-    const clientTabs = clientPages.map((page) => {
-      const profile =
-        browserSessionRegistry.getProfile(page.browserProfileId) ??
-        browserSessionRegistry.getDefaultProfile()
-      return {
-        browserPageId: page.browserPageId,
-        index: 0,
-        url: page.url,
-        title: page.title,
-        active: page.active,
-        loadError: null,
-        certificateFailure: null,
-        // A teammate's page is in their own workspace, which callers know as the Home.
-        worktreeId: toWireWorkspaceId(page.workspaceId),
-        profileId: profile.id,
-        profileLabel: profile.label
-      }
-    })
+    const clientTabs = clientPages.map(clientPageTab)
     // Why no window check: headless snapshots list saved pages not yet started, which load on switch too.
     const tabBar = bridge
       ? (this.host.readBrowserTabBar?.(worktreeId) ?? []).map((entry) => ({

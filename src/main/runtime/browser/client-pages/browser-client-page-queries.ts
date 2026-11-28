@@ -1,5 +1,4 @@
-import { tabListOfPty, toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
-import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -44,35 +43,28 @@ export class BrowserClientPageQueries {
     private readonly engine: BrowserEngineTabs | null
   ) {}
 
-  /** `holder`: the teammate whose own list in the workspace the caller reads (`tabListHolderOf`). */
-  async browserTabList(
-    params: { worktree?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabListResult> {
-    return this.tabsOf({ worktree: params.worktree }, holder)
+  async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
+    return this.tabsOf({ worktree: params.worktree })
   }
 
-  /** The tabs of one list: a teammate's own, a named page's own, else the host's (`tab list`). */
-  private async tabsOf(
-    params: { worktree?: string; page?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabListResult> {
+  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
+  private async tabsOf(params: {
+    worktree?: string
+    page?: string
+  }): Promise<BrowserTabListResult> {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
     const registry = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? registry.getPage(params.page) : undefined
-    const own = workspaceId && holder ? tabListOfPty({ worktreeId: workspaceId, holder }) : null
-    const pages = own ? registry.pagesOf(own) : registry.pagesNamed(named, workspaceId)
+    const pages = registry.pagesNamed(named, workspaceId)
     const clientPageActive = pages.some((page) => page.active)
-    // A teammate's own workspace has no engine tabs: no window shows it.
-    const engineTabs =
-      this.engine && !own
-        ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
-            ...tab,
-            active: clientPageActive ? false : tab.active
-          }))
-        : []
+    const engineTabs = this.engine
+      ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
+          ...tab,
+          active: clientPageActive ? false : tab.active
+        }))
+      : []
     const tabs = [
       ...engineTabs,
       ...pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))
@@ -80,12 +72,9 @@ export class BrowserClientPageQueries {
     return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
   }
 
-  async browserTabCurrent(
-    params: { worktree?: string },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabShowResult> {
+  async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabShowResult> {
     // Unscoped automation never routes to client pages.
-    const listed = params.worktree ? await this.browserTabList(params, holder) : { tabs: [] }
+    const listed = params.worktree ? await this.browserTabList(params) : { tabs: [] }
     const clientTab = listed.tabs.find(
       (candidate) =>
         candidate.active &&
@@ -94,8 +83,7 @@ export class BrowserClientPageQueries {
     if (clientTab) {
       return { tab: clientTab }
     }
-    // A teammate's own workspace has no engine tabs.
-    if (this.engine && !holder) {
+    if (this.engine) {
       return this.engine.current(params)
     }
     throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
@@ -114,11 +102,13 @@ export class BrowserClientPageQueries {
     return { tab }
   }
 
-  async browserTabSwitch(
-    params: { index?: number; page?: string; worktree?: string; focus?: boolean },
-    holder?: TeammateTabListKey
-  ): Promise<BrowserTabSwitchResult> {
-    const listed = await this.tabsOf(params, holder)
+  async browserTabSwitch(params: {
+    index?: number
+    page?: string
+    worktree?: string
+    focus?: boolean
+  }): Promise<BrowserTabSwitchResult> {
+    const listed = await this.tabsOf(params)
     const switched = params.page
       ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
       : (params.index ?? -1)
