@@ -69,6 +69,12 @@ export function AutomationPageBotEditor(props: {
                 variant="row"
                 feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
               />
+              {/* Once the computer is updated, this reads it again. */}
+              <ListRow
+                title={t('automations.mobile.refresh', 'Refresh')}
+                accent
+                onPress={() => setRetry((value) => value + 1)}
+              />
             </ListGroup>
           ) : read === null ? null : (
             <>

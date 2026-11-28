@@ -88,6 +88,7 @@ export function renderMobileTasksSupportState(
   if (model.tasksUnsupported) {
     return (
       <HostUpdateNotice
+        hostId={model.hostId || undefined}
         variant="screen"
         feature={t('tasks.listSurface.needsNewerOrca', 'Tasks needs a newer version.')}
         bottomInset={bottomBarHeight}

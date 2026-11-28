@@ -108,17 +108,21 @@ export function HostUpdateNotice(props: {
 }
 
 /** The toast line for a one-off refusal (delete a workspace, accept a certificate), with its action. */
-export function useHostUpdateToast(hostId?: string): {
+export function useHostUpdateToast(
+  hostId?: string,
+  /** A server the computer reaches, refused on its own behalf: named, and its computer updates it. */
+  serverName?: string
+): {
   message: string
   action: HostUpdateNoticeTarget['action']
 } {
   const t = useMobileTranslation()
   const target = useHostUpdateNoticeTarget(hostId)
   return {
-    message: t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', { host: target.name }),
-    action: target.action
-      ? { ...target.action, label: t('host.updateNotice.update', 'Update') }
-      : null
+    message: t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
+      host: serverName ?? target.name
+    }),
+    action: serverName ? null : target.action
   }
 }
 
@@ -131,6 +135,7 @@ export function HostUpdateToast(props: {
   onDismiss: () => void
   bottomInset: number
   hostId?: string
+  serverName?: string
 }) {
   // Mounted on screens that rarely refuse; nothing is read until a refusal shows it.
   return props.visible ? (
@@ -138,6 +143,7 @@ export function HostUpdateToast(props: {
       onDismiss={props.onDismiss}
       bottomInset={props.bottomInset}
       {...(props.hostId ? { hostId: props.hostId } : {})}
+      {...(props.serverName ? { serverName: props.serverName } : {})}
     />
   ) : null
 }
@@ -146,8 +152,9 @@ function VisibleHostUpdateToast(props: {
   onDismiss: () => void
   bottomInset: number
   hostId?: string
+  serverName?: string
 }) {
-  const { message, action } = useHostUpdateToast(props.hostId)
+  const { message, action } = useHostUpdateToast(props.hostId, props.serverName)
   const { onDismiss } = props
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(message)
