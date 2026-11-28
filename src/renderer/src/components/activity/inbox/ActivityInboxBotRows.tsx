@@ -1,5 +1,5 @@
 // The bot side of the inbox: which bots have items new to you, those items, and pending access requests.
-import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   readBotNeedsYouOthersLast,
   readBots,
@@ -16,7 +16,11 @@ import { useBotItemsSeenMark } from '@/components/bots/items/use-bot-items-seen-
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemGroupOf, botItemStaleDays } from '../../../../../shared/bots/bot-item-groups'
+import {
+  botItemGroupOf,
+  botItemStaleDays,
+  botItemsNeedingOwnerByBot
+} from '../../../../../shared/bots/bot-item-groups'
 import {
   botHasNewNeedingYou,
   readActivityInboxBots,
@@ -27,6 +31,7 @@ import { useLiveAccessRequests } from './use-live-access-requests'
 
 // Inbox rows show Needs you items only, never worker badges, so worker notices do not need item re-reads.
 const INBOX_ITEMS_KINDS: readonly BotChangeKind[] = ['items']
+const MAX_TIMER_MS = 2 ** 31 - 1
 
 // A primitive key, so the external-store snapshot is stable between notifications.
 function readBotsNeedingYouKey(): string {
@@ -111,26 +116,57 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
   // (and this window's last move) is newer.
   const kept = parseBotItemEventId(mark ?? '') ?? 0
   const seen = todo ? null : landed ? kept : Math.max(kept, readBotItemsSeen(bot))
+  const [deadlineTick, setDeadlineTick] = useState(0)
   const cachedItemsRef = useRef<{
     read: typeof read
     staleDays: number | null
+    deadlineTick: number
+    deadline: number | null
     items: BotItem[] | null
   } | null>(null)
   useEffect(() => {
     const cached = cachedItemsRef.current
+    const now = Date.now()
     let items: BotItem[] | null
-    if (cached && cached.read === read && cached.staleDays === staleDays) {
+    let deadline: number | null
+    if (
+      cached &&
+      cached.read === read &&
+      cached.staleDays === staleDays &&
+      cached.deadlineTick === deadlineTick &&
+      (cached.deadline === null || cached.deadline > now)
+    ) {
       items = cached.items
+      deadline = cached.deadline
     } else {
       // Grouped as the list lands (staleness reads the clock), not during render.
-      const now = Date.now()
       items = read
         ? read.items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you')
         : null
-      cachedItemsRef.current = { read, staleDays, items }
+      const { staleInMs } = botItemsNeedingOwnerByBot(
+        (read?.items ?? [])
+          .filter((item) => item.status === 'needs_you')
+          .map((item) => ({
+            botId: key,
+            lastActivityAt: item.lastActivityAt,
+            snoozedUntil: item.snoozedUntil
+          })),
+        [{ id: key, itemsStale: bot.itemsStale }],
+        now
+      )
+      deadline = staleInMs === undefined ? null : now + staleInMs
+      cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items }
     }
     onItems(key, { items, seen })
-  }, [key, read, staleDays, seen, onItems])
+    if (deadline === null) {
+      return
+    }
+    const timer = setTimeout(
+      () => setDeadlineTick((tick) => tick + 1),
+      Math.min(Math.max(1, deadline - now), MAX_TIMER_MS)
+    )
+    return () => clearTimeout(timer)
+  }, [key, read, staleDays, bot.itemsStale, deadlineTick, seen, onItems])
   useEffect(() => () => onItems(key, undefined), [key, onItems])
   return read === null && state === 'failed' ? <BotItemsReadFailed onRetry={retry} /> : null
 })

@@ -271,14 +271,18 @@ export default function ActivityInbox({
     },
     [itemsByBot, markThreadRead]
   )
-  // Bot items still new to you here: the one you have open is already read.
+  // An opened item can receive another event while it stays selected.
   const unreadItemRows = useMemo(
     () =>
       entries.filter(
         (entry): entry is ItemEntry =>
-          entry.kind === 'item' && !entry.gone && !entry.todo && entry.key !== openedKey
+          entry.kind === 'item' &&
+          !entry.gone &&
+          !entry.todo &&
+          isNewToYou(entry.bot, entry.item, itemsByBot.get(botRefKey(entry.bot))?.seen ?? null)
       ),
-    [entries, openedKey]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- seenVersion invalidates the per-item seen lookup.
+    [entries, itemsByBot, seenVersion]
   )
   const markAllRead = useCallback(() => {
     markAllThreadsRead()
