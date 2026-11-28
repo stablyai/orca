@@ -163,7 +163,11 @@ export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): s
 }
 
 export function updateTimeline(accumulator: SessionAccumulator, timestamp: unknown): string | null {
-  const parsed = timestampMs(timestamp)
+  return updateTimelineMs(accumulator, timestampMs(timestamp))
+}
+
+/** Same for a timestamp already in milliseconds — re-normalizing one would scale pre-2001 dates. */
+export function updateTimelineMs(accumulator: SessionAccumulator, parsed: number): string | null {
   if (!Number.isFinite(parsed)) {
     return null
   }

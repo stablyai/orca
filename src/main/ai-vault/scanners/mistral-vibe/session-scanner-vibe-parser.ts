@@ -14,7 +14,7 @@ import type { TranscriptMessageSink } from '../../transcripts/session-transcript
 import {
   createAccumulator,
   finalizeSession,
-  updateTimeline
+  updateTimelineMs
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent, addSessionText } from '../../parsing/session-scanner-messages'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
@@ -66,16 +66,20 @@ export async function parseVibeSessionFile(
   messages?: TranscriptMessageSink,
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
+  // Promise.resolve().then: with an already-aborted signal the read throws synchronously, and
+  // the deferred call lets waitForAiVaultScan report it as the shared cancelled error.
   const metaContent = await waitForAiVaultScan(
-    wslGatedReadFile(join(dirname(file.path), 'meta.json'), 'utf-8', 'scan', signal).catch(
-      (error: unknown) => {
-        // Only a missing sidecar falls back to the directory-derived id; other read failures
-        // propagate so the scan records an issue instead of caching a metadata-free session.
-        if (!isMissingTranscriptPathError(error)) {
-          throw error
+    Promise.resolve().then(() =>
+      wslGatedReadFile(join(dirname(file.path), 'meta.json'), 'utf-8', 'scan', signal).catch(
+        (error: unknown) => {
+          // Only a missing sidecar falls back to the directory-derived id; other read failures
+          // propagate so the scan records an issue instead of caching a metadata-free session.
+          if (!isMissingTranscriptPathError(error)) {
+            throw error
+          }
+          return null
         }
-        return null
-      }
+      )
     ),
     signal
   )
@@ -101,11 +105,12 @@ export async function parseVibeSessionFile(
   accumulator.branch = fields.branch
   accumulator.model = fields.model
   accumulator.totalTokens = fields.totalTokens ?? 0
+  // fields' timestamps are already milliseconds; updateTimeline would re-normalize them.
   if (Number.isFinite(fields.startMs)) {
-    updateTimeline(accumulator, fields.startMs)
+    updateTimelineMs(accumulator, fields.startMs)
   }
   if (Number.isFinite(fields.endMs)) {
-    updateTimeline(accumulator, fields.endMs)
+    updateTimelineMs(accumulator, fields.endMs)
   }
 
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal)

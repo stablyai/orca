@@ -20,6 +20,7 @@ import {
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
+  abortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
@@ -73,12 +74,13 @@ export async function withAcpSessionOpen<T>(
     ? AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(timeoutMs)])
     : signal
   throwIfSignalAborted(bounded)
-  // The bound fired, not the caller's own cancel: report a branded timeout.
+  // The caller's own cancel always wins, even when the bound fired in the same window: report a
+  // branded timeout only when the bound fired alone.
   const rethrow = (error: unknown): never => {
-    if (bounded?.aborted && !signal?.aborted) {
-      throw new AcpRequestTimeoutError('session open', timeoutMs)
+    if (signal?.aborted) {
+      throw abortSignalReason(signal)
     }
-    throw error
+    throw bounded?.aborted ? new AcpRequestTimeoutError('session open', timeoutMs) : error
   }
   const around = Promise.resolve(launch.aroundSessionOpen?.(cwd, bounded))
   let undo: (() => Promise<void>) | undefined

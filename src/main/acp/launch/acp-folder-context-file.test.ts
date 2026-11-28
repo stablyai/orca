@@ -221,6 +221,48 @@ it('gives an empty user file back byte-for-byte after Orca text is taken out', a
   expect(await readFile(path, 'utf8')).toBe('')
 })
 
+it('write reports whether it placed the text', async () => {
+  await expect(writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'rules')).resolves.toBe(
+    true
+  )
+})
+
+it.skipIf(process.platform === 'win32')(
+  'write reports false and leaves a symlink untouched',
+  async () => {
+    const real = join(dir, 'real.md')
+    await writeFile(real, 'user content\n')
+    await symlink(real, join(dir, 'AGENTS.md'))
+    await expect(writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'rules')).resolves.toBe(
+      false
+    )
+    expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    expect(await readFile(real, 'utf8')).toBe('user content\n')
+  }
+)
+
+it('a removal targeted at the placed text removes exactly that block', async () => {
+  const path = join(dir, 'AGENTS.md')
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  await expect(
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  ).resolves.toBe(true)
+  await expect(lstat(path)).rejects.toThrow()
+})
+
+it('a targeted removal that outlives its caller leaves a later chat’s block alone', async () => {
+  const path = join(dir, 'AGENTS.md')
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  // A later open replaced the file with its own block before the first open's undo ran late.
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat B rules')
+  const content = await readFile(path, 'utf8')
+  expect(content).toContain('chat B rules')
+  await expect(
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  ).resolves.toBe(true)
+  expect(await readFile(path, 'utf8')).toBe(content)
+})
+
 it("leaves every byte around Orca's block as the user wrote it", async () => {
   const path = join(dir, 'GEMINI.md')
   const user = '# Rules\r\n\n```\n    indented code\n```\n  \n'

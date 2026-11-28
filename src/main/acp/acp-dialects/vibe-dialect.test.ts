@@ -38,6 +38,20 @@ describe('Vibe dialect', () => {
     expect(result?.body).toMatchObject({ kind: 'approval', description: 'shell' })
   })
 
+  it('request falls back to the toolCall title when no action line matches and no content is sent', () => {
+    const result = VIBE_ACP_DIALECT.request?.('session/request_permission', {
+      sessionId: 'session-1',
+      requestId: 'req-1',
+      toolCall: {
+        toolCallId: 'call-1',
+        title: 'Run shell command',
+        status: 'pending'
+      },
+      options: []
+    })
+    expect(result?.body).toMatchObject({ kind: 'approval', description: 'Run shell command' })
+  })
+
   it('request presents the approval name from session/request_permission', () => {
     const result = VIBE_ACP_DIALECT.request?.('session/request_permission', {
       sessionId: 'session-1',

@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { wslGatedReadFile } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../parsing/session-json-object'
@@ -142,8 +143,10 @@ export function mergeCursorChatMeta(
   }
 }
 
-/** Vibe's meta.json carries title, cwd, branch, model, tokens and timestamps; merge them onto the
- *  saved fold so a sidecar-only change does not re-read the whole transcript. */
+/** Vibe's meta.json carries the full session id, title, cwd, branch, model, tokens and
+ *  timestamps; merge them onto the saved fold so a sidecar-only change does not re-read the
+ *  whole transcript. A fold cached with the short directory id converges to the full id once
+ *  meta.json appears. */
 async function enrichVibeSessionFromMeta(
   candidate: SessionFileCandidate,
   foldSession: AiVaultSession | null,
@@ -153,17 +156,20 @@ async function enrichVibeSessionFromMeta(
   if (!foldSession) {
     return { session: foldSession, refused: false }
   }
-  const content = await wslGatedReadFile(
-    join(dirname(candidate.file.path), 'meta.json'),
-    'utf-8',
-    'scan',
-    signal
-  ).catch((error: unknown) => {
-    if (isMissingTranscriptPathError(error)) {
-      return null
-    }
-    return undefined
-  })
+  // try/catch, not .catch: with an already-aborted signal the read throws synchronously.
+  let content: string | null | undefined
+  try {
+    content = await wslGatedReadFile(
+      join(dirname(candidate.file.path), 'meta.json'),
+      'utf-8',
+      'scan',
+      signal
+    )
+  } catch (error) {
+    // A cancelled scan unwinds; it is not an unreadable sidecar to retry later.
+    throwIfAiVaultScanCancelled(signal)
+    content = isMissingTranscriptPathError(error) ? null : undefined
+  }
   if (content === null) {
     return { session: foldSession, refused: false }
   }
@@ -176,9 +182,11 @@ async function enrichVibeSessionFromMeta(
     return { session: foldSession, refused: true }
   }
   const fields = vibeMetaFields(meta)
+  const sessionId = fields.sessionId ?? foldSession.sessionId
   const cwd = fields.cwd ?? foldSession.cwd
   const merged: AiVaultSession = {
     ...foldSession,
+    sessionId,
     title: fields.title ?? foldSession.title,
     cwd,
     branch: fields.branch ?? foldSession.branch,
@@ -193,13 +201,13 @@ async function enrichVibeSessionFromMeta(
   }
   return {
     session:
-      cwd === foldSession.cwd
+      cwd === foldSession.cwd && sessionId === foldSession.sessionId
         ? merged
         : {
             ...merged,
             resumeCommand: buildAiVaultResumeCommand({
               agent: merged.agent,
-              sessionId: merged.sessionId,
+              sessionId,
               resumeFilePath: merged.filePath,
               cwd,
               platform

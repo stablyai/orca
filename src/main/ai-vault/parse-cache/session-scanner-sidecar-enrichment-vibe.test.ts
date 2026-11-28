@@ -6,9 +6,11 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import type { SessionFileCandidate } from '../session-scanner-types'
 import {
   enrichSessionFromSidecar,
+  reuseUnchangedSidecarSession,
   sidecarAppliedByParser,
   sidecarEnrichesWithoutReparse
 } from './session-scanner-sidecar-enrichment'
+import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '../../../shared/ai-vault/contracts/ai-vault-types'
 
 let dir = ''
 beforeEach(async () => {
@@ -109,4 +111,37 @@ it('vibe sidecar enriches without reparse, and its parser already applied it', (
   const c = candidate(join(dir, 'session_20260101_120000_abcd1234'))
   expect(sidecarEnrichesWithoutReparse(c)).toBe(true)
   expect(sidecarAppliedByParser(c)).toBe(true)
+})
+
+it('converges a short directory id to the full session id from meta.json and rebuilds the resume command', async () => {
+  const sessionDir = join(dir, 'session_20260101_120000_abcd1234')
+  await writeMeta(sessionDir, JSON.stringify({ session_id: 'full-uuid-9' }))
+  const before = fold({ sessionId: 'abcd1234', resumeCommand: 'vibe --resume abcd1234' })
+  const result = await enrichSessionFromSidecar(candidate(sessionDir), before, 'linux')
+  expect(result.session?.sessionId).toBe('full-uuid-9')
+  expect(result.session?.resumeCommand).toContain('full-uuid-9')
+})
+
+it('propagates scan cancellation instead of recording a refused sidecar', async () => {
+  const sessionDir = join(dir, 'session_20260101_120000_abcd1234')
+  await writeMeta(sessionDir, JSON.stringify({ session_id: 'full-1' }))
+  const controller = new AbortController()
+  controller.abort(new Error('scan stopped'))
+  await expect(
+    enrichSessionFromSidecar(candidate(sessionDir), fold(), 'linux', controller.signal)
+  ).rejects.toThrow(AI_VAULT_SCAN_CANCELLED_MESSAGE)
+})
+
+it('reuseUnchangedSidecarSession keeps identity when only enriched fields match, merges otherwise', () => {
+  const before = fold()
+  const same = { ...fold() }
+  expect(reuseUnchangedSidecarSession(before, same)).toBe(before)
+  const renamed = fold({ title: 'Renamed', resumeCommand: 'vibe --resume full-1 --cwd /repo' })
+  const merged = reuseUnchangedSidecarSession(before, renamed)
+  expect(merged).not.toBe(before)
+  expect(merged?.title).toBe('Renamed')
+  expect(merged?.resumeCommand).toBe('vibe --resume full-1 --cwd /repo')
+  // Fields the sidecar does not carry stay from the previous fold.
+  expect(merged?.messageCount).toBe(before.messageCount)
+  expect(reuseUnchangedSidecarSession(before, null)).toBeNull()
 })

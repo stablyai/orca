@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
+import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { parseVibeSessionFile } from './session-scanner-vibe-parser'
 
 let dir = ''
@@ -163,4 +164,39 @@ it('propagates scan cancellation', async () => {
   const controller = new AbortController()
   controller.abort(new Error('scan stopped'))
   await expect(parseVibeSessionFile(file, 'linux', undefined, controller.signal)).rejects.toThrow()
+})
+
+it('propagates scan cancellation mid-stream, between transcript lines', async () => {
+  const lines = Array.from({ length: 100 }, (_, i) =>
+    JSON.stringify({ role: 'user', content: `m${i}` })
+  )
+  const file = await writeSession('abcd1234', lines, null)
+  const controller = new AbortController()
+  const sink = {
+    active: true,
+    push: () => undefined,
+    drain: () => {
+      controller.abort(new Error('scan stopped'))
+      return Promise.resolve()
+    }
+  }
+  await expect(parseVibeSessionFile(file, 'linux', sink, controller.signal)).rejects.toThrow(
+    AI_VAULT_SCAN_CANCELLED_MESSAGE
+  )
+})
+
+it('keeps pre-2001 meta timestamps in milliseconds instead of re-scaling them', async () => {
+  const file = await writeSession(
+    'abcd1234',
+    [JSON.stringify({ role: 'user', content: 'hi' })],
+    JSON.stringify({
+      session_id: 'full-3',
+      start_time: '1970-01-01T00:00:01.000Z',
+      end_time: '1970-01-01T00:00:02.000Z'
+    })
+  )
+  const session = await parseVibeSessionFile(file, 'linux')
+  // 1000 ms is a second, not a millisecond count to scale again.
+  expect(session?.createdAt).toBe('1970-01-01T00:00:01.000Z')
+  expect(session?.updatedAt).toBe('1970-01-01T00:00:02.000Z')
 })

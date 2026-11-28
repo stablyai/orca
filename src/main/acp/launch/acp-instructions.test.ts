@@ -62,6 +62,20 @@ describe('deliverVibeInstructions', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32')(
+    'an open with instructions also refuses while a stale block is readable through a symlink',
+    async () => {
+      const real = join(dir, 'real.md')
+      await writeFolderContextFile(dir, 'real.md', 'Mistral Vibe', 'stale rules')
+      await symlink(real, join(dir, 'AGENTS.md'))
+      const launch = await launchFor('fresh rules')
+      // The write leaves the symlink alone, so the stale block is still readable: refuse rather
+      // than let Vibe read the stale block as this chat's instructions.
+      await expect(launch.aroundSessionOpen!(dir)).rejects.toThrow('could not be removed')
+      expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    }
+  )
+
   it('a forged header alone does not make a repo file Orca-owned', async () => {
     const spoofed =
       '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\nrepo content\n'
@@ -103,7 +117,11 @@ describe('deliverVibeInstructions', () => {
         secondOpened = true
         return undo
       })
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      // Poll instead of sleeping: give the second open a bounded window to proceed, then the
+      // assertion fails the test rather than hanging on a stalled CI worker.
+      for (let attempt = 0; attempt < 100 && !secondOpened; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
       expect(secondOpened).toBe(false)
       await undoFirst()
       const undoSecond = await second
@@ -161,6 +179,24 @@ describe('withAcpSessionOpen', () => {
     )
     controller.abort(new Error('stop'))
     // The caller's abort wins; it is not rebranded as a timeout.
+    await expect(promise).rejects.toThrow('stop')
+  })
+
+  it('reports the caller’s abort reason, not the open’s error, when both land together', async () => {
+    const controller = new AbortController()
+    const launch = await launchFor('rules')
+    const promise = withAcpSessionOpen(
+      launch,
+      dir,
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          setTimeout(() => {
+            controller.abort(new Error('stop'))
+            reject(new Error('provider refused'))
+          }, 10)
+        }),
+      { signal: controller.signal, timeoutMs: 60_000 }
+    )
     await expect(promise).rejects.toThrow('stop')
   })
 
