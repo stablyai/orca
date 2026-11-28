@@ -1,17 +1,15 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-newer-relay-'))
-writeFileSync(
-  join(runtimeDir, 'daemon-v999.pid'),
-  JSON.stringify({ pid: process.pid, launchNonce: 'newer-start' })
-)
-vi.mock('./daemon-newer-protocol-hold', () => ({ heldNewerDaemonProtocols: () => [999] }))
-vi.mock('../../launch/daemon-launch-paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../launch/daemon-launch-paths')>()),
-  getDaemonRuntimeDir: () => runtimeDir
+vi.mock('./daemon-newer-protocol-hold', () => ({
+  heldNewerDaemonGenerations: () => ({
+    runtimeDir,
+    protocols: [999],
+    instances: new Map([[999, 'newer-start']])
+  })
 }))
 
 const { newerDaemonRelayClients, newerDaemonUnreachable } =

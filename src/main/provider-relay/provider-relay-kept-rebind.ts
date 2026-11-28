@@ -23,7 +23,9 @@ export class KeptProviderRelayUnreachableError extends Error {
     super('agent_kept_running_unreachable')
     this.name = 'KeptProviderRelayUnreachableError'
     this.providerDiagnostic = providerDiagnostic(
-      underNewerOrca.has(chatKey) ? KEPT_UNDER_NEWER_ORCA_START_DETAIL : KEPT_UNREACHABLE_START_DETAIL,
+      underNewerOrca.has(chatKey)
+        ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
+        : KEPT_UNREACHABLE_START_DETAIL,
       'person'
     )
   }

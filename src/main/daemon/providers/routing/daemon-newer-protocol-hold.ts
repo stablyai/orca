@@ -8,12 +8,21 @@ import {
   listDaemonPidFileProtocols
 } from '../../launch/daemon-generation-liveness'
 import { getDaemonHistoryDir, getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
-import { getDaemonSocketPath, getDaemonTokenPath } from '../../launch/daemon-spawner'
+import { readFile } from 'node:fs/promises'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '../../launch/daemon-spawner'
+import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import { killStaleDaemon } from '../../launch/daemon-stale-kill'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
 let heldProtocols: readonly number[] = []
+/** Where the held generations live, and each one's daemon start as its pid record named it at launch. */
+let heldRuntimeDir: string | null = null
+let heldInstances: ReadonlyMap<number, string> = new Map()
 let reopenInFlight: Promise<NewerDaemonReopenResult> | null = null
 
 /** Holds restores for every live or unverifiable newer daemon in this profile's runtime dir. */
@@ -25,6 +34,18 @@ export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<vo
     versions.map((version) => classifyDaemonGeneration(runtimeDir, version))
   )
   heldProtocols = versions.filter((_, index) => verdicts[index] !== 'exited')
+  heldRuntimeDir = runtimeDir
+  const records = await Promise.all(
+    heldProtocols.map((version) =>
+      readFile(getDaemonPidPath(runtimeDir, version), 'utf8').then(parseDaemonPidFile, () => null)
+    )
+  )
+  heldInstances = new Map(
+    heldProtocols.flatMap((version, index) => {
+      const instance = records[index]?.launchNonce
+      return instance ? [[version, instance] as const] : []
+    })
+  )
 }
 
 export function isHoldingForNewerProtocolDaemon(): boolean {
@@ -32,8 +53,12 @@ export function isHoldingForNewerProtocolDaemon(): boolean {
 }
 
 /** Newer daemon generations still held: none stopped by a reopen, none proven exited at launch. */
-export function heldNewerDaemonProtocols(): readonly number[] {
-  return heldProtocols
+export function heldNewerDaemonGenerations(): {
+  runtimeDir: string | null
+  protocols: readonly number[]
+  instances: ReadonlyMap<number, string>
+} {
+  return { runtimeDir: heldRuntimeDir, protocols: heldProtocols, instances: heldInstances }
 }
 
 /** Read the held session's saved screen without spawning. */

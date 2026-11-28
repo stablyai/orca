@@ -1,17 +1,11 @@
-import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  getDaemonTokenPath
-} from '../../launch/daemon-spawner'
+import { getDaemonSocketPath, getDaemonTokenPath } from '../../launch/daemon-spawner'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
   writeRefused,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { heldNewerDaemonProtocols } from './daemon-newer-protocol-hold'
+import { heldNewerDaemonGenerations } from './daemon-newer-protocol-hold'
 
 /**
  * What an older app may ask a newer daemon: the frozen relay set, so a chat it kept reattaches after
@@ -54,7 +48,6 @@ type NewerGeneration = { client: NewerDaemonRelayClient; instance: string | null
 
 /** By protocol; bounded by the newer generations held at launch. */
 const generations = new Map<number, NewerGeneration>()
-let runtimeDirOnce: string | null = null
 
 /**
  * A relay-only client per newer daemon still held; one stopped since is disconnected and dropped.
@@ -62,28 +55,25 @@ let runtimeDirOnce: string | null = null
  * daemon no chat here uses stays free to retire.
  */
 export function newerDaemonRelayClients(): DaemonClient[] {
-  const held = heldNewerDaemonProtocols()
-  if (held.length === 0 && generations.size === 0) {
+  const { runtimeDir, protocols, instances } = heldNewerDaemonGenerations()
+  if (protocols.length === 0 && generations.size === 0) {
     return []
   }
   for (const [protocolVersion, generation] of generations) {
-    if (!held.includes(protocolVersion)) {
+    if (!protocols.includes(protocolVersion)) {
       generation.client.disconnect()
       generations.delete(protocolVersion)
     }
   }
-  for (const protocolVersion of held) {
-    if (!generations.has(protocolVersion)) {
-      runtimeDirOnce ??= getDaemonRuntimeDir()
+  for (const protocolVersion of runtimeDir ? protocols : []) {
+    if (runtimeDir && !generations.has(protocolVersion)) {
       generations.set(protocolVersion, {
         client: new NewerDaemonRelayClient({
-          socketPath: getDaemonSocketPath(runtimeDirOnce, protocolVersion),
-          tokenPath: getDaemonTokenPath(runtimeDirOnce, protocolVersion),
+          socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
+          tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
           protocolVersion
         }),
-        instance:
-          readDaemonPidRecord(getDaemonPidPath(runtimeDirOnce, protocolVersion))?.launchNonce ??
-          null
+        instance: instances.get(protocolVersion) ?? null
       })
     }
   }
