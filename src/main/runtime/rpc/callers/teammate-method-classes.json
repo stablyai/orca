@@ -1308,7 +1308,6 @@
         "browser.storage.session.clear",
         "browser.storage.session.get",
         "browser.storage.session.set",
-        "browser.tabAnnotations",
         "browser.tabClose",
         "browser.tabProfileShow",
         "browser.tabSetProfile",
@@ -1319,7 +1318,8 @@
         "browser.wait",
         "browser.zoom"
       ],
-      "unfocusedOwnClientPage": ["browser.tabSwitch"],
+      "unfocusedInOwnList": ["browser.tabSwitch"],
+      "inOwnListOrOwnClientPage": ["browser.tabAnnotations"],
       "ownWorkspaceTerminal": ["terminal.split"]
     },
     "none": [

@@ -114,13 +114,11 @@ export class BrowserClientPageQueries {
     return { tab }
   }
 
-  async browserTabSwitch(params: {
-    index?: number
-    page?: string
-    worktree?: string
-    focus?: boolean
-  }): Promise<BrowserTabSwitchResult> {
-    const listed = await this.tabsOf(params)
+  async browserTabSwitch(
+    params: { index?: number; page?: string; worktree?: string; focus?: boolean },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabSwitchResult> {
+    const listed = await this.tabsOf(params, holder)
     const switched = params.page
       ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
       : (params.index ?? -1)

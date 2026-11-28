@@ -122,13 +122,18 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.tabAnnotations',
     ...notShared('workspace'),
     params: BrowserTarget,
-    handler: async (params, { runtime }) => runtime.browserTabAnnotations(params)
+    handler: async (params, { runtime, callerScope }) =>
+      runtime.browserTabAnnotations(
+        params,
+        await runtime.tabListHolderOf(params.worktree, callerScope)
+      )
   }),
   defineMethod({
     name: 'browser.tabSwitch',
     ...notShared('workspace'),
     params: TabSwitch,
-    handler: async (params, { runtime }) => runtime.browserTabSwitch(params)
+    handler: async (params, { runtime, callerScope }) =>
+      runtime.browserTabSwitch(params, await runtime.tabListHolderOf(params.worktree, callerScope))
   }),
   ...BROWSER_TAB_CREATE_METHODS,
   defineMethod({

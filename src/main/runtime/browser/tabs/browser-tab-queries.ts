@@ -97,15 +97,18 @@ export class RuntimeBrowserTabQueries {
     return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
   }
 
-  async browserTabAnnotations(params: {
-    page?: string
-    worktree?: string
-  }): Promise<BrowserTabAnnotationsResult> {
+  async browserTabAnnotations(
+    params: { page?: string; worktree?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabAnnotationsResult> {
     if (!params.page) {
-      return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
+      return readBrowserTabAnnotations(
+        this.host,
+        (await this.browserTabCurrent(params, holder)).tab
+      )
     }
     // A named page's notes are saved state: list the tab bar as saved rather than waking a browser.
-    const tabs = await this.tabsOf(params)
+    const tabs = await this.tabsOf(params, holder)
     return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
   }
 
@@ -126,9 +129,10 @@ export class RuntimeBrowserTabQueries {
     params: {
       index?: number
       focus?: boolean
-    } & BrowserCommandTargetParams
+    } & BrowserCommandTargetParams,
+    holder?: TeammateTabListKey
   ): Promise<BrowserTabSwitchResult> {
-    const listed = { tabs: await this.tabsOf(params) }
+    const listed = { tabs: await this.tabsOf(params, holder) }
     const switchedIndex = params.page
       ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
       : (params.index ?? -1)

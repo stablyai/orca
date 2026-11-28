@@ -78,14 +78,11 @@ export class RuntimeBrowserPageRegistry {
       throw new Error('browser_runtime_page_capacity')
     }
     const workspaceId = this.workspaceOfPage(input.browserPageId, input.workspaceId)
-    // A page no window shows never takes a selection, so pageless commands keep the host's page.
-    const selectable = windowOwns(workspaceId)
     const held =
       input.active &&
-      selectable &&
       picker === 'person' &&
       this.personPickWaitsIn(workspaceId, input.browserPageId)
-    const active = input.active && !held && selectable
+    const active = input.active && !held
     if (active) {
       this.deactivateWorkspace(workspaceId)
     }
@@ -105,7 +102,7 @@ export class RuntimeBrowserPageRegistry {
     } else if (active && picker !== undefined) {
       this.picked(page, picker)
     }
-    if (page.active) {
+    if (page.active && windowOwns(workspaceId)) {
       this.globalActivePageId = page.browserPageId
     }
     return page
@@ -153,14 +150,11 @@ export class RuntimeBrowserPageRegistry {
     picker: BrowserPagePicker
   ): RuntimeBrowserClientPage {
     const current = this.requireExactPage(browserPageId, placement)
-    if (!windowOwns(current.workspaceId)) {
-      return current
-    }
     if (picker === 'person' && this.personPickWaitsIn(current.workspaceId, browserPageId)) {
       this.heldPersonPicks.set(current.workspaceId, browserPageId)
       return current
     }
-    const next = this.select(current)
+    const next = this.select(current, windowOwns(current.workspaceId))
     this.picked(next, picker)
     return next
   }
@@ -174,7 +168,9 @@ export class RuntimeBrowserPageRegistry {
     }
   }
 
-  private select(page: RuntimeBrowserClientPage, takesGlobal = true): RuntimeBrowserClientPage {
+  /** Every list keeps its own selection, a teammate's own workspace's too (as a paired computer's
+   *  server does); only a window's page is the global one unscoped commands follow. */
+  private select(page: RuntimeBrowserClientPage, takesGlobal: boolean): RuntimeBrowserClientPage {
     this.deactivateWorkspace(page.workspaceId)
     const next = freezePage({ ...page, active: true, placement: page.placement })
     this.pages.set(page.browserPageId, next)

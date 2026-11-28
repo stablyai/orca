@@ -91,6 +91,9 @@ export type HostWindowCaller = {
    *  is stamped with (`holder`). */
   teammate?: TabTeammate
   terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
+  /** Whether the call's workspace is where the caller's own list is (`tabListHolderOf`); read only
+   *  for the methods `hostWindowReadsOwnList` names. */
+  inOwnList?: boolean
 }
 
 // Each field on its own: a method whose key of the same name has another shape (agent.launch's
@@ -103,6 +106,7 @@ const HostWindowParams = lazyZodSchema(() =>
     focus: z.boolean().optional().catch(undefined),
     page: z.string().optional().catch(undefined),
     terminal: z.string().optional().catch(undefined),
+    worktree: z.string().optional().catch(undefined),
     placement: z.looseObject({ kind: z.string() }).optional().catch(undefined)
   })
 )
@@ -127,8 +131,11 @@ export const HOST_WINDOW_CONDITIONS: Record<
   callerNavigation: (params) => params.navigation === 'caller',
   clientPlacement: (params) => params.placement?.kind === 'client',
   ownClientPage,
-  unfocusedOwnClientPage: (params, caller) =>
-    params.focus !== true && ownClientPage(params, caller),
+  // Their own list's selection, which no window shows (pages and indices both read that list).
+  unfocusedInOwnList: (params, caller) =>
+    params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
+  inOwnListOrOwnClientPage: (params, caller) =>
+    caller.inOwnList === true || ownClientPage(params, caller),
   // A terminal of the caller's own workspace has no window: its split stays there. Anyone else's
   // (a worker workspace's, the owner's) is in the host's window.
   ownWorkspaceTerminal: (params, caller) =>
@@ -145,6 +152,22 @@ const CONDITION_OF = new Map(
     isCondition(condition) ? methods.map((method) => [method, condition] as const) : []
   )
 )
+
+const READS_OWN_LIST: ReadonlySet<HostWindowCondition> = new Set([
+  'unfocusedInOwnList',
+  'inOwnListOrOwnClientPage'
+])
+
+/** The workspace whose list `inOwnList` asks about, for a method whose host-window check reads it. */
+export function hostWindowOwnListWorktree(
+  methodName: string,
+  rawParams: unknown
+): string | undefined {
+  const condition = CONDITION_OF.get(methodName)
+  return condition !== undefined && READS_OWN_LIST.has(condition)
+    ? HostWindowParams.safeParse(rawParams).data?.worktree
+    : undefined
+}
 
 export function reachesHostWindow(
   methodName: string,

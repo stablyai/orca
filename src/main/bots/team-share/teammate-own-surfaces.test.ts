@@ -3,7 +3,7 @@
 // Through the real dispatcher, runtime, browser registry and record store; the host's PTY daemon and
 // the computer hosting a page are the only stand-ins.
 import { randomUUID } from 'node:crypto'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
@@ -793,22 +793,86 @@ it('lists a teammate’s own pages in their agent’s Home, as a paired computer
   ])
 })
 
-// A paired computer's current tab is the server's selection in the list it reads, which only browser
-// commands move (never the computer's own tab pick). A teammate reads their own list the same way, and
-// no window selects a page there.
-it('gives a teammate no current page in their agent’s Home, never the owner’s', async () => {
-  servePagesHeadless()
-  const r = await rig()
-  hostPagesOnTheCallersComputer(r)
-  const ownersPage = await openPage(r, 'owner-desk')
-  await openPage(r, 'mate-desk')
-  await chatTabCommandsSettled()
-  const current = (deviceId: string) =>
-    r.call(deviceId, 'browser.tabCurrent', { worktree: `id:${r.workspace}` }).then(
-      (answer) =>
-        z.object({ tab: z.object({ browserPageId: z.string() }) }).parse(answer).tab.browserPageId,
-      (error: unknown) => String(error).match(/"code":"(\w+)"/)?.[1]
+// A paired computer's current tab is the server's selection in the list it reads, which browser
+// commands move (switch, an activating create) and never its own tab pick. A teammate's is their own
+// list's, moved the same way; the owner's selection, lists and window never move.
+describe('a teammate’s browser selection in their agent’s Home', () => {
+  async function homeWithPages() {
+    servePagesHeadless()
+    const r = await rig()
+    hostPagesOnTheCallersComputer(r)
+    const ownersPage = await openPage(r, 'owner-desk')
+    const worktree = `id:${r.workspace}`
+    const create = async (activate: boolean) =>
+      z.object({ browserPageId: z.string() }).parse(
+        await r.call('mate-desk', 'browser.tabCreate', {
+          worktree,
+          url: 'about:blank',
+          activate,
+          placement: { kind: 'client', browserHostClientId: 'mate-desk-host' }
+        })
+      ).browserPageId
+    const matesPages = [await create(false), await create(false)]
+    await chatTabCommandsSettled()
+    const answer = (deviceId: string, method: string, params: object = {}) =>
+      r.call(deviceId, method, { worktree, ...params }).then(
+        (result) => JSON.stringify(result),
+        (error: unknown) => String(error)
+      )
+    const current = async (deviceId: string) => {
+      const result = await answer(deviceId, 'browser.tabCurrent')
+      return result.match(/"browserPageId":"([^"]+)"/)?.[1] ?? result.match(/"code":"(\w+)"/)?.[1]
+    }
+    // With the host's own selection, which unscoped commands follow.
+    const owners = async () =>
+      JSON.stringify([
+        await current('owner-desk'),
+        await answer('owner-desk', 'browser.tabList'),
+        await ownersSide(r),
+        getRuntimeBrowserPageRegistry(r.runtime)
+          .everyPage()
+          .filter((page) => page.active)
+          .map((page) => page.browserPageId)
+      ])
+    expect(await current('owner-desk')).toBe(ownersPage)
+    // Nothing selected yet, as in a server workspace no command has selected a page in.
+    expect(await current('mate-desk')).toBe('browser_no_tab')
+    return { r, matesPages, create, answer, current, owners, ownersBefore: await owners() }
+  }
+
+  it('switches by the index of their own list, and that page is their current one', async () => {
+    const { matesPages, answer, current, owners, ownersBefore } = await homeWithPages()
+    expect(await answer('mate-desk', 'browser.tabSwitch', { index: 1 })).toContain(matesPages[1])
+    await chatTabCommandsSettled()
+    expect(await current('mate-desk')).toBe(matesPages[1])
+    expect(await owners()).toBe(ownersBefore)
+  })
+
+  it('switches to a page of their own list it names, and that page is their current one', async () => {
+    const { matesPages, answer, current, owners, ownersBefore } = await homeWithPages()
+    expect(await answer('mate-desk', 'browser.tabSwitch', { page: matesPages[0] })).toContain(
+      matesPages[0]
     )
-  expect(await current('owner-desk')).toBe(ownersPage)
-  expect(await current('mate-desk')).toBe('browser_no_tab')
+    await chatTabCommandsSettled()
+    expect(await current('mate-desk')).toBe(matesPages[0])
+    expect(await owners()).toBe(ownersBefore)
+  })
+
+  it('makes a page they open activated their current one', async () => {
+    const { create, current, owners, ownersBefore } = await homeWithPages()
+    const opened = await create(true)
+    await chatTabCommandsSettled()
+    expect(await current('mate-desk')).toBe(opened)
+    expect(await owners()).toBe(ownersBefore)
+  })
+
+  it('answers for the notes of their current page as a desktop does for its own', async () => {
+    const { matesPages, answer, owners, ownersBefore } = await homeWithPages()
+    await answer('mate-desk', 'browser.tabSwitch', { index: 0 })
+    await chatTabCommandsSettled()
+    const notes = await answer('mate-desk', 'browser.tabAnnotations')
+    expect(notes).toContain('browser_annotations_unavailable')
+    expect(notes).toContain(matesPages[0])
+    expect(await owners()).toBe(ownersBefore)
+  })
 })

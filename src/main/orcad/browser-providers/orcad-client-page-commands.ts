@@ -107,10 +107,14 @@ export function orcadClientPageCommand(
   if (name === 'browserTabAnnotations') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabAnnotations']>) => {
       const { page, worktree } = args[0] ?? {}
+      const holder = args[1]
       // The engine's active flags are global, so a worktree's current tab needs its own query.
       const tab = page
-        ? findListedBrowserTab((await logicalTabs().browserTabList({ worktree })).tabs, page)
-        : (await logicalTabs().browserTabCurrent({ worktree })).tab
+        ? findListedBrowserTab(
+            (await logicalTabs().browserTabList({ worktree }, holder)).tabs,
+            page
+          )
+        : (await logicalTabs().browserTabCurrent({ worktree }, holder)).tab
       return readBrowserTabAnnotations(host, tab)
     }
   }
@@ -289,12 +293,15 @@ function callTabQuery(
       }
       return queries.browserTabShow({ page, worktree })
     case 'browserTabSwitch':
-      return queries.browserTabSwitch({
-        worktree,
-        page,
-        index: typeof params.index === 'number' ? params.index : undefined,
-        focus: typeof params.focus === 'boolean' ? params.focus : undefined
-      })
+      return queries.browserTabSwitch(
+        {
+          worktree,
+          page,
+          index: typeof params.index === 'number' ? params.index : undefined,
+          focus: typeof params.focus === 'boolean' ? params.focus : undefined
+        },
+        holderArg(args[1])
+      )
   }
 }
 
