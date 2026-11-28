@@ -15,7 +15,14 @@ import {
 } from '../terminal/layout/main-owned-workspace-runtime-fixture'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from './callers/rpc-caller-identity'
-import { eraseRpcMethods, isStreamingMethod, type RpcContext, type RpcMethod } from './core'
+import { RpcDispatcher } from './dispatcher'
+import {
+  defineMethod,
+  eraseRpcMethods,
+  isStreamingMethod,
+  type RpcContext,
+  type RpcMethod
+} from './core'
 import { defineLayoutWriteMethod } from './layout-write-method'
 import { LAYOUT_APPLY_METHODS } from './methods/workspace-layout/workspace-layout'
 import { ALL_RPC_METHODS } from './methods/rpc-method-registry'
@@ -385,8 +392,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.restoreFit',
   'terminal.setAutoRestoreFit',
   'terminal.setDisplayMode',
-  'terminal.setViewerColors',
-  'terminal.adoptOrphans'
+  'terminal.setViewerColors'
 ])
 
 describe('RPC methods on the layout surfaces', () => {
@@ -471,36 +477,61 @@ describe('RPC methods on the layout surfaces', () => {
   })
 })
 
+/** Queues, without awaiting, a tab rename behind an earlier write still on its way to disk; as a close that starts its write and answers. */
+function queueRenameBehindDisk(fixture: Awaited<ReturnType<typeof setupMainOwnedWorkspace>>) {
+  const store = fixture.runtime.requireStore()
+  let diskDone!: () => void
+  const disk = new Promise<void>((resolve) => (diskDone = resolve))
+  Object.assign(store, { flushPendingOrThrowAsync: () => disk })
+  void store.runDurableMutation!(() => ({ value: true, persist: true }))
+  setTimeout(diskDone, 20)
+  void store.runDurableMutation!(() => {
+    const session = fixture.session()
+    store.setWorkspaceSession!({
+      ...session,
+      tabsByWorktree: {
+        [WS]: session.tabsByWorktree[WS]!.map((tab) => ({ ...tab, customTitle: 'queued' }))
+      }
+    })
+    return { value: true, persist: false }
+  })
+  return { queued: true }
+}
+
+describe('RPC dispatch', () => {
+  it('answers any method only after the writes its call queued commit', async () => {
+    const fixture = await setupMainOwnedWorkspace({ split: true })
+    // Declared with plain defineMethod: a writer nobody marked still cannot answer early.
+    const dispatcher = new RpcDispatcher({
+      runtime: fixture.runtime,
+      methods: [
+        defineMethod({
+          name: 'test.unmarkedWrite',
+          permission: 'workspace',
+          params: null,
+          handler: async () => queueRenameBehindDisk(fixture)
+        })
+      ]
+    })
+    const response = await dispatcher.dispatch(
+      { id: 'w', authToken: 'local', method: 'test.unmarkedWrite' },
+      { caller: { kind: 'desktop' } }
+    )
+    expect(response.ok).toBe(true)
+    expect(fixture.session().tabsByWorktree[WS]![0]!.customTitle).toBe('queued')
+  })
+})
+
 describe('defineLayoutWriteMethod', () => {
   it('answers after a write the handler only queued', async () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const watch = watchFrames(fixture.runtime)
-    const store = fixture.runtime.requireStore()
-    // An earlier write still on its way to disk keeps the queue busy.
-    let diskDone!: () => void
-    const disk = new Promise<void>((resolve) => (diskDone = resolve))
-    Object.assign(store, { flushPendingOrThrowAsync: () => disk })
-    void store.runDurableMutation!(() => ({ value: true, persist: true }))
-    setTimeout(diskDone, 20)
     const method = eraseRpcMethods([
       defineLayoutWriteMethod({
         name: 'test.queuedWrite',
         permission: 'workspace',
         params: null,
-        handler: async () => {
-          // Queued, not awaited: as a close that starts its write and answers.
-          void store.runDurableMutation!(() => {
-            const session = fixture.session()
-            store.setWorkspaceSession!({
-              ...session,
-              tabsByWorktree: {
-                [WS]: session.tabsByWorktree[WS]!.map((tab) => ({ ...tab, customTitle: 'queued' }))
-              }
-            })
-            return { value: true, persist: false }
-          })
-          return { queued: true }
-        }
+        handler: async () => queueRenameBehindDisk(fixture)
       })
     ])[0]!
     const reply = await call(method, undefined, fixture.runtime)

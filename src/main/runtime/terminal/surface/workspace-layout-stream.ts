@@ -2,6 +2,7 @@
 // Main-owned layouts emit one records frame per operation, coalescing unscoped writes per task; window-owned layouts emit whole workspaces.
 
 import { randomUUID } from 'node:crypto'
+import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -147,17 +148,12 @@ export class WorkspaceLayoutStream {
     this.schedule()
   }
 
-  /**
-   * The only reply to a client's layout-changing request: once the write and every write queued
-   * before it commit, the frame position that shows it. A refusal passes through, a failure throws.
-   */
+  /** The only reply naming a frame: once the request and the writes it queued settle, the frame that shows them. A refusal passes through, a failure throws. */
   async replyAfterCommit<T extends object>(
-    write: Promise<T>,
-    writesCommitted: () => Promise<void> | undefined
+    request: () => Promise<T>
   ): Promise<T & { frameSeq: number }> {
-    const result = await write
-    // A handler can answer before a write it only queued (a close it started) commits.
-    await writesCommitted()
+    // Switch point: a window-owned build answers as before, without waiting on the request's writes.
+    const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
     this.flush()
     return { ...result, frameSeq: this.seq }
   }

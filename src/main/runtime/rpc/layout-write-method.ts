@@ -20,7 +20,7 @@ export function defineLayoutWriteMethod<
     handler: ORCA_LAYOUT_OWNER_IS_MAIN
       ? (params, ctx) => {
           const reply = ctx.runtime
-            .answerLayoutWrite(handler(params, ctx))
+            .answerLayoutWrite(() => handler(params, ctx))
             .then((answer) => (isAgentRpcCaller(ctx.caller) ? withoutFrameSeq(answer) : answer))
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply is the handler's result, plus frameSeq for callers that draw frames.
           return reply as TResult

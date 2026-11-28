@@ -1,4 +1,3 @@
-import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
 import {
@@ -16,7 +15,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
         ? runtime.browserTabCreate(params, { pairedDeviceId, clientKind, signal })
         : runtime.browserTabCreate(params, { clientKind, signal })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'browser.openUrl',
     permission: 'workspace',
     params: BrowserOpenUrlParams,

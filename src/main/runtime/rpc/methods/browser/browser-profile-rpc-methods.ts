@@ -54,7 +54,7 @@ export const BROWSER_PROFILE_METHODS = [
     params: ProfileCreate,
     handler: async (params, { runtime }) => runtime.browserProfileCreate(params)
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'browser.profileDelete',
     permission: 'workspace',
     params: ProfileDelete,

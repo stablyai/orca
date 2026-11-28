@@ -275,7 +275,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentTeams.tmuxCompat',
     permission: 'workspace',
     params: AgentTeamsTmuxCompat,
