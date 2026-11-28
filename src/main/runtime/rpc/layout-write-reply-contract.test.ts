@@ -336,9 +336,17 @@ describe('layout.apply replies', () => {
   })
 })
 
-const LAYOUT_SURFACES = ['layout.', 'session.tabs.', 'terminal.', 'browser.tab']
+const LAYOUT_SURFACES = [
+  'layout.',
+  'session.tabs.',
+  'terminal.',
+  'browser.tab',
+  'browser.openUrl',
+  'browser.profileDelete',
+  'agentSession.'
+]
 
-/** Methods on the layout surfaces that change no tab, group or pane. */
+/** Methods on the layout surfaces that change no tab, group or pane; the dispatcher still answers any write they queue only after it commits. */
 const NOT_LAYOUT_WRITES = new Set([
   // Reads and streams.
   'layout.subscribe',
@@ -393,7 +401,52 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.restoreFit',
   'terminal.setAutoRestoreFit',
   'terminal.setDisplayMode',
-  'terminal.setViewerColors'
+  'terminal.setViewerColors',
+  // Chat conversation reads, messages, approvals and options: no tab placement.
+  'agentSession.accountUsage',
+  'agentSession.acknowledgeAttention',
+  'agentSession.agents',
+  'agentSession.approveAutoReviewDenial',
+  'agentSession.cancel',
+  'agentSession.cancelUsageLimitContinue',
+  'agentSession.ensure',
+  'agentSession.commands',
+  'agentSession.continuationContext',
+  'agentSession.continueInterrupted',
+  'agentSession.conversationCommand',
+  'agentSession.conversationOutline',
+  'agentSession.createSupport',
+  'agentSession.currentRequests',
+  'agentSession.handoffStatus',
+  'agentSession.history',
+  'agentSession.hold',
+  'agentSession.item',
+  'agentSession.liveTextShown',
+  'agentSession.mcp',
+  'agentSession.modelCatalog',
+  'agentSession.options',
+  'agentSession.queuedMessageDelete',
+  'agentSession.queuedMessageEditHold',
+  'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessageUpdate',
+  'agentSession.queuedMessagesResume',
+  'agentSession.readVisual',
+  'agentSession.release',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.restartLaunchSettled',
+  'agentSession.restartResumable',
+  'agentSession.restartResumableDismiss',
+  'agentSession.restartResume',
+  'agentSession.rewind',
+  'agentSession.send',
+  'agentSession.sendRecorded',
+  'agentSession.setOption',
+  'agentSession.skipAsyncQuestions',
+  'agentSession.threadGoal',
+  'agentSession.toolCaller',
+  'agentSession.unsubscribe'
 ])
 
 describe('RPC methods on the layout surfaces', () => {

@@ -5,18 +5,28 @@ type RequestWrites = { writes: Promise<void>[]; open: boolean; parent: RequestWr
 
 const scope = new AsyncLocalStorage<RequestWrites>()
 
+/** The innermost request still collecting; background work keeps a closed request's context. */
+function openRequest(from: RequestWrites | undefined): RequestWrites | undefined {
+  let request = from
+  while (request && !request.open) {
+    request = request.parent
+  }
+  return request
+}
+
 /** Called where a write is queued: a durable mutation, or a queue step that will apply one. */
 export function noteRequestWrite(write: Promise<unknown>): void {
+  let request = openRequest(scope.getStore())
+  if (!request) {
+    return
+  }
   const settled = write.then(
     () => {},
     () => {}
   )
-  // A nested request's writes are its enclosing requests' too. Background work a request started
-  // keeps its context; once it answered, nothing waits for these.
-  for (let request = scope.getStore(); request; request = request.parent) {
-    if (request.open) {
-      request.writes.push(settled)
-    }
+  // A nested request's writes are its enclosing requests' too.
+  for (; request; request = openRequest(request.parent)) {
+    request.writes.push(settled)
   }
 }
 
@@ -26,13 +36,18 @@ export function noteRequestWrite(write: Promise<unknown>): void {
  * may include the queue step running it.
  */
 export async function afterRequestWrites<T>(request: () => Promise<T>): Promise<T> {
-  const collected: RequestWrites = { writes: [], open: true, parent: scope.getStore() }
+  const collected: RequestWrites = { writes: [], open: true, parent: openRequest(scope.getStore()) }
   try {
     const result = await scope.run(collected, request)
     collected.open = false
-    await Promise.all(collected.writes)
+    if (collected.writes.length > 0) {
+      await Promise.all(collected.writes)
+    }
     return result
   } finally {
+    // Async resources the request started keep this object; drop what it holds.
     collected.open = false
+    collected.writes.length = 0
+    collected.parent = undefined
   }
 }

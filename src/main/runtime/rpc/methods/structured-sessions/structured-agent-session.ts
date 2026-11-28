@@ -117,7 +117,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_QUEUED_METHODS,
   STRUCTURED_AGENT_SESSION_CLOSE_METHOD,
   STRUCTURED_AGENT_SESSION_DELETE_METHOD,
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
     params: SleepWorkspaceParams,
