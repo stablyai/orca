@@ -11,7 +11,11 @@ import {
   type BotOfferSelection,
   type BotOfferTold
 } from '../../../../shared/bots/bot-offer-answers'
-import { offerAnswerKey, type PendingBotOfferAnswer } from '../../../bots/bot-offer-answer-writes'
+import {
+  OFFER_CARD_STILL_ANSWERING,
+  offerAnswerKey,
+  type PendingBotOfferAnswer
+} from '../../../bots/bot-offer-answer-writes'
 import { mintAgentSessionOperationId } from '../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
@@ -21,12 +25,14 @@ import { defineMethod, InvalidArgumentError } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
 type CardAnswer = { selection: BotOfferSelection; googleActionId?: string }
+/** The line to tell the bot, or null when the answer needs no announcement. A function runs only for an
+ *  answer with nothing told yet, so its checks (such as the account still being connected) always run. */
 type AnswerText = string | ((current?: BotOfferAnswer) => Promise<string | null>)
-/** Tells the bot under `operationId`; the same id again replays an admitted turn. */
-type TellCard = (
-  current: BotOfferAnswer | undefined,
-  operationId: string
-) => Promise<BotOfferTold | null>
+type CardLine = {
+  compose: (current: BotOfferAnswer | undefined) => Promise<string | null>
+  /** Tells the bot under `operationId`; the same id again replays an admitted turn. */
+  tell: (text: string, operationId: string) => Promise<BotOfferTold>
+}
 
 const queuesByRuntime = new WeakMap<OrcaRuntimeService, Map<string, Promise<void>>>()
 
@@ -57,12 +63,13 @@ function googleActionReplay(
   if (issuedAt < cutoff) {
     throw new InvalidArgumentError('This Google card answer expired. Sign in again to continue.')
   }
-  if (issuedAt > now + GOOGLE_OFFER_CLOCK_SKEW_MS) {
-    throw new InvalidArgumentError("This Google card answer is ahead of the host's clock.")
-  }
   const retained = recentGoogleActions(answer, cutoff)
+  // A recorded action replays its stored answer even after the host's clock stepped back.
   if (retained.includes(actionId)) {
     return true
+  }
+  if (issuedAt > now + GOOGLE_OFFER_CLOCK_SKEW_MS) {
+    throw new InvalidArgumentError("This Google card answer is ahead of the host's clock.")
   }
   // An unexpired receipt must never be discarded to make room for a new action.
   if (retained.length >= MAX_GOOGLE_OFFER_ACTIONS) {
@@ -100,7 +107,7 @@ function confirmCardAnswer(
   runtime: OrcaRuntimeService,
   botId: string,
   card: CardAnswer,
-  tell: TellCard
+  { compose, tell }: CardLine
 ): Promise<BotOfferTold> {
   const { selection, googleActionId } = card
   const key = offerAnswerKey(botId, selection.cardId)
@@ -116,7 +123,7 @@ function confirmCardAnswer(
 
     if (writes.claimInFlight(key)) {
       // An older client claimed the card and hasn't said whether the bot took it.
-      throw new InvalidArgumentError('This card is still being answered. Try again in a moment.')
+      throw new InvalidArgumentError(OFFER_CARD_STILL_ANSWERING)
     }
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     const current = bot?.offerAnswers?.find((entry) => entry.cardId === selection.cardId)
@@ -133,18 +140,29 @@ function confirmCardAnswer(
       return { sent: false, answer: current }
     }
 
-    const sameGoogleAccount =
-      googleActionId && 'sent' in selection && current?.sent?.chosen[0] === selection.sent.chosen[0]
-    let told: BotOfferTold | null = null
-    if (!sameGoogleAccount) {
-      // Kept through a failed or lost send, so the retry replays the turn the host may have admitted.
-      const operationId =
-        operations.get(key)?.operationId ?? mintAgentSessionOperationId(Date.now())
-      operations.set(key, { botId, operationId })
-      told = await tell(current, operationId)
-      if (!told?.sent) {
+    // Kept through a failed or lost send, so the retry replays the turn the host may have admitted. Set
+    // before any await, so an older client's claim on this card is refused from here on.
+    const retained = operations.get(key)
+    const operationId = retained?.operationId ?? mintAgentSessionOperationId(Date.now())
+    operations.set(key, retained ?? { botId, operationId })
+    let line = retained?.told
+    if (!line) {
+      let text: string | null
+      try {
+        text = await compose(current)
+      } catch (error) {
         operations.delete(key)
+        throw error
       }
+      line = text === null ? undefined : { text, selection }
+    }
+    let told: BotOfferTold | null = null
+    if (line) {
+      operations.set(key, { botId, operationId, told: line })
+      told = await tell(line.text, operationId)
+    }
+    if (!told?.sent) {
+      operations.delete(key)
     }
     if (told && !told.sent) {
       return { sent: false }
@@ -155,7 +173,7 @@ function confirmCardAnswer(
     const write = {
       botId,
       googleAction,
-      selection: told ? selection : { cardId: selection.cardId }
+      selection: line ? line.selection : { cardId: selection.cardId }
     }
     pending.set(key, write)
     operations.delete(key)
@@ -180,14 +198,9 @@ export async function tellBotCardAnswer(
       throw new InvalidArgumentError("That chat isn't one of this bot's.")
     }
   }
-  const tell = async (
-    current?: BotOfferAnswer,
-    operationId?: string
-  ): Promise<BotOfferTold | null> => {
-    const text = typeof line === 'string' ? line : await line(current)
-    if (text === null) {
-      return null
-    }
+  const compose = async (current?: BotOfferAnswer): Promise<string | null> =>
+    typeof line === 'string' ? line : line(current)
+  const tell = async (text: string, operationId?: string): Promise<BotOfferTold> => {
     const chats = runtimeBotChats(runtime)
     const run = operationId ? { messageId: operationId } : undefined
     const { outcome } = sessionId
@@ -195,7 +208,11 @@ export async function tellBotCardAnswer(
       : await chats.sendToChat(botId, text, 'card-answer', run)
     return { sent: outcome.kind !== 'refused' }
   }
-  return card ? confirmCardAnswer(runtime, botId, card, tell) : ((await tell()) ?? { sent: true })
+  if (card) {
+    return confirmCardAnswer(runtime, botId, card, { compose, tell })
+  }
+  const text = await compose()
+  return text === null ? { sent: true } : tell(text)
 }
 
 export const BOT_OFFER_ANSWER_METHOD = defineMethod({

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  GOOGLE_OFFER_CLOCK_SKEW_MS,
   GOOGLE_OFFER_REPLAY_WINDOW_MS,
   MAX_GOOGLE_OFFER_ACTIONS
 } from '../../../../shared/bots/bot-offer-answers'
@@ -28,8 +29,14 @@ type Send = {
   body: { blocks: { text: string }[] }
 }
 
-const { host, sends, chat } = vi.hoisted(() => {
+const { host, sends, chat, googleConnect } = vi.hoisted(() => {
   const sends: Send[] = []
+  /** Every operation id the chat was asked to admit, refused ones included. */
+  const attempts: string[] = []
+  const googleConnect = {
+    connected: [] as string[],
+    defaultAccount: 'default@example.com'
+  }
   // The host journal: an operation id it already admitted replays that turn.
   const admitted = new Map<
     string,
@@ -39,7 +46,8 @@ const { host, sends, chat } = vi.hoisted(() => {
     beforeNext: async (): Promise<boolean> => true,
     /** The next admitted send reaches its caller as a rejection. */
     failAfterAdmit: false,
-    admitted
+    admitted,
+    attempts
   }
   const host = {
     deps: {
@@ -53,6 +61,7 @@ const { host, sends, chat } = vi.hoisted(() => {
       }
     },
     send: async (_caller: unknown, input: Send) => {
+      attempts.push(input.envelope.clientOperationId)
       const replay = admitted.get(input.envelope.clientOperationId)
       if (replay) {
         return replay
@@ -76,18 +85,13 @@ const { host, sends, chat } = vi.hoisted(() => {
     },
     waitForSendSettlement: async () => undefined
   }
-  return { host, sends, chat }
+  return { host, sends, chat, googleConnect }
 })
 
 vi.mock('../../../google/google-connect-slot', () => ({
   resolveGoogleConnect: async () => ({
-    accounts: async () => [
-      { email: 'a@example.com' },
-      { email: 'b@example.com' },
-      { email: 'c@example.com' },
-      { email: 'default@example.com' }
-    ],
-    defaultAccount: async () => 'default@example.com'
+    accounts: async () => googleConnect.connected.map((email) => ({ email })),
+    defaultAccount: async () => googleConnect.defaultAccount
   })
 }))
 
@@ -123,6 +127,9 @@ beforeEach(async () => {
   chat.beforeNext = async () => true
   chat.failAfterAdmit = false
   chat.admitted.clear()
+  chat.attempts.length = 0
+  googleConnect.connected = ['a', 'b', 'c', 'default'].map((name) => `${name}@example.com`)
+  googleConnect.defaultAccount = 'default@example.com'
   testState.dir = await mkdtemp(join(tmpdir(), 'orca-bot-offer-'))
   store = createStore()
   store.saveBot(
@@ -266,7 +273,45 @@ describe('host-confirmed offer answers', () => {
     chat.beforeNext = async () => false
     await expect(importItems(['1'])).resolves.toEqual({ sent: false })
     await expect(importItems(['1'])).resolves.toMatchObject({ sent: true })
+    expect(chat.attempts).toHaveLength(2)
+    expect(chat.attempts[1]).not.toBe(chat.attempts[0])
     expect(sends).toHaveLength(1)
+  })
+
+  it("refuses an older client's claim while a newer answer on the card is being told", async () => {
+    const claims: string[] = []
+    const claim = (chosen: string, cardId = 'plan') =>
+      bots
+        .update('b1', { offerAnswer: { cardId, sent: { chosen: [chosen] }, claim: true } })
+        .then(
+          () => 'claimed',
+          (error: Error) => error.message
+        )
+    chat.beforeNext = async () => {
+      claims.push(await claim('old'))
+      return true
+    }
+    await expect(importItems(['1'])).resolves.toMatchObject({ sent: true })
+    expect(claims).toEqual(['This card is still being answered. Try again in a moment.'])
+    expect(sends).toHaveLength(1)
+    expect(persistedCard('plan')).toMatchObject({ sent: { chosen: ['1'] } })
+
+    // A send the host may have admitted holds the card the same way until its retry settles it.
+    chat.failAfterAdmit = true
+    const lostSend = request(
+      'bots.offer.answer',
+      {
+        botId: 'b1',
+        sessionId: 'chat-1',
+        text: 'Import 2',
+        answer: { cardId: 'plan-2', sent: { chosen: ['2'] } }
+      },
+      paired
+    )
+    await expect(lostSend).rejects.toThrow('failed after the host took it')
+    await expect(claim('old', 'plan-2')).resolves.toBe(
+      'This card is still being answered. Try again in a moment.'
+    )
   })
 
   it("never confirms an older client's claim as heard", async () => {
@@ -318,6 +363,44 @@ describe('host-confirmed offer answers', () => {
     // A replay of that action is no proof either.
     await expect(googleAccount('a', 'same-account')).resolves.toMatchObject({ sent: false })
     expect(sends).toEqual([])
+  })
+
+  it('replays a recorded Google action after the host clock steps back', async () => {
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    await googleAccount('a', 'first')
+    clock.mockReturnValue(now - GOOGLE_OFFER_CLOCK_SKEW_MS - 60_000)
+    await expect(googleAccount('a', 'first')).resolves.toMatchObject({
+      sent: false,
+      answer: { sent: { chosen: ['a@example.com'] } }
+    })
+    expect(sends).toHaveLength(1)
+  })
+
+  it('refuses a same-account sign-in once that account is disconnected', async () => {
+    await googleAccount('a', 'first')
+    googleConnect.connected = googleConnect.connected.filter((email) => email !== 'a@example.com')
+    await expect(googleAccount('a', 'second')).rejects.toThrow(
+      "a@example.com isn't connected on this computer."
+    )
+    expect(persistedCard('google')).toMatchObject({
+      googleActionIds: [actionId('first')]
+    })
+  })
+
+  it('replays an admitted Google announcement after its account became the default', async () => {
+    chat.failAfterAdmit = true
+    await expect(googleAccount('b', 'first')).rejects.toThrow('failed after the host took it')
+    googleConnect.defaultAccount = 'b@example.com'
+    await expect(googleAccount('b', 'first')).resolves.toMatchObject({
+      sent: true,
+      answer: { sent: { chosen: ['b@example.com'] } }
+    })
+    expect(heardAccounts()).toEqual(['b@example.com'])
+    expect(persistedCard('google')).toMatchObject({
+      sent: { chosen: ['b@example.com'] },
+      googleActionIds: [actionId('first')]
+    })
   })
 
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {

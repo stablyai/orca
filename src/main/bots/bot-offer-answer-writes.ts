@@ -1,5 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
-import type { BotOfferAnswer } from '../../shared/bots/bot-offer-answers'
+import type { BotOfferAnswer, BotOfferSelection } from '../../shared/bots/bot-offer-answers'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { persistBotStore, type BotStore } from './bot-controller-store'
 
@@ -14,11 +14,22 @@ export type PendingBotOfferAnswer = {
  *  heard. */
 export const LEGACY_OFFER_CLAIM_SEND_MS = 15_000
 
+/** Refuses a press while another press on the same card may still reach the bot. */
+export const OFFER_CARD_STILL_ANSWERING = 'This card is still being answered. Try again in a moment.'
+
+/** The turn a card's answer is told under. `text` and `selection` are what it told, once composed, so a
+ *  retry replays that turn and saves what the bot heard, not what the retry would say now. */
+export type BotOfferAnswerOperation = {
+  botId: string
+  operationId: string
+  told?: { text: string; selection: BotOfferSelection }
+}
+
 export class BotOfferAnswerWrites {
   readonly pending = new Map<string, PendingBotOfferAnswer>()
   /** The turn id a card's answer was sent under, kept until its write is confirmed, so a retry after a
    *  lost or failed send replays that turn instead of admitting the answer again. */
-  readonly operations = new Map<string, { botId: string; operationId: string }>()
+  readonly operations = new Map<string, BotOfferAnswerOperation>()
   /** When an older client claimed a card before telling the bot, by card key; a release removes it. */
   private readonly claims = new Map<string, { botId: string; at: number }>()
   private readonly unconfirmed = new Map<string, Map<string, BotOfferAnswer | undefined>>()
@@ -49,9 +60,15 @@ export class BotOfferAnswerWrites {
   ): Promise<void> {
     const cardId = updates.offerAnswerConfirmation?.cardId
     if (!cardId) {
+      const claim = updates.offerAnswer
+      // Checked and noted with no await between, so a newer client's answer and an older client's claim
+      // on one card never both reach the bot.
+      if (claim?.claim && this.answering(offerAnswerKey(previous.id, claim.cardId))) {
+        throw new Error(OFFER_CARD_STILL_ANSWERING)
+      }
       store.saveBot(next)
-      if (updates.offerAnswer) {
-        this.noteClaim(previous.id, updates.offerAnswer)
+      if (claim) {
+        this.noteClaim(previous.id, claim)
       }
       return
     }
@@ -81,6 +98,11 @@ export class BotOfferAnswerWrites {
     } else if (update.claim) {
       this.claims.set(key, { botId, at: now })
     }
+  }
+
+  /** A newer client's answer on this card is being told or saved, or its send may have been admitted. */
+  answering(key: string): boolean {
+    return this.operations.has(key) || this.pending.has(key)
   }
 
   /** An older client claimed this card recently and may still be telling the bot. */

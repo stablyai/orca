@@ -299,6 +299,10 @@ export const GOOGLE_METHODS = [
           if (!(await connect.accounts()).some((entry) => entry.email === account)) {
             throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
           }
+          // The account the card already names tells the bot nothing new.
+          if (card && current?.sent?.chosen[0] === account) {
+            return null
+          }
           const defaultAccount = await connect.defaultAccount()
           // The default needs no announcement until this card starts naming specific accounts.
           if (card && !current?.sent && account === defaultAccount) {
