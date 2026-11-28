@@ -26,6 +26,8 @@ import {
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
 import {
+  unkeptViewRecordEntries,
+  windowViewRecordOf,
   withWindowViewRecord,
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
@@ -152,20 +154,26 @@ export function windowViewPatchForMain(
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
   reconnectFacts?: ReconnectFactsFor
-): { patch: WorkspaceSessionPatch; touched: TouchedSessionRecords | null } {
+): {
+  patch: WorkspaceSessionPatch
+  touched: TouchedSessionRecords | null
+  /** Saved fields and keys whose sent facts main did not keep: the window sends them again. */
+  unkept?: Record<string, string[]>
+} {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
     return { patch, touched: null }
   }
   const own = withoutLayoutSessionFields(patch)
   const touched: TouchedSessionRecords = new Map()
-  const result = record?.workspaces.length
-    ? withMainLayoutFields(
-        own,
-        storedWithViewRecord(partition, stored, own, record, touched),
-        touched.keys()
-      )
-    : own
+  const written = record?.workspaces.length
+    ? storedWithViewRecord(partition, stored, own, record, touched)
+    : null
+  const result = written ? withMainLayoutFields(own, written, touched.keys()) : own
+  const unkept =
+    written && record && Object.keys(record).length > 1
+      ? unkeptViewRecordEntries(record, windowViewRecordOf(partition, written, record.workspaces))
+      : undefined
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
   return {
@@ -173,6 +181,7 @@ export function windowViewPatchForMain(
       reconnectFacts && carried.length > 0
         ? withReconnectFacts(result, reconnectFacts({ ...stored, ...result }, partition), carried)
         : result,
-    touched
+    touched,
+    ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {})
   }
 }

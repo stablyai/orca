@@ -28,8 +28,28 @@ function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
   return ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(hostId ?? null)?.kind !== 'runtime'
 }
 
-function asSession(slice: WorkspaceSessionPatch): WorkspaceSessionState {
-  return { ...getDefaultWorkspaceSession(), ...slice }
+/**
+ * Per partition, the window's own last-built value of each layout field. Saves send only changed fields, so the view
+ * record is read from this copy: the first save after a mount builds every field.
+ */
+const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
+
+/** A remount starts from whole fields again. */
+export function forgetWindowLayoutCopies(): void {
+  windowLayoutCopies.clear()
+}
+
+/** The window's copy of the partition with this save's layout fields; the save's own fields win. */
+function windowCopyWith(
+  hostId: ExecutionHostId,
+  slice: WorkspaceSessionPatch
+): WorkspaceSessionState {
+  const layout = Object.fromEntries(
+    Object.entries(slice).filter(([field]) => isLayoutSessionField(field))
+  )
+  const copy = { ...windowLayoutCopies.get(hostId), ...layout }
+  windowLayoutCopies.set(hostId, copy)
+  return { ...getDefaultWorkspaceSession(), ...copy, ...slice }
 }
 
 /** A full snapshot (session:set, shutdown staging) without layout fields, with every workspace's view. */
@@ -39,10 +59,11 @@ export function withMainOwnedView<
   if (!mainOwnsLayoutOf(snapshot.hostId)) {
     return snapshot
   }
+  const hostId = snapshot.hostId ?? LOCAL_EXECUTION_HOST_ID
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
-    view: windowViewRecordOf(snapshot.hostId ?? LOCAL_EXECUTION_HOST_ID, snapshot.state, null)
+    view: windowViewRecordOf(hostId, windowCopyWith(hostId, snapshot.state), null)
   }
 }
 
@@ -51,12 +72,16 @@ export function patchWithMainOwnedView(
   hostId: ExecutionHostId,
   slice: WorkspaceSessionPatch
 ): { patch: WorkspaceSessionPatch; view?: WindowViewRecord } {
-  if (!mainOwnsLayoutOf(hostId) || !Object.keys(slice).some(isLayoutSessionField)) {
+  if (
+    !mainOwnsLayoutOf(hostId) ||
+    !Object.keys(slice).some((field) => isLayoutSessionField(field))
+  ) {
     return { patch: mainOwnsLayoutOf(hostId) ? withoutLayoutSessionFields(slice) : slice }
   }
+  const changed = new Set(Object.keys(slice))
   return {
     patch: withoutLayoutSessionFields(slice),
-    view: windowViewRecordOf(hostId, asSession(slice), null)
+    view: windowViewRecordOf(hostId, windowCopyWith(hostId, slice), null, changed)
   }
 }
 
@@ -76,13 +101,15 @@ export function entriesWithMainOwnedView(
   if (!mainOwnsLayoutOf(hostId)) {
     return { patch }
   }
-  const workspaces = viewRecordWorkspacesOf(slice, patch)
+  const window = windowCopyWith(hostId, slice)
+  const workspaces = viewRecordWorkspacesOf(window, patch)
   const stripped = withoutLayoutEntries(patch)
   if (workspaces?.size === 0) {
     return { patch: stripped }
   }
+  const changed = new Set([...Object.keys(patch.fields), ...Object.keys(patch.entries)])
   return {
     patch: stripped,
-    view: windowViewRecordOf(hostId, asSession(slice), workspaces && [...workspaces])
+    view: windowViewRecordOf(hostId, window, workspaces && [...workspaces], changed)
   }
 }

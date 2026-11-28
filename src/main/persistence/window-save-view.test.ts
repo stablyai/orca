@@ -58,7 +58,8 @@ function withoutLayout(session: WorkspaceSessionState): WorkspaceSessionState {
   return fields as WorkspaceSessionState
 }
 
-type Edit = (window: WorkspaceSessionState) => string[]
+/** Edits the window's copy and names the workspaces it changed; `stored` may be set up first. */
+type Edit = (window: WorkspaceSessionState, stored: WorkspaceSessionState) => string[]
 
 const CASES: [string, Edit][] = [
   [
@@ -93,6 +94,16 @@ const CASES: [string, Edit][] = [
     }
   ],
   [
+    'a visit to a workspace with no rows',
+    (w, stored) => {
+      stored.unifiedTabs![key(41)] = []
+      w.unifiedTabs![key(41)] = []
+      w.lastVisitedAtByWorktreeId = { ...w.lastVisitedAtByWorktreeId, [key(41)]: 5 }
+      w.terminalLayoutsByTabId.t3!.expandedLeafId = leaf(3)
+      return [key(41), key(3)]
+    }
+  ],
+  [
     'a workspace sharing a pane id',
     (w) => {
       w.tabsByWorktree[key(21)]![0]!.title = 'reminted'
@@ -106,7 +117,7 @@ describe('a window view record on a main-owned layout', () => {
   it.each(CASES)('stores %s as the merged window save did', (_case, edit) => {
     const stored = fleet()
     const window = structuredClone(stored)
-    const workspaces = edit(window)
+    const workspaces = edit(window, stored)
     const expected = layoutOf(mergedWindowSave(stored, window))
     expect(expected).not.toEqual(layoutOf(stored))
 
