@@ -22,6 +22,14 @@ import {
 } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
+import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
+import {
+  loadTiedSlice,
+  tieWorkspaces
+} from './terminal-topology/pane-admission/pane-admission-slice-load'
+
+/** The workspaces a window save changed, and refs naming more (window-session-written-workspaces.ts). */
+export type WindowPatchScope = { workspaces: ReadonlySet<string>; refs?: ReadonlySet<string> }
 
 const FIELD_OWNERS: Readonly<Record<string, string>> = SESSION_FIELD_OWNERS
 
@@ -67,13 +75,18 @@ function joinWindowView(
   })
 }
 
-/** Patch only records changed by the view merge; preserve untouched stored representation. */
+/** Patch only records changed by the view merge; preserve untouched stored representation. `scope`: the workspaces the window changed, when it said. */
 function storedWithWindowView(
   partition: ExecutionHostId,
   stored: WorkspaceSessionState,
   window: WorkspaceSessionState,
-  touched?: TouchedSessionRecords
+  touched?: TouchedSessionRecords,
+  scope?: WindowPatchScope
 ): WorkspaceSessionState {
+  const sliced = scope && slicedWithWindowView(partition, stored, window, scope, touched)
+  if (sliced) {
+    return sliced
+  }
   const context = nameBasedLoadContext()
   const main = loadWorkspaceLayoutWithoutReport(partition, stored, context)
   const windows = loadWorkspaceLayoutWithoutReport(partition, window, context)
@@ -83,6 +96,25 @@ function storedWithWindowView(
     joinWindowView(main, windows),
     touched
   )
+}
+
+/** The same merge over only the workspaces the window changed and those tied to them; null when only a whole load is exact. */
+function slicedWithWindowView(
+  partition: ExecutionHostId,
+  stored: WorkspaceSessionState,
+  window: WorkspaceSessionState,
+  scope: WindowPatchScope,
+  touched?: TouchedSessionRecords
+): WorkspaceSessionState | null {
+  const tied = tieWorkspaces([stored, window], [...scope.workspaces], [...(scope.refs ?? [])])
+  const context = nameBasedLoadContext()
+  const main = tied && loadTiedSlice(partition, stored, tied, context)
+  const windows = main && loadTiedSlice(partition, window, tied!, context)
+  if (!main || !windows) {
+    return null
+  }
+  const joined = joinWindowView(main.loaded, windows.loaded)
+  return patchSlicedSession(stored, saveWorkspaceLayout(main.loaded), joined, touched)
 }
 
 function withMainLayoutFields<T extends WorkspaceSessionPatch>(
@@ -154,7 +186,9 @@ export function windowViewPatchForMain(
   stored: WorkspaceSessionState,
   patch: WorkspaceSessionPatch,
   hostId: string | null | undefined,
-  reconnectFacts?: ReconnectFactsFor
+  reconnectFacts?: ReconnectFactsFor,
+  /** The workspaces the window changed, when it said: the merge then loads only those. */
+  scope?: WindowPatchScope
 ): { patch: WorkspaceSessionPatch; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
@@ -165,7 +199,7 @@ export function windowViewPatchForMain(
   const joined =
     fields.length === 0
       ? null
-      : storedWithWindowView(partition, stored, { ...stored, ...patch }, touched)
+      : storedWithWindowView(partition, stored, { ...stored, ...patch }, touched, scope)
   const result = joined ? withMainLayoutFields(patch, joined, fields) : patch
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
