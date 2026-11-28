@@ -1,0 +1,215 @@
+// Main's terminal surfaces one workspace at a time, kept while the records they come from are the same objects, so a
+// layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
+
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type {
+  RuntimeSyncedLeaf,
+  RuntimeSyncedTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
+import { bindingOf } from './pane-live-facts'
+import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
+
+export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
+
+/** One workspace's share of main's surfaces, in the order the whole projection lists them. */
+export type WorkspaceSurfaces = {
+  worktreeId: string
+  tabs: readonly RuntimeSyncedTab[]
+  leaves: readonly RuntimeSyncedLeaf[]
+  paneFacts: readonly (readonly [string, MainPaneFacts])[]
+}
+
+/** The workspace's surfaces, projected as the whole-partition projection does them. */
+export function projectWorkspaceSurfaces(
+  partition: LoadedWorkspaceLayoutRead,
+  key: string,
+  workspace: WorkspaceLayout,
+  generatedTitlesEnabled: boolean
+): WorkspaceSurfaces {
+  const paneFacts: (readonly [string, MainPaneFacts])[] = []
+  for (const tab of workspace.tabs) {
+    if (tab.kind !== 'terminal') {
+      continue
+    }
+    for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+      const leaf = workspace.leaves?.[leafId] ?? {}
+      paneFacts.push([
+        `${tab.entityId}::${leafId}`,
+        {
+          binding: bindingOf(leaf),
+          sleeping: leaf.sleeping !== undefined,
+          ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
+        }
+      ])
+    }
+  }
+  const { tabs, panes } = projectRuntimeSurfaces(
+    [{ ...partition, layout: { ...partition.layout, workspaces: { [key]: workspace } } }],
+    generatedTitlesEnabled
+  )
+  return {
+    worktreeId: workspace.worktreeId,
+    tabs: [...tabs.values()],
+    leaves: panes.map(({ tab, worktreeId, leafId, ptyId, liveTitle }) => ({
+      tabId: tab.entityId,
+      worktreeId,
+      leafId,
+      paneRuntimeId: -1,
+      ptyId,
+      paneTitle: null,
+      title: tabs.get(tab.entityId)?.title ?? liveTitle
+    })),
+    paneFacts
+  }
+}
+
+/** What a workspace's surfaces read, as identities: the workspace and its terminal tabs' pane views and row facts. */
+function inputsOf(
+  partition: LoadedWorkspaceLayoutRead,
+  hostId: ExecutionHostId,
+  workspace: WorkspaceLayout,
+  generatedTitlesEnabled: boolean
+): unknown[] {
+  const inputs: unknown[] = [hostId, workspace, generatedTitlesEnabled]
+  for (const tab of workspace.tabs) {
+    if (tab.kind === 'terminal') {
+      inputs.push(
+        partition.desktopView.panes[tab.entityId],
+        partition.facts.terminalRows[tab.entityId]
+      )
+    }
+  }
+  return inputs
+}
+
+export class WorkspaceSurfaceCache {
+  private readonly byKey = new Map<
+    string,
+    { inputs: unknown[]; json: string; surfaces: WorkspaceSurfaces }
+  >()
+
+  /** The workspace's surfaces: the cached object while its inputs are the same, or its projection is unchanged. */
+  private surfacesOf(
+    hostId: ExecutionHostId,
+    partition: LoadedWorkspaceLayoutRead,
+    key: string,
+    workspace: WorkspaceLayout,
+    generatedTitlesEnabled: boolean
+  ): WorkspaceSurfaces {
+    const inputs = inputsOf(partition, hostId, workspace, generatedTitlesEnabled)
+    const cached = this.byKey.get(key)
+    if (cached && sameItems(cached.inputs, inputs)) {
+      return cached.surfaces
+    }
+    const projected = projectWorkspaceSurfaces(partition, key, workspace, generatedTitlesEnabled)
+    const json = JSON.stringify(projected)
+    const surfaces = cached?.json === json ? cached.surfaces : projected
+    this.byKey.set(key, { inputs, json, surfaces })
+    return surfaces
+  }
+
+  /** Each owned workspace's share in partition order; null when only the whole projection is exact
+   *  (a server partition's spilled local tabs, or a tab id two workspaces hold). */
+  shares(
+    hostIds: readonly ExecutionHostId[],
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+    routes: ReadonlyMap<string, ExecutionHostId | null>,
+    generatedTitlesEnabled: boolean
+  ): WorkspaceSurfaces[] | null {
+    const shares: WorkspaceSurfaces[] = []
+    const keys = new Set<string>()
+    const tabIds = new Set<string>()
+    for (const [at, hostId] of hostIds.entries()) {
+      const partition = loaded[at]
+      const server = parseExecutionHostId(hostId)?.kind === 'runtime'
+      for (const [key, workspace] of Object.entries(partition?.layout.workspaces ?? {})) {
+        const route = routes.get(key)
+        if (server && route === LOCAL_EXECUTION_HOST_ID) {
+          return null
+        }
+        if (server || route !== hostId) {
+          continue
+        }
+        keys.add(key)
+        const share = this.surfacesOf(hostId, partition!, key, workspace, generatedTitlesEnabled)
+        for (const tab of share.tabs) {
+          if (tabIds.has(tab.tabId)) {
+            return null
+          }
+          tabIds.add(tab.tabId)
+        }
+        shares.push(share)
+      }
+    }
+    for (const key of this.byKey.keys()) {
+      if (!keys.has(key)) {
+        this.byKey.delete(key)
+      }
+    }
+    return shares
+  }
+}
+
+export function assembleWorkspaceSurfaces(shares: readonly WorkspaceSurfaces[]): {
+  tabs: RuntimeSyncedTab[]
+  leaves: RuntimeSyncedLeaf[]
+  worktreeIds: ReadonlySet<string>
+  paneFacts: ReadonlyMap<string, MainPaneFacts>
+} {
+  return {
+    tabs: shares.flatMap((share) => share.tabs),
+    leaves: shares.flatMap((share) => share.leaves),
+    worktreeIds: new Set(shares.map((share) => share.worktreeId)),
+    paneFacts: new Map(shares.flatMap((share) => share.paneFacts))
+  }
+}
+
+export function sameRoutes(
+  left: ReadonlyMap<string, ExecutionHostId | null>,
+  right: ReadonlyMap<string, ExecutionHostId | null>
+): boolean {
+  if (left.size !== right.size) {
+    return false
+  }
+  for (const [key, hostId] of left) {
+    if (!right.has(key) || right.get(key) !== hostId) {
+      return false
+    }
+  }
+  return true
+}
+
+/** What a workspace's session.tabs rows are projected from (projectSessionTabs), as identities. */
+export function sessionRowInputs(
+  { key, workspace, desktopView: view, facts }: ProjectedWorkspace,
+  generatedTitlesEnabled: boolean
+): unknown[] {
+  const inputs: unknown[] = [
+    key,
+    workspace,
+    view.activeGroupIdByWorktree?.[key],
+    view.groups[key],
+    view.editorDrafts[key],
+    facts.tabLabels[key],
+    facts.browserTabs[key],
+    generatedTitlesEnabled
+  ]
+  for (const tab of workspace.tabs) {
+    if (tab.kind === 'terminal') {
+      inputs.push(view.panes[tab.entityId], facts.terminalRows[tab.entityId])
+    }
+  }
+  return inputs
+}
+
+export function sameItems(left: readonly unknown[] | null, right: readonly unknown[]): boolean {
+  return left?.length === right.length && left.every((item, index) => item === right[index])
+}

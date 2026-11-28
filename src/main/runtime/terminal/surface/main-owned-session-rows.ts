@@ -1,0 +1,76 @@
+// Main's session.tabs rows for the workspaces it owns. A layout write re-rows only the workspaces whose inputs it changed,
+// so a write's cost does not grow with the number of workspaces.
+
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
+import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
+import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import type { TerminalSurfaceIndex } from './terminal-surface-index'
+
+function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length && left.every((input, index) => input === right[index])
+}
+
+export class MainOwnedSessionRows {
+  /** Per workspace: what its held rows were last projected from, and the rows stored then. */
+  private rowsFrom = new Map<
+    string,
+    { inputs: readonly unknown[]; held: RuntimeMobileSessionTabsSnapshot | undefined }
+  >()
+
+  constructor(
+    private readonly index: TerminalSurfaceIndex,
+    private readonly host: MainTerminalSurfacesHost
+  ) {}
+
+  /** Main's rows for its workspaces (all, or those named): its layout under the winning client
+   *  view, stamped in the held publication's epoch with the next version. `changedOnly`: skip a
+   *  workspace whose inputs and held rows are what its rows were last made from. */
+  refresh(only?: Iterable<string>, changedOnly = false): void {
+    const surfaces = this.index.surfaces()
+    const held = this.host.heldRows()
+    for (const worktreeId of only ?? surfaces.worktreeIds) {
+      if (!surfaces.worktreeIds.has(worktreeId)) {
+        continue
+      }
+      const report = this.host.viewOf(worktreeId)
+      const previous = held.get(worktreeId)
+      const inputs = [
+        ...(this.index.rowInputsOf(worktreeId) ?? []),
+        report?.view,
+        report?.fromWindow,
+        this.host.worktreeInstanceId(worktreeId)
+      ]
+      const last = this.rowsFrom.get(worktreeId)
+      if (changedOnly && last && last.held === previous && sameInputs(last.inputs, inputs)) {
+        continue
+      }
+      this.rowsFrom.set(worktreeId, { inputs, held: previous })
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
+      if (!projected || (!previous && projected.tabs.length === 0)) {
+        continue
+      }
+      const rows = withMainRowFacts(projected, {
+        windowView: report?.fromWindow ? report.view : null,
+        held: previous,
+        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row)
+      })
+      const instanceId = this.host.worktreeInstanceId(worktreeId)
+      const next = this.host.fenceRows({
+        ...rows,
+        worktree: worktreeId,
+        ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
+        publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
+        snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
+        ...(previous?.retiredTerminalSurfaces
+          ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
+          : {})
+      })
+      // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
+      if (!previous || !mobileSnapshotUnchanged(previous, next)) {
+        this.host.replaceHeldRows(worktreeId, next)
+      }
+      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId) })
+    }
+  }
+}

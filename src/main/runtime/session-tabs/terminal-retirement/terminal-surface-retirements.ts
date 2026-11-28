@@ -18,6 +18,7 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
   protected abstract findHandleForPtyRecord(
@@ -64,8 +65,11 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         continue
       }
       try {
-        // The existing catch handles a missing store setter.
-        this.store!.setWorkspaceSession!(next, hostId)
+        // The existing catch handles a missing store setter. The write touches only this workspace and the row's records.
+        this.store!.setWorkspaceSession!(next, hostId, {
+          workspaces: new Set([surface.worktreeId]),
+          refs: new Set([rowShareRef(surface.parentTabId)])
+        })
         accepted.push(surface)
         if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
