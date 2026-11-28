@@ -5,6 +5,7 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { closeHistory } from '@tiptap/pm/history'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { SIDE_CHAT_NODE } from './native-chat-side-chat-node'
@@ -24,7 +25,8 @@ function setup({ scopeKey, initialValue = '' }: { scopeKey?: string; initialValu
     onChange: vi.fn(),
     onSelect: vi.fn()
   }
-  const view = render(<NativeChatPromptEditor {...props} sideChat />)
+  // Why: the side-chat pill carries a tooltip label, as it does inside the app's provider.
+  const view = render(<NativeChatPromptEditor {...props} sideChat />, { wrapper: TooltipProvider })
   const textbox = within(view.container).getByRole('textbox')
   // Tiptap exposes its editor on the ProseMirror root element.
   if (!('editor' in textbox) || !(textbox.editor instanceof Editor)) {

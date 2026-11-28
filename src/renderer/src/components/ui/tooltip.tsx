@@ -57,8 +57,12 @@ const LABEL_TOOLTIP_CLASSES =
 const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
   variants: {
     variant: {
-      default: [LABEL_TOOLTIP_CLASSES, 'text-balance'],
-      'single-line': [LABEL_TOOLTIP_CLASSES, 'text-nowrap'],
+      default: [LABEL_TOOLTIP_CLASSES, 'whitespace-pre-line text-balance'],
+      // Why w-max + cap: short labels stay on one line; long ones wrap instead of leaving the window.
+      'single-line': [
+        LABEL_TOOLTIP_CLASSES,
+        'w-max max-w-[min(var(--radix-tooltip-content-available-width),calc(100vw-1rem))] whitespace-pre-line wrap-break-word'
+      ],
       'tab-preview': ['pointer-events-none', TAB_PREVIEW_CLASSES],
       // Why: a preview with its own controls takes the pointer; pair it with hoverable content.
       'tab-preview-interactive': TAB_PREVIEW_CLASSES
@@ -110,6 +114,7 @@ function TooltipLabel({
   variant = 'single-line',
   delayDuration,
   onPointerMove,
+  onPointerLeave,
   onFocus,
   ...props
 }: Omit<React.ComponentProps<typeof TooltipTrigger>, 'asChild' | 'children'> & {
@@ -126,28 +131,49 @@ function TooltipLabel({
   if (state.hasLabel !== hasLabel) {
     setState({ hasLabel, open: false })
   }
+  // Why a ref: Radix's delayed-open timer can fire after the pointer has moved onto a nested label.
+  const insideNestedLabelRef = React.useRef(false)
   const ignoreAncestorLabel = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    // Why no preventDefault: the event bubbles on to any labeled ancestor, which must still open.
+    if (!hasLabel) {
+      return
+    }
     const trigger =
       event.target instanceof Element
         ? event.target.closest('[data-tooltip-label-trigger], [data-slot="tooltip-trigger"]')
         : null
-    if (!hasLabel || (trigger && trigger !== event.currentTarget)) {
+    const nested = Boolean(trigger && trigger !== event.currentTarget)
+    insideNestedLabelRef.current = nested
+    if (nested && state.open) {
+      setState({ hasLabel, open: false })
+    }
+    if (nested) {
       event.preventDefault()
     }
   }
   return (
     <Tooltip
       open={hasLabel && state.hasLabel === hasLabel && state.open}
-      onOpenChange={(open) => setState({ hasLabel, open })}
+      onOpenChange={(open) => {
+        if (!open || !insideNestedLabelRef.current) {
+          setState({ hasLabel, open })
+        }
+      }}
       delayDuration={delayDuration}
     >
       <TooltipTrigger
         {...props}
         asChild
-        data-tooltip-label-trigger=""
+        // Why: an unlabeled wrapper must not count as a nested label and silence its ancestor.
+        data-slot={hasLabel ? 'tooltip-trigger' : undefined}
+        data-tooltip-label-trigger={hasLabel ? '' : undefined}
         onPointerMove={(event) => {
           onPointerMove?.(event)
           ignoreAncestorLabel(event)
+        }}
+        onPointerLeave={(event) => {
+          onPointerLeave?.(event)
+          insideNestedLabelRef.current = false
         }}
         onFocus={(event) => {
           onFocus?.(event)

@@ -117,7 +117,8 @@ export function StatusBarUsageArea({
               modal={false}
             >
               <DropdownMenuTrigger asChild>
-                <TooltipLabel label={usageMode === 'compact' ? undefined : remoteOwner?.label}>
+                {/* Why always labeled: segments with their own label win under the pointer; the rest still name the host. */}
+                <TooltipLabel label={remoteOwner?.label}>
                   <button
                     type="button"
                     data-usage-trigger=""

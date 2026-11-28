@@ -55,6 +55,65 @@ export const nestedLabel = defineFixture({
   interact: (frame) => hover(frame.querySelector('[data-fixture-nested]'))
 })
 
+function visibleTooltips(): string[] {
+  return Array.from(document.querySelectorAll('[data-slot="tooltip-content"]'), (el) =>
+    (el.textContent ?? '').trim()
+  )
+}
+
+export const nestedFastMove = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="flex h-40 items-center bg-background p-8">
+      <TooltipLabel label="Host: build-box">
+        <div className="flex items-center gap-3 rounded border border-border p-3">
+          <span data-fixture-outer="" className="text-xs text-muted-foreground">
+            build-box
+          </span>
+          <TooltipLabel label="Open release-notes.md">
+            <Button data-fixture-nested="" variant="outline" size="sm">
+              release-notes.md
+            </Button>
+          </TooltipLabel>
+        </div>
+      </TooltipLabel>
+    </div>
+  ),
+  interact: async (frame) => {
+    const outer = frame.querySelector('[data-fixture-outer]')
+    outer?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await wait(300)
+    await hover(frame.querySelector('[data-fixture-nested]'))
+    const shown = visibleTooltips()
+    if (shown.some((text) => text.startsWith('Host'))) {
+      throw new Error(`Ancestor label opened over a nested label: ${shown.join(' | ')}`)
+    }
+  }
+})
+
+export const longLabel = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="flex h-56 items-center bg-background p-8">
+      <TooltipLabel
+        label={`Queued: ${'Rebuild the release candidate after the sidebar fixes land, then rerun every golden journey on Windows and Linux before tagging. '.repeat(3)}`}
+      >
+        <Button data-fixture-long="" variant="outline" size="sm">
+          Queued message
+        </Button>
+      </TooltipLabel>
+    </div>
+  ),
+  interact: async (frame) => {
+    await hover(frame.querySelector('[data-fixture-long]'))
+    const content = document.querySelector('[data-slot="tooltip-content"]')
+    const right = content?.getBoundingClientRect().right ?? Infinity
+    if (right > window.innerWidth) {
+      throw new Error(`Long tooltip overflowed the window: right=${right}`)
+    }
+  }
+})
+
 function UsageMenu(): React.JSX.Element {
   return (
     <div className="h-64 bg-background p-8">
@@ -125,6 +184,9 @@ export const nestedAccountUsage = defineFixture({
   interact: async (frame) => {
     await openMenu(frame)
     await hover(document.querySelector('[data-fixture-account-usage]'))
+    if (!document.querySelector('[data-fixture-account]')?.hasAttribute('data-highlighted')) {
+      throw new Error('Account row lost menu highlight under its nested usage label')
+    }
   }
 })
 
