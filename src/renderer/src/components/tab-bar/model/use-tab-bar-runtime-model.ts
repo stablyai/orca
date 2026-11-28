@@ -33,6 +33,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
@@ -65,8 +66,8 @@ export type TabBarRuntimeModel = {
   mobileEmulatorEnabled: boolean
   showMobileEmulatorIntroCallout: boolean
   unifiedTabs: readonly Tab[]
-  pinTab: (tabId: string) => void
-  unpinTab: (tabId: string) => void
+  pinTab: (tabId: string, opts?: TabPinOptions) => void
+  unpinTab: (tabId: string, opts?: TabPinOptions) => void
   defaultWindowsShell: string
   agentDetectionTarget: AgentDetectionTarget | undefined
   defaultWindowsPowerShellImplementation: ReturnType<

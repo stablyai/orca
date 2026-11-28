@@ -1,3 +1,4 @@
+import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
@@ -183,24 +184,7 @@ export type LayoutCommand =
       /** Other workspaces' renames of the same disk move: all are applied, or none. */
       alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
     })
-  | (On & {
-      type: 'openBrowserTab'
-      profileId?: string | null
-      sessionPartition?: string | null
-      groupId?: string
-      /** Placement in the group: after this tab, else at this index, else at its end. */
-      afterTabId?: string
-      index?: number
-      /** The id of a page that already runs; it names the tab too, as a host's page names its row. */
-      pageId?: string
-      /** The window's own ids for a tab it drew: its tab-bar entry and its browser record. */
-      tabId?: string
-      browserTabId?: string
-      /** When the window drew the tab-bar entry and the browser record, so its later save matches. */
-      createdAt?: number
-      browserCreatedAt?: number
-      split?: NewGroupSplit
-    })
+  | (On & { type: 'openBrowserTab' } & OpenBrowserTabFields)
   | (On & { type: 'openBrowserPage'; browserTabId: string; pageId: string })
   | (On & { type: 'closeBrowserPage'; browserTabId: string; pageId: string })
   /** Swaps what a tab shows; its id, group, order, pin and presentation stay. */

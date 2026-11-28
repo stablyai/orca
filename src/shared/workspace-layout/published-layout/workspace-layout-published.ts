@@ -201,7 +201,8 @@ export function publishWorkspaceLayout(
         'label',
         'sessionProfileId',
         'sessionPartition',
-        'pageIds'
+        'pageIds',
+        'clientHost'
       ])
     }))
   }

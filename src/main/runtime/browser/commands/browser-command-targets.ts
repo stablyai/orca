@@ -257,16 +257,23 @@ export class RuntimeBrowserCommandTargets {
         'browser_tab_not_found',
         `Browser page ${browserPageId} was not found${worktreeId ? ' in this worktree' : ''}`
       )
+    // A page still opening is listed nowhere yet; start() waits for it.
+    const opening = this.host.serveBrowserTabs?.isStarting(browserPageId) === true
     if (
       browserPopupPageWebContentsId(browserPageId) !== null ||
-      this.host
-        .readBrowserTabBar?.(worktreeId)
-        .some((page) => page.browserPageId === browserPageId) === false
+      (!opening &&
+        this.host
+          .readBrowserTabBar?.(worktreeId)
+          .some((page) => page.browserPageId === browserPageId) === false)
     ) {
       throw notFound()
     }
     try {
       const startedSavedPage = await this.host.serveBrowserTabs?.start(worktreeId, browserPageId)
+      // A start that failed or was cancelled leaves no page; no window holds one either.
+      if (opening && !startedSavedPage) {
+        throw notFound()
+      }
       if (!startedSavedPage) {
         await this.sendActivateView(worktreeId ? { worktreeId, browserPageId } : { browserPageId })
         await waitForTabRegistration(browserPageId)

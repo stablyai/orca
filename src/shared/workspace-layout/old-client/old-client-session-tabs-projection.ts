@@ -283,7 +283,8 @@ function browserRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSessionBr
   const record = scope.workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
   const live = scope.facts.browserTabs[scope.key]?.[tab.entityId] ?? BLANK_BROWSER_TAB_STATE
   // Document grants are desktop-specific; older clients would incorrectly treat them as ordinary web pages.
-  if (live.docLocation) {
+  // A desktop-hosted page runs in that desktop's webview: its host's rows show it, never a blank one.
+  if (live.docLocation || record?.clientHost) {
     return null
   }
   return {
