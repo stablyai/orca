@@ -96,7 +96,10 @@ function rig(input: {
             }
             return input.live ? { sessionId: input.live } : null
           }
-          return { sessionId: input.homeLive ?? sessionId }
+          if (sessionId === input.home) {
+            return { sessionId: input.homeLive ?? sessionId }
+          }
+          return null
         },
         startFreshHome: async (_host, freshBot) => {
           freshHomes.push(freshBot.chatSessionId ?? null)
