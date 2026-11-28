@@ -111,7 +111,9 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     if (lease.handedOff || !this.server.leases.has(lease)) {
       return
     }
-    // Nothing more is dispatched to it; its run goes on under the daemon.
+    // Nothing more is dispatched to it; its run goes on under the daemon. Acks hold from here, so
+    // the daemon replays every frame this lease now drops.
+    this.fenced = true
     lease.handedOff = true
     lease.unregister()
     this.settleQuit()
