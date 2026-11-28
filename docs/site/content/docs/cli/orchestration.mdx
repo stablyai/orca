@@ -164,7 +164,9 @@ While a wait is active, the CLI emits small JSON heartbeat lines to stderr every
 Dispatched workers receive a preamble that tells them how to communicate with the coordinator:
 
 - Send `worker_done` exactly once, even on failure, with `--outcome`.
-- Include a short `--body` summary: what was done, what was found, and what remains.
+- If the task sets a format for the `worker_done` body, send exactly that. Otherwise, use three sentences: what you did, what you found, and what remains. This is an instruction to the worker; Orca does not check the body's format.
+- An older paired server builds its own preamble, which asks for three sentences even when the task sets a format. Update that server, or write in the task spec that the format replaces the three-sentence rule.
+- An Antigravity worker without Full access can stop to ask the user when the body is not one plain line (no apostrophes, backslashes, `$`, `%`, or backticks), because it then needs `--body-file`. To stay unattended, ask for a one-line body and a separate report file (`--report-path`), if the coordinator can open that path.
 - Include both task and dispatch IDs so stale retries cannot complete the wrong dispatch.
 - Use `orca orchestration ask` for questions instead of local TUI prompts, then end your turn. Orca wakes you with the answer as mail: in a chat it arrives whole, unless it is too large for one chat message; whenever the wake names a `check` command, run it.
 
@@ -175,6 +177,16 @@ orca orchestration ask \
 ```
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
+
+### Message bodies
+
+For a local Run on one Orca:
+
+- `send` takes the `--body` argument as given. It does not change line endings, trailing newlines, or Unicode normalization.
+- `--body-file <path>` and `--body-file -` (stdin) read UTF-8, or UTF-16 with a byte order mark (BOM). Orca removes the BOM, refuses UTF-32 text with a BOM, and replaces invalid bytes with U+FFFD. It does not change line endings, trailing newlines, or Unicode normalization.
+- Use `--body-file` to keep final newlines. In `--body "$(cat file)"`, the shell removes them before Orca receives the argument.
+- For an accepted report, `check --json` and `inbox --full --json` return the full body. Text-mode `check` indents lines and escapes terminal control characters. Without `--full`, `inbox` previews the first 200 code points. `worker-show` does not return the report body.
+- A blank `--body-file` or stdin input is refused for every message type. A blank inline `--body` is refused for `worker_done`. If Orca records a rejected `worker_done` in the inbox, its body includes the rejection reason before the original text.
 
 ## Decision gates
 
