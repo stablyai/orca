@@ -5,6 +5,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 // its own stretch, by pointer and by keyboard.
 
 const LOAD_TIMEOUT = 30_000
+// The live bar counts from wall-clock time, so a slow run can read minutes too.
+const LIVE_CLOCK = /^R?Working for (\d+m )?\d+s$/
 const BARS = '[data-native-chat-turn-status]'
 
 const FIRST_STRETCH = ['orca orchestration check --json']
@@ -50,7 +52,7 @@ test('a running turn with two messages written into it', async ({ page }) => {
   await expect(bars).toHaveCount(3)
   await expect(bars.nth(0)).toHaveText(/^R?Worked for 6m 14s$/)
   await expect(bars.nth(1)).toHaveText(/^R?Continued for 26s$/)
-  await expect(bars.nth(2)).toHaveText(/^R?Working for \d+s$/)
+  await expect(bars.nth(2)).toHaveText(LIVE_CLOCK)
   await expect(bars.nth(2)).toHaveAttribute('data-native-chat-turn-status', 'active')
   await expect(page.getByText(/^Working for/)).toHaveCount(1)
   await expectBarsBetween(page, [
@@ -138,6 +140,6 @@ test('a running turn whose loaded tail starts on the person’s message', async 
   const bars = page.locator(BARS)
   await expect(bars).toHaveCount(2)
   await expect(bars.nth(0)).toHaveText(/^R?Worked for 6m 14s$/)
-  await expect(bars.nth(1)).toHaveText(/^R?Working for \d+s$/)
+  await expect(bars.nth(1)).toHaveText(LIVE_CLOCK)
   await expectBarsBetween(page, [bars.nth(0), 'Debug deeply', bars.nth(1)])
 })
