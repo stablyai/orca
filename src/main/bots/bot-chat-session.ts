@@ -139,6 +139,7 @@ export function botChatSessions(deps: BotChatDependencies) {
         sessionId,
         callerSessionId: caller,
         resolveTarget,
+        startFreshHome: replace,
         show: shown
       })
     )

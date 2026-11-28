@@ -15,9 +15,11 @@ export async function promoteBotChat(input: {
   callerSessionId: string | null
   /** Under the lock, the chat still taking this bot's mail; null when a /clear or close moved it on. */
   resolveTarget: (bot: Bot, sessionId: string) => { sessionId: string } | null
+  /** Gives a bot whose close left it without a Home one again. */
+  startFreshHome: (host: BotChatHost, bot: Bot) => Promise<string>
   show: (bot: Bot, sessionId: string) => Promise<string>
 }): Promise<string> {
-  const { deps, host, bot, sessionId, callerSessionId, resolveTarget, show } = input
+  const { deps, host, bot, sessionId, callerSessionId, resolveTarget, startFreshHome, show } = input
   // A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors.
   const root = createChatOrcaSessionIdResolver({
     listRecords: host.deps.store.listConversations,
@@ -52,23 +54,33 @@ export async function promoteBotChat(input: {
   const replaced = bot.chatSessionId
   // The old Home may have been /clear'd: close and carry from the session running it now.
   const replacedLive = replaced ? (resolveTarget(bot, replaced)?.sessionId ?? replaced) : null
+  let adopted = live
   if (replacedLive && host.deps.store.getConversation(replacedLive)) {
     const closed = await deps.closeChat(replacedLive)
     if (!closed.stopped) {
       throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
     }
-    // The close runs outside the bot lock: stop if the target was closed or moved on meanwhile.
+    // The close runs outside the bot lock: follow a /clear, or start a Home if the target stopped.
     const still = resolveTarget(bot, live.sessionId)
-    if (!still || still.sessionId !== live.sessionId) {
+    if (!still) {
+      await startFreshHome(host, bot)
       throw new InvalidArgumentError(
-        'That chat stopped before it could be the Home Chat; try another.'
+        'That chat stopped before it could be the Home Chat; a new Home Chat was started.'
+      )
+    }
+    adopted = still
+    const moved = host.deps.store.getConversation(adopted.sessionId)
+    if (!moved || moved.provider !== bot.agent) {
+      await startFreshHome(host, bot)
+      throw new InvalidArgumentError(
+        'That chat changed agent before it could be the Home Chat; a new Home Chat was started.'
       )
     }
   }
-  await deps.bots.setChatSession(bot.id, live.sessionId)
-  await carryQueuedMessages(host, replacedLive, live.sessionId)
+  await deps.bots.setChatSession(bot.id, adopted.sessionId)
+  await carryQueuedMessages(host, replacedLive, adopted.sessionId)
   // Mail is addressed to the /clear root, so end what the old Home never read by that id.
   await deps.dropUnreadMail(bot, replaced, 'moved-home')
-  await nameNewHome(host, { ...bot, chatSessionId: live.sessionId }, replacedLive)
-  return show(bot, live.sessionId)
+  await nameNewHome(host, { ...bot, chatSessionId: adopted.sessionId }, replacedLive)
+  return show(bot, adopted.sessionId)
 }
