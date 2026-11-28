@@ -14744,10 +14744,6 @@
             "653c105ecc": "Más acciones de PR",
             "f316a8ca2b": "No hay comentarios sin resolver seleccionados.",
             "d00ebdc402": "Resolver comentarios de {{value0}} con IA",
-            "5eb2163b6b": "Revisa el prompt antes de iniciar un agente. Una vez entregado el prompt, Orca resuelve los hilos seleccionados en el host y responde a los comentarios que no puede resolver.",
-            "f273f2271c": "Agente iniciado. Marcados como resueltos: {{value0}}; respondidos: {{value1}}; omitidos: {{value2}}; con error: {{value3}}.{{value4}}",
-            "aa95b81a3a": "Agente iniciado. Marcados como resueltos: {{value0}}; respondidos: {{value1}}; omitidos: {{value2}}; con error: {{value3}}.",
-            "495b2f8c4b": "Agente iniciado, pero no se pudieron resolver ni responder los comentarios seleccionados.",
             "review": {
               "auto_retry": "Orca reintentará a las {{time}}.",
               "open_review": "Abrir revisión",
@@ -14757,12 +14753,16 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
-            "7e4b2a19c0": "No se pudo resolver el PR de GitHub para responder.",
             "430f1a62d4": "No se pudo resolver el hilo seleccionado en el host.",
             "updateReactionFailed": "No se pudo actualizar la reacción.",
             "gitlabMoreActions": "Más acciones de MR",
             "gitlabLinkAnother": "Vincular otro MR",
-            "reviewUpdatedAt": "{{review}} actualizado {{time}}"
+            "reviewUpdatedAt": "{{review}} actualizado {{time}}",
+            "5c1e8f0a7d": "Revisa el prompt antes de iniciar un agente. Una vez entregado el prompt, Orca resuelve los hilos seleccionados en el host.",
+            "3b7d0e95c2": "Agente iniciado. Hilos resueltos: {{value0}}; con error: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agente iniciado. Hilos resueltos: {{value0}}.",
+            "6f2a8d13b4": "Agente iniciado.",
+            "d84c2f0e61": "Agente iniciado, pero no se pudieron resolver los hilos seleccionados."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Hacer push y crear {{value0}}"
