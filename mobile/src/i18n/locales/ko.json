@@ -2808,7 +2808,8 @@
     },
     "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
     "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
-    "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다."
+    "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
   },
   "notifications": {
     "desktopChannel": {

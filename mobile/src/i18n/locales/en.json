@@ -5030,7 +5030,8 @@
     },
     "groupProjects_one": "Group · {{count}} project",
     "groupProjects_other": "Group · {{count}} projects",
-    "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet."
+    "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
   },
   "tasks": {
     "legacySurface": {

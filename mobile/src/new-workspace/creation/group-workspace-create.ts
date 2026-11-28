@@ -59,7 +59,13 @@ export async function createGroupWorkspace(args: {
       )
       const outcome = readAgentLaunchCreateOutcome(reply)
       if (!outcome) {
-        return { error: 'The computer did not say which workspace it created.', uncertain: true }
+        return {
+          error: translate(
+            'newWorkspace.groupCreateUnconfirmed',
+            'The computer didn’t say which workspace it made. Check your workspaces before creating another.'
+          ),
+          uncertain: false
+        }
       }
       return { name: args.name, ...outcome }
     }

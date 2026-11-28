@@ -2798,7 +2798,8 @@
     },
     "groupProjects_one": "グループ · {{count}} 件のプロジェクト",
     "groupProjects_other": "グループ · {{count}} 件のプロジェクト",
-    "groupSetupSkipped": "このグループのセットアップがそのコンピューターでまだ承認されていないため、セットアップは実行されませんでした。"
+    "groupSetupSkipped": "このグループのセットアップがそのコンピューターでまだ承認されていないため、セットアップは実行されませんでした。",
+    "groupCreateUnconfirmed": "コンピューターが作成したワークスペースを返しませんでした。別のものを作成する前にワークスペースを確認してください。"
   },
   "notifications": {
     "desktopChannel": {

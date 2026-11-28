@@ -2805,7 +2805,8 @@
     },
     "groupProjects_one": "分组 · {{count}} 个项目",
     "groupProjects_other": "分组 · {{count}} 个项目",
-    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。"
+    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
   },
   "notifications": {
     "desktopChannel": {

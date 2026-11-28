@@ -2798,7 +2798,8 @@
     },
     "groupProjects_one": "群組 · {{count}} 個專案",
     "groupProjects_other": "群組 · {{count}} 個專案",
-    "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。"
+    "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。",
+    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
   },
   "notifications": {
     "desktopChannel": {

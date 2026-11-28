@@ -2949,8 +2949,11 @@
       "runFailed": "Не удалось запустить настройку."
     },
     "groupProjects_one": "Группа · {{count}} проект",
-    "groupProjects_other": "Группа · проектов: {{count}}",
-    "groupSetupSkipped": "Настройка не запустилась: настройка этой группы ещё не одобрена на том компьютере."
+    "groupProjects_other": "Группа · {{count}} проекта",
+    "groupSetupSkipped": "Настройка не запустилась: настройка этой группы ещё не одобрена на том компьютере.",
+    "groupProjects_many": "Группа · {{count}} проектов",
+    "groupProjects_few": "Группа · {{count}} проекта",
+    "groupCreateUnconfirmed": "Компьютер не сообщил, какое рабочее пространство создал. Проверьте рабочие пространства, прежде чем создавать ещё одно."
   },
   "notifications": {
     "desktopChannel": {

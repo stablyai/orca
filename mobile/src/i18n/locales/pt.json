@@ -2879,7 +2879,9 @@
     },
     "groupProjects_one": "Grupo · {{count}} projeto",
     "groupProjects_other": "Grupo · {{count}} projetos",
-    "groupSetupSkipped": "A configuração não foi executada porque a deste grupo ainda não foi aprovada nesse computador."
+    "groupSetupSkipped": "A configuração não foi executada porque a deste grupo ainda não foi aprovada nesse computador.",
+    "groupProjects_many": "Grupo · {{count}} projetos",
+    "groupCreateUnconfirmed": "O computador não informou qual espaço de trabalho criou. Verifique seus espaços de trabalho antes de criar outro."
   },
   "notifications": {
     "desktopChannel": {
