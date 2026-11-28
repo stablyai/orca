@@ -25,6 +25,7 @@ import {
   type LayoutFrameBuildHolds,
   type LayoutFrameBuildPatch
 } from './workspace-layout-frame-builds'
+import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
@@ -136,7 +137,7 @@ export function openWorkspaceLayoutFrameSync(
     const holds: LayoutFrameBuildHolds = {
       ...FRAME_BUILD_HOLDS,
       held: eitherHeld(FRAME_BUILD_HOLDS.held, source.heldTabs),
-      hidesHosted: source.target.kind === 'local' ? 'everyHosted' : 'desktopOnly',
+      hidesHosted: hostedTabsHiddenBy(source.target),
       newRowFields: (tabId) => {
         const fields = takeTabRowFields(tabId)
         if (fields) {

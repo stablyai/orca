@@ -1,6 +1,12 @@
 // A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
 
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+/** Main's own frames hide every tab another desktop hosts; a paired server's, only other desktops' own tabs. */
+export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' | 'everyHosted' {
+  return target.kind === 'local' ? 'everyHosted' : 'desktopOnly'
+}
 
 /**
  * Another desktop's own browser tab is that desktop's alone: this one never draws it. In this
