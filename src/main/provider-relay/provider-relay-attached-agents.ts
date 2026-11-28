@@ -41,11 +41,12 @@ let quitting = false
 export function policyFor(
   markers: ProviderRelayWorkMarkers,
   open?: ProviderRelayOpenWork | null,
-  /** In place of the user's idle-stop setting (a shared agent no chat uses). */
-  idleStopMs?: number
+  /** A shared agent no chat here uses: its own idle stop, and no output any app keeps. */
+  handBack?: { idleStopMs: number }
 ): RelayProtocol.ProviderRelayDetachPolicy {
   return {
-    idleStopMs: idleStopMs ?? providerRelayRoute()?.idleStopMs() ?? null,
+    idleStopMs: handBack?.idleStopMs ?? providerRelayRoute()?.idleStopMs() ?? null,
+    ...(handBack ? { rebuildable: true as const } : {}),
     markers: [...markers.markers],
     ...(markers.requests ? { workRequests: [...markers.requests] } : {}),
     ...(markers.quiet ? { quiet: [...markers.quiet] } : {}),
@@ -159,14 +160,14 @@ export async function detachProviderRelayToDaemon(
   open: () => ProviderRelayOpenWork | null,
   idleStopMs: number
 ): Promise<boolean> {
-  return (await detachAttached(chatKey, open, idleStopMs)) ?? false
+  return (await detachAttached(chatKey, open, { idleStopMs })) ?? false
 }
 
 /** Null when nothing live is attached under this key. */
 function detachAttached(
   chatKey: string,
   open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null),
-  idleStopMs?: number
+  handBack?: { idleStopMs: number }
 ) {
   const child = attached.get(chatKey)
   const markers = child ? markersFor.get(child) : undefined
@@ -183,7 +184,7 @@ function detachAttached(
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child
-    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), idleStopMs))
+    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), handBack))
     .catch(() => {})
     .then(() => true)
 }

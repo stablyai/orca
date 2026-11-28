@@ -117,7 +117,7 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
   const { idleStopMs } = policy
   const markers = Array.isArray(policy.markers) ? policy.markers.map(readMarker) : null
   const open = readOpen(policy.open)
-  const { workRequests, quiet, startApprovals } = policy
+  const { workRequests, quiet, startApprovals, rebuildable } = policy
   const names = (value: unknown): value is string[] | undefined =>
     value === undefined ||
     (Array.isArray(value) && value.length <= MAX_MARKERS && value.every(isName))
@@ -129,7 +129,8 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
     open === null ||
     !names(workRequests) ||
     !names(quiet) ||
-    !names(startApprovals)
+    !names(startApprovals) ||
+    !(rebuildable === undefined || rebuildable === true)
   ) {
     return null
   }
@@ -139,6 +140,7 @@ export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDeta
     ...(workRequests ? { workRequests } : {}),
     ...(quiet ? { quiet } : {}),
     ...(startApprovals ? { startApprovals } : {}),
+    ...(rebuildable ? { rebuildable: true as const } : {}),
     ...(open ? { open } : {})
   }
 }

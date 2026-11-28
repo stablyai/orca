@@ -298,8 +298,9 @@ export class ProviderRelayIdleStop {
       }
       return
     }
-    // Only an attach takes it; the detached cap bounds how long it waits.
-    if (this.host.unread?.()) {
+    // Only an attach takes it; the detached cap bounds how long it waits. No app keeps a
+    // rebuildable agent's output, so its unread lines hold nothing back.
+    if (!policy.rebuildable && this.host.unread?.()) {
       this.host.log?.('relay-idle-unread', { quietMs: quietFor })
       this.host.idleUnread?.()
       return
