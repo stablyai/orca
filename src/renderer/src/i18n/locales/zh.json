@@ -5321,7 +5321,6 @@
             "codexSignInError": "Codex 登录失败，请重试",
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
-            "zcodeUsageMenu": "ZCode 使用情况",
             "zcodeUsageMenu": "Z代码使用",
             "rateLimitResetsUnsupportedWsl_other": "可重置速率限制 {{count}} 次 · WSL 暂不支持",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",

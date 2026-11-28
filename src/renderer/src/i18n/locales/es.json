@@ -5425,7 +5425,6 @@
             "codexSignInError": "No se pudo iniciar sesión en Codex. Inténtalo de nuevo.",
             "cursorUsageMenu": "Uso de Cursor",
             "hiddenUsageProviders": "También: {{value0}}",
-            "zcodeUsageMenu": "Uso de ZCode",
             "zcodeUsageMenu": "Uso del código Z",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reinicio disponible · aún no en WSL",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} reinicios disponibles · aún no en WSL",

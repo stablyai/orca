@@ -423,8 +423,6 @@
     },
     "zcode": {
       "title": "GLM Coding Plan",
-      "fiveHour": "5h",
-      "weekly": "7d",
       "resetSubtitle": "GLM Coding Plan rate-limit reset",
       "useReset": "Use GLM rate-limit reset",
       "resetting": "Resetting GLM rate-limit reset",
