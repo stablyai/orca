@@ -3,6 +3,7 @@
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
@@ -27,6 +28,8 @@ export type RestoredPaneStartPorts = {
   /** The pane's stored terminal, or null for a pane main no longer holds. */
   boundPtyId: (pane: RestoredPane) => string | null | undefined
   isLive: (ptyId: string) => boolean
+  /** Main shows the pane held: a newer build's terminal service may still run it. */
+  isHeld?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
@@ -78,6 +81,10 @@ export class RestoredPaneStarter {
       return Promise.resolve(started)
     }
     this.started.delete(key)
+    // Why: only Reopen releases a hold; an automatic retry would flip the pane to starting and back.
+    if (trigger.automatic && this.ports.isHeld?.(pane, bound)) {
+      return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
+    }
     this.ports.starting?.(pane)
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))

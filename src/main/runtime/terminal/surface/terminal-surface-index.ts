@@ -7,8 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type {
   RuntimeSyncedLeaf,
-  RuntimeSyncedTab,
-  RuntimeSyncWindowGraph
+  RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type {
@@ -20,6 +19,7 @@ import { bindingOf } from './pane-live-facts'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { ReportedWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import {
   projectSessionTabs,
   type ProjectedSessionTabs
@@ -243,7 +243,10 @@ export class TerminalSurfaceIndex {
   }
 
   /** Main-owned rows from the partitions last projected: reads no session. */
-  lastSessionTabsOf(worktreeId: string): ProjectedSessionTabs | null {
+  lastSessionTabsOf(
+    worktreeId: string,
+    reported?: ReportedWorkspaceView
+  ): ProjectedSessionTabs | null {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
       : undefined
@@ -253,7 +256,8 @@ export class TerminalSurfaceIndex {
           found.workspace,
           found.desktopView,
           found.facts,
-          this.deps.generatedTitlesEnabled()
+          this.deps.generatedTitlesEnabled(),
+          reported
         )
       : null
   }
@@ -265,51 +269,6 @@ export class TerminalSurfaceIndex {
       // A workspace the router cannot place is not guessed: no partition answers for it.
       return null
     }
-  }
-}
-
-/** Replace window panes for main-owned workspaces; reuse mounted renderer ids/titles, park others, and expose bound terminals only after registration. */
-export function composeMainTerminalSurfaces(
-  graph: RuntimeSyncWindowGraph,
-  main: MainTerminalSurfaces,
-  /** The registered terminal of that id: a saved binding alone is not a live one. */
-  registered: (ptyId: string) => BoundTerminal | null,
-  /** Certified exit: the pane keeps its binding in the layout but shows no terminal, as the window draws it. */
-  exited: (ptyId: string) => boolean
-): RuntimeSyncWindowGraph {
-  const mounted = new Map(
-    (graph.mountedLeaves ?? []).map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf])
-  )
-  const notMain = (surface: { worktreeId: string }): boolean =>
-    !main.worktreeIds.has(surface.worktreeId)
-  return {
-    ...graph,
-    tabs: [...graph.tabs.filter(notMain), ...main.tabs],
-    leaves: [
-      ...graph.leaves.filter(notMain),
-      ...main.leaves.map((bound) => {
-        const holds =
-          bound.ptyId !== null &&
-          !exited(bound.ptyId) &&
-          (pairedRuntimeHostOfBinding(bound.ptyId) !== null ||
-            terminalHoldsPane(
-              registered(bound.ptyId),
-              bound,
-              main.paneFacts.get(`${bound.tabId}::${bound.leafId}`)
-            ))
-        const leaf = bound.ptyId && !holds ? { ...bound, ptyId: null } : bound
-        const shown = mounted.get(`${leaf.tabId}::${leaf.leafId}`)
-        if (!shown) {
-          return { ...leaf, parked: true }
-        }
-        return {
-          ...leaf,
-          paneRuntimeId: shown.paneRuntimeId,
-          paneTitle: shown.paneTitle ?? null,
-          ...(shown.parked ? { parked: true } : {})
-        }
-      })
-    ]
   }
 }
 

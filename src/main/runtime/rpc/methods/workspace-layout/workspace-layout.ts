@@ -136,7 +136,12 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      runtime.reportClientView(connectionId, params.activeGroupByWorkspace, params.refresh === true)
+      runtime.reportClientView(
+        connectionId,
+        params.activeGroupByWorkspace,
+        params.viewByWorkspace,
+        params.refresh === true
+      )
       return { ok: true }
     }
   })
