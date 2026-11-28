@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -39,7 +39,9 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   const label = useHostDisplay(useHostProfile(hostId)).title
   const [visible, setVisible] = useState(false)
   const [row, setRow] = useState<GitHubProjectRow | null>(null)
-  const [pending, setPending] = useState<PendingCreate | null>(null)
+  // The create to run again once its project lists; a ref, as the effect that runs it must not set state.
+  const pending = useRef<PendingCreate | null>(null)
+  const [pendingSince, setPendingSince] = useState(0)
   const hosts = useProjectAdmissionHosts({
     client: desktopClient,
     label,
@@ -53,7 +55,8 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     onAdded: (repo, host) => {
       setVisible(false)
       if (row) {
-        setPending({ row, repoId: repo.id, executionHost: host.executionHost })
+        pending.current = { row, repoId: repo.id, executionHost: host.executionHost }
+        setPendingSince(Date.now())
       }
       void repoListReload()
     },
@@ -61,19 +64,21 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   })
 
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
-  const listed =
-    pending !== null &&
-    repos.some(
-      (repo) =>
-        repo.id === pending.repoId &&
-        getRepoExecutionHostId(repo) === (pending.executionHost ?? LOCAL_EXECUTION_HOST_ID)
-    )
   useEffect(() => {
-    if (pending && listed && githubProjectRepoSlugReady) {
-      setPending(null)
-      void createWorkspaceFromProjectRow(pending.row)
+    const waiting = pending.current
+    if (!waiting || !githubProjectRepoSlugReady) {
+      return
     }
-  }, [createWorkspaceFromProjectRow, githubProjectRepoSlugReady, listed, pending])
+    const listed = repos.some(
+      (repo) =>
+        repo.id === waiting.repoId &&
+        getRepoExecutionHostId(repo) === (waiting.executionHost ?? LOCAL_EXECUTION_HOST_ID)
+    )
+    if (listed) {
+      pending.current = null
+      void createWorkspaceFromProjectRow(waiting.row)
+    }
+  }, [createWorkspaceFromProjectRow, githubProjectRepoSlugReady, pendingSince, repos])
 
   function start(way: 'clone' | 'folder'): void {
     const prompt = projectRepoNotInOrca
