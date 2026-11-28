@@ -20,7 +20,16 @@ export const JCODE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       if ((await stat(file)).size > MAX_LEGACY_IMPORT_RETAINED_BYTES) {
         return file
       }
-      const snapshot: unknown = JSON.parse(await readFile(file, 'utf8'))
+      const raw = await readFile(file, 'utf8')
+      let snapshot: unknown
+      try {
+        snapshot = JSON.parse(raw)
+      } catch (error) {
+        if (!strictErrors) {
+          return null
+        }
+        throw new Error('The saved conversation could not be read.', { cause: error })
+      }
       if (snapshot === null || typeof snapshot !== 'object' || !('working_dir' in snapshot)) {
         return file
       }
