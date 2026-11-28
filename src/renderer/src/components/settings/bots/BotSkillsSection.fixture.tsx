@@ -237,22 +237,29 @@ export const hostMcpServersSomeOff = defineFixture({
   render: () => <Page bot={linked} skills={false} />
 })
 
-/** The narrow Tools panel with long names: the names keep room and the off count clears the switch. */
+/** Long names, three of them off for this bot's agent. */
+const LONG_NAMES_SOME_OFF: McpServer[] = [
+  'atlassian-confluence',
+  'google-workspace',
+  'postgres-analytics',
+  'kubernetes',
+  'cloudflare',
+  'stripe-billing'
+].map((name, index) => hostServer(name, index, index >= 3 ? ['claude'] : []))
+
+/** The narrow Tools panel: "· 3 off for Claude Code" stays whole; the names give way, even to nothing. */
 export const hostMcpServersSomeOffNarrow = defineFixture({
   width: 360,
   store: { repos: REPOS },
-  setup: () =>
-    stubRuntime(
-      true,
-      [
-        'atlassian-confluence',
-        'google-workspace',
-        'postgres-analytics',
-        'kubernetes',
-        'cloudflare',
-        'stripe-billing'
-      ].map((name, index) => hostServer(name, index, index >= 3 ? ['claude'] : []))
-    ),
+  setup: () => stubRuntime(true, LONG_NAMES_SOME_OFF),
+  render: () => <Page bot={linked} skills={false} />
+})
+
+/** Narrower than the count itself: no names, and the count truncates at the line, clear of the switch. */
+export const hostMcpServersSomeOffTooNarrow = defineFixture({
+  width: 240,
+  store: { repos: REPOS },
+  setup: () => stubRuntime(true, LONG_NAMES_SOME_OFF),
   render: () => <Page bot={linked} skills={false} />
 })
 

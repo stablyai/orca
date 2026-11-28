@@ -63,13 +63,15 @@ function HostServerNames({
       </span>
     )
   }
-  // The names give way first, but keep a third of the line; the count after them truncates past that.
+  // The count wins the line: it never shrinks, so the names give way, down to nothing. Only when the
+  // count alone is wider than the line does it truncate, capped at the line so it never runs under the
+  // switch. Flex sizing, not measured widths, so it holds for any font's metrics.
   // The no-break space keeps "Linear, Sentry · 2 off" one phrase in the text and to screen readers.
   return (
     <span className="flex min-w-0 text-xs text-muted-foreground">
       <span className="min-w-0 truncate">{names.join(', ')}</span>
       {off > 0 ? (
-        <span className="max-w-[66%] min-w-0 shrink-0 truncate">
+        <span className="max-w-full shrink-0 truncate">
           {'\u00a0'}
           {t('settings.bots.tools.hostMcpSomeOff', '· {{count}} off for {{agent}}', {
             count: off,
