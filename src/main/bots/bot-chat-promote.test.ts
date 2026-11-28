@@ -14,6 +14,8 @@ function conversation(sessionId: string, clearedInto?: string): AgentSessionConv
   return {
     sessionId,
     provider: 'codex',
+    location: { workspaceId: 'folder:home' },
+    conversationName: 'Side chat',
     ...(clearedInto
       ? {
           conversationCommand: {
@@ -28,13 +30,15 @@ function conversation(sessionId: string, clearedInto?: string): AgentSessionConv
 
 function rig(input: {
   home: string | null
+  homeLive?: string
   caller: string | null
   target: string
   live: string | null
 }) {
   const revision = {}
   const records = [conversation(HOME, LIVE), conversation(LIVE), conversation(CALLER)]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only these three store reads from the host.
+  const emptyQueue = { list: async () => [], get: async () => null }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only the store reads, the empty queue and the tab methods below.
   const host = {
     deps: {
       store: {
@@ -42,20 +46,37 @@ function rig(input: {
         listConversations: () => records,
         lineageRevision: () => revision
       }
-    }
+    },
+    conversation: async () => ({ journal: { queuedMessages: emptyQueue } }),
+    serialize: async (_sessionId: string, work: () => Promise<void>) => await work(),
+    setUserConversationName: async () => {},
+    isSessionTabVisible: () => false,
+    setSessionTabVisibility: async () => {}
   } as unknown as BotChatHost
   const calls = { close: 0, save: 0, drop: 0, show: 0 }
+  const closeIds: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only a bot's id, agent and chatSessionId.
-  const bot = { id: 'bot-1', agent: 'codex', chatSessionId: input.home } as Bot
+  const bot = {
+    id: 'bot-1',
+    agent: 'codex',
+    chatSessionId: input.home,
+    folderWorkspaceId: 'home'
+  } as Bot
   return {
     calls,
+    closeIds,
     run: () =>
       promoteBotChat({
         host,
         bot,
         sessionId: input.target,
         callerSessionId: input.caller,
-        resolveTarget: () => (input.live ? { sessionId: input.live } : null),
+        resolveTarget: (_bot, sessionId) => {
+          if (sessionId === input.target) {
+            return input.live ? { sessionId: input.live } : null
+          }
+          return { sessionId: input.homeLive ?? sessionId }
+        },
         show: async (_bot, sessionId) => {
           calls.show += 1
           return sessionId
@@ -68,8 +89,9 @@ function rig(input: {
               return bot
             }
           },
-          closeChat: async () => {
+          closeChat: async (sessionId) => {
             calls.close += 1
+            closeIds.push(sessionId)
             return { stopped: true }
           },
           dropUnreadMail: async () => {
@@ -81,7 +103,7 @@ function rig(input: {
 }
 
 describe('promoting a chat to the Home Chat', () => {
-  it('treats the live successor of the Home Chat as the Home Chat', async () => {
+  it('accepts the live successor as the caller from the Home Chat', async () => {
     const { run } = rig({ home: HOME, caller: LIVE, target: CALLER, live: null })
     await expect(run()).rejects.toThrow('No chat of this bot takes mail with that id.')
   })
@@ -96,5 +118,17 @@ describe('promoting a chat to the Home Chat', () => {
     const { run, calls } = rig({ home: HOME, caller: null, target: HOME, live: LIVE })
     await expect(run()).resolves.toBe(LIVE)
     expect(calls).toEqual({ close: 0, save: 0, drop: 0, show: 1 })
+  })
+
+  it('closes the live successor of the old Home Chat', async () => {
+    const { run, closeIds } = rig({
+      home: HOME,
+      homeLive: LIVE,
+      caller: null,
+      target: CALLER,
+      live: CALLER
+    })
+    await expect(run()).resolves.toBe(CALLER)
+    expect(closeIds).toEqual([LIVE])
   })
 })

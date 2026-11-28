@@ -1,15 +1,13 @@
 // A bot's sessions are native chats in its home folder; its Chat is the one ongoing one, shared by the owner in Orca and by its direct messages.
-import { OWNER_ACTS_FOR, type AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { randomUUID } from 'node:crypto'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -31,49 +29,30 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
-import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import {
+  lineageLiveSession,
+  type AgentSessionRecordReader
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
-import type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
-export type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
+import type {
+  BotChatDependencies,
+  BotChatHost,
+  BotChatSender,
+  BotRunFields
+} from './bot-chat-contract'
+import { botMessageBody } from './bot-message-body'
+export type {
+  BotChatDependencies,
+  BotChatHost,
+  BotChatSender,
+  BotRunFields
+} from './bot-chat-contract'
 
-/** What Orca writes on an automation run's message: where what the bot learns came from, who did
- *  the event, and the run itself for the chat's row. */
-export type BotRunFields = {
-  memorySource?: string
-  triggeredBy?: AutomationTriggeredBy
-  automationRun?: AutomationRunMessage
-  images?: readonly { path: string }[]
-  /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
-  messageId?: string
-}
-
-/** A message to a bot's session, as native chat sends it. */
-export function botMessageBody(
-  text: string,
-  { memorySource, triggeredBy, automationRun, images = [] }: BotRunFields = {}
-): StructuredAgentSessionFirstMessage['body'] {
-  const imageBlocks = images.map(({ path }) => ({ type: 'image-ref' as const, path }))
-  return {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text }, ...imageBlocks],
-    ...(memorySource ? { memorySource } : {}),
-    ...(memorySource && triggeredBy ? { triggeredBy } : {}),
-    ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {})
-  }
-}
-
-/** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
-export type BotChatSender =
-  | AgentMessageSource
-  | 'bot-created'
-  | 'card-answer'
-  | { kind: 'took-over'; tookOver: TookOverNotice }
+export { botMessageBody } from './bot-message-body'
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
 
@@ -91,8 +70,17 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   /** Retired first, so a failure leaves the bot pointing at its old Chat for the retry. */
   const replace = async (host: BotChatHost, bot: Bot): Promise<string> => {
-    if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
-      const closed = await deps.closeChat(bot.chatSessionId)
+    // The old Chat may have been /clear'd: close and carry from the session running it now.
+    const replaced = bot.chatSessionId
+    const replacedLive = replaced
+      ? (lineageLiveSession(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
+          host.deps.store as unknown as AgentSessionRecordReader,
+          replaced
+        )?.sessionId ?? replaced)
+      : null
+    if (replacedLive && host.deps.store.getConversation(replacedLive)) {
+      const closed = await deps.closeChat(replacedLive)
       if (!closed.stopped) {
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
@@ -101,9 +89,9 @@ export function botChatSessions(deps: BotChatDependencies) {
     await deps.createChat(bot, sessionId)
     // Saved before anything else can fail, so the bot never loses a Chat it made.
     await deps.bots.setChatSession(bot.id, sessionId)
-    await carryQueuedMessages(host, bot.chatSessionId, sessionId)
-    await deps.dropUnreadMail(bot, bot.chatSessionId)
-    await nameNewHome(host, { ...bot, chatSessionId: sessionId }, bot.chatSessionId)
+    await carryQueuedMessages(host, replacedLive, sessionId)
+    await deps.dropUnreadMail(bot, replaced)
+    await nameNewHome(host, { ...bot, chatSessionId: sessionId }, replacedLive)
     return sessionId
   }
 

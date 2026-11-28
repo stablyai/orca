@@ -57,15 +57,18 @@ export async function promoteBotChat(input: {
     )
   }
   const replaced = bot.chatSessionId
-  if (replaced && host.deps.store.getConversation(replaced)) {
-    const closed = await deps.closeChat(replaced)
+  // The old Home may have been /clear'd: close and carry from the session running it now.
+  const replacedLive = replaced ? (resolveTarget(bot, replaced)?.sessionId ?? replaced) : null
+  if (replacedLive && host.deps.store.getConversation(replacedLive)) {
+    const closed = await deps.closeChat(replacedLive)
     if (!closed.stopped) {
       throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
     }
   }
   await deps.bots.setChatSession(bot.id, live.sessionId)
-  await carryQueuedMessages(host, replaced, live.sessionId)
+  await carryQueuedMessages(host, replacedLive, live.sessionId)
+  // Mail is addressed to the /clear root, so end what the old Home never read by that id.
   await deps.dropUnreadMail(bot, replaced, 'moved-home')
-  await nameNewHome(host, { ...bot, chatSessionId: live.sessionId }, replaced)
+  await nameNewHome(host, { ...bot, chatSessionId: live.sessionId }, replacedLive)
   return show(bot, live.sessionId)
 }

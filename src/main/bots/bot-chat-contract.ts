@@ -5,6 +5,10 @@ import type { BotHomeHost } from './bot-home-chat-name'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
+import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
+import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
+import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
 
 export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
 
@@ -27,3 +31,21 @@ export type BotChatDependencies = {
     why?: 'new-chat' | 'moved-home'
   ) => Promise<void>
 }
+
+/** What Orca writes on an automation run's message: where what the bot learns came from, who did
+ *  the event, and the run itself for the chat's row. */
+export type BotRunFields = {
+  memorySource?: string
+  triggeredBy?: AutomationTriggeredBy
+  automationRun?: AutomationRunMessage
+  images?: readonly { path: string }[]
+  /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
+  messageId?: string
+}
+
+/** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
+export type BotChatSender =
+  | AgentMessageSource
+  | 'bot-created'
+  | 'card-answer'
+  | { kind: 'took-over'; tookOver: TookOverNotice }
