@@ -1,4 +1,4 @@
-// Perf contract: when a live checkpoint worker took >5s in PASSIVE + F_FULLFSYNC on a multi-GB
+// Perf contract (#52026): when a live checkpoint worker took >5s in PASSIVE + F_FULLFSYNC on a multi-GB
 // journal DB, JournalCheckpointOwner immediately re-enabled `wal_autocheckpoint = 1000` on the
 // hot writer connection, pulling active commits into multi-second inline checkpoints.
 import { EventEmitter } from 'node:events'
@@ -54,16 +54,17 @@ it('keeps writer wal_autocheckpoint off during a slow off-thread flush and falls
   })
   cleanup.push(() => owner.close())
 
-  // Push past the 1,000-frame checkpoint threshold so the worker is spawned and busy flushing.
-  writer.prepare('INSERT INTO writes VALUES(?, zeroblob(1500000))').run(1)
+  // Push past the 32,768-frame bulk WAL ceiling so admission actually blocks before stallMs.
+  writer.prepare('INSERT INTO writes VALUES(?, zeroblob(18874368))').run(1)
   owner.afterCommit()
+  expect(owner.admits(false)).toBe(false)
   expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(0)
 
   // Past 5s admission stall, before 30s fallback: admission opens, but writer still avoids inline checkpoints.
   vi.advanceTimersByTime(10_000)
+  expect(owner.admits(false)).toBe(true)
   writer.prepare("INSERT INTO writes VALUES(?, 'mid-flush')").run(2)
   owner.afterCommit()
-  expect(owner.admits(false)).toBe(true)
   expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(0)
 
   // Past 30s unanswered silence: writer enables inline fallback so WAL growth stays bounded.
