@@ -800,7 +800,12 @@
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "saveFailed": "Could not save chat name settings.",
         "searchAgent": "agent",
-        "searchTemplate": "command template"
+        "searchTemplate": "command template",
+        "antigravity": "Generate chat titles with Antigravity",
+        "antigravityEnterprise": "Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.",
+        "antigravityApiKey": "Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.",
+        "antigravityAgentPlatform": "Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.",
+        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account."
       },
       "providers": {
         "title": "Providers",
@@ -5795,7 +5800,8 @@
             "startChat": "Start a chat with {{value0}}",
             "cliTag": "(CLI)",
             "agentsLoading": "Loading agents",
-            "chatNotOnWindows": "No chat on Windows yet"
+            "chatNotOnWindows": "No chat on Windows yet",
+            "chatUpdateRequired": "Update CLI for chat"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Switch Tab",
@@ -16947,14 +16953,18 @@
           "resetDone": "Icon and color reset",
           "undo": "Undo",
           "styleLetters": "Letters",
-          "stylePicture": "Picture",
-          "resetAppearance": "Reset icon & color",
+          "styleImage": "Image",
           "faviconPlaceholder": "Website for favicon",
           "lettersInput": "Up to 2 letters",
           "lettersPlaceholder": "1–2 letters",
           "useLetters": "Use “{{value0}}”",
-          "usingGitHubAvatar": "Using the GitHub avatar",
-          "openSettings": "Open Settings"
+          "openSettings": "Open Settings",
+          "noIconFound": "No icon found",
+          "githubAvatar": "GitHub avatar",
+          "websiteIcon": "Website icon",
+          "fetchIcon": "Fetch",
+          "uploadTooLarge": "Over 256 KB",
+          "options": "Options"
         }
       },
       "pet": {
@@ -21610,6 +21620,8 @@
         "autoReviewApproveFailed": "Couldn't record your approval. Try again.",
         "autoReviewApproveHint": "{{agent}} may retry this exact action once. Its review still checks the retry.",
         "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
+        "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat"
@@ -22636,6 +22648,10 @@
         "continuesAt": "Continues at {{time}}",
         "autoContinuesAt": "Auto-continues at {{time}}",
         "srSummary": "{{sentence}} {{status}}",
+        "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
+        "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
+        "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
+        "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
         "canContinueAt": "Can continue at {{time}}",
         "titleWeeklyReached": "{{agent}} weekly limit reached",
         "titleExtraUsageReached": "{{agent}} extra usage limit reached",
@@ -23106,10 +23122,7 @@
         "refused": "Google refused this chat's credentials.",
         "usageLimit": "This sign-in reached its usage limit.",
         "signInGoogle": "Sign in with Google",
-        "yourAgy": "Your agy",
         "yourAgyVersion": "Your agy · v{{version}}",
-        "orcasAgy": "Orca's agy",
-        "orcasAgyVersion": "Orca's agy · v{{version}}",
         "runsOn": "Runs on: {{program}}",
         "keepsOwnLogin": "This chat keeps agy's own Google login. New chats use {{method}}.",
         "apiKeyEnvironment": "From your environment",
@@ -25677,6 +25690,9 @@
         "accounts": "accounts"
       },
       "windowsChanged": "The host default account changed. Select a saved account to apply it again.",
+      "switched": "Switched to {{account}}",
+      "switchedDescription": "New chats use it now. Chats running a turn switch at their next message.",
+      "switchFailedToast": "Antigravity account update failed.",
       "authMethod": "Sign in with",
       "personal": "Google account",
       "enterprise": "Gemini Enterprise",
@@ -25717,7 +25733,6 @@
       "noEmailNotSaved": "agy didn't report an email · not saved",
       "saveShort": "Save",
       "active": "Active",
-      "runtime": "Runtime",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy in the terminal",
       "terminalDescription": "Uses agy's own saved accounts. Switching applies to new agy sessions.",
@@ -25739,7 +25754,34 @@
       "loginNow": "agy's login right now",
       "signedInUnread": "agy is signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
-      "showAccount": "Show account"
+      "showAccount": "Show account",
+      "agyCli": "agy CLI",
+      "agyUpdateAvailable": "v{{installed}} · v{{latest}} available",
+      "agyNotInstalled": "Not installed on this host.",
+      "agyInstallLink": "Install it with Google's installer",
+      "switchSessions": {
+        "bodyFresh": "1 Antigravity session is still running on {{previous}}. Orca doesn't know its conversation, so restarting starts a new one on {{next}}. A busy session stops its current work and restarts now.",
+        "body_one": "{{count}} Antigravity session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "body_other": "{{count}} Antigravity sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Orca doesn't know which one it was in.",
+        "bodyFreshCount_other": "{{count}} of them start new conversations, because Orca doesn't know which ones they were in.",
+        "reviewBody_one": "{{count}} Antigravity session wasn't moved to {{next}}.",
+        "reviewBody_other": "{{count}} Antigravity sessions weren't moved to {{next}}.",
+        "listLabel": "Antigravity sessions to restart",
+        "session": "Antigravity session",
+        "reasonNewConversation": "Starts a new conversation",
+        "restartingOne": "Restarting 1 Antigravity session on {{account}}",
+        "restartingOther": "Restarting {{count}} Antigravity sessions on {{account}}",
+        "hostAskOne": "1 Antigravity session is still on {{previous}}.",
+        "hostAskOther": "{{count}} Antigravity sessions are still on {{previous}}.",
+        "strandedOne": "1 Antigravity session may still be on {{previous}}. Restart it manually to switch.",
+        "strandedOther": "{{count}} Antigravity sessions may still be on {{previous}}. Restart them manually to switch.",
+        "settingTitle": "When you switch accounts while agy is running in terminals",
+        "settingDescription": "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work.",
+        "unsavedLogin": "agy's earlier login",
+        "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
+        "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
+      }
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -30858,7 +30900,8 @@
       "showPaused": "Show paused bots",
       "show": "Show",
       "matchCount_one": "{{count}} match",
-      "matchCount_other": "{{count}} matches"
+      "matchCount_other": "{{count}} matches",
+      "announcement": "{{matches}}. {{paused}}"
     },
     "setup": {
       "copyHowToAsk": "Copy {{text}}",
@@ -31382,6 +31425,7 @@
     "qwenCodeProduct": "Qwen Code",
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
+    "antigravityProduct": "Antigravity CLI",
     "commandCopied": "Command copied",
     "commandNotCopied": "Could not copy the command",
     "copyCommand": "Copy",
