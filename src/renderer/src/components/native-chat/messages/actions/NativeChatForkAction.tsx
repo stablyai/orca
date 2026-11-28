@@ -41,8 +41,12 @@ export function NativeChatForkAction({
           )}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {disabledReason ?? label}
+      <TooltipContent side="top" sideOffset={4} className="max-w-xs">
+        {disabledReason ??
+          t(
+            'components.native-chat.fork.tooltip',
+            'Fork from this response. The new chat includes this whole response, up to the end of its turn.'
+          )}
       </TooltipContent>
     </Tooltip>
   )

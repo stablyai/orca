@@ -55,17 +55,22 @@ function ReportedControls(): React.JSX.Element {
           title="Bots"
           sectionId="bots"
           actions={null}
-          fold={{ collapsed: false, label: 'Collapse Bots', onToggle: () => undefined }}
+          fold={{
+            collapsed: false,
+            label: 'Collapse Bots, 3 bots, 0 need you, 0 unread, 0 working',
+            tooltip: 'Collapse Bots',
+            onToggle: () => undefined
+          }}
         />
       </DndContext>
     </div>
   )
 }
 
-function hoveredControl(selector: string) {
+function hoveredControl(selector: string, render = () => <ReportedControls />, width = 640) {
   return defineFixture({
-    width: 640,
-    render: () => <ReportedControls />,
+    width,
+    render,
     interact: async (frame) => {
       const target = frame.querySelector(selector)
       if (!target) {
@@ -89,6 +94,23 @@ export const fork = hoveredControl('[aria-label="Fork from this response"]')
 export const usage = hoveredControl('[data-fixture-provider] > span')
 export const overflow = hoveredControl('[data-fixture-overflow] > span')
 export const sidebar = hoveredControl('[data-sidebar-section-fold="bots"]')
+
+export const sidebarAtTop = hoveredControl(
+  '[data-sidebar-section-fold="bots"]',
+  () => (
+    <DndContext>
+      <div className="bg-background p-2 text-foreground">
+        <SidebarSectionHeader
+          title="Bots"
+          sectionId="bots"
+          actions={null}
+          fold={{ collapsed: false, label: 'Collapse Bots', onToggle: () => undefined }}
+        />
+      </div>
+    </DndContext>
+  ),
+  240
+)
 
 export const keyboardFork = defineFixture({
   width: 640,
