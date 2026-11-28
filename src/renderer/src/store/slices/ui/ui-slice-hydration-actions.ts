@@ -188,6 +188,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(ui.browserDefaultZoomLevel),
           browserKagiSessionLink: normalizeKagiSessionLink(ui.browserKagiSessionLink ?? ''),
           ...hydratePaneLayout(ui),
+          // Why: a 'sync' broadcast carries the saved pane, which can be older than this window's or another browser tab's.
+          ...(source === 'sync' ? { crossWorkspacePane: s.crossWorkspacePane } : {}),
           taskResumeState: sanitizeTaskResumeState(ui.taskResumeState),
           featureTipsSeenIds: normalizeFeatureTipIds(ui.featureTipsSeenIds),
           ...hydrateFeatureInteractions(s.workspaceBoardUsedBeforeLaunch, ui),
