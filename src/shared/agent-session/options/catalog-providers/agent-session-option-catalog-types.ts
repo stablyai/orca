@@ -1,5 +1,6 @@
 import type { AgentChoiceCliForm } from '../../../agent-launch/choices/agent-launch-choices'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import type { CommitMessageModelCapability } from '../../../source-control/ai/generation/commit-message-agent-spec'
 import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice,
@@ -72,6 +73,8 @@ export type AgentSessionOptionCatalog = {
   composeModelValue?: (modelId: string, values: Record<string, SessionOptionValue>) => string
   /** Discovery may retire seeded IDs that fatally fail launch; it controls membership while the seed retains option menus. */
   discoveredModelsAreAuthoritative?: true
+  /** Builds a discovered row's option menus from what the host's listing states about that row. */
+  modelOptionsFromListing?: (model: CommitMessageModelCapability) => CatalogOption[]
   /** Show isDefault as selected only when it proves the unflagged CLI model; persisting it also requires probe confirmation (adoptModelAsLaunchDefault). Known gap: user -m in agentArgs can override it while the picker still names the default; thread modelApply.removeAgentArgs to the surface to resolve this. */
   defaultModelIsCliDefault?: true
   /** For a host too old to say so itself: its model listing names the model the account is

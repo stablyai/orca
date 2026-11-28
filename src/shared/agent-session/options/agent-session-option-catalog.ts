@@ -65,7 +65,8 @@ export function mergeCatalogModels(
   return [...merged, ...discoveredById.values()]
 }
 
-/** Discovery controls membership; retain seed option menus. Unseeded models inherit default-seed global CLI flags so their picker stays available. */
+/** Discovery controls membership; retain seed option menus. A row the listing gave no menus
+ * inherits the default-seed global CLI flags so its picker stays available. */
 export function mergeDiscoveredAuthoritativeModels(
   seed: readonly CatalogModel[],
   discovered: readonly CatalogModel[]
@@ -73,9 +74,11 @@ export function mergeDiscoveredAuthoritativeModels(
   const inheritedOptions = (seed.find((model) => model.isDefault) ?? seed[0])?.options ?? []
   return discovered.map((disc) => {
     const seedMatch = seed.find((model) => model.id === disc.id)
+    // A listing that states the row's own menus keeps them; only a bare row inherits the seed's.
+    const rowOptions = disc.options.length > 0 ? disc.options : inheritedOptions
     const { isDefault: _seeded, ...merged } = seedMatch
       ? { ...seedMatch, ...disc, options: seedMatch.options }
-      : { ...disc, options: inheritedOptions }
+      : { ...disc, options: rowOptions }
     // Use the probe's current CLI default; a release-frozen seed mislabels changed account defaults.
     return disc.isDefault ? { ...merged, isDefault: true } : merged
   })

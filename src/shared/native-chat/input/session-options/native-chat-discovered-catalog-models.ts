@@ -35,6 +35,9 @@ export function catalogModelsFromModelDiscovery(
   ) {
     return null
   }
+  // Claude's menus are its own shape; every other agent's catalog builds its rows' menus,
+  // so a listing that states a model's own options is not dropped here.
+  const listingOptions = getAgentSessionOptionCatalog(agent)?.modelOptionsFromListing
   return result.models.map((model) => ({
     id: model.id,
     label: model.label,
@@ -48,7 +51,7 @@ export function catalogModelsFromModelDiscovery(
             effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
             supportsFastMode: model.supportsFastMode
           })
-        : []
+        : (listingOptions?.(model) ?? [])
   }))
 }
 

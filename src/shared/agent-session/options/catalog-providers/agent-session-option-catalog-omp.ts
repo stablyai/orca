@@ -1,5 +1,8 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
-import type { ThinkingLevel } from '../../../source-control/ai/generation/commit-message-agent-spec'
+import type {
+  CommitMessageModelCapability,
+  ThinkingLevel
+} from '../../../source-control/ai/generation/commit-message-agent-spec'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -36,14 +39,15 @@ function ompEffort(levels?: readonly ThinkingLevel[]): CatalogOption {
   }
 }
 
+/** A listed model carries its own ladder, so its menu stops at that model's ceiling; a row
+ *  that states none falls back to every level. */
+function ompModelOptions(model: CommitMessageModelCapability): CatalogOption[] {
+  return [ompEffort(model.thinkingLevels)]
+}
+
 /** Private enrichment-gate parser; actual probes parse through agent-model-probe-spec.ts. */
 function parseOmpCatalogModels(stdout: string): CatalogModel[] {
-  return parseOmpModelList(stdout).map((model) => ({
-    ...model,
-    // A listed model carries its own ladder, so its menu stops at that model's ceiling;
-    // a row that states none falls back to every level.
-    options: [ompEffort(model.thinkingLevels)]
-  }))
+  return parseOmpModelList(stdout).map((model) => ({ ...model, options: ompModelOptions(model) }))
 }
 
 export const OMP_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
@@ -67,6 +71,7 @@ export const OMP_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   },
   // Saved model IDs remain launch selections even when discovery no longer lists them.
   discoveredModelsAreAuthoritative: true,
+  modelOptionsFromListing: ompModelOptions,
   unknownModelOptions: [ompEffort()],
   listModels: { command: 'omp models --json', parse: parseOmpCatalogModels }
 }
