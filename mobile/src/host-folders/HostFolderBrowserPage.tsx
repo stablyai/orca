@@ -60,7 +60,11 @@ export function HostFolderBrowserPage(props: {
   const [stack, setStack] = useState<HostDirectory[]>([])
   const [home, setHome] = useState<string | null>(null)
   // `folder` is the path that failed to open, which Retry opens again.
-  const [failure, setFailure] = useState<{ error: unknown; folder?: string } | null>(null)
+  const [failure, setFailure] = useState<{
+    error: unknown
+    folder?: string
+    mode?: 'push' | 'replace'
+  } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   // Back past a folder still opening drops its answer.
@@ -108,7 +112,8 @@ export function HostFolderBrowserPage(props: {
       props.onBack()
     }
   }
-  const open = async (path: string, rowKey: string) => {
+  // `replace` starts the stack over at `path`, so going up never piles listings behind it.
+  const open = async (path: string, rowKey: string, mode: 'push' | 'replace' = 'push') => {
     if (!client || !current || busy) {
       return
     }
@@ -117,11 +122,11 @@ export function HostFolderBrowserPage(props: {
     try {
       const next = await readHostDirectory(client, path, { markGitRepos })
       if (at === navigation.current) {
-        setStack([...stack, next])
+        setStack(mode === 'push' ? [...stack, next] : [next])
       }
     } catch (error) {
       if (at === navigation.current) {
-        setFailure({ error, folder: path })
+        setFailure({ error, folder: path, mode })
       }
     } finally {
       if (at === navigation.current) {
@@ -133,6 +138,17 @@ export function HostFolderBrowserPage(props: {
   // Only folders can be picked; a folder full of files would cost a row each.
   const folders = entries.filter((entry) => entry.isDirectory)
   const parent = current ? hostParentPath(current) : null
+  // Up to a folder already under this one is Back; above the first folder, it replaces the stack.
+  const up = () => {
+    if (parent === null) {
+      return
+    }
+    if (stack.at(-2)?.resolvedPath === parent) {
+      back()
+    } else {
+      void open(parent, '..', 'replace')
+    }
+  }
   const folder: HostFolder | null =
     current && !isHostDriveList(current)
       ? {
@@ -161,7 +177,7 @@ export function HostFolderBrowserPage(props: {
           onRetry={() => {
             setFailure(null)
             if (failure.folder) {
-              void open(failure.folder, failure.folder)
+              void open(failure.folder, failure.folder, failure.mode)
             } else if (!current) {
               setAttempt(attempt + 1)
             }
@@ -178,7 +194,7 @@ export function HostFolderBrowserPage(props: {
             trailing={
               parent !== null ? (
                 <Pressable
-                  onPress={() => void open(parent, '..')}
+                  onPress={up}
                   disabled={busy}
                   hitSlop={12}
                   accessibilityRole="button"
