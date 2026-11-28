@@ -16,6 +16,25 @@ import type { BotMemorySaveLedger } from './bot-memory-save-ledger'
 export const BOT_MEMORY_SAVE_PROMPT =
   '[Orca: this chat\'s context is getting full. Save what should outlast this context. Owner rules, decisions, preferences and lessons go in MEMORY.md as dated lines, with details in memory/<topic>.md; change or remove a line with `orca bot memory forget`. Put the status of open work in your items (`orca bot item …`), not MEMORY.md. Don\'t start new work, message anyone or post anywhere. Reply with one short line saying what you saved, or "No memory changes."]'
 
+/** The bot a chat saves memory for: only its Home chat (automations that reuse it included) or a
+ *  chat answering one of its connector conversations, never a run's own conversation in its folder
+ *  (automation, Look around, Tidy-up), a worker or a group room; null for a paused bot. */
+export function botMemorySaveChatBot(input: {
+  bot: { id: string; paused?: boolean; chatSessionId?: string | null } | null
+  sessionId: string
+  answersConnector: (botId: string) => boolean
+  /** A bot-own chat (not a worker) that is no group room, look-around or tidy-up. */
+  ownChat: () => boolean
+}): string | null {
+  const { bot, sessionId } = input
+  if (!bot || bot.paused) {
+    return null
+  }
+  return (bot.chatSessionId === sessionId || input.answersConnector(bot.id)) && input.ownChat()
+    ? bot.id
+    : null
+}
+
 export type BotMemorySaveWatchDeps = {
   ledger: BotMemorySaveLedger
   /** The bot whose own Home or connector chat this is, unpaused; null for anything else. */
@@ -24,7 +43,12 @@ export type BotMemorySaveWatchDeps = {
   contextUsage: (sessionId: string) => Promise<AgentSessionContextUsage>
   /** Nothing running, no prompt open, nothing queued and nothing blocking a send. */
   idle: (sessionId: string) => Promise<boolean>
-  send: (botId: string, sessionId: string, memorySave: AgentJournalMemorySave) => Promise<void>
+  /** `refused`: the chat's writer did not admit it (it never parks a save behind other work). */
+  send: (
+    botId: string,
+    sessionId: string,
+    memorySave: AgentJournalMemorySave
+  ) => Promise<'admitted' | 'refused'>
   warn?: (message: string, error: unknown) => void
   /** Runs `check` later; a due save that found the chat busy looks again a bounded number of times,
    *  since a turn end can be seen before its chat reads idle. */
@@ -39,8 +63,10 @@ function unrefLater(check: () => void, delayMs: number): void {
 }
 
 export type BotMemorySaveWatch = {
-  /** Resolves once this turn end's decision (and any send) is made; never rejects. */
-  turnEnded: (sessionId: string) => Promise<void>
+  /** Resolves once this turn end's decision (and any send) is made; never rejects. `succeeded`: the
+   *  turn ended as intended. A stopped, failed or cut turn may still be continued, so it starts no
+   *  save (a save's turn would take the cut's place); its reading still re-arms the window. */
+  turnEnded: (sessionId: string, succeeded: boolean) => Promise<void>
 }
 
 /** The ring's own number and hedge, so the divider and the composer agree at the moment of saving. */
@@ -53,7 +79,14 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
   // One decision per chat at a time: two quick turn ends can't both start a save.
   const deciding = new Map<string, Promise<void>>()
   const later = deps.later ?? unrefLater
-  const decide = async (sessionId: string, recheck = 0): Promise<void> => {
+  // Each turn end replaces the chat's pending second look, so at most one timer waits per chat
+  // and a look never acts on a turn end a newer one has superseded.
+  const ends = new Map<string, { end: number; succeeded: boolean }>()
+  const current = (sessionId: string, end: number) => ends.get(sessionId)?.end === end
+  const decide = async (sessionId: string, end: number, recheck: number): Promise<void> => {
+    if (!current(sessionId, end)) {
+      return
+    }
     const botId = deps.ownChatBot(sessionId)
     if (!botId) {
       return
@@ -71,20 +104,27 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
     if (step.state !== state) {
       await deps.ledger.write(sessionId, step.state)
     }
-    if (!step.due) {
+    if (!step.due || !ends.get(sessionId)?.succeeded) {
       return
     }
     if (!(await deps.idle(sessionId))) {
       const delay = BOT_MEMORY_SAVE_BUSY_RECHECK_MS[recheck]
       if (delay !== undefined) {
-        later(() => void enqueue(sessionId, () => decide(sessionId, recheck + 1)), delay)
+        later(() => void enqueue(sessionId, () => decide(sessionId, end, recheck + 1)), delay)
       }
+      return
+    }
+    if (!current(sessionId, end)) {
       return
     }
     // The attempt uses this window whatever happens next, and is on disk before the send, so no
     // failure, Stop or restart can start a second save until usage drops and fills up again.
     await deps.ledger.write(sessionId, BOT_MEMORY_SAVE_ATTEMPTED)
-    await deps.send(botId, sessionId, ringReading(usage))
+    // Never admitted (someone's message got in first): no attempt was made, so the window stays
+    // open for the next idle turn end. A throw keeps it used: the send may have landed.
+    if ((await deps.send(botId, sessionId, ringReading(usage))) === 'refused') {
+      await deps.ledger.write(sessionId, step.state)
+    }
   }
   const enqueue = (sessionId: string, run: () => Promise<void>): Promise<void> => {
     const previous = deciding.get(sessionId) ?? Promise.resolve()
@@ -99,5 +139,12 @@ export function createBotMemorySaveWatch(deps: BotMemorySaveWatchDeps): BotMemor
     deciding.set(sessionId, next)
     return next
   }
-  return { turnEnded: (sessionId) => enqueue(sessionId, () => decide(sessionId)) }
+  let endCount = 0
+  return {
+    turnEnded: (sessionId, ended) => {
+      const end = ++endCount
+      ends.set(sessionId, { end, succeeded: ended })
+      return enqueue(sessionId, () => decide(sessionId, end, 0))
+    }
+  }
 }

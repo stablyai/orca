@@ -10,10 +10,25 @@ import {
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isJournalExclusiveTurnOpener } from '../../../shared/agent-session/journal/agent-journal-exclusive-turn'
-import { journalSqlNewestTurnOpener } from './journal-sql-work-read'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { journalSqlTurnIsMemorySave } from './journal-sql-memory-save-turn'
 
 const MAX_OWED_MAIL_STEERS = 32
+
+/** The running turn is Orca's memory save, by that turn's own opener (never merely the newest one). */
+function activeTurnIsMemorySave(
+  scope: JournalSqlScope,
+  active: { item: AgentJournalRenderItem } | null | undefined
+): boolean {
+  if (!active) {
+    return false
+  }
+  const turn = readAgentJournalTurn(active.item.body)
+  return (
+    turn !== null && journalSqlTurnIsMemorySave(scope.db, scope.prefix, active.item.itemId, turn)
+  )
+}
 
 /** Send, automatic claim and publication derive the same barriers from current SQL rows. */
 export function journalDomainInputEligibility(
@@ -37,7 +52,7 @@ export function journalDomainInputEligibility(
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
     activeTurnId: work.activeTurn()?.turnId,
     // Read only for a turn something could steer into.
-    exclusiveTurn: () => isJournalExclusiveTurnOpener(journalSqlNewestTurnOpener(context))
+    exclusiveTurn: () => activeTurnIsMemorySave(scope, work.activeTurn())
   }
 }
 
@@ -76,7 +91,7 @@ export function journalDomainResolvedInputEligibility(
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
     activeTurnId: work.activeTurn?.turnId,
-    exclusiveTurn: () => isJournalExclusiveTurnOpener(work.activeTurnOpener ?? null)
+    exclusiveTurn: () => activeTurnIsMemorySave(context.scope, work.activeTurn)
   }
 }
 

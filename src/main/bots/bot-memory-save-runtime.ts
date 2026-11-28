@@ -7,31 +7,45 @@ import { botGroupRoomOfSession } from './bot-group-runtime'
 import { botMemorySaveLedgerFile, createBotMemorySaveLedger } from './bot-memory-save-ledger'
 import {
   BOT_MEMORY_SAVE_PROMPT,
+  botMemorySaveChatBot,
   createBotMemorySaveWatch,
   type BotMemorySaveWatch
 } from './bot-memory-save-watch'
 import { isBotOwnChat } from './bot-own-chat'
+import { findLinksForSession } from '../external-conversations/external-conversation-links'
 import { botOfSession } from './bot-session-tabs'
 
 export function runtimeBotMemorySaveWatch(runtime: OrcaRuntimeService): BotMemorySaveWatch {
+  const answersConnector = (botId: string, sessionId: string): boolean => {
+    try {
+      return findLinksForSession(runtime.requireStore(), sessionId).some(
+        ({ link }) => link.bot?.botId === botId
+      )
+    } catch {
+      return false
+    }
+  }
   const host = async () => (await import('./bot-chat-session')).requireStructuredHost(runtime)
   return createBotMemorySaveWatch({
     ledger: createBotMemorySaveLedger(botMemorySaveLedgerFile(getCanonicalUserDataPath())),
-    ownChatBot: (sessionId) => {
-      const bot = botOfSession(runtime.bots, sessionId)
-      const store = readAgentSessionRecordStore()
-      const record = store?.getRecord(sessionId)
-      return bot &&
-        !bot.paused &&
-        store &&
-        record &&
-        isBotOwnChat(record, runtime.getOrchestrationDb(), store) &&
-        botGroupRoomOfSession(runtime, sessionId) === null &&
-        runtime.lookAround.botOfLook(sessionId) === null &&
-        runtime.lookAround.botOfTidyUp(sessionId) === null
-        ? bot.id
-        : null
-    },
+    ownChatBot: (sessionId) =>
+      botMemorySaveChatBot({
+        bot: botOfSession(runtime.bots, sessionId),
+        sessionId,
+        answersConnector: (botId) => answersConnector(botId, sessionId),
+        ownChat: () => {
+          const store = readAgentSessionRecordStore()
+          const record = store?.getRecord(sessionId)
+          return Boolean(
+            store &&
+            record &&
+            isBotOwnChat(record, runtime.getOrchestrationDb(), store) &&
+            botGroupRoomOfSession(runtime, sessionId) === null &&
+            runtime.lookAround.botOfLook(sessionId) === null &&
+            runtime.lookAround.botOfTidyUp(sessionId) === null
+          )
+        }
+      }),
     contextUsage: async (sessionId) =>
       (await (await host()).journalReads(sessionId)).contextUsage(),
     idle: async (sessionId) => {
@@ -53,13 +67,14 @@ export function runtimeBotMemorySaveWatch(runtime: OrcaRuntimeService): BotMemor
     },
     send: async (botId, sessionId, memorySave) => {
       const { runtimeBotChats } = await import('./bot-chat-session')
-      await runtimeBotChats(runtime).sendToSession(
+      const { outcome } = await runtimeBotChats(runtime).sendToSession(
         botId,
         sessionId,
         BOT_MEMORY_SAVE_PROMPT,
         undefined,
         { kind: 'memory-save', memorySave }
       )
+      return outcome.kind === 'refused' ? 'refused' : 'admitted'
     },
     warn: (message, error) => console.warn(message, error)
   })

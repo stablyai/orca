@@ -41,48 +41,67 @@ function parse(text: string | null): Map<string, Entry> | null {
   }
 }
 
-/** Read once, then kept in memory; every change is written through before it is acted on. */
+/** After a failed or unparseable read, how long reads answer null (no save) before reading again. */
+export const BOT_MEMORY_SAVE_LEDGER_RETRY_MS = 60_000
+
+/** Read once, then kept in memory. A change is persisted first and only then becomes the state:
+ *  a failed write leaves memory as the file is, so a later write never carries it along. */
 export function createBotMemorySaveLedger(
   file: BotMemorySaveLedgerFile,
   now: () => number = Date.now
 ): BotMemorySaveLedger {
-  let loaded: Promise<Map<string, Entry> | null> | null = null
-  const entries = (): Promise<Map<string, Entry> | null> => {
-    loaded ??= file
+  let committed: Map<string, Entry> | null = null
+  let loading: Promise<Map<string, Entry> | null> | null = null
+  let failedAt: number | null = null
+  const entries = async (): Promise<Map<string, Entry> | null> => {
+    if (committed) {
+      return committed
+    }
+    if (failedAt !== null && now() - failedAt < BOT_MEMORY_SAVE_LEDGER_RETRY_MS) {
+      return null
+    }
+    loading ??= file
       .load()
       .then(parse)
       .catch(() => null)
-    return loaded
+      .then((map) => {
+        loading = null
+        committed ??= map
+        failedAt = map ? null : now()
+        return committed
+      })
+    return loading
   }
   let writes: Promise<void> = Promise.resolve()
   return {
     read: async (sessionId) => {
       const map = await entries()
-      if (!map) {
-        return null
-      }
-      const entry = map.get(sessionId)
-      return { armed: entry?.armed ?? true }
+      return map ? { armed: map.get(sessionId)?.armed ?? true } : null
     },
-    write: async (sessionId, state) => {
-      const map = await entries()
-      if (!map) {
-        throw new Error('bot_memory_save_ledger_unreadable')
-      }
-      map.delete(sessionId)
-      map.set(sessionId, { armed: state.armed, at: now() })
-      // Insertion order is age order: the oldest entries go first.
-      for (const key of map.keys()) {
-        if (map.size <= BOT_MEMORY_SAVE_LEDGER_LIMIT) {
-          break
-        }
-        map.delete(key)
-      }
-      const text = JSON.stringify(Object.fromEntries(map))
-      // In order, and one failed write never blocks the next.
-      const write = writes.catch(() => {}).then(() => file.save(text))
+    write: (sessionId, state) => {
+      // In order, each from the state the previous one left; one failed write never blocks the next.
+      const write = writes
+        .catch(() => {})
+        .then(async () => {
+          const map = await entries()
+          if (!map) {
+            throw new Error('bot_memory_save_ledger_unreadable')
+          }
+          const next = new Map(map)
+          next.delete(sessionId)
+          next.set(sessionId, { armed: state.armed, at: now() })
+          // Insertion order is age order: the oldest entries go first.
+          for (const key of next.keys()) {
+            if (next.size <= BOT_MEMORY_SAVE_LEDGER_LIMIT) {
+              break
+            }
+            next.delete(key)
+          }
+          await file.save(JSON.stringify(Object.fromEntries(next)))
+          committed = next
+        })
       writes = write
-      await write
+      return write
     }
   }
 }

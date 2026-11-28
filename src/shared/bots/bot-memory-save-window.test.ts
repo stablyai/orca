@@ -19,7 +19,7 @@ describe('botMemorySaveThresholds', () => {
       saveAt: 150_000,
       rearmAt: 130_000
     })
-    expect(botMemorySaveThresholds(reading(0, 1_000_000, 967_000)).saveAt).toBe(750_000)
+    expect(botMemorySaveThresholds(reading(0, 1_000_000, 967_000))?.saveAt).toBe(750_000)
   })
 
   it('saves before an earlier harness compaction point, keeping the larger reserve', () => {
@@ -29,7 +29,25 @@ describe('botMemorySaveThresholds', () => {
       rearmAt: 120_000
     })
     // 1M window: reserve max(20k, 50k) = 50k below a 700k compaction point.
-    expect(botMemorySaveThresholds(reading(0, 1_000_000, 700_000)).saveAt).toBe(650_000)
+    expect(botMemorySaveThresholds(reading(0, 1_000_000, 700_000))?.saveAt).toBe(650_000)
+  })
+
+  it('starts no save when the compaction point leaves under half the window, or counts are unusable', () => {
+    // 200k window compacting at 100k: 80k would be below half the window.
+    expect(botMemorySaveThresholds(reading(0, 200_000, 100_000))).toBeNull()
+    // A small window whose compaction point sits inside the reserve.
+    expect(botMemorySaveThresholds(reading(0, 30_000, 25_000))).toBeNull()
+    expect(botMemorySaveThresholds(reading(Number.NaN, 200_000))).toBeNull()
+    expect(botMemorySaveThresholds(reading(-1, 200_000))).toBeNull()
+    expect(botMemorySaveStep({ armed: true }, reading(190_000, 200_000, 100_000)).due).toBe(false)
+  })
+
+  it('ignores a non-positive window or compaction point', () => {
+    expect(botMemorySaveThresholds(reading(0, 0))).toEqual({ saveAt: 150_000, rearmAt: 130_000 })
+    expect(botMemorySaveThresholds(reading(0, 200_000, 0))).toEqual({
+      saveAt: 150_000,
+      rearmAt: 130_000
+    })
   })
 
   it('uses 150k/130k when the window is unknown', () => {

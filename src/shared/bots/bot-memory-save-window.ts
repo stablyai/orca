@@ -13,6 +13,9 @@ export const BOT_MEMORY_SAVE_WINDOW = {
   reserveFraction: 0.05,
   /** A measured drop this far below the save point (as a share of the window) is a new window. */
   rearmFraction: 0.1,
+  /** A save point below this share of the window (an early compaction point, a small window)
+   *  starts no save: it would fire on nearly every turn. */
+  minimumFraction: 0.5,
   /** With no known window: a save at this many tokens used, re-armed below the second. */
   unknownWindowSaveAt: 150_000,
   unknownWindowRearmAt: 130_000
@@ -48,9 +51,19 @@ export function botMemorySaveReading(usage: AgentSessionContextUsage): BotMemory
 
 export type BotMemorySaveThresholds = { saveAt: number; rearmAt: number }
 
-/** saveAt = min(75% of the window, the harness's compaction point less a reserve). */
-export function botMemorySaveThresholds(reading: BotMemorySaveReading): BotMemorySaveThresholds {
-  const window = reading.windowTokens
+const positive = (value: number | null): value is number =>
+  value !== null && Number.isFinite(value) && value > 0
+
+/** saveAt = min(75% of the window, the harness's compaction point less a reserve). Null when no
+ *  save makes sense: a compaction point so early that saving first would leave under half the
+ *  window, or a reading that is not a usable count. */
+export function botMemorySaveThresholds(
+  reading: BotMemorySaveReading
+): BotMemorySaveThresholds | null {
+  if (!Number.isFinite(reading.usedTokens) || reading.usedTokens < 0) {
+    return null
+  }
+  const window = positive(reading.windowTokens) ? reading.windowTokens : null
   if (window === null) {
     return {
       saveAt: BOT_MEMORY_SAVE_WINDOW.unknownWindowSaveAt,
@@ -61,10 +74,13 @@ export function botMemorySaveThresholds(reading: BotMemorySaveReading): BotMemor
     BOT_MEMORY_SAVE_WINDOW.reserveTokens,
     BOT_MEMORY_SAVE_WINDOW.reserveFraction * window
   )
-  const saveAt = Math.min(
-    BOT_MEMORY_SAVE_WINDOW.fraction * window,
-    (reading.autoCompactAtTokens ?? Number.POSITIVE_INFINITY) - reserve
-  )
+  const compactAt = positive(reading.autoCompactAtTokens)
+    ? reading.autoCompactAtTokens
+    : Number.POSITIVE_INFINITY
+  const saveAt = Math.min(BOT_MEMORY_SAVE_WINDOW.fraction * window, compactAt - reserve)
+  if (saveAt < BOT_MEMORY_SAVE_WINDOW.minimumFraction * window) {
+    return null
+  }
   return { saveAt, rearmAt: saveAt - BOT_MEMORY_SAVE_WINDOW.rearmFraction * window }
 }
 
@@ -85,9 +101,12 @@ export function botMemorySaveStep(
   state: BotMemorySaveWindowState,
   reading: BotMemorySaveReading
 ): BotMemorySaveStep {
-  const { saveAt, rearmAt } = botMemorySaveThresholds(reading)
-  const next = !state.armed && reading.usedTokens <= rearmAt ? { armed: true } : state
-  return { state: next, due: next.armed && reading.usedTokens >= saveAt }
+  const thresholds = botMemorySaveThresholds(reading)
+  if (!thresholds) {
+    return { state, due: false }
+  }
+  const next = !state.armed && reading.usedTokens <= thresholds.rearmAt ? { armed: true } : state
+  return { state: next, due: next.armed && reading.usedTokens >= thresholds.saveAt }
 }
 
 /** The disarmed state an admitted attempt leaves. */

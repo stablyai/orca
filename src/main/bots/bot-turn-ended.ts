@@ -115,7 +115,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     turnEnded: (sessionId, turnId, ended) => {
       botTurnEnded(runtime, sessionId, turnId, ended)
       void memorySaveWatch()
-        .then((watch) => watch.turnEnded(sessionId))
+        .then((watch) => watch.turnEnded(sessionId, ended?.outcome === 'success'))
         .catch((error: unknown) => console.warn('[bots] could not check memory save', error))
     },
     requestFailed: (failure) =>

@@ -39,6 +39,19 @@ describe('a memory save holds the chat to itself', () => {
     return current
   }
 
+  /** Sends Orca's memory save the way the bot watch does (no person, queue only if busy). */
+  function sendSave(current: QueuedMessageTestRig) {
+    const body = {
+      ...hostTestMessage('save memory'),
+      origin: 'memory-save' as const,
+      memorySave: { percent: 76 }
+    }
+    const id = hostTestOperationId()
+    const fields = { body: agentSessionMessagePayload(body), delivery: 'queue-if-active' as const }
+    const sent = current.envelope(fields, 'agentSession.send', id)
+    return { id, result: current.host.send(QUEUED_RIG_CALLER, { envelope: sent, ...fields, body }) }
+  }
+
   async function stateOf(current: QueuedMessageTestRig, messageId: string) {
     const { queuedMessages } = (await current.host.conversation(HOST_TEST_SESSION)).journal
     return (await queuedMessages.get(messageId))?.state
@@ -61,5 +74,48 @@ describe('a memory save holds the chat to itself', () => {
     expect(await stateOf(current, 'owner')).toBe('waiting')
     // Nothing is dropped: it is still the one card, kept to go first once the save ends.
     expect((await current.drafts()).map(({ messageId }) => messageId)).toEqual(['owner'])
+  })
+
+  it('Send now waits behind a save the agent has not started yet', async () => {
+    rig = await createQueuedMessageTestRig()
+    const current = rig
+    const release = current.holdNextStart()
+    const save = sendSave(current)
+    expect(await save.result).toMatchObject({ ok: true })
+    const { queuedMessages } = (await current.host.conversation(HOST_TEST_SESSION)).journal
+    await queuedMessages.insert({ messageId: 'owner', body: hostTestMessage('owner card') })
+    expect(await current.sendNow('owner')).toMatchObject({
+      ok: true,
+      value: { queued: { messageId: 'owner' } }
+    })
+    release()
+    await eventually(async () =>
+      expect((await current.submission(save.id))?.handedOverAt).toBeDefined()
+    )
+    expect(await stateOf(current, 'owner')).toBe('waiting')
+  })
+
+  it('a save that would have to wait is refused, never parked as a card', async () => {
+    rig = await createQueuedMessageTestRig()
+    const current = rig
+    // Someone's message got in between the idle check and the save's admission.
+    await current.workingSend()
+    expect(await sendSave(current).result).toMatchObject({ ok: false })
+    expect(await current.drafts()).toEqual([])
+  })
+
+  it('a card parked during a save is kept once through Stop and a restart', async () => {
+    const current = await runningTurn(true)
+    const { queuedMessages } = (await current.host.conversation(HOST_TEST_SESSION)).journal
+    await queuedMessages.insert({ messageId: 'owner', body: hostTestMessage('owner card') })
+    await current.sendNow('owner')
+    expect(await current.stop()).toMatchObject({ ok: true })
+    const once = async () =>
+      expect(
+        (await current.drafts()).filter(({ messageId }) => messageId === 'owner')
+      ).toHaveLength(1)
+    await once()
+    await current.quitRestartHostProcess()
+    await once()
   })
 })

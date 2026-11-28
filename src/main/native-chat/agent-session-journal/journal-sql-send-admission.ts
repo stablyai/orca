@@ -12,6 +12,7 @@ import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { isBotMemorySaveMessage } from '../../../shared/agent-session/journal/agent-journal-exclusive-turn'
 import {
   journalDomainCarriedCards,
   settleJournalDomainCarriedCards
@@ -168,6 +169,11 @@ export function applyJournalSqlSendAdmission(
       readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
         operation.continuationOfTurnItemId)
   ) {
+    return superseded()
+  }
+  // Orca's memory save runs only on an idle chat; it is never parked as a card behind other work,
+  // where a later drain could start it outside its window and with no one watching it.
+  if (queue && isBotMemorySaveMessage(input.body)) {
     return superseded()
   }
   if (queue) {

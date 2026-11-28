@@ -29,6 +29,10 @@ import type { AgentChildWorkView } from '../../../../shared/agent-status/child-w
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
+  isBotMemorySaveMessage,
+  isMemorySaveTurnAt
+} from '../../../../shared/agent-session/journal/agent-journal-exclusive-turn'
+import {
   isStructuredAgentSessionCommandEntry,
   isStructuredAgentSessionCommandTurn
 } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
@@ -83,8 +87,9 @@ export function structuredAgentSessionWorkInFlight(
   return submission ? { kind: 'submission', id: submission.clientMessageId } : null
 }
 
-/** Anchor settled leads with live children on their newest turn; identity deduplicates continuation. */
-function structuredAgentSessionResumeWork(
+/** Anchor settled leads with live children on their newest turn; identity deduplicates continuation.
+ *  Exported for its tests. */
+export function structuredAgentSessionResumeWork(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   scope: StructuredAgentSessionWorkScope
@@ -105,14 +110,30 @@ function structuredAgentSessionResumeWork(
   }
   const inFlight = structuredAgentSessionWorkInFlight(items, submissions, scope)
   if (inFlight) {
-    return inFlight
+    return isMemorySaveWork(items, inFlight, bodyOf) ? null : inFlight
   }
-  const lastRequest = items.findLast((item) => {
+  const lastRequest = items.findLastIndex((item) => {
     const turn = readAgentJournalTurn(item.body)
     return turn !== null && !isStructuredAgentSessionCommandTurn(turn, bodyOf)
   })
-  const turn = readAgentJournalTurn(lastRequest?.body)
-  return turn ? { kind: 'turn', id: turn.turnId } : null
+  const turn = readAgentJournalTurn(items[lastRequest]?.body)
+  return turn && !isMemorySaveTurnAt(items, lastRequest, turn, bodyOf)
+    ? { kind: 'turn', id: turn.turnId }
+    : null
+}
+
+/** Orca's memory save is never resumed after a restart: no offer, no automatic continue. */
+function isMemorySaveWork(
+  items: readonly AgentJournalRenderItem[],
+  work: AgentSessionResumeWork,
+  bodyOf: (itemId: string) => AgentJournalRenderItem['body'] | undefined
+): boolean {
+  if (work.kind === 'submission') {
+    return isBotMemorySaveMessage(bodyOf(agentJournalSubmissionKey(work.id)))
+  }
+  const index = items.findLastIndex((item) => readAgentJournalTurn(item.body)?.turnId === work.id)
+  const turn = readAgentJournalTurn(items[index]?.body)
+  return turn !== null && isMemorySaveTurnAt(items, index, turn, bodyOf)
 }
 
 function boundedLabel(text: string | undefined): string {

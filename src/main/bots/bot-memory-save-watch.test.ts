@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionContextUsage } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { createBotMemorySaveLedger, type BotMemorySaveLedgerFile } from './bot-memory-save-ledger'
-import { createBotMemorySaveWatch, type BotMemorySaveWatchDeps } from './bot-memory-save-watch'
+import {
+  botMemorySaveChatBot,
+  createBotMemorySaveWatch,
+  type BotMemorySaveWatchDeps
+} from './bot-memory-save-watch'
 
 const report = (usedTokens: number, windowTokens = 200_000): AgentSessionContextUsage => ({
   used: {
@@ -32,10 +36,12 @@ function setup(overrides: Partial<BotMemorySaveWatchDeps> = {}, file = memoryFil
   let usage = report(0)
   let idle = true
   const events: string[] = []
-  const send = vi.fn(async (_botId: string, _sessionId: string, memorySave: unknown) => {
-    events.push(`send:${file.text}`)
-    void memorySave
-  })
+  const send = vi.fn(
+    async (_botId: string, _sessionId: string, _memorySave: unknown): Promise<'admitted'> => {
+      events.push(`send:${file.text}`)
+      return 'admitted'
+    }
+  )
   const deps: BotMemorySaveWatchDeps = {
     ledger: createBotMemorySaveLedger(file),
     ownChatBot: (sessionId) => (sessionId === 'home' ? 'bot-1' : null),
@@ -59,18 +65,18 @@ describe('bot memory save watch', () => {
   it('starts one save at the threshold, with the ring reading, and not again in that window', async () => {
     const t = setup()
     t.setUsage(report(149_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).not.toHaveBeenCalled()
 
     t.setUsage(report(150_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).toHaveBeenCalledTimes(1)
     expect(t.send).toHaveBeenCalledWith('bot-1', 'home', { percent: 75, estimated: false })
 
     // The save's own turn end and later turns in the same window start nothing.
     for (const used of [155_000, 180_000, 140_000]) {
       t.setUsage(report(used))
-      await t.watch.turnEnded('home')
+      await t.watch.turnEnded('home', true)
     }
     expect(t.send).toHaveBeenCalledTimes(1)
   })
@@ -78,12 +84,12 @@ describe('bot memory save watch', () => {
   it('re-arms only after a measured drop to rearmAt, then saves once more', async () => {
     const t = setup()
     t.setUsage(report(160_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     t.setUsage(report(30_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).toHaveBeenCalledTimes(1)
     t.setUsage(report(151_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).toHaveBeenCalledTimes(2)
   })
 
@@ -91,14 +97,14 @@ describe('bot memory save watch', () => {
     const file = memoryFile()
     const first = setup({}, file)
     first.setUsage(report(170_000))
-    await first.watch.turnEnded('home')
+    await first.watch.turnEnded('home', true)
     expect(first.events).toEqual([`send:${JSON.stringify({ home: JSON.parse(file.text!).home })}`])
     expect(JSON.parse(file.text!).home.armed).toBe(false)
 
     // A new process with the same file: still the same window.
     const restarted = setup({}, file)
     restarted.setUsage(report(175_000))
-    await restarted.watch.turnEnded('home')
+    await restarted.watch.turnEnded('home', true)
     expect(restarted.send).not.toHaveBeenCalled()
   })
 
@@ -109,7 +115,7 @@ describe('bot memory save watch', () => {
       })
     })
     t.setUsage(report(170_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(JSON.parse(t.file.text!).home.armed).toBe(false)
   })
 
@@ -117,12 +123,12 @@ describe('bot memory save watch', () => {
     const t = setup({ later: () => {} })
     t.setUsage(report(170_000))
     t.setIdle(false)
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).not.toHaveBeenCalled()
     // Busy never uses the window.
     expect(t.file.text).toBeNull()
     t.setIdle(true)
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).toHaveBeenCalledTimes(1)
   })
 
@@ -131,7 +137,7 @@ describe('bot memory save watch', () => {
     const t = setup({ later: (check) => checks.push(check) })
     t.setUsage(report(170_000))
     t.setIdle(false)
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(checks).toHaveLength(1)
     checks.shift()!()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -149,7 +155,7 @@ describe('bot memory save watch', () => {
     const t = setup({ later: (check) => checks.push(check) })
     t.setUsage(report(170_000))
     t.setIdle(false)
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     for (let i = 0; i < 5 && checks.length > 0; i++) {
       checks.shift()!()
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -158,26 +164,60 @@ describe('bot memory save watch', () => {
     expect(t.send).not.toHaveBeenCalled()
   })
 
+  it('starts no save after a stopped, failed or cut turn, but still re-arms on its reading', async () => {
+    const t = setup({ later: () => {} })
+    t.setUsage(report(170_000))
+    await t.watch.turnEnded('home', false)
+    expect(t.send).not.toHaveBeenCalled()
+    // Refused: the window was not used, and nothing was written.
+    expect(t.file.text).toBeNull()
+
+    // A later successful turn end saves; then a failed turn after compaction re-arms it.
+    await t.watch.turnEnded('home', true)
+    expect(t.send).toHaveBeenCalledTimes(1)
+    t.setUsage(report(20_000))
+    await t.watch.turnEnded('home', false)
+    expect(JSON.parse(t.file.text!).home.armed).toBe(true)
+    expect(t.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a newer turn end replaces a pending second look, so one timer waits per chat', async () => {
+    const checks: (() => void)[] = []
+    const t = setup({ later: (check) => checks.push(check) })
+    t.setUsage(report(170_000))
+    t.setIdle(false)
+    await t.watch.turnEnded('home', true)
+    // The chat's next turn was stopped: the earlier look must not start a save after it.
+    await t.watch.turnEnded('home', false)
+    t.setIdle(true)
+    for (const check of checks.splice(0)) {
+      check()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(t.send).not.toHaveBeenCalled()
+    expect(checks).toHaveLength(0)
+  })
+
   it('never saves for a chat that is not a bot’s own, or with nothing measured', async () => {
     const t = setup()
     t.setUsage(report(190_000))
-    await t.watch.turnEnded('worker')
+    await t.watch.turnEnded('worker', true)
     t.setUsage({})
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).not.toHaveBeenCalled()
   })
 
   it('starts nothing while the ledger is unreadable', async () => {
     const t = setup({}, memoryFile('not json'))
     t.setUsage(report(190_000))
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).not.toHaveBeenCalled()
   })
 
   it('decides one turn end at a time per chat', async () => {
     const t = setup()
     t.setUsage(report(190_000))
-    await Promise.all([t.watch.turnEnded('home'), t.watch.turnEnded('home')])
+    await Promise.all([t.watch.turnEnded('home', true), t.watch.turnEnded('home', true)])
     expect(t.send).toHaveBeenCalledTimes(1)
   })
 
@@ -195,7 +235,33 @@ describe('bot memory save watch', () => {
         capturedAt: 1
       }
     })
-    await t.watch.turnEnded('home')
+    await t.watch.turnEnded('home', true)
     expect(t.send).toHaveBeenCalledWith('bot-1', 'home', {})
+  })
+})
+
+describe('which chats save memory', () => {
+  const bot = { id: 'bot-1', chatSessionId: 'home' }
+  const chat = (
+    sessionId: string,
+    over: { paused?: boolean; connector?: boolean; ownChat?: boolean } = {}
+  ) =>
+    botMemorySaveChatBot({
+      bot: { ...bot, ...(over.paused ? { paused: true } : {}) },
+      sessionId,
+      answersConnector: () => over.connector === true,
+      ownChat: () => over.ownChat ?? true
+    })
+
+  it('saves for the Home chat and for a chat answering a connector conversation', () => {
+    expect(chat('home')).toBe('bot-1')
+    expect(chat('slack-thread', { connector: true })).toBe('bot-1')
+  })
+
+  it('never saves for a run of its own in the bot folder, a worker, or a paused bot', () => {
+    // An automation's dedicated run conversation: in the bot's folder, neither Home nor linked.
+    expect(chat('automation-run')).toBeNull()
+    expect(chat('home', { ownChat: false })).toBeNull()
+    expect(chat('home', { paused: true })).toBeNull()
   })
 })

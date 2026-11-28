@@ -16,7 +16,7 @@ export function nativeChatMessageSenderFields(
   role: NativeChatMessage['role']
 ): Pick<
   NativeChatMessage,
-  'from' | 'asker' | 'typedByOther' | 'orcaNotice' | 'tookOver' | 'automationRun'
+  'from' | 'asker' | 'typedByOther' | 'orcaNotice' | 'tookOver' | 'automationRun' | 'memorySave'
 > {
   if (body.kind !== 'message' || role !== 'user') {
     return {}

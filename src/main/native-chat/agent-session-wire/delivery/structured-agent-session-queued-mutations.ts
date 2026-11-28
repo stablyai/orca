@@ -147,8 +147,8 @@ export function sendQueuedStructuredAgentMessage(
       // as a steer: the queue hands it over once it can, or as the next message after this turn.
       // Orca's memory save takes no steer either: the card goes first once the save ends.
       if (
-        (work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0) &&
-        ((await exclusiveTurnHolds(ctx.journal, work)) ||
+        (await exclusiveTurnHolds(ctx.journal, work)) ||
+        ((work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0) &&
           !canSteerStructuredQueuedMessage(
             {
               record,
