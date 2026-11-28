@@ -32,6 +32,8 @@ const EMPTY: HostAgentCliUpdates = { updates: [], runs: {}, done: {} }
 type HostEntry = {
   state: HostAgentCliUpdates
   check: Promise<void> | null
+  /** One forced check queued behind `check`; every forced caller meanwhile shares it. */
+  forced: Promise<void> | null
   checkedAt: number
   slots: PrioritySemaphore
   /** The failed rows of runs whose answer never arrived (a dropped connection), until a check reads them. */
@@ -50,6 +52,7 @@ function entryFor(hostId: string): HostEntry {
     entry = {
       state: EMPTY,
       check: null,
+      forced: null,
       checkedAt: 0,
       slots: new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE),
       unanswered: new Map(),
@@ -107,8 +110,16 @@ function checkEntry(
     return Promise.resolve()
   }
   if (entry.check) {
-    // A forced check must be asked after whatever made it necessary, not answered by an older one.
-    return force ? entry.check.then(() => checkEntry(hostId, entry, client, true)) : entry.check
+    if (!force) {
+      return entry.check
+    }
+    // A forced check must be asked after whatever made it necessary, not answered by an older one;
+    // it reads every loss recorded before it is sent, so callers queued meanwhile share it.
+    entry.forced ??= entry.check.then(() => {
+      entry.forced = null
+      return checkEntry(hostId, entry, client, true)
+    })
+    return entry.forced
   }
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
     return Promise.resolve()
