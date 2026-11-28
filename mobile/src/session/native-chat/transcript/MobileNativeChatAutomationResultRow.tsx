@@ -5,7 +5,7 @@ import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMark
 import { useNativeChatProseText } from '../preferences/native-chat-text-settings'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 
-/** An automation run's result in its bot's Chat, as its row; opens into the result. */
+/** An automation run's result in its bot's Chat, as its row; opens into the result when it has one. */
 export function MobileNativeChatAutomationResultRow({
   note,
   fontScale
@@ -30,7 +30,9 @@ export function MobileNativeChatAutomationResultRow({
       disclosureKey={`automation-result:${note.runId}`}
       fontScale={fontScale}
     >
-      <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
+      {note.result ? (
+        <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
+      ) : null}
     </MobileAutomationRowFrame>
   )
 }
