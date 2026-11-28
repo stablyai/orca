@@ -1707,7 +1707,8 @@
       "note": "Nota",
       "notePlaceholder": "Escribe una nota",
       "workspaceName": "Nombre del espacio de trabajo",
-      "branchChoiceNeedsNewerOrca": "Elegir una rama requiere una versión más reciente."
+      "branchChoiceNeedsNewerOrca": "Elegir una rama requiere una versión más reciente.",
+      "noProjectsYet": "Aún no hay proyectos"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositorio remoto"
@@ -1715,7 +1716,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agente",
       "project": "Proyecto",
-      "runOn": "Ejecutar en"
+      "runOn": "Ejecutar en",
+      "addProject": "Añadir proyecto…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Proyecto",
@@ -8521,5 +8523,28 @@
     "enclosingFolder": "Carpeta superior",
     "chooseADrive": "Elige una unidad",
     "selectFolder": "Seleccionar carpeta"
+  },
+  "projectAdmission": {
+    "openFolder": "Abrir carpeta",
+    "cloneFromUrl": "Clonar desde URL",
+    "newRepository": "Nuevo repositorio",
+    "addRepo": "Añadir «{{name}}»",
+    "addAsFolder": "Añadir «{{name}}» como carpeta",
+    "addProject": "Añadir proyecto",
+    "computer": "Equipo",
+    "cloningName": "Clonando {{name}}",
+    "cloneRepository": "Clonar repositorio",
+    "clone": "Clonar",
+    "cloningElapsed": "Clonando… {{elapsed}}",
+    "cloneFailed": "No se pudo clonar {{name}}",
+    "editUrl": "Editar URL",
+    "repositoryUrl": "URL del repositorio",
+    "name": "Nombre",
+    "into": "En",
+    "cloneTargetTaken": "{{path}} ya existe. Cambia el nombre.",
+    "clonesTo": "Se clona en {{path}}",
+    "create": "Crear",
+    "in": "En",
+    "createsWithGit": "Crea {{path}} con Git."
   }
 }

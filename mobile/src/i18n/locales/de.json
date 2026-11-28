@@ -1656,7 +1656,8 @@
       "note": "Notiz",
       "notePlaceholder": "Notiz schreiben",
       "workspaceName": "Name des Arbeitsbereichs",
-      "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version."
+      "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version.",
+      "noProjectsYet": "Noch keine Projekte"
     },
     "newWorktreeModal": {
       "remoteRepository": "Entferntes Repository"
@@ -1664,7 +1665,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "Projekt",
-      "runOn": "Ausführen auf"
+      "runOn": "Ausführen auf",
+      "addProject": "Projekt hinzufügen…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projekt",
@@ -8340,5 +8342,28 @@
     "enclosingFolder": "Übergeordneter Ordner",
     "chooseADrive": "Laufwerk wählen",
     "selectFolder": "Ordner auswählen"
+  },
+  "projectAdmission": {
+    "openFolder": "Ordner öffnen",
+    "cloneFromUrl": "Von URL klonen",
+    "newRepository": "Neues Repository",
+    "addRepo": "„{{name}}“ hinzufügen",
+    "addAsFolder": "„{{name}}“ als Ordner hinzufügen",
+    "addProject": "Projekt hinzufügen",
+    "computer": "Computer",
+    "cloningName": "{{name}} wird geklont",
+    "cloneRepository": "Repository klonen",
+    "clone": "Klonen",
+    "cloningElapsed": "Wird geklont… {{elapsed}}",
+    "cloneFailed": "{{name}} konnte nicht geklont werden",
+    "editUrl": "URL bearbeiten",
+    "repositoryUrl": "Repository-URL",
+    "name": "Name",
+    "into": "Nach",
+    "cloneTargetTaken": "{{path}} existiert bereits. Ändere den Namen.",
+    "clonesTo": "Wird nach {{path}} geklont",
+    "create": "Erstellen",
+    "in": "In",
+    "createsWithGit": "Erstellt {{path}} mit Git."
   }
 }

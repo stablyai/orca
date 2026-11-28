@@ -26,6 +26,7 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { branchChoiceNeedsNewerHost } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -37,6 +38,8 @@ export function NewWorktreeFormSheet(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
+  onAddProject: ((way: AddProjectWay) => void) | null
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -105,10 +108,19 @@ export function NewWorktreeFormSheet(props: {
           <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
         </View>
       ) : !props.hasRepos ? (
-        <MobileStateView
-          icon={FolderGit2}
-          title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
-        />
+        props.onAddProject ? (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          >
+            <AddProjectChoices onPick={props.onAddProject} />
+          </MobileStateView>
+        ) : (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
+          />
+        )
       ) : (
         <>
           <NewWorktreeProjectTargetFields

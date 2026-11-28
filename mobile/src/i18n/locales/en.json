@@ -1537,7 +1537,8 @@
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
       "create": "Create",
-      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version.",
+      "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1545,7 +1546,8 @@
     "newWorktreeModalDrawers": {
       "project": "Project",
       "runOn": "Run on",
-      "agent": "Agent"
+      "agent": "Agent",
+      "addProject": "Add project…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",
@@ -8772,5 +8774,28 @@
     "enclosingFolder": "Enclosing folder",
     "chooseADrive": "Choose a drive",
     "selectFolder": "Select folder"
+  },
+  "projectAdmission": {
+    "openFolder": "Open folder",
+    "cloneFromUrl": "Clone from URL",
+    "newRepository": "New repository",
+    "addRepo": "Add “{{name}}”",
+    "addAsFolder": "Add “{{name}}” as a folder",
+    "addProject": "Add project",
+    "computer": "Computer",
+    "cloningName": "Cloning {{name}}",
+    "cloneRepository": "Clone repository",
+    "clone": "Clone",
+    "cloningElapsed": "Cloning… {{elapsed}}",
+    "cloneFailed": "Couldn’t clone {{name}}",
+    "editUrl": "Edit URL",
+    "repositoryUrl": "Repository URL",
+    "name": "Name",
+    "into": "Into",
+    "cloneTargetTaken": "{{path}} already exists. Change the name.",
+    "clonesTo": "Clones to {{path}}",
+    "create": "Create",
+    "in": "In",
+    "createsWithGit": "Creates {{path}} with Git."
   }
 }

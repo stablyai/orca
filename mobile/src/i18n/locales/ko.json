@@ -1652,7 +1652,8 @@
       "note": "메모",
       "notePlaceholder": "메모 쓰기",
       "workspaceName": "워크스페이스 이름",
-      "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다."
+      "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다.",
+      "noProjectsYet": "아직 프로젝트가 없습니다"
     },
     "newWorktreeModal": {
       "remoteRepository": "원격 저장소"
@@ -1660,7 +1661,8 @@
     "newWorktreeModalDrawers": {
       "agent": "에이전트",
       "project": "프로젝트",
-      "runOn": "실행 위치"
+      "runOn": "실행 위치",
+      "addProject": "프로젝트 추가…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "프로젝트",
@@ -8741,5 +8743,28 @@
     "enclosingFolder": "상위 폴더",
     "chooseADrive": "드라이브 선택",
     "selectFolder": "폴더 선택"
+  },
+  "projectAdmission": {
+    "openFolder": "폴더 열기",
+    "cloneFromUrl": "URL에서 복제",
+    "newRepository": "새 저장소",
+    "addRepo": "“{{name}}” 추가",
+    "addAsFolder": "“{{name}}”을(를) 폴더로 추가",
+    "addProject": "프로젝트 추가",
+    "computer": "컴퓨터",
+    "cloningName": "{{name}} 복제 중",
+    "cloneRepository": "저장소 복제",
+    "clone": "복제",
+    "cloningElapsed": "복제 중… {{elapsed}}",
+    "cloneFailed": "{{name}}을(를) 복제할 수 없습니다",
+    "editUrl": "URL 편집",
+    "repositoryUrl": "저장소 URL",
+    "name": "이름",
+    "into": "위치",
+    "cloneTargetTaken": "{{path}}이(가) 이미 있습니다. 이름을 바꾸세요.",
+    "clonesTo": "{{path}}에 복제합니다",
+    "create": "만들기",
+    "in": "위치",
+    "createsWithGit": "Git으로 {{path}}을(를) 만듭니다."
   }
 }

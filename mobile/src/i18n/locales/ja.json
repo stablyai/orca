@@ -1652,7 +1652,8 @@
       "note": "注記",
       "notePlaceholder": "メモを書く",
       "workspaceName": "ワークスペース名",
-      "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。"
+      "branchChoiceNeedsNewerOrca": "ブランチを選ぶには新しいバージョンが必要です。",
+      "noProjectsYet": "まだプロジェクトがありません"
     },
     "newWorktreeModal": {
       "remoteRepository": "リモートリポジトリ"
@@ -1660,7 +1661,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "プロジェクト",
-      "runOn": "実行先"
+      "runOn": "実行先",
+      "addProject": "プロジェクトを追加…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "プロジェクト",
@@ -8307,5 +8309,28 @@
     "enclosingFolder": "上のフォルダ",
     "chooseADrive": "ドライブを選択",
     "selectFolder": "フォルダーを選択"
+  },
+  "projectAdmission": {
+    "openFolder": "フォルダーを開く",
+    "cloneFromUrl": "URL からクローン",
+    "newRepository": "新しいリポジトリ",
+    "addRepo": "「{{name}}」を追加",
+    "addAsFolder": "「{{name}}」をフォルダーとして追加",
+    "addProject": "プロジェクトを追加",
+    "computer": "コンピューター",
+    "cloningName": "{{name}} をクローン中",
+    "cloneRepository": "リポジトリをクローン",
+    "clone": "クローン",
+    "cloningElapsed": "クローン中… {{elapsed}}",
+    "cloneFailed": "{{name}} をクローンできませんでした",
+    "editUrl": "URL を編集",
+    "repositoryUrl": "リポジトリ URL",
+    "name": "名前",
+    "into": "保存先",
+    "cloneTargetTaken": "{{path}} は既に存在します。名前を変更してください。",
+    "clonesTo": "{{path}} にクローンします",
+    "create": "作成",
+    "in": "場所",
+    "createsWithGit": "{{path}} を Git 付きで作成します。"
   }
 }

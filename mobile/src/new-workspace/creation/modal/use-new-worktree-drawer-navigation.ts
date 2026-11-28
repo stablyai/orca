@@ -8,6 +8,7 @@ export type NewWorktreeDrawerView =
   | 'runTarget'
   | 'agent'
   | 'trust'
+  | 'addProject'
 
 // One frame: every sheet shares BottomDrawerModalHost's one native Modal, so there is no second iOS presentation to wait out.
 const NEW_WORKTREE_DRAWER_TRANSITION_MS = 16
