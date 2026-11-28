@@ -44,7 +44,7 @@ const ARTIFACTS: readonly ArtifactListItem[] = [
   artifact('a6', 'Test agenda outline', 'text/markdown', 1_024, 40 * DAY_MS, -DAY_MS)
 ]
 
-function Scene(): React.JSX.Element {
+function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Element {
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   return (
@@ -53,7 +53,7 @@ function Scene(): React.JSX.Element {
         <RailPageHeader title="Artifacts" count={ARTIFACTS.length} />
         <ArtifactCollection
           artifacts={ARTIFACTS}
-          deleteBusy={false}
+          deleteBusy={deleteBusy}
           filterButtonRef={filterButtonRef}
           selectedSlug={null}
           selectArtifact={() => {}}
@@ -170,6 +170,28 @@ export const selectionNarrow = defineFixture({
     rowCheckbox(frame, 0)?.click()
     await settle(50)
     rowCheckbox(frame, 2)?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await settle()
+  }
+})
+
+/** A delete is running: the bar's Delete is dimmed (aria-disabled, keeps focus) until it settles. */
+export const selectionDeleteBusy = defineFixture({
+  width: 960,
+  render: () => <Scene deleteBusy />,
+  interact: async (frame) => {
+    rowCheckbox(frame, 1)?.click()
+    await settle(50)
+    rowCheckbox(frame, 3)?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await settle()
+  }
+})
+
+/** While a delete runs, a row's menu offers Delete disabled: one delete operation at a time. */
+export const rowMenuDeleteBusy = defineFixture({
+  width: 960,
+  render: () => <Scene deleteBusy />,
+  interact: async (frame) => {
+    pointerDown(frame.querySelector('[aria-label="Artifact actions"]'))
     await settle()
   }
 })
