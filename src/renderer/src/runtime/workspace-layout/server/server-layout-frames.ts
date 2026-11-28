@@ -26,7 +26,6 @@ import {
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { createServerViewReport, onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
-import { releaseHeldBrowserTabsTheServerLists } from '../../browser/creation/web-runtime-browser-tab-staging'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
@@ -129,11 +128,13 @@ function openServerFrames(
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId)
+  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
+    translator.serverTabId(key, desktopTabId)
+  )
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
-      viewReport.update(store.getState().activeGroupIdByWorktree, gated)
+      viewReport.update(store.getState(), gated)
     }
   }
   const reportAgain = (): void => {
@@ -168,19 +169,13 @@ function openServerFrames(
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.
-      const serverPageIds = new Map<string, ReadonlySet<string>>()
       for (const key of translator.keys()) {
         const layout = translator.serverLayout(key)
         forgetPublishedServerTabs(
           key,
           (layout?.tabs ?? []).flatMap((tab) => [tab.id, tab.entityId])
         )
-        serverPageIds.set(
-          key,
-          new Set((layout?.browserTabs ?? []).flatMap((tab) => tab.pageIds ?? []))
-        )
       }
-      releaseHeldBrowserTabsTheServerLists(environmentId, serverPageIds)
       live ||= frame.type === 'snapshot'
       if (frame.type === 'snapshot') {
         viewReport.reset()
@@ -211,7 +206,7 @@ function openServerFrames(
   let routing: unknown[] = []
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
-      viewReport.update(state.activeGroupIdByWorktree, gated, applyingFrames)
+      viewReport.update(state, gated, applyingFrames)
     }
     const next = routingInputs(state, statuses)
     if (sameValues(next, routing)) {

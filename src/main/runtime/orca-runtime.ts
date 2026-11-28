@@ -334,6 +334,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
   }
 
+  /** The layout stream position that holds every write so far; a reply carries it so the caller waits for its frame. */
+  settledLayoutFrameSeq(): number {
+    return this.workspaceLayoutStream.settledSeq()
+  }
+
   /** Display-only copies of paired-server layouts. */
   getRemoteLayoutSnapshots(
     environmentIds?: ReadonlySet<string>

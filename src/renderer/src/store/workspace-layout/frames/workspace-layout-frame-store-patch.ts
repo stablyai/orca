@@ -1,6 +1,6 @@
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { pendingEditorEntityIds } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-// Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state. Every built patch applies and records staged browser handover (L284).
+// Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { stableJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
@@ -13,7 +13,6 @@ import {
   withHeldTabsAsDrawn,
   type HeldDrawnTabs
 } from './workspace-layout-frame-held-tabs'
-import { noteFramesTakingOverStagedBrowserTabs } from './workspace-layout-frame-browser-handover'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
 
 /** Keep window spawn/recovery and live bindings; main publishes saved bindings until it owns live ones. */
@@ -269,7 +268,6 @@ export function buildLayoutFrameStorePatch(
     .flatMap((key) => state.browserTabsByWorktree[key] ?? [])
     .map((tab) => tab.id)
     .filter((id) => !builtBrowserTabIds.has(id))
-  noteFramesTakingOverStagedBrowserTabs(state, built, closedBrowserTabIds, builtBrowserTabIds)
   const closedPageIds = new Set(
     closedBrowserTabIds.flatMap((id) =>
       (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)

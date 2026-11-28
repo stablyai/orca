@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { browserTabClientHostSchema } from '../../browser/client-hosting/browser-tab-client-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SleepCommand, StartPaneCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
@@ -26,10 +27,33 @@ export const LayoutUnsubscribeParams = lazyZodSchema(() =>
   })
 )
 
+function reportedWorkspaceView() {
+  const id = z.string().min(1)
+  return z.object({
+    activeGroupId: id.nullable(),
+    activeTabByGroup: z.record(id, id.nullable()).optional(),
+    recentTabsByGroup: z.record(id, z.array(id)).optional(),
+    focusedLeafByTab: z.record(id, id.nullable()).optional(),
+    expandedLeafByTab: z.record(id, id.nullable()).optional(),
+    editorFiles: z
+      .record(
+        id,
+        z.object({
+          isDirty: z.literal(true).optional(),
+          isUntitled: z.literal(true).optional(),
+          draftVersion: z.string().optional()
+        })
+      )
+      .optional()
+  })
+}
+
 /** A paired desktop's view of the server's workspaces: each one's shown group, null for none. */
 export const LayoutReportViewParams = lazyZodSchema(() =>
   z.object({
     activeGroupByWorkspace: z.record(z.string().min(1), z.string().min(1).nullable()),
+    /** Each named workspace's whole view; older servers strip it and keep the group only. */
+    viewByWorkspace: z.record(z.string().min(1), reportedWorkspaceView()).optional(),
     /** A re-send after a reconnect, not a change the user made: it never outranks a live report. */
     refresh: z.literal(true).optional()
   })
@@ -59,7 +83,9 @@ function buildWorkspaceLayoutApplySchema() {
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
     browserCreatedAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    // A paired desktop's own tab; its server stamps the pairing. Older servers drop it.
+    clientHost: browserTabClientHostSchema.optional()
   })
 
   /** Preserve window chat IDs for status/attention; refuse collisions and replay opens idempotently. */

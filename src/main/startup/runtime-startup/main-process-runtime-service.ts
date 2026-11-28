@@ -1,8 +1,10 @@
+import { nativeTheme } from 'electron'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
+import { dropUnhostedClientBrowserTabs } from '../../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import { setBeforeRuntimeEnvironmentRemoval } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
@@ -34,7 +36,6 @@ import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environme
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { BotShareClient } from '../../bots/sharing/bot-share-client'
 import { skillPackageDownloadOrigins } from '../../skills/runtime-transfer/skill-client-mediated-transfer'
 import { join } from 'node:path'
 import {
@@ -166,8 +167,16 @@ export function initializeMainProcessRuntime(
   }
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
   runtime.rehydrateClientHostedBrowserPages()
+  dropUnhostedClientBrowserTabs(runtime)
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Main writes the rows of the workspaces it owns; their `system` palette follows the OS, as the window's did.
+    runtime.followSystemAppearance(
+      () => nativeTheme.shouldUseDarkColors,
+      (changed) => nativeTheme.on('updated', changed)
+    )
+  }
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
     const { settlePairedServerAsksOnRemoval } =
       await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
@@ -192,11 +201,15 @@ export function configureRuntimeServices(
     throw new Error('Account services must be initialized before runtime wiring')
   }
   configureDesktopCloudServices(runtime, () => store.getSettings(), userDataPath)
-  runtime.setBotShareClient(BotShareClient.forProfile(userDataPath), {
-    temporaryRoot: join(userDataPath, 'bot-share-downloads'),
-    allowedOrigins: skillPackageDownloadOrigins(!isPackaged),
-    requireHttps: isPackaged
-  })
+  runtime.setBotShareClient(
+    async () =>
+      (await import('../../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),
+    {
+      temporaryRoot: join(userDataPath, 'bot-share-downloads'),
+      allowedOrigins: skillPackageDownloadOrigins(!isPackaged),
+      requireHttps: isPackaged
+    }
+  )
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({

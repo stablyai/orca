@@ -1,5 +1,7 @@
 // Translate server layout IDs into existing mirror IDs without remount; layout.apply uses the inverse rules. Frames lack handles, so bind each (host tab, leaf) from session.tabs.
 
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -235,19 +237,24 @@ export function createServerLayoutFrameTranslator(
   handleOf: (worktreeId: string) => ServerTerminalHandleOf
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
+  /** The server's copy without the tabs this desktop never draws, which `desktop` maps one to one. */
+  const shown = new Map<string, PublishedWorkspaceLayout>()
   const desktop = new Map<string, Translated>()
   /** The last server frame's stream identity, which a desktop-made frame repeats. */
   let position = { epoch: '', seq: 0 }
 
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
-    const translated = serverLayoutForDesktop(layout, environmentId, handleOf(layout.worktreeId))
+    const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
+    const translated = serverLayoutForDesktop(drawn, environmentId, handleOf(layout.worktreeId))
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)
+    shown.set(key, drawn)
     desktop.set(key, entry)
     return entry
   }
   const drop = (key: string): void => {
     server.delete(key)
+    shown.delete(key)
     desktop.delete(key)
   }
   const changeTo = (
@@ -277,6 +284,7 @@ export function createServerLayoutFrameTranslator(
       switch (frame.type) {
         case 'snapshot':
           server.clear()
+          shown.clear()
           desktop.clear()
           position = { epoch: frame.epoch ?? '', seq: frame.seq ?? 0 }
           return {
@@ -300,10 +308,10 @@ export function createServerLayoutFrameTranslator(
     // Both copies list the same tabs in the same order (serverLayoutForDesktop maps one to one).
     serverTabId: (key, desktopTabId) => {
       const index = desktop.get(key)?.layout.tabs.findIndex((tab) => tab.id === desktopTabId) ?? -1
-      return index < 0 ? null : (server.get(key)?.tabs[index]?.id ?? null)
+      return index < 0 ? null : (shown.get(key)?.tabs[index]?.id ?? null)
     },
     desktopTabId: (key, serverTabId) => {
-      const index = server.get(key)?.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
+      const index = shown.get(key)?.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
       return index < 0 ? serverTabId : (desktop.get(key)?.layout.tabs[index]?.id ?? serverTabId)
     },
     serverLayout: (key) => server.get(key),
