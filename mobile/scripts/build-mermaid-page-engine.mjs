@@ -9,7 +9,7 @@ const outputPath = path.join(
   mobileRoot,
   'src',
   'components',
-  'pr-sidebar',
+  'mermaid',
   'mermaid-page-engine.generated.ts'
 )
 
@@ -28,17 +28,16 @@ async function main() {
     bundle: true,
     format: 'esm',
     splitting: false,
-    // Metro transforms this module again; preserve enum assignments for its export analysis.
-    minifyWhitespace: true,
-    minifyIdentifiers: true,
-    minifySyntax: false,
-    // The floor the shell's WebViews hold, the same pair the terminal engine is built for.
-    target: ['chrome74', 'safari15'],
+    minify: true,
+    // Page-only artifact (imported exclusively by mermaid-page-engine.web.ts); match the page bundle's es2022 target.
+    target: ['es2022'],
     write: false,
     charset: 'utf8',
     legalComments: 'none',
     logLevel: 'silent',
     nodePaths: [path.join(mobileRoot, 'node_modules')],
+    // The page imports KaTeX for Markdown math too; left external, both share one katex chunk.
+    external: ['katex'],
     define: { 'process.env.NODE_ENV': '"production"' }
   })
   const bundle = Buffer.from(outputFiles[0].contents).toString('utf8')

@@ -1,15 +1,23 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
-import { TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useTextInputContentHeight } from '../../platform/text-input-content-height'
+import {
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+  type TextInputInstance
+} from 'react-native'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
-  composerInputStyles as styles,
+  composerInputStylesSheet as stylesSheet,
   FORM_MESSAGE_MIN_HEIGHT,
+  linesHeight,
   MESSAGE_MAX_HEIGHT,
   MESSAGE_MIN_HEIGHT
 } from './composer-input-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type MessageBoxProps = Omit<
   TextInputProps,
@@ -17,7 +25,7 @@ type MessageBoxProps = Omit<
 > & {
   value: string
   onChangeText: (text: string) => void
-  inputRef?: RefObject<TextInput | null>
+  inputRef?: RefObject<TextInputInstance | null>
   /** Shows the round Send button at the end of the action row. */
   onSend?: () => void
   canSend?: boolean
@@ -27,11 +35,11 @@ type MessageBoxProps = Omit<
   leading?: ReactNode
   /** Controls at the end of the action row, before Send. */
   trailing?: ReactNode
-  /** A bar floating at the bottom of the screen; casts the composer's shadow. */
-  docked?: boolean
-  /** Drawn over the text, which hides while it is set, e.g. dictation's live preview. */
-  inputOverlay?: ReactNode
   monospace?: boolean
+  /** One pill-shaped row with its controls beside the text, for short replies. */
+  inline?: boolean
+  /** How many lines a bare box opens at and grows to; 3 and 7 by default. */
+  lines?: { min: number; max: number }
   style?: StyleProp<ViewStyle>
 }
 
@@ -46,24 +54,37 @@ export function MessageBox({
   sendAccessibilityLabel,
   leading,
   trailing,
-  docked = false,
-  inputOverlay,
   monospace = false,
+  inline = false,
+  lines,
   style,
   editable = true,
   multiline = true,
   ...inputProps
 }: MessageBoxProps): React.JSX.Element {
-  useMobileColorScheme()
-  const ownRef = useRef<TextInput>(null)
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
   const contentHeight = useTextInputContentHeight(ref, value)
   const hasActions = leading !== undefined || trailing !== undefined || onSend !== undefined
-  const minHeight = hasActions ? MESSAGE_MIN_HEIGHT : FORM_MESSAGE_MIN_HEIGHT
+  const minHeight = lines
+    ? linesHeight(lines.min)
+    : hasActions
+      ? MESSAGE_MIN_HEIGHT
+      : FORM_MESSAGE_MIN_HEIGHT
+  const maxHeight = lines ? linesHeight(lines.max) : MESSAGE_MAX_HEIGHT
   return (
-    <View style={[styles.box, !hasActions && styles.formBox, docked && styles.docked, style]}>
-      {/* Always wrapped, so showing the overlay never remounts the field under the keyboard. */}
-      <View>
+    <View
+      style={[
+        styles.box,
+        // A box with its own controls is the chat composer; a bare one is a grouped row, like TextField.
+        !hasActions && styles.formBox,
+        inline && styles.inlineBox,
+        style
+      ]}
+    >
+      <View style={inline ? styles.inlineText : undefined}>
         <TextInput
           ref={ref}
           value={value}
@@ -76,19 +97,18 @@ export function MessageBox({
           style={[
             styles.messageText,
             !hasActions && styles.formText,
+            lines && { minHeight, maxHeight },
             monospace && styles.mono,
             contentHeight !== undefined && {
-              height: Math.min(MESSAGE_MAX_HEIGHT, Math.max(minHeight, contentHeight))
+              height: Math.min(maxHeight, Math.max(minHeight, contentHeight))
             },
-            !editable && styles.disabled,
-            inputOverlay !== undefined && styles.hiddenText
+            !editable && styles.disabled
           ]}
           {...inputProps}
         />
-        {inputOverlay}
       </View>
       {hasActions ? (
-        <View style={styles.actionRow}>
+        <View style={[styles.actionRow, inline && styles.inlineActions]}>
           {leading}
           <View style={styles.actionSpacer} />
           {trailing}

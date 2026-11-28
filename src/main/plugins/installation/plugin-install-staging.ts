@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { cp, mkdir, rm } from 'node:fs/promises'
+import { mkdir, realpath, rm } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -21,16 +21,15 @@ import type {
   PluginInstallSource,
   PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import {
-  validateDeclaredPluginArtifacts,
-  validatePluginInstallContent,
-  type PluginArtifactValidationResult
-} from '../plugin-artifact-validation'
-import { renamePluginFileWithWindowsRetry } from './plugin-atomic-file-write'
-import { hashPluginTree } from '../plugin-content-hash'
+import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { publishPluginInstall } from './plugin-install-publication'
-import { readPluginManifestText } from '../plugin-manifest-file'
+import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
+import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
+import { readPluginLockfile } from './plugin-install-lockfile-store'
+import { copyPath } from '../../../shared/copy-path'
 
 export type PluginInstallResult =
   | {
@@ -52,14 +51,6 @@ export type PluginInstallInspection =
       consentFingerprint: string
     }
   | { ok: false; error: string }
-
-async function validatePluginInstallTree(
-  rootDir: string,
-  manifest: PluginManifest
-): Promise<PluginArtifactValidationResult> {
-  const declared = await validateDeclaredPluginArtifacts(rootDir, manifest)
-  return declared.ok ? validatePluginInstallContent(rootDir, manifest) : declared
-}
 
 async function readInstallManifest(
   rootDir: string,
@@ -175,6 +166,20 @@ export async function installStagedPluginTree(input: {
   if (trustError) {
     return { ok: false, error: trustError }
   }
+  // Why: marketplace installs check this before checkout; a direct source learns its key only here.
+  if (input.source.kind === 'git' || input.source.kind === 'local-path') {
+    const installed = (await readPluginLockfile(input.pluginsDir)).plugins[
+      sourceInspection.pluginKey
+    ]
+    const takeoverError = pluginCatalogTakeoverError(
+      sourceInspection.pluginKey,
+      installed?.source,
+      null
+    )
+    if (takeoverError) {
+      return { ok: false, error: takeoverError }
+    }
+  }
   const blockedReason = input.blockedPluginReason?.(sourceInspection.pluginKey)
   if (blockedReason) {
     return { ok: false, error: `plugin is blocked by Orca's safety list: ${blockedReason}` }
@@ -200,8 +205,9 @@ export async function installStagedPluginTree(input: {
       await rm(stagedVersionDir, { recursive: true, force: true })
       await mkdir(pluginDir, { recursive: true })
       // Rehash the copy before publication because the source may change during copying.
-      const stagingRoot = resolve(input.stagingDir)
-      await cp(stagingRoot, stagedVersionDir, {
+      // Why: verbatimSymlinks copies a linked root as a link (EPERM on Windows, symlinked install on POSIX).
+      const stagingRoot = await realpath(input.stagingDir).catch(() => resolve(input.stagingDir))
+      await copyPath(stagingRoot, stagedVersionDir, {
         recursive: true,
         verbatimSymlinks: true,
         // Exclude source-control metadata before copying so repository size cannot bypass install limits.
@@ -231,7 +237,7 @@ export async function installStagedPluginTree(input: {
       if (!copiedArtifacts.ok) {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
-      await renamePluginFileWithWindowsRetry(stagedVersionDir, versionDir)
+      await renameWithWindowsRetry(stagedVersionDir, versionDir)
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     } finally {
@@ -269,10 +275,18 @@ export async function installStagedPluginTree(input: {
     pluginKey,
     version: manifest.version,
     source: input.source,
+    ...(input.source.kind === 'marketplace' &&
+    !input.release?.sourceUnavailable &&
+    input.release?.repository
+      ? { authorRepository: input.release.repository }
+      : {}),
     resolvedCommit: input.resolvedCommit,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
-    installedAt: Date.now()
+    // Why kept on update: install order decides which plugin replaces a built-in action.
+    installedAt:
+      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
+        ?.installedAt ?? Date.now()
   }
   try {
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })

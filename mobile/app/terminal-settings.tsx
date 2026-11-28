@@ -1,69 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, Pressable, Switch } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import Animated, {
-  useAnimatedRef,
-  useAnimatedScrollHandler,
-  useSharedValue
-} from 'react-native-reanimated'
+import { useEffect, useMemo, useState } from 'react'
+import { useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ChevronLeft, ChevronRight, Smartphone, Type } from 'lucide-react-native'
-import { colors, spacing } from '../src/theme/mobile-theme'
-import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
+import { spacing } from '../src/theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
+import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import type { Translate } from '../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { loadHosts } from '../src/transport/host-store'
-import type { HostProfile } from '../src/transport/types'
-import { useFocusedSettingsHostClients } from '../src/transport/settings-host-client-connections'
-import type { RpcClient } from '../src/transport/rpc-client'
-import { PickerModal, type PickerOption } from '../src/components/PickerModal'
-import { TerminalShortcutSettings } from '../src/components/TerminalShortcutSettings'
+import { loadHosts, peekHosts } from '../src/host-catalog/host-store'
+import type { HostProfile } from '../src/host-catalog/host-profile'
+import { useHostDisplay } from '../src/host-descriptors/use-host-display'
+import { MachineGlyph } from '../src/home/MobileHomeDesktopRow'
+import { useFocusedSettingsHostClients } from '../src/settings/settings-host-client-connections'
+import type { RpcClient } from '../src/transport/rpc/rpc-client-contract'
+import { LIST_LEADING_INSET, ListRow } from '../src/components/list/ListGroup'
+import { PickerModal, type PickerOption } from '../src/components/sheets/PickerModal'
 import {
   readTerminalAutoRestoreFitMs,
   saveTerminalAutoRestoreFitMs,
   setTerminalAutoRestoreFitMsForHost
-} from '../src/terminal/terminal-auto-restore-fit-state'
-import { terminalSettingsScreenStyles as styles } from '../src/terminal/terminal-settings-screen-styles'
-import { setTerminalSettingsScrollEnabled } from '../src/terminal/terminal-settings-scroll-lock'
-import { useTerminalTextScaleSetting } from '../src/terminal/use-terminal-text-scale-setting'
+} from '../src/terminal/viewport/terminal-auto-restore-fit-state'
+import { useTerminalFontSettings } from '../src/terminal/preferences/use-terminal-font-settings'
 import {
-  loadTerminalAutocompleteEnabled,
-  saveTerminalAutocompleteEnabled
-} from '../src/storage/preferences'
+  terminalFontLabel,
+  terminalPointsLabel
+} from '../src/terminal/preferences/settings/TerminalFontSettings'
+import { TerminalFontPreview } from '../src/terminal/preferences/settings/TerminalFontPreview'
+import { terminalFontPxForScale } from '../src/terminal/preferences/terminal-text-scales'
+import {
+  SettingsEmptyRow,
+  SettingsScreen,
+  SettingsSection
+} from '../src/settings/settings-screen-frame'
 
 type RestoreValue = 'indefinite' | '60s' | '5m' | '30m'
-
-type TextSizeValue = 'smallest' | 'smaller' | 'default' | 'large' | 'larger' | 'largest'
-
-// Baseline zoom sits above fit-to-width; keep presets in sync with TERMINAL_TEXT_SCALES and pinch snapping.
-function textSizeOptions(t: Translate): (PickerOption<TextSizeValue> & { scale: number })[] {
-  return [
-    {
-      value: 'smallest',
-      label: t('app.terminalSettings.smallestText', 'Smallest (50%)'),
-      scale: 0.5
-    },
-    {
-      value: 'smaller',
-      label: t('app.terminalSettings.smallerText', 'Smaller (75%)'),
-      scale: 0.75
-    },
-    { value: 'default', label: t('app.terminalSettings.defaultText', 'Default (100%)'), scale: 1 },
-    { value: 'large', label: t('app.terminalSettings.largeText', 'Large (125%)'), scale: 1.25 },
-    { value: 'larger', label: t('app.terminalSettings.largerText', 'Larger (150%)'), scale: 1.5 },
-    { value: 'largest', label: t('app.terminalSettings.largestText', 'Largest (200%)'), scale: 2 }
-  ]
-}
-
-function textSizeValueFromScale(scale: number, t: Translate): TextSizeValue {
-  return textSizeOptions(t).find((o) => o.scale === scale)?.value ?? 'default'
-}
-
-function textSizeSummary(scale: number, t: Translate): string {
-  const options = textSizeOptions(t)
-  return (options.find((o) => o.scale === scale) ?? options[0]!).label
-}
 
 function restoreAfterMinutes(t: Translate, count: number): string {
   return count === 1
@@ -77,7 +46,7 @@ function autoRestoreFitOptions(
   return [
     {
       value: 'indefinite',
-      label: t('app.terminalSettings.keepPhoneSize', 'Keep at phone size (default)'),
+      label: t('app.terminalSettings.phoneSize', 'Phone size'),
       ms: null
     },
     { value: '60s', label: restoreAfterMinutes(t, 1), ms: 60_000 },
@@ -129,40 +98,36 @@ function autoRestoreSummary(ms: number | null | undefined, t: Translate): string
 }
 
 function HostFitRow({
+  host,
   client,
-  hostName,
   ms,
   onPress
 }: {
+  host: HostProfile
   client: RpcClient | null
-  hostName: string
   ms: number | null | undefined
   onPress: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const display = useHostDisplay(host)
+  // An offline computer can't take the choice, so it says so instead of opening a picker.
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      onPress={onPress}
-      disabled={!client}
-    >
-      <Smartphone size={16} color={colors.textSecondary} />
-      <View style={styles.rowContent}>
-        <Text style={styles.rowLabel}>{hostName}</Text>
-        <Text style={styles.rowSublabel}>{autoRestoreSummary(ms, t)}</Text>
-      </View>
-      <ChevronRight size={16} color={colors.textMuted} />
-    </Pressable>
+    <ListRow
+      title={host.name}
+      value={client ? autoRestoreSummary(ms, t) : t('app.terminalSettings.offline', 'Offline')}
+      leading={<MachineGlyph kind={display.machineKind} size={18} color={colors.textSecondary} />}
+      navigates={client !== null}
+      onPress={client ? onPress : undefined}
+    />
   )
 }
 
 export default function TerminalSettingsScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
-  const [hosts, setHosts] = useState<HostProfile[]>([])
+  const [hosts, setHosts] = useState<HostProfile[]>(() => peekHosts() ?? [])
   useEffect(() => {
     void loadHosts().then(setHosts)
   }, [])
@@ -177,37 +142,12 @@ export default function TerminalSettingsScreen() {
   const [hostMs, setHostMs] = useState<Record<string, number | null | undefined>>({})
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
-  const [textScale, selectTextScale] = useTerminalTextScaleSetting()
-  const [textSizePickerOpen, setTextSizePickerOpen] = useState(false)
-  const selectTextSize = useCallback(
-    (value: TextSizeValue) => {
-      const opt = textSizeOptions(t).find((o) => o.value === value)
-      if (opt) {
-        selectTextScale(opt.scale)
-      }
-    },
-    [selectTextScale, t]
-  )
-
-  const [autocompleteEnabled, setAutocompleteEnabled] = useState(false)
-  // Fast toggle must win over delayed initial load.
-  const userToggledAutocompleteRef = useRef(false)
-  useEffect(() => {
-    let stale = false
-    void loadTerminalAutocompleteEnabled().then((enabled) => {
-      if (!stale && !userToggledAutocompleteRef.current) {
-        setAutocompleteEnabled(enabled)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
-  const toggleAutocomplete = useCallback((next: boolean) => {
-    userToggledAutocompleteRef.current = true
-    setAutocompleteEnabled(next)
-    void saveTerminalAutocompleteEnabled(next)
-  }, [])
+  const fontSettings = useTerminalFontSettings()
+  const window = useWindowDimensions()
+  const fontValue = `${terminalFontLabel(fontSettings.fontStyle.font, t)}, ${terminalPointsLabel(
+    terminalFontPxForScale(fontSettings.textScale),
+    t
+  )}`
 
   useEffect(() => {
     let cancelled = false
@@ -255,173 +195,79 @@ export default function TerminalSettingsScreen() {
 
   const pickerHost = pickerHostId ? hosts.find((h) => h.id === pickerHostId) : null
 
-  const scrollRef = useAnimatedRef<Animated.ScrollView>()
-  const scrollOffsetY = useSharedValue(0)
-  const scrollContentHeight = useSharedValue(0)
-  const scrollHandler = useAnimatedScrollHandler((event) => {
-    scrollOffsetY.value = event.contentOffset.y
-  })
-  // Toggle imperatively: rerendering during drag rebuilds row gestures and can cancel it.
-  const setScrollEnabled = useCallback(
-    (enabled: boolean) => {
-      setTerminalSettingsScrollEnabled(scrollRef, enabled)
-    },
-    [scrollRef]
-  )
-  const handleDragActiveChange = useCallback(
-    (active: boolean) => setScrollEnabled(!active),
-    [setScrollEnabled]
-  )
-
   return (
-    <GestureHandlerRootView style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.back', 'Back')}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>{t('app.terminalSettings.title', 'Terminal')}</Text>
+    <SettingsScreen
+      title={t('app.terminalSettings.title', 'Terminal')}
+      onBack={() => router.back()}
+      overlays={
+        <PickerModal<RestoreValue>
+          visible={pickerHost != null}
+          title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
+          subtitle={pickerHost?.name}
+          options={autoRestoreFitOptions(t)}
+          selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
+          onSelect={(v) => {
+            if (pickerHost) {
+              void selectValue(pickerHost.id, v)
+            }
+          }}
+          onClose={() => setPickerHostId(null)}
+        />
+      }
+    >
+      <View style={styles.preview}>
+        <TerminalFontPreview
+          textScale={fontSettings.textScale}
+          fontStyle={fontSettings.fontStyle}
+          columnsWidth={window.width}
+          height={180}
+        />
       </View>
 
-      <Animated.ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        onContentSizeChange={(_width, height) => {
-          scrollContentHeight.value = height
-        }}
-      >
-        <Text style={styles.groupHeading}>
-          {t('app.terminalSettings.leaveAppHeading', 'WHEN YOU LEAVE THE APP')}
-        </Text>
-        <Text style={styles.groupDescription}>
-          {t(
-            'app.terminalSettings.leaveAppDescription',
-            "While you're using a terminal on your phone, Orca shrinks it to fit your screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore on the desktop banner to resize manually."
-          )}
-        </Text>
-
-        {hosts.length === 0 ? (
-          <View style={[styles.section, styles.sectionTopGap]}>
-            <Text style={styles.emptyText}>
-              {t(
-                'app.terminalSettings.noPairedDesktops',
-                'No paired desktops yet. Pair one to control terminal behavior.'
-              )}
-            </Text>
-          </View>
-        ) : (
-          <View style={[styles.section, styles.sectionTopGap]}>
-            {hosts.map((host, idx) => {
-              const client = hostClientsById.get(host.id) ?? null
-              return (
-                <View key={host.id}>
-                  {idx > 0 && <View style={styles.separator} />}
-                  <HostFitRow
-                    client={client}
-                    hostName={host.name}
-                    ms={hostMs[host.id]}
-                    onPress={() => setPickerHostId(host.id)}
-                  />
-                </View>
-              )
-            })}
-          </View>
-        )}
-
-        <Text style={[styles.groupHeading, styles.inputGroupGap]}>
-          {t('app.terminalSettings.textSizeHeading', 'TEXT SIZE')}
-        </Text>
-        <Text style={styles.groupDescription}>
-          {t(
-            'app.terminalSettings.textSizeDescription',
-            "Scale the terminal text. Smaller sizes fit more columns with side margins; larger sizes show fewer columns — drag sideways to pan. You can also pinch to zoom in the terminal itself, which updates this setting. Per-device display only; doesn't change the desktop terminal."
-          )}
-        </Text>
-        <View style={[styles.section, styles.sectionTopGap]}>
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => setTextSizePickerOpen(true)}
-          >
-            <Type size={16} color={colors.textSecondary} />
-            <View style={styles.rowContent}>
-              <Text style={styles.rowLabel}>{t('app.terminalSettings.textSize', 'Text size')}</Text>
-              <Text style={styles.rowSublabel}>{textSizeSummary(textScale, t)}</Text>
-            </View>
-            <ChevronRight size={16} color={colors.textMuted} />
-          </Pressable>
-        </View>
-
-        <Text style={[styles.groupHeading, styles.inputGroupGap]}>
-          {t('app.terminalSettings.keyboardInputHeading', 'KEYBOARD INPUT')}
-        </Text>
-        <Text style={styles.groupDescription}>
-          {t(
-            'app.terminalSettings.keyboardInputDescription',
-            'Autocomplete, autocorrect, and spelling suggestions apply only to buffered command input. Use the double-chevron button above the keyboard to switch from live input, then edit your command before tapping Send. Off by default to avoid rewriting commands, flags, or paths.'
-          )}
-        </Text>
-        <View style={[styles.section, styles.sectionTopGap]}>
-          <View style={styles.row}>
-            <View style={styles.rowContent}>
-              <Text style={styles.rowLabel}>
-                {t('app.terminalSettings.autocomplete', 'Autocomplete & autocorrect')}
-              </Text>
-              <Text style={styles.rowSublabel}>
-                {autocompleteEnabled
-                  ? t('app.terminalSettings.autocompleteOn', 'On')
-                  : t('app.terminalSettings.autocompleteOff', 'Off')}
-              </Text>
-            </View>
-            <Switch
-              value={autocompleteEnabled}
-              onValueChange={toggleAutocomplete}
-              trackColor={{ false: colors.bgRaised, true: colors.textSecondary }}
-              thumbColor={colors.textPrimary}
-            />
-          </View>
-        </View>
-
-        <TerminalShortcutSettings
-          scrollRef={scrollRef}
-          scrollOffsetY={scrollOffsetY}
-          scrollContentHeight={scrollContentHeight}
-          onDragActiveChange={handleDragActiveChange}
+      <SettingsSection first>
+        <ListRow
+          key="font"
+          title={t('app.terminalSettings.fontAndSize', 'Font and size')}
+          value={fontValue}
+          navigates
+          onPress={() => router.push('/terminal-font-settings')}
         />
-      </Animated.ScrollView>
+        <ListRow
+          key="keys"
+          title={t('app.terminalSettings.keyRow', 'Key row')}
+          navigates
+          onPress={() => router.push('/terminal-keys')}
+        />
+      </SettingsSection>
 
-      <PickerModal<RestoreValue>
-        visible={pickerHost != null}
-        title={
-          pickerHost
-            ? t('app.terminalSettings.restoreHost', 'Restore {{name}}', { name: pickerHost.name })
-            : ''
-        }
-        options={autoRestoreFitOptions(t)}
-        selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
-        onSelect={(v) => {
-          if (pickerHost) {
-            void selectValue(pickerHost.id, v)
-          }
-        }}
-        onClose={() => setPickerHostId(null)}
-      />
-
-      <PickerModal<TextSizeValue>
-        visible={textSizePickerOpen}
-        title={t('app.terminalSettings.textSizePickerTitle', 'Terminal text size')}
-        options={textSizeOptions(t)}
-        selected={textSizeValueFromScale(textScale, t)}
-        onSelect={selectTextSize}
-        onClose={() => setTextSizePickerOpen(false)}
-      />
-    </GestureHandlerRootView>
+      <SettingsSection
+        title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
+        separatorInset={LIST_LEADING_INSET}
+        footer={t(
+          'app.terminalSettings.leaveAppFooter',
+          'Phone size keeps CLI tools from redrawing.'
+        )}
+      >
+        {hosts.length === 0 ? (
+          <SettingsEmptyRow key="empty">
+            {t('app.terminalSettings.noComputers', 'No computers paired yet.')}
+          </SettingsEmptyRow>
+        ) : (
+          hosts.map((host) => (
+            <HostFitRow
+              key={host.id}
+              host={host}
+              client={hostClientsById.get(host.id) ?? null}
+              ms={hostMs[host.id]}
+              onPress={() => setPickerHostId(host.id)}
+            />
+          ))
+        )}
+      </SettingsSection>
+    </SettingsScreen>
   )
 }
+
+const stylesSheet = themedStyleSheet(() => ({
+  preview: { marginBottom: spacing.lg }
+}))

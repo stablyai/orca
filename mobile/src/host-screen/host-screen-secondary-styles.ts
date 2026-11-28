@@ -1,21 +1,25 @@
 import { StyleSheet } from 'react-native'
-import { colors, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
+import { WORKTREE_ROW_LAYOUT } from '../worktree/row-presentation/worktree-list-row-layout'
 import { themedStyleSheet } from '../theme/themed-styles'
 
-export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
-  errorText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize
-  },
+export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   list: {
     paddingBottom: spacing.lg
   },
+  // The chevron sits in the rows' status-dot column, so the icon and title start at the row text.
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs
+    paddingLeft: WORKTREE_ROW_LAYOUT.indicatorInset,
+    paddingRight: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: 6
+  },
+  sectionChevron: {
+    width: WORKTREE_ROW_LAYOUT.indicatorWidth,
+    alignItems: 'center',
+    marginRight: spacing.sm
   },
   sectionIcon: {
     marginRight: spacing.xs
@@ -24,136 +28,41 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
     marginRight: spacing.xs
   },
   sectionTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    flexShrink: 1
   },
   sectionCount: {
-    fontSize: 11,
+    fontSize: 13,
     color: colors.textMuted,
-    marginLeft: spacing.xs
+    marginLeft: 6
   },
+  // Muted and plain, like the header's count: a fact about the section, not an action.
   sectionPendingSpinner: {
     marginLeft: spacing.sm
   },
   separator: {
-    height: 1,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: spacing.lg + 24,
-    marginRight: spacing.lg
-  },
-  filterModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.md
-  },
-  filterModalHeading: {
-    flexShrink: 1
-  },
-  filterModalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  filterModalSubtitle: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2
-  },
-  optionPending: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  clearFiltersText: {
-    fontSize: 13,
-    color: colors.textSecondary
-  },
-  filterSectionLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.xs
-  },
-  filterGroup: {
-    backgroundColor: colors.bgPanel,
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginBottom: spacing.md
-  },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md + 2,
-    gap: spacing.sm
-  },
-  filterRowText: {
-    flex: 1,
-    fontSize: typography.bodySize,
-    color: colors.textPrimary
-  },
-  filterSeparator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,
-    marginHorizontal: spacing.md
+    marginLeft: WORKTREE_ROW_LAYOUT.textInset
   },
-  optionRowLabel: {
-    flex: 1
+  optionSectionGap: {
+    height: spacing.xs
   },
-  optionRowDetail: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 2
-  },
-  optionRowIndented: {
-    paddingLeft: spacing.md + 2 + spacing.lg
-  },
-  optionRowDisabled: {
-    opacity: 0.5
-  },
-  optionSearch: {
-    padding: spacing.sm
-  },
-  optionRowValue: {
-    flexShrink: 1,
-    maxWidth: '45%',
-    fontSize: 13,
-    color: colors.textMuted
-  },
-  // On the drawer's base color, so the track takes the panel color the option cards use.
-  optionSegmented: {
-    backgroundColor: colors.bgPanel,
+  optionGroup: {
     marginBottom: spacing.md
   },
-  optionBack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    alignSelf: 'flex-start',
-    paddingVertical: spacing.xs,
-    marginBottom: spacing.xs
+  optionSearch: {
+    marginBottom: spacing.sm
   },
-  optionBackText: {
-    fontSize: 14,
-    color: colors.textSecondary
-  },
-  optionPageTitle: {
-    paddingHorizontal: spacing.xs,
+  optionSegmented: {
     marginBottom: spacing.md
   },
   filterRepoDot: {
     width: 8,
     height: 8,
-    borderRadius: 4
+    borderRadius: radii.pill
   },
   confirmContent: {
     paddingBottom: spacing.lg
@@ -169,6 +78,16 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
     marginTop: spacing.xs,
     lineHeight: 20
   },
+  // Desktop's amber loss line, as plain text: what deleting throws away.
+  confirmLoss: {
+    color: colors.statusAmber
+  },
+  confirmDetail: {
+    fontSize: typography.metaSize,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    lineHeight: 16
+  },
   confirmButtons: {
     flexDirection: 'row',
     gap: spacing.sm
@@ -176,11 +95,11 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
   confirmBtn: {
     flex: 1,
     paddingVertical: spacing.sm + 2,
-    borderRadius: 10,
+    borderRadius: radii.control,
     alignItems: 'center'
   },
   confirmBtnCancel: {
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.sheetGroup
   },
   confirmBtnDestructive: {
     backgroundColor: colors.statusRed
