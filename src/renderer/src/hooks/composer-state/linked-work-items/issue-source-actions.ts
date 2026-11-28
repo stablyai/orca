@@ -45,7 +45,6 @@ import {
 } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import { getLinearIssueWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import '@/lib/workspace/creation/new-workspace'
 import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import { useAccountBackedIssueSelect } from './account-backed-issue-select'
 
