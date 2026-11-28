@@ -4,6 +4,7 @@ import { CircleX } from 'lucide-react-native'
 import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
+import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -11,6 +12,22 @@ import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 type TreeBot = { id: string; name: string }
+
+/** Spoken and searchable state word for states drawn only as an icon (running, failed, done). */
+export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Translate): string | null {
+  switch (state) {
+    case 'running':
+      return t('worktree.agentRowDisplay.working', 'Working')
+    case 'failed':
+      return t('worktree.agentRowDisplay.failed', 'Failed')
+    case 'done':
+      return t('worktree.agentRowDisplay.done', 'Done')
+    case 'unreachable':
+    case 'needs-you':
+    case 'asking-bot':
+      return null
+  }
+}
 
 function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
   switch (state) {
@@ -69,14 +86,19 @@ export function MobileBotWorkerRow({
           ? t('bots.chats.automationTerminal', 'Automation run · terminal')
           : null
   const line2 = [note, worker.branch].filter(Boolean).join(' · ')
+  const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
+  const resolvedSubtitle = subtitle ?? (line2 || undefined)
+  const stateWord = botWorkerStateWord(worker.state, t)
+  const accessibilityLabel = [title, resolvedSubtitle, stateWord, value].filter(Boolean).join(', ')
   return (
     <View style={nested ? styles.nested : undefined}>
       <ListRow
-        title={worker.title || t('bots.chats.untitledWorker', 'Worker')}
-        subtitle={subtitle ?? (line2 || undefined)}
+        title={title}
+        subtitle={resolvedSubtitle}
         subtitleLines={subtitle === undefined ? undefined : 1}
         leading={<WorkerIcon state={worker.state} />}
         value={value}
+        accessibilityLabel={accessibilityLabel}
         onPress={onOpen}
         onLongPress={onLongPress}
         disabled={!onOpen}

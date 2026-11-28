@@ -297,7 +297,13 @@ export function ListRow({
   )
   if (onPress === undefined) {
     return (
-      <View style={rowStyle} testID={testID}>
+      <View
+        style={rowStyle}
+        accessible={accessibilityLabel !== undefined ? true : undefined}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={disabled ? { disabled: true } : undefined}
+        testID={testID}
+      >
         {content}
       </View>
     )

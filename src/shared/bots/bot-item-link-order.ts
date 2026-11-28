@@ -35,12 +35,15 @@ function importance(row: BotItemLinkRow): number {
 
 /** An item's link rows most important first, each tier newest first (by its newest link). */
 export function botItemLinksByImportance(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
+  if (links.length === 0) {
+    return []
+  }
   const { rows, newestAt } = botItemLinkRowsWithRecency(links)
   // Ranked once, not per comparison: an item holds up to 1,000 links.
   const rank = new Map(rows.map((row) => [row.key, importance(row)]))
   const at = (row: BotItemLinkRow): number => newestAt.get(row.key) ?? -1
-  // Stable: rows from one link (a worker and its PR) keep the grouped order.
-  return rows.toSorted((a, b) => (rank.get(a.key) ?? 3) - (rank.get(b.key) ?? 3) || at(b) - at(a))
+  // Sort a fresh copy instead of toSorted for runtimes without it; JS sort is stable for grouped rows.
+  return [...rows].sort((a, b) => (rank.get(a.key) ?? 3) - (rank.get(b.key) ?? 3) || at(b) - at(a))
 }
 
 /** The list's order, but a worker that has finished goes last: with many links, the ones still

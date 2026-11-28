@@ -31,7 +31,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
+import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
 
 const ICON = 15
 
@@ -75,6 +75,26 @@ function gitHubTitle(row: BotItemGitHubRow, t: Translate): string {
       ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
       : t('bots.items.link.issue', 'Issue #{{number}}', { number: row.number }))
   )
+}
+
+function serverPrTitle(t: Translate): string {
+  return t('bots.items.link.serverPr', 'PR not shown for server work yet')
+}
+
+function automationTitle(
+  row: Extract<BotItemLinkRow, { kind: 'automation' }>,
+  t: Translate
+): string {
+  return row.name ?? t('bots.items.link.automation', 'Automation')
+}
+
+function automationStatusLine(
+  row: Extract<BotItemLinkRow, { kind: 'automation' }>,
+  t: Translate
+): string {
+  return row.active
+    ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
+    : t('bots.items.link.automationEnded', 'Ended')
 }
 
 function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
@@ -123,23 +143,28 @@ function CiMark({ row }: { row: BotItemGitHubRow }) {
   )
 }
 
-/** What a link says in the UI's language beyond its name, so a search for "failed" or "merged" finds it. */
+/** What a link says in the UI's language beyond its name, so searches match visible fallbacks and states. */
 export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): string {
-  if (row.kind === 'github') {
-    return [stateWord(row, t), checksWord(row.checks, t)].filter(Boolean).join('\n')
-  }
-  if (row.kind !== 'worker') {
-    return ''
-  }
-  switch (botItemWorkerState(row.link.state)) {
-    case 'running':
-      return t('agents.sections.working', 'Working')
-    case 'failed':
-      return t('worktree.agentRowDisplay.failed', 'Failed')
-    case 'done':
-      return t('worktree.agentRowDisplay.done', 'Done')
-    case 'unreachable':
-      return t('bots.chats.statusUnknown', 'Status unknown')
+  switch (row.kind) {
+    case 'github':
+      return [row.title ? null : gitHubTitle(row, t), stateWord(row, t), checksWord(row.checks, t)]
+        .filter(Boolean)
+        .join('\n')
+    case 'server-pr':
+      return serverPrTitle(t)
+    case 'automation':
+      return [row.name ? null : automationTitle(row, t), automationStatusLine(row, t)]
+        .filter(Boolean)
+        .join('\n')
+    case 'worker': {
+      const state = botItemWorkerState(row.link.state)
+      return state === 'unreachable'
+        ? t('bots.chats.statusUnknown', 'Status unknown')
+        : (botWorkerStateWord(state, t) ?? '')
+    }
+    case 'web':
+    case 'file':
+      return ''
   }
 }
 
@@ -198,7 +223,7 @@ export function MobileBotItemLinkRow({
     case 'server-pr':
       return (
         <ListRow
-          title={t('bots.items.link.serverPr', 'PR not shown for server work yet')}
+          title={serverPrTitle(t)}
           leading={<GitPullRequest size={ICON} color={colors.textMuted} />}
           disabled
         />
@@ -239,10 +264,8 @@ export function MobileBotItemLinkRow({
         />
       )
     case 'automation': {
-      const title = entry.name ?? t('bots.items.link.automation', 'Automation')
-      const line = entry.active
-        ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-        : t('bots.items.link.automationEnded', 'Ended')
+      const title = automationTitle(entry, t)
+      const line = automationStatusLine(entry, t)
       return (
         <ListRow
           title={title}

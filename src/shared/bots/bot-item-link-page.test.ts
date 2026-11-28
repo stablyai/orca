@@ -123,3 +123,30 @@ it('cuts the mobile preview after five ranked rows and preserves that order in f
     'pr:acme/app#42'
   ])
 })
+
+it('ranks empty and populated link lists when Array.prototype.toSorted is unavailable', () => {
+  const original = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted')
+  Object.defineProperty(Array.prototype, 'toSorted', {
+    value: undefined,
+    configurable: true,
+    writable: true
+  })
+  try {
+    expect(botItemLinksByImportance([])).toEqual([])
+    const links: BotItemLinkView[] = [
+      { ...worker(1), title: 'Finished', state: 'completed' },
+      { ...worker(2, 10), title: 'Broken', state: 'failed' },
+      { ...worker(3), title: 'Active', state: 'working' }
+    ]
+    expect(botItemLinksByImportance(links).map((row) => row.key)).toEqual([
+      'dispatch:ctx_3',
+      'dispatch:ctx_2',
+      'pr:acme/app#10',
+      'dispatch:ctx_1'
+    ])
+  } finally {
+    if (original) {
+      Object.defineProperty(Array.prototype, 'toSorted', original)
+    }
+  }
+})

@@ -71,11 +71,13 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   // Not on every render: a re-render must not undo the user's own scroll.
   useEffect(revealSelected, [props.selected, trackWidth, segmentValues])
 
-  // Equal shares that exactly fill the track while every label fits.
-  const equalShare = props.scrollWhenCrowded &&
-    trackWidth > 0 && {
-      minWidth: Math.floor((trackWidth - 2 * TRACK_INSET) / props.segments.length)
-    }
+  // Equal shares that fill the track while every label fits, never narrower than the 44 pt floor when largeTargets is on.
+  const equalShareWidth =
+    props.scrollWhenCrowded && trackWidth > 0
+      ? Math.floor((trackWidth - 2 * TRACK_INSET) / props.segments.length)
+      : 0
+  const minSegmentWidth = props.largeTargets ? Math.max(equalShareWidth, 44) : equalShareWidth
+  const segmentWidth = minSegmentWidth > 0 ? { minWidth: minSegmentWidth } : undefined
   const accessibilityRole = props.tabs ? 'tablist' : 'radiogroup'
   const segments = props.segments.map((segment) => {
     const active = segment.value === props.selected
@@ -112,7 +114,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           styles.segment,
           props.fill && !props.scrollWhenCrowded && styles.segmentFill,
           props.scrollWhenCrowded && styles.segmentCrowdable,
-          equalShare,
+          segmentWidth,
           props.largeTargets && styles.largeTarget,
           active && (props.onSheet ? styles.segmentActiveOnSheet : styles.segmentActive),
           pressed && !active && styles.segmentPressed
@@ -154,6 +156,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       // Fitting segments shouldn't rubber-band sideways on iOS.
       alwaysBounceHorizontal={false}
       showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
       style={[styles.scrollTrack, sheetStyle, props.style]}
       contentContainerStyle={styles.scrollContent}
       accessibilityRole={accessibilityRole}
@@ -209,7 +212,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   segmentFill: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.xs },
   segmentCrowdable: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.xs },
-  largeTarget: { minHeight: 44, minWidth: 44 },
+  largeTarget: { minHeight: 44 },
   // The inset sits on the content, so segments scroll out under the track's rounded edge.
   scrollTrack: { flexGrow: 0, backgroundColor: colors.bgBase, borderRadius: radii.control },
   scrollContent: { flexGrow: 1, alignItems: 'center', padding: TRACK_INSET },

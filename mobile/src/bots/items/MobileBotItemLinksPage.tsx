@@ -13,10 +13,10 @@ import {
   type MobileSegment
 } from '../../components/controls/MobileSegmentedControl'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   botItemLinkSearchWords,
@@ -49,7 +49,12 @@ export function MobileBotItemLinksPage({
     () => botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, t)),
     [rows, t]
   )
-  const activeFilter = index.counts[filter] ? filter : 'all'
+  const activeFilter: BotItemLinkFilter =
+    filter === 'all' || index.counts[filter] > 0 ? filter : 'all'
+  // Clear a vanished kind's stored selection so a later return does not jump back to it.
+  if (activeFilter !== filter) {
+    setFilter('all')
+  }
   const result = useMemo(
     () => botItemLinkSearch(index, query, activeFilter),
     [index, query, activeFilter]
@@ -66,7 +71,11 @@ export function MobileBotItemLinksPage({
       value: kind,
       label: labels[kind],
       accessibilityLabel: `${labels[kind]} ${result.counts[kind]}`,
-      trailing: <Text style={styles.count}>{result.counts[kind]}</Text>
+      trailing: (
+        <Text style={[styles.count, kind === activeFilter && styles.countActive]}>
+          {result.counts[kind]}
+        </Text>
+      )
     }))
   const scrollToStart = () => list.current?.scrollToOffset({ offset: 0, animated: false })
   return (
@@ -108,12 +117,14 @@ export function MobileBotItemLinksPage({
         ref={list}
         data={result.rows}
         keyExtractor={(row) => row.key}
-        style={styles.list}
+        style={result.rows.length > 0 ? styles.list : styles.emptyList}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={Separator}
-        ListEmptyComponent={<ListRow title={t('common.noMatch.title', 'No matches')} />}
+        ListEmptyComponent={
+          <Text style={styles.empty}>{t('common.noMatch.title', 'No matches')}</Text>
+        }
         renderItem={({ item }) => (
           <MobileBotItemLinkRow
             entry={item}
@@ -145,10 +156,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
   },
+  emptyList: { flexGrow: 0, flexShrink: 1, marginBottom: spacing.lg },
+  empty: {
+    fontSize: typography.bodySize,
+    color: colors.textMuted,
+    textAlign: 'center',
+    paddingVertical: spacing.xl
+  },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,
     marginLeft: LIST_LEADING_INSET
   },
-  count: { fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  count: { fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  countActive: { color: colors.textPrimary }
 }))
