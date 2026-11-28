@@ -1,6 +1,7 @@
 // When the chat-tree index checks a bot against a build from every record: never on a read, only while
 // the host is idle, one bot at a time, each at most every 15 min, sooner after a store or database swap.
-// One timer, armed for the next bot due; it fires no more often than bots fall due.
+// One timer, armed for the next bot due; it fires no more often than bots fall due. A check awaits its
+// walk off the main thread, and the next waits for it to finish.
 
 /** A full check of one bot, at most this often, and only while the host is idle. */
 const FULL_CHECK_INTERVAL_MS = 15 * 60_000
@@ -14,8 +15,8 @@ export type BotChatTreeFullCheckDeps = {
   /** Whether the host is quiet (nothing streaming); absent, no check ever runs on its own. */
   idle?: () => boolean
   now: () => number
-  /** Runs one bot's check; returns how long it took. */
-  verify: (botId: string) => number
+  /** Runs one bot's check; resolves to how long it took. */
+  verify: (botId: string) => Promise<number>
 }
 
 export class BotChatTreeFullChecks {
@@ -23,6 +24,8 @@ export class BotChatTreeFullChecks {
   /** One timer, for the next bot due; none while nothing is. */
   private timer: { at: number; handle: ReturnType<typeof setTimeout> } | null = null
   private lastChangeAt = 0
+  private checking = false
+  private disposed = false
 
   constructor(private readonly deps: BotChatTreeFullCheckDeps) {}
 
@@ -76,7 +79,13 @@ export class BotChatTreeFullChecks {
 
   private arm(): void {
     const at = this.nextAt()
-    if (at === null || !this.deps.idle || (this.timer && this.timer.at <= at)) {
+    if (
+      this.disposed ||
+      this.checking ||
+      at === null ||
+      !this.deps.idle ||
+      (this.timer && this.timer.at <= at)
+    ) {
       return
     }
     if (this.timer) {
@@ -110,13 +119,29 @@ export class BotChatTreeFullChecks {
         due = candidate
       }
     }
-    if (due) {
-      this.checked(due[0], this.deps.verify(due[0]))
+    if (!due) {
+      this.arm()
+      return
     }
-    this.arm()
+    const botId = due[0]
+    this.checking = true
+    this.deps
+      .verify(botId)
+      // A check that failed (its walk, say) waits as long as one that ran over its budget.
+      .catch((error: unknown) => {
+        console.warn(`[bots] chat-tree full check of ${botId} failed`, error)
+        return FULL_CHECK_BUDGET_MS + 1
+      })
+      .then((ms) => {
+        this.checking = false
+        this.checked(botId, ms)
+        this.arm()
+      })
+      .catch(() => {})
   }
 
   dispose(): void {
+    this.disposed = true
     if (this.timer) {
       clearTimeout(this.timer.handle)
       this.timer = null

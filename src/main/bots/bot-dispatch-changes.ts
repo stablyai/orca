@@ -9,6 +9,9 @@ export type BotDispatchChangesDeps = {
   db: () => OrchestrationDb
   /** Each kept bot's placement. */
   placements: () => Iterable<readonly [botId: string, placement: BotDispatchPlacement]>
+  /** These Dispatches changed, in the order they did; heard before they are read and applied, so a
+   *  base still being walked can re-apply them once its walk lands. */
+  taken?: (dispatchIds: readonly string[]) => void
   /** These bots' placements took a change (their bots hear of it); `unplaced`, the Dispatches that fit
    *  no kept bot (an unread bot may own them). */
   applied: (botIds: ReadonlySet<string>, unplaced: readonly string[]) => void
@@ -47,6 +50,7 @@ export class BotDispatchChanges {
       this.deps.removed()
       return
     }
+    this.deps.taken?.(ids)
     const db = this.deps.db()
     let links: DispatchCreatorLink[]
     try {

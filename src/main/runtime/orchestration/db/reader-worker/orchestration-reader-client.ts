@@ -12,6 +12,7 @@ import type {
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { readDispatchLinkWalk } from '../dispatch-context/dispatch-link-walk'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -41,7 +42,8 @@ const IN_PLACE: {
   ) => OrchestrationReads[K]['value']
 } = {
   connectorWorkerCandidates: (connection, args) =>
-    readConnectorWorkerCandidates(connection, args.sessionIds, args.now)
+    readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
+  dispatchLinkWalk: (connection, args) => readDispatchLinkWalk(connection, args.creators)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

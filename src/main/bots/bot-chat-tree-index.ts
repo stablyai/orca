@@ -1,7 +1,7 @@
 // Each bot's chats-tree base, kept between reads and changed in place from the record store's commits
 // and the orchestration database's Dispatch changes, so a read costs that bot's chats, not every record
 // on the host. It also names the bot each change concerns, for per-bot `botsChanged` notices.
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+// A rebuild walks the bot's Dispatch history on the orchestration reader thread (bot-chat-tree-rebuilds).
 import { structuredAgentSessionIdOfTab } from '../../shared/agent-session/view/structured-agent-session-tab'
 import type { Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
@@ -18,13 +18,13 @@ import {
   type BotChatBaseBuild,
   type BotChatInputs
 } from './bot-chat-tree-base'
+import { BotChatTreeRebuilds, type DispatchWalkReader } from './bot-chat-tree-rebuilds'
 import { BotChatTreeFullChecks } from './bot-chat-tree-full-checks'
 import {
-  botChatTreeRecordShowsNew,
-  botChatTreeTabsMoved,
+  botChatTreeRecordsTouched,
   botChatTreeStampsMissed,
+  buildBotChatTreeEntry,
   indexBotChatTreeCreators,
-  newBotChatTreeEntry,
   refreshBotChatTreeSessions,
   type BotChatTreeEntry
 } from './bot-chat-tree-entry'
@@ -42,6 +42,8 @@ export type BotChatTreeIndexDeps = {
   /** Whether the host is quiet (nothing streaming), so a full check can run. */
   idle?: () => boolean
   now?: () => number
+  /** Walks a bot's Dispatch history off this thread; the process's orchestration reader by default. */
+  walkReader?: () => DispatchWalkReader
 }
 
 export class BotChatTreeIndex {
@@ -51,10 +53,13 @@ export class BotChatTreeIndex {
   )
   private readonly fullChecks: BotChatTreeFullChecks
   private db: OrchestrationDb | null = null
+  private readonly rebuilds: BotChatTreeRebuilds
+  private disposed = false
   private readonly dispatchChanges = new BotDispatchChanges({
     db: () => this.deps.db(),
     placements: () =>
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
+    taken: (dispatchIds) => this.rebuilds.taken(dispatchIds),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -66,7 +71,17 @@ export class BotChatTreeIndex {
     this.fullChecks = new BotChatTreeFullChecks({
       ...(deps.idle ? { idle: deps.idle } : {}),
       now: () => deps.now?.() ?? Date.now(),
-      verify: (botId) => this.verify(botId).ms
+      verify: async (botId) => (await this.verify(botId)).ms
+    })
+    this.rebuilds = new BotChatTreeRebuilds({
+      ...deps,
+      build: (bot, inputs, reader) =>
+        buildBotChatTreeEntry(this.context(), bot, inputs, reader, this.records),
+      kept: (botId) => this.entries.get(botId),
+      keep: (botId, entry) => {
+        this.entries.set(botId, entry)
+        this.fullChecks.track(botId)
+      }
     })
   }
 
@@ -76,8 +91,22 @@ export class BotChatTreeIndex {
   }
 
   /** The bot's base, brought up to date; built from its home's records only. */
-  base(bot: Bot, inputs = this.deps.inputs(bot)): BotChatBaseBuild {
-    const reader = this.deps.records()
+  async base(bot: Bot, inputs = this.deps.inputs(bot)): Promise<BotChatBaseBuild> {
+    const kept = this.keptBase(bot, inputs, this.deps.records())
+    if (kept) {
+      return kept
+    }
+    const rebuilt = await this.rebuilds.read(bot, inputs, this.deps.records())
+    // Record changes heard while the walk ran are taken in place; one that moved chats waits a read.
+    return (!this.disposed && this.keptBase(bot, inputs, this.deps.records())) || rebuilt
+  }
+
+  /** The kept base, records it heard of taken in place; null when it must rebuild (and is marked to). */
+  private keptBase(
+    bot: Bot,
+    inputs: BotChatInputs,
+    reader: AgentSessionRecordReader | null
+  ): BotChatBaseBuild | null {
     const followed = this.records.follow(reader)
     if (followed === 'seeded') {
       this.swapped()
@@ -96,57 +125,28 @@ export class BotChatTreeIndex {
     this.prune()
     const entry = this.entries.get(bot.id)
     if (!entry || entry.full || entry.build.inputsKey !== botChatInputsKey(inputs)) {
-      return this.rebuild(bot, inputs, reader).build
+      return null
     }
     const started = performance.now()
     const missed = reader ? this.cheapCheck(entry, reader) : null
     this.drift.cheapCheckMs += performance.now() - started
     if (missed) {
       this.noteDrift(bot.id, missed)
-      return this.rebuild(bot, inputs, reader).build
     }
     if (
-      reader &&
-      entry.dirtySessions.size > 0 &&
-      !refreshBotChatTreeSessions(this.context(), bot, entry, reader, this.records)
+      missed ||
+      (reader &&
+        entry.dirtySessions.size > 0 &&
+        !refreshBotChatTreeSessions(this.context(), bot, entry, reader, this.records))
     ) {
-      return this.rebuild(bot, inputs, reader).build
+      entry.full = true
+      return null
     }
     return entry.build
   }
 
-  private rebuild(bot: Bot, inputs: BotChatInputs, reader: AgentSessionRecordReader | null) {
-    const records = this.homeRecords(bot, reader)
-    const entry = newBotChatTreeEntry(
-      buildBotChatBase(this.context(), reader, inputs, records),
-      records,
-      reader,
-      this.records
-    )
-    this.entries.set(bot.id, entry)
-    this.fullChecks.track(bot.id)
-    return entry
-  }
-
   private context() {
     return { db: this.deps.db(), backgroundRuns: this.deps.backgroundRuns }
-  }
-
-  private homeRecords(
-    bot: Bot,
-    reader: AgentSessionRecordReader | null
-  ): AgentSessionConversationView[] {
-    if (!reader) {
-      return []
-    }
-    if (!this.records.following) {
-      // A reader that can't say its commits is read whole, as before the index.
-      return reader.listRecords()
-    }
-    return [...this.records.idsIn(folderWorkspaceKey(bot.folderWorkspaceId))].flatMap((id) => {
-      const record = reader.getRecord(id)
-      return record ? [record] : []
-    })
   }
 
   /** O(the bot's chats): no commit went unheard by the store's own counts, and each home record is the
@@ -177,8 +177,9 @@ export class BotChatTreeIndex {
     this.fullChecks.dueAll()
   }
 
+  /** Every kept base rebuilds; so does one still being walked, once it lands. */
   private markAllFull(): void {
-    for (const entry of this.entries.values()) {
+    for (const entry of [...this.entries.values(), ...this.rebuilds.entries().values()]) {
       entry.full = true
     }
   }
@@ -196,32 +197,18 @@ export class BotChatTreeIndex {
 
   /** The store committed these records: each bot whose home they were or are in hears of it. */
   private recordsChanged(changes: readonly RecordWorkspaceChange[], tabsChanged: boolean): void {
-    const reader = this.deps.records()
-    // A tab commit names no session: only the bots whose kept chats' tabs closed or reopened hear it.
-    const touched = new Set(tabsChanged ? botChatTreeTabsMoved(this.entries, reader) : [])
-    const botOfHome = this.botOfHomeMap()
-    for (const { sessionId, before, after } of changes) {
-      for (const workspace of new Set([before, after])) {
-        const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
-        const entry = botId ? this.entries.get(botId) : undefined
-        if (!botId) {
-          continue
-        }
-        if (entry && before !== after) {
-          entry.full = true
-        } else if (
-          entry &&
-          reader &&
-          !botChatTreeRecordShowsNew(entry, sessionId, reader, this.records)
-        ) {
-          // A lease renewal or another write no chat row shows.
-          continue
-        } else {
-          entry?.dirtySessions.add(sessionId)
-        }
-        touched.add(botId)
-      }
+    const bases = {
+      kept: this.entries,
+      walking: this.rebuilds.entries(),
+      botOfHome: this.botOfHomeMap()
     }
+    const touched = botChatTreeRecordsTouched(
+      changes,
+      tabsChanged,
+      bases,
+      this.deps.records(),
+      this.records
+    )
     if (touched.size > 0) {
       this.tell({ botIds: [...touched], kinds: ['chats'] })
     }
@@ -235,6 +222,7 @@ export class BotChatTreeIndex {
 
   /** Dispatches were deleted (an orchestration reset): every base rebuilds, and every bot hears. */
   private dispatchesRemoved(): void {
+    this.rebuilds.removed()
     this.markAllFull()
     this.tell({ kinds: ['workers'] })
   }
@@ -299,19 +287,16 @@ export class BotChatTreeIndex {
     return null
   }
 
-  /** Reads never-read bots' bases once from their homes' records. False when one can't be read, or
-   *  before the record store opens (a base would read no chats and hide every owner). */
+  /** Whether every bot's base is kept. A never-read bot's is read in the background (its walk runs off
+   *  this thread), so until it lands this is false and the caller tells every bot, as when one can't be
+   *  read; false too before the record store opens (a base would read no chats and hide every owner). */
   readEveryBot(): boolean {
-    if (!this.deps.records()) {
-      return false
-    }
-    try {
-      this.deps.bots().forEach((bot) => this.entries.get(bot.id) ?? this.base(bot))
-      return true
-    } catch (error) {
-      console.warn("[bots] could not read a bot's chats", error)
-      return false
-    }
+    const unread = this.deps.records()
+      ? this.deps.bots().filter((bot) => !this.entries.has(bot.id))
+      : null
+    // A failed walk is logged where it fails, once per backoff step.
+    unread?.forEach((bot) => void this.base(bot).catch(() => {}))
+    return unread?.length === 0
   }
 
   /** Look around or Tidy-up marked a run: which chats are runs, not chats, may have changed. */
@@ -319,32 +304,47 @@ export class BotChatTreeIndex {
     this.markAllFull()
   }
 
-  /** The bot's base against one built from every record on the host. Drift replaces the base. */
-  verify(botId: string): { drift: boolean; ms: number } {
+  /** The bot's base against one built from every record on the host. Drift replaces the base. Both
+   *  walks run off this thread, and `ms` is this thread's time only; a kept base that took a change
+   *  while the full walk ran may differ from it for that alone, so such a check gives no verdict. */
+  async verify(botId: string): Promise<{ drift: boolean; ms: number }> {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
     if (!bot) {
       return { drift: false, ms: 0 }
     }
-    const started = performance.now()
     const inputs = this.deps.inputs(bot)
-    const kept = this.base(bot, inputs)
+    const kept = await this.base(bot, inputs)
+    let started = performance.now()
+    const before = comparableBotChatBase(kept)
+    const db = this.deps.db()
     const reader = this.deps.records()
     const full = buildBotChatBase(this.context(), reader, inputs, reader?.listRecords() ?? [])
-    const drift = comparableBotChatBase(kept) !== comparableBotChatBase(full)
+    const walk = this.rebuilds.walk(db, full.placement)
+    let ms = performance.now() - started
+    const levels = await walk
+    started = performance.now()
     const entry = this.entries.get(botId)
+    const after = comparableBotChatBase(kept)
+    if (this.disposed || after !== before || entry?.build !== kept || this.deps.db() !== db) {
+      return { drift: false, ms: ms + performance.now() - started }
+    }
+    full.placement.placeLevels(levels)
+    const drift = after !== comparableBotChatBase(full)
     if (drift && entry) {
       this.noteDrift(botId, 'full check')
       entry.full = true
       // No read is waiting on a full check: the bot's readers must hear to see the corrected base.
       this.tell({ botIds: [botId], kinds: ['chats', 'workers'] })
     }
-    const ms = performance.now() - started
+    ms += performance.now() - started
     this.drift.fullChecks += 1
     this.drift.fullCheckMs += ms
     return { drift, ms }
   }
 
   dispose(): void {
+    this.disposed = true
+    this.rebuilds.dispose()
     this.records.stop()
     this.fullChecks.dispose()
     this.entries.clear()

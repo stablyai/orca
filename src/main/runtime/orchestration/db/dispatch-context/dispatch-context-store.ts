@@ -14,16 +14,13 @@ import {
 } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import { assertTakesNewWork } from '../worker-terminal/worker-terminal-transfer'
-import {
-  DISPATCH_LINK_COLUMNS,
-  DISPATCH_LINK_JOINS,
-  REMOTE_DISPATCH_LINK_COLUMNS,
-  REMOTE_DISPATCH_LINK_JOINS,
-  dispatchLinkRows,
-  type DispatchCreatorLink
-} from './dispatch-links-by-id'
+import type { DispatchCreatorLink } from './dispatch-links-by-id'
+import { readDispatchLinksCreatedByAny } from './dispatch-link-walk'
 import { retireRemotePlacement } from '../remote-owned/remote-placement-hold'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+
+// Lives with the walk the orchestration reader thread runs; kept here for this store's callers.
+export { DISPATCH_LINKS_CREATED_BY_ANY_SQL } from './dispatch-link-walk'
 
 export function createDispatchContext(
   this: OrchestrationDb,
@@ -222,38 +219,15 @@ export function listDispatchesCreatedByAny(
   )
 }
 
-// UNION ALL avoids 4 temp B-tree sorts across all joined columns; pane branches skip rows already matched by session.
-export const DISPATCH_LINKS_CREATED_BY_ANY_SQL = `
-  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
-  WHERE d.creator_orca_session_id IN (SELECT value FROM json_each(?1))
-  UNION ALL
-  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
-  WHERE d.creator_pane_key IN (SELECT value FROM json_each(?2))
-    AND (d.creator_orca_session_id IS NULL OR d.creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
-  UNION ALL
-  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
-  WHERE rd.creator_orca_session_id IN (SELECT value FROM json_each(?1))
-  UNION ALL
-  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
-  WHERE rd.creator_pane_key IN (SELECT value FROM json_each(?2))
-    AND (rd.creator_orca_session_id IS NULL OR rd.creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))`
-
 /** Every Dispatch these chats or panes created, of any age, here or on a paired server that runs it
- *  as its own, with only the columns that place it. */
+ *  as its own, with only the columns that place it, each once. */
 export function listDispatchLinksCreatedByAny(
   this: OrchestrationDb,
   creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
 ): DispatchCreatorLink[] {
-  if (creators.orcaSessionIds.length === 0 && creators.paneKeys.length === 0) {
-    return []
-  }
-  const links = dispatchLinkRows(
-    this.db
-      .prepare(DISPATCH_LINKS_CREATED_BY_ANY_SQL)
-      .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys))
-  )
+  // Each Dispatch once: the walk dedupes by id itself, but this store's callers expect distinct rows.
   const seen = new Set<string>()
-  return links.filter((link) => {
+  return readDispatchLinksCreatedByAny(this, creators).filter((link) => {
     if (seen.has(link.id)) {
       return false
     }

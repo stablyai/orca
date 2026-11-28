@@ -4,11 +4,14 @@ import type { AgentSessionConversationView } from '../../shared/agent-session/li
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabClosedCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotHomeRecords } from './bot-home-records'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
 import {
   botChatBaseChat,
+  buildBotChatBase,
   type BotChatBaseBuild,
-  type BotChatBaseContext
+  type BotChatBaseContext,
+  type BotChatInputs
 } from './bot-chat-tree-base'
 
 /** What of a record its chat row shows; a commit that leaves this as it was (a lease renewal, say)
@@ -176,4 +179,72 @@ export function botChatTreeStampsMissed(
     }
   }
   return false
+}
+
+/** A new entry built from the bot's home records only; its placement holds nothing until a walk lands. */
+export function buildBotChatTreeEntry(
+  ctx: BotChatBaseContext,
+  bot: Bot,
+  inputs: BotChatInputs,
+  reader: AgentSessionRecordReader | null,
+  home: BotHomeRecords
+): BotChatTreeEntry {
+  // A reader that can't say its commits is read whole, as before the index.
+  const records = !reader
+    ? []
+    : !home.following
+      ? reader.listRecords()
+      : [...home.idsIn(folderWorkspaceKey(bot.folderWorkspaceId))].flatMap((id) => {
+          const record = reader.getRecord(id)
+          return record ? [record] : []
+        })
+  return newBotChatTreeEntry(buildBotChatBase(ctx, reader, inputs, records), records, reader, home)
+}
+
+/** A record commit: the bots it touches, each base it concerns (kept, or still being walked) marked to
+ *  read the record again or, when it moved homes, to rebuild. */
+export function botChatTreeRecordsTouched(
+  changes: readonly RecordWorkspaceChange[],
+  tabsChanged: boolean,
+  bases: {
+    kept: ReadonlyMap<string, BotChatTreeEntry>
+    walking: ReadonlyMap<string, BotChatTreeEntry>
+    botOfHome: ReadonlyMap<string, string>
+  },
+  reader: AgentSessionRecordReader | null,
+  home: Pick<BotHomeRecords, 'stampOf'>
+): Set<string> {
+  const { kept, walking, botOfHome } = bases
+  // A tab commit names no session: only the bots whose kept chats' tabs closed or reopened hear it.
+  const touched = new Set(
+    tabsChanged
+      ? [...botChatTreeTabsMoved(kept, reader), ...botChatTreeTabsMoved(walking, reader)]
+      : []
+  )
+  for (const { sessionId, before, after } of changes) {
+    for (const workspace of new Set([before, after])) {
+      const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
+      if (!botId) {
+        continue
+      }
+      // A base still being walked takes it too, and reads it again once kept.
+      const pending = walking.get(botId)
+      if (pending && before !== after) {
+        pending.full = true
+      } else {
+        pending?.dirtySessions.add(sessionId)
+      }
+      const entry = kept.get(botId)
+      if (entry && before !== after) {
+        entry.full = true
+      } else if (entry && reader && !botChatTreeRecordShowsNew(entry, sessionId, reader, home)) {
+        // A lease renewal or another write no chat row shows.
+        continue
+      } else {
+        entry?.dirtySessions.add(sessionId)
+      }
+      touched.add(botId)
+    }
+  }
+  return touched
 }

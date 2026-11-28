@@ -196,7 +196,8 @@ function botChatBaseChatOfRow(
   }
 }
 
-/** Builds a bot's base from the records in its home; the full build passes every record. */
+/** Builds a bot's base from the records in its home; the full build passes every record. Its placement
+ *  holds no Dispatch until the levels of a walk on the orchestration reader thread are placed in it. */
 export function buildBotChatBase(
   ctx: BotChatBaseContext,
   store: AgentSessionRecordReader | null,
@@ -301,7 +302,7 @@ export function buildBotChatBase(
       ...sessionByPaneKey.keys(),
       ...inputs.runs.flatMap((run) => (run.terminalPaneKey ? [run.terminalPaneKey] : []))
     ]
-  }).walk(ctx.db)
+  })
   return {
     inputsKey: botChatInputsKey(inputs),
     chats,

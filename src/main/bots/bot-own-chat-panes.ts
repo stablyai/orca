@@ -3,6 +3,7 @@
 // reading its chats tree.
 import type { BotRowLineChat } from '../../shared/bots/bot-row-line'
 import { buildBotChatBase, readBotChatInputs } from './bot-chat-tree-base'
+import { walkedBotChatBase } from './bot-chat-tree-rebuilds'
 import type { BotChatTreeHost } from './bot-chat-tree-host'
 import { isBotOwnChat } from './bot-own-chat'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
@@ -27,12 +28,16 @@ export async function readBotOwnChatPanes(
     }
     const inputs = readBotChatInputs(host, bot)
     const build = host.index
-      ? host.index.base(bot, inputs)
-      : buildBotChatBase(
-          { db, backgroundRuns: host.backgroundRuns },
-          store,
-          inputs,
-          store.listRecords()
+      ? await host.index.base(bot, inputs)
+      : await walkedBotChatBase(
+          buildBotChatBase(
+            { db, backgroundRuns: host.backgroundRuns },
+            store,
+            inputs,
+            store.listRecords()
+          ),
+          db,
+          host.walkReader
         )
     const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
     const sides = [...build.chats.values()].flatMap((chat) => {

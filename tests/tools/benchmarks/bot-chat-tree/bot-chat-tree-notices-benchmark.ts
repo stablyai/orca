@@ -20,6 +20,9 @@ import { createBotChatTreeIndex } from '../../../../src/main/bots/bot-chat-tree-
 import type { BotChangeScope } from '../../../../src/shared/bots/bot-change-scope'
 import { BotLookAroundStore } from '../../../../src/main/bots/bot-look-around-store'
 import { makeTestBot } from '../../../../src/main/bots/bot.test-fixture'
+import { OrchestrationReaderClient } from '../../../../src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { handleOrchestrationRead } from '../../../../src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry'
+import { inProcessWorker } from '../../../../src/main/worker-threads/in-process-worker.test-fixture'
 
 const BOTS = Number(process.env.BENCH_BOTS ?? 20)
 const CHATS = Number(process.env.BENCH_CHATS ?? 500)
@@ -86,7 +89,10 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
   const seedMs = performance.now() - seedStarted
 
   const notices: Notice[] = []
+  // The reader thread's handler in process: walks leave main's connection, as on a host.
+  const walkReader = new OrchestrationReaderClient(inProcessWorker(handleOrchestrationRead).factory)
   const base: BotChatTreeHost = {
+    walkReader,
     bots: () => bots,
     externalConversations: () => [],
     chatTabs: async () => [],
@@ -106,7 +112,8 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
         db: () => db,
         backgroundRuns: base.backgroundRuns,
         inputs: (bot) => readBotChatInputs(base, bot),
-        changed: (scope) => notices.push(scope)
+        changed: (scope) => notices.push(scope),
+        walkReader: () => walkReader
       })
     : null
   if (index) {
@@ -189,7 +196,7 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
     results[name] = sorted[Math.floor(sorted.length / 2)]!
   }
   // The full check against every record, as an idle host runs it per bot at most every 15 min.
-  const fullCheck = index ? index.verify(bots[0]!.id) : null
+  const fullCheck = index ? await index.verify(bots[0]!.id) : null
   const report = {
     build: index ? 'after' : 'before',
     bots: BOTS,

@@ -3,70 +3,66 @@ import {
   botChatTreeDispatchIds,
   type BotChatTreeDispatch
 } from '../../shared/bots/bot-chat-tree-model'
+import {
+  DispatchLinkFrontier,
+  WORKER_CHAIN_MAX_DEPTH,
+  walkDispatchLinks,
+  type DispatchLinkCreators
+} from '../runtime/orchestration/db/dispatch-context/dispatch-link-walk'
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
-/** How deep a worker's own workers are followed back to the chat that started the first. */
-const WORKER_CHAIN_MAX_DEPTH = 8
-
-type Creators = { orcaSessionIds: string[]; paneKeys: string[] }
+/** A walk's Dispatches by the depth each was first reached at, as the orchestration reader returns them. */
+export type DispatchLinkLevels = readonly (readonly DispatchCreatorLink[])[]
 
 /** Every Dispatch the bot's chats started, and the ones their workers started in turn, each with its
- *  chat; kept so a changed or new Dispatch updates it in place instead of a walk of the whole history. */
+ *  chat; kept so a changed or new Dispatch updates it in place instead of a walk of the whole history.
+ *  The history walk itself runs on the orchestration reader thread; this places the levels it returns. */
 export class BotDispatchPlacement {
   private readonly found = new Map<string, { dispatch: BotChatTreeDispatch; depth: number }>()
   // A worker's own session or pane, by the chat its first ancestor credits, and its depth.
-  private readonly workerSessions = new Map<string, { chatId: string | null; depth: number }>()
-  private readonly workerPanes = new Map<string, { chatId: string | null; depth: number }>()
+  private readonly frontier = new DispatchLinkFrontier<string | null>()
   private readonly creatorSessions: ReadonlySet<string>
   private readonly creatorPanes: ReadonlySet<string>
 
   constructor(
     private readonly chatOfSession: (sessionId: string) => string | null,
     private readonly chatOfPaneKey: (paneKey: string) => string | null,
-    creators: Creators
+    creators: DispatchLinkCreators
   ) {
     this.creatorSessions = new Set(creators.orcaSessionIds)
     this.creatorPanes = new Set(creators.paneKeys)
   }
 
-  /** Walks the history from the bot's chats, breadth first, as deep as a worker chain is followed. */
-  walk(db: OrchestrationDb): this {
-    this.walkFrom(
-      db,
-      { orcaSessionIds: [...this.creatorSessions], paneKeys: [...this.creatorPanes] },
-      0
-    )
+  /** The bot's chats' sessions and panes, where a walk of its history starts. */
+  creators(): DispatchLinkCreators {
+    return { orcaSessionIds: [...this.creatorSessions], paneKeys: [...this.creatorPanes] }
+  }
+
+  /** Places a walk of the history from `creators()`, as the reader thread found it level by level. */
+  placeLevels(levels: DispatchLinkLevels): this {
+    this.follow(this.creators(), 0, (_level, depth) => levels[depth] ?? [])
     return this
   }
 
-  private walkFrom(db: OrchestrationDb, creators: Creators, fromDepth: number): void {
-    let frontier = creators
-    for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
-      const next: Creators = { orcaSessionIds: [], paneKeys: [] }
-      for (const link of db.listDispatchLinksCreatedByAny(frontier)) {
-        if (this.found.has(link.id)) {
-          continue
-        }
-        this.place(link, depth, this.creditedChat(link, depth), next)
-      }
-      if (next.orcaSessionIds.length === 0 && next.paneKeys.length === 0) {
-        break
-      }
-      frontier = next
-    }
+  /** Walks the history on this thread; for tests and benchmarks that compare against the reader's walk. */
+  walk(db: OrchestrationDb): this {
+    this.follow(this.creators(), 0, (level) => db.listDispatchLinksCreatedByAny(level))
+    return this
   }
 
-  private place(link: DispatchCreatorLink, depth: number, chatId: string | null, next: Creators) {
-    this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
-    if (link.assigneeOrcaSessionId && !this.workerSessions.has(link.assigneeOrcaSessionId)) {
-      this.workerSessions.set(link.assigneeOrcaSessionId, { chatId, depth: depth + 1 })
-      next.orcaSessionIds.push(link.assigneeOrcaSessionId)
-    }
-    if (link.assigneePaneKey && !this.workerPanes.has(link.assigneePaneKey)) {
-      this.workerPanes.set(link.assigneePaneKey, { chatId, depth: depth + 1 })
-      next.paneKeys.push(link.assigneePaneKey)
-    }
+  private follow(
+    creators: DispatchLinkCreators,
+    fromDepth: number,
+    read: (level: DispatchLinkCreators, depth: number) => readonly DispatchCreatorLink[]
+  ): void {
+    walkDispatchLinks(this.frontier, creators, fromDepth, {
+      read,
+      credit: (link, depth) => this.creditedChat(link, depth),
+      reached: (link, depth, chatId) => {
+        this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
+      }
+    })
   }
 
   private creditedChat(link: DispatchCreatorLink, depth: number): string | null {
@@ -77,8 +73,8 @@ export class BotDispatchPlacement {
       )
     }
     return (
-      (session ? this.workerSessions.get(session)?.chatId : undefined) ??
-      (pane ? this.workerPanes.get(pane)?.chatId : undefined) ??
+      (session ? this.frontier.sessions.get(session)?.credit : undefined) ??
+      (pane ? this.frontier.panes.get(pane)?.credit : undefined) ??
       null
     )
   }
@@ -90,8 +86,8 @@ export class BotDispatchPlacement {
       return 0
     }
     const worker =
-      (session ? this.workerSessions.get(session) : undefined) ??
-      (pane ? this.workerPanes.get(pane) : undefined)
+      (session ? this.frontier.sessions.get(session) : undefined) ??
+      (pane ? this.frontier.panes.get(pane) : undefined)
     return worker && worker.depth < WORKER_CHAIN_MAX_DEPTH ? worker.depth : null
   }
 
@@ -109,10 +105,12 @@ export class BotDispatchPlacement {
       return 'none'
     }
     const chatId = known ? known.dispatch.chatId : this.creditedChat(link, depth)
-    const next: Creators = { orcaSessionIds: [], paneKeys: [] }
-    this.place(link, depth, chatId, next)
+    const next: DispatchLinkCreators = { orcaSessionIds: [], paneKeys: [] }
+    this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
+    this.frontier.reach(link, depth, chatId, next)
+    // A new worker's own Dispatches: a frontier of one or two keys, read here by the creator index.
     if (next.orcaSessionIds.length > 0 || next.paneKeys.length > 0) {
-      this.walkFrom(db, next, depth + 1)
+      this.follow(next, depth + 1, (level) => db.listDispatchLinksCreatedByAny(level))
       return 'changed'
     }
     const placed = this.found.get(link.id)?.dispatch
@@ -126,8 +124,8 @@ export class BotDispatchPlacement {
   /** Every session and pane whose Dispatches are the bot's: its chats' and its workers'. */
   creatorKeys(): { sessions: string[]; panes: string[] } {
     return {
-      sessions: [...this.creatorSessions, ...this.workerSessions.keys()],
-      panes: [...this.creatorPanes, ...this.workerPanes.keys()]
+      sessions: [...this.creatorSessions, ...this.frontier.sessions.keys()],
+      panes: [...this.creatorPanes, ...this.frontier.panes.keys()]
     }
   }
 
@@ -166,7 +164,7 @@ export function botDispatches(
   db: OrchestrationDb,
   chatOfSession: (sessionId: string) => string | null,
   chatOfPaneKey: (paneKey: string) => string | null,
-  creators: Creators
+  creators: DispatchLinkCreators
 ): BotChatTreeDispatch[] {
   return new BotDispatchPlacement(chatOfSession, chatOfPaneKey, creators).walk(db).dispatches()
 }

@@ -17,6 +17,7 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotBackgroundRuns } from './bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
+import { walkedBotChatBase, type DispatchWalkReader } from './bot-chat-tree-rebuilds'
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
@@ -43,6 +44,8 @@ export type BotChatTreeHost = BotActivityHost & {
   agentListVerdicts?: () => Readonly<Record<string, AgentListVerdict>> | undefined
   /** Keeps each bot's base between reads; without it, every read scans every record on the host. */
   index?: Pick<BotChatTreeIndex, 'base'>
+  /** Walks a base's Dispatches when there is no index; the process's orchestration reader by default. */
+  walkReader?: DispatchWalkReader
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
@@ -91,12 +94,16 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   const inputs = readBotChatInputs(host, bot)
   // The index keeps the base between reads; without one, a read builds it from every record.
   const build = host.index
-    ? host.index.base(bot, inputs)
-    : buildBotChatBase(
-        { db: host.db(), backgroundRuns: host.backgroundRuns },
-        store,
-        inputs,
-        store?.listRecords() ?? []
+    ? await host.index.base(bot, inputs)
+    : await walkedBotChatBase(
+        buildBotChatBase(
+          { db: host.db(), backgroundRuns: host.backgroundRuns },
+          store,
+          inputs,
+          store?.listRecords() ?? []
+        ),
+        host.db(),
+        host.walkReader
       )
   return { store, inputs, build }
 }
