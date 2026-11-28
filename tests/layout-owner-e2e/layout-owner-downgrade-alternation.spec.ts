@@ -93,8 +93,14 @@ test('a switch-on profile opens in the last release, and survives alternating bu
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
 
   const session = createRestartSession(testInfo)
-  const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
-  void _unused
+  // The release must run as shipped: a release that reads the startup setting would otherwise take main's path too.
+  const {
+    ELECTRON_RUN_AS_NODE: _unused,
+    ORCA_LAYOUT_OWNER: _desktopOwner,
+    ORCA_SERVER_LAYOUT_OWNER: _serverOwner,
+    ...cleanEnv
+  } = process.env
+  void [_unused, _desktopOwner, _serverOwner]
   const releaseIsolation = createElectronHomeIsolation({
     inheritedEnv: cleanEnv,
     launchEnv: {},

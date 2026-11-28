@@ -1,12 +1,20 @@
-// A restored terminal starts at its last known size, not a default, before any window attaches and resizes it.
-// Warm: the daemon keeps a full-screen-style program running; nothing may resize it while main starts alone.
+// A restored terminal starts at its last known size, not a default, when main restores it with no window at all.
+// Warm: the daemon keeps a full-screen-style program running; a windowless main must not resize it.
 // Cold: the daemon and its history are gone; the pane's new shell must start at the grid main saved for it.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { _electron as electron, type ElectronApplication } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
-import { closeElectronAppForE2E } from './helpers/electron-process-shutdown'
+import {
+  cleanupE2EDaemons,
+  closeElectronAppForE2E,
+  stopServeElectronAppForE2E
+} from './helpers/electron-process-shutdown'
+import { createElectronHomeIsolation } from './helpers/electron-home-isolation'
+import { getOrcaElectronLaunchArgs } from './helpers/electron-launch-args'
+import { readServeReadiness } from './helpers/headless-paired-runtime-serve-readiness'
 import {
   execInTerminal,
   splitActiveTerminalPane,
@@ -15,7 +23,7 @@ import {
   waitForPaneCount
 } from './helpers/terminal'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
+import { expectServerTookLayoutOwner, LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
 import { runCompiledOrcaCli } from './helpers/compiled-orca-cli'
 
@@ -44,6 +52,61 @@ function savedGrids(userDataDir: string, tabId: string): Record<string, Grid> {
   return state.workspaceSession?.terminalLayoutsByTabId?.[tabId]?.lastGridsByLeafId ?? {}
 }
 
+/** Main on this profile with no window: the serve entry restores the profile's panes headless. */
+async function launchWindowless(userDataDir: string): Promise<ElectronApplication> {
+  const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
+  void _unused
+  const isolation = createElectronHomeIsolation({
+    inheritedEnv: cleanEnv,
+    launchEnv: { NODE_ENV: 'development', ORCA_E2E_HEADLESS: '1' },
+    extraEnv: {},
+    userDataDir
+  })
+  const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
+  const app = await electron.launch({
+    args: [
+      ...getOrcaElectronLaunchArgs(mainPath, false),
+      '--serve',
+      '--serve-json',
+      '--serve-port',
+      '0',
+      '--serve-no-pairing'
+    ],
+    env: isolation.env
+  })
+  try {
+    await readServeReadiness(app, { requirePairingOffer: false })
+    await expectServerTookLayoutOwner(app, isolation.env)
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
+  } catch (error) {
+    await closeElectronAppForE2E(app)
+    throw error
+  }
+  return app
+}
+
+/** Main's two restored terminals once it lists both; `live`: only those it adopted or started. */
+async function listedTerminals(userDataDir: string, live: boolean): Promise<string[]> {
+  let handles: string[] = []
+  await expect
+    .poll(
+      async () => {
+        const run = await runCompiledOrcaCli(userDataDir, ['terminal', 'list', '--json'])
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's documented `terminal list --json` result; the count below checks it.
+        const listed = (run.json?.ok ? run.json.result : null) as {
+          terminals: { handle: string; connected?: boolean }[]
+        } | null
+        handles = (listed?.terminals ?? [])
+          .filter((terminal) => !live || terminal.connected === true)
+          .map((terminal) => terminal.handle)
+        return handles.length
+      },
+      { timeout: 60_000, message: 'Main never listed both restored terminals' }
+    )
+    .toBe(2)
+  return handles
+}
+
 test('a restored terminal starts at its last known size before a window attaches', async (// oxlint-disable-next-line no-empty-pattern -- owns every launch
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
@@ -57,7 +120,7 @@ test('a restored terminal starts at its last known size before a window attaches
   const home = path.join(session.userDataDir, 'home')
   const programLog = path.join(home, 'program-sizes.log')
   const shellLog = path.join(home, 'shell-first-sizes.log')
-  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
+  let app: ElectronApplication | undefined
   try {
     // 1. A split pane runs a program that reports its terminal size five times a second.
     const first = await session.launch()
@@ -82,72 +145,44 @@ test('a restored terminal starts at its last known size before a window attaches
     await session.close(app)
     app = undefined
 
-    // 2. Warm: main restarts alone; the program keeps running and nothing resizes it before the window.
-    const linesAtQuit = readSizes(programLog).length
-    let beforeWindow: string[] = []
-    const warm = await session.launch({
-      beforeFirstWindow: async () => {
-        await expect
-          .poll(() => readSizes(programLog).length, {
-            timeout: 30_000,
-            message: 'The program stopped across the restart'
-          })
-          .toBeGreaterThan(linesAtQuit + 5)
-        beforeWindow = readSizes(programLog)
-          .slice(linesAtQuit)
-          .filter((line) => line.paneKey === programPane)
-          .map((line) => line.size)
-      }
-    })
-    app = warm.app
-    // Only what the program saw before a window: the window may refit the pane once it draws.
-    expect(new Set(beforeWindow)).toEqual(new Set([shown]))
-    await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: session.userDataDir })
+    const grids = savedGrids(session.userDataDir, tabId)
+    expect(Object.keys(grids)).toHaveLength(2)
+
+    // 2. Warm: a windowless main adopts the running program; nothing may resize it.
+    const warm = await launchWindowless(session.userDataDir)
+    app = warm
+    await listedTerminals(session.userDataDir, true)
+    const linesAtAdopt = readSizes(programLog).length
+    await expect
+      .poll(() => readSizes(programLog).length, {
+        timeout: 30_000,
+        message: 'The program stopped across the restart'
+      })
+      .toBeGreaterThan(linesAtAdopt + 5)
+    const warmSizes = readSizes(programLog)
+      .slice(linesAtAdopt)
+      .filter((line) => line.paneKey === programPane)
+      .map((line) => line.size)
+    expect(new Set(warmSizes)).toEqual(new Set([shown]))
+    await stopServeElectronAppForE2E(warm)
     app = undefined
+    await cleanupE2EDaemons(session.userDataDir)
 
     // 3. Cold, with no saved history (which carries its own size): only main's saved grid knows each pane's size.
     rmSync(path.join(session.userDataDir, 'terminal-history'), { recursive: true, force: true })
-    const grids = savedGrids(session.userDataDir, tabId)
-    expect(Object.keys(grids)).toHaveLength(2)
     const rcLine = `echo "$ORCA_PANE_KEY $(stty size)" >> '${shellLog}'\n`
     writeFileSync(path.join(home, '.zshrc'), rcLine)
     // Orca starts Bash as a login shell, which reads only the login files.
     writeFileSync(path.join(home, '.bash_profile'), rcLine)
-    const cold = await session.launch({
-      // No window yet: a client reading each terminal makes main start it by itself.
-      beforeFirstWindow: async () => {
-        let listed: { terminals: { handle: string }[] } = { terminals: [] }
-        await expect
-          .poll(
-            async () => {
-              const run = await runCompiledOrcaCli(session.userDataDir, [
-                'terminal',
-                'list',
-                '--json'
-              ])
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's documented `terminal list --json` result; the length read below checks it.
-              listed = (run.json?.ok ? run.json.result : listed) as typeof listed
-              return listed.terminals.length
-            },
-            { timeout: 60_000, message: 'Main never listed the restored terminals' }
-          )
-          .toBeGreaterThan(0)
-        for (const { handle } of listed.terminals) {
-          await runCompiledOrcaCli(session.userDataDir, ['terminal', 'read', '--terminal', handle])
-        }
-        await expect
-          .poll(() => new Set(readSizes(shellLog).map((line) => line.paneKey)).size, {
-            timeout: 30_000,
-            message: 'Main never started the restored panes before a window'
-          })
-          .toBe(2)
-      }
-    })
-    app = cold.app
-    await waitForSessionReady(cold.page)
+    const cold = await launchWindowless(session.userDataDir)
+    app = cold
+    // A client reading each terminal makes main start it, still with no window.
+    for (const handle of await listedTerminals(session.userDataDir, false)) {
+      await runCompiledOrcaCli(session.userDataDir, ['terminal', 'read', '--terminal', handle])
+    }
     await expect
       .poll(() => new Set(readSizes(shellLog).map((line) => line.paneKey)).size, {
-        timeout: 60_000,
+        timeout: 30_000,
         message: 'The restored panes never started their shells'
       })
       .toBe(2)
