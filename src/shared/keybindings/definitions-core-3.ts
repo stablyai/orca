@@ -212,6 +212,14 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     allowBareKeybindings: true
   },
   {
+    id: 'fileExplorer.paste',
+    title: 'Paste into file explorer',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'paste', 'clipboard'],
+    defaultBindings: platformBindings(['Mod+V'])
+  },
+  {
     id: 'fileExplorer.toggleDotfiles',
     title: 'Toggle dotfiles',
     group: 'File Explorer',
@@ -281,29 +289,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
       linux: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'],
       win32: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert']
     }
-  },
-  {
-    id: 'terminal.search',
-    title: 'Search active pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'terminal', 'search', 'find'],
-    defaultBindings: platformBindings(['Mod+F'])
-  },
-  {
-    id: 'terminal.clear',
-    title: 'Clear active pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'clear'],
-    defaultBindings: platformBindings([])
-  },
-  {
-    id: 'terminal.focusNextPane',
-    title: 'Focus next pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
-    defaultBindings: platformBindings(['Mod+BracketRight'])
   }
 ]

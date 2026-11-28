@@ -56,6 +56,7 @@ export function useFileExplorerKeys(opts: {
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
+  onPasteShortcut: () => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
@@ -90,6 +91,8 @@ export function useFileExplorerKeys(opts: {
   requestDeleteRef.current = opts.requestDelete
   const requestDeleteAllRef = useRef(opts.requestDeleteAll)
   requestDeleteAllRef.current = opts.requestDeleteAll
+  const onPasteShortcutRef = useRef(opts.onPasteShortcut)
+  onPasteShortcutRef.current = opts.onPasteShortcut
   const activateNodeRef = useRef(opts.activateNode)
   activateNodeRef.current = opts.activateNode
   const moveSelectionRef = useRef(opts.moveSelection)
@@ -198,6 +201,13 @@ export function useFileExplorerKeys(opts: {
               )
           )
         })
+        return
+      }
+
+      // Paste follows the same whole-shell scoping as undo/redo; the web no-op lives in the paste hook.
+      if (keybindingMatchesAction('fileExplorer.paste', e, platform, keybindings)) {
+        e.preventDefault()
+        onPasteShortcutRef.current()
         return
       }
 
