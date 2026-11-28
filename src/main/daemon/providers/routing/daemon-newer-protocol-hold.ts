@@ -101,6 +101,13 @@ export function installNewerDaemonRelayingCheck(check: typeof relayingChats): vo
   relayingChats = check
 }
 
+/** Generations a reopen is deciding on or stopping: no relay attaches there meanwhile. */
+const stopping = new Set<number>()
+
+export function newerDaemonStopping(protocolVersion: number): boolean {
+  return stopping.has(protocolVersion)
+}
+
 /**
  * Release held terminals only after every newer daemon is confirmed exited; this build cannot use
  * their terminal RPCs. One this app relays chats through stays (and its terminals stay held):
@@ -113,11 +120,17 @@ export function reopenNewerDaemonTerminals(
     try {
       const remaining: number[] = []
       for (const protocolVersion of heldProtocols) {
-        if (
-          relayingChats(protocolVersion) ||
-          !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
-        ) {
-          remaining.push(protocolVersion)
+        // Fenced before the check: an attach can't slip in while the stop inspects the process.
+        stopping.add(protocolVersion)
+        try {
+          if (
+            relayingChats(protocolVersion) ||
+            !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
+          ) {
+            remaining.push(protocolVersion)
+          }
+        } finally {
+          stopping.delete(protocolVersion)
         }
       }
       heldProtocols = remaining

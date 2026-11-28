@@ -8,7 +8,8 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   heldNewerDaemonGenerations,
-  installNewerDaemonRelayingCheck
+  installNewerDaemonRelayingCheck,
+  newerDaemonStopping
 } from './daemon-newer-protocol-hold'
 
 /**
@@ -27,6 +28,13 @@ const NEWER_DAEMON_RELAY_REQUESTS: ReadonlySet<string> = new Set([
 
 /** Says hello at the newer daemon's own version, then refuses everything outside the relay set. */
 class NewerDaemonRelayClient extends DaemonClient {
+  constructor(
+    options: ConstructorParameters<typeof DaemonClient>[0],
+    private readonly protocol: number
+  ) {
+    super(options)
+  }
+
   override request<T = unknown>(
     type: string,
     payload: unknown,
@@ -35,6 +43,9 @@ class NewerDaemonRelayClient extends DaemonClient {
   ): Promise<T> {
     if (!NEWER_DAEMON_RELAY_REQUESTS.has(type)) {
       return Promise.reject(new DaemonProtocolError(`A newer daemon only relays chats: ${type}`))
+    }
+    if (type === 'relayAttach' && newerDaemonStopping(this.protocol)) {
+      return Promise.reject(new DaemonProtocolError('A newer daemon is stopping'))
     }
     return super.request<T>(type, payload, timeoutMs, signal)
   }
@@ -77,11 +88,14 @@ export function newerDaemonRelayClients(): DaemonClient[] {
   for (const protocolVersion of runtimeDir ? protocols : []) {
     if (runtimeDir && !generations.has(protocolVersion)) {
       generations.set(protocolVersion, {
-        client: new NewerDaemonRelayClient({
-          socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
-          tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
+        client: new NewerDaemonRelayClient(
+          {
+            socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
+            tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
+            protocolVersion
+          },
           protocolVersion
-        }),
+        ),
         instance: instances.get(protocolVersion) ?? null
       })
     }
