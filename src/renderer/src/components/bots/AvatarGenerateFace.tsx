@@ -18,7 +18,7 @@ import {
   type FieldNote,
   type GeneratorState
 } from './AvatarGenerateFieldNote'
-import { BotPictureRowFold } from './BotPictureRowFold'
+import { BotPictureRowFold, ROW_FOLD_MS } from './BotPictureRowFold'
 import { useAvatarGeneration } from './use-avatar-generation'
 import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
 
@@ -357,6 +357,15 @@ export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Eleme
     setLastGenerator(generator)
   }
   const shownGenerator = generator ?? lastGenerator
+  // Once its row has folded shut, the line goes, so a check's spinner doesn't stay mounted in it.
+  const generatorGone = generator === null && lastGenerator !== null
+  useEffect(() => {
+    if (!generatorGone) {
+      return
+    }
+    const timer = setTimeout(() => setLastGenerator(null), ROW_FOLD_MS)
+    return () => clearTimeout(timer)
+  }, [generatorGone])
   // Folding makes a row inert, which drops focus from inside it: the field as a picture lands (or
   // Esc), or Check again as a check finds an agent. Inside a dialog its focus trap would then pull
   // focus out and close the picker, so focus moves to the field (or here), before the browser drops it.

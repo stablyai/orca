@@ -140,7 +140,6 @@ export function FieldNoteLine({
   const recheck = note.failure === 'signed-out' ? onRecheck : undefined
   return (
     <p
-      role="alert"
       className={cn(
         'mt-1.5 flex items-start gap-1.5 rounded-sm px-0.5 text-xs leading-snug text-destructive transition-colors',
         emphasized && 'bg-destructive/10'
@@ -148,7 +147,8 @@ export function FieldNoteLine({
     >
       <CircleAlert className="mt-px size-3.5 shrink-0" />
       <span>
-        <span id={id}>
+        {/* The alert is the message alone: Check again turning into progress isn't read out again. */}
+        <span id={id} role="alert">
           {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}
         </span>
         {recheck ? (

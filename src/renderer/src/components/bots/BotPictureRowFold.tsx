@@ -1,6 +1,9 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 
+/** How long a row takes to fold (its `duration-300`). */
+export const ROW_FOLD_MS = 300
+
 /**
  * A row under the picture carousel that folds its height to zero and fades out when closed.
  * Two folds side by side cross-fade: one shrinks while the other grows, so the total height
