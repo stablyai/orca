@@ -293,7 +293,11 @@ export function clearNativeChatReplyTarget(scopeKey: string, id?: string): boole
   return true
 }
 
-function subscribe(scopeKey: string, listener: () => void): () => void {
+/** Calls `listener` whenever the scope's reply is picked, cancelled, restored or cleared. */
+export function subscribeToNativeChatReplyTarget(
+  scopeKey: string,
+  listener: () => void
+): () => void {
   let set = listeners.get(scopeKey)
   if (!set) {
     set = new Set()
@@ -310,7 +314,7 @@ function subscribe(scopeKey: string, listener: () => void): () => void {
 
 export function useNativeChatReplyTarget(scopeKey: string): NativeChatReplyTarget | null {
   return useSyncExternalStore(
-    (listener) => subscribe(scopeKey, listener),
+    (listener) => subscribeToNativeChatReplyTarget(scopeKey, listener),
     () => readNativeChatReplyTarget(scopeKey)
   )
 }

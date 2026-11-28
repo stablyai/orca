@@ -28,6 +28,7 @@ import {
 import { toast } from 'sonner'
 import { queuedEditReturnedNotice } from './queued-message-edit-notices'
 import { subscribeToNativeChatPendingAttachments } from '../../attachments/chips/native-chat-pending-attachment-cache'
+import { subscribeToNativeChatReplyTarget } from '../../composer/reply/native-chat-reply-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type {
@@ -201,9 +202,12 @@ export function useNativeChatQueuedEditLifetime({
     }
     const unsubscribe = subscribeToNativeChatComposerDraft(shownScope, update)
     const unpending = subscribeToNativeChatPendingAttachments(shownScope, update)
+    // Cancelling the card's reply changes what Save would store, and whether it fits.
+    const unreply = subscribeToNativeChatReplyTarget(shownScope, update)
     return () => {
       unsubscribe()
       unpending()
+      unreply()
     }
   }, [shownScope, render, activeRef])
 }
