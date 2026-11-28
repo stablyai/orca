@@ -19,11 +19,14 @@ import {
   writePluginInstallProvenance
 } from './plugin-install-provenance'
 
+export const PLUGIN_INSTALL_CANDIDATE_CHANGED = 'plugin install or update candidate changed'
+
 /** Publish recoverable executable/provenance identity; retain one predecessor for rollback. */
 export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
+  canReplace?: (previous: PluginLockEntry | undefined) => boolean
 }): Promise<void> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
@@ -55,6 +58,12 @@ export async function publishPluginInstall(input: {
   const currentPolicyError = pluginInstallPolicyError(publishedEntry)
   if (currentPolicyError) {
     throw new Error(currentPolicyError)
+  }
+  if (
+    input.canReplace &&
+    (legacyLockEntry?.contentHash !== previousContentHash || !input.canReplace(legacyLockEntry))
+  ) {
+    throw new Error(PLUGIN_INSTALL_CANDIDATE_CHANGED)
   }
   await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
   try {

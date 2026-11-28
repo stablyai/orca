@@ -10,6 +10,9 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import type { createPluginConfirmationGate } from '../../consent/plugin-confirmation-gate'
 import { translateMain } from '../../../i18n/main-i18n'
+import { isTrustedUIRenderer } from '../../../ipc/ui'
+import { PLUGIN_GIT_UPDATE_REVIEW_CHANNEL } from '../../../../shared/plugins/installation/plugin-git-update-review'
+import type { PluginGitSelfUpdater } from '../../installation/plugin-git-self-update'
 
 /** Backstop behind the frame host's one-call-per-gesture check: a few dialogs or tabs at most. */
 const DESKTOP_FRAME_RATE_LIMIT = {
@@ -22,6 +25,7 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 const hostWindows = new Set<BrowserWindow>()
 const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
+let loadSelfUpdater: (() => Promise<PluginGitSelfUpdater>) | null = null
 let askOncePromise: Promise<ReturnType<typeof createPluginConfirmationGate>> | null = null
 
 function getAskOnce(): Promise<ReturnType<typeof createPluginConfirmationGate>> {
@@ -36,6 +40,10 @@ export function getPluginDesktopFrameServices(): PluginDesktopFrameServices | nu
   return services
 }
 
+export function setPluginDesktopSelfUpdater(load: () => Promise<PluginGitSelfUpdater>): void {
+  loadSelfUpdater = load
+}
+
 /** The host window whose frame made the call; never a guess from focus. */
 function callingWindow(scope: PluginHostCallScope): BrowserWindow {
   const sender =
@@ -47,6 +55,24 @@ function callingWindow(scope: PluginHostCallScope): BrowserWindow {
     throw new PluginHostCallError('unavailable', 'the window that made this call is gone')
   }
   return window
+}
+
+function selfUpdateContext(scope: PluginHostCallScope): {
+  loadUpdater: () => Promise<PluginGitSelfUpdater>
+  window: BrowserWindow
+} {
+  const window = callingWindow(scope)
+  if (
+    !loadSelfUpdater ||
+    !isTrustedUIRenderer(window.webContents) ||
+    scope.panel?.surface !== 'panel'
+  ) {
+    throw new PluginHostCallError(
+      'unavailable',
+      'plugin updates require a panel in the desktop app'
+    )
+  }
+  return { loadUpdater: loadSelfUpdater, window }
 }
 
 /** Where a host confirmation shows: the calling frame's window; for workers, Orca's focused
@@ -98,6 +124,46 @@ export function installPluginDesktopFrameServices(
     return
   }
   services = {
+    async checkForUpdate(pluginId, scope) {
+      const { loadUpdater, window } = selfUpdateContext(scope)
+      const owner = window.webContents.id
+      await admit(window, pluginId)
+      const updater = await loadUpdater()
+      scope.assertActive()
+      let result
+      try {
+        result = await updater.check(pluginId, owner)
+      } catch (error) {
+        throw new PluginHostCallError(
+          'action_failed',
+          'could not check the configured Git source',
+          undefined,
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+      scope.assertActive()
+      return result
+    },
+    async requestUpdate(pluginId, candidateId, scope) {
+      const { loadUpdater, window } = selfUpdateContext(scope)
+      const sender = window.webContents
+      const owner = sender.id
+      await admit(window, pluginId)
+      const updater = await loadUpdater()
+      scope.assertActive()
+      try {
+        return await updater.request(pluginId, owner, candidateId, (review) =>
+          sender.send(PLUGIN_GIT_UPDATE_REVIEW_CHANNEL, review)
+        )
+      } catch (error) {
+        throw new PluginHostCallError(
+          'action_failed',
+          'could not update the plugin from its configured Git source',
+          undefined,
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+    },
     async confirm(pluginId, subject, scope) {
       const [{ canConfirmInWindow, confirmPluginAction }, { pluginConfirmationCopy }, askOnce] =
         await Promise.all([
