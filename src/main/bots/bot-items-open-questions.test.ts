@@ -92,6 +92,19 @@ function item(path = ':memory:') {
   return { store, uid, ask, comment, view, lastComment }
 }
 
+it('keeps a Needs you item waiting when its owner explicitly posts a standalone comment', () => {
+  const { store, uid } = item()
+  store.set(uid, { status: 'needs_you' }, AGENT, NOW)
+  store.ownerComment(uid, 'I am checking this.', OWNER, [], NOW, undefined, undefined, true)
+
+  expect(store.get(uid)?.status).toBe('needs_you')
+  expect(store.events(uid, 0, 20).at(-1)).toMatchObject({
+    kind: 'commented',
+    actor: OWNER,
+    data: { text: 'I am checking this.', plain: true }
+  })
+})
+
 it('offers no reply target for a Needs you comment that asks nothing after the questions were answered', () => {
   const { store, uid, ask, comment, view } = item()
   const asked = ask([HOSTS, GO])

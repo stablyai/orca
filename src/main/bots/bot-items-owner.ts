@@ -125,7 +125,7 @@ export class BotItemsOwner extends BotItemsWrites {
       )
       this.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot.
-      if (item.status === 'needs_you' && !(question && plain)) {
+      if (item.status === 'needs_you' && !plain) {
         this.writeStatus(uid, 'working', null, actor, now)
         const moved = { from: item.status, to: 'working', ...(answers ? { cause: 'answer' } : {}) }
         this.appendEvent(uid, 'status', actor, moved, true, now)
