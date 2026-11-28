@@ -5,13 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as FolderContextFile from './acp-folder-context-file'
 
 // The write stays in flight until the test resolves it, so the abort lands mid-placement.
-const mocks = vi.hoisted(() => ({
-  gate: null as null | {
-    promise: Promise<'published' | 'untouched' | 'raced'>
-    resolve: (value: 'published' | 'untouched' | 'raced') => void
-    started: boolean
-  }
-}))
+type WriteResult = 'published' | 'untouched' | 'raced'
+type WriteGate = {
+  promise: Promise<WriteResult>
+  resolve: (value: WriteResult) => void
+  started: boolean
+}
+const mocks = vi.hoisted((): { gate: WriteGate | null } => ({ gate: null }))
 vi.mock('./acp-folder-context-file', async (importOriginal) => {
   const actual = await importOriginal<typeof FolderContextFile>()
   return {
@@ -56,12 +56,12 @@ const launchFor = async (text: string) => {
 }
 
 it('an abort mid-write holds the slot until the detached write settles, then cleans up', async () => {
-  let resolveWrite!: (value: 'published' | 'untouched' | 'raced') => void
+  let resolveWrite!: (value: WriteResult) => void
   const gate = {
-    promise: new Promise<'published' | 'untouched' | 'raced'>((resolve) => {
+    promise: new Promise<WriteResult>((resolve) => {
       resolveWrite = resolve
     }),
-    resolve: (value: 'published' | 'untouched' | 'raced') => resolveWrite(value),
+    resolve: (value: WriteResult) => resolveWrite(value),
     started: false
   }
   mocks.gate = gate
@@ -95,12 +95,12 @@ it('an abort mid-write holds the slot until the detached write settles, then cle
 })
 
 it('refuses the open when the placement lost every race to a concurrent saver', async () => {
-  let resolveWrite!: (value: 'published' | 'untouched' | 'raced') => void
+  let resolveWrite!: (value: WriteResult) => void
   const gate = {
-    promise: new Promise<'published' | 'untouched' | 'raced'>((resolve) => {
+    promise: new Promise<WriteResult>((resolve) => {
       resolveWrite = resolve
     }),
-    resolve: (value: 'published' | 'untouched' | 'raced') => resolveWrite(value),
+    resolve: (value: WriteResult) => resolveWrite(value),
     started: false
   }
   mocks.gate = gate

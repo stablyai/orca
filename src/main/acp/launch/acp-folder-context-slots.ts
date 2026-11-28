@@ -6,20 +6,28 @@ import {
 
 const folderContextSlots = new Map<string, Promise<void>>()
 
+/** Slot keys are case-folded on macOS, where the default filesystem is case-insensitive but
+ *  realpath preserves the input's case: two case-variant spellings of one folder must share a
+ *  slot or their opens would not be serialized. Elsewhere realpath already returns on-disk
+ *  case, so the key is used as-is. */
+const slotKey = (target: string): string =>
+  process.platform === 'darwin' ? target.toLowerCase() : target
+
 /** Holds the slot for one folder-context file until the returned release runs. */
 async function slotForTarget(target: string): Promise<() => void> {
-  const previous = folderContextSlots.get(target) ?? Promise.resolve()
+  const key = slotKey(target)
+  const previous = folderContextSlots.get(key) ?? Promise.resolve()
   let release!: () => void
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
   const tail = previous.then(() => gate)
-  folderContextSlots.set(target, tail)
+  folderContextSlots.set(key, tail)
   await previous
   return () => {
     release()
-    if (folderContextSlots.get(target) === tail) {
-      folderContextSlots.delete(target)
+    if (folderContextSlots.get(key) === tail) {
+      folderContextSlots.delete(key)
     }
   }
 }

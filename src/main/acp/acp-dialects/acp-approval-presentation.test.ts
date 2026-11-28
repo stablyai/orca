@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { approvalNameFromToolCall, approvalRequestPresentation } from './acp-approval-presentation'
+import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 
-const REQUEST = {
+const REQUEST: RequestPermissionRequest = {
   sessionId: 'session-1',
   requestId: 'req-1',
   toolCall: {
@@ -51,8 +52,10 @@ describe('approvalRequestPresentation', () => {
     const result = approvalRequestPresentation('session/request_permission', long, (request) =>
       approvalNameFromToolCall(PATTERN, request)
     )
-    const body = result?.body as { description?: string } | undefined
-    expect(body?.description).toHaveLength(512)
+    if (result?.body.kind !== 'approval') {
+      throw new Error('expected an approval body')
+    }
+    expect(result.body.description).toHaveLength(512)
   })
 
   it('skips whitespace-only captures and takes a later real one', () => {
@@ -75,8 +78,8 @@ describe('approvalRequestPresentation', () => {
 
   it('does not leak regex lastIndex between calls with a /g pattern', () => {
     const global = /Requesting approval to (.+)/gu
-    const first = approvalNameFromToolCall(global, REQUEST as never)
-    const second = approvalNameFromToolCall(global, REQUEST as never)
+    const first = approvalNameFromToolCall(global, REQUEST)
+    const second = approvalNameFromToolCall(global, REQUEST)
     expect(first).toBe('run: ls')
     expect(second).toBe('run: ls')
   })

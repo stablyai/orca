@@ -9,6 +9,7 @@ import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wir
 import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
+import { AcpKeptSession } from '../../process/acp-kept-session'
 import {
   acpListedSessionFolder,
   acpReopenTakeover,
@@ -87,15 +88,19 @@ describe('acpReopenTakeover', () => {
   })
 })
 
-const initialized = {
+const initialized: InitializeResponse = {
+  protocolVersion: 1,
   agentCapabilities: { sessionCapabilities: { list: {} } }
-} as unknown as InitializeResponse
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpListedSessionFolder only reads whether `kept` is set; a bare prototype instance carries no state the test needs.
+const keptSession = (): AcpStructuredConnection['kept'] => Object.create(AcpKeptSession.prototype)
 
 const listedConnection = (pages: { sessionId: string; cwd: string }[][], kept = false) => {
   const calls: (string | undefined)[] = []
   let call = 0
   return {
-    kept: kept as unknown as AcpStructuredConnection['kept'],
+    kept: kept ? keptSession() : undefined,
     calls,
     listSessions: async (args?: { cursor?: string }) => {
       calls.push(args?.cursor)
@@ -151,7 +156,7 @@ describe('acpListedSessionFolder', () => {
     }
     await expect(
       acpListedSessionFolder('session-1', {
-        initialized: { agentCapabilities: {} } as unknown as InitializeResponse,
+        initialized: { protocolVersion: 1, agentCapabilities: {} },
         connection: noList,
         assertStarting: () => undefined
       })

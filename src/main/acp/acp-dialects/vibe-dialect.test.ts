@@ -87,8 +87,10 @@ describe('Vibe dialect', () => {
       },
       options: []
     })
-    const body = result?.body as { description?: string } | undefined
-    expect(body?.description).toHaveLength(512)
+    if (result?.body.kind !== 'approval') {
+      throw new Error('expected an approval body')
+    }
+    expect(result.body.description).toHaveLength(512)
   })
 
   it('promptFailure maps the JSON-RPC cancel code to a cancelled turn', () => {
