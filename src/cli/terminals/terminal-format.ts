@@ -20,6 +20,7 @@ import type {
   RuntimeTerminalSetPaneTitle,
   RuntimeTerminalShow,
   RuntimeTerminalSplit,
+  RuntimeTerminalSummary,
   RuntimeTerminalWait
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -35,7 +36,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}${terminal.size ? `  size=${formatTerminalSize(terminal.size)}` : ''}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -113,9 +114,14 @@ export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): s
     ...(terminal.orphaned ? ['orphaned: true'] : []),
     `connected: ${terminal.connected}`,
     `writable: ${terminal.writable}`,
+    `size: ${formatTerminalSize(terminal.size)}`,
     `agentWait: ${formatAgentWait(terminal.agentWait)}`,
     `preview: ${terminal.preview || '<empty>'}`
   ].join('\n')
+}
+
+function formatTerminalSize(size: RuntimeTerminalSummary['size']): string {
+  return size ? `${size.cols}x${size.rows}` : 'unknown'
 }
 
 function formatAgentWait(agentWait: RuntimeTerminalShow['agentWait']): string {
