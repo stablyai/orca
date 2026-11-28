@@ -9,6 +9,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import {
   PaneResumeOutcomes,
   PaneStartStatuses,
+  isPaneStartHeld,
   paneStartFailure,
   type PaneFactSources
 } from '../surface/pane-start-statuses'
@@ -21,6 +22,7 @@ import {
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
+import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
 import {
@@ -131,6 +133,15 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     this.paneStartStatuses?.set(
       paneKey,
       start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
+    )
+  }
+
+  protected isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean {
+    return isPaneStartHeld(
+      this.paneStartStatuses,
+      paneKey,
+      boundPtyId,
+      isHoldingForNewerProtocolDaemon()
     )
   }
 

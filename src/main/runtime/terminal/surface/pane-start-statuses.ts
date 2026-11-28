@@ -84,6 +84,16 @@ export function withPaneStartFacts(
   }
 }
 
+/** Held only while a newer build's service still runs and the pane keeps the terminal it was held on. */
+export function isPaneStartHeld(
+  statuses: PaneStartStatuses | null,
+  paneKey: string,
+  boundPtyId: string | undefined,
+  newerDaemonHolding: boolean
+): boolean {
+  return newerDaemonHolding && statuses?.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
+}
+
 /** A start that threw: held when a newer build's terminal service may still run it, else failed. */
 export function paneStartFailure(error: unknown): PaneStartFact {
   const reason = error instanceof Error ? error.message : String(error)
