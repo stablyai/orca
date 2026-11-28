@@ -143,7 +143,7 @@ it('sets a verified "Up to date" apart from the neutral parity badges', () => {
 
   const variantOf = (label: string): string | null =>
     screen.getByText(label).closest('[data-slot="badge"]')?.getAttribute('data-variant') ?? null
-  expect(variantOf('Up to date')).toBe('secondary')
+  expect(variantOf('Up to date')).toBe('success')
   expect(variantOf('Older than this app')).toBe('outline')
 })
 
@@ -170,4 +170,15 @@ it('says "Not checked yet" only for a self-updating server that was compared, ne
 
   expect(screen.getAllByText('Not checked yet.')).toHaveLength(1)
   expect(screen.getByText('No update offered when checked for perf builds.')).toBeTruthy()
+})
+
+it('drops the version line a "Version unavailable" badge already states, but keeps it when offline', () => {
+  showDialog([
+    entry('unknown', { phase: 'unverified', currentVersion: null, targetVersion: null }),
+    entry('offline', { phase: 'offline', currentVersion: null, targetVersion: null })
+  ])
+
+  // One from the unknown row's badge, one from the offline row's version line.
+  expect(screen.getAllByText('Version unavailable')).toHaveLength(2)
+  expect(screen.getByText('Offline')).toBeTruthy()
 })

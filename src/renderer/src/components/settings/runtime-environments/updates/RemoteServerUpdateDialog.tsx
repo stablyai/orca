@@ -22,15 +22,23 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getRemoteServerHostReportText,
   getRemoteServerManualUpdateHelp,
+  remoteServerBadgeShowsParity,
   RemoteServerUpdateStatus
 } from './RemoteServerUpdateStatus'
 
-function versionDescription(entry: RemoteServerUpdateEntry, t: Translate = translate): string {
+function versionDescription(
+  entry: RemoteServerUpdateEntry,
+  t: Translate = translate
+): string | null {
   if (entry.currentVersion && entry.targetVersion && entry.currentVersion !== entry.targetVersion) {
     return `${entry.currentVersion} → ${entry.targetVersion}`
   }
   if (entry.currentVersion) {
     return `v${entry.currentVersion}`
+  }
+  // A parity badge already reads "Version unavailable"; an offline row still needs the line.
+  if (remoteServerBadgeShowsParity(entry.phase)) {
+    return null
   }
   return t(
     'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
@@ -70,6 +78,7 @@ function ServerUpdateRow({
   const t = useTranslate()
   const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
   const help = entryHelp(entry, t)
+  const version = versionDescription(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="flex items-start gap-3">
@@ -78,7 +87,7 @@ function ServerUpdateRow({
             <span className="text-sm font-medium">{entry.name}</span>
             <RemoteServerUpdateStatus entry={entry} compact />
           </div>
-          <p className="text-xs text-muted-foreground">{versionDescription(entry, t)}</p>
+          {version ? <p className="text-xs text-muted-foreground">{version}</p> : null}
         </div>
         {canUpdate ? (
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>

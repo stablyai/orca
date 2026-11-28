@@ -92,7 +92,7 @@ export function getRemoteServerParityLabel(
 }
 
 /** Rows at rest state parity; only a verified check says "Up to date". */
-function showsParity(phase: RemoteServerUpdatePhase): boolean {
+export function remoteServerBadgeShowsParity(phase: RemoteServerUpdatePhase): boolean {
   return phase === 'available' || phase === 'manual' || phase === 'unverified'
 }
 
@@ -100,7 +100,7 @@ export function getRemoteServerUpdateBadgeLabel(
   entry: RemoteServerUpdateEntry,
   t: Translate = translate
 ): string {
-  return showsParity(entry.phase)
+  return remoteServerBadgeShowsParity(entry.phase)
     ? getRemoteServerParityLabel(getRemoteServerParity(entry), t)
     : getRemoteServerUpdatePhaseLabel(entry.phase, t)
 }
@@ -152,11 +152,7 @@ export function RemoteServerUpdateStatus({
     <Badge
       // A verified "Up to date" stands apart from the neutral parity badges.
       variant={
-        entry.phase === 'failed'
-          ? 'destructive'
-          : entry.phase === 'current'
-            ? 'secondary'
-            : 'outline'
+        entry.phase === 'failed' ? 'destructive' : entry.phase === 'current' ? 'success' : 'outline'
       }
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
