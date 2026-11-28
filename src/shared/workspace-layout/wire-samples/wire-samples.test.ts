@@ -162,7 +162,12 @@ function scenario() {
   }
 }
 
-type Recording = ReturnType<typeof scenario>
+/** Only the fields the checks below read; each check hands the whole sample to today's reader. */
+type Recording = {
+  'layout-apply': { params: unknown }[]
+  'layout-frames': { type: string }[]
+  'session-tabs': { tabGroups?: { id: string }[] }[]
+}
 
 /** Main mints group ids its own way per build; old clients only echo them, so compare by position. */
 function withPlacedGroupIds(snapshot: Recording['session-tabs'][number]): unknown {
@@ -172,18 +177,20 @@ function withPlacedGroupIds(snapshot: Recording['session-tabs'][number]): unknow
   })
   return JSON.parse(json)
 }
-const KINDS = ['layout-apply', 'layout-frames', 'session-tabs'] as const
 
 function recordings(): { name: string; samples: Recording }[] {
-  return readdirSync(SAMPLES_DIR).map((name) => ({
-    name,
-    samples: Object.fromEntries(
-      KINDS.map((kind) => [
-        kind,
-        JSON.parse(readFileSync(join(SAMPLES_DIR, name, `${kind}.json`), 'utf8'))
-      ])
-    ) as Recording
-  }))
+  return readdirSync(SAMPLES_DIR).map((name) => {
+    const read = (kind: keyof Recording) =>
+      JSON.parse(readFileSync(join(SAMPLES_DIR, name, `${kind}.json`), 'utf8'))
+    return {
+      name,
+      samples: {
+        'layout-apply': read('layout-apply'),
+        'layout-frames': read('layout-frames'),
+        'session-tabs': read('session-tabs')
+      }
+    }
+  })
 }
 
 // ORCA_RECORD_WIRE_SAMPLES=1 writes RECORDING; it refuses to touch a directory that exists.
@@ -208,7 +215,7 @@ describe.each(recordings())('wire samples $name', ({ samples }) => {
     let layout: PublishedWorkspaceLayout | undefined
     for (const raw of samples['layout-frames']) {
       const frame = readWorkspaceLayoutStreamFrame(raw)
-      expect(frame?.type, JSON.stringify(raw)).toBe((raw as { type: string }).type)
+      expect(frame?.type, JSON.stringify(raw)).toBe(raw.type)
       if (frame?.type === 'snapshot') {
         layout = frame.workspaces.find((entry) => entry.key === WS)?.layout
       } else if (frame?.type === 'records') {
