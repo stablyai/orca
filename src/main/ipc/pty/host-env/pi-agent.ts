@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
@@ -15,6 +17,14 @@ export function readEnvWithProcessFallback(
   return baseEnv[key] ?? process.env[key]
 }
 
+/** The child's fixed home, as the ACP account binding resolves it; Kimchi pins its harness here. */
+function childHomeDir(baseEnv: Record<string, string>): string {
+  return (
+    readEnvWithProcessFallback(baseEnv, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ??
+    homedir()
+  )
+}
+
 export function resolvePiAgentSourceDir(
   baseEnv: Record<string, string>,
   kind: PiAgentKind
@@ -22,12 +32,17 @@ export function resolvePiAgentSourceDir(
   const sourceKey = SOURCE_AGENT_DIR_ENV_BY_KIND[kind]
   const primaryKey = PRIMARY_AGENT_DIR_ENV_BY_KIND[kind]
 
+  // Kimchi ignores KIMCHI_CODING_AGENT_DIR, so extensions must land in the fixed harness home.
+  if (kind === 'kimchi') {
+    return join(childHomeDir(baseEnv), '.config', 'kimchi', 'harness')
+  }
+
   const sourceDir = readEnvWithProcessFallback(baseEnv, sourceKey)
   if (sourceDir) {
     return sourceDir
   }
 
-  if (kind === 'prime-agent' || kind === 'kimchi') {
+  if (kind === 'prime-agent') {
     return (
       readEnvWithProcessFallback(baseEnv, primaryKey) ??
       readSessionShellStartupEnvVar(primaryKey, baseEnv)
