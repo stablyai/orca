@@ -1,17 +1,13 @@
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
-import { AcpAuthRequiredError } from '../acp/transport/acp-errors'
-import {
-  antigravityAgySignIn,
-  lastAntigravityAgySignedOut,
-  noteAgyLoginChanged
-} from './antigravity-chat-route'
+import { AcpAuthRequiredError, AcpRequestTimeoutError } from '../acp/transport/acp-errors'
+import { agyCredentialPresence } from './agy-credential-presence'
+import { antigravityAgySignIn, noteAgyLoginChanged } from './antigravity-chat-route'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 
-// agy's keychain item exists: the login is there, whatever one session request answers.
-vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: async () => 'present' }))
+vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: vi.fn() }))
 
 /** How agy answers each session listing, in order; the last repeats. */
 const answers: ('authRequired' | 'ok' | 'unanswered')[] = []
@@ -42,7 +38,7 @@ vi.mock('./antigravity-acp-runtime-probe', () => ({
         throw new AcpAuthRequiredError('Authentication required')
       }
       if (answer === 'unanswered') {
-        throw new Error('agy acp did not answer in time')
+        throw new AcpRequestTimeoutError('session/list', 5_000)
       }
       return { sessions: [] }
     }
@@ -66,6 +62,8 @@ const start = Date.parse('2026-11-27T21:56:29Z')
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(start)
+  vi.mocked(agyCredentialPresence).mockResolvedValue('present')
+  noteAgyLoginChanged()
   answers.length = 0
   listings = 0
 })
@@ -73,6 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   forgetAntigravityHostAcpChecks()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 const atSeconds = (seconds: number) => vi.setSystemTime(start + seconds * 1000)
@@ -87,70 +86,60 @@ async function checksAt(...times: number[]) {
   return seen
 }
 
-// Incident replay: one "Please sign in" while the keychain timed out held the chat as signed out.
-it('does not hold chats as signed out on one auth-required answer', async () => {
-  answers.push('authRequired')
-  expect(await antigravityAgySignIn(input)).not.toBe('signedOut')
-  expect(lastAntigravityAgySignedOut()).not.toBe(true)
-  // Every surface that offers "Sign in with Google" reads this published answer.
-  expect(antigravityChatSignIn.get().value.auth).not.toBe('signedOut')
-})
-
-it('never reads signed out from a burst of auth-required answers under a minute apart, then reads signed in', async () => {
+it('leaves repeated auth-required answers unknown until agy answers successfully', async () => {
+  // Replay the incident and extend the spacing past the discarded confirmation window.
   answers.push('authRequired', 'authRequired', 'authRequired', 'authRequired', 'ok')
-  const seen = await checksAt(0, 8, 27, 50, 55)
-  expect(seen.slice(0, 4)).not.toContain('signedOut')
-  expect(seen[4]).toBe('signedIn')
-  expect(lastAntigravityAgySignedOut()).toBe(false)
+
+  expect(await checksAt(0, 8, 61, 121, 122, 123)).toEqual([
+    'unknown',
+    'unknown',
+    'unknown',
+    'unknown',
+    'signedIn',
+    'signedIn'
+  ])
+  expect(listings).toBe(5)
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedIn')
 })
 
-it('never reads signed out when successes come between the auth-required answers', async () => {
-  // The incident day: failing runs, each followed seconds later by one that authenticated.
-  answers.push('authRequired', 'ok', 'authRequired', 'ok', 'authRequired')
-  // A success is kept five minutes; past that, every check asks agy again.
-  const seen = await checksAt(0, 8, 320, 327, 640)
-  expect(seen).not.toContain('signedOut')
-})
-
-it('reads a revoked login as signed out once two answers stand a minute apart', async () => {
-  answers.push('authRequired')
-  const seen = await checksAt(0, 20, 61)
-  expect(seen.slice(0, 2)).not.toContain('signedOut')
-  expect(seen[2]).toBe('signedOut')
-  expect(lastAntigravityAgySignedOut()).toBe(true)
+it('replaces a previously definite absence when the store becomes unreadable', async () => {
+  vi.mocked(agyCredentialPresence).mockResolvedValue('absent')
+  expect(await antigravityAgySignIn(input)).toBe('signedOut')
   expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+
+  vi.mocked(agyCredentialPresence).mockResolvedValue('locked')
+  expect(await antigravityAgySignIn(input)).toBe('unknown')
+  expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
+  expect(listings).toBe(0)
 })
 
-it('never pairs answers more than ten minutes apart', async () => {
+it.each([
+  { method: 'gemini-api-key' },
+  { method: 'agent-platform' }
+] as const)('ignores the missing Google login for $method', async (antigravityChatAuth) => {
+  vi.mocked(agyCredentialPresence).mockResolvedValue('absent')
   answers.push('authRequired')
-  const seen = await checksAt(0, 11 * 60)
-  expect(seen).not.toContain('signedOut')
+  const nonGoogle = { ...input, settings: { antigravityChatAuth } }
+  expect(await antigravityAgySignIn(nonGoogle)).toBe('unknown')
+  expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
 })
 
-it('starts over after the login changes', async () => {
+it('leaves a gateway auth-required answer unknown', async () => {
+  vi.mocked(agyCredentialPresence).mockResolvedValue('absent')
   answers.push('authRequired')
-  await checksAt(0)
-  noteAgyLoginChanged()
-  expect(await checksAt(61)).not.toContain('signedOut')
+  const gateway = { ...input, env: { AGY_LLM_GATEWAY_URL: 'https://example.invalid' } }
+  expect(await antigravityAgySignIn(gateway)).toBe('unknown')
+  expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
 })
 
-it('asks agy again on every check while it is not ready, and keeps only a ready answer', async () => {
-  answers.push('authRequired', 'authRequired', 'ok')
-  await checksAt(0, 1)
-  expect(listings).toBe(2)
-  await checksAt(2, 30)
-  expect(listings).toBe(3)
-})
-
-it('logs the load average and concurrent agent starts when agy does not answer', async () => {
+it('logs the load average and concurrent agent starts when an agy request times out', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   answers.push('unanswered')
   expect(await antigravityAgySignIn(input)).toBe('unknown')
-  const logged = warn.mock.calls.find((call) => String(call[0]).includes('[agent-readiness]'))
+  const logged = warn.mock.calls.find(([message]) => String(message).includes('[agent-readiness]'))
   expect(logged?.[1]).toMatchObject({
     what: 'probe',
     loadAverage: expect.any(Array),
     agentStartsInFlight: expect.any(Number)
   })
-  warn.mockRestore()
 })

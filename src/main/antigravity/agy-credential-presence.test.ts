@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agyCredentialPresence } from './agy-credential-presence'
+import { antigravityKeyringFallbackMarker } from './native-credential-backend'
 
 // The file store is the one agy uses here, so only the token file and the fallback marker count.
 vi.mock('./native-file-credentials', () => ({ antigravityUsesFileStoreAsync: async () => true }))
@@ -34,5 +35,11 @@ it.skipIf(process.platform === 'win32')("reads a token file it can't stat as can
   mkdirSync(agyDir(), { recursive: true })
   const token = join(agyDir(), 'antigravity-oauth-token')
   symlinkSync(token, token)
+  expect(await agyCredentialPresence(home)).toBe('locked')
+})
+
+it('cannot settle the active store when the fallback marker exists', async () => {
+  mkdirSync(join(agyDir(), 'cache'), { recursive: true })
+  writeFileSync(antigravityKeyringFallbackMarker(home), '')
   expect(await agyCredentialPresence(home)).toBe('locked')
 })

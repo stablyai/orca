@@ -7,11 +7,12 @@ import {
   antigravityChatAuthMenuItems
 } from './antigravity-chat-auth-choices'
 
-// Incident replay: agy's keychain item didn't answer in time, so Orca can't tell whether the
-// Google login is there. Nothing may say it isn't, or offer to sign in.
-const unchecked: AntigravityChatAuthDetection = {
+const unchecked: AntigravityChatAuthDetection & {
+  agySignIn: { version: 1; state: 'unknown' }
+} = {
   method: 'gemini-api-key',
-  googleSignIn: { personal: false, business: false, personalUnchecked: true },
+  googleSignIn: { personal: false, business: false },
+  agySignIn: { version: 1, state: 'unknown' },
   apiKey: { available: true, source: 'saved' },
   adc: { available: false, project: null },
   liveChats: 0
@@ -38,13 +39,13 @@ it('never leads with "Antigravity isn\'t signed in." when the sign-out is unconf
       signInUnconfirmed: true
     })
   ).toBeNull()
-  // A confirmed sign-out still says so.
+  // Definitive absence still has its own wording.
   expect(
     antigravityAuthFailureReason({ failureKind: 'notSignedIn', text: 'Authentication required' })
   ).toBe('signedOut')
 })
 
-it('words an unconfirmed sign-in failure as "can’t check", with no Sign in and no Settings link', () => {
+it('words an unconfirmed sign-in failure as "can’t check" with a manual Sign in action', () => {
   const view = nativeChatSignInNoticeView({
     kind: 'notSignedIn',
     agent: 'antigravity',
@@ -53,12 +54,27 @@ it('words an unconfirmed sign-in failure as "can’t check", with no Sign in and
   })
   expect(view).toMatchObject({
     signedIn: false,
-    button: null,
+    button: { label: 'Sign in' },
     steps: 'Not sent: can’t check Antigravity sign-in right now. Send again.'
   })
 })
 
-it('keeps Sign in on a confirmed sign-out', () => {
+it('keeps Sign in on definite absence', () => {
   const view = nativeChatSignInNoticeView({ kind: 'notSignedIn', agent: 'antigravity', setup: null })
   expect(view?.button).not.toBeNull()
+})
+
+it('does not treat a legacy false as a checked Google login', () => {
+  const legacy: AntigravityChatAuthDetection = {
+    method: unchecked.method,
+    googleSignIn: unchecked.googleSignIn,
+    apiKey: unchecked.apiKey,
+    adc: unchecked.adc,
+    liveChats: unchecked.liveChats,
+    agySignedOut: false
+  }
+  const google = antigravityChatAuthMenuItems(legacy, true).find(
+    (item) => item.method === 'oauth-personal'
+  )
+  expect(google).toMatchObject({ detected: false, unchecked: true })
 })

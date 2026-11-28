@@ -12,11 +12,21 @@ import {
   useNativeChatAntigravityAuth
 } from './native-chat-antigravity-auth'
 
-let detection: AntigravityChatAuthDetection | null
+type Detection = AntigravityChatAuthDetection & {
+  agySignIn?: { version: 1; state: 'unknown' | 'signedOut' }
+}
+
+let detection: Detection | null
+let afterSwitch: Detection['agySignIn']
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client', () => ({
-  callAntigravityChatAuthConfig: vi.fn(async () => ({ method: 'gemini-api-key' }))
+  callAntigravityChatAuthConfig: vi.fn(async (_host, config?: { method: string }) => {
+    if (config?.method === 'oauth-personal' && detection && afterSwitch) {
+      detection = { ...detection, method: 'oauth-personal', agySignIn: afterSwitch }
+    }
+    return { method: 'gemini-api-key' }
+  })
 }))
 vi.mock('@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection', () => ({
   readAntigravityChatAuthDetection: () => detection,
@@ -80,6 +90,7 @@ const base: AntigravityChatAuthDetection = {
 }
 
 beforeEach(() => {
+  afterSwitch = undefined
   vi.mocked(startAntigravityChatSignIn).mockClear()
   vi.mocked(callAntigravityChatAuthConfig).mockClear()
   vi.mocked(toast.success).mockClear()
@@ -89,17 +100,22 @@ afterEach(cleanup)
 
 // Incident replay, worst visible effect: one keychain read that didn't answer made Orca itself
 // open a Google sign-in for a login that was there the whole time.
-it('never starts a sign-in when the Google login could not be checked', async () => {
-  detection = { ...base, googleSignIn: { personal: false, business: false, personalUnchecked: true } }
-  renderSwitch()
-  // The switch is saved, then reported as done.
-  await waitFor(() => expect(toast.success).toHaveBeenCalled())
-  expect(callAntigravityChatAuthConfig).toHaveBeenCalledWith(
-    { kind: 'local' },
-    expect.objectContaining({ method: 'oauth-personal' })
-  )
-  expect(startAntigravityChatSignIn).not.toHaveBeenCalled()
-})
+it.each([
+  ['versioned unknown', { ...base, agySignIn: { version: 1, state: 'unknown' } }],
+  ['legacy false', { ...base, agySignedOut: false }]
+] satisfies [string, Detection][])(
+  'switches without auto-sign-in on %s',
+  async (_classification, value) => {
+    detection = value
+    renderSwitch()
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(callAntigravityChatAuthConfig).toHaveBeenCalledWith(
+      { kind: 'local' },
+      expect.objectContaining({ method: 'oauth-personal' })
+    )
+    expect(startAntigravityChatSignIn).not.toHaveBeenCalled()
+  }
+)
 
 // The host's first detection hasn't arrived (or an older host sends none): nothing is known.
 it('never starts a sign-in while there is no detection at all', async () => {
@@ -113,6 +129,9 @@ it('never starts a sign-in while there is no detection at all', async () => {
 
 it('still starts a sign-in when the host definitively has no Google login', async () => {
   detection = base
+  afterSwitch = { version: 1, state: 'signedOut' }
   renderSwitch()
-  await waitFor(() => expect(startAntigravityChatSignIn).toHaveBeenCalledWith({ kind: 'local' }, 'signIn'))
+  await waitFor(() =>
+    expect(startAntigravityChatSignIn).toHaveBeenCalledWith({ kind: 'local' }, 'signIn')
+  )
 })
