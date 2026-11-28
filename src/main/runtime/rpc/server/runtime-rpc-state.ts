@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
 import {
@@ -113,6 +114,7 @@ export class RuntimeRpcState {
     generation: number
     createdByDeviceId: string | undefined
     address: string | null
+    reach: RuntimePairingReach
     rotate: boolean
     request: Promise<MobilePairingOffer>
   } | null = null

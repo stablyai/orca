@@ -1,4 +1,3 @@
-import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
   mobileRelayMintFailureFromUnknown,
   type MobileRelayMintFailure
@@ -17,12 +16,20 @@ import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
   type MobilePairingOffer,
+  type MobilePairingOfferArgs,
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
 
 // How long an automatic mint waits for an on-demand Relay install before reporting it missing.
 const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
+
+// Relay reaches this desktop over an outbound link; only an advertised direct address needs off-host reach.
+function mobilePairingReach(args: MobilePairingOfferArgs): RuntimePairingReach {
+  return args.connectionMode === 'local-only' || Boolean(args.address?.trim())
+    ? 'network'
+    : 'this-computer'
+}
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingOffers(): PairingOffersRpcContext {
@@ -47,32 +54,25 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     return { create: (params) => createDelegatedPhoneServerOffer(this, device, params) }
   }
 
-  async createMobilePairingOffer(args: {
-    address?: string | null
-    connectionMode?: MobilePairingConnectionMode
-    name?: string
-    rotate?: boolean
-    offerTtlMs?: number
-    createdByDeviceId?: string
-    reach?: RuntimePairingReach
-    // 'as-bound': advertise only what the listener answers now and never widen it.
-    exposure?: 'widen' | 'as-bound'
-  }): Promise<MobilePairingOffer> {
-    // Network pairing opts into LAN exposure: widen before advertising QR endpoints; failed widening stays unavailable on loopback (STA-2370).
-    try {
-      if (args.exposure !== 'as-bound') {
+  async createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
+    const defaultReach = mobilePairingReach(args)
+    // Widen before advertising a direct path unless the caller uses the listener as bound.
+    if (args.exposure !== 'as-bound' && defaultReach === 'network') {
+      try {
         await this.ensureNetworkExposure()
+      } catch (error) {
+        console.error(
+          '[runtime] Network exposure failed while creating a mobile pairing offer:',
+          error
+        )
+        return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
       }
-    } catch (error) {
-      console.error(
-        '[runtime] Network exposure failed while creating a mobile pairing offer:',
-        error
-      )
-      return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
     }
+    const reach = args.reach ?? defaultReach
+    const offerArgs = { ...args, reach }
     if (args.connectionMode === 'local-only') {
       this.mobilePairingOfferGeneration += 1
-      return this.createMobilePairingOfferSerial(args, this.mobilePairingOfferGeneration)
+      return this.createMobilePairingOfferSerial(offerArgs, this.mobilePairingOfferGeneration)
     }
     const address = args.address ?? null
     const rotate = args.rotate === true
@@ -80,6 +80,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     if (
       inFlight?.generation === this.mobilePairingOfferGeneration &&
       inFlight.address === address &&
+      inFlight.reach === reach &&
       inFlight.createdByDeviceId === args.createdByDeviceId &&
       (inFlight.rotate || !rotate)
     ) {
@@ -89,7 +90,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     const generation = ++this.mobilePairingOfferGeneration
     const request = this.mobileRelayPairingOfferQueue.then(() =>
       generation === this.mobilePairingOfferGeneration
-        ? this.createMobilePairingOfferSerial(args, generation)
+        ? this.createMobilePairingOfferSerial(offerArgs, generation)
         : this.relayPairingRequestSuperseded()
     )
     this.mobileRelayPairingOfferQueue = request.then(
@@ -99,6 +100,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     this.mobileRelayPairingOfferInFlight = {
       generation,
       address,
+      reach,
       rotate,
       createdByDeviceId: args.createdByDeviceId,
       request
@@ -119,15 +121,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   }
 
   protected async createMobilePairingOfferSerial(
-    args: {
-      address?: string | null
-      connectionMode?: MobilePairingConnectionMode
-      name?: string
-      rotate?: boolean
-      offerTtlMs?: number
-      createdByDeviceId?: string
-      reach?: RuntimePairingReach
-    },
+    args: MobilePairingOfferArgs & { reach: RuntimePairingReach },
     generation: number
   ): Promise<MobilePairingOffer> {
     // Renderer input is untrusted; only explicit local-only may suppress Relay provisioning.
@@ -142,17 +136,18 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       [],
       args.createdByDeviceId
     )
+    const pendingOffers =
+      this.deviceRegistry?.listPendingDevices('mobile', args.createdByDeviceId) ?? []
     // Rotate when connection policy changes so old QR credentials retain no new-policy authority.
-    const switchingPendingMode =
-      pending != null &&
-      this.deviceRegistry?.getMobilePairingConnectionMode(pending.deviceId) !== connectionMode
-    if (args.rotate || switchingPendingMode) {
+    const switchingPendingPolicy = pendingOffers.some(
+      (offer) =>
+        offer.createdByDeviceId === args.createdByDeviceId &&
+        (this.deviceRegistry?.getMobilePairingConnectionMode(offer.deviceId) !== connectionMode ||
+          (offer.pairingReach ?? 'network') !== args.reach)
+    )
+    if (args.rotate || switchingPendingPolicy) {
       // Durably enqueue cloud revocation for every offer rotation drops, or old invites outlive the QR.
-      // A paired client's rotation drops only its own offers, never the owner's QR.
-      for (const offer of this.deviceRegistry?.listPendingDevices(
-        'mobile',
-        args.createdByDeviceId
-      ) ?? []) {
+      for (const offer of pendingOffers) {
         if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
           return pairingUnavailable(
             'device_registry_unavailable',
@@ -163,7 +158,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     }
     const direct = this.createPairingOffer({
       ...args,
-      rotate: args.rotate || switchingPendingMode,
+      rotate: args.rotate || switchingPendingPolicy,
       scope: 'mobile'
     })
     if (!direct.available) {
