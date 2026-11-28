@@ -16,11 +16,26 @@ import type { ClaudeStructuredSessionEvent } from '../../lifecycle/claude-struct
 import { openClaudeStructuredSession } from '../../startup/claude-structured-session-open'
 import { permissionTestSession } from './claude-permission.test-fixture'
 
-export async function acquireFullAccessPermissionTestSession(
+/** Logged where the connection writes a user message, after its admission. */
+export const CLAUDE_TEST_SENT = '[written to Claude]'
+
+export function acquireFullAccessPermissionTestSession(
   newestItemId: JournalSqlReads['newestItemId'],
   reply: (mode: PermissionMode) => Promise<void>
 ) {
-  const fixture = permissionTestSession('bypassPermissions', reply)
+  return acquirePermissionTestSession({ permissionMode: 'bypassPermissions', newestItemId, reply })
+}
+
+/** A real acquisition and open; `startedFor` is the host's opening send for this child. */
+export async function acquirePermissionTestSession(input: {
+  permissionMode: 'auto' | 'bypassPermissions'
+  newestItemId: JournalSqlReads['newestItemId']
+  reply?: (mode: PermissionMode) => Promise<void>
+  settings?: () => Promise<unknown>
+  startedFor?: string
+}) {
+  const { permissionMode, newestItemId, startedFor } = input
+  const fixture = permissionTestSession(permissionMode, input.reply)
   const { providerSessionId, connection, fence } = fixture.session
   const reads = {
     ...journalSqlReads(
@@ -70,7 +85,7 @@ export async function acquireFullAccessPermissionTestSession(
   const deps: ClaudeStructuredSessionAdapterDeps = {
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: 'claude',
-      options: { permissionMode: 'bypassPermissions' },
+      options: { permissionMode },
       cwd: '/workspace',
       claudeConfigDir: '/claude',
       providerSessionId,
@@ -85,7 +100,12 @@ export async function acquireFullAccessPermissionTestSession(
       return {
         ...connection,
         pid: 1,
-        initializationResult: async () => ({ current_permission_mode: 'default' })
+        initializationResult: async () => ({ current_permission_mode: 'default' }),
+        getSettings: async () => (await input.settings?.()) ?? { effective: {} },
+        send: async (_message, authorize) => {
+          await authorize?.()
+          fixture.rows.push(CLAUDE_TEST_SENT)
+        }
       }
     }
   }
@@ -124,8 +144,11 @@ export async function acquireFullAccessPermissionTestSession(
   }
   return {
     session,
+    sessions,
     rows: fixture.rows,
     writes: fixture.writes,
+    frame: (message: Record<string, unknown>) =>
+      onMessage?.({ session_id: providerSessionId, ...message }),
     init: () =>
       onMessage?.({
         type: 'system',
@@ -140,7 +163,13 @@ export async function acquireFullAccessPermissionTestSession(
     cancel: () => opening.abort(),
     open: () =>
       openClaudeStructuredSession({
-        request: { sessionId, fence, acquisitionGeneration, signal: opening.signal },
+        request: {
+          sessionId,
+          fence,
+          acquisitionGeneration,
+          signal: opening.signal,
+          ...(startedFor === undefined ? {} : { startedFor })
+        },
         session,
         sessions,
         deps,
