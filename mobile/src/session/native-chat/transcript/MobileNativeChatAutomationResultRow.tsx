@@ -1,29 +1,18 @@
-import { Text } from 'react-native'
-import {
-  AUTOMATION_RESULT_NOTE_COPY as COPY,
-  type AutomationResultNote
-} from '../../../../../src/shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../../../src/shared/bots/bot-automation-result-note'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
 import { useNativeChatProseText } from '../preferences/native-chat-text-settings'
-import { spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
 export function MobileNativeChatAutomationResultRow({
   note,
-  cleared = false,
   fontScale
 }: {
   note: AutomationResultNote
-  /** A later /clear left it unread for good. */
-  cleared?: boolean
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
   const finished = note.outcome === 'finished'
   const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
@@ -42,19 +31,6 @@ export function MobileNativeChatAutomationResultRow({
       fontScale={fontScale}
     >
       <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
-      <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
-        {(note.readWith !== undefined ? COPY.read : cleared ? COPY.cleared : COPY.notRead).replace(
-          '{{name}}',
-          note.botName
-        )}
-      </Text>
     </MobileAutomationRowFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  caption: {
-    marginTop: spacing.xs,
-    color: colors.textMuted
-  }
-}))
