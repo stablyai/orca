@@ -35,6 +35,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },
   {
+    agent: 'jcode',
+    loginCommand: ['jcode', 'login'],
+    installCommand: 'curl -fsSL https://jcode.sh/install | bash',
+    windowsInstallScript: 'https://jcode.sh/install.ps1'
+  },
+  {
     agent: 'copilot',
     loginCommand: ['copilot', 'login'],
     remoteLoginCommand: ['copilot', 'login', '--device-code'],
