@@ -8,6 +8,8 @@ export type LiveLineExtras = {
   reasoningExpanded: boolean
   /** Nothing has answered the person's newest message yet: the line names the agent. */
   awaitsAgent: boolean
+  /** Right under the live turn's line, across its hairline. */
+  underTurnBar: boolean
 }
 
 /** The line draws while the host holds the opening send, before its turn record (as desktop). */

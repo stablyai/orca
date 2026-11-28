@@ -9,7 +9,11 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
-import { TRANSCRIPT_GLYPH_SLOT, turnLineHit } from './mobile-native-chat-message-styles'
+import {
+  HALF_RULE_GAP,
+  TRANSCRIPT_GLYPH_SLOT,
+  turnLineHit
+} from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeChatReasoningRow'
@@ -48,13 +52,13 @@ export function MobileNativeChatLiveLine({
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   if (resolved.source === 'compacting') {
     return (
-      <View style={styles.body}>
+      <View style={[styles.body, line.underTurnBar && styles.underTurnBar]}>
         <MobileNativeChatDivider label={label} state="running" />
       </View>
     )
   }
   return (
-    <View>
+    <View style={line.underTurnBar ? styles.underTurnBar : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. */}
       <Pressable
@@ -98,6 +102,10 @@ export function MobileNativeChatLiveLine({
 
 // Match the finished reasoning row's geometry so its takeover cannot shift the text.
 const stylesSheet = themedStyleSheet((colors) => ({
+  // The other half of the 20 pt gap the turn line's hairline centres in.
+  underTurnBar: {
+    marginTop: HALF_RULE_GAP
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
