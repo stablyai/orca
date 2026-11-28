@@ -61,6 +61,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     start: 'starting' | { failed: unknown }
   ): void
 
+  /** Whether the pane is held on `boundPtyId` (layout-owner build). */
+  protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
+
   /** Start once if no terminal exists; all workspace wakes and non-window restore triggers use this in main-owned layouts. Null if main no longer holds the pane. */
   ensureRestoredPaneStarted(
     pane: RestoredPane,
@@ -69,6 +72,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     this.restoredPanes ??= new RestoredPaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),
       isLive: (ptyId) => this.ptysById.get(ptyId)?.connected === true,
+      isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),
       starting: (target) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>

@@ -1,3 +1,4 @@
+// COMPAT(layout-owner): translates session.tabs moves into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Move main-owned tabs through layout commands so every view follows main without a window relay.
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'

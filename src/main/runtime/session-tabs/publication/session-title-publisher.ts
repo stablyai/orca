@@ -11,7 +11,9 @@ export type SessionTitleAuthority = ReadonlyMap<string, ReadonlySet<string>>
 
 export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWithStopTerminalsForProject {
   private currentSessionTitlePublisher(worktreeId: string): SessionTitlePublisher | undefined {
-    const publisher = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)?.titlePublisher
+    const publisher = this.mainWritesSessionRows(worktreeId)
+      ? this.mainRowsTitlePublisher(worktreeId)
+      : this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)?.titlePublisher
     return (
       (publisher &&
         this.graphStatus === 'ready' &&
@@ -23,6 +25,23 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     )
   }
 
+  /** Main's rows follow the window's report: the window resolves the session names its rows say. */
+  private mainRowsTitlePublisher(worktreeId: string): SessionTitlePublisher | undefined {
+    const rows = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (this.authoritativeWindowId === null || this.rendererGeneration === null || !rows) {
+      return undefined
+    }
+    return {
+      windowId: this.authoritativeWindowId,
+      rendererGeneration: this.rendererGeneration,
+      surfaceIds: new Set(
+        rows.tabs.flatMap((tab) =>
+          tab.type === 'terminal' && tab.resolvesSessionTitle ? [tab.id] : []
+        )
+      )
+    }
+  }
+
   protected isSessionTitlePublisher(worktreeId: string, surfaceId: string): boolean {
     return !!(
       this.hasAuthoritativeWindow() &&
@@ -32,7 +51,13 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
 
   protected captureSessionTitleAuthority(): SessionTitleAuthority {
     const authority = new Map<string, ReadonlySet<string>>()
-    for (const worktreeId of this.acceptedRendererMobileSnapshotByWorktree.keys()) {
+    const worktreeIds = new Set(this.acceptedRendererMobileSnapshotByWorktree.keys())
+    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
+      if (this.mainWritesSessionRows(worktreeId)) {
+        worktreeIds.add(worktreeId)
+      }
+    }
+    for (const worktreeId of worktreeIds) {
       // The close callback can run after the OS window is gone; ready still names its last publication.
       const ids = this.currentSessionTitlePublisher(worktreeId)?.surfaceIds
       if (ids?.size) {
