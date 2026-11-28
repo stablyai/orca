@@ -8,10 +8,7 @@
       "sites": [
         "mobile/src/session/native-chat/composer/attachments/use-mobile-native-chat-file-search.ts"
       ],
-      "schedules": [
-        "a-b-a",
-        "stale-inflight-cleanup"
-      ],
+      "schedules": ["a-b-a", "stale-inflight-cleanup"],
       "steps": [
         {
           "action": "mount",
@@ -158,13 +155,8 @@
       "id": "b3",
       "operation": "linear.issue-detail",
       "family": "linear-detail-barrier",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"
-      ],
-      "schedules": [
-        "issue-first",
-        "peer-pending"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"],
+      "schedules": ["issue-first", "peer-pending"],
       "steps": [
         {
           "action": "mount",
@@ -210,12 +202,8 @@
       "id": "settings-new-tab-ssh",
       "operation": "settings.new-tab-agents",
       "family": "settings-agent-read",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "load",
@@ -263,10 +251,7 @@
           },
           "reply": {
             "ok": true,
-            "result": [
-              "codex",
-              "claude"
-            ]
+            "result": ["codex", "claude"]
           }
         },
         {
@@ -278,12 +263,8 @@
       "id": "settings-workspace-context-fulfilled",
       "operation": "settings.workspace-context",
       "family": "settings.workspace-context",
-      "sites": [
-        "mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -301,17 +282,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -371,20 +345,14 @@
           "checkpoint": "settled"
         }
       ],
-      "namedDeltas": [
-        "new-workspace-runtime-context-null-results-degrade-to-absent"
-      ]
+      "namedDeltas": ["new-workspace-runtime-context-null-results-degrade-to-absent"]
     },
     {
       "id": "settings-workspace-context-refused",
       "operation": "settings.workspace-context",
       "family": "settings.workspace-context",
-      "sites": [
-        "mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -460,20 +428,14 @@
           "checkpoint": "settled"
         }
       ],
-      "namedDeltas": [
-        "new-workspace-runtime-context-null-results-degrade-to-absent"
-      ]
+      "namedDeltas": ["new-workspace-runtime-context-null-results-degrade-to-absent"]
     },
     {
       "id": "settings-resume-metadata-fulfilled",
       "operation": "settings.resume-metadata",
       "family": "settings.resume-metadata",
-      "sites": [
-        "mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "load",
@@ -527,17 +489,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -565,12 +520,8 @@
       "id": "settings-resume-metadata-refused",
       "operation": "settings.resume-metadata",
       "family": "settings.resume-metadata",
-      "sites": [
-        "mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "load",
@@ -650,12 +601,8 @@
       "id": "settings-resume-metadata-transport-error",
       "operation": "settings.resume-metadata",
       "family": "settings.resume-metadata",
-      "sites": [
-        "mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/agent-history/MobileAgentSessionHistoryPanel.tsx"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "load",
@@ -732,12 +679,8 @@
       "id": "settings-repo-metadata-fulfilled",
       "operation": "settings.repo-metadata",
       "family": "settings.repo-metadata",
-      "sites": [
-        "mobile/src/host-screen/catalog/use-host-repo-metadata.ts"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/host-screen/catalog/use-host-repo-metadata.ts"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -799,17 +742,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -836,12 +772,8 @@
       "id": "settings-task-hydration-fulfilled",
       "operation": "settings.task-hydration",
       "family": "settings.task-hydration",
-      "sites": [
-        "mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -855,9 +787,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "mobile.tasks.v1"
-              ]
+              "capabilities": ["mobile.tasks.v1"]
             }
           }
         },
@@ -873,17 +803,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -948,12 +871,8 @@
       "id": "settings-task-hydration-transport-error",
       "operation": "settings.task-hydration",
       "family": "settings.task-hydration",
-      "sites": [
-        "mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -967,9 +886,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "mobile.tasks.v1"
-              ]
+              "capabilities": ["mobile.tasks.v1"]
             }
           }
         },
@@ -1045,12 +962,8 @@
       "id": "settings-workspace-submit-fulfilled",
       "operation": "settings.workspace-submit",
       "family": "settings.workspace-submit",
-      "sites": [
-        "mobile/src/new-workspace/creation/runtime/use-new-workspace-create-submit.ts"
-      ],
-      "schedules": [
-        "settings-first"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/runtime/use-new-workspace-create-submit.ts"],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -1072,17 +985,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -1100,9 +1006,7 @@
       "sites": [
         "mobile/src/tasks/workspace-creation/use-mobile-tasks-workspace-create-actions.tsx"
       ],
-      "schedules": [
-        "settings-first"
-      ],
+      "schedules": ["settings-first"],
       "steps": [
         {
           "action": "mount",
@@ -1124,17 +1028,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -1262,13 +1159,8 @@
       "id": "settings-repo-cache-expiry",
       "operation": "settings.repo-metadata",
       "family": "settings.repo-metadata",
-      "sites": [
-        "mobile/src/host-screen/catalog/use-host-repo-metadata.ts"
-      ],
-      "schedules": [
-        "follow-up-cache-observation",
-        "timer-expiry"
-      ],
+      "sites": ["mobile/src/host-screen/catalog/use-host-repo-metadata.ts"],
+      "schedules": ["follow-up-cache-observation", "timer-expiry"],
       "steps": [
         {
           "action": "mount",
@@ -1330,17 +1222,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -1397,11 +1282,7 @@
       "sites": [
         "mobile/src/session/native-chat/composer/attachments/use-mobile-native-chat-file-search.ts"
       ],
-      "schedules": [
-        "reset",
-        "unmount-remount",
-        "blur-retained-route"
-      ],
+      "schedules": ["reset", "unmount-remount", "blur-retained-route"],
       "steps": [
         {
           "action": "mount",
@@ -1467,11 +1348,7 @@
       "sites": [
         "mobile/src/session/native-chat/composer/attachments/use-mobile-native-chat-file-search.ts"
       ],
-      "schedules": [
-        "normalized-repeat",
-        "cache-cancels-debounce",
-        "cache-stales-inflight"
-      ],
+      "schedules": ["normalized-repeat", "cache-cancels-debounce", "cache-stales-inflight"],
       "steps": [
         {
           "action": "mount",
@@ -1609,12 +1486,8 @@
       "id": "settings-repo-metadata-single-host",
       "operation": "settings.repo-metadata",
       "family": "settings.repo-metadata",
-      "sites": [
-        "mobile/src/host-screen/catalog/use-host-repo-metadata.ts"
-      ],
-      "schedules": [
-        "single-ssh-host"
-      ],
+      "sites": ["mobile/src/host-screen/catalog/use-host-repo-metadata.ts"],
+      "schedules": ["single-ssh-host"],
       "steps": [
         {
           "action": "mount",
@@ -1659,9 +1532,7 @@
       "sites": [
         "mobile/src/source-control/review/pull-request/comments/use-pr-bot-author-overrides.ts"
       ],
-      "schedules": [
-        "success-then-refused"
-      ],
+      "schedules": ["success-then-refused"],
       "steps": [
         {
           "action": "mount",
@@ -1679,17 +1550,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -1727,12 +1591,8 @@
       "id": "settings-workspace-context-refuse-after-data",
       "operation": "settings.workspace-context",
       "family": "settings.workspace-context",
-      "sites": [
-        "mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"
-      ],
-      "schedules": [
-        "success-then-refused"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/runtime/use-new-workspace-runtime-context.ts"],
+      "schedules": ["success-then-refused"],
       "steps": [
         {
           "action": "mount",
@@ -1750,17 +1610,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -1905,12 +1758,8 @@
       "id": "settings-task-hydration-refuse-after-data",
       "operation": "settings.task-hydration",
       "family": "settings.task-hydration",
-      "sites": [
-        "mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"
-      ],
-      "schedules": [
-        "success-then-refused"
-      ],
+      "sites": ["mobile/src/tasks/screen-state/use-mobile-tasks-runtime-hydration.tsx"],
+      "schedules": ["success-then-refused"],
       "steps": [
         {
           "action": "mount",
@@ -1924,9 +1773,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "mobile.tasks.v1"
-              ]
+              "capabilities": ["mobile.tasks.v1"]
             }
           }
         },
@@ -1942,17 +1789,10 @@
             "ok": true,
             "result": {
               "settings": {
-                "disabledTuiAgents": [
-                  "claude"
-                ],
+                "disabledTuiAgents": ["claude"],
                 "defaultTuiAgent": "codex",
-                "prBotAuthorOverrides": [
-                  "bot-user"
-                ],
-                "visibleTaskProviders": [
-                  "github",
-                  "linear"
-                ],
+                "prBotAuthorOverrides": ["bot-user"],
+                "visibleTaskProviders": ["github", "linear"],
                 "hostSettingOverrides": {}
               }
             }
@@ -2093,12 +1933,8 @@
       "id": "probe-new-tab-both-refused",
       "operation": "settings.new-tab-agents",
       "family": "settings-agent-read",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
-      "schedules": [
-        "both-refused"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
+      "schedules": ["both-refused"],
       "steps": [
         {
           "action": "load",
@@ -2159,12 +1995,8 @@
       "id": "probe-new-tab-refused-sibling-rejects",
       "operation": "settings.new-tab-agents",
       "family": "settings-agent-read",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
-      "schedules": [
-        "refused-sibling-rejects"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
+      "schedules": ["refused-sibling-rejects"],
       "steps": [
         {
           "action": "load",
@@ -2222,12 +2054,8 @@
       "id": "probe-new-tab-rejects-sibling-refused",
       "operation": "settings.new-tab-agents",
       "family": "settings-agent-read",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
-      "schedules": [
-        "rejects-sibling-refused"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
+      "schedules": ["rejects-sibling-refused"],
       "steps": [
         {
           "action": "load",
@@ -2285,12 +2113,8 @@
       "id": "probe-new-tab-null-sibling-refused",
       "operation": "settings.new-tab-agents",
       "family": "settings-agent-read",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
-      "schedules": [
-        "null-sibling-refused"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
+      "schedules": ["null-sibling-refused"],
       "steps": [
         {
           "action": "load",
@@ -2348,9 +2172,7 @@
       "id": "sc-base-ref-default",
       "operation": "source-control.branch-base-ref",
       "family": "git.base-ref-chain",
-      "sites": [
-        "mobile/src/source-control/branches/mobile-branch-base-ref.ts"
-      ],
+      "sites": ["mobile/src/source-control/branches/mobile-branch-base-ref.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2415,9 +2237,7 @@
       "id": "sc-base-ref-worktree-hit",
       "operation": "source-control.branch-base-ref",
       "family": "git.base-ref-chain",
-      "sites": [
-        "mobile/src/source-control/branches/mobile-branch-base-ref.ts"
-      ],
+      "sites": ["mobile/src/source-control/branches/mobile-branch-base-ref.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2462,9 +2282,7 @@
       "id": "sc-base-ref-repo-fallback",
       "operation": "source-control.branch-base-ref",
       "family": "git.base-ref-chain",
-      "sites": [
-        "mobile/src/source-control/branches/mobile-branch-base-ref.ts"
-      ],
+      "sites": ["mobile/src/source-control/branches/mobile-branch-base-ref.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2510,9 +2328,7 @@
       "id": "sc-base-ref-unavailable",
       "operation": "source-control.branch-base-ref",
       "family": "git.base-ref-chain",
-      "sites": [
-        "mobile/src/source-control/branches/mobile-branch-base-ref.ts"
-      ],
+      "sites": ["mobile/src/source-control/branches/mobile-branch-base-ref.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2567,9 +2383,7 @@
       "id": "sc-commit-message-canceled",
       "operation": "source-control.commit-message",
       "family": "git.commit-message-ai",
-      "sites": [
-        "mobile/src/source-control/commits/mobile-commit-message-ai.ts"
-      ],
+      "sites": ["mobile/src/source-control/commits/mobile-commit-message-ai.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2619,9 +2433,7 @@
       "id": "sc-pr-link-hosted-review",
       "operation": "source-control.pr-link",
       "family": "worktree.review-link",
-      "sites": [
-        "mobile/src/source-control/review/creation/mobile-pr-link.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/creation/mobile-pr-link.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2669,9 +2481,7 @@
       "id": "sc-pr-link-read",
       "operation": "source-control.pr-link",
       "family": "worktree.review-link",
-      "sites": [
-        "mobile/src/source-control/review/creation/mobile-pr-link.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/creation/mobile-pr-link.ts"],
       "schedules": [],
       "steps": [
         {
@@ -2926,9 +2736,7 @@
       "id": "sc-prefill-unavailable-on-refusal",
       "operation": "source-control.hosted-review-eligibility",
       "family": "hostedReview.eligibility",
-      "sites": [
-        "mobile/src/source-control/review/creation/mobile-hosted-review-service.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/creation/mobile-hosted-review-service.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3127,9 +2935,7 @@
           "complete": "git.bulkStage#1",
           "params": {
             "worktree": "id:repo42::/p",
-            "filePaths": [
-              "src/new.ts"
-            ]
+            "filePaths": ["src/new.ts"]
           },
           "reply": {
             "ok": true,
@@ -3353,9 +3159,7 @@
       "id": "tw-create-retry-name-collision",
       "operation": "tasks.worktree-create-retry",
       "family": "worktree.create-retry",
-      "sites": [
-        "mobile/src/new-workspace/creation/worktree-create-retry.ts"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/worktree-create-retry.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3406,9 +3210,7 @@
       "id": "tw-create-retry-ambiguous-while-connected",
       "operation": "tasks.worktree-create-retry",
       "family": "worktree.create-retry",
-      "sites": [
-        "mobile/src/new-workspace/creation/worktree-create-retry.ts"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/worktree-create-retry.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3436,9 +3238,7 @@
       "id": "tw-create-retry-ambiguous-after-drop",
       "operation": "tasks.worktree-create-retry",
       "family": "worktree.create-retry",
-      "sites": [
-        "mobile/src/new-workspace/creation/worktree-create-retry.ts"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/worktree-create-retry.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3464,9 +3264,7 @@
       "id": "tw-capabilities-cutover-retried",
       "operation": "tasks.worktree-capabilities",
       "family": "worktree.runtime-capabilities",
-      "sites": [
-        "mobile/src/new-workspace/creation/worktree-create-capability.ts"
-      ],
+      "sites": ["mobile/src/new-workspace/creation/worktree-create-capability.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3495,9 +3293,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "mobile.tasks.v1"
-              ]
+              "capabilities": ["mobile.tasks.v1"]
             }
           }
         },
@@ -3510,9 +3306,7 @@
       "id": "tw-hosted-base-soft-error",
       "operation": "tasks.composer-hosted-base",
       "family": "worktree.hosted-base",
-      "sites": [
-        "mobile/src/new-workspace/source-selection/composer-source-base-resolve.ts"
-      ],
+      "sites": ["mobile/src/new-workspace/source-selection/composer-source-base-resolve.ts"],
       "schedules": [],
       "steps": [
         {
@@ -3563,9 +3357,7 @@
       "id": "tw-task-preferences-resume-write",
       "operation": "settings.task-preferences",
       "family": "settings-best-effort",
-      "sites": [
-        "mobile/src/tasks/screen-state/use-mobile-tasks-client-settings-actions.tsx"
-      ],
+      "sites": ["mobile/src/tasks/screen-state/use-mobile-tasks-client-settings-actions.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -3700,9 +3492,7 @@
       "id": "host-worktree-delete-archive-hook-failed",
       "operation": "host.worktree-actions",
       "family": "host.worktree-actions",
-      "sites": [
-        "mobile/src/host-screen/workspace-actions/use-host-worktree-actions.ts"
-      ],
+      "sites": ["mobile/src/host-screen/workspace-actions/use-host-worktree-actions.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4468,9 +4258,7 @@
       "id": "pr-triage-prompt-not-delivered",
       "operation": "session.pr-triage-launch",
       "family": "session.pr-triage",
-      "sites": [
-        "mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4515,9 +4303,7 @@
           },
           "reply": {
             "ok": true,
-            "result": [
-              "codex"
-            ]
+            "result": ["codex"]
           }
         },
         {
@@ -4565,9 +4351,7 @@
       "id": "pr-triage-launch-unconfirmed",
       "operation": "session.pr-triage-launch",
       "family": "session.pr-triage",
-      "sites": [
-        "mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4612,9 +4396,7 @@
           },
           "reply": {
             "ok": true,
-            "result": [
-              "codex"
-            ]
+            "result": ["codex"]
           }
         },
         {
@@ -4649,9 +4431,7 @@
       "id": "pr-triage-update-required",
       "operation": "session.pr-triage-launch",
       "family": "session.pr-triage",
-      "sites": [
-        "mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"
-      ],
+      "sites": ["mobile/src/source-control/review/agent-launch/pr-ai-triage-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4778,9 +4558,7 @@
       "id": "transport-capability-probe-refused-backs-off",
       "operation": "transport.capability-probe",
       "family": "transport.capability-probe",
-      "sites": [
-        "mobile/src/transport/connection/runtime-capability-probe.ts"
-      ],
+      "sites": ["mobile/src/transport/connection/runtime-capability-probe.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4814,9 +4592,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "push.v1"
-              ]
+              "capabilities": ["push.v1"]
             }
           }
         },
@@ -4829,9 +4605,7 @@
       "id": "transport-pairing-race-relay-completes-first",
       "operation": "transport.pairing-race",
       "family": "transport.pairing-race",
-      "sites": [
-        "mobile/src/pairing/pairing-candidate-race.ts"
-      ],
+      "sites": ["mobile/src/pairing/pairing-candidate-race.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4885,9 +4659,7 @@
       "id": "transport-pairing-race-relay-wins-when-direct-refused",
       "operation": "transport.pairing-race",
       "family": "transport.pairing-race",
-      "sites": [
-        "mobile/src/pairing/pairing-candidate-race.ts"
-      ],
+      "sites": ["mobile/src/pairing/pairing-candidate-race.ts"],
       "schedules": [],
       "steps": [
         {
@@ -4942,9 +4714,7 @@
       "id": "transport-pairing-race-both-refused",
       "operation": "transport.pairing-race",
       "family": "transport.pairing-race",
-      "sites": [
-        "mobile/src/pairing/pairing-candidate-race.ts"
-      ],
+      "sites": ["mobile/src/pairing/pairing-candidate-race.ts"],
       "schedules": [],
       "steps": [
         {
@@ -5000,9 +4770,7 @@
       "id": "relay-rotation-resumes-committed-pending",
       "operation": "relay.credential-rotation",
       "family": "relay.credential-rotation",
-      "sites": [
-        "mobile/src/transport/relay/mobile-relay-credential-rotation.ts"
-      ],
+      "sites": ["mobile/src/transport/relay/mobile-relay-credential-rotation.ts"],
       "schedules": [],
       "steps": [
         {
@@ -5054,9 +4822,7 @@
       "id": "relay-pairing-recovery-invite-authorizes",
       "operation": "relay.pairing-recovery",
       "family": "relay.pairing-recovery",
-      "sites": [
-        "mobile/src/pairing/mobile-relay-pairing-recovery.ts"
-      ],
+      "sites": ["mobile/src/pairing/mobile-relay-pairing-recovery.ts"],
       "schedules": [],
       "steps": [
         {
@@ -5243,9 +5009,7 @@
       "id": "transport-capability-probe-cutover-reasks-fast",
       "operation": "transport.capability-probe",
       "family": "transport.capability-probe",
-      "sites": [
-        "mobile/src/transport/connection/runtime-capability-probe.ts"
-      ],
+      "sites": ["mobile/src/transport/connection/runtime-capability-probe.ts"],
       "schedules": [],
       "steps": [
         {
@@ -5277,9 +5041,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "push.v1"
-              ]
+              "capabilities": ["push.v1"]
             }
           }
         },
@@ -5292,9 +5054,7 @@
       "id": "tk-item-detail-github",
       "operation": "tasks.item-detail-github",
       "family": "tasks.item-detail-github",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5313,9 +5073,7 @@
               "hostDescriptor": {
                 "installationId": "detail-host"
               },
-              "capabilities": [
-                "github.exact-work-item-target.v1"
-              ]
+              "capabilities": ["github.exact-work-item-target.v1"]
             }
           }
         },
@@ -5350,16 +5108,12 @@
                   "repo": "repo",
                   "host": "github.com"
                 },
-                "labels": [
-                  "bug"
-                ],
+                "labels": ["bug"],
                 "reviewDecision": "APPROVED",
                 "reviewRequests": [],
                 "latestReviews": []
               },
-              "assignees": [
-                "octocat"
-              ],
+              "assignees": ["octocat"],
               "headSha": "head-sha",
               "baseSha": "base-sha",
               "pullRequestId": "PR_kwDO",
@@ -5385,9 +5139,7 @@
               "hostDescriptor": {
                 "installationId": "shell-desktop"
               },
-              "capabilities": [
-                "github.exact-work-item-target.v1"
-              ]
+              "capabilities": ["github.exact-work-item-target.v1"]
             }
           }
         },
@@ -5422,16 +5174,12 @@
                   "repo": "repo",
                   "host": "github.com"
                 },
-                "labels": [
-                  "bug"
-                ],
+                "labels": ["bug"],
                 "reviewDecision": "APPROVED",
                 "reviewRequests": [],
                 "latestReviews": []
               },
-              "assignees": [
-                "octocat"
-              ],
+              "assignees": ["octocat"],
               "headSha": "head-sha",
               "baseSha": "base-sha",
               "pullRequestId": "PR_kwDO",
@@ -5450,10 +5198,7 @@
         {
           "request": "github.workItemDetails#1",
           "probeSite": "github.workItemDetails#1.native-1",
-          "methods": [
-            "status.get",
-            "github.workItemDetails"
-          ]
+          "methods": ["status.get", "github.workItemDetails"]
         }
       ],
       "replyBranches": [
@@ -5477,9 +5222,7 @@
       "id": "tk-item-detail-gitlab",
       "operation": "tasks.item-detail-gitlab",
       "family": "tasks.item-detail-gitlab",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5504,9 +5247,7 @@
               "body": "body",
               "comments": [],
               "item": {
-                "labels": [
-                  "bug"
-                ],
+                "labels": ["bug"],
                 "mergeable": "MERGEABLE"
               },
               "assignees": [],
@@ -5528,9 +5269,7 @@
       "id": "tk-item-detail-linear",
       "operation": "tasks.item-detail-linear",
       "family": "tasks.item-detail-linear",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-item-detail-loading.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5598,9 +5337,7 @@
       "id": "tk-list-linear-switch-back",
       "operation": "tasks.task-list-linear",
       "family": "tasks.task-list-linear",
-      "sites": [
-        "mobile/src/tasks/task-list/use-mobile-tasks-task-list-loading.tsx"
-      ],
+      "sites": ["mobile/src/tasks/task-list/use-mobile-tasks-task-list-loading.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5760,9 +5497,7 @@
       "id": "tk-item-checks-files",
       "operation": "tasks.item-checks-files-github",
       "family": "tasks.item-checks-files",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-github-check-file-actions.tsx"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-github-check-file-actions.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5951,9 +5686,7 @@
       "id": "tk-item-metadata-gitlab",
       "operation": "tasks.item-metadata-gitlab",
       "family": "tasks.item-metadata-gitlab",
-      "sites": [
-        "mobile/src/tasks/item-detail/use-mobile-tasks-hosted-metadata-actions.tsx"
-      ],
+      "sites": ["mobile/src/tasks/item-detail/use-mobile-tasks-hosted-metadata-actions.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -5974,9 +5707,7 @@
             },
             "repo": "id:repo-1",
             "updates": {
-              "addLabels": [
-                "triage"
-              ],
+              "addLabels": ["triage"],
               "title": "Renamed"
             }
           },
@@ -5996,9 +5727,7 @@
       "id": "tk-linear-item",
       "operation": "tasks.linear-item-actions",
       "family": "tasks.linear-item",
-      "sites": [
-        "mobile/src/tasks/providers/linear/use-mobile-tasks-linear-item-actions.tsx"
-      ],
+      "sites": ["mobile/src/tasks/providers/linear/use-mobile-tasks-linear-item-actions.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -6099,9 +5828,7 @@
       "id": "tk-project-row-detail",
       "operation": "tasks.project-row-detail",
       "family": "tasks.project-row-detail",
-      "sites": [
-        "mobile/src/tasks/project-board/use-mobile-tasks-project-detail-loading.tsx"
-      ],
+      "sites": ["mobile/src/tasks/project-board/use-mobile-tasks-project-detail-loading.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -6154,9 +5881,7 @@
       "id": "aivault-history-scan-worktrees-late",
       "operation": "aiVault.history-scan",
       "family": "aiVault.history",
-      "sites": [
-        "mobile/src/agent-history/use-mobile-agent-history-state.ts"
-      ],
+      "sites": ["mobile/src/agent-history/use-mobile-agent-history-state.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6181,9 +5906,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "aiVault.v1"
-              ]
+              "capabilities": ["aiVault.v1"]
             }
           }
         },
@@ -6194,9 +5917,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6221,9 +5942,7 @@
       "id": "aivault-history-scan-revisit",
       "operation": "aiVault.history-scan",
       "family": "aiVault.history",
-      "sites": [
-        "mobile/src/agent-history/use-mobile-agent-history-state.ts"
-      ],
+      "sites": ["mobile/src/agent-history/use-mobile-agent-history-state.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6238,9 +5957,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "aiVault.v1"
-              ]
+              "capabilities": ["aiVault.v1"]
             }
           }
         },
@@ -6251,9 +5968,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6293,9 +6008,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6325,9 +6038,7 @@
       "id": "aivault-history-scan-refresh",
       "operation": "aiVault.history-scan",
       "family": "aiVault.history",
-      "sites": [
-        "mobile/src/agent-history/use-mobile-agent-history-state.ts"
-      ],
+      "sites": ["mobile/src/agent-history/use-mobile-agent-history-state.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6342,9 +6053,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "aiVault.v1"
-              ]
+              "capabilities": ["aiVault.v1"]
             }
           }
         },
@@ -6355,9 +6064,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6387,9 +6094,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6414,9 +6119,7 @@
       "id": "aivault-history-scan-association",
       "operation": "aiVault.history-scan",
       "family": "aiVault.history",
-      "sites": [
-        "mobile/src/agent-history/use-mobile-agent-history-state.ts"
-      ],
+      "sites": ["mobile/src/agent-history/use-mobile-agent-history-state.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6431,9 +6134,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "aiVault.v1"
-              ]
+              "capabilities": ["aiVault.v1"]
             }
           }
         },
@@ -6444,9 +6145,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6498,9 +6197,7 @@
             "includeAntigravityIdeSessions": true,
             "limit": 500,
             "scopeOnly": true,
-            "scopePaths": [
-              "/repo/feature"
-            ]
+            "scopePaths": ["/repo/feature"]
           },
           "reply": {
             "ok": true,
@@ -6613,9 +6310,7 @@
       "id": "aivault-resume-prepare-repin",
       "operation": "aiVault.resume-preparation",
       "family": "aiVault.resume-preparation",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-preparation.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-preparation.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6647,9 +6342,7 @@
       "id": "aivault-resume-prepare-unavailable",
       "operation": "aiVault.resume-preparation",
       "family": "aiVault.resume-preparation",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-preparation.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-preparation.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6681,9 +6374,7 @@
       "id": "aivault-resume-prepare-chat-owned",
       "operation": "aiVault.resume-preparation",
       "family": "aiVault.resume-preparation",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-preparation.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-preparation.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6716,9 +6407,7 @@
       "id": "aivault-resume-launch-sent",
       "operation": "aiVault.resume-launch",
       "family": "aiVault.resume-launch",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-launch.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6733,9 +6422,7 @@
             "env": {
               "ORCA_RESUME": "1"
             },
-            "envToDelete": [
-              "CODEX_HOME"
-            ],
+            "envToDelete": ["CODEX_HOME"],
             "launchAgent": "codex",
             "navigation": "caller",
             "select": true,
@@ -6778,9 +6465,7 @@
       "id": "aivault-resume-launch-locked",
       "operation": "aiVault.resume-launch",
       "family": "aiVault.resume-launch",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-launch.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6795,9 +6480,7 @@
             "env": {
               "ORCA_RESUME": "1"
             },
-            "envToDelete": [
-              "CODEX_HOME"
-            ],
+            "envToDelete": ["CODEX_HOME"],
             "launchAgent": "codex",
             "navigation": "caller",
             "select": true,
@@ -6840,9 +6523,7 @@
       "id": "aivault-resume-launch-invalid-tab",
       "operation": "aiVault.resume-launch",
       "family": "aiVault.resume-launch",
-      "sites": [
-        "mobile/src/agent-history/ai-vault-resume-launch.ts"
-      ],
+      "sites": ["mobile/src/agent-history/ai-vault-resume-launch.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6857,9 +6538,7 @@
             "env": {
               "ORCA_RESUME": "1"
             },
-            "envToDelete": [
-              "CODEX_HOME"
-            ],
+            "envToDelete": ["CODEX_HOME"],
             "launchAgent": "codex",
             "navigation": "caller",
             "select": true,
@@ -6883,9 +6562,7 @@
       "id": "clipboard-image-upload-single-frame-fallback",
       "operation": "clipboard.image-upload",
       "family": "clipboard.image-upload",
-      "sites": [
-        "mobile/src/files/attachments/mobile-clipboard-image.ts"
-      ],
+      "sites": ["mobile/src/files/attachments/mobile-clipboard-image.ts"],
       "schedules": [],
       "steps": [
         {
@@ -6926,9 +6603,7 @@
       "id": "clipboard-image-upload-aborts-on-chunk-failure",
       "operation": "clipboard.image-upload",
       "family": "clipboard.image-upload",
-      "sites": [
-        "mobile/src/files/attachments/mobile-clipboard-image.ts"
-      ],
+      "sites": ["mobile/src/files/attachments/mobile-clipboard-image.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7224,9 +6899,7 @@
       "id": "native-chat-write-delivery-unknown",
       "operation": "nativeChat.terminal-write",
       "family": "nativeChat.terminal-write",
-      "sites": [
-        "mobile/src/session/native-chat/composer/delivery/mobile-native-chat-send.ts"
-      ],
+      "sites": ["mobile/src/session/native-chat/composer/delivery/mobile-native-chat-send.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7258,9 +6931,7 @@
       "id": "session-tabs-health-stale-application-revision",
       "operation": "session.tabs-stream-health",
       "family": "session.tabs-stream-health",
-      "sites": [
-        "mobile/src/session/tabs/mobile-session-tabs-stream-health.ts"
-      ],
+      "sites": ["mobile/src/session/tabs/mobile-session-tabs-stream-health.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7300,9 +6971,7 @@
       "id": "file-tap-opens-worktree-file",
       "operation": "files.terminal-path-tap",
       "family": "files.terminal-path-tap",
-      "sites": [
-        "mobile/src/files/session-documents/mobile-file-tap-open.ts"
-      ],
+      "sites": ["mobile/src/files/session-documents/mobile-file-tap-open.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7438,9 +7107,7 @@
       "id": "native-chat-stop-delivery-unknown",
       "operation": "session.native-chat-stop",
       "family": "session.native-chat-stop",
-      "sites": [
-        "mobile/src/session/native-chat/composer/delivery/use-mobile-native-chat-stop.ts"
-      ],
+      "sites": ["mobile/src/session/native-chat/composer/delivery/use-mobile-native-chat-stop.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7490,9 +7157,7 @@
       "id": "session-create-markdown-name-collision",
       "operation": "session.content-create",
       "family": "session.content-create",
-      "sites": [
-        "mobile/src/session/use-mobile-session-content-create-actions.ts"
-      ],
+      "sites": ["mobile/src/session/use-mobile-session-content-create-actions.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7507,9 +7172,7 @@
           "reply": {
             "ok": true,
             "result": {
-              "capabilities": [
-                "files.mutation-ownership.v1"
-              ]
+              "capabilities": ["files.mutation-ownership.v1"]
             }
           }
         },
@@ -7659,9 +7322,7 @@
       "id": "quick-commands-loaded-and-saved",
       "operation": "settings.quick-commands",
       "family": "settings.quick-commands",
-      "sites": [
-        "mobile/src/terminal/quick-commands/use-quick-commands.ts"
-      ],
+      "sites": ["mobile/src/terminal/quick-commands/use-quick-commands.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7720,9 +7381,7 @@
       "id": "quick-commands-save-refused-rolls-back",
       "operation": "settings.quick-commands",
       "family": "settings.quick-commands",
-      "sites": [
-        "mobile/src/terminal/quick-commands/use-quick-commands.ts"
-      ],
+      "sites": ["mobile/src/terminal/quick-commands/use-quick-commands.ts"],
       "schedules": [],
       "steps": [
         {
@@ -7844,9 +7503,7 @@
       "id": "files-explorer-legacy-fallback",
       "operation": "files.explorer-screen",
       "family": "files.explorer-screen",
-      "sites": [
-        "mobile/src/files/explorer/MobileFileExplorerPanel.tsx"
-      ],
+      "sites": ["mobile/src/files/explorer/MobileFileExplorerPanel.tsx"],
       "schedules": [],
       "steps": [
         {
@@ -7905,9 +7562,7 @@
       "id": "notifications-display-test-not-registered",
       "operation": "notifications.display-test-screen",
       "family": "notifications.display-test-screen",
-      "sites": [
-        "mobile/src/settings/notification-display-test.tsx"
-      ],
+      "sites": ["mobile/src/settings/notification-display-test.tsx"],
       "schedules": [],
       "deviceStore": {
         "orca:pushServiceNotificationsEnabled": "true",
@@ -7958,9 +7613,7 @@
       "id": "live-worktree-name-stream",
       "operation": "session.live-worktree-name",
       "family": "live-worktree-name",
-      "sites": [
-        "mobile/src/worktree/row-presentation/use-live-worktree-name.ts"
-      ],
+      "sites": ["mobile/src/worktree/row-presentation/use-live-worktree-name.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8083,9 +7736,7 @@
       "id": "event-router-failed-read-floor",
       "operation": "query.event-router-catalog",
       "family": "query.event-router-catalog",
-      "sites": [
-        "mobile/src/query/host-event-router.ts"
-      ],
+      "sites": ["mobile/src/query/host-event-router.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8223,9 +7874,7 @@
       "id": "sc-changes-return-from-memory",
       "operation": "source-control.changes-load",
       "family": "git.changes-load",
-      "sites": [
-        "mobile/src/source-control/changes/use-mobile-source-control-loaders.ts"
-      ],
+      "sites": ["mobile/src/source-control/changes/use-mobile-source-control-loaders.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8383,9 +8032,7 @@
       "id": "sc-changes-write-reads-live",
       "operation": "source-control.changes-load",
       "family": "git.changes-load",
-      "sites": [
-        "mobile/src/source-control/changes/use-mobile-source-control-loaders.ts"
-      ],
+      "sites": ["mobile/src/source-control/changes/use-mobile-source-control-loaders.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8539,9 +8186,7 @@
       "id": "notifications-desktop-stream-replayed",
       "operation": "notifications.desktop-stream",
       "family": "notifications.desktop-stream",
-      "sites": [
-        "mobile/src/notifications/mobile-notifications.ts"
-      ],
+      "sites": ["mobile/src/notifications/mobile-notifications.ts"],
       "schedules": [],
       "deviceStore": {
         "orca:hosts": "[{\"id\":\"host-1\",\"name\":\"Desk\",\"endpoint\":\"wss://desk.test\",\"publicKeyB64\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"lastConnected\":1700000000000}]"
@@ -8691,9 +8336,7 @@
       "id": "native-chat-page-earlier",
       "operation": "session.native-chat-page",
       "family": "session.native-chat-page",
-      "sites": [
-        "mobile/src/session/native-chat/conversation/use-mobile-native-chat-session.ts"
-      ],
+      "sites": ["mobile/src/session/native-chat/conversation/use-mobile-native-chat-session.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8895,9 +8538,7 @@
       "id": "session-startup-reopens-with-last-strip",
       "operation": "session.startup",
       "family": "session.startup",
-      "sites": [
-        "mobile/src/session/use-mobile-session-startup.ts"
-      ],
+      "sites": ["mobile/src/session/use-mobile-session-startup.ts"],
       "schedules": [],
       "steps": [
         {
@@ -8911,11 +8552,7 @@
           "action": "host-tabs",
           "id": "host-lists-three",
           "args": {
-            "tabs": [
-              "tab-a",
-              "tab-b",
-              "tab-x"
-            ]
+            "tabs": ["tab-a", "tab-b", "tab-x"]
           }
         },
         {
@@ -8939,10 +8576,7 @@
           "action": "host-tabs",
           "id": "host-closed-x",
           "args": {
-            "tabs": [
-              "tab-a",
-              "tab-b"
-            ]
+            "tabs": ["tab-a", "tab-b"]
           }
         },
         {
@@ -9200,9 +8834,7 @@
       "id": "notifications-desktop-stream-closed",
       "operation": "notifications.desktop-stream",
       "family": "notifications.desktop-stream",
-      "sites": [
-        "mobile/src/notifications/mobile-notifications.ts"
-      ],
+      "sites": ["mobile/src/notifications/mobile-notifications.ts"],
       "schedules": [],
       "deviceStore": {
         "orca:hosts": "[{\"id\":\"host-1\",\"name\":\"Desk\",\"endpoint\":\"wss://desk.test\",\"publicKeyB64\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"lastConnected\":1700000000000}]"
@@ -9305,9 +8937,7 @@
       "id": "new-tab-local-agents",
       "operation": "settings.new-tab-agents",
       "family": "settings.new-tab-local-agents",
-      "sites": [
-        "mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"
-      ],
+      "sites": ["mobile/src/session/agent-launch/mobile-new-tab-agent-loader.ts"],
       "schedules": [],
       "steps": [
         {
@@ -9356,10 +8986,7 @@
           },
           "reply": {
             "ok": true,
-            "result": [
-              "codex",
-              "claude"
-            ]
+            "result": ["codex", "claude"]
           }
         },
         {
@@ -9624,9 +9251,7 @@
       "id": "zcode-five-hour-reset-credit-consumed",
       "operation": "accounts.zcode-reset-credit",
       "family": "components.zcode-reset-credit",
-      "sites": [
-        "mobile/src/components/zcode-reset-credit.ts"
-      ],
+      "sites": ["mobile/src/components/zcode-reset-credit.ts"],
       "schedules": [],
       "deviceStore": {},
       "steps": [
@@ -9684,9 +9309,7 @@
       "id": "zcode-week-reset-credit-consumed",
       "operation": "accounts.zcode-reset-credit",
       "family": "components.zcode-reset-credit",
-      "sites": [
-        "mobile/src/components/zcode-reset-credit.ts"
-      ],
+      "sites": ["mobile/src/components/zcode-reset-credit.ts"],
       "schedules": [],
       "deviceStore": {},
       "steps": [
