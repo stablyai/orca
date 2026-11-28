@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 
-/** The card's single open target; its label and tooltip name where it goes. */
+/** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
 export type NativeChatFileCardAction = {
   label: string
   tooltip: string
@@ -75,10 +75,11 @@ export function NativeChatFileCard({
         className,
         'cursor-pointer hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
       )}
-      aria-label={`${action.label}: ${path}`}
       title={action.tooltip}
       onClick={action.onOpen}
     >
+      {/* Named by its action plus what it shows (name, folder, counts, type), not by a raw path. */}
+      <span className="sr-only">{`${action.label}: `}</span>
       {content}
     </button>
   )

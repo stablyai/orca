@@ -301,6 +301,8 @@ export function openFilePreviewToSide(params: {
   state.createBrowserTab(worktreeId, plan.url, {
     title: plan.title,
     ...placement,
-    activate: true
+    activate: true,
+    // Why null: a desktop file: URL; a folder pane on a remote host could not read it.
+    browserRuntimeEnvironmentId: null
   })
 }

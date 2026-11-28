@@ -97,14 +97,14 @@ export function openLinkedFile(
   markdownPreview: boolean
 ): boolean {
   if (markdownPreview && detectLanguage(file.filePath) === 'markdown') {
-    // Reuses the file's open preview tab, like Source Control's "Open Markdown Preview".
-    useAppStore
+    // A newer click owns the open; the router's refusal path stays silent for a stale request.
+    if (!isCurrentRequest()) {
+      return false
+    }
+    // Reuses the file's open preview tab, placed by the captured intent like an editor open.
+    return useAppStore
       .getState()
-      .openMarkdownPreview(
-        { ...file, language: 'markdown' },
-        intent?.targetGroupId ? { targetGroupId: intent.targetGroupId } : undefined
-      )
-    return true
+      .openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
   }
   return openLinkedFileInEditor(file, intent, position, isCurrentRequest) !== null
 }

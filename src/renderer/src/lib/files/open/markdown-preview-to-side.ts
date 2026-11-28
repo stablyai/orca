@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { sideGroupPlacement } from '@/lib/browser/documents/side-group-placement'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 /** Rendered Markdown beside its diff, in the same side group an HTML preview would use. */
 export function openMarkdownPreviewToSide(params: {
@@ -27,7 +28,11 @@ export function openMarkdownPreviewToSide(params: {
       filePath: params.filePath,
       relativePath: params.relativePath,
       worktreeId: params.worktreeId,
-      runtimeEnvironmentId: params.runtimeEnvironmentId,
+      // Why never undefined: the preview would adopt the active runtime instead of the file's own host.
+      runtimeEnvironmentId:
+        params.runtimeEnvironmentId !== undefined
+          ? params.runtimeEnvironmentId
+          : runtimeEnvironmentIdOrLocalUnlessTwin(state, params.worktreeId),
       language: 'markdown'
     },
     { targetGroupId, placementWorkspaceId: worktreeId }
