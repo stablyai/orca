@@ -229,12 +229,18 @@ export class CodexSharedServerPool {
 
   /** Goes back to its daemon with the work Codex reports, which stops it a minute after nothing
    *  runs. Never stopped here: the read is a snapshot (a helper's start can reach Orca after its
-   *  parent's idle reply), and only the daemon counts each start after it (acks are held). */
+   *  parent's idle reply), and only the daemon sees each line this app hasn't read. */
   private async retireRelayed(server: CodexSharedServer): Promise<void> {
+    const starts = server.turns.starts
     const open = await server.keep.fencedOpenWork()
     if (server.leases.size > 0 || providerRelayQuitting() || server.exited) {
       server.keep.unfence()
       return
+    }
+    // No line read here started a turn: they're acked at the detach, so the daemon, which won't
+    // stop a server holding unread output, isn't kept waiting by the read's own replies.
+    if (server.turns.starts === starts) {
+      server.keep.unfence()
     }
     this.handBack(server, open)
   }
