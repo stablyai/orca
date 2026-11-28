@@ -106,7 +106,7 @@ export type AcpStructuredLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
   /** Orca's trust policy for this exact launch; absence keeps the agent fail-closed. */
-  preTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean
+  preTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean | Promise<boolean>
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
@@ -245,7 +245,7 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const preTrustWorkspace = deps.preTrustWorkspace?.(record.location) === true
+    const preTrustWorkspace = (await deps.preTrustWorkspace?.(record.location)) === true
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model, preTrustWorkspace }),
       ...(skill?.args ?? []),

@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
@@ -20,6 +21,13 @@ import {
   grantClaudeWorkspaceTrust
 } from '../../claude/configuration/claude-folder-trust-file'
 import { isTooBroadToPreTrust } from '../../../shared/agent-launch/permissions/workspace-pretrust-scope'
+import {
+  shouldPreTrustAgentWorkspace,
+  type AgentWorkspaceTrustDecision
+} from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { resolveTerminalWorkspacePath } from '../../../shared/shell/launch/terminal-startup-cwd'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
 
 /** Resolve trust on the agent’s execution host, including WSL guests and SSH relays. */
 export type WorkspaceTrustHost = {
@@ -91,6 +99,55 @@ function withResolvedForm(path: string): string[] {
 function wouldTrustAHome(storedPath: string, homes: readonly string[]): boolean {
   const homeForms = homes.flatMap(withResolvedForm)
   return withResolvedForm(storedPath).some((form) => isTooBroadToPreTrust(form, homeForms))
+}
+
+/** Chat launches decide `--approve` from settings alone; they must skip homes/roots like trust writes do. */
+export async function isWorkspaceTooBroadForChatPreTrust(
+  workspacePath: string,
+  wslDistro: string | null | undefined
+): Promise<boolean> {
+  const distro = parseWslUncPath(workspacePath)?.distro ?? wslDistro ?? null
+  const homes = (
+    distro ? [getCachedWslHome(distro)] : [homedir(), process.env.HOME, process.env.USERPROFILE]
+  ).filter((home): home is string => Boolean(home))
+  // An unknown guest home must fail closed like the trust write does.
+  if (homes.length === 0) {
+    return true
+  }
+  // Async twin of withResolvedForm keeps this launch-path guard off the synchronous fs.
+  const homeForms = (await Promise.all(homes.map(resolvedPathForms))).flat()
+  return (await resolvedPathForms(workspacePath)).some((form) =>
+    isTooBroadToPreTrust(form, homeForms)
+  )
+}
+
+async function resolvedPathForms(path: string): Promise<string[]> {
+  try {
+    return [path, resolve(path), await realpath(path)]
+  } catch {
+    return [path, resolve(path)]
+  }
+}
+
+/** Full chat pre-trust decision: settings, per-repo opt-out, then the home/root guard on the launch folder. */
+export async function shouldPreTrustSessionWorkspace(args: {
+  location: { workspaceId: string; wslDistro: string | null }
+  globalEnabled: boolean | undefined
+  repoDecision: AgentWorkspaceTrustDecision | undefined
+  resolveFolderPath: (folderWorkspaceId: string) => string | null | undefined
+}): Promise<boolean> {
+  if (!shouldPreTrustAgentWorkspace(args.globalEnabled, args.repoDecision)) {
+    return false
+  }
+  // A home/root launch folder would extend --approve to unrelated projects; leave the agent to ask.
+  const workspacePath = resolveTerminalWorkspacePath(
+    args.location.workspaceId,
+    args.resolveFolderPath
+  )
+  return (
+    workspacePath !== null &&
+    !(await isWorkspaceTooBroadForChatPreTrust(workspacePath, args.location.wslDistro))
+  )
 }
 
 async function writePreset(
