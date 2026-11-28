@@ -8557,10 +8557,6 @@
       "checking": "Kontrol ediliyor…",
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin."
     },
-    "workspaces": {
-      "show": "{{name}} için çalışma alanlarını göster",
-      "hide": "{{name}} için çalışma alanlarını gizle"
-    },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
       "continues": "{{time}} saatinde devam eder",

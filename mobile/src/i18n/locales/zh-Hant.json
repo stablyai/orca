@@ -6309,10 +6309,6 @@
       "heading": "連線服務",
       "connect": "連線 {{service}}"
     },
-    "workspaces": {
-      "show": "顯示 {{name}} 的工作區",
-      "hide": "隱藏 {{name}} 的工作區"
-    },
     "section": {
       "title": "機器人",
       "summary": "{{title}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個執行中",

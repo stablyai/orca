@@ -6328,10 +6328,6 @@
       "heading": "Dienst verbinden",
       "connect": "{{service}} verbinden"
     },
-    "workspaces": {
-      "show": "Arbeitsbereiche von {{name}} anzeigen",
-      "hide": "Arbeitsbereiche von {{name}} ausblenden"
-    },
     "groups": {
       "manageMembers": "Mitglieder verwalten",
       "newGroup": "Neue Gruppe",

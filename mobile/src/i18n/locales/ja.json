@@ -6309,10 +6309,6 @@
       "heading": "サービスを接続",
       "connect": "{{service}} に接続"
     },
-    "workspaces": {
-      "show": "{{name}} のワークスペースを表示",
-      "hide": "{{name}} のワークスペースを非表示"
-    },
     "groups": {
       "manageMembers": "メンバーを管理",
       "newGroup": "新規グループ",

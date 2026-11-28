@@ -6490,10 +6490,6 @@
       "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
-    "workspaces": {
-      "show": "Afficher les espaces de travail de {{name}}",
-      "hide": "Masquer les espaces de travail de {{name}}"
-    },
     "groups": {
       "manageMembers": "Gérer les membres",
       "newGroup": "Nouveau groupe",
