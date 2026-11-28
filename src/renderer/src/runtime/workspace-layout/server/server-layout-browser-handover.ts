@@ -46,6 +46,9 @@ export function desktopOnlyBrowserHandovers(
       return []
     }
     const [first, ...rest] = pages
+    if (!first) {
+      return []
+    }
     return [
       {
         tabId: tab.id,
@@ -55,7 +58,7 @@ export function desktopOnlyBrowserHandovers(
             type: 'openBrowserTab',
             tabId: tab.id,
             browserTabId: browserTab.id,
-            pageId: first!.id,
+            pageId: first.id,
             profileId: browserTab.sessionProfileId ?? null,
             sessionPartition: browserTab.sessionPartition ?? null,
             // A group only this desktop drew is not the server's: its main then places the tab itself.

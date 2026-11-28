@@ -100,10 +100,8 @@ export function withRefreshedClientHost(
 ): Applied {
   const workspace = repeat.model.workspaces[key]!
   const record = workspace.browserTabs?.find((entry) => entry.id === browserTabId)
-  if (
-    !record?.clientHost ||
-    record.clientHost.browserHostClientId !== clientHost.browserHostClientId
-  ) {
+  const saved = record?.clientHost
+  if (!saved || saved.browserHostClientId !== clientHost.browserHostClientId) {
     return repeat
   }
   return applied(
@@ -111,7 +109,7 @@ export function withRefreshedClientHost(
       ...workspace,
       browserTabs: (workspace.browserTabs ?? []).map((entry) =>
         entry === record
-          ? { ...entry, clientHost: { ...record.clientHost!, savedAt: clientHost.savedAt } }
+          ? { ...entry, clientHost: { ...saved, savedAt: clientHost.savedAt } }
           : entry
       )
     }),

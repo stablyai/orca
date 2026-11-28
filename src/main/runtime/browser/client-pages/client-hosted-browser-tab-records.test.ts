@@ -19,7 +19,13 @@ const WT = 'repo-1::/work/one'
 
 /** A windowless server's saved partition, written through main's real layout commands. */
 function windowlessServer() {
-  let session = {} as WorkspaceSessionState
+  let session: WorkspaceSessionState = {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    activeTabId: null,
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {}
+  }
   const apply = async (command: LayoutCommand) => {
     const loaded = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
     const outcome = applyLayoutCommand(loaded.layout, command, {

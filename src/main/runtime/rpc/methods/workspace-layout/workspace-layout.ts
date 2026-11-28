@@ -98,22 +98,24 @@ export const WORKSPACE_LAYOUT_METHODS = [
 ]
 
 /** A browser tab a caller names as its own is only ever that paired desktop's own tab. */
-function withCallerClientHost<T extends { type: string }>(command: T, pairedDeviceId?: string): T {
-  if (command.type !== 'openBrowserTab' || !('clientHost' in command) || !command.clientHost) {
+function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabClientHost }>(
+  command: T,
+  pairedDeviceId?: string
+): T {
+  if (command.type !== 'openBrowserTab' || !command.clientHost) {
     return command
   }
-  const { clientHost, ...rest } = command as T & { clientHost: BrowserTabClientHost }
-  return (pairedDeviceId
-    ? {
-        ...rest,
-        clientHost: {
-          browserHostClientId: clientHost.browserHostClientId,
+  return {
+    ...command,
+    clientHost: pairedDeviceId
+      ? {
+          browserHostClientId: command.clientHost.browserHostClientId,
           pairedDeviceId,
           desktopOnly: true,
           savedAt: Date.now()
         }
-      }
-    : rest) as unknown as T
+      : undefined
+  }
 }
 
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
