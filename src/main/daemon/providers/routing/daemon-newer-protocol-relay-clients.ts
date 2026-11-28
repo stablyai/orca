@@ -51,8 +51,7 @@ const generations = new Map<number, NewerGeneration>()
 
 /**
  * A relay-only client per newer daemon still held; one stopped since is disconnected and dropped.
- * Connected only when a chat's run names it (the run gate connects unanswered clients), so a newer
- * daemon no chat here uses stays free to retire.
+ * Connected only when a chat's run names it (the run gate connects it then), and kept until quit.
  */
 export function newerDaemonRelayClients(): DaemonClient[] {
   const { runtimeDir, protocols, instances } = heldNewerDaemonGenerations()

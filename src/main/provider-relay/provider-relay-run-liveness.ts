@@ -104,7 +104,7 @@ async function decide(
       // newer app; its refusal says so.
       const usable =
         providerRelayRequirementsMet(info) &&
-        (info.agent === null || providerRelayAgentReattachable(info.agent))
+        (typeof info.agent !== 'string' || providerRelayAgentReattachable(info.agent))
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
@@ -185,7 +185,7 @@ async function instanceClient(
     return found
   }
   // A client not connected yet has no hello to read; give each one short connect. A newer daemon
-  // known to be another start stays unconnected, so one no chat here uses can still retire.
+  // known to be another start stays unconnected: only one a chat here names is ever connected.
   const waiting = clients.filter(
     (client) =>
       client.getDaemonIdentity() === null &&
