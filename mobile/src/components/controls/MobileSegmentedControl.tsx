@@ -73,7 +73,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
 
   // Equal shares that fill the track while every label fits, never narrower than the 44 pt floor when largeTargets is on.
   const equalShareWidth =
-    props.scrollWhenCrowded && trackWidth > 0
+    props.scrollWhenCrowded && trackWidth > 0 && props.segments.length > 0
       ? Math.floor((trackWidth - 2 * TRACK_INSET) / props.segments.length)
       : 0
   const minSegmentWidth = props.largeTargets ? Math.max(equalShareWidth, 44) : equalShareWidth

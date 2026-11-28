@@ -9,6 +9,7 @@ import {
 } from '../../../../src/shared/bots/bot-item-link-search'
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
 import { botItemLinkSearchWords } from './MobileBotItemLinkRow'
 import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'
@@ -298,5 +299,51 @@ describe('MobileBotWorkerRow accessibility labels', () => {
     expect(neverStarted.label).toBe('Audit mobile sync, Failed')
     expect(neverStarted.accessible).toBe(true)
     expect(neverStarted.disabled).toBe(true)
+  })
+})
+
+describe('MobileSegmentedControl combined equal-share and 44pt target minimum', () => {
+  const segments = [
+    { value: 'all', label: 'Alle' },
+    { value: 'workers', label: 'Agenten' },
+    { value: 'prs', label: 'Pull-Requests' },
+    { value: 'files', label: 'Dateien' }
+  ] as const
+
+  const tabMinWidthAtTrackWidth = (width: number): (number | undefined)[] => {
+    act(() => {
+      tree = create(
+        createElement(MobileSegmentedControl, {
+          segments,
+          selected: 'all',
+          onSelect: () => {},
+          scrollWhenCrowded: true,
+          tabs: true,
+          largeTargets: true
+        })
+      )
+    })
+    const scrollView = tree!.root.find((node) => node.props.accessibilityRole === 'tablist')
+    act(() => {
+      scrollView.props.onLayout({ nativeEvent: { layout: { width } } })
+    })
+    const tabs = tree!.root.findAll((node) => node.props.accessibilityRole === 'tab')
+    const minWidths = tabs.map((tab) => {
+      const styles = tab.props.style({ pressed: false }) as Array<
+        Record<string, unknown> | false | undefined
+      >
+      return styles.reduce<number | undefined>(
+        (acc, entry) => (entry && typeof entry.minWidth === 'number' ? entry.minWidth : acc),
+        undefined
+      )
+    })
+    return minWidths
+  }
+
+  it('keeps the wider equal-share minimum on a wide track and enforces the 44pt floor on a narrow track', () => {
+    // 366pt track with 3pt inset on each side -> floor(360 / 4) = 90pt (> 44pt).
+    expect(tabMinWidthAtTrackWidth(366)).toEqual([90, 90, 90, 90])
+    // 140pt narrow track -> floor(134 / 4) = 33pt, raised to the 44pt floor.
+    expect(tabMinWidthAtTrackWidth(140)).toEqual([44, 44, 44, 44])
   })
 })

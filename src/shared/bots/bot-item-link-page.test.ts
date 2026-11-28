@@ -147,6 +147,8 @@ it('ranks empty and populated link lists when Array.prototype.toSorted is unavai
   } finally {
     if (original) {
       Object.defineProperty(Array.prototype, 'toSorted', original)
+    } else {
+      delete (Array.prototype as { toSorted?: unknown }).toSorted
     }
   }
 })
