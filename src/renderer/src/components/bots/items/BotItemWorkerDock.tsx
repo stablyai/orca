@@ -124,7 +124,7 @@ export function BotItemWorkerDock({
           aria-label={`${count}, ${summary}`}
           className="mx-3 self-start"
         >
-          <span aria-hidden="true">
+          <span aria-hidden="true" className="flex items-center">
             {running ? (
               <WorkerDockGlyph glyph="running" chip />
             ) : (
