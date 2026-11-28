@@ -4,9 +4,11 @@
 
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { openNativeChatExpandedKeys } from '../../messages/disclosure/native-chat-expanded-keys'
+import { nativeChatCallIdentities } from '../../../../../../shared/native-chat/tools/native-chat-call-identity'
 import {
   NO_RUN_OWNERSHIPS,
-  nativeChatNamedCallIds,
+  nativeChatContinueRunOwnerships,
+  nativeChatHoldsCalls,
   nativeChatRecordRunOwnership,
   nativeChatSettleRunOwnerships,
   type NativeChatRunOwnerships
@@ -120,7 +122,11 @@ function recordAtSeam(
     return owned
   }
   const row = window.messages.find((message) => message.id === id)
-  return nativeChatRecordRunOwnership(owned, id, row ? nativeChatNamedCallIds(row) : [])
+  const calls = row ? nativeChatCallIdentities(row) : []
+  // Only rows of the run as it is now that hold all of the id's calls may ever own it.
+  const members = grown.workRun ?? [grown.message]
+  const rows = members.filter((member) => member.id !== id && nativeChatHoldsCalls(member, calls))
+  return nativeChatRecordRunOwnership(owned, id, { calls, rows: rows.map((member) => member.id) })
 }
 
 function acceptedPage(
@@ -135,6 +141,8 @@ function acceptedPage(
   if (!head.window || !continued) {
     return next
   }
+  // The window's first row continues as `successor`: the ids it could own may be owned there.
+  const continuing = nativeChatContinueRunOwnerships(owned, continued.first, continued.successor)
   // Capped as the drawn union is, so these builds draw what the reader will see.
   const expanded = openNativeChatExpandedKeys(input.expandedTurnKeys, head.held)
   // The window the page landed on, drawn as it would be now: with the reader's folds, the turns
@@ -162,13 +170,13 @@ function acceptedPage(
       : buildNativeChatTranscript({
           ...input,
           expandedTurnKeys: openNativeChatExpandedKeys(expanded, held),
-          ownedRuns: owned
+          ownedRuns: continuing
         }).slots
   return {
     ...next,
     held: withTurns(head.held, held),
     heldSince: held.size === 0 ? head.heldSince : input.expandedTurnKeys,
-    owned: recordAtSeam(head.window, before.slots, drawn, continued, owned)
+    owned: recordAtSeam(head.window, before.slots, drawn, continued, continuing)
   }
 }
 
@@ -192,7 +200,10 @@ export function nativeChatHeadTrackStep(
       window
     }
   }
-  const owned = nativeChatSettleRunOwnerships(head.owned, step.input.ownedRuns, step.owners)
+  // A page's commit was built before its seam could widen who may own a kept id, so it drops
+  // nothing; the commit right after it, built with the widened records, settles them.
+  const paging = head.pages !== step.pages && head.generation === step.generation
+  const owned = nativeChatSettleRunOwnerships(head.owned, step.input.ownedRuns, step.owners, paging)
   if (head.generation !== step.generation) {
     // A trim or reset: the window starts over; kept ids stay while their owners are loaded.
     return {

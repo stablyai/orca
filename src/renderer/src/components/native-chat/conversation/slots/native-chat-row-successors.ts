@@ -3,14 +3,14 @@
 // is gone. Its calls are not: follow them to the row that holds them now.
 
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatNamedCallId } from '../../../../../../shared/native-chat/tools/native-chat-call-identity'
 
 /** The named tool calls in a row; an unnamed or blank call can't be followed. */
 function callIds(message: NativeChatMessage): string[] {
-  return message.blocks.flatMap((block) =>
-    block.type === 'tool-call' && block.callId !== undefined && block.callId.trim() !== ''
-      ? [block.callId]
-      : []
-  )
+  return message.blocks.flatMap((block) => {
+    const callId = nativeChatNamedCallId(block)
+    return callId === undefined ? [] : [callId]
+  })
 }
 
 /**

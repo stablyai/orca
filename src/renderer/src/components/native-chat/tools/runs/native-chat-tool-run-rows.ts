@@ -5,7 +5,7 @@ import type {
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolLineIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-identity'
-import { summarizeToolInput } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { nativeChatCallIdentity } from '../../../../../../shared/native-chat/tools/native-chat-call-identity'
 import { buildEditCards } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
@@ -46,26 +46,24 @@ export type NativeChatToolRunRow =
     }
 
 /** Disclosure keys for the run's named calls that neither an older page nor a live append can
- *  move: each is its provider id with its bounded input summary, so a duplicate id with other
- *  input is a different key. Only an exact repeat (same id, same input) is numbered, oldest first.
- *  Calls with no usable id are absent. */
+ *  move: each is the call's identity (its provider id and a fingerprint of its whole input), so a
+ *  reused id with other input is a different key. Only an exact repeat (same id, same input) is
+ *  numbered, oldest first. Calls with no usable id are absent. */
 function seamStableCallKeys(
   blocks: readonly NativeChatBlock[]
 ): ReadonlyMap<NativeChatBlock, string> {
   const seen = new Map<string, number>()
   const keys = new Map<NativeChatBlock, string>()
   for (const block of blocks) {
-    if (block.type !== 'tool-call' || block.callId === undefined || block.callId.trim() === '') {
+    const identity = nativeChatCallIdentity(block)
+    if (identity === undefined) {
       continue
     }
-    const source = JSON.stringify([block.callId, summarizeToolInput(block.input)])
-    const repeat = seen.get(source) ?? 0
-    seen.set(source, repeat + 1)
+    const repeat = seen.get(identity) ?? 0
+    seen.set(identity, repeat + 1)
     keys.set(
       block,
-      repeat === 0
-        ? `call:${source}`
-        : `call:${JSON.stringify([block.callId, summarizeToolInput(block.input), repeat])}`
+      repeat === 0 ? `call:${identity}` : `call:${JSON.stringify([identity, repeat])}`
     )
   }
   return keys

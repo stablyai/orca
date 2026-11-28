@@ -14,6 +14,8 @@ import {
   type NativeChatTranscriptSlot
 } from './native-chat-transcript-slots'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
+import { nativeChatCallIdentities } from '../../../../../../shared/native-chat/tools/native-chat-call-identity'
+import { nativeChatRecordRunOwnership } from './native-chat-run-ownership'
 
 const text = (id: string, role: 'user' | 'assistant', words: string): NativeChatMessage => ({
   id,
@@ -127,6 +129,18 @@ const prompt = text('prompt', 'user', 'Do it')
 const result = text('ci', 'assistant', 'CI passed.')
 const call = (id: string, index: number) => calls(id, index, index)
 
+/** A row of shell calls, each a provider id with its command. */
+const shell = (id: string, ...steps: [callId: string, command: string][]): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: null,
+  blocks: steps.flatMap(([callId, command]): NativeChatMessage['blocks'] => [
+    { type: 'tool-call', name: 'shell', callId, input: { command }, state: 'completed' },
+    { type: 'tool-result', callId, output: `${command} ok` }
+  ])
+})
+
 it('keeps a run under its first id while applied pages grow it, and keeps its turn open', () => {
   // A batched success: only the applied-page count moves, whatever loading did.
   let { head } = commit(NO_HEAD_TRACK, [calls('r6', 6, 7), answer], 0)
@@ -168,9 +182,14 @@ it('T3: follows merged-away rows and splits, rejoins alike on every path, and br
   // A reread splits the merged row back out: the row named by the id owns it again.
   const split = commit(merged.head, [calls('r4', 4, 5), result, calls('r6', 6, 7), answer], 1)
   expect(split.ids).toEqual({ r4: 'r4', r6: 'r6' })
-  // Split again where the calls land in a row of another name: they take the id there.
-  const renamed = [calls('r4', 4, 4), result, calls('r5', 5, 7), answer]
-  expect(commit(merged.head, renamed, 1).ids).toEqual({ r4: 'r4', r5: 'r6' })
+  // Split again where the calls land in a row of another name, one never in the run: no row may
+  // own the id, so it is dropped rather than handed to that row.
+  const renamed = commit(merged.head, [calls('r4', 4, 4), result, calls('r5', 5, 7), answer], 1)
+  expect(renamed.ids).toEqual({ r4: 'r4', r5: 'r5' })
+  expect(renamed.head.owned.size).toBe(0)
+  // The row the id names owns it even while its cached owner still holds the same calls.
+  const both = [calls('r4', 4, 7), result, calls('r6', 6, 7), answer]
+  expect(commit(merged.head, both, 1).ids).toEqual({ r4: 'r4', r6: 'r6' })
   // Rejoin by structure, with a page that doesn't continue the window, and in a new generation.
   const rejoined = [calls('r4', 4, 7), answer]
   expect(commit(split.head, rejoined, 1).ids).toEqual({ r4: 'r6' })
@@ -254,7 +273,9 @@ it('keeps the streamed fast path for a transcript with a kept id', () => {
   const saved = [calls('r0', 0, 7), text('reply', 'assistant', 'Working on')]
   const kept = {
     ...input(saved, [undefined, undefined], [], NO_TURNS),
-    ownedRuns: new Map([['r6', { calls: ['c6', 'c7'] }]])
+    ownedRuns: new Map([
+      ['r6', { calls: nativeChatCallIdentities(calls('r6', 6, 7)), rows: ['r0'] }]
+    ])
   }
   const { messages: _saved, ...structure } = kept
   const streamed = createNativeChatStreamedTranscript()
@@ -268,4 +289,48 @@ it('keeps the streamed fast path for a transcript with a kept id', () => {
   // Patched, not rebuilt: the slot keeping the id is the same object, and the frame its stage.
   expect(run(next.slots)).toBe(run(first.slots))
   expect(stageBesideStreamedText(next.slots)).not.toBe(next.slots)
+})
+
+it('never hands a kept id to a row that was not in its run, whatever the provider reuses', () => {
+  const [a, b, c] = [shell('a', ['ca', 'a']), shell('b', ['cb', 'b']), shell('c', ['cc', 'c'])]
+  // Another command that reuses c's provider id, and one that repeats c exactly.
+  const u = shell('u', ['cc', 'different input'])
+  const v = shell('v', ['cc', 'c'])
+  let { head } = commit(NO_HEAD_TRACK, [c, answer, u], 0)
+  head = commit(head, [b, c, answer, u], 1).head
+  const grown = commit(head, [a, b, c, answer, u], 2)
+  expect(grown.ids).toEqual({ a: 'c', u: 'u' })
+  // A trim to [answer, u]: u holds c's provider id, but it was never in c's run.
+  const trimmed = commit(grown.head, [answer, u], 2, { generation: 1 })
+  expect(trimmed.ids).toEqual({ u: 'u' })
+  expect(trimmed.head.owned.size).toBe(0)
+  // Through [u, CI, v, answer] or straight to [v, answer]: the same owners either way.
+  const viaBoth = commit(commit(grown.head, [u, result, v, answer], 2).head, [v, answer], 2)
+  const direct = commit(grown.head, [v, answer], 2)
+  expect(viaBoth.ids).toEqual({ v: 'v' })
+  expect(direct.ids).toEqual(viaBoth.ids)
+  expect([...direct.head.owned]).toEqual([...viaBoth.head.owned])
+})
+
+it('needs every call of a kept id, repeats included, when a row holds two calls under one id', () => {
+  const twice = shell('d', ['cd', 'x'], ['cd', 'x'])
+  let { head } = commit(NO_HEAD_TRACK, [twice, answer], 0)
+  // A page merges d into an earlier row that holds both of its calls.
+  const merged = commit(head, [shell('m', ['c0', 'y'], ['cd', 'x'], ['cd', 'x']), answer], 1)
+  expect(merged.ids).toEqual({ m: 'd' })
+  head = merged.head
+  // The run's own row reread with the same provider id for other input is not d's calls.
+  const rewritten = shell('m', ['c0', 'y'], ['cd', 'other'], ['cd', 'other'])
+  expect(commit(head, [rewritten, answer], 1).ids).toEqual({ m: 'm' })
+  // Split so the run's row keeps only one of them: it may no longer own d's id.
+  const split = [shell('m', ['c0', 'y'], ['cd', 'x']), result, shell('n', ['cd', 'x']), answer]
+  expect(commit(head, split, 1).ids).toEqual({ m: 'm', n: 'n' })
+})
+
+it('records a kept id once: recording it again never re-points or widens it', () => {
+  const owned = nativeChatRecordRunOwnership(new Map(), 'x', { calls: ['one'], rows: ['a'] })
+  const other = nativeChatRecordRunOwnership(owned, 'y', { calls: ['two'], rows: [] })
+  const again = nativeChatRecordRunOwnership(other, 'x', { calls: ['three'], rows: ['b'] })
+  expect([...again.keys()]).toEqual(['y', 'x'])
+  expect(again.get('x')).toEqual({ calls: ['one'], rows: ['a'] })
 })

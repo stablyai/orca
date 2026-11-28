@@ -42,3 +42,14 @@ it('keeps every drawn call’s disclosure key when a repeated provider id arrive
     expect(new Set(next.values()).size).toBe(3)
   }
 })
+
+it('keeps a lone call’s key when a later call first repeats its id, and tells long inputs apart', () => {
+  const lone = call('solo', 'echo one')
+  const drawn = keys([lone]).get(lone)
+  expect(keys([lone, call('solo', 'echo two')]).get(lone)).toBe(drawn)
+
+  // Long commands that share any preview and differ only at their end are different calls.
+  const prefix = `cat ${'x'.repeat(5_000)}`
+  const long = keys([call('long', `${prefix} a`), call('long', `${prefix} b`)])
+  expect(new Set(long.values()).size).toBe(2)
+})

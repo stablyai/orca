@@ -16,10 +16,7 @@ const row = (index: number): NativeChatMessage => ({
   blocks: [{ type: 'text', text: `Row ${index}` }]
 })
 
-it('counts a reread page once, however often its callback is called', async () => {
-  const loaded = Array.from({ length: 300 }, (_, index) => row(index + 100))
-  // The transcript holds 100 more rows, so the first reread grows the window and later ones don't.
-  const whole = [...Array.from({ length: 100 }, (_, index) => row(index)), ...loaded]
+function renderOlderHistory(loaded: NativeChatMessage[], whole: NativeChatMessage[]) {
   const transport: NativeChatSessionTransport = {
     readSession: async () => ({ messages: whole }),
     subscribe: () => () => {}
@@ -53,6 +50,15 @@ it('counts a reread page once, however often its callback is called', async () =
       ...refs
     })
   })
+  return result
+}
+
+const loaded = Array.from({ length: 300 }, (_, index) => row(index + 100))
+
+it('counts a reread page once, however often its callback is called', async () => {
+  // The transcript holds 100 more rows, so the first reread grows the window and later ones don't.
+  const whole = [...Array.from({ length: 100 }, (_, index) => row(index)), ...loaded]
+  const result = renderOlderHistory(loaded, whole)
   const retained = result.current.loadEarlier
   await act(async () => {
     expect(await retained()).toBe('applied')
@@ -61,4 +67,12 @@ it('counts a reread page once, however often its callback is called', async () =
     expect(await retained()).not.toBe('applied')
   })
   expect(result.current.olderPages).toBe(1)
+})
+
+it('does not count a reread that brings no older rows', async () => {
+  const result = renderOlderHistory(loaded, loaded)
+  await act(async () => {
+    expect(await result.current.loadEarlier()).not.toBe('applied')
+  })
+  expect(result.current.olderPages).toBe(0)
 })
