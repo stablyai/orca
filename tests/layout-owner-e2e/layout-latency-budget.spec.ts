@@ -7,7 +7,6 @@ import { waitForActiveTerminalManager, waitForPaneCount } from './helpers/termin
 import { waitForSessionReady } from './helpers/store'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { percentile, timeLayoutAction } from './helpers/layout-action-latency'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 // Lane budget: with the main-owned layout path, new tab, split and tab switch keep their median
 // within the window path's median plus one frame, and their p95 within a wide noise guard. Both run
@@ -130,25 +129,12 @@ const BOUNDS = [
   { name: 'median', percentile: 50, allowanceMs: FRAME_MS },
   { name: 'p95', percentile: 95, allowanceMs: P95_NOISE_GUARD_MS }
 ] as const
-type Bound = (typeof BOUNDS)[number]['name']
-
-/** Over a bound with the main path, where measured: on the lane's Linux runner split stalls
- *  100-370 ms in a few samples per run, the window path never (census, Performance). */
-const KNOWN_OVER: Partial<
-  Record<NodeJS.Platform, Partial<Record<`${Budgeted} ${Bound}`, string>>>
-> = {
-  linux: { 'split p95': 'Performance: split tail' }
-}
 
 for (const action of BUDGETED) {
   for (const bound of BOUNDS) {
     test(`${action} ${bound.name} stays within the window path's plus ${bound.allowanceMs} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads the shared measurement
     {}, testInfo) => {
       test.skip(!LAYOUT_OWNER_SWITCH_ON, 'the budget runs in the switch-on lane')
-      const known = KNOWN_OVER[process.platform]?.[`${action} ${bound.name}`]
-      if (known) {
-        knownSwitchOnFailure(known)
-      }
       const windowPath = at(measured.window[action], bound.percentile)
       const mainPath = at(measured.main[action], bound.percentile)
       const perPath = LAUNCH_ORDER.filter((owner) => owner === 'main').length * SAMPLES_PER_LAUNCH
