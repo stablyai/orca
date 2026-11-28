@@ -52,14 +52,13 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     serverLabels: NO_LABELS,
     active: false
   })
-  const flow = useAddProjectFlow({
+  const flow = useAddProjectFlow<GitHubProjectRow>({
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag) => {
       setVisible(false)
-      const row = tag as GitHubProjectRow | undefined
-      if (row) {
-        pending.current = { row, repoId: repo.id, executionHost: host.executionHost }
+      if (tag) {
+        pending.current = { row: tag, repoId: repo.id, executionHost: host.executionHost }
         setPendingSince(Date.now())
       }
       // A failed reread keeps the create waiting; the next refresh lists the project.
