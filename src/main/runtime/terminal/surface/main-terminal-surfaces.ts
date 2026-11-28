@@ -9,14 +9,11 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { withMainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
+import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
-import {
-  composeMainTerminalSurfaces,
-  TerminalSurfaceIndex,
-  type MainTerminalSurfaces
-} from './terminal-surface-index'
+import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
+import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -26,7 +23,7 @@ class MainSurfacePublisher {
   private installed: MainTerminalSurfaces | null = null
   private scheduled = false
   private forceNext = false
-  private mergeNext = false
+  private refreshNext = false
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
     this.index = new TerminalSurfaceIndex({
@@ -35,7 +32,7 @@ class MainSurfacePublisher {
       homeHostId: host.homeHostId,
       savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
       generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
-      onChanged: () => this.schedule({ merge: true })
+      onChanged: () => this.schedule({ refresh: true })
     })
   }
 
@@ -45,10 +42,12 @@ class MainSurfacePublisher {
     this.lastWindowGraph = { windowId, graph }
     this.installed = this.index.surfaces()
     const composed = composeMainTerminalSurfaces(graph, this.installed, this.host.registered)
-    return graph.mobileSessionTabs
+    // Main writes the rows of what it owns; a window frame for one is not read.
+    const owned = this.installed.worktreeIds
+    return graph.mobileSessionTabs?.some((rows) => owned.has(rows.worktree))
       ? {
           ...composed,
-          mobileSessionTabs: graph.mobileSessionTabs.map((rows) => this.withMainRows(rows))
+          mobileSessionTabs: graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
         }
       : composed
   }
@@ -57,37 +56,47 @@ class MainSurfacePublisher {
     return this.index.sessionTabsOf(worktreeId)
   }
 
-  /** A workspace main owns publishes main's terminal and editor rows; any other, the window's. */
-  private withMainRows(
-    published: RuntimeMobileSessionTabsSnapshot
-  ): RuntimeMobileSessionTabsSnapshot {
-    const projected = this.index.lastSessionTabsOf(published.worktree)
-    return projected ? withMainSessionTabRows(published, projected, this.host.exited) : published
-  }
-
   /** Rows a writer stores, ordered and grouped as main's last projection has them: no read. */
   withMainOrder(written: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsSnapshot {
     const projected = this.index.lastSessionTabsOf(written.worktree)
     return projected ? withMainTabOrder(written, projected) : written
   }
 
-  /** Merge main's new rows/names/order into held rows; close paths own drops, and added terminals still pass exit filters. */
-  private mergeIntoHeldRows(): void {
-    this.index.surfaces()
-    for (const [worktreeId, held] of this.host.heldRows()) {
-      const projected = this.index.lastSessionTabsOf(held.worktree)
-      if (!projected) {
+  /** Whether main writes the workspace's session.tabs rows (layout-owner builds). */
+  writesRowsOf(worktreeId: string): boolean {
+    return this.started && this.ownsWorkspace(worktreeId)
+  }
+
+  /** Main's rows for its workspaces (all, or those named): its layout under the winning client
+   *  view, stamped in the held publication's epoch with the next version. */
+  refreshOwnedRows(only?: Iterable<string>): void {
+    const surfaces = this.index.surfaces()
+    const held = this.host.heldRows()
+    for (const worktreeId of only ?? surfaces.worktreeIds) {
+      if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
-      const merged = withMainSessionTabRows(held, projected, this.host.exited, {
-        live: this.host.live,
-        keepUnlisted: true
+      const report = this.host.viewOf(worktreeId)
+      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
+      const previous = held.get(worktreeId)
+      if (!projected || (!previous && projected.tabs.length === 0)) {
+        continue
+      }
+      const rows = withMainRowFacts(projected, {
+        windowView: report?.fromWindow ? report.view : null
       })
-      const heldIds = new Set(held.tabs.map((row) => row.id))
-      const next = merged.tabs.some((row) => row.type === 'terminal' && !heldIds.has(row.id))
-        ? this.host.fenceExited(merged)
-        : merged
-      if (!headlessMobileSnapshotContentUnchanged(held, next)) {
+      const instanceId = this.host.worktreeInstanceId(worktreeId)
+      const next = this.host.fenceRows({
+        ...rows,
+        worktree: worktreeId,
+        ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
+        publicationEpoch: previous?.publicationEpoch ?? this.host.newPublicationEpoch(),
+        snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
+        ...(previous?.retiredTerminalSurfaces
+          ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
+          : {})
+      })
+      if (!previous || !headlessMobileSnapshotContentUnchanged(previous, next)) {
         this.host.replaceHeldRows(worktreeId, next)
       }
     }
@@ -196,25 +205,25 @@ class MainSurfacePublisher {
   terminalChanged(): void {
     this.index.invalidateRouting()
     // A binding main made before its terminal connected reaches the held rows now.
-    this.schedule({ force: true, merge: true })
+    this.schedule({ force: true, refresh: true })
   }
 
   /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it. */
-  private schedule(opts: { force?: boolean; merge?: boolean } = {}): void {
+  private schedule(opts: { force?: boolean; refresh?: boolean } = {}): void {
     this.forceNext ||= opts.force === true
-    this.mergeNext ||= opts.merge === true
+    this.refreshNext ||= opts.refresh === true
     if (this.scheduled) {
       return
     }
     this.scheduled = true
     queueMicrotask(() => {
-      const { forceNext: force, mergeNext: merge } = this
+      const { forceNext: force, refreshNext: refresh } = this
       this.scheduled = false
       this.forceNext = false
-      this.mergeNext = false
+      this.refreshNext = false
       this.republish({ force })
-      if (merge) {
-        this.mergeIntoHeldRows()
+      if (refresh) {
+        this.refreshOwnedRows()
       }
     })
   }

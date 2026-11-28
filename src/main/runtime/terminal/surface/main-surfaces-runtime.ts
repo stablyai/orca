@@ -1,0 +1,100 @@
+// Layout-owner builds: the runtime's main surfaces, which answer pane questions from main's layout
+// and write the session.tabs rows of the workspaces main owns.
+
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
+import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
+import { mainTerminalSurfaces } from './main-terminal-surfaces'
+import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import type { WorkspaceLayoutReads } from './workspace-layout-stream'
+import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeRendererSyncWindowGraph,
+  type RuntimeSyncWindowGraph
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PaneStartStatuses } from './pane-start-statuses'
+import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
+
+export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
+  abstract get workspaceLayoutReads(): WorkspaceLayoutReads
+  declare protected readonly paneStartStatuses: PaneStartStatuses | null
+
+  /** Layout-owner builds: the window's graph with main's own panes for what main owns. */
+  protected withMainSurfaces(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph
+  ): RuntimeSyncWindowGraph {
+    const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
+    if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+      const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
+      this.viewReports.recordWindow(generation ?? this.rendererGeneration, graph.viewByWorkspace)
+      // Main writes the rows of what it owns; a window report changes them now, not at its next save.
+      this.refreshMainOwnedRows(Object.keys(graph.viewByWorkspace ?? {}))
+    }
+    return composed
+  }
+
+  // Main's index answers with or without a window's graph: each layout write is a new partition.
+  protected paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
+    return paneOfPty(pty, (ptyId) => this.mainSurfaces().findPaneForPty(ptyId))
+  }
+
+  protected captureTerminalPaneReader(): PtyPaneOf {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return (pty) => paneOfPty(pty, () => null)
+    }
+    const mainPane = this.mainSurfaces().capturePaneLookup()
+    return (pty) => paneOfPty(pty, mainPane)
+  }
+
+  protected mainWritesSessionRows(worktreeId: string): boolean {
+    return ORCA_LAYOUT_OWNER_IS_MAIN && this.mainSurfaces().writesRowsOf(worktreeId)
+  }
+
+  /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
+  protected refreshMainOwnedRows(only?: Iterable<string>): void {
+    this.mainSurfaces().refreshOwnedRows(only)
+  }
+
+  protected mainOwnedViewReported = (): void => this.refreshMainOwnedRows()
+
+  protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
+    return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+  }
+
+  private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
+    const host = (): MainTerminalSurfacesHost => ({
+      store: () => this.store,
+      reads: () => this.workspaceLayoutReads,
+      homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+      registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
+      paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
+      readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
+      publish: (publisher, next) => {
+        this.syncWindowGraph(publisher, next, { includeAgentSenders: false })
+      },
+      heldRows: () => this.mobileSessionTabsByWorktree,
+      replaceHeldRows: (worktreeId, next) => {
+        this.storeMobileSessionSnapshot(worktreeId, next)
+        this.scheduleMobileSessionTabsChanged(worktreeId)
+      },
+      fenceRows: (rows) => {
+        this.nativeChatDraftResolutions.reconcile(rows)
+        return this.applyMobileSessionRetirementFences(
+          this.nativeChatDraftResolutions.applyFence(rows)
+        )
+      },
+      viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
+      newPublicationEpoch: () => this.rendererGeneration ?? `main:${this.runtimeId}`,
+      worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId
+    })
+    return mainTerminalSurfaces(this, host)
+  }
+
+  protected abstract applyMobileSessionRetirementFences(
+    ...args: Parameters<
+      TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']
+    >
+  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']>
+}

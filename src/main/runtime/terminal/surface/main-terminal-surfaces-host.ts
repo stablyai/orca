@@ -7,6 +7,7 @@ import type {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { BoundTerminal } from './terminal-surface-index'
+import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
 
 export type MainTerminalSurfacesHost = {
   store: () => Pick<
@@ -18,10 +19,6 @@ export type MainTerminalSurfacesHost = {
   homeHostId: (key: string) => ExecutionHostId | null
   /** The PTY registry's terminal of that id, or null. */
   registered: (ptyId: string) => BoundTerminal | null
-  /** Whether the host certified the terminal exited (not merely disconnected or unverifiable). */
-  exited: (ptyId: string) => boolean
-  /** Whether the terminal runs now. */
-  live: (ptyId: string) => boolean
   /** Main's start status of a pane, as the layout stream publishes it. */
   paneStartFact: PaneStartFactOf
   /** The graph authority now, when its graph is ready; null otherwise. */
@@ -32,6 +29,11 @@ export type MainTerminalSurfacesHost = {
   heldRows: () => ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
   /** Stores a workspace's rows and pushes them to its subscribers. */
   replaceHeldRows: (worktreeId: string, next: RuntimeMobileSessionTabsSnapshot) => void
-  /** The rows less every terminal the window path's exit filters retire. */
-  fenceExited: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
+  /** The rows less every terminal the exit filters retire and every launch draft already sent. */
+  fenceRows: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
+  /** The client view a workspace's rows follow (view-facts/workspace-view-reports.ts). */
+  viewOf: (worktreeId: string) => WorkspaceViewReport | null
+  /** The publication epoch of rows main starts for a workspace that holds none. */
+  newPublicationEpoch: () => string
+  worktreeInstanceId: (worktreeId: string) => string | undefined
 }

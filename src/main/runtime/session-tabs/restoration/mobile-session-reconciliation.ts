@@ -169,8 +169,17 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     for (const worktreeId of blockedRecreatedWorktreeIds) {
       nextWorktrees.add(worktreeId)
     }
+    // Main writes the rows of the workspaces it owns; no window frame lists or drops them.
+    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
+      if (this.mainWritesSessionRows(worktreeId)) {
+        nextWorktrees.add(worktreeId)
+      }
+    }
     // Renderers omit unchanged snapshots; keep them live unless accepted state is missing or preserved runtime rows went stale, then request republish.
     for (const worktreeId of unchangedWorktreeIds ?? []) {
+      if (this.mainWritesSessionRows(worktreeId)) {
+        continue
+      }
       const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
       if (existing) {

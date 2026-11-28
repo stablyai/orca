@@ -1,0 +1,51 @@
+// The window graph with main's panes in place of the window's for the workspaces main owns.
+
+import type { RuntimeSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  pairedRuntimeHostOfBinding,
+  terminalHoldsPane,
+  type BoundTerminal,
+  type MainTerminalSurfaces
+} from './terminal-surface-index'
+
+/** Replace window panes for main-owned workspaces; reuse mounted renderer ids/titles, park others, and expose bound terminals only after registration. */
+export function composeMainTerminalSurfaces(
+  graph: RuntimeSyncWindowGraph,
+  main: MainTerminalSurfaces,
+  /** The registered terminal of that id: a saved binding alone is not a live one. */
+  registered: (ptyId: string) => BoundTerminal | null
+): RuntimeSyncWindowGraph {
+  const mounted = new Map(
+    (graph.mountedLeaves ?? []).map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf])
+  )
+  const notMain = (surface: { worktreeId: string }): boolean =>
+    !main.worktreeIds.has(surface.worktreeId)
+  return {
+    ...graph,
+    tabs: [...graph.tabs.filter(notMain), ...main.tabs],
+    leaves: [
+      ...graph.leaves.filter(notMain),
+      ...main.leaves.map((bound) => {
+        const holds =
+          bound.ptyId !== null &&
+          (pairedRuntimeHostOfBinding(bound.ptyId) !== null ||
+            terminalHoldsPane(
+              registered(bound.ptyId),
+              bound,
+              main.paneFacts.get(`${bound.tabId}::${bound.leafId}`)
+            ))
+        const leaf = bound.ptyId && !holds ? { ...bound, ptyId: null } : bound
+        const shown = mounted.get(`${leaf.tabId}::${leaf.leafId}`)
+        if (!shown) {
+          return { ...leaf, parked: true }
+        }
+        return {
+          ...leaf,
+          paneRuntimeId: shown.paneRuntimeId,
+          paneTitle: shown.paneTitle ?? null,
+          ...(shown.parked ? { parked: true } : {})
+        }
+      })
+    ]
+  }
+}
