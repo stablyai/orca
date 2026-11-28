@@ -66,6 +66,10 @@ export function bindTerminalToCallingWorker(
   })
 }
 
+export const WORKER_RESOURCE_FOR_PANE_SQL = `SELECT * FROM worker_terminal_resources
+  WHERE pane_key = ? OR (pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?)
+  ORDER BY updated_at DESC`
+
 function workerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
@@ -73,11 +77,7 @@ function workerResourceForPane(
   // A reminted tab id still names the same leaf, as worker resources match elsewhere.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table the row type mirrors.
   const candidates = db.db
-    .prepare(
-      `SELECT * FROM worker_terminal_resources
-        WHERE pane_key = ? OR ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
-        ORDER BY updated_at DESC`
-    )
+    .prepare(WORKER_RESOURCE_FOR_PANE_SQL)
     .all(paneKey, paneKeyMatchSuffix(paneKey)) as WorkerTerminalResourceRow[]
   return candidates.find(
     (row) => row.pane_key !== null && isEquivalentPaneKey(row.pane_key, paneKey)
