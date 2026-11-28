@@ -95,12 +95,13 @@ afterEach(() => {
   }
 })
 
-function interpolate(template: string, options: object | undefined): string {
+function interpolate(template: string, options: Parameters<Translate>[2]): string {
   if (!options) {
     return template
   }
+  const values = new Map(Object.entries(options))
   return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    String(Reflect.get(options, name) ?? '')
+    String(values.get(name) ?? '')
   )
 }
 
@@ -330,11 +331,13 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
       const resolved: unknown = tab.props.style({ pressed: false })
       const styles: unknown[] = Array.isArray(resolved) ? resolved : []
       return styles.reduce<number | undefined>((acc, entry) => {
-        if (typeof entry === 'object' && entry !== null) {
-          const widthValue: unknown = Reflect.get(entry, 'minWidth')
-          if (typeof widthValue === 'number') {
-            return widthValue
-          }
+        if (
+          typeof entry === 'object' &&
+          entry !== null &&
+          'minWidth' in entry &&
+          typeof entry.minWidth === 'number'
+        ) {
+          return entry.minWidth
         }
         return acc
       }, undefined)
