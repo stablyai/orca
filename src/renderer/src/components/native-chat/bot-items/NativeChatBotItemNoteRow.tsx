@@ -16,6 +16,7 @@ import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImag
 import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
@@ -46,10 +47,14 @@ function openChipItem(uid: string): void {
   }
 }
 
-function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
+function ChipPreview({
+  item,
+  live
+}: {
+  item: BotItemNoteItem
+  live: BotItem | null
+}): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useAppStore((state) => state.activeWorktreeId))
-  const live = useBotItemChipPreview(bot, item.uid)
   return (
     <span className="flex flex-col gap-0.5">
       <span className="font-medium">{live?.title ?? item.title}</span>
@@ -66,7 +71,9 @@ export function ItemChip({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  // The preview, and its live read, exist only while the tooltip is open.
+  const bot = useBotForWorkspace(useAppStore((state) => state.activeWorktreeId))
+  const live = useBotItemChipPreview(bot, item.uid)
+  const status = live?.status ?? item.status
   const [open, setOpen] = useState(false)
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
@@ -76,17 +83,17 @@ export function ItemChip({
           // The glyph alone shows the status, so the chip says it.
           aria-label={t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
             title: item.title,
-            status: botItemStatusName(item.status, t)
+            status: botItemStatusName(status, t)
           })}
           className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
           onClick={() => openChipItem(item.uid)}
         >
-          <BotItemStatusIcon status={item.status} />
+          <BotItemStatusIcon status={status} />
           <span className="min-w-0 truncate">{item.title}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {open ? <ChipPreview item={item} /> : null}
+        {open ? <ChipPreview item={item} live={live} /> : null}
       </TooltipContent>
     </Tooltip>
   )
