@@ -10,7 +10,7 @@ import {
 
 import {
   requestLazyChunkRecoveryReload,
-  type LazyChunkRecoveryReloadOutcome
+  type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
@@ -195,10 +195,14 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
     reloadRequestsThisDocument += 1
     reloadRequestInFlight = true
     recordReloadBreadcrumb('lazy_chunk_reload', reloadKey, failureMessage)
-    let outcome: LazyChunkRecoveryReloadOutcome = 'request-failed'
+    let outcome: LazyChunkRecoveryAttemptOutcome = 'request-failed'
     try {
       // A landed reload tears down this document before the promise settles.
-      outcome = await requestLazyChunkRecoveryReload(window)
+      outcome = await requestLazyChunkRecoveryReload(window, undefined, options.canRecover)
+      if (outcome === 'recovery-withdrawn') {
+        // Nothing navigated, so a later caller that still needs a chunk keeps this attempt.
+        reloadRequestsThisDocument -= 1
+      }
     } finally {
       reloadRequestInFlight = false
       clearChunkReloadGuard()
