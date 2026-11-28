@@ -20,8 +20,11 @@ type RawProjectBoard = {
 
 const metadataCache = new Map<string, { expiresAt: number; value: ItsaplanProjectMetadata }>()
 let projectIndexCache: { expiresAt: number; projects: ItsaplanProject[] } | null = null
+// Why: a request that started before a connect/disconnect must not refill the new connection's cache.
+let cacheGeneration = 0
 
 export function clearItsaplanProjectCaches(): void {
+  cacheGeneration += 1
   metadataCache.clear()
   projectIndexCache = null
 }
@@ -58,8 +61,12 @@ export async function resolveItsaplanProjectRef(
     projectIndexCache && projectIndexCache.expiresAt >= Date.now() ? findProject() : undefined
   if (!project) {
     // A miss may be a project created or joined since the index was cached, so refetch once.
-    projectIndexCache = { expiresAt: Date.now() + CACHE_TTL_MS, projects: await fetchProjects() }
-    project = findProject()
+    const generation = cacheGeneration
+    const projects = await fetchProjects()
+    if (generation === cacheGeneration) {
+      projectIndexCache = { expiresAt: Date.now() + CACHE_TTL_MS, projects }
+    }
+    project = projects.find((candidate) => candidate.id === projectId)
   }
   if (!project) {
     throw new ItsaplanApiError('notFound')
@@ -74,6 +81,7 @@ export async function itsaplanGetProjectMetadata(args: {
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value
   }
+  const generation = cacheGeneration
   const board = await itsaplanRequest<RawProjectBoard>(
     `/projects/${encodeURIComponent(args.projectRef)}`
   )
@@ -83,6 +91,8 @@ export async function itsaplanGetProjectMetadata(args: {
     board.labels,
     board.assignees
   )
-  metadataCache.set(args.projectRef, { expiresAt: Date.now() + CACHE_TTL_MS, value })
+  if (generation === cacheGeneration) {
+    metadataCache.set(args.projectRef, { expiresAt: Date.now() + CACHE_TTL_MS, value })
+  }
   return value
 }

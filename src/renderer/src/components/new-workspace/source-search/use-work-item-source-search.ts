@@ -121,7 +121,7 @@ export function useWorkItemSourceSearch({
     selectedRepo: foundation.selectedRepo,
     mode: foundation.mode,
     debouncedQuery: foundation.debouncedQuery,
-    enabled: !disabled && !textOnly && !repoBackedSourcesDisabled
+    connection: foundation.itsaplanConnection
   })
   const presentation = useWorkItemSourcePresentation(foundation, {
     linearUrlIntent,

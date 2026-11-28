@@ -4,12 +4,13 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { getMrStateFilters, getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import {
   SEARCH_DEBOUNCE_MS,
+  resolveSelectedRepoOption,
   type NormalizedWorkItemSourceSearchProps
 } from '../name-field/smart-workspace-name-field-model'
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useItsaplanSourceConnection } from './use-itsaplan-source-connection'
 
 type FieldState = ReturnType<typeof useWorkItemSourceState>
 
@@ -88,7 +89,11 @@ export function useSmartWorkspaceFieldAvailability({
       sourceHostId: target.gitlabSourceContext?.hostId
     })
   )
-  const itsaplanConnected = useAppStore((s) => s.itsaplanStatus?.connected === true)
+  const itsaplanConnection = useItsaplanSourceConnection({
+    selectedRepo: resolveSelectedRepoOption(props),
+    enabled: !disabled && !textOnly && !repoBackedSourcesDisabled
+  })
+  const itsaplanConnected = itsaplanConnection.status?.connected === true
   const availableTaskProviders = useMemo(
     () =>
       filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
@@ -167,6 +172,7 @@ export function useSmartWorkspaceFieldAvailability({
     gitlabSourceAvailable,
     linearAvailable,
     availableModes,
-    mrStateFilters
+    mrStateFilters,
+    itsaplanConnection
   }
 }

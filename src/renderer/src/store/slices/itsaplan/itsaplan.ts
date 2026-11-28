@@ -8,7 +8,11 @@ import type {
   ItsaplanIssueDetail
 } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { AppState } from '../../types'
-import { itsaplanIssueListCacheKey, type ItsaplanSlice } from './itsaplan-slice-contract'
+import {
+  itsaplanIssueListCacheKey,
+  type ItsaplanIssueListEntry,
+  type ItsaplanSlice
+} from './itsaplan-slice-contract'
 
 const DISCONNECTED_STATUS: ItsaplanConnectionStatus = {
   connected: false,
@@ -38,6 +42,23 @@ function replaceIssue(issues: ItsaplanIssue[], updated: ItsaplanIssue): Itsaplan
   return issues.some((item) => item.id === updated.id)
     ? issues.map((item) => (item.id === updated.id ? updated : item))
     : issues
+}
+
+// fetchedAt 0 makes each list refetch on its next load, so the server decides list membership.
+function markIssueListsStale(
+  lists: Record<string, ItsaplanIssueListEntry>,
+  updated?: ItsaplanIssue
+): Record<string, ItsaplanIssueListEntry> {
+  return Object.fromEntries(
+    Object.entries(lists).map(([key, entry]) => [
+      key,
+      {
+        ...entry,
+        issues: updated ? replaceIssue(entry.issues, updated) : entry.issues,
+        fetchedAt: 0
+      }
+    ])
+  )
 }
 
 export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> = (set, get) => {
@@ -216,14 +237,8 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       const gen = generation
       const result = await client().createIssue(args)
       if (result.ok) {
-        // New issue belongs in lists we cannot filter locally, so mark them for refetch.
         setIfCurrent(gen, (state) => ({
-          itsaplanIssueLists: Object.fromEntries(
-            Object.entries(state.itsaplanIssueLists).map(([key, entry]) => [
-              key,
-              { ...entry, fetchedAt: 0 }
-            ])
-          )
+          itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists)
         }))
       }
       return result
@@ -241,12 +256,8 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
             itsaplanIssueDetails: nextDetail
               ? { ...state.itsaplanIssueDetails, [issueId]: nextDetail }
               : state.itsaplanIssueDetails,
-            itsaplanIssueLists: Object.fromEntries(
-              Object.entries(state.itsaplanIssueLists).map(([key, entry]) => [
-                key,
-                { ...entry, issues: replaceIssue(entry.issues, updated) }
-              ])
-            )
+            // A state or assignee change can move the issue between filtered lists.
+            itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists, updated)
           }
         })
       }

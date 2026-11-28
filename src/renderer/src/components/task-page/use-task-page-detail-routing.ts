@@ -9,7 +9,7 @@ import type { TaskPageGitHubIssueDraftModel } from './github/issue-creation/use-
 import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { ItsaplanIssue } from '../../../../shared/itsaplan/itsaplan-types'
+import { useItsaplanDetailSelection } from './itsaplan/use-itsaplan-detail-selection'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -164,13 +164,11 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     [openLinearDetailPage]
   )
   // It's a Plan detail is page-local, not a nav-history entry.
-  const [selectedItsaplanIssue, setSelectedItsaplanIssue] = useState<ItsaplanIssue | null>(null)
-  const openItsaplanDetailPage = useCallback((issue: ItsaplanIssue) => {
-    setSelectedItsaplanIssue(issue)
-  }, [])
+  const { selectedItsaplanIssue, openItsaplanDetailPage, clearItsaplanDetailPage } =
+    useItsaplanDetailSelection()
   const closeTaskDetailPage = useCallback(() => {
     if (taskSource === 'itsaplan' && selectedItsaplanIssue) {
-      setSelectedItsaplanIssue(null)
+      clearItsaplanDetailPage()
       return
     }
     const state = useAppStore.getState()
@@ -199,7 +197,13 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
         openJiraSourceContext: undefined
       }
     }))
-  }, [clearSelectedLinearIssue, selectedItsaplanIssue, setDialogWorkItem, taskSource])
+  }, [
+    clearItsaplanDetailPage,
+    clearSelectedLinearIssue,
+    selectedItsaplanIssue,
+    setDialogWorkItem,
+    taskSource
+  ])
   const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
   const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
     null
@@ -294,7 +298,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     setSelectedJiraIssue: setSelectedJiraIssue,
     openJiraDetailPage: openJiraDetailPage,
     selectedItsaplanIssue,
-    setSelectedItsaplanIssue,
     openItsaplanDetailPage
   })
   return nextModel

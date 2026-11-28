@@ -54,20 +54,23 @@ describe('itsaplan slice', () => {
     status.mockReset().mockResolvedValue({ connected: true, viewer: null, instance: null })
   })
 
-  it('propagates an updated issue into cached lists', async () => {
+  it('refetches cached lists after an update so filters decide membership', async () => {
     const query = { projectRef: 'a.E', filters: {} }
-    listIssues.mockResolvedValue([issue(4, 1), issue(5, 1)])
+    listIssues.mockResolvedValueOnce([issue(4, 1), issue(5, 1)])
     updateIssue.mockResolvedValue({ ok: true, issue: issue(5, 9) })
     const store = createTestStore()
     await store.getState().loadItsaplanIssues(query)
 
     await store.getState().updateItsaplanIssue(5, { columnId: 9 })
-
     const entry = store.getState().itsaplanIssueLists[itsaplanIssueListCacheKey(query)]
     expect(entry.issues.map((item) => [item.id, item.state.columnId])).toEqual([
       [4, 1],
       [5, 9]
     ])
+
+    listIssues.mockResolvedValueOnce([issue(4, 1)])
+    const reloaded = await store.getState().loadItsaplanIssues(query)
+    expect(reloaded.map((item) => item.id)).toEqual([4])
   })
 
   it('keeps previous issues and records the error when a reload fails', async () => {

@@ -67,6 +67,17 @@ export type RowEntry =
   | SmartWorkspaceSourceRow
   | { kind: 'jira-account'; value: string; site: JiraSite }
 
+/** An explicit selectedRepo (even null) wins over the repo picked by id. */
+export function resolveSelectedRepoOption(props: {
+  selectedRepo?: RepoOption | null
+  repos: readonly RepoOption[]
+  repoId: string
+}): RepoOption | null {
+  return props.selectedRepo !== undefined
+    ? props.selectedRepo
+    : (props.repos.find((repo) => repo.id === props.repoId) ?? null)
+}
+
 export type RepoBackedSearchTarget = {
   repo: RepoOption
   githubSourceContext: TaskSourceContext | null

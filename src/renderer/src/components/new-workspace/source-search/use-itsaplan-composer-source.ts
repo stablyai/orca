@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react'
-import { useAppStore } from '@/store/index'
-import { itsaplanIssueListCacheKey } from '@/store/slices/itsaplan/itsaplan-slice-contract'
+import { useEffect, useMemo, useState } from 'react'
+import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
+import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import type {
   ItsaplanIssue,
-  ItsaplanIssueListQuery
+  ItsaplanIssueListQuery,
+  ItsaplanProject
 } from '../../../../../shared/itsaplan/itsaplan-types'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
@@ -12,6 +13,7 @@ import {
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
 import { RESULT_LIMIT, type RepoOption } from '../name-field/smart-workspace-name-field-model'
+import type { ItsaplanSourceConnection } from './use-itsaplan-source-connection'
 
 const EMPTY_ISSUES: ItsaplanIssue[] = []
 
@@ -19,47 +21,59 @@ export function useItsaplanComposerSource({
   selectedRepo,
   mode,
   debouncedQuery,
-  enabled
+  connection
 }: {
   selectedRepo: RepoOption | null
   mode: SmartNameMode
   debouncedQuery: string
-  enabled: boolean
+  connection: ItsaplanSourceConnection
 }): {
   itsaplanIssues: ItsaplanIssue[]
   itsaplanLoading: boolean
   itsaplanSourceContext: TaskSourceContext | null
 } {
-  const status = useAppStore((s) => s.itsaplanStatus)
-  const refreshStatus = useAppStore((s) => s.refreshItsaplanStatus)
-  const projects = useAppStore((s) => s.itsaplanProjects)
-  const loadProjects = useAppStore((s) => s.loadItsaplanProjects)
-  const loadIssues = useAppStore((s) => s.loadItsaplanIssues)
-  const connected = status?.connected === true
-  const instance = status?.instance ?? null
-  const active = enabled && mode === 'itsaplan'
+  const { hostContext, status } = connection
+  const instance = status?.connected ? (status.instance ?? null) : null
+  const active = mode === 'itsaplan' && hostContext !== null && instance !== null
+  // Why: reads go through the repo's host, so they never mix with the Tasks page's connection.
+  const client = useMemo(
+    () =>
+      hostContext ? createItsaplanClientForTarget(taskSourceRuntimeTarget(hostContext)) : null,
+    [hostContext]
+  )
+  const scopeKey = active ? `${hostContext.hostId}::${instance.id}` : null
 
-  // Why: the tab shows only when connected; host changes are refreshed by the app-level status hook.
+  const [projects, setProjects] = useState<{ scopeKey: string; list: ItsaplanProject[] } | null>(
+    null
+  )
   useEffect(() => {
-    if (enabled && status === null) {
-      void refreshStatus().catch(() => {})
+    if (!client || !scopeKey) {
+      return
     }
-  }, [enabled, refreshStatus, status])
-  useEffect(() => {
-    if (active && connected && projects === null) {
-      void loadProjects().catch(() => {})
+    let cancelled = false
+    void client
+      .listProjects()
+      .catch((): ItsaplanProject[] => [])
+      .then((list) => {
+        if (!cancelled) {
+          setProjects({ scopeKey, list })
+        }
+      })
+    return () => {
+      cancelled = true
     }
-  }, [active, connected, loadProjects, projects])
+  }, [client, scopeKey])
+  const scopedProjects = projects && projects.scopeKey === scopeKey ? projects.list : null
 
   const repoDefault = selectedRepo?.defaultItsaplanProject
   const projectRef =
     repoDefault && repoDefault.instanceId === instance?.id
       ? repoDefault.projectRef
-      : (projects?.[0]?.ref ?? null)
+      : (scopedProjects?.[0]?.ref ?? null)
   const search = debouncedQuery.trim()
   const query = useMemo<ItsaplanIssueListQuery | null>(
     () =>
-      active && connected && projectRef && isSmartWorkspaceSourceQueryWithinLimit(search)
+      scopeKey && projectRef && isSmartWorkspaceSourceQueryWithinLimit(search)
         ? {
             projectRef,
             filters: { stateTypes: ['backlog', 'unstarted', 'started'] },
@@ -67,15 +81,28 @@ export function useItsaplanComposerSource({
             limit: RESULT_LIMIT
           }
         : null,
-    [active, connected, projectRef, search]
+    [projectRef, scopeKey, search]
   )
-  const queryKey = query ? itsaplanIssueListCacheKey(query) : null
-  const entry = useAppStore((s) => (queryKey ? s.itsaplanIssueLists[queryKey] : undefined))
+  const requestKey = query ? `${scopeKey}::${JSON.stringify(query)}` : null
+  const [issues, setIssues] = useState<{ requestKey: string; list: ItsaplanIssue[] } | null>(null)
   useEffect(() => {
-    if (query) {
-      void loadIssues(query).catch(() => {})
+    if (!client || !query || !requestKey) {
+      return
     }
-  }, [loadIssues, query])
+    let cancelled = false
+    void client
+      .listIssues(query)
+      .catch(() => EMPTY_ISSUES)
+      .then((list) => {
+        if (!cancelled) {
+          setIssues({ requestKey, list })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client, query, requestKey])
+  const currentIssues = issues && issues.requestKey === requestKey ? issues.list : null
 
   const itsaplanSourceContext = useMemo(
     () =>
@@ -92,8 +119,8 @@ export function useItsaplanComposerSource({
   )
 
   return {
-    itsaplanIssues: query ? (entry?.issues ?? EMPTY_ISSUES) : EMPTY_ISSUES,
-    itsaplanLoading: query !== null && (entry?.loading ?? true),
+    itsaplanIssues: currentIssues ?? EMPTY_ISSUES,
+    itsaplanLoading: requestKey !== null && currentIssues === null,
     itsaplanSourceContext
   }
 }

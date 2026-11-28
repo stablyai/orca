@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
 import type { ItsaplanFailure } from '../../../shared/itsaplan/itsaplan-types'
 import { useAppStore } from '@/store/index'
@@ -23,7 +23,7 @@ type ItsaplanConnectDialogProps = {
   onOpenChange: (open: boolean) => void
 }
 
-type ConnectState = 'idle' | 'detecting' | 'connecting' | 'error'
+type ConnectState = 'idle' | 'connecting' | 'error'
 
 function failureMessage(failure: ItsaplanFailure, t: Translate): string {
   switch (failure.error) {
@@ -75,6 +75,18 @@ export function ItsaplanConnectDialog({
   const [apiUrlEdited, setApiUrlEdited] = useState(false)
   const [state, setState] = useState<ConnectState>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [detecting, setDetecting] = useState(false)
+  // Why: an edit, a connect or a close makes an in-flight detection stale, so its result is dropped.
+  const detectRunRef = useRef(0)
+  const cancelDetection = (): void => {
+    detectRunRef.current += 1
+    setDetecting(false)
+  }
+  useEffect(() => {
+    if (!open) {
+      detectRunRef.current += 1
+    }
+  }, [open])
 
   // Clear the key and errors before paint on each open so prior credentials cannot flash.
   const [prevOpen, setPrevOpen] = useState(open)
@@ -87,6 +99,7 @@ export function ItsaplanConnectDialog({
       setApiUrlEdited(false)
       setState('idle')
       setError(null)
+      setDetecting(false)
     }
   }
 
@@ -110,26 +123,27 @@ export function ItsaplanConnectDialog({
 
   const handleAppUrlBlur = async (): Promise<void> => {
     const trimmed = appUrl.trim()
-    if (!trimmed || apiUrlEdited || state === 'detecting' || state === 'connecting') {
+    if (!trimmed || apiUrlEdited || detecting || state === 'connecting') {
       return
     }
-    setState('detecting')
-    setError(null)
+    const run = ++detectRunRef.current
+    setDetecting(true)
     try {
       const result = await detectItsaplanApiUrl(trimmed)
-      if (!mountedRef.current) {
+      if (!mountedRef.current || run !== detectRunRef.current) {
         return
       }
+      setDetecting(false)
       if (result.ok) {
         setAppUrl(result.appUrl)
         setApiUrl(result.apiUrl)
-        setState('idle')
         return
       }
       setState('error')
       setError(failureMessage(result, t))
     } catch (caught) {
-      if (mountedRef.current) {
+      if (mountedRef.current && run === detectRunRef.current) {
+        setDetecting(false)
         setState('error')
         setError(caught instanceof Error ? caught.message : String(caught))
       }
@@ -143,6 +157,7 @@ export function ItsaplanConnectDialog({
     if (!trimmedAppUrl || !trimmedApiKey || state === 'connecting') {
       return
     }
+    cancelDetection()
     setState('connecting')
     setError(null)
     try {
@@ -222,6 +237,7 @@ export function ItsaplanConnectDialog({
                   // A new App URL invalidates the previous detection and any manual API URL.
                   setApiUrl('')
                   setApiUrlEdited(false)
+                  cancelDetection()
                   clearErrorOnEdit()
                 }}
                 onBlur={() => void handleAppUrlBlur()}
@@ -253,7 +269,7 @@ export function ItsaplanConnectDialog({
               <Input
                 id={apiUrlId}
                 placeholder={
-                  state === 'detecting'
+                  detecting
                     ? t('components.itsaplanConnectDialog.detecting', 'Detecting…')
                     : t(
                         'components.itsaplanConnectDialog.apiUrlPlaceholder',
@@ -264,6 +280,7 @@ export function ItsaplanConnectDialog({
                 onChange={(event) => {
                   setApiUrl(event.target.value)
                   setApiUrlEdited(true)
+                  cancelDetection()
                   clearErrorOnEdit()
                 }}
                 disabled={state === 'connecting'}

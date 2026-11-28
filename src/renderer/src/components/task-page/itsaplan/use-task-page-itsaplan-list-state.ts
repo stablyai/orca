@@ -182,6 +182,9 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     },
     [loadItsaplanIssues]
   )
+  // An issue create or update marks cached lists stale; reload the visible one.
+  const itsaplanListStale =
+    itsaplanListEntry?.fetchedAt === 0 && !itsaplanListEntry.loading && !itsaplanListEntry.error
   useEffect(() => {
     if (!itsaplanActive || !itsaplanConnected || !itsaplanQuery) {
       return
@@ -191,17 +194,30 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     return () => {
       cancelled = true
     }
-  }, [itsaplanActive, itsaplanConnected, itsaplanQuery, runItsaplanListLoad])
+  }, [itsaplanActive, itsaplanConnected, itsaplanListStale, itsaplanQuery, runItsaplanListLoad])
   const refreshItsaplan = useCallback(() => {
     void refreshItsaplanStatus().catch(() => setItsaplanStatusFailed(true))
     setItsaplanProjectsError(null)
     void loadItsaplanProjects({ force: true }).catch((error: unknown) => {
       setItsaplanProjectsError(getItsaplanErrorMessage(error))
     })
+    // Columns, labels and members can change on the server, so Refresh rereads them too.
+    if (itsaplanProjectRef) {
+      void loadItsaplanProjectMetadata(itsaplanProjectRef, { force: true }).catch(() => {
+        console.warn("[TaskPage] Failed to refresh It's a Plan project metadata")
+      })
+    }
     if (itsaplanQuery) {
       runItsaplanListLoad(itsaplanQuery, true, () => true)
     }
-  }, [itsaplanQuery, loadItsaplanProjects, refreshItsaplanStatus, runItsaplanListLoad])
+  }, [
+    itsaplanProjectRef,
+    itsaplanQuery,
+    loadItsaplanProjectMetadata,
+    loadItsaplanProjects,
+    refreshItsaplanStatus,
+    runItsaplanListLoad
+  ])
 
   const itsaplanIssues = itsaplanListEntry?.issues ?? EMPTY_ISSUES
   const itsaplanRequestErrorMessage =
