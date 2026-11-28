@@ -22,6 +22,8 @@ import { applyPluginConsent, revokePluginConsent } from '../../plugins/activatio
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
+import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
 import {
   normalizePluginConsents,
   normalizePluginIdList
@@ -254,6 +256,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     installer: core.pluginMarketplaceInstaller
   })
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
+  // Only the desktop sidebar shows paired servers' workspaces, so only it lists and opens them.
+  setPluginPairedRuntimeHosts(
+    state.isServeMode ? null : createDesktopPluginPairedRuntimeHosts(app.getPath('userData'))
+  )
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
     .initialize()

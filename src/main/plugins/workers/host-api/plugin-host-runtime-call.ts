@@ -3,6 +3,7 @@ import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
+import { assertNotPluginRuntimeWorkspaceId } from './plugin-runtime-workspace-id'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -103,6 +104,7 @@ export function pluginHostEffect(
  * twins on two hosts) or are folder keys; a bare id from elsewhere is taken as an exact id.
  */
 export function pluginWorkspaceSelector(workspaceId: string): string {
+  assertNotPluginRuntimeWorkspaceId(workspaceId)
   return workspaceId.startsWith('identity:') ? workspaceId : `id:${workspaceId}`
 }
 

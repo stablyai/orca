@@ -11,6 +11,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -81,6 +82,33 @@ export function openFolderWorkspace(
     return fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
   state.setActiveFolderWorkspace(folderWorkspaceId)
+  return { requestId, ok: true }
+}
+
+/** `workspace.open` of a paired Orca server's workspace: only this exact copy on this exact host,
+ *  never a twin with the same id on this machine or another server. */
+export function openRuntimeWorktree(
+  request: Extract<PluginViewRequest, { kind: 'open-runtime-worktree' }>
+): PluginViewReply {
+  const { requestId, worktreeId, executionHostId } = request
+  const state = useAppStore.getState()
+  const scope = parseWorkspaceKey(worktreeId)
+  const listed =
+    scope?.type === 'folder'
+      ? selectFolderWorkspaces(state)?.some(
+          (folder) =>
+            folder.id === scope.folderWorkspaceId && folder.executionHostId === executionHostId
+        )
+      : Object.values(selectWorktreesByRepo(state)).some((worktrees) =>
+          worktrees.some(
+            (worktree) => worktree.id === worktreeId && worktree.hostId === executionHostId
+          )
+        )
+  if (!listed) {
+    return fail(requestId, 'workspace_not_found', 'no workspace has this id')
+  }
+  // Navigation is synchronous; the rest only wakes a suspended VM, which reports its own failure.
+  void activateWorktreeFromSidebar(worktreeId, executionHostId).catch(() => undefined)
   return { requestId, ok: true }
 }
 

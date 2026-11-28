@@ -77,6 +77,8 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  /** A plugin worker's `workspace.open` of a paired Orca server's workspace (or folder key). */
+  | { kind: 'open-runtime-worktree'; worktreeId: string; executionHostId: `runtime:${string}` }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
