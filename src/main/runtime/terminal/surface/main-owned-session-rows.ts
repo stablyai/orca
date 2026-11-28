@@ -29,6 +29,14 @@ export class MainOwnedSessionRows {
   refresh(only?: Iterable<string>, changedOnly = false): void {
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
+    // Forget removed workspaces; the cache only ever exceeds the live set by those.
+    if (this.rowsFrom.size > surfaces.worktreeIds.size) {
+      for (const gone of this.rowsFrom.keys()) {
+        if (!surfaces.worktreeIds.has(gone)) {
+          this.rowsFrom.delete(gone)
+        }
+      }
+    }
     for (const worktreeId of only ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
