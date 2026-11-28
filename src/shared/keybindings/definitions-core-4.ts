@@ -61,8 +61,9 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Add selection to chat',
     group: 'Chat',
     scope: 'chat',
-    // Why: global and tab chords run first wherever focus is, so a rebind there would shadow this.
-    conflictGroups: ['global', 'tabs', 'chat'],
+    // Why: global and tab chords run first wherever focus is, and the offer also shows in a Markdown
+    // preview and on an item page, so a rebind onto any of their chords would be shadowed.
+    conflictGroups: ['global', 'tabs', 'chat', 'editor', 'botItem'],
     searchKeywords: ['shortcut', 'chat', 'selection', 'quote', 'add to chat', 'reply', 'cite'],
     // R quotes the selection on GitHub too.
     defaultBindings: platformBindings(['R']),
