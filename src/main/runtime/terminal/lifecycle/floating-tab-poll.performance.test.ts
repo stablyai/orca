@@ -2,12 +2,15 @@
 import { expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { LazyRuntimeRepositoryForkBackfill } from '../../construction/lazy-runtime-host-controllers'
 
 const TAB_ID = 'floating-tab'
 const LEAF_ID = '22222222-2222-4222-8222-222222222222'
 const PTY_ID = `${FLOATING_TERMINAL_WORKTREE_ID}@@pty-1`
 
 it('polls floating tabs with one liveness check per terminal and no repo or process inventory', async () => {
+  // The startup fork backfill reads repos on its own schedule; this counts only the poll's reads.
+  vi.spyOn(LazyRuntimeRepositoryForkBackfill.prototype, 'start').mockImplementation(() => {})
   const { runtime, store, session } = setupLayoutOwnerRuntime()
   const getRepos = vi.spyOn(store, 'getRepos')
   const saved = session()

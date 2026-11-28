@@ -2,6 +2,8 @@ import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS,
   resolveWorktreeScanCacheTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
@@ -62,7 +64,12 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     ) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
-    const ttlMs = resolveWorktreeScanCacheTtlMs(repo)
+    const known = peekWorktreeCatalog(repo, runtimeKey)
+    const ttlMs = adaptiveWorktreeScanTtlMs(
+      resolveWorktreeScanCacheTtlMs(repo),
+      known?.current ? known.observation : undefined,
+      MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
+    )
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
     const verifier =
       ttlMs < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS && !gitOptions.wslDistro
