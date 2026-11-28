@@ -91,12 +91,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       platformByRepoId,
       worktreeId
     })
-    const { ptysById, getSummary } = worktreePsView(
-      viewer,
-      this.ptysById,
-      summaries,
-      platformByRepoId
-    )
+    const ptysById = this.ptysVisibleTo(viewer)
+    const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = applyRuntimeWorktreePsTerminalActivity({

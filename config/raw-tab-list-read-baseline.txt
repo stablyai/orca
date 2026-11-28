@@ -44,6 +44,7 @@
 1 src/main/runtime/terminal/query/pty-pane-record.ts # lookup by pane: the PTY recorded for a pane key
 2 src/main/runtime/terminal/query/runtime-terminal-list.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
 1 src/main/runtime/terminal/query/terminal-identity-read-context.ts # lookup by pane: the PTYs recorded for a pane key
+1 src/main/runtime/terminal/records/pty-audience.ts # ptysVisibleTo itself: the owner-facing view of every PTY (the owner's, and a teammate's own for them)
 2 src/main/runtime/terminal/stop/project-terminal-stop.ts # teardown: a stopping project's terminals and pages
 1 src/main/runtime/terminal/stop/worktree-pty-collection.ts # teardown: a workspace's terminals to stop, each checked with ptyInList
 2 src/main/runtime/terminal/stop/worktree-terminal-stop-targets.ts # teardown: a workspace's stop targets, filtered by list after

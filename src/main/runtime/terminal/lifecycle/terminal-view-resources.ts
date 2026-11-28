@@ -17,7 +17,8 @@ import type {
   RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
-import { isOwnerPty, isTeammatePty, ownerPtys } from '../records/pty-audience'
+import { isOwnerPty, isTeammatePty, ptysVisibleTo } from '../records/pty-audience'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -30,9 +31,10 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
-  /** The owner's live terminals (`isOwnerPty`): every owner-facing reader's view of the registry. */
-  ownerPtys(): RuntimePtyWorktreeRecord[] {
-    return ownerPtys(this.ptysById.values())
+  /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
+   *  registry, by id. */
+  ptysVisibleTo(viewer: TabPerson): ReadonlyMap<string, RuntimePtyWorktreeRecord> {
+    return ptysVisibleTo(viewer, this.ptysById)
   }
   /** Whether a terminal is the owner's, by its record or else its minted id (`isOwnerPty`). */
   isOwnerPtyId(ptyId: string): boolean {

@@ -1,8 +1,10 @@
 // Whose a terminal is, decided once. The owner's side (window, sidebar, Resource Manager, devices,
-// plugins, stats, process lists) reads the owner's terminals alone through `isOwnerPty`/`ownerPtys`;
+// plugins, stats, process lists) reads the owner's terminals alone through `isOwnerPty`/`ptysVisibleTo`;
 // a teammate's own (filed under their person key) and an unknown one reach none of it.
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { teammateOfPty } from './runtime-terminal-state-records'
 
 type FiledPty = { readonly worktreeId?: string | null } | null | undefined
 
@@ -31,9 +33,16 @@ export function isOwnerFiled(worktreeId: string | null | undefined): boolean {
   return !isPersonWorkspaceKey(worktreeId)
 }
 
-/** The owner's terminals of a set of records. */
-export function ownerPtys<T extends { readonly ptyId: string; readonly worktreeId: string }>(
-  ptys: Iterable<T>
-): T[] {
-  return [...ptys].filter((pty) => isOwnerPty(pty.ptyId, pty))
+/** The terminals `viewer` sees of the runtime's records: the owner's, and for a teammate their own
+ *  too. The one whole read an owner-facing reader makes. */
+export function ptysVisibleTo<T extends { readonly ptyId: string; readonly worktreeId: string }>(
+  viewer: TabPerson,
+  ptys: ReadonlyMap<string, T>
+): Map<string, T> {
+  return new Map(
+    [...ptys].filter(
+      ([ptyId, pty]) =>
+        isOwnerPty(ptyId, pty) || (viewer !== 'owner' && teammateOfPty(pty) === viewer)
+    )
+  )
 }
