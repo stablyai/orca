@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: replacePRCheckContexts previously deleted and re-inserted every check context
+// Fleet-scale stall fix (#51983): replacePRCheckContexts previously deleted and re-inserted every check context
 // for a PR head when a single check changed, churning millions of rowids and WAL frames in the 24 GB DB.
 // Guards diff-only writes when prior contexts are provided.
 import { afterEach, describe, expect, it } from 'vitest'

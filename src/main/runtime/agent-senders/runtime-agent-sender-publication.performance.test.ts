@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: AgentSenderPublisher.publish previously stamped and compared every worktree
+// Fleet-scale stall fix (#51985): AgentSenderPublisher.publish previously stamped and compared every worktree
 // scope eagerly on every publish even when only a few worktrees were observed/framed. Guards lazy
 // scope materialization and stable revisions for unchanged observed scopes via the public API.
 import { describe, expect, it } from 'vitest'

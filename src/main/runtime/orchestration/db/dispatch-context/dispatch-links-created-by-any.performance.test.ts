@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: DISPATCH_LINKS_CREATED_BY_ANY_SQL previously used a 4-way UNION that built
+// Fleet-scale stall fix (#51981): DISPATCH_LINKS_CREATED_BY_ANY_SQL previously used a 4-way UNION that built
 // four temp B-tree sorts over all joined columns on Electron main. Guards UNION ALL plan and dedupe.
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
