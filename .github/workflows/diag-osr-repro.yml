@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [emu-only, emu-cast, emu-cap, realistic-cap-cast, realistic-cast]
+        mode:
+          [rate-emu, rate-emu-cap, rate-cap, emu-cap-cast, rate-only, realistic-rate-emu-cap-cast]
     steps:
       - uses: actions/checkout@v6
         with:

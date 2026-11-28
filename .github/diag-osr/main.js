@@ -11,6 +11,8 @@ app.on('child-process-gone', (_e, d) =>
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const useCapture = mode.includes('cap')
 const useCast = mode.includes('cast')
+const useRate = mode.includes('rate')
+const useEmu = mode.includes('emu')
 
 async function exercisePage(resizes, ms) {
   const win = new BrowserWindow({
@@ -38,11 +40,16 @@ async function exercisePage(resizes, ms) {
     })
     await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 60 })
   }
+  const rateLoop = async () => {
+    while (useRate && Date.now() < deadline) {
+      win.webContents.setFrameRate(Math.random() < 0.5 ? 5 : 60)
+      await sleep(Math.random() * 50)
+    }
+  }
   const resizeLoop = async () => {
-    for (let i = 0; i < resizes && Date.now() < deadline; i++) {
+    for (let i = 0; useEmu && i < resizes && Date.now() < deadline; i++) {
       const w = 400 + Math.floor(Math.random() * 800)
       const h = 300 + Math.floor(Math.random() * 500)
-      win.webContents.setFrameRate(60)
       await dbg
         .sendCommand('Emulation.setDeviceMetricsOverride', {
           width: w,
@@ -52,10 +59,10 @@ async function exercisePage(resizes, ms) {
         })
         .catch(() => {})
       await dbg.sendCommand('Emulation.setVisibleSize', { width: w, height: h }).catch(() => {})
-      await sleep(Math.random() * (ms / resizes))
+      await sleep(Math.random() * Math.max(30, ms / resizes))
     }
   }
-  await Promise.all([capLoop(), capLoop(), resizeLoop()])
+  await Promise.all([capLoop(), capLoop(), resizeLoop(), rateLoop()])
   dbg.detach()
   win.destroy()
 }
