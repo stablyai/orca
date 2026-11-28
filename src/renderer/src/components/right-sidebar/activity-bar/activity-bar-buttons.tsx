@@ -237,11 +237,12 @@ export function ActivityBarButton({
         RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
         isPill
           ? cn(
-              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              // Why img only: glyphs follow the pill's text color; a plugin's image icon needs opacity to dim.
+              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&>img]:transition-opacity',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
                 ? 'bg-foreground/10 text-foreground'
-                : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground [&>img]:opacity-60 hover:[&>img]:opacity-100 forced-colors:[&>img]:opacity-100'
             )
           : cn(
               // Why img too: a plugin panel's image icon dims and lights up like a glyph.
