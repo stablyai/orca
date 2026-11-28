@@ -196,7 +196,7 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
-  const { open, onFieldHeight: handleFieldHeight } = useCommentBoxRowExpansion(
+  const { open, onTextHeight } = useCommentBoxRowExpansion(
     key,
     text,
     photos.images.length > 0 ||
@@ -293,7 +293,6 @@ export function MobileBotItemCommentBox({
       ) : null}
       <MobileBotItemCommentBoxRow
         open={open}
-        onFieldHeight={handleFieldHeight}
         field={
           <MobileNativeChatComposerField
             ref={input}
@@ -301,6 +300,7 @@ export function MobileBotItemCommentBox({
             skillToken={menu.skillToken}
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
+            onTextHeight={onTextHeight}
             onChangeText={menu.onFieldChange}
             onFocus={() => focusMobileNativeChatTextDestination(scope)}
             // Controlled only transiently right after an autocomplete insert.

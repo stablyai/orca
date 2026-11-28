@@ -26,10 +26,9 @@ export function useCommentBoxRowExpansion(
   forceOpen: boolean
 ): {
   open: boolean
-  onFieldHeight: (contentHeight: number) => void
+  onTextHeight: (textHeight: number) => void
 } {
   const [wrappedAtLength, setWrappedAtLength] = useState<number | null>(null)
-  const [tallWhileClosed, setTallWhileClosed] = useState(false)
   const [tallWhileOpen, setTallWhileOpen] = useState(false)
   const [prevKey, setPrevKey] = useState(key)
   const [prevText, setPrevText] = useState(text)
@@ -38,7 +37,6 @@ export function useCommentBoxRowExpansion(
   if (prevKey !== key) {
     setPrevKey(key)
     setWrappedAtLength(null)
-    setTallWhileClosed(false)
     setTallWhileOpen(false)
   }
   if (prevText !== text) {
@@ -46,8 +44,6 @@ export function useCommentBoxRowExpansion(
     if (text === '') {
       setWrappedAtLength(null)
       setTallWhileOpen(false)
-    } else if (wrappedAtLength === null && !hasNewline && !forceOpen && tallWhileClosed) {
-      setWrappedAtLength(text.length)
     } else if (
       wrappedAtLength !== null &&
       !hasNewline &&
@@ -60,13 +56,10 @@ export function useCommentBoxRowExpansion(
 
   const open = wrappedAtLength !== null || hasNewline || forceOpen
 
-  const onFieldHeight = useCallback(
-    (contentHeight: number) => {
-      const tall = contentHeight > WRAP_HEIGHT_THRESHOLD
+  const onTextHeight = useCallback(
+    (textHeight: number) => {
+      const tall = textHeight > WRAP_HEIGHT_THRESHOLD
       if (!open) {
-        if (tall !== tallWhileClosed) {
-          setTallWhileClosed(tall)
-        }
         if (tallWhileOpen) {
           setTallWhileOpen(false)
         }
@@ -85,23 +78,20 @@ export function useCommentBoxRowExpansion(
         setWrappedAtLength(null)
       }
     },
-    [open, text, wrappedAtLength, hasNewline, tallWhileClosed, tallWhileOpen]
+    [open, text, wrappedAtLength, hasNewline, tallWhileOpen]
   )
 
-  return { open, onFieldHeight }
+  return { open, onTextHeight }
 }
 
 export function MobileBotItemCommentBoxRow({
   open,
-  onFieldHeight,
   field,
   lead,
   trail
 }: {
   /** Multi-line text, photos, or dictation: field takes full width above the controls. */
   open: boolean
-  /** Reports the field's content height (excluding openField padding) on layout changes. */
-  onFieldHeight?: (height: number) => void
   field: ReactNode
   /** The attach button, if the comment takes photos. */
   lead: ReactNode | null
@@ -124,13 +114,7 @@ export function MobileBotItemCommentBoxRow({
             : // Start and end, so the field stays between the controls in a right-to-left layout too.
               [styles.field, styles.lineField, { start: leadWidth, end: trailWidth }]
         }
-        onLayout={(event) => {
-          const height = event.nativeEvent.layout.height
-          if (!open) {
-            setIdleFieldHeight(height)
-          }
-          onFieldHeight?.(open ? height - 2 * spacing.sm : height)
-        }}
+        onLayout={open ? undefined : (event) => setIdleFieldHeight(event.nativeEvent.layout.height)}
       >
         {field}
       </View>

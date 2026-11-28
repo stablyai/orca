@@ -16,6 +16,8 @@ export type MobileNativeChatComposerFieldProps = Omit<
   ref?: RefObject<TextInputInstance | null>
   /** Lowers the field's height cap (never raises it, on either platform); it scrolls past it. */
   maxHeight?: number
+  /** Reports the entered text's measured height (excluding placeholder height). */
+  onTextHeight?: (height: number) => void
 }
 
 // Use the field’s exact font so the web overlay and transparent textarea occupy identical space.
