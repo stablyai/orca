@@ -245,7 +245,7 @@ function BundledAgentSkillSetupPanel({
               ? leading(effectivelyInstalled && action.kind === 'none' && !failed)
               : leading}
             {icon ? (
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground [[data-parent-narrow]_&]:hidden">
                 {icon}
               </div>
             ) : null}

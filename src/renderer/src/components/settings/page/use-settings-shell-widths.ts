@@ -1,15 +1,45 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 export type SettingsShellWidths = { compact: boolean; parentNarrow: boolean }
-export type SettingsShellFocusKind = 'parent' | 'toggle' | 'aside' | 'other'
+export type SettingsShellFocusKind = 'parent' | 'toggle' | 'aside' | 'overlay' | 'other'
 export type SettingsShellWidthCapture = {
   focused: HTMLElement | null
   token: number
   kind: SettingsShellFocusKind
+  /** The committed widths when the owner was recorded. */
+  from: SettingsShellWidths
 }
 
-// Compact below 40 rail + 280 nav + 400 content; the parent swap follows the content column (viewport - rail).
-const COMPACT_QUERY = '(max-width: 719.98px)'
+const sameWidths = (a: SettingsShellWidths, b: SettingsShellWidths): boolean =>
+  a.compact === b.compact && a.parentNarrow === b.parentNarrow
+
+/**
+ * The capture to hold after one media-query notification. The pre-hide owner is recorded once and kept
+ * until a commit consumes it: an equal second event in the same frame keeps it, a later crossing before
+ * that commit keeps its owner but takes the newest token, and a return to the recorded widths drops it.
+ */
+export function nextSettingsShellWidthCapture(
+  pending: SettingsShellWidthCapture | null,
+  committed: SettingsShellWidths,
+  next: SettingsShellWidths,
+  record: () => Omit<SettingsShellWidthCapture, 'from'>
+): SettingsShellWidthCapture | null {
+  if (sameWidths(next, committed)) {
+    return pending
+  }
+  if (!pending) {
+    return { ...record(), from: committed }
+  }
+  if (sameWidths(next, pending.from)) {
+    return null
+  }
+  return { ...pending, token: record().token }
+}
+
+// Compact below 800 CSS px (40 rail + 280 nav + a 480 content column; UX raised it from 720 so wide
+// cards never get cramped). The parent swap follows the content column (viewport - rail).
+const SETTINGS_COMPACT_MAX_WIDTH = 800
+const COMPACT_QUERY = `(max-width: ${SETTINGS_COMPACT_MAX_WIDTH - 0.02}px)`
 const narrowQuery = (railWidth: number): string => `(max-width: ${399.98 + railWidth}px)`
 
 function read(railWidth: number): SettingsShellWidths {
@@ -29,7 +59,7 @@ function read(railWidth: number): SettingsShellWidths {
  */
 export function useSettingsShellWidths(args: {
   railWidth: number
-  /** Runs before a real change commits; may start new authority (a 720 crossing). */
+  /** Runs before a real change commits; may start new authority (a compact crossing). */
   onBeforeChange: (next: SettingsShellWidths, current: SettingsShellWidths) => void
   currentToken: () => number
   describeFocus: (focused: HTMLElement) => SettingsShellFocusKind
@@ -47,20 +77,26 @@ export function useSettingsShellWidths(args: {
     (compactMQ: MediaQueryList, narrowMQ: MediaQueryList, isEntry: boolean) => {
       const next = { compact: compactMQ.matches, parentNarrow: narrowMQ.matches }
       const current = committedRef.current
-      if (next.compact === current.compact && next.parentNarrow === current.parentNarrow) {
-        // Same value (the second of two events in one frame, or a no-op resample): nothing to repair.
-        captureRef.current = null
+      if (sameWidths(next, current)) {
+        // The second of two events in one frame, or a no-op resample: a pending capture stays.
         return
       }
       if (!isEntry) {
         argsRef.current.onBeforeChange(next, current)
-        const active = document.activeElement
-        const focused = active instanceof HTMLElement ? active : null
-        captureRef.current = {
-          focused,
-          token: argsRef.current.currentToken(),
-          kind: focused ? argsRef.current.describeFocus(focused) : 'other'
-        }
+        captureRef.current = nextSettingsShellWidthCapture(
+          captureRef.current,
+          current,
+          next,
+          () => {
+            const active = document.activeElement
+            const focused = active instanceof HTMLElement ? active : null
+            return {
+              focused,
+              token: argsRef.current.currentToken(),
+              kind: focused ? argsRef.current.describeFocus(focused) : 'other'
+            }
+          }
+        )
       }
       committedRef.current = next
       setState(next)

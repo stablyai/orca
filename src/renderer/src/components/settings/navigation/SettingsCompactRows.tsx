@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -19,14 +19,7 @@ export function SettingsCompactBackRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const drawer = useSettingsNavDrawer()
-  const rowRef = useRef<HTMLDivElement | null>(null)
-  // Entering a sub-page (the row is keyed per sub-page) starts at the top, so its back route is visible.
-  useLayoutEffect(() => {
-    const row = rowRef.current
-    if (row && row.getClientRects().length > 0) {
-      row.closest('[data-settings-content-scroller]')?.scrollTo({ top: 0 })
-    }
-  }, [])
+  // Entry scroll and focus belong to the shell, keyed on the sub-page itself, so remounts never reset them.
   if (!drawer.compact) {
     return null
   }
@@ -34,7 +27,7 @@ export function SettingsCompactBackRow({
     value0: parentTitle
   })
   return (
-    <div ref={rowRef} data-settings-back-row="" className="flex min-w-0">
+    <div data-settings-back-row="" className="flex min-w-0">
       <Tooltip>
         <TooltipTrigger asChild onFocus={skipTooltipOnShellFocus}>
           <Button

@@ -31,11 +31,12 @@ export function SkillUsageExamplesSection({
               key={example.id}
               type="button"
               variant="ghost"
+              data-settings-card-button=""
               className="h-auto w-full justify-start whitespace-normal rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left hover:bg-muted/35 hover:text-foreground"
               onClick={() => setSelectedExampleId(example.id)}
             >
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
+              <div className="flex items-start gap-3 [[data-parent-narrow]_&]:min-w-0">
+                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground [[data-parent-narrow]_&]:hidden">
                   <Icon className="size-4" />
                 </div>
                 <div className="min-w-0 space-y-1">

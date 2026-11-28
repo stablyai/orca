@@ -29,10 +29,11 @@ export function SettingsHeader({
   const { setToggleNode } = drawer
   const { compact } = drawer
   const navigationLabel = t('settings.navigation.toggle', 'Settings navigation')
+  // Wide and compact alike: the crumb unmounts with the sub-page, so focus moves to the parent page.
   const goToParent = (): void => {
-    const token = compact ? drawer.beginAction() : null
+    const token = drawer.beginAction()
     void onParent().then((accepted) => {
-      if (accepted && token !== null) {
+      if (accepted) {
         drawer.requestFocus(drawer.pickChain(), { token })
       }
     })

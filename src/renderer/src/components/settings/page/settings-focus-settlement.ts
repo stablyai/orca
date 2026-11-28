@@ -64,6 +64,39 @@ function overlayOwnerOf(target: Element): HTMLElement | null {
   )
 }
 
+/** Whether `element` sits inside a popup or dialog (open or still exiting) other than Settings search. */
+export function isInsideSettingsOverlay(element: Element): boolean {
+  return overlayOwnerOf(element) !== null
+}
+
+/**
+ * The overlay that still has custody of focus: the one holding it, a live owner, or (after an early
+ * blur to body) a shared overlay still exiting that may restore focus to its trigger.
+ */
+function overlayInCustody(active: Element | null): HTMLElement | null {
+  const focusedOwner = active && !isDocumentRoot(active) ? overlayOwnerOf(active) : null
+  if (focusedOwner && !isOverlayFocusSourceDismissed(focusedOwner)) {
+    return focusedOwner
+  }
+  const liveOwner = getOverlayFocusOwners().find(
+    (owner) => !owner.closest(SETTINGS_SEARCH_RESULTS_SELECTOR)
+  )
+  if (liveOwner) {
+    return liveOwner
+  }
+  if (!isDocumentRoot(active)) {
+    return null
+  }
+  return (
+    getVisibleOverlays({ ignoreMatches: NON_OWNING_SURFACES, includeAriaHidden: true }).find(
+      (owner) =>
+        owner.dataset.state === 'closed' &&
+        isRegisteredOverlayFocusOwner(owner) &&
+        !isOverlayFocusSourceDismissed(owner)
+    ) ?? null
+  )
+}
+
 /**
  * Places focus after Settings' compact shell changes who can hold it (drawer open/close, accepted
  * picks, parent actions, width changes). It never takes focus from a valid owner, waits out popups
@@ -139,33 +172,10 @@ export function createSettingsFocusSettlement(deps: SettingsFocusSettlementDeps)
     }
     const active = document.activeElement
     // Focus inside an overlay, open or still exiting (a focused closing Discard), is never "owned".
-    const focusedOwner = active && !isDocumentRoot(active) ? overlayOwnerOf(active) : null
-    if (focusedOwner && !isOverlayFocusSourceDismissed(focusedOwner)) {
-      waitForOverlay(request, focusedOwner)
+    const custody = overlayInCustody(active)
+    if (custody) {
+      waitForOverlay(request, custody)
       return
-    }
-    const liveOwner = getOverlayFocusOwners().find(
-      (owner) => !owner.closest(SETTINGS_SEARCH_RESULTS_SELECTOR)
-    )
-    if (liveOwner) {
-      waitForOverlay(request, liveOwner)
-      return
-    }
-    if (isDocumentRoot(active)) {
-      // Early blur: an exiting shared overlay may still restore focus to its trigger.
-      const exiting = getVisibleOverlays({
-        ignoreMatches: NON_OWNING_SURFACES,
-        includeAriaHidden: true
-      }).find(
-        (owner) =>
-          owner.dataset.state === 'closed' &&
-          isRegisteredOverlayFocusOwner(owner) &&
-          !isOverlayFocusSourceDismissed(owner)
-      )
-      if (exiting) {
-        waitForOverlay(request, exiting)
-        return
-      }
     }
     if (active instanceof HTMLElement && !isDocumentRoot(active) && isInteractive(active)) {
       terminate(request)
@@ -207,7 +217,12 @@ export function createSettingsFocusSettlement(deps: SettingsFocusSettlementDeps)
         const active = document.activeElement
         const owned =
           active instanceof HTMLElement && !isDocumentRoot(active) && isInteractive(active)
-        if (!owned && (!request.ready || deps.isReady(request.ready))) {
+        // The backstop skips destination work that never settles, never an overlay's custody or newer focus.
+        if (
+          !owned &&
+          !overlayInCustody(active) &&
+          (!request.ready || deps.isReady(request.ready))
+        ) {
           place(request)
         }
       }
@@ -220,11 +235,16 @@ export function createSettingsFocusSettlement(deps: SettingsFocusSettlementDeps)
     })
   }
 
+  let disposed = false
   return {
     request(
       chain: SettingsFocusChain,
       options: { token: number; ready?: SettingsFocusReadiness; inLayoutEffect?: boolean }
     ): void {
+      // A late continuation (an old Cancel/Discard) must not reattach guards or a timer after unmount.
+      if (disposed) {
+        return
+      }
       if (pending) {
         terminate(pending)
       }
@@ -251,6 +271,7 @@ export function createSettingsFocusSettlement(deps: SettingsFocusSettlementDeps)
       }
     },
     dispose(): void {
+      disposed = true
       if (pending) {
         terminate(pending)
       }

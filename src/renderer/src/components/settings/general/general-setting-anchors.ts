@@ -31,13 +31,22 @@ export const GENERAL_SETTING_ANCHORS = {
   reviewNotes: 'general-editor-review-notes'
 } as const
 
-// A search result for a General sub-page opens that page at this row.
+// A search result for a General sub-page opens that page at its first row (so at the top of the page).
 export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage, string])[] = [
   ['folder', GENERAL_SETTING_ANCHORS.folder],
   ['worktrees', GENERAL_SETTING_ANCHORS.worktrees],
   ['open-in', GENERAL_SETTING_ANCHORS.openIn],
-  ['editor', GENERAL_SETTING_ANCHORS.autoSaveDelay]
+  ['editor', GENERAL_SETTING_ANCHORS.formatOnSave]
 ]
+
+const GENERAL_SUB_PAGE_ENTRY_ANCHOR_IDS: ReadonlySet<string> = new Set(
+  GENERAL_SUB_PAGE_ENTRY_ANCHORS.map(([, anchor]) => anchor)
+)
+
+/** Whether a scroll target is a sub-page's own entry (its first row), which arrives at the page top. */
+export function isGeneralSubPageEntryAnchor(targetId: string): boolean {
+  return GENERAL_SUB_PAGE_ENTRY_ANCHOR_IDS.has(targetId)
+}
 
 export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
