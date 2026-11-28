@@ -181,6 +181,10 @@ test.describe("paired desktop reopens a switch-on server's held pane", () => {
             message: "The desktop never showed the server's held pane on the banner"
           })
           .toContain('Reopen terminal')
+        const reopen = await desktop.page
+          .getByRole('button', { name: 'Reopen terminal' })
+          .elementHandle()
+        expect(reopen).not.toBeNull()
         // A client's background re-activations (as the desktop sends) must never start the held pane.
         const listed = await host.client.call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
           worktree: `id:${worktreeId}`
@@ -204,6 +208,9 @@ test.describe("paired desktop reopens a switch-on server's held pane", () => {
           })
         }
         expect(isAlive(fake.daemon!.pid!)).toBe(true)
+        // The desktop's own resubscribe polls every 2 s: span several, and the button must not remount.
+        await desktop.page.waitForTimeout(7_000)
+        expect(await reopen!.evaluate((button) => button.isConnected)).toBe(true)
       })
 
       await test.step("Reopen stops the server's newer build and the pane binds", async () => {

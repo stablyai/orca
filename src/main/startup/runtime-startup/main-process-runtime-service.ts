@@ -1,3 +1,4 @@
+import { nativeTheme } from 'electron'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
@@ -168,6 +169,13 @@ export function initializeMainProcessRuntime(
   runtime.rehydrateClientHostedBrowserPages()
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Main writes the rows of the workspaces it owns; their `system` palette follows the OS, as the window's did.
+    runtime.followSystemAppearance(
+      () => nativeTheme.shouldUseDarkColors,
+      (changed) => nativeTheme.on('updated', changed)
+    )
+  }
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
     const { settlePairedServerAsksOnRemoval } =
       await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
