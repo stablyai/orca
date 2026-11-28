@@ -17,6 +17,8 @@ export class BotItemsTables {
   private action: number | null = null
   /** A write is running: reads in it don't keep waiting asks, so a keep can never fail or slow it. */
   private writing = false
+  /** A read snapshot that rolls back is open: reads in it don't keep waiting asks either. */
+  protected snapshot = false
   private keeps: boolean | null = null
 
   constructor(
@@ -129,7 +131,7 @@ export class BotItemsTables {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing)
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing && !this.snapshot)
   }
 
   /** The owning bot's question a Needs you item waits on, as a withdraw names it: the waiting

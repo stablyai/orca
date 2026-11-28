@@ -101,7 +101,13 @@ export class BotItemsWrites extends BotItemsEdits {
     const note = botItemWithdrawReason(reason)
     return this.transaction(() => {
       const item = this.requireItem(uid)
-      this.requireOwnerWrite(item, actor)
+      // Ownership first; a closed item has no open question, so it refuses as one.
+      if (actor.botId !== item.ownerBotId) {
+        throw new BotItemError(
+          'not_owner',
+          `Item ${item.number} belongs to another bot. Read it, or ask its bot.`
+        )
+      }
       if (this.openAskOf(item) !== ask) {
         throw new BotItemError(
           'question_closed',
