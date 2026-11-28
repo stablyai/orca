@@ -4,7 +4,6 @@
 import type { RuntimeMobileSessionTabMove } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId } from '../stable-pane-id'
 import { isValidHostTerminalTabId } from '../terminal-surfaces/terminal-tab-id'
-import type { TerminalPaneSplitDirection } from '../terminal-tab-types'
 import { resolveSessionTabRow } from './old-client-session-tab-rows'
 import { tabOrderAnchor } from '../tab-groups/tab-order'
 import {
@@ -15,7 +14,6 @@ import type { ProjectedSessionTabs } from './old-client-session-tabs-projection'
 import type { LayoutCommand, LayoutRefusalCode } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
-  type LayoutTerminalTab,
   type WorkspaceLayout,
   type WorkspaceLayoutModel
 } from '../workspace-layout-model'
@@ -94,66 +92,6 @@ function paneIdInUse(model: WorkspaceLayoutModel, leafId: string): boolean {
       (tab) => tab.kind === 'terminal' && layoutContainsLeafId(tab.panes.root, leafId)
     )
   )
-}
-
-/** `session.tabs.createTerminal`; spawn inputs (command, env, agent) stay with the handler. */
-export function translateCreateTerminalTab(
-  workspaceKey: string,
-  workspace: WorkspaceLayout | undefined,
-  params: { afterTabId?: string; targetGroupId?: string; viewMode?: 'terminal' | 'chat' }
-): MethodTranslation {
-  const after = params.afterTabId && workspace && resolveSessionTabRow(workspace, params.afterTabId)
-  return to({
-    type: 'createTerminalTab',
-    workspace: workspaceKey,
-    ...(after ? { afterTabId: after.tab.id } : {}),
-    ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
-    ...(params.viewMode ? { viewMode: params.viewMode } : {})
-  })
-}
-
-export function translateSetTabProps(
-  workspaceKey: string,
-  workspace: WorkspaceLayout,
-  params: {
-    tabId: string
-    color?: string | null
-    isPinned?: boolean
-    viewMode?: 'terminal' | 'chat'
-  }
-): MethodTranslation {
-  const target = resolveSessionTabRow(workspace, params.tabId)
-  // Preserve silent updated:true for unknown tabs.
-  if (!target) {
-    return to()
-  }
-  return to({
-    type: 'setTabProps',
-    workspace: workspaceKey,
-    tabId: target.tab.id,
-    ...(params.color !== undefined ? { color: params.color } : {}),
-    ...(params.isPinned !== undefined ? { isPinned: params.isPinned } : {}),
-    ...(params.viewMode !== undefined ? { viewMode: params.viewMode } : {})
-  })
-}
-
-/** Split-pane row closes remove the pane; other terminal rows close their tab and refuse pinned tabs. Preserve already-closed success (#10747); other content kinds close as requested. */
-export function translateSessionTabClose(
-  workspaceKey: string,
-  workspace: WorkspaceLayout | undefined,
-  params: { tabId: string }
-): MethodTranslation {
-  const target = workspace ? resolveSessionTabRow(workspace, params.tabId) : null
-  if (target?.tab.kind === 'terminal') {
-    return target.leafId
-      ? translateTerminalClose(workspaceKey, { tab: target.tab, leafId: target.leafId })
-      : translateTerminalCloseTab(workspaceKey, { tab: target.tab })
-  }
-  return to({
-    type: 'closeTabs',
-    workspace: workspaceKey,
-    tabIds: [target?.tab.id ?? params.tabId]
-  })
 }
 
 /** Validate reorders against the client’s projected group and retain unseen tabs’ places, then translate to moves. */
@@ -246,60 +184,5 @@ function toTabIds(workspace: WorkspaceLayout, rowIds: readonly string[]): string
   return rowIds.flatMap((rowId) => {
     const id = resolveSessionTabRow(workspace, rowId)?.tab.id
     return id ? [id] : []
-  })
-}
-
-type ResolvedPane = { tab: LayoutTerminalTab; leafId: string }
-
-/** Preserve terminal.split’s default downward direction. */
-export function translateTerminalSplit(
-  workspaceKey: string,
-  pane: ResolvedPane,
-  direction: TerminalPaneSplitDirection | undefined
-): MethodTranslation {
-  return to({
-    type: 'splitPane',
-    workspace: workspaceKey,
-    tabId: pane.tab.id,
-    leafId: pane.leafId,
-    direction: direction ?? 'horizontal'
-  })
-}
-
-/** Empty terminal.rename resets to the generated title. */
-export function translateTerminalRename(
-  workspaceKey: string,
-  pane: ResolvedPane,
-  title: string | null
-): MethodTranslation {
-  return to({
-    type: 'renameTab',
-    workspace: workspaceKey,
-    tabId: pane.tab.id,
-    kind: 'custom',
-    title: title || null
-  })
-}
-
-/** Closing the last pane closes its tab; refuse pinned tabs because terminal.close has no force. */
-export function translateTerminalClose(
-  workspaceKey: string,
-  pane: ResolvedPane
-): MethodTranslation {
-  return collectLayoutLeafIdsInOrder(pane.tab.panes.root).length > 1
-    ? to({ type: 'closePane', workspace: workspaceKey, tabId: pane.tab.id, leafId: pane.leafId })
-    : translateTerminalCloseTab(workspaceKey, pane)
-}
-
-/** Preserve terminal.closeTab’s terminal_tab_pinned refusal. */
-export function translateTerminalCloseTab(
-  workspaceKey: string,
-  pane: Pick<ResolvedPane, 'tab'>
-): MethodTranslation {
-  return to({
-    type: 'closeTabs',
-    workspace: workspaceKey,
-    tabIds: [pane.tab.id],
-    refusePinned: true
   })
 }
