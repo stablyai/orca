@@ -212,43 +212,19 @@ it('another card’s attempt on the same child never releases S', async () => {
     cards: [first, other],
     drain
   } = await replacing('next', 'other')
+  // S's own card is held when it waits again, so the next attempt on B takes the other card.
   abortOnReplacement(async () => f.holdNextAutomatic(first!))
-  await drain()
-  await eventually(() => expect(f.automaticParked()).toBe(true))
-  // Send Now may hand its submission over at once: only it can reach the provider next.
   f.rig.dispatch.mockResolvedValueOnce(rejectedSend(agentSessionFailureFact('providerRejected')))
-  const sent = await f.rig.sendNow(other!)
-  if (!sent.ok || !('submission' in sent.value)) {
-    throw new Error(`expected Send Now to hand the card over, got ${JSON.stringify(sent)}`)
-  }
-  const S2 = sent.value.clientMessageId
-  expect(sent.value.submission.queuedMessageId).toBe(other)
-  // The held card paused the queue: remove it, then resume, so Send Now's submission runs alone.
-  expect(await f.rig.deleteQueued(first!)).toMatchObject({ ok: true })
-  expect(await f.rig.resume()).toMatchObject({ ok: true })
-  try {
-    await eventually(async () =>
-      expect((await f.journal().reads.submission(S2))?.dispatchState).toBe('rejected')
-    )
-  } catch {
-    const results = await Promise.all(
-      f.rig.dispatch.mock.results.map(async (r) => {
-        try {
-          return await r.value
-        } catch (error) {
-          return String(error)
-        }
-      })
-    )
-    expect({
-      calls: f.rig.dispatch.mock.calls.map((call) => call[0].clientMessageId),
-      results,
-      S2,
-      sent,
-      parks: f.automaticParked()
-    }).toEqual({})
-  }
-  expect(f.dispatched(3)).toBe(S2)
+  await drain()
+  await eventually(() => expect(f.dispatched(3)).toBeDefined())
+  const S2 = f.dispatched(3)!
+  await eventually(async () =>
+    expect(await f.journal().reads.submission(S2)).toMatchObject({
+      dispatchState: 'rejected',
+      queuedMessageId: other
+    })
+  )
+  expect(f.automaticParked()).toBe(true)
   expect(replacement()?.startedFor).toBe(f.dispatched(1))
   expect(f.released()).not.toHaveBeenCalled()
 })
