@@ -27,7 +27,8 @@ export function openBrowserTabThroughLayoutOwner(
 ): boolean {
   const { worktreeId, browserTab, page, options } = open
   const state = get()
-  const tabId = createBrowserUuid()
+  // A tab named by its page is named so in main too, as a frame-drawn server writes it.
+  const tabId = options?.namedByPage ? browserTab.id : createBrowserUuid()
   const placement = contentTabOpenPlacement(state, worktreeId, tabId, {
     targetGroupId: options?.targetGroupId,
     afterTabId: options?.afterTabId,

@@ -57,6 +57,8 @@ export type CreateBrowserTabOptions = {
   browserRuntimeEnvironmentId?: string | null
   /** Creates a page that shows a workspace document instead of a URL. */
   docLocation?: BrowserPageDocLocation
+  /** A placeholder's own record and tab-bar id: a server names its tab by the page (layout owner). */
+  namedByPage?: true
 }
 
 export type CreateBrowserPageOptions = {
@@ -65,6 +67,8 @@ export type CreateBrowserPageOptions = {
   browserRuntimeEnvironmentId?: string | null
   /** Creates a page that shows a workspace document instead of a URL. */
   docLocation?: BrowserPageDocLocation
+  /** A page id the caller allocated (a paired desktop's page); minted when absent. */
+  browserPageId?: string
 }
 
 export type BrowserTabPageState = {
