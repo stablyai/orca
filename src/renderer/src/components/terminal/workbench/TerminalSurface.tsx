@@ -1,11 +1,18 @@
+import { Suspense } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import EditorAutosaveController from '../../editor/autosave/EditorAutosaveController'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
-import { TerminalLegacyWorkspaceSurface } from './TerminalLegacyWorkspaceSurface'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
 import type { TerminalController } from './use-terminal-controller'
+
+const TerminalLegacyWorkspaceSurface = lazy(() =>
+  import('./TerminalLegacyWorkspaceSurface').then((module) => ({
+    default: module.TerminalLegacyWorkspaceSurface
+  }))
+)
 
 export function TerminalSurface({
   controller
@@ -29,7 +36,13 @@ export function TerminalSurface({
       <EditorAutosaveController />
       <TerminalTitlebarTabs controller={controller} />
       <TerminalSplitWorkspaceSurfaces controller={controller} />
-      <TerminalLegacyWorkspaceSurface controller={controller} />
+      {renderedActiveWorktreeId &&
+      !controller.effectiveActiveLayout &&
+      !controller.anyMountedWorktreeHasLayout ? (
+        <Suspense fallback={null}>
+          <TerminalLegacyWorkspaceSurface controller={controller} />
+        </Suspense>
+      ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
