@@ -7,7 +7,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+import { listOwnerRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import { enumerateHostProcesses } from './host-process-index'
@@ -166,7 +166,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const { hasPrivateMemory } = processIndex
   const appBuckets = bucketElectronMetrics(processIndex)
   const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
+  const ptyTrees = claimPtyProcessTrees(processIndex, listOwnerRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.

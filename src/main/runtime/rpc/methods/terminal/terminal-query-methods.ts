@@ -1,3 +1,7 @@
+import {
+  callerTakesTabList,
+  resolveTabListTarget
+} from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
@@ -27,7 +31,7 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalListParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope }) => {
       // Switch point: main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
@@ -36,7 +40,9 @@ export const TERMINAL_QUERY_METHODS = [
       const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
-        includeVisualLayouts: params.includeVisualLayouts
+        includeVisualLayouts: params.includeVisualLayouts,
+        // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
+        takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope)
       })
       if (params.includePreview !== false && !params.includeAttention) {
         return result
@@ -80,13 +86,19 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalAgentId,
-    handler: async (params, { runtime }): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
+    handler: async (
+      params,
+      { runtime, callerScope }
+    ): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
+      // The caller's own list in the workspace: a teammate's sleeping pane is saved in theirs.
+      const { list } = resolveTabListTarget(runtime.bots.list(), params.worktreeId, callerScope)
       // Re-read on each look: the pane may wake or sleep while the worker answers.
       const id = await agentHookServer.resolvePaneAgentId(
         params.paneKey,
         () =>
-          runtime.getWorkspaceSessionForWorktree(params.worktreeId)
-            ?.sleepingAgentSessionsByPaneKey?.[params.paneKey]
+          runtime.getWorkspaceSessionForWorktree(list)?.sleepingAgentSessionsByPaneKey?.[
+            params.paneKey
+          ]
       )
       return { orcaSessionId: id ? formatOrcaSessionAddress(id) : null }
     }

@@ -5,16 +5,20 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
+import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
 import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
 import {
   bothTerminals,
-  hookStatusStore,
+  agentHooks,
   openTerminal,
+  startTerminalsOnTheHost,
   type Rig
 } from './teammate-terminals.test-support'
 import { randomUUID } from 'node:crypto'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { spawnWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { teammateTabListKey } from './teammate-rules'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
@@ -196,7 +200,7 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
   await r.call('mate-desk', 'terminal.closeAll', { worktree })
   const team = r.profile.getWorkspaceSession(TEAM)
   expect(team.sleepingAgentSessionsByPaneKey?.[matesPane]).toBe(undefined)
-  expect(team.tabsByWorktree[K]).toBe(undefined)
+  expect(team.tabsByWorktree[K] ?? []).toEqual([])
   expect((await r.list('mate-desk')).tabs).toEqual([])
 
   // The owner's sleep takes the host list's alone, as before; only their devices hear it, and an
@@ -219,19 +223,27 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
 it('tells only a terminal’s own list’s devices of its bells and titles', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
-  const sideEffects = (deviceId: string) => {
+  const sideEffectBatches = (deviceId: string) => {
     const replies = r.stream(deviceId, 'runtime.clientEvents.subscribe', {})
     return () =>
       replies.flatMap((reply) => {
         const event = z
           .object({
-            result: z.looseObject({ type: z.string(), batch: z.looseObject({ ptyId: z.string() }) })
+            result: z.looseObject({
+              type: z.string(),
+              batch: z.looseObject({ ptyId: z.string(), worktreeId: z.string().optional() })
+            })
           })
           .safeParse(reply).data?.result
-        return event?.type === 'terminalSideEffects' ? [event.batch.ptyId] : []
+        return event?.type === 'terminalSideEffects' ? [event.batch] : []
       })
   }
+  const sideEffects = (deviceId: string) => {
+    const batches = sideEffectBatches(deviceId)
+    return () => batches().map((batch) => batch.ptyId)
+  }
   const owners$ = sideEffects('owner-desk')
+  const mates$ = sideEffectBatches('mate-desk')
   const others$ = sideEffects('other-desk')
   // The owner's window's own feed, and a main-side listener taking the default (host) lists.
   const windowFeed: string[] = []
@@ -255,6 +267,18 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
     r.runtime.onPtyData(ptyId, '\x1b]0;Build\x1b\\\x07', Date.now())
   }
   await vi.waitFor(() => expect(owners$()).toContain(owners.ptyId))
+  // Their own terminal's title reaches their own devices, naming the Home they address.
+  await vi.waitFor(() =>
+    expect(mates$()).toContainEqual(expect.objectContaining({ ptyId: mates.ptyId }))
+  )
+  expect(new Set(mates$().map((batch) => [batch.ptyId, batch.worktreeId].join(' ')))).toEqual(
+    new Set([`${mates.ptyId} ${r.workspace}`])
+  )
+  // A terminal no one can place (no record, an id minted in no workspace) is no one's news.
+  r.runtime['clientEvents'].emit({
+    type: 'terminalSideEffects',
+    batch: { ptyId: 'stray-pty', seq: 1, facts: [{ kind: 'bell' }] }
+  })
   stopListening()
   expect(owners$()).not.toContain(mates.ptyId)
   expect(others$()).not.toContain(mates.ptyId)
@@ -262,25 +286,33 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
   expect([...new Set(hostListener)]).toEqual([owners.ptyId])
 })
 
-it('lists a teammate’s own terminals alone in their Home, and every one of them to the owner', async () => {
+it('lists each person’s own terminals alone in the Home', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
 
   expect(await listed(r, 'mate-desk')).toEqual([mates.ptyId])
   expect(await listed(r, 'other-desk')).toEqual([])
-  expect((await listed(r, 'owner-desk')).sort()).toEqual([owners.ptyId, mates.ptyId].sort())
+  expect(await listed(r, 'owner-desk')).toEqual([owners.ptyId])
 })
 
 it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar and notification feeds', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
-  const hooks = hookStatusStore(r)
+  const hooks = await agentHooks(r)
   // The owner's sort stamps and pushes follow the host lists' feed; orchestration follows every pane.
   const ownersFeed: string[] = []
   const everyPane: string[] = []
+  const pluginsFeed: string[] = []
   const stops = [
     r.runtime.agentTransitions.subscribeHostLists((change) => ownersFeed.push(change.paneKey)),
-    r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey))
+    r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey)),
+    // What the plugin host forwards of each accepted row.
+    hooks.server.subscribeEnrichedStatus((row) => {
+      const event = projectPluginAgentStatusChangedPayload(row, null)
+      if (event) {
+        pluginsFeed.push(event.paneKey)
+      }
+    })
   ]
   const probe = ownerWindowProbe(r.runtime, r.profile, r.home, { ownerPtyIds: [owners.ptyId] })
   // An agent in the terminal reports as a hook script does (its pane and workspace), works, then
@@ -294,20 +326,38 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
   }
   try {
     const before = await probe.ownerState()
+    // A hook script's own post from their terminal (local hooks) is filed under their workspace
+    // where it enters, as the terminal's reports are.
+    const [matesTab, matesLeaf] = mates.id.split('::')
+    const posted = await postHookEvent(
+      hooks.server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', session_id: 'mate-session', prompt: 'task' },
+        { paneKey: makePaneKey(matesTab!, matesLeaf!), tabId: matesTab!, worktreeId: r.workspace }
+      )
+    )
+    expect(posted.status).toBe(204)
+    expect(
+      hooks.server
+        .getStatusSnapshotForPane(makePaneKey(matesTab!, matesLeaf!))
+        .map((row) => row.worktreeId)
+    ).toEqual([r.runtime['ptysById'].get(mates.ptyId)!.worktreeId])
     const matesPane = runAgent(mates.id)
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)
     expect(ownersFeed).toEqual([])
+    expect(pluginsFeed).toEqual([])
     expect(probe.relays.filter((relay) => relay.via !== 'window')).toEqual([])
     expect(await probe.ownerState()).toBe(before)
 
-    // A pane no list places (its terminal gone, say) is no one's news.
+    // A pane no terminal here places (its terminal gone, say) may be a teammate's: no one's news.
     const strayPane = makePaneKey(randomUUID(), randomUUID())
     hooks.report({ paneKey: strayPane, worktreeId: r.workspace, state: 'working' })
-    expect(everyPane).toContain(strayPane)
+    expect(everyPane).not.toContain(strayPane)
     expect(ownersFeed).toEqual([])
     const ownersPane = runAgent(owners.id)
     expect(ownersFeed).toContain(ownersPane)
+    expect(pluginsFeed).toEqual([ownersPane, ownersPane])
   } finally {
     probe.close()
     for (const stop of stops) {
@@ -429,4 +479,21 @@ it('never tells the owner’s window of a teammate’s terminal’s phone, take-
   } finally {
     probe.close()
   }
+})
+
+it('stamps a headless host’s Recent for the owner’s new terminal, never for a teammate’s', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  // A headless host (serve, orcad) stamps Recent itself: no window does.
+  r.runtime['authoritativeWindowId'] = HEADLESS_RUNTIME_WINDOW_ID
+  const recent = () => r.profile.getFolderWorkspace(r.home.slice('folder:'.length))?.lastActivityAt
+  const before = recent()
+
+  await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  expect(recent()).toBe(before)
+
+  await openTerminal(r, 'owner-desk')
+  await chatTabCommandsSettled()
+  expect(recent()).not.toBe(before)
 })

@@ -1,5 +1,4 @@
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
-import { windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -11,14 +10,15 @@ import type { WaitBlockedCheckState } from '../wait/wait-blocked-check-state'
 import { OrcaRuntimeWithStopRequestedPtyIds } from '../../construction/runtime-service-state'
 import { RuntimeSubscriptionRegistry } from '../../client/runtime-subscription-registry'
 import { RuntimeMobileNotificationController } from '../../push/notifications/runtime-mobile-notification-controller'
-import {
-  ptyInList,
-  type PtyList,
-  type ProviderBufferAcquisition,
-  type RuntimeHeadlessTerminal,
-  type RuntimePtyTitleTrackerEntry,
-  type RuntimeVisibleTerminalState
+import type {
+  ProviderBufferAcquisition,
+  RuntimeHeadlessTerminal,
+  RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord,
+  RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
+import { isOwnerPty, isTeammatePty, ptysVisibleTo } from '../records/pty-audience'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -31,6 +31,19 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
+  /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
+   *  registry, by id. */
+  ptysVisibleTo(viewer: TabPerson): ReadonlyMap<string, RuntimePtyWorktreeRecord> {
+    return ptysVisibleTo(viewer, this.ptysById)
+  }
+  /** Whether a terminal is the owner's, by its record or else its minted id (`isOwnerPty`). */
+  isOwnerPtyId(ptyId: string): boolean {
+    return isOwnerPty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
+  isTeammatePtyId(ptyId: string): boolean {
+    return isTeammatePty(ptyId, this.ptysById.get(ptyId))
+  }
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
@@ -39,10 +52,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   getSpawnHostTerminalUsage(handle: string): HostTerminalUsage | undefined {
     const ptyId = this.handles.get(handle)?.ptyId
     return ptyId ? this.ptysById.get(ptyId)?.spawnHostTerminalUsage : undefined
-  }
-  /** Whether a PTY is in `list` (`ptyInList`); a row with no PTY is the host's. */
-  isPtyInList(ptyId: string | null | undefined, list: PtyList): boolean {
-    return ptyInList(ptyId ? this.ptysById.get(ptyId) : undefined, list)
   }
   protected get leaves() {
     return this.terminalIdentity.leaves
@@ -262,7 +271,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   /** The window hears of a terminal's driver only for a terminal it shows. */
   protected notifyWindowOfTerminalDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
-    if (windowShowsPty(this.ptysById.get(ptyId))) {
+    if (this.isOwnerPtyId(ptyId)) {
       this.notifier?.terminalDriverChanged(ptyId, next)
     }
   }

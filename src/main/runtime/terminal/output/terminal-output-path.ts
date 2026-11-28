@@ -2,7 +2,6 @@ import type { ApplyLayoutResult, PtyLayoutTarget } from '../layout/terminal-layo
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from './terminal-orchestration-authority'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
-import { windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
   protected abstract enqueueLayout(
@@ -141,13 +140,13 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
     >()
     for (const [ptyId, override] of this.terminalFitOverrides) {
-      if (!windowShowsPty(this.ptysById.get(ptyId))) {
+      if (!this.isOwnerPtyId(ptyId)) {
         continue
       }
       result.set(ptyId, { mode: override.mode, cols: override.cols, rows: override.rows })
     }
     for (const ptyId of this.remoteDesktopFloor.ownerPtyIds()) {
-      if (result.has(ptyId) || !windowShowsPty(this.ptysById.get(ptyId))) {
+      if (result.has(ptyId) || !this.isOwnerPtyId(ptyId)) {
         continue
       }
       const size = this.getTerminalSize(ptyId)
@@ -159,11 +158,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
   }
 
   getAllTerminalDrivers(): Map<string, RuntimeTerminalDriverState> {
-    return new Map(
-      [...this.terminalDrivers.getAll()].filter(([ptyId]) =>
-        windowShowsPty(this.ptysById.get(ptyId))
-      )
-    )
+    return new Map([...this.terminalDrivers.getAll()].filter(([ptyId]) => this.isOwnerPtyId(ptyId)))
   }
 
   getBrowserRemoteViewerPages(): string[] {

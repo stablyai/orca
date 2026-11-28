@@ -65,9 +65,15 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
     return hasEither(sets, wired.worktreeId) ? wired : null
   },
+  terminalSideEffects: (event, sets) => {
+    const filed = event.batch.worktreeId
+    const wired = filed
+      ? { ...event, batch: { ...event.batch, worktreeId: toWireWorkspaceId(filed) } }
+      : event
+    return hasEither(sets, wired.batch.worktreeId) ? wired : null
+  },
   linearLinkedIssueUpdated: byWorkspace((event) => event.worktreeId),
   workspaceMetadataSet: byWorkspace((event) => event.worktreeId),
-  terminalSideEffects: byWorkspace((event) => event.batch.worktreeId),
   orchestrationSessionWorkersChanged: byWorkspace((event) => chatWorkspaceOf(event.sessionId)),
   botsChanged: (event, { botId }) => botsChangedFor(event, botId),
   // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers,

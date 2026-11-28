@@ -63,13 +63,10 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         throw new Error('runtime_unavailable')
       }
       const workspace = await this.resolveTerminalCreateLaunchScope(selector, opts, ...evidence)
-      const launchOpts = heldTerminalCreate(
-        workspace,
-        await this.resolveAgentTerminalCreateOptions(workspace, opts)
-      )
-      // The tab list it joins: a teammate's own workspace for theirs, else the one it runs in.
-      const list = tabListOfPty({ worktreeId: workspace.id, holder: launchOpts.holder })
-      const releaseHeld = this.heldTerminals.hold(launchOpts.sessionId, launchOpts.holder)
+      const agentOpts = await this.resolveAgentTerminalCreateOptions(workspace, opts)
+      // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
+      const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
+      const launchOpts = heldTerminalCreate({ id: list }, agentOpts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       const initialSize = this.terminalCreateFirstSize(list, opts, launchOpts.targetGroupId)
@@ -80,7 +77,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       const commit = createIdempotentCallback(hint.consumeThen(launchOpts.onPtySpawnCommitted))
       // Claimed before any await, so a concurrent create of this pane cannot slip in between.
       const claimedStablePaneCreate = ptyController.claimStablePaneCreate?.({
-        worktreeId: workspace.id,
+        worktreeId: list,
         connectionId: workspace.connectionId,
         tabId,
         leafId
@@ -150,7 +147,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
             telemetry: launchOpts.telemetry,
             connectionId: workspace.connectionId,
-            worktreeId: workspace.id,
+            worktreeId: list,
             resolvedWorkspace: workspace,
             preAllocatedHandle,
             tabId,
@@ -183,7 +180,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           ...initialSize,
           cwd,
           connectionId: workspace.connectionId,
-          worktreeId: workspace.id,
+          worktreeId: list,
           preAllocatedHandle,
           tabId,
           leafId,
@@ -223,7 +220,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           if (result.wslDistro) {
             this.preparePtyExecutionContext(result.id, result.wslDistro)
           }
-          this.registerPty(result.id, workspace.id, workspace.connectionId, {
+          this.registerPty(result.id, list, workspace.connectionId, {
             tabId,
             leafId,
             terminalHandle: preAllocatedHandle,
@@ -296,7 +293,6 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           ...(warning ? { warning } : {})
         }
       } finally {
-        releaseHeld()
         teamAllocation.release()
         releaseStablePaneCreate()
       }

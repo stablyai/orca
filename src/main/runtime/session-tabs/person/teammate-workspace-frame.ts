@@ -1,4 +1,9 @@
 // A teammate's own workspace in a shared agent's Home, read by their devices as the Home itself.
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
+import { isTeammatePty } from '../../terminal/records/pty-audience'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
@@ -17,6 +22,33 @@ import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
 import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-paths'
 
 export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
+  /** The workspace a terminal's hook row is filed under: its terminal's, which is a teammate's own
+   *  for theirs. A row from a terminal not known here, in an agent's Home (any host) or naming no
+   *  workspace while agents exist, is dropped: it may be a teammate's, and the owner's is never told
+   *  on a guess. A chat's row is the chat's own. */
+  hookRowWorkspace(row: {
+    paneKey: string
+    worktreeId?: string
+    connectionId?: string | null
+  }): string | undefined | null {
+    const pty = this.getPtyRecordForPaneKey(row.paneKey)
+    if (pty) {
+      return isTeammatePty(pty.ptyId, pty) ? pty.worktreeId : row.worktreeId
+    }
+    if (structuredAgentSessionIdOfTab(parsePaneKey(row.paneKey)?.tabId ?? '') !== null) {
+      return row.worktreeId
+    }
+    const agents = this.bots.list()
+    if (!row.worktreeId) {
+      return agents.length > 0 ? null : row.worktreeId
+    }
+    const home = parseWorkspaceKey(row.worktreeId)
+    const agentsHome =
+      home?.type === 'folder' &&
+      agents.some((bot) => bot.folderWorkspaceId === home.folderWorkspaceId)
+    return agentsHome ? null : row.worktreeId
+  }
+
   /** A teammate's own workspace as their devices read it: their Home (`toWireTabList`). */
   protected override teammateWorkspaceFrame(
     list: string,
@@ -99,23 +131,17 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     return selector === worktree ? undefined : selector.slice('id:'.length)
   }
 
-  /** The teammate list a terminal's PTY is stamped with (`holder`), by its handle. */
+  /** The teammate whose own workspace a terminal's PTY is filed under, by its handle, from what the
+   *  host knows now. Only a window pane's handle waits on the window's graph, and no window shows a
+   *  teammate's, so an unsettled graph names none. */
   terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
-    return this.heldPtyOfHandle(handle)?.holder
-  }
-
-  /** The terminal a handle names, from what the host knows now. Only a window pane's handle waits
-   *  on the window's graph, and no window shows a teammate's, so an unsettled graph names none. */
-  private heldPtyOfHandle(
-    handle: string
-  ): { worktreeId: string; holder?: TeammateTabListKey } | undefined {
     let ptyId: string | null
     try {
       ptyId = this.getTerminalPtyIdForHandle(handle)
     } catch {
       return undefined
     }
-    return ptyId ? this.ptysById.get(ptyId) : undefined
+    return ptyId ? teammateOfPty(this.ptysById.get(ptyId)) : undefined
   }
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the

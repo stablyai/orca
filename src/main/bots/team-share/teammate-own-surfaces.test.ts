@@ -91,13 +91,11 @@ it('opens a teammate’s terminal, page and file in their own list alone, each s
   expect((await r.list('mate-desk')).activeTabId).toBe(file)
   expect(await ownersSide(r)).toBe(before)
   expect(tabIds(await r.list('other-desk'))).toEqual([])
-  // The host's census says whose the terminal is, so no window of the owner's adopts it.
+  // The owner's census never names the teammate's terminal, so no window of the owner's adopts it.
   const census = z
     .object({ terminals: z.array(z.looseObject({ ptyId: z.string().nullable() })) })
     .parse(await r.call('owner-desk', 'terminal.list', { worktree: `id:${r.workspace}` }))
-  expect(census.terminals.find((row) => row.ptyId === terminal.ptyId)).toMatchObject({
-    heldByTeammate: true
-  })
+  expect(census.terminals.map((row) => row.ptyId)).not.toContain(terminal.ptyId)
 
   // Closing ends each in their list alone; the host's list never hears of the exit.
   await r.call('mate-desk', 'session.tabs.close', {

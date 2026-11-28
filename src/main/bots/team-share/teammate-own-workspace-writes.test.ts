@@ -16,6 +16,7 @@ import { personWorkspaceKey } from '../../../shared/workspace/identity/person-wo
 import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   B,
   C,
@@ -41,6 +42,9 @@ const Terminal = z.object({
   })
 })
 const tabIds = (tabs: Tabs) => tabs.tabs.map((tab) => tab.id)
+const Listed = z.object({
+  terminals: z.array(z.looseObject({ ptyId: z.string().nullable(), handle: z.string() }))
+})
 
 /** `before`: what to open while the host has no window yet (a device's streams). */
 async function teammateHome<T = undefined>(before?: (r: Rig) => Promise<T>) {
@@ -86,8 +90,7 @@ it("opens a teammate's terminal in their own workspace, shown to their devices a
       terminal.id
     ])
     expect(r.runtime['ptysById'].get(terminal.ptyId)).toMatchObject({
-      worktreeId: r.home,
-      holder: 'teammate:bot-1:usr_mate'
+      worktreeId: K
     })
     expect(tabIds(await r.list('owner-desk', `id:${r.home}`))).toEqual([ownersTerminal.id])
     expect(tabIds(await r.list('other-desk', `id:${r.home}`))).toEqual([])
@@ -185,6 +188,10 @@ it("brings a teammate's running terminal back into their own workspace after a h
           ...layout,
           ptyIdsByLeafId: { [terminal.id.split('::')[1]!]: terminal.ptyId }
         }
+      },
+      terminalPtyIncarnationsByPaneKey: {
+        ...saved.terminalPtyIncarnationsByPaneKey,
+        [makePaneKey(terminal.parentTabId, terminal.id.split('::')[1]!)]: `inc-${terminal.ptyId}`
       }
     },
     'team:homes'
@@ -192,14 +199,43 @@ it("brings a teammate's running terminal back into their own workspace after a h
 
   const fresh = await rig({ opened: await physicalReload(r) })
   startTerminalsOnTheHost(fresh)
-  // The daemon kept the process: the restarted host reattaches it before anyone reads the Home.
-  fresh.runtime.registerPty(terminal.ptyId, fresh.home)
+  // The daemon kept both processes, running in the Home's folder; the restarted host finds them.
+  const daemon = new Set([terminal.ptyId, ownersTerminal.ptyId])
+  const kills: string[] = []
+  fresh.runtime['ptyController'] = {
+    ...fresh.runtime['ptyController']!,
+    listProcesses: async () =>
+      [...daemon].map((id) => ({ id, cwd: root, title: '', incarnationId: `inc-${id}` })),
+    kill: (ptyId) => {
+      kills.push(ptyId)
+      return true
+    }
+  }
+  await fresh.runtime['refreshPtyWorktreeRecordsWithControllerInventory']([], null)
   await chatTabCommandsSettled()
 
-  expect(fresh.runtime['ptysById'].get(terminal.ptyId)?.holder).toBe('teammate:bot-1:usr_mate')
+  expect(fresh.runtime['ptysById'].get(terminal.ptyId)?.worktreeId).toBe(K)
   expect(tabIds(await fresh.list('mate-phone', `id:${fresh.home}`))).toEqual([terminal.id])
   expect(tabIds(await fresh.list('owner-desk', `id:${fresh.home}`))).toEqual([ownersTerminal.id])
   expect(fresh.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
+
+  // Their CLI, inside the terminal: it lists it alone, and a split of it is theirs too.
+  const listed = Listed.parse(
+    await fresh.call('mate-desk', 'terminal.list', { worktree: `id:${fresh.home}` })
+  ).terminals
+  expect(listed.map((row) => row.ptyId)).toEqual([terminal.ptyId])
+  expect(fresh.runtime['ptysById'].get(terminal.ptyId)?.worktreeId).toBe(K)
+  await fresh.call('mate-desk', 'terminal.split', {
+    terminal: listed[0]!.handle,
+    direction: 'vertical'
+  })
+  await chatTabCommandsSettled()
+  const split = [...fresh.runtime['ptysById'].values()].filter(
+    (pty) => !daemon.has(pty.ptyId) && pty.connected
+  )
+  expect(split.map((pty) => [pty.worktreeId, pty.ptyId.startsWith(`${K}@@`)])).toEqual([[K, true]])
+  expect(tabIds(await fresh.list('owner-desk', `id:${fresh.home}`))).toEqual([ownersTerminal.id])
+  expect(kills).toEqual([])
 })
 
 it("splits a teammate's terminal, resizes its panes and moves one to a new tab, in their own workspace alone", async () => {
@@ -394,8 +430,8 @@ it("starts a teammate's saved terminal again in their own workspace when they op
   await fresh.call('mate-desk', 'session.tabs.activate', { worktree, tabId: terminal.id })
   await chatTabCommandsSettled()
 
-  const started = [...fresh.runtime['ptysById'].values()].filter((pty) => pty.holder)
-  expect(started).toMatchObject([{ worktreeId: fresh.home, holder: 'teammate:bot-1:usr_mate' }])
+  const started = [...fresh.runtime['ptysById'].values()].filter((pty) => pty.worktreeId === K)
+  expect(started).toHaveLength(1)
   expect(fresh.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
   expect(tabIds(await fresh.list('owner-desk', worktree))).toEqual([ownersTerminal.id])
 })

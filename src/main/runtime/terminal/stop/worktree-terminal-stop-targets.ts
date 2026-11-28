@@ -4,7 +4,9 @@ import { setsEqual } from '../identity/runtime-worktree-binding-index'
 import {
   ptyInList,
   type PtyList,
-  type RuntimeLeafRecord
+  type RuntimeLeafRecord,
+  teammateOfPty,
+  ptyFiledIn
 } from '../records/runtime-terminal-state-records'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
@@ -51,7 +53,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
       throw new Error('terminal_liveness_unavailable')
     }
     // A shared agent's Home keeps each person's terminals in their own list: exact within that list.
-    const list = this.ptysById.get([...expected][0]!)?.holder ?? 'host'
+    const list = teammateOfPty(this.ptysById.get([...expected][0]!)) ?? 'host'
     const liveInList = (fresh: ReadonlySet<string>) =>
       this.getLivePtyIdsForWorktree(worktree.id, list, fresh)
     const livePtyIds = liveInList(refreshedPtyLiveness)
@@ -166,7 +168,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
     for (const pty of this.ptysById.values()) {
       if (
-        worktreeIdsEqual(pty.worktreeId, worktreeId) &&
+        ptyFiledIn(pty.worktreeId, worktreeId, list) &&
         pty.connected &&
         (!freshPtyIds || freshPtyIds.has(pty.ptyId))
       ) {
@@ -176,7 +178,7 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     // Main-bound terminals can survive listing gaps; only certified exits or fresh inventory remove them.
     for (const pty of ORCA_LAYOUT_OWNER_IS_MAIN ? this.ptysById.values() : []) {
       if (
-        worktreeIdsEqual(pty.worktreeId, worktreeId) &&
+        ptyFiledIn(pty.worktreeId, worktreeId, list) &&
         mainHoldsTerminal(this, pty.ptyId) &&
         this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited' &&
         (!freshPtyIds || freshPtyIds.has(pty.ptyId))

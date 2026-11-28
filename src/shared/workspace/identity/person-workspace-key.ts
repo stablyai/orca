@@ -7,6 +7,7 @@ export type PersonWorkspaceKey = `person:${string}`
 export type PersonWorkspaceRef = { folderWorkspaceId: string; botId: string; accountId: string }
 
 const PREFIX = 'person:'
+const ENCODED_PART = /^(?:[\w.!~*'()-]|%[0-9A-Fa-f]{2})+$/
 
 export function personWorkspaceKey(ref: PersonWorkspaceRef): PersonWorkspaceKey {
   const parts = [ref.folderWorkspaceId, ref.botId, ref.accountId].map(encodeURIComponent)
@@ -17,8 +18,10 @@ export function parsePersonWorkspaceKey(value: string): PersonWorkspaceRef | nul
   if (!value.startsWith(PREFIX)) {
     return null
   }
+  // Only what `personWorkspaceKey` writes: three URI-encoded parts, so no whitespace, newline or
+  // `@` (a session id's separator) ever reads as one.
   const parts = value.slice(PREFIX.length).split(':')
-  if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
+  if (parts.length !== 3 || !parts.every((part) => ENCODED_PART.test(part))) {
     return null
   }
   try {
@@ -33,6 +36,13 @@ export function isPersonWorkspaceKey(
   value: string | null | undefined
 ): value is PersonWorkspaceKey {
   return typeof value === 'string' && parsePersonWorkspaceKey(value) !== null
+}
+
+/** The workspace whose folder a terminal or tab in `worktreeId` runs in: a person's workspace runs
+ *  in its Home; every other workspace in itself. For folder, git and process reads alone; tabs,
+ *  sessions, status and grouping key by `worktreeId` as it is. */
+export function physicalWorkspaceOf(worktreeId: string): string {
+  return (isPersonWorkspaceKey(worktreeId) && homeOfPersonWorkspace(worktreeId)) || worktreeId
 }
 
 /** The Home whose folder, files and git a person's workspace shows. */

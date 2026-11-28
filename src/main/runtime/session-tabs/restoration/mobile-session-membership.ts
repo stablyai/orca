@@ -19,7 +19,10 @@ import type { TabListRef } from '../../../bots/team-share/teammate-rules'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/runtime-mobile-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import {
+  type RuntimePtyWorktreeRecord,
+  teammateOfPty
+} from '../../terminal/records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
@@ -173,11 +176,11 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       (handlePtyId ? this.ptysById.get(handlePtyId) : undefined) ??
       this.getPtyRecordForPaneKey(identity.paneKey) ??
       undefined
-    if (held && !pty?.holder) {
+    if (held && !teammateOfPty(pty)) {
       return { workspaceId: held.worktreeId, holder: held.person }
     }
     if (pty) {
-      return { workspaceId: pty.worktreeId, holder: pty.holder }
+      return { workspaceId: pty.worktreeId, holder: teammateOfPty(pty) }
     }
     const hostPane = sessionId
       ? null
@@ -250,7 +253,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     const pane = parsePaneKey(recorded.paneKey ?? '')
     return Boolean(
       pty?.connected &&
-      tabListOfPty(pty) === worktreeId &&
+      pty.worktreeId === worktreeId &&
       recorded.tabId === parentTabId &&
       pane?.leafId === leafId
     )

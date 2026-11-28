@@ -1,3 +1,4 @@
+import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
@@ -5,13 +6,11 @@ import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 type RuntimeClientEventBusDeps = {
   makeTitleGateKey: (rawTitle: string, normalizedTitle: string) => string
   onConsumerAvailabilityChanged: () => void
-  /** The tab list an event is about, classified once as it is emitted: undefined for an event about
-   *  none, null when its list is unknown (a PTY with no record), which only `every` hears. */
-  tabListOf: (event: RuntimeClientEvent) => string | null | undefined
 }
 
-/** Which tab lists' events a listener hears: the host lists' (the owner's window, sidebar,
- *  notifications and devices; the default), every list's, or the lists a predicate names. */
+/** Which workspaces' terminal events a listener hears: the host's (the owner's window, sidebar,
+ *  notifications and devices; the default), every workspace's, or those a predicate names. A
+ *  teammate's own terminal's events name their own workspace (`person:`). */
 export type ClientEventTabLists = 'host' | 'every' | ((list: string) => boolean)
 
 export class RuntimeClientEventBus {
@@ -58,12 +57,12 @@ export class RuntimeClientEventBus {
   /** Whether a listener taking `lists` hears an event, as `emit` delivers it; for a replay of
    *  earlier events to one listener. */
   hears(event: RuntimeClientEvent, lists: ClientEventTabLists = 'host'): boolean {
-    const list = this.deps.tabListOf(event)
+    const list = terminalEventWorkspace(event)
     return list === undefined || hearsTabList(lists, list)
   }
 
   emit(event: RuntimeClientEvent): void {
-    const list = this.deps.tabListOf(event)
+    const list = terminalEventWorkspace(event)
     notifyRuntimeListeners(
       this.listeners,
       (listener) => {
@@ -117,6 +116,16 @@ export class RuntimeClientEventBus {
   }
 }
 
+/** The workspace a terminal's event names, which its terminal is filed under (`ptyWorkspaceOf`):
+ *  null when unknown, undefined for an event about no terminal. */
+function terminalEventWorkspace(event: RuntimeClientEvent): string | null | undefined {
+  if (event.type === 'terminalSideEffects') {
+    return event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
+  }
+  return event.type === 'worktreeTerminalSleepState' ? event.worktreeId : undefined
+}
+
+// A terminal no one can place is no list's: only a listener taking every list hears it.
 function hearsTabList(lists: ClientEventTabLists | undefined, list: string | null): boolean {
   if (lists === 'every') {
     return true

@@ -4,7 +4,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
 import { PaneGridRecorder } from './pane-grid-recording'
-import { windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMostRecentActor {
   protected abstract suppressResizesForMs(ms: number): void
@@ -116,7 +115,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     if (target.kind === 'remote-desktop' || modeChanged || overrideChanged) {
       // Arm cascade suppression before desktop-fit notifications can provoke collateral renderer resizes.
       // Only the window hears of, and remeasures on, a fit of a terminal it shows.
-      const windowShows = windowShowsPty(this.ptysById.get(ptyId))
+      const windowShows = this.isOwnerPtyId(ptyId)
       if (target.kind === 'desktop') {
         this.lastRendererSizes.delete(ptyId)
         if (windowShows) {
@@ -178,9 +177,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   // a desktop host keeps fitting phones on open and no PTY's mode flips mid-session. A PTY the window
   // does not show (a teammate's own) is served as a headless host serves it; its holder never changes.
   protected getDefaultMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.servesHeadlessGraph || !windowShowsPty(this.ptysById.get(ptyId))
-      ? 'desktop'
-      : 'auto'
+    return this.servesHeadlessGraph || this.isTeammatePtyId(ptyId) ? 'desktop' : 'auto'
   }
 
   // A phone opening a terminal no phone is on (or holding at phone size) starts passive again.

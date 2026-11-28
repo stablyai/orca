@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { OrcaRuntimeWithSplitTerminal } from './terminal-split'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
@@ -8,7 +9,7 @@ import {
   spawnSurfaceClaimSequence
 } from '../surface/pty-recorded-surface-topology'
 import { randomUUID } from 'node:crypto'
-import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { ownerSurfacing } from './terminal-presentation'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -17,7 +18,7 @@ import { UNMEASURED_PTY_SIZE } from '../../../ipc/pty/delivery/pty-first-size'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
 import type { TerminalCreateOptions } from './terminal-create-options'
-import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 // Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
 const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
@@ -57,9 +58,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     }
     const direction = opts.direction ?? 'horizontal'
     // A teammate's terminal splits in their own workspace; it runs in the Home, as its source does.
-    const list = tabListOfPty(pty)
+    const list = pty.worktreeId
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      `id:${pty.worktreeId}`,
+      `id:${physicalWorkspaceOf(pty.worktreeId)}`,
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
@@ -93,20 +94,14 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       ),
       envToDelete: opts.envToDelete,
       connectionId: workspace.connectionId,
-      worktreeId: workspace.id,
+      worktreeId: list,
       resolvedWorkspace: workspace,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
       preAllocatedHandle,
       tabId: parentTabId,
       leafId,
       persistHostSessionBinding: true,
-      ...(pty.holder
-        ? {
-            holder: pty.holder,
-            sessionId: mintServePtySessionId(workspace.id, randomUUID()),
-            isNewSession: true
-          }
-        : {}),
+      ...teammateTerminalStart(list),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Layout-owner build: views mounting the pane from main's frame attach, never spawn.
       ...this.paneStartStatusArgs({}),
@@ -128,14 +123,12 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         : {})
     }
     const controller = this.ptyController
-    const result = await this.heldTerminals.whileStarting(splitArgs.sessionId, pty.holder, () =>
-      spawnInAdmittedPane(this.store, controller, splitArgs)
-    )
+    const result = await spawnInAdmittedPane(this.store, controller, splitArgs)
     this.registerPreAllocatedHandleForPty(result.id, preAllocatedHandle)
     if (result.wslDistro) {
       this.preparePtyExecutionContext(result.id, result.wslDistro)
     }
-    this.registerPty(result.id, workspace.id, workspace.connectionId)
+    this.registerPty(result.id, list, workspace.connectionId)
     const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
     if (createdPty) {
       recordPtySurface(
@@ -158,7 +151,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     }
 
     // A teammate's own terminal splits in their workspace alone, which no window shows.
-    const windowShowsSource = windowOwns(tabListOfPty(pty))
+    const windowShowsSource = windowOwns(pty.worktreeId)
     const revealSplit = async (): Promise<void> => {
       if (!windowShowsSource) {
         return
@@ -196,7 +189,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       }
       revalidateSourceAuthority()
       // No window shows a teammate's own workspace.
-      if (!sourceAuthority.persisted && !pty.holder) {
+      if (!sourceAuthority.persisted && windowOwns(list)) {
         await revealSplit()
         // Retirement emits a non-final pane exit and unmounts only the new pane; closing by tabId would also drop the source sibling.
         revalidateSourceAuthority()

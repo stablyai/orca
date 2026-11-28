@@ -22,10 +22,7 @@ import {
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
-import type {
-  PtyList,
-  RuntimePtyWorktreeRecord
-} from '../../terminal/records/runtime-terminal-state-records'
+import type { PtyList } from '../../terminal/records/runtime-terminal-state-records'
 
 /** `home` is the workspace the caller named; `list` is the workspace whose tabs the call reads and writes. */
 export type TabListTarget = { home: string; list: string }
@@ -58,9 +55,8 @@ export function personTabListOf(
   return tabListOfHolder(workspaceId, homeTabListOf(person, workspaceId, agents))
 }
 
-/** The workspace a terminal's tab lives in: the teammate's own list that holds it (its record keeps
- *  the Home it runs in, `worktreeId`, and the stamp, `holder`), else the workspace it runs in. The one
- *  join from a PTY to its tab list; reads of the folder it runs in (cwd, git, removal) keep `worktreeId`. */
+/** The workspace a stamped page's tab lives in, or a start's in a Home: the teammate's own list
+ *  (`holder`), else the workspace itself. A terminal's record already names its list (`worktreeId`). */
 export function tabListOfPty(pty: { worktreeId: string; holder?: TeammateTabListKey }): string {
   return tabListOfHolder(pty.worktreeId, pty.holder)
 }
@@ -110,22 +106,6 @@ export function toWireTabList<F extends { worktree: string }>(
   return holder
     ? { frame: { ...frame, worktree: toWireWorkspaceId(frame.worktree) }, list: holder }
     : { frame, list: 'host' }
-}
-
-/** Whether the owner's window shows and sizes a PTY, and hears of its fits: not a teammate's own.
- *  A PTY with no record yet is the window's own spawn in flight. */
-export function windowShowsPty(
-  pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined
-): boolean {
-  return pty === undefined || windowOwns(tabListOfPty(pty))
-}
-
-/** Whether a PTY's facts (output, use, liveness) feed the owner's sidebar, notifications and
- *  devices: the host list's alone, and never one whose list is unknown (no record). */
-export function hostListPty(
-  pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined
-): boolean {
-  return pty !== undefined && windowOwns(tabListOfPty(pty))
 }
 
 /** Whether a caller hears of a tab list's events: the list their calls on its workspace land in. */

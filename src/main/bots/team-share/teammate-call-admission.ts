@@ -11,6 +11,7 @@ import {
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
 import { withTeammateLists } from './teammate-workspace-lists'
+import { withWireWorkspaces } from './teammate-wire-workspaces'
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -65,11 +66,14 @@ export async function admitTeammateCall<A extends Admitted>(
   // The shared agent itself, its views, and the caller's own connection: as for any teammate.
   if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
-    return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
+    return 'refusal' in answer
+      ? answer
+      : { ...admitted, method: withWireWorkspaces(method), params: answer.params }
   }
   const kind = teammateMethodClass(method.name)
   if (kind === 'refused' || (await writesHostTabsInOwnHome(context, scope, method.name, params))) {
     return { refusal: 'method_not_found' }
   }
-  return kind === 'filtered' ? { ...admitted, method: withTeammateLists(method) } : admitted
+  const listed = kind === 'filtered' ? withTeammateLists(method) : method
+  return { ...admitted, method: withWireWorkspaces(listed) }
 }

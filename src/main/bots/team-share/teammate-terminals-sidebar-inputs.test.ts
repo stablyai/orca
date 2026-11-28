@@ -9,7 +9,7 @@ import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { rig, settleTeammateRig } from './teammate-tabs.test-support'
 import {
   bothTerminals,
-  hookStatusStore,
+  agentHooks,
   openTerminal,
   type Rig
 } from './teammate-terminals.test-support'
@@ -27,7 +27,7 @@ it('keeps a teammate’s own terminal off the owner’s terminal use and activit
   const r = await rig()
   const facts = requireSwitchedOn(r.runtime.sidebarFacts)
   const { owners, mates } = await bothTerminals(r)
-  const hooks = hookStatusStore(r)
+  const hooks = await agentHooks(r)
   const activity = () => {
     facts.workspaceActivityFacts.refreshWorkspace(r.workspace)
     return facts.workspaceActivityFacts.snapshot().facts[r.workspace]
@@ -43,6 +43,10 @@ it('keeps a teammate’s own terminal off the owner’s terminal use and activit
     // An agent at work in their terminal is not the owner's row's.
     hooks.report({ paneKey: paneOf(mates.id), worktreeId: r.workspace, state: 'working' })
     expect(activity()?.agent ?? null).toBe(null)
+    // Nor has their own workspace a row of the owner's sidebar to churn.
+    const own = r.runtime['ptysById'].get(mates.ptyId)!.worktreeId
+    facts.workspaceActivityFacts.refreshWorkspace(own)
+    expect(Object.keys(facts.workspaceActivityFacts.snapshot().facts)).not.toContain(own)
     hooks.report({ paneKey: paneOf(owners.id), worktreeId: r.workspace, state: 'working' })
     expect(activity()?.agent).not.toBe(null)
 

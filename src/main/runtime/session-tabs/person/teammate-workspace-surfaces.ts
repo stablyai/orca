@@ -1,7 +1,9 @@
+// Which tab list a terminal or page belongs to: a terminal's by the workspace it is filed under, a
+// page's by the stamp on its record (`holder`). The host's lists hold none of a teammate's, and a
+// teammate's own workspace none of the host's.
 import { randomUUID } from 'node:crypto'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-// Which tab list a terminal or page belongs to, by the stamp on its record (`holder`): the host's
-// lists hold none of a teammate's, and a teammate's own workspace none of the host's.
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -28,11 +30,10 @@ export function withOwnSurfacesOnly(
   })
 }
 
-/** The stamp a terminal's record takes when it is made: the teammate whose workspace holds it,
- *  starting (by the id it starts under, so whichever path records its process first stamps it) or
- *  restored (its tab in their workspace's snapshot). */
-export class HeldTerminalStamps {
-  /** A page or terminal by the id it starts under, until its list holds it. */
+/** The teammate a page is published for while it starts, by the id it starts under. A terminal
+ *  needs none: its id names the workspace it is filed under. */
+export class HeldPageStarts {
+  /** A page by the id it starts under, until its list holds it. */
   startingHolder(id: string): TeammateTabListKey | undefined {
     return this.starting.get(id)
   }
@@ -60,32 +61,6 @@ export class HeldTerminalStamps {
     this.starting.set(id, holder)
     return () => this.starting.delete(id)
   }
-
-  stampOf(
-    ptyId: string,
-    snapshots: { worktreeIdsForPty(ptyId: string): Iterable<string> },
-    saved: WorkspaceSessionState | undefined
-  ): TeammateTabListKey | undefined {
-    const starting = this.starting.get(ptyId)
-    if (starting) {
-      return starting
-    }
-    const lists = [...snapshots.worktreeIdsForPty(ptyId), ...savedListsBinding(saved, ptyId)]
-    return lists.map((list) => holderOfTabList(list).holder).find(Boolean)
-  }
-}
-
-/** The teammates' workspaces whose saved layout binds this PTY: a terminal the daemon kept across a
- *  host restart, before their workspace is read again. */
-function savedListsBinding(saved: WorkspaceSessionState | undefined, ptyId: string): string[] {
-  const tabIds = Object.entries(saved?.terminalLayoutsByTabId ?? {}).flatMap(([tabId, layout]) =>
-    Object.values(layout.ptyIdsByLeafId ?? {}).includes(ptyId) ? [tabId] : []
-  )
-  return tabIds.length === 0
-    ? []
-    : Object.entries(saved?.tabsByWorktree ?? {}).flatMap(([list, tabs]) =>
-        tabs.some((tab) => tabIds.includes(tab.id)) ? [list] : []
-      )
 }
 
 /** The teammate a saved page belongs to: the one whose own workspace saved it before a restart. */
@@ -101,7 +76,7 @@ export function savedPageHolder(
 /** The teammate a page is published for: opened in their own workspace, or saved there before a
  *  restart. */
 export function heldPageOf(
-  starts: HeldTerminalStamps,
+  starts: HeldPageStarts,
   store: { getWorkspaceSession?(partition: string): WorkspaceSessionState } | null | undefined,
   browserPageId: string
 ): TeammateTabListKey | null {
@@ -115,13 +90,19 @@ export function heldPageOf(
   )
 }
 
-/** A teammate's terminal starts under an id of its own (a local Home's daemon reattaches it by it),
- *  so whichever path records its process first stamps it as theirs. */
+/** The one place a teammate's terminal gets its key: starting in `list` (their own workspace), on
+ *  any host, it takes an id naming that workspace, so every reader (a reattach, the window's PTY
+ *  delivery, inventory) files it there from the id alone. */
+export function teammateTerminalStart(list: string): { sessionId?: string; isNewSession?: true } {
+  return isPersonWorkspaceKey(list)
+    ? { sessionId: mintServePtySessionId(list, randomUUID()), isNewSession: true }
+    : {}
+}
+
+/** A teammate's create in their own workspace (`workspace.id`), under `teammateTerminalStart`'s id. */
 export function heldTerminalCreate<O extends { holder?: TeammateTabListKey; sessionId?: string }>(
-  workspace: { id: string; connectionId?: string | null },
+  workspace: { id: string },
   opts: O
 ): O {
-  return opts.holder && !opts.sessionId && !workspace.connectionId
-    ? { ...opts, sessionId: mintServePtySessionId(workspace.id, randomUUID()), isNewSession: true }
-    : opts
+  return opts.holder && !opts.sessionId ? { ...opts, ...teammateTerminalStart(workspace.id) } : opts
 }

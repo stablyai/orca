@@ -22,6 +22,7 @@ import {
   buildMaterializedHeadlessParentLayout,
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
@@ -54,7 +55,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
   }
 
   /** `worktreeId` is the tab list it joins: a teammate's own workspace (`person:`) runs the terminal
-   *  in their agent's Home, stamped as theirs (`holder`). */
+   *  in their agent's Home, filed under their workspace. */
   protected async createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
     activate: boolean,
@@ -67,10 +68,15 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       wslUserAct: opts.wslUserAct === true
     })
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
-    // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals still call pty.spawn.
+    // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals
+    // still call pty.spawn. A teammate's id names their own workspace on any host (a new session).
     const stableSessionId =
       opts.identity?.sessionId ??
-      (workspace.connectionId ? undefined : mintServePtySessionId(workspace.id, randomUUID()))
+      (holder
+        ? teammateTerminalStart(worktreeId).sessionId
+        : workspace.connectionId
+          ? undefined
+          : mintServePtySessionId(workspace.id, randomUUID()))
     const isNewSession = stableSessionId !== undefined && opts.identity?.sessionId === undefined
     const mutationHandle = opts.createMutation
       ? deriveRemoteRuntimeTerminalCreateHandle(
@@ -198,7 +204,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       }
     }
     if (opts.createMutation && opts.identity && terminal.ptyId) {
-      this.registerPty(terminal.ptyId, home, workspace.connectionId ?? null, {
+      this.registerPty(terminal.ptyId, worktreeId, workspace.connectionId ?? null, {
         tabId: opts.identity.tabId,
         leafId: opts.identity.leafId,
         terminalHandle: terminal.handle
