@@ -54,6 +54,7 @@ export function buildShortcutRowVisibility(
               .length > 0)
       )
       .map((item) => {
+        const clearOnly = !options.agentDashboardEnabled && item.id === 'dashboard.toggle'
         const effective = getEffectiveKeybindingsForDefinition(
           item,
           options.platform,
@@ -64,12 +65,12 @@ export function buildShortcutRowVisibility(
           groupTitle: group.title,
           effective,
           modified: hasOwnBindingOverride(options.keybindings, item.id),
+          clearOnly,
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,
             options.terminalShortcutPolicy,
-            effective.length > 0 &&
-              (options.agentDashboardEnabled || item.id !== 'dashboard.toggle'),
+            effective.length > 0 && !clearOnly,
             t
           )
         }
