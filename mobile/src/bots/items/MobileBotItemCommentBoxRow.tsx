@@ -29,6 +29,7 @@ export function useCommentBoxRowExpansion(
   onFieldHeight: (contentHeight: number) => void
 } {
   const [wrappedAtLength, setWrappedAtLength] = useState<number | null>(null)
+  const [tallWhileClosed, setTallWhileClosed] = useState(false)
   const [tallWhileOpen, setTallWhileOpen] = useState(false)
   const [prevKey, setPrevKey] = useState(key)
   const [prevText, setPrevText] = useState(text)
@@ -37,6 +38,7 @@ export function useCommentBoxRowExpansion(
   if (prevKey !== key) {
     setPrevKey(key)
     setWrappedAtLength(null)
+    setTallWhileClosed(false)
     setTallWhileOpen(false)
   }
   if (prevText !== text) {
@@ -44,6 +46,8 @@ export function useCommentBoxRowExpansion(
     if (text === '') {
       setWrappedAtLength(null)
       setTallWhileOpen(false)
+    } else if (wrappedAtLength === null && !hasNewline && !forceOpen && tallWhileClosed) {
+      setWrappedAtLength(text.length)
     } else if (
       wrappedAtLength !== null &&
       !hasNewline &&
@@ -60,6 +64,9 @@ export function useCommentBoxRowExpansion(
     (contentHeight: number) => {
       const tall = contentHeight > WRAP_HEIGHT_THRESHOLD
       if (!open) {
+        if (tall !== tallWhileClosed) {
+          setTallWhileClosed(tall)
+        }
         if (tallWhileOpen) {
           setTallWhileOpen(false)
         }
@@ -78,7 +85,7 @@ export function useCommentBoxRowExpansion(
         setWrappedAtLength(null)
       }
     },
-    [open, text, wrappedAtLength, hasNewline, tallWhileOpen]
+    [open, text, wrappedAtLength, hasNewline, tallWhileClosed, tallWhileOpen]
   )
 
   return { open, onFieldHeight }
