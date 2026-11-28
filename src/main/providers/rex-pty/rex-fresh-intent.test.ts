@@ -21,10 +21,12 @@ describe.skipIf(process.platform === 'win32')('Rex durable fresh intent recovery
       const journal = new RexFreshIntentJournal(dir)
       const intents = new RexPrivateJournal(join(dir, 'fresh'))
       const evidence = new RexPrivateJournal(join(dir, 'fresh-evidence'))
+      const locks = new RexPrivateJournal(join(dir, 'fresh-recovery'))
       const id = 'rex-'.concat(randomUUID())
       const attempt = randomUUID()
       const key = 'test.json'
       await intents.publish(key, { version: 2, id, attempt, ownerPid: pid })
+      await locks.publish('recover-'.concat(attempt, '.json'), { ownerPid: pid })
       const results = await Promise.all([
         journal.recover(key, async (_intent, dispatch, released) => !dispatch && !released),
         new RexFreshIntentJournal(dir).recover(
@@ -34,6 +36,7 @@ describe.skipIf(process.platform === 'win32')('Rex durable fresh intent recovery
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       expect(await journal.read(key)).toBeNull()
+      expect(await locks.listNames()).toEqual([])
       const active = await journal.reserve(key, id)
       expect(await journal.recover(key, async () => true)).toBe(false)
       await active.release()

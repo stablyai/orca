@@ -31,7 +31,13 @@ export async function listRexProcesses(
       const entry = await inspectRexRecord(ctl, record)
       await store.retirements.assertAvailable(record)
       if (entry) {
-        result.push(entry)
+        const current = await store.list({ ptyIds: [record.id] })
+        if (current.length) {
+          if (current[0].incarnationId !== record.incarnationId) {
+            throw new Error('Rex inventory identity changed')
+          }
+          result.push(entry)
+        }
       }
     }
     return result

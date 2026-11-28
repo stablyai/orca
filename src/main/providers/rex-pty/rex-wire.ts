@@ -1,3 +1,4 @@
+import { RexRpcNotSent } from './rex-rpc-rejection'
 import { randomBytes } from 'node:crypto'
 import { connect } from 'node:net'
 import WebSocket from 'ws'
@@ -173,13 +174,13 @@ export class RexWire {
 
   send(data: string | Buffer): void {
     if (this.socket.readyState !== WebSocket.OPEN || this.failure) {
-      throw new Error('Rex wire unavailable')
+      throw new RexRpcNotSent('Rex wire unavailable')
     }
     const lease = rexSendBudget.reserve(
       (typeof data === 'string' ? Buffer.byteLength(data) : data.length) + 128
     )
     if (!lease) {
-      throw new Error('Rex aggregate send budget exhausted')
+      throw new RexRpcNotSent('Rex aggregate send budget exhausted')
     }
     const release = () => {
       this.sends.delete(release)

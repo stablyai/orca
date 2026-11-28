@@ -7,6 +7,7 @@ import type { PtySpawnOptions } from '../pty/provider-contract'
 import { rexThemeColors, resolveRexStartupTheme, type RexThemeColors } from './rex-theme'
 import { readRexRootIdentity } from './rex-root-identity'
 import { RexControl } from './rex-control'
+import { RexCreateNotSent, RexRpcNotSent } from './rex-rpc-rejection'
 import { closeUnreleasedRexBlock } from './rex-close-block'
 import { RexDataStream } from './rex-data-stream'
 import { checkRexSize, validateRexFreshLaunch } from './rex-fresh-validation'
@@ -120,32 +121,40 @@ export async function prepareRexFreshSession(
     }
     await beforeCreate?.({ server, label })
     if (opts.signal?.aborted) {
-      throw new Error('client_disconnected')
+      throw new RexCreateNotSent('client_disconnected')
     }
-    const created = await control.call(
-      'session.create',
-      {
-        label,
-        initial_windows: [
-          {
-            layout: {
-              block: {
-                flavor: 'com.superlogical.terminal.shell',
-                options: {
-                  shell: 'none',
-                  login: false,
-                  command: gate.command,
-                  cwd,
-                  size: { columns: opts.cols, rows: opts.rows },
-                  exit: { on_completion: false }
+    const created = await control
+      .call(
+        'session.create',
+        {
+          label,
+          initial_windows: [
+            {
+              layout: {
+                block: {
+                  flavor: 'com.superlogical.terminal.shell',
+                  options: {
+                    shell: 'none',
+                    login: false,
+                    command: gate.command,
+                    cwd,
+                    size: { columns: opts.cols, rows: opts.rows },
+                    exit: { on_completion: false }
+                  }
                 }
               }
             }
-          }
-        ]
-      },
-      rexCreatedSession.parse
-    )
+          ]
+        },
+        rexCreatedSession.parse,
+        () => !opts.signal?.aborted
+      )
+      .catch((error: unknown) => {
+        if (error instanceof RexRpcNotSent) {
+          throw new RexCreateNotSent(error.message)
+        }
+        throw error
+      })
     const createdSessionId = created.session_id
     sessionId = createdSessionId
     const blockId = created.initial_windows?.[0]?.block_ids?.[0]

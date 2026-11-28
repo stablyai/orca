@@ -132,7 +132,8 @@ export class RexProcessInspector {
         }
         await this.records.read(id, record.incarnationId)
         await this.records.retirements.assertAvailable(record)
-        if (sample.verdict !== 'observed') {
+        const capturedAgeMs = Date.now() - started
+        if (sample.verdict !== 'observed' || capturedAgeMs > 5_000) {
           return unknown
         }
         if (children === 'no-children' && after.foreground?.pid !== record.rootPid) {
@@ -148,7 +149,7 @@ export class RexProcessInspector {
             ptyIncarnationId: record.incarnationId,
             authorityGeneration: this.generation,
             observationEpoch: ++this.epoch,
-            capturedAgeMs: Date.now() - started
+            capturedAgeMs
           },
           ...(children === 'no-children' &&
           sample.foregroundKind === 'shell' &&

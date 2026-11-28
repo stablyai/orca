@@ -6,7 +6,7 @@ import {
 } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { rexTerm, type RexFreshSession } from './rex-fresh-session'
 import { rexTerminalSize, rexWriteResult } from './rex-rpc-schema'
-import { RexRpcGuardRefusal } from './rex-control'
+import { RexRpcNotSent } from './rex-rpc-rejection'
 import { RexMemoryBudget } from './rex-memory-budget'
 
 type WriteOwner = { id: string }
@@ -97,7 +97,7 @@ export async function dispatchRexWrite(
     }
     return WRITE_ACCEPTED
   } catch (error) {
-    if (error instanceof RexRpcGuardRefusal) {
+    if (error instanceof RexRpcNotSent) {
       return writeRefused('transport_rejected_before_handoff')
     }
     lost()

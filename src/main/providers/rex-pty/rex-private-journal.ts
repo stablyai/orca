@@ -5,7 +5,7 @@ import {
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, link, unlink, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { join, isAbsolute } from 'node:path'
+import { join, isAbsolute, dirname } from 'node:path'
 
 const MAX_BYTES = 16 * 1024
 const JOURNAL_KEY = /^[a-z0-9-]{1,128}\.json$/
@@ -30,8 +30,17 @@ export class RexPrivateJournal {
   }
 
   async ensureDirectory(): Promise<void> {
-    await mkdir(this.directory, { recursive: true, mode: 0o700 })
+    const created = await mkdir(this.directory, { recursive: true, mode: 0o700 })
     await this.checkDirectory()
+    // A directory fsync alone does not persist its name in its parent. Also sync
+    // the immediate parent on EEXIST: another publisher may have just created it.
+    const firstParent = dirname(created ?? this.directory)
+    for (let parent = dirname(this.directory); ; parent = dirname(parent)) {
+      await this.syncDirectory(parent)
+      if (parent === firstParent || parent === dirname(parent)) {
+        break
+      }
+    }
   }
 
   private async checkDirectory(): Promise<void> {
@@ -128,8 +137,8 @@ export class RexPrivateJournal {
     return published
   }
 
-  private async syncDirectory(): Promise<void> {
-    const dir = await open(this.directory, constants.O_RDONLY)
+  private async syncDirectory(path = this.directory): Promise<void> {
+    const dir = await open(path, constants.O_RDONLY)
     try {
       await dir.sync()
     } finally {

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { RexPrivateJournal } from './rex-private-journal'
+import { acquireRexRecoveryClaim } from './rex-recovery-claim'
 import { rexLocalPtyId, rexServerIdentity } from './rex-session-record'
 import { providerOwnerPidAbsent } from '../../provider-process/provider-process-row-read'
 
@@ -146,9 +147,11 @@ export class RexFreshIntentJournal {
       return false
     }
     const lock = 'recover-'.concat(initial.attempt, '.json')
-    if (!(await this.locks.publish(lock, { ownerPid: process.pid }))) {
+    const release = await acquireRexRecoveryClaim(this.locks, lock)
+    if (!release) {
       return false
     }
+    let settled = false
     try {
       const current = await this.read(key)
       if (
@@ -163,9 +166,10 @@ export class RexFreshIntentJournal {
         return false
       }
       await this.clear(key, current.attempt)
+      settled = true
       return true
     } finally {
-      await this.locks.remove(lock)
+      await release(settled)
     }
   }
 }

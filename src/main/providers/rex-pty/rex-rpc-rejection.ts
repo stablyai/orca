@@ -1,3 +1,9 @@
+/** Local rejection before any bytes could be handed to WebSocket.send. */
+export class RexRpcNotSent extends Error {}
+
+/** Only a refusal from the session.create call itself permits releasing its intent. */
+export class RexCreateNotSent extends Error {}
+
 /** Only the revision-24 atomic session.create capacity rejection proves no dispatch. */
 export class RexSessionCapacityError extends Error {
   constructor() {

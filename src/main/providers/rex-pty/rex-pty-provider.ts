@@ -1,6 +1,6 @@
 import type { RexFreshReservation } from './rex-fresh-intent'
 import { recoverRexFreshIntents } from './rex-fresh-recovery'
-import { RexSessionCapacityError } from './rex-rpc-rejection'
+import { RexSessionCapacityError, RexCreateNotSent } from './rex-rpc-rejection'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { validateRexFreshLaunch, validateRexShutdown } from './rex-fresh-validation'
 import { userInfo } from 'node:os'
@@ -81,7 +81,11 @@ export class RexPtyProvider extends RexReclaimingPtyProvider implements IPtyProv
     } catch (error) {
       // Before native dispatch the reservation is safely releasable. Any
       // possible dispatch stays fenced across controllers and restarts.
-      if (!attempted || error instanceof RexSessionCapacityError) {
+      if (
+        !attempted ||
+        error instanceof RexSessionCapacityError ||
+        error instanceof RexCreateNotSent
+      ) {
         await reservation?.release()
       }
       throw error

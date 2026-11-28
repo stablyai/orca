@@ -1,7 +1,7 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { rexPendingRpcBudget } from './rex-memory-budget'
-import { classifyRexRpcRejection } from './rex-rpc-rejection'
+import { classifyRexRpcRejection, RexRpcNotSent } from './rex-rpc-rejection'
 import { handshakeRexWire, type RexWire } from './rex-wire'
 
 const TIMEOUT = 5000
@@ -71,7 +71,7 @@ async function handshake(path: string, token?: string, signal?: AbortSignal): Pr
 }
 
 /** This guard failed before handing any bytes to the wire. */
-export class RexRpcGuardRefusal extends Error {
+export class RexRpcGuardRefusal extends RexRpcNotSent {
   constructor() {
     super('Rex RPC refused before handoff')
   }
@@ -186,22 +186,24 @@ export class RexControl {
     current?: () => boolean
   ): Promise<unknown> {
     if (this.recovery) {
-      await this.recovery
+      await this.recovery.catch(() => {
+        throw new RexRpcNotSent('Rex control closed')
+      })
     }
     if (this.closed) {
-      throw new Error('Rex control closed')
+      throw new RexRpcNotSent('Rex control closed')
     }
     if (this.requests.size >= 128) {
-      throw new Error('Rex RPC queue full')
+      throw new RexRpcNotSent('Rex RPC queue full')
     }
     const id = String(++this.id)
     const message = JSON.stringify({ type: 'request', id, method, payload })
     if (Buffer.byteLength(message) > this.connection.maxMessage) {
-      throw new Error('Rex RPC exceeds message limit')
+      throw new RexRpcNotSent('Rex RPC exceeds message limit')
     }
     const release = rexPendingRpcBudget.reserve(Buffer.byteLength(message) + 128)
     if (!release) {
-      throw new Error('Rex aggregate RPC budget exhausted')
+      throw new RexRpcNotSent('Rex aggregate RPC budget exhausted')
     }
     const pending = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {

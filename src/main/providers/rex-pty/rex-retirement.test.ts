@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { RexPrivateJournal } from './rex-private-journal'
 import { randomUUID } from 'node:crypto'
 import { RexRetirementJournal } from './rex-retirement-journal'
 import { rexRetirementObservation } from './rex-retirement-evidence'
@@ -32,6 +35,55 @@ describe('Rex termination evidence', () => {
       )
     ).toBe(false)
   })
+  it.skipIf(process.platform === 'win32')(
+    'recovers an abandoned retirement claim exclusively',
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'rex-retirement-recovery-'))
+      try {
+        const child = spawn(process.execPath, ['-e', 'process.exit(0)'])
+        const pid = child.pid
+        if (!pid) {
+          throw new Error('No child PID')
+        }
+        await once(child, 'exit')
+        const record: RexSessionRecord = {
+          version: 1,
+          backend: 'rex-local',
+          id: `rex-${randomUUID()}`,
+          incarnationId: randomUUID(),
+          sessionId: `session:${randomUUID()}`,
+          blockId: `block:${randomUUID()}`,
+          server: { host_id: 'fixture', instance_id: 'fixture' },
+          rootPid: 123,
+          cwd: '/tmp'
+        }
+        const journal = new RexRetirementJournal(directory)
+        const evidence = new RexPrivateJournal(join(directory, 'retirements'))
+        const claims = new RexPrivateJournal(join(directory, 'retirement-recovery'))
+        const key = `retire-${record.incarnationId}.json`
+        await evidence.publish(key, {
+          version: 1,
+          incarnationId: record.incarnationId,
+          ownerPid: pid,
+          identities: []
+        })
+        await claims.publish(key, { ownerPid: pid })
+        const results = await Promise.all(
+          [journal, new RexRetirementJournal(directory)].map((j) =>
+            j.recover(record, async () => {
+              await j.remove(record)
+              return true
+            })
+          )
+        )
+        expect(results.filter(Boolean)).toHaveLength(1)
+        expect(await journal.read(record)).toBeNull()
+        expect(await claims.listNames()).toEqual([])
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
+  )
   it.skipIf(process.platform === 'win32')(
     'reserves once across controllers and retains unknown outcome until explicit resolution',
     async () => {

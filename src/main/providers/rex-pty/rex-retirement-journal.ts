@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { RexPrivateJournal } from './rex-private-journal'
+import { acquireRexRecoveryClaim } from './rex-recovery-claim'
 import type { RexSessionRecord } from './rex-session-record'
 
 const retirementSchema = lazyZodSchema(() =>
@@ -71,9 +72,11 @@ export class RexRetirementJournal {
       return false
     }
     const key = this.key(record)
-    if (!(await this.recovery.publish(key, { ownerPid: process.pid }))) {
+    const release = await acquireRexRecoveryClaim(this.recovery, key)
+    if (!release) {
       return false
     }
+    let settled = false
     try {
       const current = await this.read(record)
       if (
@@ -84,9 +87,17 @@ export class RexRetirementJournal {
       ) {
         return false
       }
-      return await settle(current)
+      settled = await settle(current)
+      // Only remove predecessors after the authoritative retirement is absent.
+      return settled
     } finally {
-      await this.recovery.remove(key)
+      const removed =
+        settled &&
+        (await this.read(record).then(
+          (record) => record === null,
+          () => false
+        ))
+      await release(removed)
     }
   }
 
