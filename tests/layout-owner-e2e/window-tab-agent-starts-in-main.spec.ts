@@ -72,9 +72,10 @@ async function refuseWindowSpawns(app: ElectronApplication): Promise<void> {
 }
 
 async function windowSpawnTabs(app: ElectronApplication): Promise<string[]> {
-  return app.evaluate(
-    () => (globalThis as unknown as { __windowSpawnTabs?: string[] }).__windowSpawnTabs ?? []
-  )
+  return app.evaluate(() => {
+    const seen: unknown = Reflect.get(globalThis, '__windowSpawnTabs')
+    return Array.isArray(seen) ? seen.map(String) : []
+  })
 }
 
 async function paneBinding(
