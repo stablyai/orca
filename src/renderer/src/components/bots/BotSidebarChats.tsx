@@ -19,6 +19,7 @@ import {
 import {
   botSidebarWorkerPagingLabel,
   buildBotSidebarTree,
+  STRAY_WORKSPACE_STEPS_KEY,
   type BotSidebarChatTrailing,
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
@@ -79,6 +80,7 @@ export function BotSidebarChats({
     [listed, bot.hostId, bot.id]
   )
   const folds = useAppStore(useShallow((s) => foldKeys.map((key) => s.botChatFolds[key])))
+  const straySteps = steps[STRAY_WORKSPACE_STEPS_KEY] ?? 0
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
@@ -87,9 +89,10 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLineId: activeLine?.id ?? null
+      activeLine,
+      straySteps
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, straySteps])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
@@ -246,6 +249,25 @@ export function BotSidebarChats({
           onOpen={onOpen}
         />
       ) : null}
+      <BotChatPaging
+        more={
+          view.strayPaging
+            ? [
+                {
+                  id: 'more-stray-workspaces',
+                  label: botSidebarWorkerPagingLabel(t, view.strayPaging),
+                  onClick: () => onStep(STRAY_WORKSPACE_STEPS_KEY, straySteps + 1)
+                }
+              ]
+            : []
+        }
+        onFewer={
+          straySteps > 0 && view.stray.length > 0
+            ? () => onStep(STRAY_WORKSPACE_STEPS_KEY, 0)
+            : null
+        }
+        className="pr-2 pb-1 pl-1"
+      />
     </div>
   )
 }

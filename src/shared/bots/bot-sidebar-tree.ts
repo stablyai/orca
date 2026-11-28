@@ -17,6 +17,9 @@ import {
   type BotSidebarLineNote
 } from './bot-sidebar-chat-groups'
 
+// Paging steps share a store with chat IDs, which cannot contain NUL.
+export const STRAY_WORKSPACE_STEPS_KEY = '\u0000stray-workspaces'
+
 /** What a chat row's right edge says: a folded chat's live counts, else its time; nothing while it replies. */
 export type BotSidebarChatTrailing =
   | { kind: 'summary'; counts: ChatFoldCounts }
@@ -52,9 +55,9 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** Workspaces no listed chat has (an automation run's, a closed chat's), shown after the chats while
-   *  a worker in one runs or waits, so they don't vanish once another row is open; the open one too. */
+  /** The current page of workspaces from closed or unlisted chats. Live and active lines stay shown. */
   stray: T[]
+  strayPaging: BotSidebarWorkerPaging | null
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
 }
@@ -76,7 +79,8 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   foldOf: (chatId: string) => BotChatFold | undefined
   /** "Show more" steps taken per chat id. */
   stepsOf: (chatId: string) => number
-  activeLineId: string | null
+  activeLine?: T
+  straySteps?: number
 }): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
@@ -90,27 +94,34 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       foldable,
       open,
       trailing: chatTrailing(chat, foldable && !open),
-      lines: workspaces.filter(
-        (line, index) => index < page.shown || line.id === input.activeLineId
-      ),
-      paging:
-        page.remaining === 0
-          ? null
-          : {
-              remaining: page.remaining,
-              label: page.remaining > CHAT_TREE_CAPS.step ? 'step' : 'count'
-            },
+      lines: workspaces.filter((line, index) => index < page.shown || line === input.activeLine),
+      paging: workspacePaging(page.remaining),
       steps
     }
   })
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
+  const strayWorkspaces = rankBotWorkspacesByLive(
+    input.chats,
+    input.workspaces.filter((line) => !listed.has(line.id))
+  )
+  const unpinnedStrays = strayWorkspaces.filter((line) => line !== input.activeLine)
+  const page = pageChatLines(unpinnedStrays, liveIds, input.straySteps ?? 0)
+  const visibleStrays = new Set(unpinnedStrays.slice(0, page.shown))
+  const stray = strayWorkspaces.filter(
+    (line) => visibleStrays.has(line) || line === input.activeLine
+  )
   return {
     chats,
-    stray: rankBotWorkspacesByLive(input.chats, input.workspaces).filter(
-      (line) => !listed.has(line.id) && (liveIds.has(line.id) || line.id === input.activeLineId)
-    ),
+    stray,
+    strayPaging: workspacePaging(page.remaining),
     notes: botSidebarLineNotes(input.chats)
   }
+}
+
+function workspacePaging(remaining: number): BotSidebarWorkerPaging | null {
+  return remaining > 0
+    ? { remaining, label: remaining > CHAT_TREE_CAPS.step ? 'step' : 'count' }
+    : null
 }
 
 /** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */

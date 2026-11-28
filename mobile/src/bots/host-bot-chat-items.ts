@@ -8,7 +8,10 @@ import {
   type BotChatTreeChat
 } from '../../../src/shared/bots/bot-chat-tree'
 import { botLiveWorkspaceIds } from '../../../src/shared/bots/bot-sidebar-chat-groups'
-import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
+import {
+  buildBotSidebarTree,
+  STRAY_WORKSPACE_STEPS_KEY
+} from '../../../src/shared/bots/bot-sidebar-tree'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
@@ -40,13 +43,16 @@ export function hostBotChatItems(args: {
   }
   const dim = args.dimmed ? { dimmed: true as const } : {}
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
+  const strayStepsKey = keyOf(STRAY_WORKSPACE_STEPS_KEY)
+  const straySteps = args.steps[strayStepsKey] ?? 0
   const view = buildBotSidebarTree({
     chats: tree.chats,
     workspaces: args.branches,
     workspaceChats: tree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLineId: args.branches.find((branch) => branch.lines[0]?.row.isActive)?.id ?? null
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive)),
+    straySteps
   })
   const lineItems = (
     branch: HostBotWorkerBranch,
@@ -117,6 +123,16 @@ export function hostBotChatItems(args: {
   }
   for (const branch of view.stray) {
     items.push(...lineItems(branch, view.notes.get(branch.id)))
+  }
+  if (view.strayPaging || (straySteps > 0 && view.stray.length > 0)) {
+    items.push({
+      row: home.row,
+      view: {
+        sectionListKey: `bot-stray-workspace-paging:${args.homeIdentity}`,
+        botChatPaging: { stepsKey: strayStepsKey, steps: straySteps, paging: view.strayPaging },
+        ...dim
+      }
+    })
   }
   return [...leftOut, ...items]
 }

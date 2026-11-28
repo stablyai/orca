@@ -59,7 +59,7 @@ export function AttachedWorktreeCards({
       compactLine
         ? new Map(
             roots.map((root) => [
-              root.id,
+              getWorktreeHostIdentity(root),
               botLineLanes(
                 root,
                 (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
@@ -83,7 +83,7 @@ export function AttachedWorktreeCards({
   ): React.JSX.Element => {
     const identity = getWorktreeHostIdentity(worktree)
     const nextAncestorIdentities = new Set([...ancestorIdentities, identity])
-    const rootLanes = lanesByRoot?.get(worktree.id)
+    const rootLanes = lanesByRoot?.get(identity)
     const children = lane
       ? []
       : rootLanes
@@ -99,7 +99,7 @@ export function AttachedWorktreeCards({
     })
     const card = (
       <WorktreeCard
-        key={worktree.id}
+        key={identity}
         worktree={worktree}
         repo={repoById.get(worktree.repoId)}
         isActive={isActive}
@@ -124,7 +124,7 @@ export function AttachedWorktreeCards({
           !collapsed && children.length > 0
             ? children.map((child) => (
                 <div
-                  key={child.id}
+                  key={getWorktreeHostIdentity(child)}
                   onClick={stopNestedWorktreeCardBubble}
                   onDoubleClick={stopNestedWorktreeCardBubble}
                   onDragStart={stopNestedWorktreeCardBubble}
@@ -153,7 +153,7 @@ export function AttachedWorktreeCards({
     // A bot's lines carry their identity, so "Reveal current" can find the open one; `contents`
     // leaves the list's layout as it was.
     return compactLine ? (
-      <div key={worktree.id} className="contents" data-bot-sidebar-line={identity}>
+      <div key={identity} className="contents" data-bot-sidebar-line={identity}>
         {card}
       </div>
     ) : (

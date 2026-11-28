@@ -112,7 +112,7 @@ function split(
     workspaceChats: WORKSPACE_CHATS,
     foldOf: () => undefined,
     stepsOf: () => 0,
-    activeLineId: 'open-line'
+    activeLine: WORKSPACES.find((line) => line.id === 'open-line')
   })
   const times = botSidebarChatFoldTimes(chats, {
     focusedAt: new Map([

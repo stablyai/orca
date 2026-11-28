@@ -111,14 +111,14 @@ export function BotChatPaging({
   onFewer,
   className
 }: {
-  more: readonly { label: string; onClick: () => void }[]
+  more: readonly { id?: string; label: string; onClick: () => void }[]
   /** Set once a step is open. */
   onFewer: (() => void) | null
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const links = onFewer
-    ? [...more, { label: t('bots.chats.showFewer', 'Show fewer'), onClick: onFewer }]
+    ? [...more, { id: 'fewer', label: t('bots.chats.showFewer', 'Show fewer'), onClick: onFewer }]
     : more
   if (links.length === 0) {
     return null
@@ -131,7 +131,7 @@ export function BotChatPaging({
       )}
     >
       {links.map((link, index) => (
-        <Fragment key={link.label}>
+        <Fragment key={link.id ?? link.label}>
           {index > 0 ? <span aria-hidden>·</span> : null}
           <button
             type="button"
