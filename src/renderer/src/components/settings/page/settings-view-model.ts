@@ -13,6 +13,30 @@ import {
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 
+/**
+ * Authority for a compact-drawer action. The prompt is asked without side effects, the action is
+ * re-checked, and only then are the discard, the drawer close and the navigation applied together.
+ */
+export type SettingsActionAuthority = {
+  isCurrent: () => boolean
+  onAccepted: () => void
+  onTokenRetired: (listener: () => void) => () => void
+}
+
+/** Asks without side effects; retiring the action closes the prompt as Cancel, so a stale Discard can't clear drafts. */
+async function askUntilRetired(
+  authority: SettingsActionAuthority,
+  ask: (signal?: AbortSignal) => Promise<boolean>
+): Promise<boolean> {
+  const controller = new AbortController()
+  const stopWatching = authority.onTokenRetired(() => controller.abort())
+  try {
+    return await ask(controller.signal)
+  } finally {
+    stopWatching()
+  }
+}
+
 export function useSettingsNavigationActions(
   model: Pick<
     SettingsStoreModel,
@@ -41,7 +65,12 @@ export function useSettingsNavigationActions(
     releaseNativeAccounts
   } = model
   const {
+    applySourceControlAiPromptDiscard,
+    claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
+    hasUnsavedSourceControlAiPromptChangesRef,
+    pendingGenRef,
+    promptDiscardSourceControlAiPromptChanges,
     contentScrollRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
@@ -49,10 +78,43 @@ export function useSettingsNavigationActions(
     pendingFocusTargetRef,
     pendingFocusWatchRef
   } = interactions
+  // Wide callers keep today's ask-and-discard; a compact caller asks first and applies only while current.
+  const acceptNavigation = useCallback(
+    async (crossesSection: boolean, authority?: SettingsActionAuthority): Promise<boolean> => {
+      if (!authority) {
+        return !crossesSection || (await confirmDiscardSourceControlAiPromptChanges())
+      }
+      const needsAsk = crossesSection && hasUnsavedSourceControlAiPromptChangesRef.current
+      if (needsAsk) {
+        const confirmed = await askUntilRetired(
+          authority,
+          promptDiscardSourceControlAiPromptChanges
+        )
+        if (!confirmed) {
+          return false
+        }
+      }
+      if (!authority.isCurrent()) {
+        return false
+      }
+      if (needsAsk) {
+        applySourceControlAiPromptDiscard()
+      }
+      authority.onAccepted()
+      return true
+    },
+    [
+      applySourceControlAiPromptDiscard,
+      confirmDiscardSourceControlAiPromptChanges,
+      hasUnsavedSourceControlAiPromptChangesRef,
+      promptDiscardSourceControlAiPromptChanges
+    ]
+  )
+
   const scrollToSection = useCallback(
-    async (sectionId: string): Promise<void> => {
-      if (sectionId !== activeSectionId && !(await confirmDiscardSourceControlAiPromptChanges())) {
-        return
+    async (sectionId: string, authority?: SettingsActionAuthority): Promise<boolean> => {
+      if (!(await acceptNavigation(sectionId !== activeSectionId, authority))) {
+        return false
       }
       cancelSettingsListReveal()
       const container = contentScrollRef.current
@@ -66,6 +128,9 @@ export function useSettingsNavigationActions(
       // A plain pane pick supersedes any search or deep-link jump still waiting for its row.
       pendingNavSectionRef.current = null
       pendingScrollTargetRef.current = null
+      // A pane pick retires whichever navigation owned the pending refs.
+      claimDestinationGeneration()
+      pendingGenRef.current = null
       cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
       setHighlightedSettingsTarget(null)
@@ -73,11 +138,14 @@ export function useSettingsNavigationActions(
       setMcpServerSubPage(null)
       releaseNativeAccounts()
       setActiveSectionId(sectionId)
+      return true
     },
     [
+      acceptNavigation,
+      claimDestinationGeneration,
+      pendingGenRef,
       activeSectionId,
       releaseNativeAccounts,
-      confirmDiscardSourceControlAiPromptChanges,
       contentScrollRef,
       pendingNavSectionRef,
       pendingScrollTargetRef,
@@ -94,25 +162,29 @@ export function useSettingsNavigationActions(
   )
 
   const openSettingsSearchResult = useCallback(
-    async (result: SettingsSearchResult): Promise<void> => {
+    async (result: SettingsSearchResult, authority?: SettingsActionAuthority): Promise<boolean> => {
       const sectionId = result.section.id
-      if (sectionId !== activeSectionId) {
-        if (!(await confirmDiscardSourceControlAiPromptChanges())) {
-          return
-        }
+      const crossesSection = sectionId !== activeSectionId
+      if (!(await acceptNavigation(crossesSection, authority))) {
+        return false
+      }
+      if (crossesSection) {
         releaseNativeAccounts()
       }
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+      claimDestinationGeneration()
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.
       setPendingNavRequestTick((tick) => tick + 1)
+      return true
     },
     [
+      acceptNavigation,
+      claimDestinationGeneration,
       activeSectionId,
-      confirmDiscardSourceControlAiPromptChanges,
       pendingNavSectionRef,
       pendingScrollTargetRef,
       pendingFocusTargetRef,
@@ -128,6 +200,7 @@ export function useSettingsNavigationActions(
       return
     }
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+    claimDestinationGeneration()
     pendingNavSectionRef.current = 'computer-use'
     pendingScrollTargetRef.current = 'computer-use'
     if (settingsSearchQuery !== '') {
@@ -137,6 +210,7 @@ export function useSettingsNavigationActions(
     // Pending refs cannot schedule the jump effect; trigger a render.
     setPendingNavRequestTick((tick) => tick + 1)
   }, [
+    claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
     pendingNavSectionRef,
     pendingScrollTargetRef,
