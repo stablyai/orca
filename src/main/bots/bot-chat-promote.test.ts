@@ -34,6 +34,8 @@ function rig(input: {
   caller: string | null
   target: string
   live: string | null
+  /** What the target resolves to after the old Home's close, when it changed. */
+  afterClose?: { sessionId: string } | null
 }) {
   const revision = {}
   const records = [conversation(HOME, LIVE), conversation(LIVE), conversation(CALLER)]
@@ -55,6 +57,7 @@ function rig(input: {
   } as unknown as BotChatHost
   const calls = { close: 0, save: 0, drop: 0, show: 0 }
   const closeIds: string[] = []
+  let targetResolves = 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: promotion reads only a bot's id, agent and chatSessionId.
   const bot = {
     id: 'bot-1',
@@ -73,6 +76,10 @@ function rig(input: {
         callerSessionId: input.caller,
         resolveTarget: (_bot, sessionId) => {
           if (sessionId === input.target) {
+            targetResolves += 1
+            if (targetResolves > 1 && input.afterClose !== undefined) {
+              return input.afterClose
+            }
             return input.live ? { sessionId: input.live } : null
           }
           return { sessionId: input.homeLive ?? sessionId }
@@ -118,6 +125,19 @@ describe('promoting a chat to the Home Chat', () => {
     const { run, calls } = rig({ home: HOME, caller: null, target: HOME, live: LIVE })
     await expect(run()).resolves.toBe(LIVE)
     expect(calls).toEqual({ close: 0, save: 0, drop: 0, show: 1 })
+  })
+
+  it('refuses when the target stops while the old Home closes', async () => {
+    const { run, calls } = rig({
+      home: HOME,
+      homeLive: LIVE,
+      caller: null,
+      target: CALLER,
+      live: CALLER,
+      afterClose: null
+    })
+    await expect(run()).rejects.toThrow('stopped before it could be the Home Chat')
+    expect(calls.save).toBe(0)
   })
 
   it('closes the live successor of the old Home Chat', async () => {

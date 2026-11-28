@@ -1,21 +1,10 @@
 // Promoting an existing chat to the Home Chat: the one it replaces stops and stays in history.
 import type { Bot } from '../../shared/bot-types'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-contract'
 import { nameNewHome } from './bot-home-chat-name'
 import { InvalidArgumentError } from '../runtime/rpc/core'
-import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-
-/** A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors. */
-function homeRoot(host: BotChatHost): (id: string) => string {
-  const store = host.deps.store
-  const resolve = createCanonicalOrcaSessionResolver({
-    listRecords: store.listConversations,
-    lineageRevision: store.lineageRevision
-  })
-  return (id) => (isOrcaSessionId(id) ? resolve(id) : id)
-}
+import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export async function promoteBotChat(input: {
   deps: Pick<BotChatDependencies, 'bots' | 'closeChat' | 'dropUnreadMail'>
@@ -29,7 +18,11 @@ export async function promoteBotChat(input: {
   show: (bot: Bot, sessionId: string) => Promise<string>
 }): Promise<string> {
   const { deps, host, bot, sessionId, callerSessionId, resolveTarget, show } = input
-  const root = homeRoot(host)
+  // A chat's Home is its /clear root: `orca bot chats` prints roots, callers report live successors.
+  const root = createChatOrcaSessionIdResolver({
+    listRecords: host.deps.store.listConversations,
+    lineageRevision: host.deps.store.lineageRevision
+  })
   const home = bot.chatSessionId ? root(bot.chatSessionId) : null
   if (callerSessionId !== null && root(callerSessionId) !== home) {
     throw new InvalidArgumentError(
@@ -63,6 +56,13 @@ export async function promoteBotChat(input: {
     const closed = await deps.closeChat(replacedLive)
     if (!closed.stopped) {
       throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
+    }
+    // The close runs outside the bot lock: stop if the target was closed or moved on meanwhile.
+    const still = resolveTarget(bot, live.sessionId)
+    if (!still || still.sessionId !== live.sessionId) {
+      throw new InvalidArgumentError(
+        'That chat stopped before it could be the Home Chat; try another.'
+      )
     }
   }
   await deps.bots.setChatSession(bot.id, live.sessionId)

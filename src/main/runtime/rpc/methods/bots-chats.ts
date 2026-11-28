@@ -10,7 +10,10 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
-import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  createCanonicalOrcaSessionResolver,
+  createChatOrcaSessionIdResolver
+} from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -128,8 +131,7 @@ export function callerIsHomeChat(caller: string, bot: Pick<Bot, 'chatSessionId'>
   if (!bot.chatSessionId) {
     return false
   }
-  const resolve = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
-  const rootOf = (id: string): string => (isOrcaSessionId(id) ? resolve(id) : id)
+  const rootOf = createChatOrcaSessionIdResolver(readAgentSessionRecordStore())
   return rootOf(caller) === rootOf(bot.chatSessionId)
 }
 
