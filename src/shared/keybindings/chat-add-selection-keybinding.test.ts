@@ -45,6 +45,21 @@ describe('chat.addSelectionToChat keybinding invariants', () => {
     ).toBe(false)
   })
 
+  it('reports a rebind onto a chord of the Markdown preview or the item page, where the offer also shows', () => {
+    const conflictsFor = (binding: string) =>
+      findKeybindingConflicts(
+        'darwin',
+        { 'chat.addSelectionToChat': [binding] },
+        { relevantActionIds: ['chat.addSelectionToChat'] }
+      )
+    expect(conflictsFor('Mod+Shift+A')).toEqual([
+      { binding: 'Mod+Shift+A', actionIds: ['editor.addReviewNote', 'chat.addSelectionToChat'] }
+    ])
+    expect(conflictsFor('Mod+Alt+ArrowDown')).toEqual([
+      { binding: 'Mod+Alt+ArrowDown', actionIds: ['chat.addSelectionToChat', 'botItem.next'] }
+    ])
+  })
+
   it('has no default conflicts on macOS, Linux, or Windows including main-process interception', () => {
     for (const platform of ['darwin', 'linux', 'win32'] as const) {
       expect(
