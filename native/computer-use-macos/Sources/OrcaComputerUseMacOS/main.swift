@@ -2044,8 +2044,15 @@ private func clickPointer(
     element: AXUIElement? = nil
 ) throws -> UnfocusedTargetClick? {
     if foreground {
-        try requireUncontendedInput(snapshot, foreground: true, sendsKeys: false)
-        return try Input.click(at: point, button: button, count: count, modifiers: modifiers, targetWindow: snapshot)
+        // Why: checked after the click's window reads so typing that starts during them still refuses the click.
+        return try Input.click(
+            at: point,
+            button: button,
+            count: count,
+            modifiers: modifiers,
+            targetWindow: snapshot,
+            beforeDelivery: { try requireUncontendedInput(snapshot, foreground: true, sendsKeys: false) }
+        )
     }
     guard let hitElement = element ?? elementAtPoint(point, pid: snapshot.app.pid) else {
         throw unidentifiedBackgroundTarget
@@ -3607,7 +3614,8 @@ private enum Input {
         button: MouseButtonSelection,
         count: Int,
         modifiers: [KeyModifier],
-        targetWindow: Snapshot
+        targetWindow: Snapshot,
+        beforeDelivery: () throws -> Void = {}
     ) throws -> UnfocusedTargetClick? {
         guard let source = CGEventSource(stateID: .combinedSessionState) else {
             throw ProviderError.coded("accessibility_error", "failed to create event source")
@@ -3641,6 +3649,7 @@ private enum Input {
                 )
             }
         }
+        try beforeDelivery()
         try hidGesture { post in
             try SyntheticMouseClickDelivery.deliver(
                 clickCount: count,
