@@ -1752,6 +1752,7 @@
       "session.tabs.unsubscribe",
       "session.tabs.unsubscribeAll",
       "terminal.closeAll",
+      "terminal.sleep",
       "terminal.stop"
     ],
     "ownWorkspace": [
@@ -1771,7 +1772,6 @@
       "browser.openUrl",
       "session.tabs.closeLifecycle",
       "terminal.adoptOrphans",
-      "terminal.sleep",
       "worktree.sleep"
     ],
     "none": ["session.tabs.terminalShellChoices"]
