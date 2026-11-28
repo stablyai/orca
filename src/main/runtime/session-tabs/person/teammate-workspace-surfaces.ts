@@ -8,7 +8,8 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { withoutHeldTabs } from './person-surface-rows'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import { holderOfTabList, tabListOfPty } from './person-workspace-target'
 
 type Stamped = Parameters<typeof tabListOfPty>[0]
@@ -105,4 +106,38 @@ export function heldTerminalCreate<O extends { holder?: TeammateTabListKey; sess
   opts: O
 ): O {
   return opts.holder && !opts.sessionId ? { ...opts, ...teammateTerminalStart(workspace.id) } : opts
+}
+
+/** The snapshot without the tabs `held` names, from its groups too. */
+function withoutHeldTabs(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  held: (tab: RuntimeMobileSessionSnapshotTab) => boolean
+): RuntimeMobileSessionTabsSnapshot {
+  const gone = snapshot.tabs.filter(held)
+  if (gone.length === 0) {
+    return snapshot
+  }
+  const goneIds = new Set(
+    gone.flatMap((tab) =>
+      tab.type === 'terminal'
+        ? [tab.id, tab.parentTabId]
+        : tab.type === 'browser'
+          ? [tab.id, tab.browserWorkspaceId]
+          : [tab.id]
+    )
+  )
+  return normalizeMobileSessionTabSelection({
+    ...snapshot,
+    tabs: snapshot.tabs.filter((tab) => !gone.includes(tab)),
+    ...(snapshot.tabGroups
+      ? {
+          tabGroups: snapshot.tabGroups.map((group) => ({
+            ...group,
+            tabOrder: group.tabOrder.filter((id) => !goneIds.has(id)),
+            activeTabId:
+              group.activeTabId && goneIds.has(group.activeTabId) ? null : group.activeTabId
+          }))
+        }
+      : {})
+  })
 }

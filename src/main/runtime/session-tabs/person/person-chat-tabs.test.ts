@@ -67,8 +67,7 @@ function harness() {
     },
     forgetTabs: () => {},
     restoring: () => {},
-    agents: () => [{ id: 'bot-1', folderWorkspaceId: 'home' }],
-    closeListTab: () => {}
+    agents: () => [{ id: 'bot-1', folderWorkspaceId: 'home' }]
   })
   const live = () =>
     (snapshots.get(LIST)?.tabs ?? []).flatMap((tab) =>

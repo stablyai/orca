@@ -5,14 +5,11 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
 import {
   isTeammateTabList,
-  tabListTeammate,
   tabOwnerOf,
   teammateTabListKey,
   viewedTabListOf,
@@ -21,17 +18,15 @@ import {
   type TabTeammate,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
-import { BOT_HOME_NAME, ownerHomeName, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import { BOT_HOME_NAME, ownerHomeName } from '../../../../shared/bots/bot-home-of'
 import { hostOwnerName } from '../../../bots/team-share/bot-share-scoped-view'
 import { botHomeSessionId } from '../chat/bot-home-snapshot'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   sessionTabListName,
   type SessionTabListName
 } from '../../client/navigation/client-session-tab-selection'
 import { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { PersonSessionTabLists } from './person-session-tab-lists'
 import {
   readerOfTabList,
   tabListOfPty,
@@ -39,8 +34,6 @@ import {
   windowOwns
 } from './person-workspace-target'
 import { HeldPageStarts, heldPageOf } from './teammate-workspace-surfaces'
-import type { PersonSurface } from './person-tab-list-snapshot'
-import { personSurfaceRow } from './person-surface-rows'
 import {
   structuredConversationForked,
   titleStructuredConversationTabs
@@ -53,16 +46,11 @@ import { projectTabsWithBotHomePins } from '../../session-lifecycle/projection/b
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 
-export type OwnList = { person: TeammateTabListKey; worktreeId: string }
+type OwnList = { person: TeammateTabListKey; worktreeId: string }
 
 export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRuntimeId {
   /** Set by the RPC server once it starts (`OrcaRuntimeWithBots`). */
   declare botShareDevices: BotShareDevices | null
-
-  /** Each teammate's own tab list in the agent's Home; the host's lists stay in mobileSessionTabsByWorktree. */
-  protected readonly personSessionTabs = new PersonSessionTabLists(() =>
-    this.persistSessionTabLists()
-  )
 
   protected abstract createMobileSessionTabsDelivery(
     ...args: Parameters<Publication['createMobileSessionTabsDelivery']>
@@ -102,11 +90,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     options?: { includeInitialSurfaceLaunch?: true; includeAgentSenders?: boolean }
   ): Promise<RuntimeMobileSessionTabsResult>
 
-  /** A client-hosted page's row, when the page is in this workspace. */
-  protected abstract clientBrowserPageRow(
-    worktreeId: string,
-    browserPageId: string
-  ): RuntimeMobileSessionBrowserTab | null
   abstract currentLocalStructuredSessionPresentation(
     sessionId: string
   ): { worktreeId: string; tabId: string } | null
@@ -131,8 +114,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
   protected wireSessionTabLists(persisted: PersistedMobileClientTabSelections | undefined): void {
     if (persisted) {
       this.clientSessionTabSelections.hydrate(persisted)
-      this.personSessionTabs.hydrate(persisted)
-      this.pruneTeammateTabLists()
     }
     getRuntimeBrowserPageRegistry(this).setHolderLookup((pageId) =>
       heldPageOf(this.heldTerminals, this.store, pageId)
@@ -148,10 +129,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
   }
 
   private persistSessionTabLists(): void {
-    this.store?.setMobileClientTabSelections?.({
-      ...this.clientSessionTabSelections.serialize(),
-      ...this.personSessionTabs.serialize()
-    })
+    this.store?.setMobileClientTabSelections?.(this.clientSessionTabSelections.serialize())
   }
 
   protected sessionTabListDeliverySource(list: SessionTabListName, worktreeId: string): unknown {
@@ -160,45 +138,15 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     )
   }
 
-  protected personSessionTabsFrame(
-    person: TeammateTabListKey,
-    worktreeId: string,
-    includeAgentSenders = true
-  ): RuntimeMobileSessionTabsResult {
-    const snapshot = this.personSessionTabs.snapshot(
-      person,
-      worktreeId,
-      (_worktree, sessionId) => {
-        const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
-        return record?.location.workspaceId === worktreeId
-          ? { agent: record.provider, title: defaultAgentChatLabel(record.provider) }
-          : null
-      },
-      (_worktree, surface) =>
-        surface.kind === 'browser'
-          ? this.clientBrowserPageRow(
-              tabListOfPty({ worktreeId, holder: person }),
-              surface.browserPageId
-            )
-          : personSurfaceRow(worktreeId, surface, (ptyId) => this.ptysById.get(ptyId))
-    )
-    const result = this.titledSessionTabsResult(snapshot, undefined, {
-      accountId: tabListTeammate(person).accountId
-    })
-    return includeAgentSenders ? this.withMobileSessionTabSenders(result) : result
-  }
-
   protected readonly heldTerminals = new HeldPageStarts()
 
-  /** Chat tabs titled for the list's reader (`readerOfTabList`), and their Home pinned: the host's list (the owner's), or
-   *  a teammate's own (theirs; no saved tabs). */
+  /** Chat tabs titled for the list's reader (`readerOfTabList`), and their Home pinned: the host's
+   *  list (the owner's), or a teammate's own (theirs, its chats named as their Home). */
   protected titledSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    savedTabs: SavedTabs = () => undefined,
-    of: BotHomeOf = readerOfTabList(snapshot.worktree).reader,
-    /** The workspace its chats are named as: a teammate's own list's is their Home. */
-    home = readerOfTabList(snapshot.worktree).home
+    savedTabs: SavedTabs = () => undefined
   ): RuntimeMobileSessionTabsResult {
+    const { home, reader: of } = readerOfTabList(snapshot.worktree)
     const namer = structuredConversationTabNamer(home, savedTabs)
     // On a teammate's list the owner's Home goes by the owner's name, unless renamed.
     const ownersHome = of === 'owner' ? null : botHomeSessionId(this.store, home)
@@ -297,7 +245,10 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     return {
       list,
       frame: isTeammateTabList(list)
-        ? this.personSessionTabsFrame(list, worktreeId, options?.includeAgentSenders)
+        ? this.teammateWorkspaceFrame(
+            tabListOfPty({ worktreeId, holder: list }),
+            options?.includeAgentSenders
+          )
         : await this.listMobileSessionTabs(worktreeSelector, undefined, options)
     }
   }
@@ -314,35 +265,5 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       worktreeId !== null &&
       isTeammateTabList(tabOwnerOf(worktreeId, teammate, this.store?.getBots?.() ?? []))
     )
-  }
-
-  /** A person's list lives as long as their share of the agent: it goes when the share or the
-   *  agent does, whichever path removed it and whether or not their devices were reached. */
-  pruneTeammateTabLists(): void {
-    const live = new Set(
-      (this.store?.getBots?.() ?? []).flatMap((bot) =>
-        (bot.shares ?? []).flatMap((share) =>
-          share.kind === 'account'
-            ? [teammateTabListKey({ botId: bot.id, accountId: share.accountId })]
-            : []
-        )
-      )
-    )
-    const ended = this.personSessionTabs.forgetPeople((person) => !live.has(person))
-    for (const { worktreeId, surface } of ended) {
-      this.endPersonSurface(worktreeId, surface)
-    }
-  }
-
-  /** Stops a closed terminal, closes a closed page. */
-  protected abstract endPersonSurface(worktreeId: string, surface: PersonSurface): void
-  protected abstract schedulePersonListRedraw(person: TeammateTabListKey, worktreeId: string): void
-
-  /** The workspace is gone: each person's list there, and their devices' picks in it, go too. */
-  protected forgetPersonTabListsIn(worktreeId: string): void {
-    for (const person of this.personSessionTabs.peopleIn(worktreeId)) {
-      this.clientSessionTabSelections.forgetWorktree(worktreeId, person)
-    }
-    this.personSessionTabs.forgetWorktree(worktreeId)
   }
 }

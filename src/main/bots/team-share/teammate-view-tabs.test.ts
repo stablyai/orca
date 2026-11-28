@@ -8,6 +8,7 @@ import { HOME_CHAT_TITLE } from '../../../shared/bots/bot-chat-tree-model'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-homes'
 import { sessionTabPaneKey } from '../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { TabListPerson } from './teammate-rules'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -35,7 +36,7 @@ async function everyonesTabs(r: Awaited<ReturnType<typeof rig>>): Promise<string
     ),
     other: await r.list('other-desk'),
     picks: r.runtime['clientSessionTabSelections'].serialize(),
-    lists: r.runtime['personSessionTabs'].serialize()
+    lists: r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
   })
 }
 

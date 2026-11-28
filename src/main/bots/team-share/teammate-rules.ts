@@ -215,9 +215,6 @@ export function isTeammateTabList(owner: string): owner is TeammateTabListKey {
   return owner.startsWith('teammate:')
 }
 
-/** The saved row of Homes whose older-build host tabs were moved to their teammates' lists. */
-export const TEAMMATE_MOVED_HOMES_ROW = 'teammate-moves'
-
 /** Whose tab list a caller reads and writes in a workspace; see rule 4. `teammate` is null for the
  *  host's window, the owner's devices, the CLI and anyone else who is not a share's teammate. */
 export function tabOwnerOf(

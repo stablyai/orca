@@ -4,10 +4,7 @@
 // an owner person's goes to the host's list.
 import { chatTabPersonOf } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   homeTabListOf,
   HOST_STATE_PERSON,
@@ -18,7 +15,6 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { resolveChatTabActivation } from '../chat/agent-session-tab-identity'
 import type {
   StructuredSessionRawPublicationInput,
   StructuredSessionTabPublicationInput
@@ -28,9 +24,7 @@ import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-s
 import { PersonChatTabs } from './person-chat-tabs'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
-import { personTabId, type PersonSurface } from './person-tab-list-snapshot'
-import { createMobileSessionTabsNotifyCoalescer } from '../../session-lifecycle/publication/mobile-session-tabs-notify-coalescer'
-import { OrcaRuntimeWithPersonSessionTabs, type OwnList } from './person-session-tab-publication'
+import { OrcaRuntimeWithPersonSessionTabs } from './person-session-tab-publication'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
 import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as ActivationMethods } from '../../session-lifecycle/projection/perform-mobile-session-pty-records-refresh'
 
@@ -77,8 +71,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
       void this.restoreStructuredAgentSessionTabs().catch((error: unknown) =>
         console.warn('[session-tabs] restoring chat tabs failed:', error)
       ),
-    agents: () => this.store?.getBots?.() ?? [],
-    closeListTab: (person, home, tabId) => this.closePersonSessionTab(person, home, tabId)
+    agents: () => this.store?.getBots?.() ?? []
   })
 
   /** A teammate's browser tab create, filed into their own list `list` (resolved once at admission,
@@ -108,24 +101,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return created
   }
 
-  /** A tab a teammate just opened in their list: their devices redraw, and the device that opened it
-   *  shows it, as a chat they open does. Nothing reaches the host's window or anyone else's screen. */
-  protected showPersonSurface(
-    person: TeammateTabListKey,
-    worktreeId: string,
-    surface: PersonSurface,
-    opts: { activate: boolean; clientNavigationId?: string }
-  ): RuntimeMobileSessionTabsResult {
-    const shown =
-      opts.activate && opts.clientNavigationId
-        ? this.activatePersonSessionTab(person, worktreeId, personTabId(surface), {
-            clientNavigationId: opts.clientNavigationId
-          })
-        : this.personSessionTabsFrame(person, worktreeId, false)
-    this.publishPersonSessionTabs(person, worktreeId)
-    return shown
-  }
-
   /** Whom a chat's tab is for, where a person must be named (a close, a status): a worker no one
    *  started has no tab, so it is the host's, which holds nothing of it. */
   chatTabPerson(sessionId: string): TabPerson {
@@ -148,32 +123,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   /** The list a person's write lands in, in this workspace. */
   protected homeTabListOf(person: TabPerson, worktreeId: string): 'host' | TeammateTabListKey {
     return homeTabListOf(person, worktreeId, this.store?.getBots?.() ?? [])
-  }
-
-  /** A teammate's own list changed: every device of theirs listening redraws it. */
-  protected publishPersonSessionTabs(person: TeammateTabListKey, worktreeId: string): void {
-    void this.createMobileSessionTabsDelivery(person)(
-      this.personSessionTabsFrame(person, worktreeId),
-      ++this.mobileSessionTabsChangeSequence
-    )
-  }
-
-  private readonly personListsToRedraw = new Map<string, OwnList>()
-  private readonly personListRedraws = createMobileSessionTabsNotifyCoalescer((key) => {
-    const list = this.personListsToRedraw.get(key)
-    this.personListsToRedraw.delete(key)
-    if (list) {
-      this.personSessionTabs.touch(list.person, list.worktreeId)
-      this.publishPersonSessionTabs(list.person, list.worktreeId)
-    }
-  })
-
-  /** A teammate's terminal or page reads differently (a title, an address): their list redraws at a
-   *  new version, coalesced as the host's do; no other list wakes. */
-  protected schedulePersonListRedraw(person: TeammateTabListKey, worktreeId: string): void {
-    const key = `${person}\0${worktreeId}`
-    this.personListsToRedraw.set(key, { person, worktreeId })
-    this.personListRedraws.schedule(key)
   }
 
   /** The one way a browser page's change is announced, from every page write and client-page path:
@@ -215,40 +164,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return this.personChatTabs.listOf(person, worktreeId)
   }
 
-  /** Activates a tab of a teammate's own list on the caller's device alone: it never reaches the
-   *  host's window or anyone else's screen. */
-  protected activatePersonSessionTab(
-    person: TeammateTabListKey,
-    worktreeId: string,
-    tabId: string,
-    opts: {
-      clientNavigationId?: string
-      beforeActivate?: (target: { sessionId?: string; worktreeId: string }) => void
-    }
-  ): RuntimeMobileSessionTabsResult {
-    const frame = this.personSessionTabsFrame(person, worktreeId, false)
-    const resolved = resolveChatTabActivation(frame.tabs, tabId)
-    const tab = frame.tabs.find(
-      (candidate) =>
-        candidate.id === resolved ||
-        (candidate.type === 'terminal' && candidate.parentTabId === tabId)
-    )
-    if (!tab || !opts.clientNavigationId) {
-      throw new Error('tab_not_found')
-    }
-    opts.beforeActivate?.({
-      ...(tab.type === 'agent-session' ? { sessionId: tab.sessionId } : {}),
-      worktreeId
-    })
-    const projected = this.clientSessionTabSelections.activate(
-      frame,
-      opts.clientNavigationId,
-      tab.id
-    )
-    this.emitMobileSessionTabsSnapshotToClient(projected, opts.clientNavigationId)
-    return projected
-  }
-
   /** Every person a gone chat's tab must close for: the owner, and each teammate holding it. */
   chatTabPeople(sessionId: string): TabPerson[] {
     return this.personChatTabs.people(sessionId)
@@ -261,55 +176,5 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     sessionId: string
   }): Promise<{ hostList: boolean }> {
     return this.personChatTabs.closeFor(input.people, input.sessionId)
-  }
-
-  /** Closes a tab of a teammate's own list, if it is there. A chat keeps running, as a closed tab's
-   *  chat does; a terminal or page they opened ends with its tab, as the host's own do. */
-  protected closePersonSessionTab(
-    person: TeammateTabListKey,
-    worktreeId: string,
-    tabId: string
-  ): void {
-    const closed = this.dropPersonTab(person, worktreeId, tabId)
-    if (closed && closed.kind !== 'chat') {
-      this.endPersonSurface(worktreeId, closed)
-    }
-  }
-
-  /** A teammate's terminal exited or their page retired: its tab leaves their list. */
-  protected forgetPersonSurface(matches: (surface: PersonSurface) => boolean): void {
-    const held = this.personSessionTabs.holderOfSurface(matches)
-    if (held) {
-      this.dropPersonTab(held.person, held.worktreeId, held.tabId)
-    }
-  }
-
-  /** A file tab holds nothing on the host; a terminal stops, a page closes. */
-  protected endPersonSurface(worktreeId: string, surface: PersonSurface): void {
-    if (surface.kind === 'terminal' && surface.ptyId) {
-      this.ptyController?.kill(surface.ptyId)
-    } else if (surface.kind === 'browser') {
-      void this.browserTabClose({
-        worktree: `id:${worktreeId}`,
-        page: surface.browserPageId
-      }).catch((error: unknown) =>
-        console.warn('[session-tabs] closing a teammate’s page failed:', error)
-      )
-    }
-  }
-
-  protected dropPersonTab(person: TeammateTabListKey, worktreeId: string, tabId: string) {
-    const closed = this.personSessionTabs.close(person, worktreeId, tabId)
-    if (!closed) {
-      return null
-    }
-    const closedId = personTabId(closed)
-    this.clientSessionTabSelections.forgetTabs(worktreeId, [closedId], person)
-    this.clientSessionTabSelections.settleClosedTabs(
-      this.personSessionTabsFrame(person, worktreeId, false),
-      person
-    )
-    this.publishPersonSessionTabs(person, worktreeId)
-    return closed
   }
 }

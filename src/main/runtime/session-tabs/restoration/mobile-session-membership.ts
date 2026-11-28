@@ -164,21 +164,10 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     const handlePtyId = identity.terminalHandle
       ? this.getTerminalPtyIdForHandle(identity.terminalHandle)
       : null
-    const held = pane
-      ? this.personSessionTabs.holderOfSurface(
-          (surface) =>
-            surface.kind === 'terminal' &&
-            surface.parentTabId === pane.tabId &&
-            surface.leafId === pane.leafId
-        )
-      : null
     const pty =
       (handlePtyId ? this.ptysById.get(handlePtyId) : undefined) ??
       this.getPtyRecordForPaneKey(identity.paneKey) ??
       undefined
-    if (held && !teammateOfPty(pty)) {
-      return { workspaceId: held.worktreeId, holder: held.person }
-    }
     if (pty) {
       return { workspaceId: pty.worktreeId, holder: teammateOfPty(pty) }
     }

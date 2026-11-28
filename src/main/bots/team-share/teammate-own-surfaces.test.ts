@@ -11,6 +11,7 @@ import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-la
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../../runtime/browser-host/leases/browser-host-lease-registry-instance'
 import { O, rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
@@ -435,7 +436,8 @@ it('ends a teammate’s terminal that exits on its own in their list alone', asy
   await chatTabCommandsSettled()
   expect(tabIds(await r.list('mate-desk'))).toEqual([])
   // Gone from their saved list too, so a restart brings back no dead tab.
-  expect(JSON.stringify(r.runtime['personSessionTabs'].serialize())).not.toContain(terminal.ptyId)
+  const saved = r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+  expect(JSON.stringify(saved)).not.toContain(terminal.ptyId)
   expect(await ownersSide(r)).toBe(before)
 })
 

@@ -17,7 +17,6 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { ChatTabChange } from '../chat/agent-session-tab-layout'
 import type { StructuredSessionRawPublicationInput } from '../chat/structured-session-tab-publication'
 import { retireStructuredAgentSessionTabFrom } from '../chat/structured-agent-session-tab-retirement'
-import { personChatTabId } from './person-tab-list-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   teammateTabListKey,
@@ -47,8 +46,6 @@ export type PersonChatTabsHost = {
   /** Starts the host's chat tab restore, as any chat tab write does; nothing here waits for it. */
   restoring(): void
   agents(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
-  /** A teammate's non-chat tab close, in their person list. */
-  closeListTab(person: TeammateTabListKey, home: string, tabId: string): void
 }
 
 export type PersonChatOpen = {
@@ -57,6 +54,11 @@ export type PersonChatOpen = {
   activate: boolean
   notify?: boolean
   placement?: { groupId?: string; afterTabId?: string }
+}
+
+/** A chat's tab id in a teammate's own workspace. */
+export function personChatTabId(sessionId: string): string {
+  return `agent-session:${sessionId}`
 }
 
 export class PersonChatTabs {
@@ -192,7 +194,6 @@ export class PersonChatTabs {
     }
     const chat = list ? this.chatTab(list, tabId) : null
     if (!list || !chat) {
-      this.host.closeListTab(person, home, tabId)
       return committedMobileSessionTabClose(this.selections, home, [])
     }
     if (close.expectedTerminalHandle !== undefined) {
