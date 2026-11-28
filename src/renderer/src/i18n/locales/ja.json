@@ -22195,7 +22195,7 @@
         "onAgent": "{{name}} で実行",
         "open": "開く",
         "openNamed": "{{name}} を開く",
-        "savedWhen": "保存時: {{when}}"
+        "savedWhen": "保存済み: {{when}}"
       },
       "botContext": {
         "soul": "更新したソウルを適用しました",
