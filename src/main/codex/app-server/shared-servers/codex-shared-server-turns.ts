@@ -6,6 +6,8 @@ const MAX_RECENT_COMPLETED_TURNS = 1_024
 /** Every turn running on one server, seen before any chat's queue so backpressure can't hide it,
  *  plus turn/starts still in flight, so Stop can prove each of a chat's turns ended. */
 export class CodexSharedServerTurns {
+  /** Turns any thread on the server has started, for an idle read to tell one began during it. */
+  starts = 0
   private readonly running = new Map<string, string>()
   private readonly recentlyCompleted = new Set<string>()
   /** Re-checked on every change; each leaves at its deadline, so retries on a turn that never
@@ -50,6 +52,7 @@ export class CodexSharedServerTurns {
       return
     }
     if (method === 'turn/started') {
+      this.starts += 1
       this.noteStarted(threadId, turnId)
     } else if (method === 'turn/completed') {
       this.complete(threadId, turnId)
