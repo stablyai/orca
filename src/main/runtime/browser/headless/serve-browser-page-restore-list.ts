@@ -63,6 +63,17 @@ export function clientHostedSavedTabs(
 
 export type SavedPartition = { worktreeId: string; session: WorkspaceSessionState }
 
+/** Each named workspace's saved partition, once. */
+export function savedPartitionsOf(
+  worktreeIds: Iterable<string>,
+  session: (worktreeId: string) => WorkspaceSessionState | null
+): SavedPartition[] {
+  return [...new Set(worktreeIds)].flatMap((worktreeId) => {
+    const saved = session(worktreeId)
+    return saved ? [{ worktreeId, session: saved }] : []
+  })
+}
+
 /** Saved web pages, started or not and active or not, whose tab names this profile. */
 export function savedPagesInProfile(
   saved: readonly SavedPartition[],
@@ -105,4 +116,24 @@ export function unstartedTabInfos(
     worktreeId,
     ...(page.profileId ? { profileId: page.profileId } : {})
   }))
+}
+
+/**
+ * The saved tab that shows a page. A windowless host saves each page's record; a window keeps its
+ * own, so there only main's record of a desktop-hosted tab names the page.
+ */
+export function savedTabOfPage(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  pageId: string,
+  windowless: boolean
+): string | null {
+  if (windowless) {
+    return findSavedBrowserPage(session, worktreeId, pageId)?.tabId ?? null
+  }
+  const tab = (session.browserTabsByWorktree?.[worktreeId] ?? []).find(
+    (entry) =>
+      entry.clientHost && (entry.pageIds?.length ? entry.pageIds : [entry.id]).includes(pageId)
+  )
+  return tab?.id ?? null
 }

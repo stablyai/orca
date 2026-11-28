@@ -2,7 +2,8 @@
  * Two switch-on desktops, A and B, paired to one switch-on `orca serve` that draws the workspace
  * from its layout frames. A browser tab whose page runs in A's own webview is recorded by the
  * server as A's (L315): A keeps drawing it through later frames and through a serve restart (A's
- * reconnect), and B never draws it. Unpairing A removing the record is a unit test
+ * reconnect), and B never draws it. A page A adds to it is recorded there too, and A closing it
+ * closes it there, so no later frame draws it back. Unpairing A removing the record is a unit test
  * (`client-hosted-browser-tab-records.test.ts`): this headless host has no unpair command.
  *
  * Run (switch-on: ORCA_LAYOUT_OWNER=main ORCA_SERVER_LAYOUT_OWNER=main in the env):
@@ -26,6 +27,13 @@ function browserTabIds(page: Page, worktreeId: string): Promise<string[]> {
   return page.evaluate(
     (wt) => (window.__store!.getState().browserTabsByWorktree[wt] ?? []).map((tab) => tab.id),
     worktreeId
+  )
+}
+
+function browserPageIds(page: Page, browserTabId: string): Promise<string[]> {
+  return page.evaluate(
+    (id) => (window.__store!.getState().browserPagesByWorkspace[id] ?? []).map((entry) => entry.id),
+    browserTabId
   )
 }
 
@@ -57,7 +65,7 @@ function nextFrame(host: HeadlessPairedRuntimeHost, worktreeId: string, title: s
 test.describe('a desktop-only browser tab on a server two desktops share', () => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
-  test('survives frames and a serve restart on its desktop, and the other desktop never draws it', async ({
+  test('survives frames and a serve restart on its desktop, the other desktop never draws it, and its close and pages reach the server', async ({
     testRepoPath
   }, testInfo) => {
     test.setTimeout(420_000)
@@ -104,6 +112,31 @@ test.describe('a desktop-only browser tab on a server two desktops share', () =>
       await a.page.waitForTimeout(2_000)
       expect(await browserTabIds(a.page, worktreeId)).toEqual([ownTabId])
       expect(await browserTabIds(b.page, worktreeId)).toEqual([])
+
+      // A page added to the tab is the server's to record too, so later frames keep it.
+      const addedPageId = await a.page.evaluate(
+        (tabId) =>
+          window.__store!.getState().createBrowserPage(tabId, 'about:blank', {
+            browserRuntimeEnvironmentId: null
+          })?.id ?? null,
+        ownTabId
+      )
+      expect(addedPageId).not.toBeNull()
+      await nextFrame(host, worktreeId, 't5')
+      await a.page.waitForTimeout(2_000)
+      expect(await browserPageIds(a.page, ownTabId)).toContain(addedPageId)
+
+      // Closed on A, it is closed on the server: no later frame draws it back.
+      await a.page.evaluate((tabId) => window.__store!.getState().closeBrowserTab(tabId), ownTabId)
+      await expect.poll(() => browserTabIds(a.page, worktreeId), { timeout: 30_000 }).toEqual([])
+      await nextFrame(host, worktreeId, 't6')
+      await a.page.waitForTimeout(2_000)
+      expect(await browserTabIds(a.page, worktreeId)).toEqual([])
+      await host.restartServeProcess()
+      await drawFromFrames(a, worktreeId)
+      await nextFrame(host, worktreeId, 't7')
+      await a.page.waitForTimeout(2_000)
+      expect(await browserTabIds(a.page, worktreeId)).toEqual([])
     } finally {
       for (const client of clients) {
         await client.dispose()

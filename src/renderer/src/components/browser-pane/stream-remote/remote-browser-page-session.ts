@@ -6,6 +6,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import type { FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
@@ -28,7 +29,7 @@ export type RemoteBrowserPageSessionDeps = {
   callRpc: RemoteBrowserRpcCall
   getWorktreeSelector(): string
   /** The server tab this page belongs to when that server's frames draw its workspace, else null. */
-  frameDrawnServerTabId?(environmentId: string, pageId: string): string | null
+  frameDrawnServerTab?(environmentId: string, pageId: string): FrameDrawnServerTab | null
   getCurrentUrl(): string
   readCurrentObservation(): readonly unknown[]
   readStoredHandle(): RemoteBrowserPageHandle | null
@@ -275,8 +276,9 @@ export class RemoteBrowserPageSession {
       if (!isRemoteBrowserPageMissingError(error)) {
         throw error
       }
-      // A handle-less row has nothing to close.
-      return tokens.isCurrent(token) ? undefined : null
+      // A handle-less row has nothing to close; a page still starting on its desktop is not made here.
+      const hosted = this.deps.frameDrawnServerTab?.(token.environmentId, provisional)?.clientHosted
+      return tokens.isCurrent(token) && !hosted ? undefined : null
     }
     this.deps.writeStoredHandle({ environmentId: token.environmentId, remotePageId: provisional })
     return provisional
@@ -292,7 +294,7 @@ export class RemoteBrowserPageSession {
     // frame does not draw it as a second tab.
     const joining =
       ORCA_LAYOUT_OWNER_IS_MAIN && token.tabId
-        ? (this.deps.frameDrawnServerTabId?.(token.environmentId, token.tabId) ?? null)
+        ? (this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)?.id ?? null)
         : null
     const created = await this.deps.callRpc<{ browserPageId: string }>(
       target,

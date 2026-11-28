@@ -25,7 +25,9 @@ import {
 } from './serve-browser-page-open'
 import {
   clientHostedSavedTabs,
+  savedTabOfPage,
   savedPagesInProfile,
+  savedPartitionsOf,
   savedTabProfileIds,
   startableSavedPages,
   unstartedTabInfos,
@@ -85,7 +87,9 @@ export class ServeBrowserTabs {
     page = redactBrowserMetadata(page)
     const { worktreeId, pageId } = page
     const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
-    const saved = applyLayout && this.deps.windowless() ? this.deps.session(worktreeId) : null
+    // With a window, main writes only a desktop-hosted page's tab: the window opens its own pages.
+    const writes = applyLayout && (this.deps.windowless() || page.clientHost !== undefined)
+    const saved = writes ? this.deps.session(worktreeId) : null
     if (!applyLayout || !saved) {
       throw new BrowserError('browser_error', 'This host does not support browser panes.')
     }
@@ -94,30 +98,35 @@ export class ServeBrowserTabs {
       await opening
       return { browserPageId: pageId }
     }
-    if (findSavedBrowserPage(saved, worktreeId, pageId)) {
+    if (this.savedTabOf(saved, worktreeId, pageId) && page.clientHost) {
+      // Its record outlived its page: its desktop starts it again, never this host's backend.
+      return this.shared(pageId, start)
+    }
+    if (this.savedTabOf(saved, worktreeId, pageId)) {
       // Another screen drew this page from the frame before it ran: it is this page, started once.
-      if (!(await this.start(worktreeId, pageId)) && !this.isRunning(worktreeId, pageId)) {
+      const started = await this.start(worktreeId, pageId)
+      if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
         throw new BrowserError('browser_tab_not_found', `Browser page ${pageId} could not start.`)
       }
       return { browserPageId: pageId }
     }
     // Registered before the write, so no second caller starts it between the write and the start.
-    const running = this.openAndStart(page, applyLayout, start, stop)
-    this.starting.set(pageId, running)
-    try {
-      return await running
-    } finally {
-      this.starting.delete(pageId)
-    }
+    return this.shared(pageId, () => this.openAndStart(page, applyLayout, start, stop))
   }
 
-  /** Whether a page is opening now: it is listed nowhere yet, but callers wait for it. */
+  private shared<T>(pageId: string, run: () => Promise<T>): Promise<T> {
+    const running = run()
+    this.starting.set(pageId, running)
+    return running.finally(() => this.starting.delete(pageId))
+  }
+
+  /** A page opening now is listed nowhere yet, but callers wait for it. */
   isStarting(pageId: string): boolean {
     return this.starting.has(pageId)
   }
 
-  private isRunning(worktreeId: string, pageId: string): boolean {
-    return this.deps.livePageIds(worktreeId).has(pageId)
+  private savedTabOf(session: WorkspaceSessionState, worktreeId: string, pageId: string) {
+    return savedTabOfPage(session, worktreeId, pageId, this.deps.windowless())
   }
 
   private async openAndStart(
@@ -139,7 +148,7 @@ export class ServeBrowserTabs {
       throw error
     })
     const session = this.deps.session(worktreeId)
-    if (!session || !findSavedBrowserPage(session, worktreeId, pageId)) {
+    if (!session || !this.savedTabOf(session, worktreeId, pageId)) {
       // Closed while it started: the page goes too, so nothing runs that no tab shows.
       await stop(pageId).catch(() => {})
       throw new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')
@@ -187,8 +196,9 @@ export class ServeBrowserTabs {
   closeClientHostedTabs(
     drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
   ): number {
-    const applyLayout = this.deps.applyLayout
-    if (!applyLayout || !this.deps.windowless()) {
+    // A window keeps no record of these: main's is the only one, so it closes them either way.
+    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
+    if (!applyLayout) {
       return 0
     }
     // By tab: a desktop's own tab has no page record here.
@@ -257,10 +267,7 @@ export class ServeBrowserTabs {
   }
 
   private savedPartitions(): SavedPartition[] {
-    return [...new Set(this.deps.savedWorktreeIds())].flatMap((worktreeId) => {
-      const session = this.deps.session(worktreeId)
-      return session ? [{ worktreeId, session }] : []
-    })
+    return savedPartitionsOf(this.deps.savedWorktreeIds(), this.deps.session)
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
@@ -318,16 +325,12 @@ export class ServeBrowserTabs {
     pageId: string,
     applyLayout: LayoutApply
   ): boolean {
-    const session = this.deps.windowless() ? this.deps.session(worktreeId) : null
-    const saved = session ? findSavedBrowserPage(session, worktreeId, pageId) : null
-    if (!session || !saved) {
+    const session = this.deps.session(worktreeId)
+    const tabId = session ? this.savedTabOf(session, worktreeId, pageId) : null
+    if (!session || !tabId) {
       return false
     }
-    this.closeSaved(
-      worktreeId,
-      serveBrowserClose(session, worktreeId, saved.tabId, pageId),
-      applyLayout
-    )
+    this.closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId, pageId), applyLayout)
     return true
   }
 

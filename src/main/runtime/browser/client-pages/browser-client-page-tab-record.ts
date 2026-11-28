@@ -1,4 +1,4 @@
-// Layout owner: a windowless server writes a client-hosted page's tab before the desktop starts it; its record names that desktop.
+// Layout owner: a server writes a client-hosted page's tab before the desktop starts it; its record names that desktop.
 
 import { randomUUID } from 'node:crypto'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -9,7 +9,7 @@ import type {
   BrowserClientPageOpeningHost
 } from './browser-client-page-opening'
 
-/** Writes the tab, then starts the page under its id; null where the window or today's path saves it. */
+/** Writes the tab, then starts the page under its id; null where today's path saves it. */
 export function openClientPageTabFirst(
   host: BrowserClientPageOpeningHost,
   params: BrowserClientPageCreateParams,
@@ -18,12 +18,8 @@ export function openClientPageTabFirst(
 ): Promise<{ browserPageId: string }> | null {
   const serveTabs = host.serveBrowserTabs
   const worktreeId = context.worktree?.id
-  if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    !serveTabs ||
-    !worktreeId ||
-    host.getAvailableAuthoritativeWindowId?.() !== null
-  ) {
+  // A windowed server writes it too: a paired desktop draws the page from the frame that lists it.
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !serveTabs || !worktreeId) {
     return null
   }
   const pairedDeviceId = context.caller?.pairedDeviceId

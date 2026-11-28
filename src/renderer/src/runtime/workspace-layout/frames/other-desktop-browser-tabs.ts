@@ -2,14 +2,20 @@
 
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
-/** Another desktop's own browser tab is that desktop's alone: this one never draws it. */
+/**
+ * Another desktop's own browser tab is that desktop's alone: this one never draws it. In this
+ * desktop's own layout, any tab another desktop hosts is drawn by its client row instead.
+ */
 export function withoutOtherDesktopsOwnTabs(
   layout: PublishedWorkspaceLayout,
-  ownHostClientId: string | null
+  ownHostClientId: string | null,
+  hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly'
 ): PublishedWorkspaceLayout {
   const hidden = new Set(
     layout.browserTabs.flatMap((tab) =>
-      tab.clientHost?.desktopOnly && tab.clientHost.browserHostClientId !== ownHostClientId
+      tab.clientHost &&
+      (tab.clientHost.desktopOnly || hides === 'everyHosted') &&
+      tab.clientHost.browserHostClientId !== ownHostClientId
         ? [tab.id]
         : []
     )

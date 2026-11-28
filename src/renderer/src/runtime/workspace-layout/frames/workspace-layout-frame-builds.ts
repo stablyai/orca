@@ -49,7 +49,10 @@ function patchFromSlices(
 ): LayoutFrameBuildPatch {
   const built = buildLayoutFrameSlices({
     layouts: Object.fromEntries(
-      keys.map((key) => [key, withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId())])
+      keys.map((key) => [
+        key,
+        withoutOtherDesktopsOwnTabs(cache[key]!, readBrowserClientHostId(), 'everyHosted')
+      ])
     ),
     // A tab this window asked main to open draws with the window's facts for it.
     facts: withPendingTabFacts(facts, keys),
