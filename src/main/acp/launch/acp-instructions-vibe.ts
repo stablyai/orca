@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { AcpInstructionsDelivery } from './acp-instructions'
+import { ACP_SESSION_OPEN_TIMEOUT_MS, type AcpInstructionsDelivery } from './acp-instructions'
 import {
   VIBE_AGENT_NAME,
   removeFolderContextFileResolved,
@@ -50,10 +50,14 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
       }
       return async () => {
         try {
-          // The undo never races the signal: after an abort it must still run to completion.
+          // The undo never races the caller's signal — after an abort it must still run — but it
+          // is bounded on its own, so a hung fs call cannot wedge the shared slot chain forever.
           if (
             text &&
-            !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME))
+            !(await waitForPromiseWithSignal(
+              removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME),
+              AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
+            ))
           ) {
             throw new Error('the Mistral Vibe block in AGENTS.md could not be removed')
           }

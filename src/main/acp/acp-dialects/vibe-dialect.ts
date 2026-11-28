@@ -16,9 +16,8 @@ const approvalRequest = (method: string, params: unknown): AcpRequestPresentatio
       request.toolCall.toolCallId
   )
 
-// JSON-RPC's reserved cancel code, or the user-stop wording, marks a cancelled turn. A provider
-// failure that merely mentions "cancel" stays an error.
-const CANCELLED_BY_USER = /cancell?ed by (?:the )?user/i
+// JSON-RPC's reserved cancel code marks a cancelled turn. The message text is not trusted: the
+// agent child controls it, and a provider failure that merely mentions "cancel" stays an error.
 const CANCELLED_ERROR_CODE = -32800
 
 function promptFailure(
@@ -26,11 +25,8 @@ function promptFailure(
   _at: number
 ): Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure'> | undefined {
   // A user stop during a pending approval surfaces as a cancel error; report it as a cancelled
-  // turn, not an error. Match both spellings ("cancelled"/"canceled").
-  if (
-    error.code === CANCELLED_ERROR_CODE ||
-    (error.message && CANCELLED_BY_USER.test(error.message))
-  ) {
+  // turn, not an error.
+  if (error.code === CANCELLED_ERROR_CODE) {
     return { stopReason: 'cancelled' }
   }
   return undefined

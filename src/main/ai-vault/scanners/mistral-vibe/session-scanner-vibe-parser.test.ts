@@ -132,6 +132,28 @@ it('returns null when even the directory name carries no session id', async () =
   expect(session).toBeNull()
 })
 
+it('falls back to the first user prompt as title when meta.json has none', async () => {
+  const file = await writeSession(
+    'abcd1234',
+    [JSON.stringify({ role: 'user', content: 'please fix the login bug' })],
+    JSON.stringify({ session_id: 'full-9' })
+  )
+  const session = await parseVibeSessionFile(file, 'linux')
+  expect(session?.title).toBe('please fix the login bug')
+})
+
+it('ignores out-of-range meta.json timestamps instead of throwing', async () => {
+  const file = await writeSession(
+    'abcd1234',
+    [JSON.stringify({ role: 'user', content: 'hi' })],
+    JSON.stringify({ session_id: 'full-2', start_time: 1e300, end_time: 8.7e15 })
+  )
+  const session = await parseVibeSessionFile(file, 'linux')
+  expect(session?.sessionId).toBe('full-2')
+  expect(session?.createdAt).toBeNull()
+  expect(session?.updatedAt).toBeNull()
+})
+
 it('propagates scan cancellation', async () => {
   const file = await writeSession(
     'abcd1234',

@@ -39,29 +39,20 @@ function vibeOwnedRange(existing: string): { start: number; end: number } | null
     return null
   }
   // Owned only when the whole file is the header plus complete block pairs (stacked blocks
-  // included) and nothing else; any other layout is a user's file.
+  // included) and nothing else; any other layout is a user's file. One marker scan, O(n).
+  const marks = [...existing.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)]
   let offset = prefix.length
   let end = 0
-  for (;;) {
-    const range = firstOrcaBlockRange(existing.slice(offset))
-    if (!range) {
+  for (let i = 0; i + 1 < marks.length; i += 2) {
+    const begin = marks[i]
+    const endMark = marks[i + 1]
+    if (begin[1] !== 'begin' || endMark[1] !== 'end' || begin.index !== offset) {
       break
     }
-    end = offset + range.end
+    end = endMark.index + endMark[0].length
     offset = end + (/^\r?\n/.exec(existing.slice(end))?.[0].length ?? 0)
   }
   return end > 0 && existing.slice(offset).trim() === '' ? { start: 0, end } : null
-}
-
-/** The first begin/end marker pair of `text`, only when it starts at index 0. */
-function firstOrcaBlockRange(text: string): { start: number; end: number } | null {
-  const marks = [...text.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)]
-  const begin = marks.findIndex((mark, i) => mark[1] === 'begin' && marks[i + 1]?.[1] === 'end')
-  if (begin === -1 || marks[begin].index !== 0) {
-    return null
-  }
-  const end = marks[begin + 1]
-  return { start: 0, end: end.index + end[0].length }
 }
 
 /** Whether the file is one Orca wrote for `agentName`. */

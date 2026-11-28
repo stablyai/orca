@@ -48,7 +48,13 @@ export type AcpInstructionsLaunch = {
 /** Bounds one hooked session open: a hung agent process must not hold what the hook placed
  *  forever — for vibe the folder slot chain is shared through the filesystem-root slot. Opens
  *  without a hook keep waiting as long as the caller's signal allows. */
-const ACP_SESSION_OPEN_TIMEOUT_MS = 60_000
+export const ACP_SESSION_OPEN_TIMEOUT_MS = 60_000
+
+export type AcpSessionOpenOptions = {
+  signal?: AbortSignal
+  /** Defaults to ACP_SESSION_OPEN_TIMEOUT_MS; only hooked opens are bounded. */
+  timeoutMs?: number
+}
 
 /** Opens a session with what `aroundSessionOpen` places there for the open. A failed undo never
  *  fails the open: an accepted reopen must not be replaced by a new session over it. On `signal`
@@ -60,9 +66,9 @@ export async function withAcpSessionOpen<T>(
   launch: Pick<AcpInstructionsLaunch, 'aroundSessionOpen'>,
   cwd: string,
   open: () => Promise<T>,
-  signal?: AbortSignal,
-  timeoutMs: number = ACP_SESSION_OPEN_TIMEOUT_MS
+  options?: AcpSessionOpenOptions
 ): Promise<T> {
+  const { signal, timeoutMs = ACP_SESSION_OPEN_TIMEOUT_MS } = options ?? {}
   const bounded = launch.aroundSessionOpen
     ? AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(timeoutMs)])
     : signal

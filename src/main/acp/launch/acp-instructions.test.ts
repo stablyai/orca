@@ -122,7 +122,9 @@ describe('withAcpSessionOpen', () => {
     controller.abort(new Error('stop'))
     const launch = await launchFor('rules')
     await expect(
-      withAcpSessionOpen(launch, dir, () => Promise.resolve('opened'), controller.signal)
+      withAcpSessionOpen(launch, dir, () => Promise.resolve('opened'), {
+        signal: controller.signal
+      })
     ).rejects.toThrow('stop')
     // Nothing was written, and the folder slot is free for the next open.
     await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()
@@ -134,13 +136,9 @@ describe('withAcpSessionOpen', () => {
 
   it('bounds a hung hooked open with the session-open timeout and undoes it', async () => {
     const launch = await launchFor('rules')
-    const promise = withAcpSessionOpen(
-      launch,
-      dir,
-      () => new Promise<void>(() => {}),
-      undefined,
-      50
-    )
+    const promise = withAcpSessionOpen(launch, dir, () => new Promise<void>(() => {}), {
+      timeoutMs: 1_000
+    })
     // Let the hook place the file, then let the short bound fire.
     await vi.waitFor(async () => {
       expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('rules')
@@ -150,15 +148,28 @@ describe('withAcpSessionOpen', () => {
     await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()
   })
 
+  it('does not bound a hook-less open: only the caller signal ends it', async () => {
+    const controller = new AbortController()
+    const promise = withAcpSessionOpen(
+      { aroundSessionOpen: undefined },
+      dir,
+      () => new Promise<void>(() => {}),
+      {
+        signal: controller.signal,
+        timeoutMs: 50
+      }
+    )
+    controller.abort(new Error('stop'))
+    // The caller's abort wins; it is not rebranded as a timeout.
+    await expect(promise).rejects.toThrow('stop')
+  })
+
   it('releases what the open placed when the signal aborts a hung open', async () => {
     const controller = new AbortController()
     const launch = await launchFor('rules')
-    const promise = withAcpSessionOpen(
-      launch,
-      dir,
-      () => new Promise<void>(() => {}),
-      controller.signal
-    )
+    const promise = withAcpSessionOpen(launch, dir, () => new Promise<void>(() => {}), {
+      signal: controller.signal
+    })
     // Poll instead of sleeping: wait until the hook has placed the file (generous cap for
     // stalled CI workers, then the assertion below fails the test rather than hanging).
     for (let attempt = 0; attempt < 250; attempt++) {

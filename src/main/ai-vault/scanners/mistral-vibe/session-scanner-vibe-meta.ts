@@ -16,6 +16,10 @@ export type VibeMetaFields = {
   endMs: number
 }
 
+// Date's limit: anything finite but beyond it would throw in toISOString.
+const validMs = (ms: number): number =>
+  Number.isFinite(ms) && Math.abs(ms) <= 8_640_000_000_000_000 ? ms : Number.NaN
+
 export function vibeMetaFields(meta: Record<string, unknown>): VibeMetaFields {
   const stats = asRecord(meta.stats)
   const tokens = stats?.session_total_llm_tokens
@@ -26,7 +30,7 @@ export function vibeMetaFields(meta: Record<string, unknown>): VibeMetaFields {
     branch: extractString(meta.git_branch),
     model: extractString(asRecord(meta.config)?.active_model),
     totalTokens: typeof tokens === 'number' && Number.isFinite(tokens) ? tokens : null,
-    startMs: timestampMs(meta.start_time),
-    endMs: timestampMs(meta.end_time)
+    startMs: validMs(timestampMs(meta.start_time)),
+    endMs: validMs(timestampMs(meta.end_time))
   }
 }

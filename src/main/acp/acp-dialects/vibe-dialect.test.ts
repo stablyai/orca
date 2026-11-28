@@ -77,19 +77,19 @@ describe('Vibe dialect', () => {
     expect(body?.description).toHaveLength(512)
   })
 
-  it('promptFailure maps cancelled and canceled errors to a cancelled turn', () => {
-    for (const message of ['Cancelled by user', 'canceled by the user']) {
-      const result = VIBE_ACP_DIALECT.promptFailure?.(new AcpAgentError(-32000, message), 0)
-      expect(result?.stopReason).toBe('cancelled')
-    }
-  })
-
   it('promptFailure maps the JSON-RPC cancel code to a cancelled turn', () => {
     const result = VIBE_ACP_DIALECT.promptFailure?.(
       new AcpAgentError(-32800, 'Request cancelled'),
       0
     )
     expect(result?.stopReason).toBe('cancelled')
+  })
+
+  it('promptFailure does not trust the message text: only the reserved cancel code counts', () => {
+    for (const message of ['Cancelled by user', 'canceled by the user']) {
+      const result = VIBE_ACP_DIALECT.promptFailure?.(new AcpAgentError(-32000, message), 0)
+      expect(result).toBeUndefined()
+    }
   })
 
   it('promptFailure leaves other errors to the default handling', () => {

@@ -191,6 +191,27 @@ it('treats stacked header+block files as one owned range and removes them whole'
   await expect(lstat(path)).rejects.toThrow()
 })
 
+it('owns a literal stacked header+block+block file as one range', async () => {
+  const path = join(dir, 'AGENTS.md')
+  const head =
+    '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\n'
+  await writeFile(
+    path,
+    `${head}<!-- orca:begin -->\nold\n<!-- orca:end -->\n<!-- orca:begin -->\nolder\n<!-- orca:end -->\n`
+  )
+  await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe')).resolves.toBe(true)
+  await expect(lstat(path)).rejects.toThrow()
+  // A later write onto the stacked file replaces the whole owned range with one block.
+  await writeFile(
+    path,
+    `${head}<!-- orca:begin -->\nold\n<!-- orca:end -->\n<!-- orca:begin -->\nolder\n<!-- orca:end -->\n`
+  )
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'fresh')
+  const content = await readFile(path, 'utf8')
+  expect(content.match(/<!-- orca:begin -->/g)).toHaveLength(1)
+  expect(content).toContain('fresh')
+})
+
 it('gives an empty user file back byte-for-byte after Orca text is taken out', async () => {
   const path = join(dir, 'GEMINI.md')
   await writeFile(path, '')

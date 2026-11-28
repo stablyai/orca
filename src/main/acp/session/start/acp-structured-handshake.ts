@@ -135,7 +135,7 @@ export async function initializeAcpStructuredSession(
                 },
                 acceptSession
               ),
-            input.signal
+            { signal: input.signal }
           )
           assertStarting()
           const frames = input.lanes.finishLoad()
@@ -205,7 +205,7 @@ export async function initializeAcpStructuredSession(
           },
           acceptSession
         ),
-      input.signal
+      { signal: input.signal }
     )
     assertStarting()
   }

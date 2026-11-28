@@ -96,7 +96,7 @@ export async function parseVibeSessionFile(
     sessionId,
     messages
   })
-  accumulator.title = fields.title ?? ''
+  accumulator.title = fields.title
   accumulator.cwd = fields.cwd
   accumulator.branch = fields.branch
   accumulator.model = fields.model
