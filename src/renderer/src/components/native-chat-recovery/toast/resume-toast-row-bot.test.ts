@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
 import { resumeRowBot } from './resume-toast-row-bot'
 
@@ -37,8 +38,8 @@ describe('resumeRowBot', () => {
       resumeRowBot([COPY_EDITOR], { ...chat, executionHostId: 'ssh:box-1' }, 'local')
     ).toBeNull()
     // A paired server's rows are stamped with its runtime host, which is the host its bots are read from.
-    // The catalog stamps a server's bots with that server's host as it reads them.
-    const onServer = { ...COPY_EDITOR, hostId: 'runtime:server-1' } as unknown as Bot
+    // Stamped with that server's host as its listing would be.
+    const onServer = stampBotHost('runtime:server-1', COPY_EDITOR)
     expect(
       resumeRowBot([onServer], { ...chat, executionHostId: 'runtime:server-1' }, 'runtime:server-1')
         ?.name

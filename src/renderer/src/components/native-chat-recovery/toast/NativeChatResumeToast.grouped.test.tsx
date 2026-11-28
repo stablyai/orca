@@ -11,13 +11,24 @@ import { NativeChatResumeToast } from './NativeChatResumeToast'
 const NOW = 1_800_000_000_000
 const noop = (): void => {}
 
-const COPY_EDITOR = {
+const COPY_EDITOR: Bot = {
   id: 'copy-editor',
   name: 'Copy Editor',
   hostId: 'local',
+  folder: 'copy-editor',
   folderWorkspaceId: 'fw-copy-editor',
-  avatar: null
-} as Bot
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1
+}
 
 function chat(
   index: number,
