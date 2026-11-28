@@ -100,6 +100,29 @@ export function restatesAnotherPrompt(
   return prompt !== previous.payload.prompt && (prompt !== '' || !isChildAttributed(incoming))
 }
 
+// Pi posts that restate the listener's row with the whole live roster.
+const PI_ROSTER_RESTATEMENT_EVENTS = new Set(['subagents_update', 'model_select'])
+
+/** A roster restatement keeps the verdict and cannot add children whose start the latch held. */
+function resolveLatchedRosterRepost(
+  previous: CancelledRow,
+  incoming: AgentHookEventPayload
+): CancelVerdictLatchDecision {
+  const shown = new Set(previous.payload.subagents?.map((child) => child.id))
+  const subagents = incoming.payload.subagents?.filter((child) => shown.has(child.id))
+  const latched = previous.payload.mainAgent
+  if (!latched) {
+    const addsNothing =
+      incoming.payload.state !== 'working' &&
+      subagents?.length === incoming.payload.subagents?.length
+    return addsNothing ? { hold: false, event: incoming } : HOLD
+  }
+  const restated = subagents
+    ? { ...incoming, payload: { ...incoming.payload, subagents } }
+    : incoming
+  return { hold: false, event: refoldUnderLatchedMainAgent(previous, latched, restated) }
+}
+
 /** Hold inferred cancellation against late same-turn hooks/replays until a provider verdict or new turn. Child events retain the main verdict and refold child evidence; relays do not know desktop-inferred cancellation. */
 export function resolveCancelVerdictLatch(
   previous: CancelledRow | undefined,
@@ -114,9 +137,14 @@ export function resolveCancelVerdictLatch(
     previous.observation?.origin === 'launch' ||
     previous.payload.agentType !== incoming.payload.agentType ||
     restatesAnotherPrompt(previous, incoming) ||
-    incoming.payload.mainAgent?.state === 'done' ||
     opensNewTurn(incoming)
   ) {
+    return apply
+  }
+  if (PI_ROSTER_RESTATEMENT_EVENTS.has(incoming.hookEventName ?? '')) {
+    return resolveLatchedRosterRepost(previous, incoming)
+  }
+  if (incoming.payload.mainAgent?.state === 'done') {
     return apply
   }
   const latched = previous.payload.mainAgent
