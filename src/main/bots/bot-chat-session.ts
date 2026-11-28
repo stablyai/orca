@@ -15,6 +15,7 @@ import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
 import { promoteBotChat } from './bot-chat-promote'
+import { assertCallerIsHome } from './bot-home-rule'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -32,6 +33,10 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import {
+  lineageLiveSession,
+  type AgentSessionRecordReader
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from './bot-controller'
 import {
@@ -83,8 +88,12 @@ export type BotChatDependencies = {
     replacedSessionId: string | null,
     nextSessionId: string
   ) => Promise<void>
-  /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
-  dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
+  /** Ends the mail a replaced Chat never read; its senders hear why it went unread. */
+  dropUnreadMail: (
+    bot: Bot,
+    replacedSessionId: string | null,
+    why?: 'new-chat' | 'moved-home'
+  ) => Promise<void>
   /** True when the chat is linked to an external conversation thread. */
   isThreadLinked?: (sessionId: string) => boolean
   /** Whose Home the chat acts for, so a teammate's side chat never becomes the owner's Home. */
@@ -107,6 +116,14 @@ export function botChatSessions(deps: BotChatDependencies) {
   }
 
   const { replace, adopt, open } = botHomeLifecycle(deps)
+
+  /** The session running a chat now; an unprovable chain closes the stored id, which may miss a successor. */
+  const liveChatId = (host: BotChatHost, sessionId: string): string =>
+    lineageLiveSession(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
+      host.deps.store as unknown as AgentSessionRecordReader,
+      sessionId
+    )?.sessionId ?? sessionId
 
   type Locked<T> = (host: BotChatHost, bot: Bot) => Promise<T> | T
   const underLock = <T>(key: string, botId: string, work: Locked<T>): Promise<T> =>
@@ -150,8 +167,12 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
    *  in history. Holds the retired Home's session key too, so a send into it can't race the close. */
-  const reset = (botId: string, of: BotHomeOf): Promise<string> =>
+  const reset = (botId: string, of: BotHomeOf, caller: string | null = null): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      // Recheck under the lock: a queued promotion may have moved the owner's Home since the caller was read.
+      if (of === 'owner') {
+        assertCallerIsHome(host, bot, caller, 'start a new Home Chat')
+      }
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
@@ -162,7 +183,8 @@ export function botChatSessions(deps: BotChatDependencies) {
   const promote = (
     botId: string,
     sessionId: string,
-    caller: string | null
+    caller: string | null,
+    resolveTarget: (bot: Bot, sessionId: string) => { sessionId: string } | null
   ): Promise<string> =>
     underLock(homeLockKey(botId, 'owner'), botId, async (host, bot) =>
       promoteBotChat({
@@ -171,6 +193,9 @@ export function botChatSessions(deps: BotChatDependencies) {
         bot,
         sessionId,
         callerSessionId: caller,
+        resolveTarget,
+        resolveLive: liveChatId,
+        startFreshHome: (freshHost, freshBot) => replace(freshHost, freshBot, 'owner'),
         show: (shownBot, id) => shown(host, shownBot, 'owner', id)
       })
     )
@@ -375,7 +400,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
+    dropUnreadMail: (bot, replaced, why) => dropReplacedChatMail(runtime, bot.id, replaced, why),
     isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
     homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
   })

@@ -12,7 +12,7 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { carryQueuedMessages } from './bot-chat-queued-carry'
+import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 
@@ -69,7 +69,11 @@ export function botHomeLifecycle(
         )
     }
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
-    await carryQueuedMessages(host, replaced, sessionId)
+    warnCarryIncomplete(await carryQueuedMessages(host, replaced, sessionId), {
+      botId: bot.id,
+      from: replaced,
+      to: sessionId
+    })
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, saved, of, sessionId, replaced)
     return sessionId

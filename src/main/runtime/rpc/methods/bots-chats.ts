@@ -114,15 +114,15 @@ const BOT_CHAT_PROMOTE_METHOD = defineMethod({
       )
     }
     const raw = params.sessionId.trim()
-    const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX)
-      ? raw.slice(BOT_CHAT_ID_PREFIX.length)
-      : raw
-    const chat = await botChatTakingMail(runtime, bot, chatId)
-    if (!chat) {
-      throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
-    }
+    const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
+    // The id `orca bot chats` prints is a /clear root; the lock recheck resolves the live session.
     return {
-      sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId, caller ?? null)
+      sessionId: await runtimeBotChats(runtime).promote(
+        bot.id,
+        chatId,
+        caller ?? null,
+        (freshBot, sessionId) => botChatTakingMailNow(runtime, freshBot, sessionId)
+      )
     }
   }
 })

@@ -307,6 +307,7 @@ export const BOT_REQUEST_DROP_REASONS = [
   'paused',
   'deleted',
   'new-chat',
+  'moved-home',
   'chat-deleted',
   'withdrawn',
   'unpaired'
@@ -341,13 +342,15 @@ export function botRequestUnansweredText(
         ? `${failedTurn} It ended without answering your ${record.purpose}`
         : why === 'new-chat'
           ? `${bot} started a new Chat before it read your ${record.purpose}`
-          : why === 'withdrawn'
-            ? `${bot}'s owner removed your ${record.purpose} before ${bot} read it`
-            : why === 'chat-deleted'
-              ? `${bot}'s chat was deleted before it read your ${record.purpose}`
-              : why === 'unpaired'
-                ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
-                : `${bot} was ${why} before it read your ${record.purpose}`
+          : why === 'moved-home'
+            ? `${bot} moved its Home Chat before it read your ${record.purpose}`
+            : why === 'withdrawn'
+              ? `${bot}'s owner removed your ${record.purpose} before ${bot} read it`
+              : why === 'chat-deleted'
+                ? `${bot}'s chat was deleted before it read your ${record.purpose}`
+                : why === 'unpaired'
+                  ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
+                  : `${bot} was ${why} before it read your ${record.purpose}`
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`

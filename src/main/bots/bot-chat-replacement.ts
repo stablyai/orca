@@ -51,17 +51,18 @@ export async function handOverReplacedBotChatRuns(
   retireChatRuns(runtime, replacedSessionId)
 }
 
-/** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */
+/** `/new`, an agent change, or a Home Chat moved: nothing reads the replaced Chat's unread mail again. */
 export async function dropReplacedChatMail(
   runtime: OrcaRuntimeService,
   botId: string,
-  replaced: string | null
+  replaced: string | null,
+  why: 'new-chat' | 'moved-home' = 'new-chat'
 ): Promise<void> {
   if (replaced) {
     // Loaded here: the request outcomes reach bot groups, which open Chats through this module.
     const { dropUnreadBotRequests } =
       await import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-    await dropUnreadBotRequests(runtime, botId, 'new-chat', replaced)
+    await dropUnreadBotRequests(runtime, botId, why, replaced)
   }
 }
 

@@ -26,8 +26,7 @@ import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
-import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
+import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
@@ -50,6 +49,8 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
+  // /clear roots come from the session records, which open lazily.
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
   const of = newHomeChatOf({
     scope: botShareScopeOf(context),
@@ -59,7 +60,11 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  const sessionId = await runtimeBotChats(runtime).reset(
+    bot.id,
+    of,
+    of === 'owner' && callerBot?.id === bot.id ? (caller ?? null) : null
+  )
   return { sessionId }
 }
 
