@@ -71,8 +71,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ) => {
     const stored = store.getWorkspaceSession(hostId)
     reportWindowSaveDrift(stored, { ...stored, ...args }, hostId, 'session:patch')
-    const { patch, touched } = windowViewPatchForMain(stored, args, hostId, (session, partition) =>
-      runtime.shutdownReconnectFactsFor(session, partition)
+    const { patch, touched } = windowViewPatchForMain(
+      stored,
+      args,
+      hostId,
+      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+      entries
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
