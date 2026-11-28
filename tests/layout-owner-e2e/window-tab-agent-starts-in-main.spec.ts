@@ -298,23 +298,15 @@ async function declineWindowTabStart(app: ElectronApplication, tabIdPrefix: stri
   }, tabIdPrefix)
 }
 
-type TabStartupSeed = Record<string, unknown>
+type CreateTabOptions = NonNullable<
+  Parameters<ReturnType<NonNullable<Window['__store']>['getState']>['createTab']>[3]
+>
 
-async function openTab(
-  page: Page,
-  worktreeId: string,
-  options: { id?: string; launchAgent: string; pendingStartup: TabStartupSeed }
-): Promise<string> {
+async function openTab(page: Page, worktreeId: string, options: CreateTabOptions): Promise<string> {
   return page.evaluate(
     ({ id, opts }) => {
       const state = window.__store!.getState()
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test seeds the startup shapes the window's own producers write.
-      const tab = state.createTab(
-        id,
-        undefined,
-        undefined,
-        opts as Parameters<typeof state.createTab>[3]
-      )
+      const tab = state.createTab(id, undefined, undefined, opts)
       state.setActiveTab(tab.id)
       return tab.id
     },
@@ -405,14 +397,16 @@ test('agent launch, model start, status seed, unpasted draft and give-back go th
       )
       .toBe('STATUS_PROMPT')
 
-    // A launch main cannot read: the pane keeps the launch's typed refusal (its notice, not a raw
+    // A launch main refuses (its workspace does not exist): the pane keeps the launch's typed refusal (its notice, not a raw
     // "could not start" toast) and nothing starts.
     const refusedTab = await openTab(page, worktreeId, {
       launchAgent: 'codex',
       pendingStartup: {
         command: '',
         launchAgent: 'codex',
-        agentLaunch: { launch: { agent: 'codex' } }
+        agentLaunch: {
+          launch: { agent: 'codex', target: { kind: 'existing', worktree: 'id:no-such-workspace' } }
+        }
       }
     })
     const refusedPane = await page.evaluate((id) => {
