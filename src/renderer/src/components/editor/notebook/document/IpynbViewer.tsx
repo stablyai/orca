@@ -1,5 +1,5 @@
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Save } from 'lucide-react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
@@ -13,6 +13,11 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { setWithLRU } from '../../model-lifetime/retention/editor-view-state-cache'
+import type { editor } from 'monaco-editor'
+import { fingerprintStringList } from '../../../../../../shared/text/string-fingerprint'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
@@ -22,7 +27,7 @@ import { IpynbCellToolbar, IpynbToolbarButton } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
-import { parseIpynb } from './ipynb-parse'
+import { parseIpynb, type ParsedIpynb } from './ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
@@ -30,11 +35,52 @@ import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
+type EditingCell = { key: string; viewState?: editor.ICodeEditorViewState }
+type CellRevision = string | (() => string | undefined)
+const cellViews = new Map<string, Required<EditingCell> & { revision: CellRevision }>()
+const MAX_FINGERPRINT_CHARS = 256 * 1024
+
+function weakText(owner: Record<string, string>, key: string) {
+  const ref = new WeakRef(owner)
+  return () => ref.deref()?.[key]
+}
+
+function cellRevision(
+  notebook: ParsedIpynb | null,
+  key: string,
+  drafts?: Record<string, string>,
+  oversized?: () => CellRevision | undefined
+): CellRevision | undefined {
+  const cells = notebook?.cells ?? []
+  const position = Number.parseInt(key, 10)
+  const matches = cells.filter(
+    (cell, i) => cell.id === key || (i === position && getIpynbCellKey(cell, i) === key)
+  )
+  if (matches.length !== 1) {
+    return undefined
+  }
+  // Only positional keys depend on the other editable rows.
+  const rows = matches[0].id === null ? cells : matches
+  const parts: string[] = []
+  let chars = 0
+  for (let i = 0; i < rows.length; i++) {
+    const cell = rows[i]
+    const cellKey = getIpynbCellKey(cell, i)
+    const source = drafts && Object.hasOwn(drafts, cellKey) ? drafts[cellKey] : cell.source
+    chars += cell.kind.length + cellKey.length + source.length
+    if (chars > MAX_FINGERPRINT_CHARS) {
+      return oversized?.()
+    }
+    parts.push(cell.kind, cellKey, source)
+  }
+  return chars <= 512 ? JSON.stringify(parts) : fingerprintStringList(parts)
+}
+
 type IpynbViewerProps = {
   content: string
-  fileId: string
-  filePath: string
-  worktreeId: string
+  disk: { content: string }
+  file: OpenFile
+  viewId: string
   scrollCacheKey: string
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
@@ -43,10 +89,10 @@ type IpynbViewerProps = {
 
 export default function IpynbViewer({
   content: fileContent,
-  fileId,
-  filePath,
-  worktreeId,
+  disk,
+  file: { id: fileId, filePath, worktreeId },
   scrollCacheKey,
+  viewId,
   onContentChange,
   onDirtyStateHint,
   onSave
@@ -58,7 +104,6 @@ export default function IpynbViewer({
     (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
   )
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
-  const [editingCellKey, setEditingCellKey] = useState<string | null>(null)
   const parsed = useMemo(() => {
     try {
       return { notebook: parseIpynb(content), error: null as string | null }
@@ -70,7 +115,24 @@ export default function IpynbViewer({
       }
     }
   }, [content])
-  const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
+  const [cacheKey] = useState(() => {
+    const tab = editorViewTab(useAppStore.getState(), fileId, viewId)
+    return tab?.id === viewId ? JSON.stringify([fileId, viewId, tab.createdAt]) : null
+  })
+  const [editing, setEditing] = useState<EditingCell | null>(() => {
+    const saved = cacheKey && cellViews.get(cacheKey)
+    if (!saved) {
+      return null
+    }
+    const { key, revision } = saved
+    const valid =
+      typeof revision === 'string'
+        ? cellRevision(parsed.notebook, key) === revision
+        : revision() === content
+    return valid ? saved : null
+  })
+  const activeEditor = useRef<editor.IStandaloneCodeEditor | null>(null)
+  const deactivateEditor = useCallback((): void => setEditing(null), [])
   const {
     rootRef,
     setRootRef,
@@ -91,6 +153,27 @@ export default function IpynbViewer({
     onDirtyStateHint,
     onDeactivateEditor: deactivateEditor
   })
+  const rememberCell = useEffectEvent(() => {
+    if (!cacheKey) {
+      return
+    }
+    cellViews.delete(cacheKey)
+    const viewState = activeEditor.current?.saveViewState()
+    if (!viewState || !editing) {
+      return
+    }
+    const { key } = editing
+    const revision = cellRevision(parsed.notebook, key, sourceDrafts, () => {
+      const text = flushSourceDrafts()
+      const drafts = useAppStore.getState().editorDrafts
+      const read = text === disk.content ? weakText(disk, 'content') : weakText(drafts, fileId)
+      return read() === text ? read : undefined
+    })
+    if (revision) {
+      setWithLRU(cellViews, cacheKey, { key, viewState, revision })
+    }
+  })
+  useLayoutEffect(() => () => rememberCell(), [])
   const execution = useIpynbCellExecution({
     filePath,
     worktreeId,
@@ -236,12 +319,14 @@ export default function IpynbViewer({
                     modelKey={
                       cell.id === null ? null : JSON.stringify([fileId, scrollCacheKey, cell.id])
                     }
+                    activeEditor={activeEditor}
+                    viewId={viewId}
                     cell={cell}
                     source={source}
-                    active={editingCellKey === cellKey}
-                    onActivate={() => setEditingCellKey(cellKey)}
+                    active={editing?.key === cellKey ? editing : null}
+                    onActivate={() => setEditing({ key: cellKey })}
                     onDeactivate={() =>
-                      setEditingCellKey((current) => (current === cellKey ? null : current))
+                      setEditing((current) => (current?.key === cellKey ? null : current))
                     }
                     onChange={(nextSource) => updateCellSource(index, nextSource)}
                   />
