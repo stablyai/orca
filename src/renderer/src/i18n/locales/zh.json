@@ -27413,6 +27413,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "暂存更改",
+      "unstageChanges": "取消暂存更改",
+      "discardChanges": "放弃更改"
+    },
     "multiRepo": {
       "heading": "工作区仓库（{{count}}）",
       "clean": "没有未提交的更改",

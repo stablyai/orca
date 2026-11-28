@@ -28725,6 +28725,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "Agregar cambios al stage",
+      "unstageChanges": "Quitar cambios del stage",
+      "discardChanges": "Descartar cambios"
+    },
     "multiRepo": {
       "heading": "Repositorios del espacio de trabajo ({{count}})",
       "clean": "Árbol de trabajo limpio",

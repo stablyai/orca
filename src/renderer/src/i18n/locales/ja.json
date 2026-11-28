@@ -27364,6 +27364,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "変更をステージ",
+      "unstageChanges": "変更をアンステージ",
+      "discardChanges": "変更を破棄する"
+    },
     "multiRepo": {
       "heading": "ワークスペースのリポジトリ（{{count}}）",
       "clean": "作業ツリーはクリーンです",

@@ -27396,6 +27396,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "Değişiklikleri Stage Et",
+      "unstageChanges": "Değişiklikleri Unstage Et",
+      "discardChanges": "Değişiklikleri At"
+    },
     "multiRepo": {
       "heading": "Çalışma alanı repository'leri ({{count}})",
       "clean": "Çalışma ağacı temiz",

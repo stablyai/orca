@@ -27393,6 +27393,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "Änderungen vormerken",
+      "unstageChanges": "Vormerkung für Änderungen aufheben",
+      "discardChanges": "Änderungen verwerfen"
+    },
     "multiRepo": {
       "heading": "Arbeitsbereichs-Repositorys ({{count}})",
       "clean": "Arbeitsverzeichnis sauber",

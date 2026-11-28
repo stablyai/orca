@@ -27364,6 +27364,11 @@
     }
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "변경 사항 스테이징",
+      "unstageChanges": "변경 사항 언스테이징",
+      "discardChanges": "변경 사항 취소"
+    },
     "multiRepo": {
       "heading": "워크스페이스 저장소 ({{count}}개)",
       "clean": "작업 트리에 변경 사항 없음",
