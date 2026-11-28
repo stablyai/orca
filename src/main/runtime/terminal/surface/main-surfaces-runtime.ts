@@ -26,7 +26,8 @@ type BrowserTabLiveRowReader = (
   shownPageId: string | null
 ) => BrowserTabLiveRowFields
 
-const NO_LIVE_PAGE: BrowserTabLiveRowFields = { faviconUrl: null, certificateFailure: null }
+// No live guest: rows keep their saved icon and page fields.
+const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 
 const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } as const
 

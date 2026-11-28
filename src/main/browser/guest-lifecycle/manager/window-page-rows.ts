@@ -25,6 +25,15 @@ export class WindowPageRows {
     }
   }
 
+  /** The window reloaded or closed: its tabs start unmuted, as its tab strip does. */
+  clearTabMutes(): void {
+    this.mutedBrowserTabIds.clear()
+  }
+
+  forgetTab(browserTabId: string): void {
+    this.mutedBrowserTabIds.delete(browserTabId)
+  }
+
   isTabMuted(browserTabId: string): boolean {
     return this.mutedBrowserTabIds.has(browserTabId)
   }

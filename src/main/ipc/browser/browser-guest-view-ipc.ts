@@ -117,12 +117,23 @@ export function registerBrowserGuestViewHandlers(): void {
       const guest = pageGuest(event, args.browserPageId)
       guest?.setAudioMuted(args.muted)
       // The tab's mute holds while its pages are freed; main-written rows read it from here.
-      if (isTrustedBrowserRenderer(event.sender) && typeof args.browserTabId === 'string') {
-        const worktreeId = typeof args.worktreeId === 'string' ? args.worktreeId : null
-        browserManager.windowPageRows.setTabMuted(args.browserTabId, args.muted, worktreeId)
-        return true
+      if (!isTrustedBrowserRenderer(event.sender) || typeof args.browserPageId !== 'string') {
+        return false
       }
-      return guest !== null
+      // Older windows name only the page: its live registration names the tab and workspace.
+      const tabId =
+        typeof args.browserTabId === 'string'
+          ? args.browserTabId
+          : (browserManager.getWorkspaceIdForPage(args.browserPageId) ?? args.browserPageId)
+      const worktreeId =
+        typeof args.worktreeId === 'string'
+          ? args.worktreeId
+          : (browserManager.getWorktreeIdForTab(args.browserPageId) ?? null)
+      if (typeof args.browserTabId !== 'string' && !guest) {
+        return false
+      }
+      browserManager.windowPageRows.setTabMuted(tabId, args.muted, worktreeId)
+      return true
     }
   )
 

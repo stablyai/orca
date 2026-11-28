@@ -138,6 +138,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       wcId !== undefined && !this.isListedAsServerPage(wcId)
         ? this.worktreeIdByTabId.get(browserTabId)
         : undefined
+    const closedTabId =
+      reason === 'page-closed' ? this.workspaceIdByPageId.get(browserTabId) : undefined
     const disposers = [
       this.contextMenuCleanupByTabId,
       this.grabShortcutCleanupByTabId,
@@ -198,6 +200,10 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       if (wcId !== undefined) {
         this.pendingNavigationByGuestId.delete(wcId)
       }
+      // A closed tab's mute goes with it; a tab whose other pages stay keeps it.
+      if (closedTabId && ![...this.workspaceIdByPageId.values()].includes(closedTabId)) {
+        this.windowPageRows.forgetTab(closedTabId)
+      }
       this.windowPageRows.changed(windowPageWorktreeId)
     }
   }
@@ -256,6 +262,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     }
     this.policyAttachedGuestIds.clear()
     this.agentLedGuestIds.clear()
+    this.windowPageRows.clearTabMutes()
     this.offscreenGuestIds.clear()
     // Also clean up guests attached before registration.
     for (const [guestId, cleanup] of this.policyCleanupByGuestId) {
