@@ -32,13 +32,15 @@ import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
 import {
+  readBrowserTabCloseResult,
+  readBrowserTabCreateResult
+} from './web-runtime-browser-create-replies'
+import {
   frameDrawnCreatePlace,
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -99,8 +101,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
-    const created = unwrapRuntimeRpcResult(
-      (await context.callEnvironment({
+    const created = readBrowserTabCreateResult(
+      await context.callEnvironment({
         method: 'browser.tabCreate',
         params: {
           worktree: toRuntimeWorktreeSelector(args.worktreeId),
@@ -120,7 +122,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           waitForRegistration: args.waitForRegistration ?? false
         },
         timeoutMs: 15_000
-      })) as RuntimeRpcResponse<BrowserTabCreateResult>
+      })
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
@@ -236,15 +238,15 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {
-        const closeResult = unwrapRuntimeRpcResult(
-          (await context.callEnvironment({
+        const closeResult = readBrowserTabCloseResult(
+          await context.callEnvironment({
             method: 'browser.tabClose',
             params: {
               worktree: toRuntimeWorktreeSelector(args.worktreeId),
               page: failure.cleanupPageId
             },
             timeoutMs: 15_000
-          })) as RuntimeRpcResponse<{ closed: boolean; frameSeq?: number }>
+          })
         )
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')

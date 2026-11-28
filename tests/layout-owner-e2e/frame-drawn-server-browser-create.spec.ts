@@ -236,22 +236,23 @@ test.describe('frame-drawn server browser create', () => {
   })
 })
 
+type CreationFaultApi = {
+  arm: () => void
+  release: () => boolean
+  reset: () => void
+  snapshot: () => { createdPageId: string | null }
+}
+
 /** The renderer's e2e pause after a browser create's reply (`web-runtime-browser-creation-e2e-fault`). */
 function creationFault(
   page: Page,
   action: 'arm' | 'release' | 'reset' | 'createdPageId'
 ): Promise<unknown> {
   return page.evaluate((name) => {
-    const fault = (
-      window as unknown as {
-        __webRuntimeBrowserCreationFault?: {
-          arm: () => void
-          release: () => boolean
-          reset: () => void
-          snapshot: () => { createdPageId: string | null }
-        }
-      }
-    ).__webRuntimeBrowserCreationFault
+    const fault: CreationFaultApi | undefined = Reflect.get(
+      window,
+      '__webRuntimeBrowserCreationFault'
+    )
     if (!fault) {
       throw new Error('the browser creation fault hook is not exposed')
     }
