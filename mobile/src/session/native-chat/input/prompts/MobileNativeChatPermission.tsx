@@ -33,6 +33,7 @@ import {
 } from './MobileNativeChatUrlRequest'
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
 import { ASK_CHOICE_RADIUS, mobileNativeChatAskStylesSheet } from './MobileNativeChatAsk.styles'
+import { MobileBinarySwipe } from './MobileBinarySwipe'
 
 // Option sends are keyed by their payload; the header's cancel by a key no payload can take.
 const CANCEL = '\0cancel'
@@ -47,7 +48,8 @@ function MobileNativeChatPermissionImpl({
   onAnswerInTerminal,
   note,
   onOpenWorker,
-  notice
+  notice,
+  swipeSafe = false
 }: {
   permission: MobileChatPermission
   onRespond: (send: string) => Promise<boolean>
@@ -62,6 +64,8 @@ function MobileNativeChatPermissionImpl({
   onOpenWorker?: () => void
   /** Why the last answer didn't go. */
   notice?: string | null
+  /** The caller answers this exact request by ID, even if another request arrives. */
+  swipeSafe?: boolean
 }): React.JSX.Element {
   const askStyles = useThemedStyles(mobileNativeChatAskStylesSheet)
   const colors = useMobileColors()
@@ -83,6 +87,20 @@ function MobileNativeChatPermissionImpl({
         : structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
           ? t('chat.urlRequest.decline', 'Decline')
           : option.label
+  const [allow, deny] = permission.options
+  const swipeable =
+    (swipeSafe || Boolean(permission.prompt || permission.startupDialog)) &&
+    !newerSubject &&
+    url === null &&
+    permission.title.trim().length > 0 &&
+    Boolean(permission.toolName || permission.description || permission.detail) &&
+    permission.options.length === 2 &&
+    allow?.declines !== true &&
+    deny?.declines === true &&
+    Boolean(allow.label.trim() && deny.label.trim()) &&
+    allow.send !== deny.send
+  const sendOption = (option: MobileChatPermission['options'][number]) =>
+    void run(option.send, () => onRespond(option.send))
   return (
     <View testID="native-chat-approval-card" style={askStyles.card}>
       <ScrollView style={askStyles.scroll} nestedScrollEnabled>
@@ -110,6 +128,15 @@ function MobileNativeChatPermissionImpl({
           note={note}
         />
       </ScrollView>
+      {swipeable ? (
+        <MobileBinarySwipe
+          leftLabel={deny!.label}
+          rightLabel={allow!.label}
+          disabled={submitting}
+          onLeft={() => sendOption(deny!)}
+          onRight={() => sendOption(allow!)}
+        />
+      ) : null}
       {/* Its own scroll, so a request with many choices still reaches the last. */}
       <ScrollView
         testID="native-chat-approval-actions"

@@ -1217,6 +1217,14 @@
       "pasteHint": "ブラウザーが読み込めないページに移動したら、そのアドレスをコピーしてここに貼り付けてください。",
       "manage": "MCP サーバーを管理",
       "stillFailing": "再接続後も失敗しています。"
+    },
+    "swipe": {
+      "accessibility": "左へスワイプで「{{left}}」、右へスワイプで「{{right}}」。下のボタンでも選べます。",
+      "left": "← {{label}}",
+      "choose": "スワイプで選択",
+      "right": "{{label}} →",
+      "checkOriginal": "回答が届いたか確認できませんでした。元のチャットを確認してください。",
+      "sent": "送信しました。チャットへの反映を待っています…"
     }
   },
   "common": {
@@ -1255,7 +1263,9 @@
     "settings": "設定",
     "unknown": "不明",
     "waitingForHost": "ホストの接続待ち…",
-    "connectingToHost": "ホストに接続中…"
+    "connectingToHost": "ホストに接続中…",
+    "previous": "前へ",
+    "next": "次へ"
   },
   "components": {
     "accountsSnapshot": {
@@ -5857,8 +5867,14 @@
         "count": "{{count}} 件"
       },
       "empty": {
-        "allClear": "対応が必要な項目はありません"
-      }
+        "allClear": "対応が必要な項目はありません",
+        "needsYou": "対応が必要な依頼はありません。"
+      },
+      "open": {
+        "noAnswer": "{{host}} から応答がありません。"
+      },
+      "retry": "再試行",
+      "loading": "項目を読み込み中…"
     },
     "needs": {
       "chat": "{{name}} とのチャット",
@@ -5868,7 +5884,10 @@
       "connectorFix": "サインインまたは修正",
       "questions": "{{count}} 件の質問",
       "signInApps": "{{count}} 個のアプリにサインイン",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "open": "開く",
+      "review": "依頼を確認",
+      "answerInOriginal": "この依頼はここでは回答できません。開いて回答してください。"
     },
     "access": {
       "titleOne": "{{person}} に {{name}} へのアクセスを許可しますか？",

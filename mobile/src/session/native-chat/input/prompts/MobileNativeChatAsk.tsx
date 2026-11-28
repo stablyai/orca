@@ -23,7 +23,6 @@ import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import { useMobileNativeChatAskAutoAdvance } from './use-mobile-native-chat-ask-auto-advance'
@@ -37,6 +36,8 @@ import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeCha
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileBinaryAskSwipe } from './MobileBinaryAskSwipe'
+import { MobileNativeChatAskFooter } from './MobileNativeChatAskFooter'
 
 type Props = {
   prompt: AskPrompt
@@ -275,9 +276,6 @@ export function MobileNativeChatAsk({
     anyAnswered(),
     unansweredRequired !== -1 && unansweredRequired !== index
   )
-  const confirmSkips = confirmLabel === 'skip'
-  // The last step with nothing picked: Not now leaves, so Send waits for an answer instead of skipping.
-  const skips = confirmSkips && !isLast
   const confirmBlocked =
     askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
 
@@ -377,53 +375,29 @@ export function MobileNativeChatAsk({
         ) : null}
       </ScrollView>
 
-      <View style={styles.footer}>
-        {onCancel || collapse ? (
-          <MobilePendingButton
-            // Cancel declines the question; with nothing to cancel the card only folds, for later.
-            label={
-              cancelLabel ??
-              (onCancel ? t('common.cancel', 'Cancel') : t('chat.ask.notNow', 'Not now'))
-            }
-            pending={cancelBusy}
-            disabled={sending}
-            onPress={() => (onCancel ? void cancel('cancel') : collapse?.())}
-            hitSlop={8}
-            style={styles.cancel}
-            labelStyle={styles.cancelText}
-            spinnerColor={colors.textPrimary}
-          />
-        ) : null}
-        {notice ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice}
-          </Text>
-        ) : total > 1 ? (
-          <Text style={styles.progress}>
-            {index + 1}/{total}
-          </Text>
-        ) : null}
-        <MobilePendingButton
-          label={
-            (confirmSkips && isLast) || confirmLabel === 'submit'
-              ? t('chat.ask.send', 'Send')
-              : confirmLabel === 'next'
-                ? t('chat.ask.next', 'Next')
-                : t('chat.ask.skip', 'Skip')
-          }
-          pending={confirmBusy}
-          disabled={submitting || confirmBlocked || (confirmSkips && isLast)}
-          onPress={confirm}
-          style={[
-            styles.next,
-            !(onCancel || collapse) && styles.confirm,
-            skips && styles.nextSkip,
-            (confirmBlocked || (confirmSkips && isLast)) && styles.nextBlocked
-          ]}
-          labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-          spinnerColor={skips ? colors.textPrimary : colors.bgBase}
-        />
-      </View>
+      <MobileBinaryAskSwipe
+        question={q}
+        total={total}
+        freeText={Boolean(freeTextInput || otherSelected || otherText[index]?.trim())}
+        disabled={submitting}
+        onPick={(pick) => void submit([[pick]])}
+      />
+
+      <MobileNativeChatAskFooter
+        cancelLabel={cancelLabel}
+        onCancel={onCancel ? () => void cancel('cancel') : undefined}
+        onCollapse={collapse}
+        cancelBusy={cancelBusy}
+        confirmBusy={confirmBusy}
+        sending={sending}
+        submitting={submitting}
+        notice={notice}
+        index={index}
+        total={total}
+        confirmLabel={confirmLabel}
+        confirmBlocked={confirmBlocked}
+        onConfirm={confirm}
+      />
       <MobileNativeChatOptionPreviewSheet
         options={q.options}
         viewedIndex={viewedOption}

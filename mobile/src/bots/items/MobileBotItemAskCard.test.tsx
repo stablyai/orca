@@ -20,7 +20,8 @@ vi.mock('react-native', () => ({
   TextInput: 'TextInput',
   View: 'View',
   Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+  PanResponder: { create: (handlers: unknown) => ({ panHandlers: handlers }) }
 }))
 vi.mock('lucide-react-native', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', X: 'X' }))
 vi.mock(
@@ -143,6 +144,22 @@ const pressable = (label: string): ReactTestInstance =>
     (node) =>
       isHost(node, 'Pressable') && node.findAll((n) => n.props.children === label).length > 0
   )
+
+it('sends a binary bot choice through the existing quick reply only after a deliberate swipe', () => {
+  const send = vi.fn<Send>()
+  open('host\0bot\0swipe', ask1, send)
+  const swipe = tree!.root.find((node) => node.props.testID === 'binary-swipe-target')
+  act(() => swipe.props.onPanResponderRelease(null, { dx: -40, dy: 0 }))
+  act(() => swipe.props.onPanResponderRelease(null, { dx: -120, dy: 30 }))
+  act(() => swipe.props.onPanResponderRelease(null, { dx: 120, dy: 0 }))
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledWith('release', { askId: 'e1', skipped: [] })
+})
+
+it('leaves a multi-question bot ask on its existing choice card', () => {
+  open('host\0bot\0multi', { askId: 'e2', shape: two, open: [0, 1] })
+  expect(tree!.root.findAll((node) => node.props.testID === 'binary-swipe-target')).toHaveLength(0)
+})
 
 function typeOther(text: string): void {
   if (!otherInput()) {

@@ -257,7 +257,9 @@
       "clearSearch": "Clear search"
     },
     "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…"
+    "connectingToHost": "Connecting to host…",
+    "previous": "Previous",
+    "next": "Next"
   },
   "host": {
     "edit": {
@@ -4431,6 +4433,14 @@
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server"
+    },
+    "swipe": {
+      "accessibility": "Swipe left: {{left}}. Swipe right: {{right}}. Use the buttons below to choose.",
+      "left": "Left: {{label}}",
+      "choose": "Swipe to choose",
+      "right": "Right: {{label}}",
+      "checkOriginal": "Response unconfirmed. Check the original chat.",
+      "sent": "Sent. Waiting for the chat to update…"
     }
   },
   "sourceControl": {
@@ -6710,7 +6720,9 @@
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "review": "Review requests",
+      "answerInOriginal": "Open this request to answer it."
     },
     "chat": {
       "nothingToReport": "Nothing to report",

@@ -25,7 +25,6 @@ import { MobileBotActivityTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
-import { MobileBotUpNext } from './MobileBotUpNext'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import type { BotChatTreeActions } from './MobileBotChatTree'
 import type { BotAccessRequests } from './use-bot-access-requests'
@@ -45,8 +44,11 @@ import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useBotAccessDecisionSheet } from './MobileBotAccessDecision'
 import { useBotPanelAutomations } from './use-bot-panel-automations'
 import { useMobileBotChatDelete } from './MobileBotChatDelete'
+import { MobileBotReviewPage, mobileBotReviewCandidates } from './items/MobileBotReviewPage'
+import { MobileBotReviewButton } from './items/MobileBotReviewButton'
+import { MobileBotPanelAfterItems } from './MobileBotPanelAfterItems'
 
-type PanelPage = 'settings' | `item:${string}` | `automation:${string}`
+type PanelPage = 'settings' | 'review' | `item:${string}` | `automation:${string}`
 
 export type BotPanelOpen =
   | { tab: 'items' }
@@ -173,6 +175,7 @@ export function MobileBotPanel(props: {
     staleDays,
     now
   })
+  const reviewCount = mobileBotReviewCandidates(asks, items).length
 
   const seenAtOpen = useBotItemsSeenAtOpen(visible, items.read, props.client, bot.id)
 
@@ -212,16 +215,12 @@ export function MobileBotPanel(props: {
     setTab(next)
   }
   const after = (
-    <>
-      {automations.tab}
-      {props.routeBot.activity?.upNext ? (
-        <MobileBotUpNext
-          botName={bot.name}
-          upNext={props.routeBot.activity.upNext}
-          actions={upNext}
-        />
-      ) : null}
-    </>
+    <MobileBotPanelAfterItems
+      automations={automations.tab}
+      botName={bot.name}
+      upNext={props.routeBot.activity?.upNext}
+      actions={upNext}
+    />
   )
 
   let body: ReactNode
@@ -234,6 +233,10 @@ export function MobileBotPanel(props: {
         }
         showsVerticalScrollIndicator={false}
       >
+        <MobileBotReviewButton
+          available={reviewCount > 0 && props.online && items.error === null}
+          onPress={() => pager.open('review')}
+        />
         <MobileBotItemsTab
           bot={bot}
           items={items}
@@ -348,6 +351,23 @@ export function MobileBotPanel(props: {
           />
         </SheetPageScroll>
       </View>
+    ) : page === 'review' ? (
+      <MobileBotReviewPage
+        asks={asks}
+        items={items}
+        client={props.client}
+        hostKey={props.hostKey}
+        hostId={props.hostId}
+        hostName={props.hostName}
+        botId={bot.id}
+        botName={bot.name}
+        reads={props.routeBot.itemReads}
+        online={props.online}
+        showToast={showToast}
+        onBack={pager.close}
+        onOpenChat={props.treeActions.openChat}
+        onOpenItem={(item) => walk.open(item, null)}
+      />
     ) : page?.startsWith('automation:') ? (
       automations.page(page.slice('automation:'.length))
     ) : shownItem ? (

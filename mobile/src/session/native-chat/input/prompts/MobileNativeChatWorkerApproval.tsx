@@ -58,6 +58,7 @@ export function useMobileNativeChatWorkerApprovalSlot(
     card: (
       <MobileNativeChatPermission
         key={approvalId}
+        swipeSafe
         permission={{
           title,
           toolName: tool,
