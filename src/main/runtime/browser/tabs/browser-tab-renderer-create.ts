@@ -15,7 +15,9 @@ export async function createBrowserTabInRenderer(
   requestedPageId?: string,
   /** Used only when `worktreeId` is unset and no workspace is active in the renderer. */
   fallbackWorktreeId?: string,
-  split?: { direction: BrowserTabSplitDirection; fromTabId?: string }
+  split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
+  /** Layout owner: the tab the page joins, or the tab a new tab follows. */
+  place?: { browserTabId?: string; afterTabId?: string }
 ): Promise<{ browserPageId: string }> {
   const windowId = host.getAuthoritativeWindowId()
   const desktop = getRuntimeDesktopSurface()
@@ -29,7 +31,9 @@ export async function createBrowserTabInRenderer(
     sessionPartition,
     activate,
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
-    ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
+    ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
+    ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
+    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
   }
   const reply = await desktop.requestRenderer<{
     requestId: string

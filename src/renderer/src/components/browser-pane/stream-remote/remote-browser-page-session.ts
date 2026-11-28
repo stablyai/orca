@@ -27,6 +27,8 @@ export type RemoteBrowserPageSessionDeps = {
   tokens: RemoteBrowserOperationTokens
   callRpc: RemoteBrowserRpcCall
   getWorktreeSelector(): string
+  /** The server tab this page belongs to when that server's frames draw its workspace, else null. */
+  frameDrawnServerTabId?(environmentId: string, pageId: string): string | null
   getCurrentUrl(): string
   readCurrentObservation(): readonly unknown[]
   readStoredHandle(): RemoteBrowserPageHandle | null
@@ -286,10 +288,20 @@ export class RemoteBrowserPageSession {
     const currentUrl = this.deps.getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
+    // Switch point: a page of a frame-drawn server tab joins that tab under its own id, so the next
+    // frame does not draw it as a second tab.
+    const joining =
+      ORCA_LAYOUT_OWNER_IS_MAIN && token.tabId
+        ? (this.deps.frameDrawnServerTabId?.(token.environmentId, token.tabId) ?? null)
+        : null
     const created = await this.deps.callRpc<{ browserPageId: string }>(
       target,
       'browser.tabCreate',
-      { worktree, url: initialUrl },
+      {
+        worktree,
+        url: initialUrl,
+        ...(joining ? { browserTabId: joining, page: token.tabId } : {})
+      },
       { timeoutMs: 30_000, suppressFeatureInteraction: true }
     )
     if (!this.deps.tokens.isCurrent(token)) {

@@ -32,12 +32,15 @@ import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
 import {
-  forgetStagedBrowserTabHandover,
-  wasStagedBrowserTabHandedToFrames
-} from '@/runtime/browser/creation/staged-browser-frame-handover'
+  readBrowserTabCloseResult,
+  readBrowserTabCreateResult
+} from './web-runtime-browser-create-replies'
+import {
+  frameDrawnCreatePlace,
+  settleFrameDrawnBrowserCreate,
+  waitForLayoutFrame
+} from './web-runtime-browser-frame-drawn-create'
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -58,11 +61,13 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
-  let stagedWorkspaceId: string | undefined
   let materializedPageId: string | undefined
   try {
+    if (context.frameDrawn && !context.hostSupportsKnownPageId) {
+      // Frames name the tab by its page, so the host must take this desktop's id.
+      throw new Error('This host does not support browser panes.')
+    }
     stageWebRuntimeBrowserCreation(context)
-    stagedWorkspaceId = context.staged?.workspaceId
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -96,8 +101,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
-    const created = unwrapRuntimeRpcResult(
-      (await context.callEnvironment({
+    const created = readBrowserTabCreateResult(
+      await context.callEnvironment({
         method: 'browser.tabCreate',
         params: {
           worktree: toRuntimeWorktreeSelector(args.worktreeId),
@@ -112,11 +117,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           navigation: 'caller',
           // Why: place the new browser in the clicked split group so the host snapshot is authoritative for it (no left-snap).
           ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
+          ...(placement.kind !== 'client' ? frameDrawnCreatePlace(context) : {}),
           // Why: web clients need the local tab now; waiting for host webview registration makes the workspace appear to close.
           waitForRegistration: args.waitForRegistration ?? false
         },
         timeoutMs: 15_000
-      })) as RuntimeRpcResponse<BrowserTabCreateResult>
+      })
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
@@ -141,16 +147,20 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
-    // Frame handover replaces staged rows before a pane handle exists; that proves landing, not user cancellation (L284).
-    const handedToFrames = (): boolean =>
-      stagedWorkspaceId !== undefined &&
-      wasStagedBrowserTabHandedToFrames(stagedWorkspaceId, created.browserPageId)
     const stagedClosedByUser = (): boolean =>
-      context.staged !== null &&
-      !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId) &&
-      !handedToFrames()
+      context.staged !== null && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
+    if (context.frameDrawn && placement.kind !== 'client') {
+      // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
+      await settleFrameDrawnBrowserCreate(context, created)
+      if (stagedClosedByUser()) {
+        throw new StagedWebRuntimeBrowserTabCancelledError()
+      }
+      completeWebRuntimeBrowserCreation(context)
+      materializedPageId = created.browserPageId
+      return finishMaterialized(args, materializedPageId)
     }
     if (created.browserPageId !== context.provisionalPageId) {
       rehomeWebRuntimeBrowserCreation(context, created.browserPageId)
@@ -169,7 +179,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     } catch (error) {
       if (
-        !handedToFrames() &&
         !hasMaterializedWebRuntimeBrowserPage(
           useAppStore.getState(),
           environmentId,
@@ -182,22 +191,19 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       }
     }
     const expectedGroupId = resolveExpectedGroupId()
-    let materialized =
-      handedToFrames() ||
-      hasMaterializedWebRuntimeBrowserPage(
-        useAppStore.getState(),
-        environmentId,
-        args.worktreeId,
-        created.browserPageId,
-        expectedGroupId
-      )
+    let materialized = hasMaterializedWebRuntimeBrowserPage(
+      useAppStore.getState(),
+      environmentId,
+      args.worktreeId,
+      created.browserPageId,
+      expectedGroupId
+    )
     if (!materialized) {
       materialized = await waitForWebRuntimeBrowserPageMaterialization({
         environmentId,
         worktreeId: args.worktreeId,
         remotePageId: created.browserPageId,
-        ...(expectedGroupId ? { expectedGroupId } : {}),
-        handedToFrames
+        ...(expectedGroupId ? { expectedGroupId } : {})
       })
     }
     if (!materialized && expectedGroupId) {
@@ -232,18 +238,22 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {
-        const closeResult = unwrapRuntimeRpcResult(
-          (await context.callEnvironment({
+        const closeResult = readBrowserTabCloseResult(
+          await context.callEnvironment({
             method: 'browser.tabClose',
             params: {
               worktree: toRuntimeWorktreeSelector(args.worktreeId),
               page: failure.cleanupPageId
             },
             timeoutMs: 15_000
-          })) as RuntimeRpcResponse<{ closed: boolean }>
+          })
         )
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
+        }
+        if (context.frameDrawn) {
+          // The hold ends after the frame without the tab, so the closed placeholder never redraws.
+          await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }
         await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
           expectedEnvironmentPairingRevision: context.intentOwner.pairingRevision,
@@ -278,10 +288,15 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
   } finally {
-    if (stagedWorkspaceId) {
-      forgetStagedBrowserTabHandover(stagedWorkspaceId)
-    }
+    context.releaseDrawn?.()
   }
+  return finishMaterialized(args, materializedPageId)
+}
+
+function finishMaterialized(
+  args: CreateWebRuntimeSessionBrowserTabArgs,
+  materializedPageId: string | undefined
+): true {
   if (materializedPageId) {
     args.onMaterialized?.(materializedPageId)
   }

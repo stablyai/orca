@@ -1,4 +1,5 @@
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { frameDrawnServerTabIdOfPage } from './frame-drawn-server-browser-tab'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
@@ -45,7 +46,8 @@ export class RemoteBrowserStreamLifecycle {
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
     this.tokens = new RemoteBrowserOperationTokens(deps.identity)
-    this.session = new RemoteBrowserPageSession({ ...deps, tokens: this.tokens })
+    const joins = { frameDrawnServerTabId: frameDrawnServerTabIdOfPage }
+    this.session = new RemoteBrowserPageSession({ ...joins, ...deps, tokens: this.tokens })
     // Attempts can end before ready without throwing; exhaustion still needs a notice containing Reconnect.
     this.restartScheduler = new RemoteBrowserStreamRestartScheduler(undefined, () =>
       this.setStatus(
