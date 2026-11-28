@@ -5,6 +5,8 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 
+export const PEER_QUESTION_NOTICE_PAYLOAD = '{"questionNotice":true}'
+
 export function createQuestion(
   this: OrchestrationDb,
   params: {
@@ -201,6 +203,18 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
 }
 
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
+  // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
+  const notices = this.db
+    .prepare(`
+    SELECT id FROM messages WHERE to_handle = ? AND read = 0 AND reply_to IS NOT NULL AND payload = ?
+  `)
+    .all(`dispatch:${dispatchId}`, PEER_QUESTION_NOTICE_PAYLOAD)
+  if (notices.length > 0) {
+    this.markAsReadAndDelivered(
+      notices.flatMap(({ id }) => (typeof id === 'string' ? [id] : [])),
+      { kind: 'orca' }
+    )
+  }
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
   const rows = this.db

@@ -54,8 +54,7 @@ export const ORCHESTRATION_SEND_METHODS = [
     },
     permission: 'workspace',
     params: SendParams,
-    replay: (params, { runtime, replayedMutationReceipt }) =>
-      replayAcceptedSend(runtime, params, replayedMutationReceipt),
+    replay: replayAcceptedSend,
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
