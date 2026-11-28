@@ -439,6 +439,13 @@ describe('folderChainDirs', () => {
         chain[i - 1].split(/[\\/]/).filter(Boolean).length
       )
     }
+    // Case-variant spellings of one folder share a slot key on darwin, so they dedupe there.
+    const cased = folderChainDirs(nested, [dir.toUpperCase()])
+    if (process.platform === 'darwin') {
+      expect(cased.filter((entry) => entry.toLowerCase() === dir.toLowerCase())).toHaveLength(1)
+    } else {
+      expect(cased).toContain(dir.toUpperCase())
+    }
     // NFC vs NFD variants are distinct strings and must order by code units, never compare equal.
     const nfc = join(dir, 'caf\u00e9')
     const nfd = join(dir, 'cafe\u0301')

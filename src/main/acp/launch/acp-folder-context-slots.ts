@@ -39,18 +39,31 @@ const depthOf = (dir: string): number => dir.split(/[\\/]/).filter(Boolean).leng
 const comparePaths = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** The folders whose `path` file an agent may read at open, deepest first: `realCwd`'s
- *  ancestors up to the filesystem root plus any `extraDirs` (e.g. a resolved $VIBE_HOME),
- *  deduped. Deepest-first with a total-order tie-break is a global lock order, so concurrent
- *  chains cannot deadlock. */
+ *  ancestors up to the filesystem root plus any `extraDirs` (e.g. a resolved $VIBE_HOME).
+ *  Deduped by slot key — on darwin two case-variant spellings of one folder fold to one slot,
+ *  and acquiring it twice in one chain would wait on itself — and ordered deepest-first with
+ *  a total-order tie-break on the slot key, a global lock order, so concurrent chains cannot
+ *  deadlock. Returned dirs keep their original spelling for the file walk. */
 export function folderChainDirs(realCwd: string, extraDirs: readonly string[] = []): string[] {
-  const dirs = new Set<string>(extraDirs)
+  const byKey = new Map<string, string>()
   for (let dir = realCwd; ; dir = dirname(dir)) {
-    dirs.add(dir)
+    const key = slotKey(dir)
+    if (!byKey.has(key)) {
+      byKey.set(key, dir)
+    }
     if (dirname(dir) === dir) {
       break
     }
   }
-  return [...dirs].sort((a, b) => depthOf(b) - depthOf(a) || comparePaths(a, b))
+  for (const extra of extraDirs) {
+    const key = slotKey(extra)
+    if (!byKey.has(key)) {
+      byKey.set(key, extra)
+    }
+  }
+  return [...byKey.entries()]
+    .sort(([aKey, a], [bKey, b]) => depthOf(b) - depthOf(a) || comparePaths(aKey, bKey))
+    .map(([, dir]) => dir)
 }
 
 /** Serializes a folder-context file across every folder in `folderChainDirs`: holds the slot
