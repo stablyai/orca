@@ -24,7 +24,8 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import { AgentHookServerTmuxStatus } from './server-tmux-status'
+import type { AgentHookServerTmuxStatus } from './server-tmux-status'
+import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
@@ -36,7 +37,7 @@ import {
   prefetchCodexHookRolloutReadsWithin
 } from '../../../shared/agent-hook-listener/providers/codex/codex-hook-rollout-prefetch'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
   protected readonly codexRolloutPrefetcher = new CodexHookRolloutPrefetcher()
 
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
@@ -135,9 +136,10 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
       this.normalizeLocalHookPayloadNow(source, body, isReplay)
     )
-    retainTmuxHookWriterTopology(value.event, body)
-    const droidVerdictTranscriptPath = droidStopTranscriptPath(source, value.event, body)
-    return { ...value, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
+    const event = value.event && this.fileHookRow(value.event)
+    retainTmuxHookWriterTopology(event, body)
+    const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
+    return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
   }
 
   private normalizeLocalHookPayloadNow(

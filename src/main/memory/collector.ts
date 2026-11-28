@@ -7,8 +7,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { listRegisteredPtys } from './pty-registry'
+import { listOwnerRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import { enumerateHostProcesses } from './host-process-index'
@@ -167,7 +166,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const { hasPrivateMemory } = processIndex
   const appBuckets = bucketElectronMetrics(processIndex)
   const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
+  const ptyTrees = claimPtyProcessTrees(processIndex, listOwnerRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
@@ -220,7 +219,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       memory: clampMemoryMetric(sessionMemory),
       ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
     }
-    const bucket = pty.worktreeId ? bucketFor(physicalWorkspaceOf(pty.worktreeId)) : orphan
+    const bucket = pty.worktreeId ? bucketFor(pty.worktreeId) : orphan
     if (restoredPaneKey) {
       const restored = restoredSessionIds.get(bucket.worktreeId) ?? new Set<string>()
       restored.add(session.sessionId)

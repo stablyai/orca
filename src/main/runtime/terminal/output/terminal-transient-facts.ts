@@ -1,4 +1,3 @@
-import { windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
@@ -174,7 +173,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       ...this.resolveTerminalSideEffectAttribution(ptyId)
     }
     // The window's own feed carries no teammate's own terminal.
-    if (this.terminalSideEffectLocalConsumerAvailable && windowShowsPty(this.ptysById.get(ptyId))) {
+    if (this.terminalSideEffectLocalConsumerAvailable && this.isOwnerPtyId(ptyId)) {
       try {
         this.onTerminalSideEffects?.(batch)
       } catch (err) {

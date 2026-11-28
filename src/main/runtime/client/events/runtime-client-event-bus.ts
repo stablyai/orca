@@ -1,4 +1,4 @@
-import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
@@ -116,17 +116,22 @@ export class RuntimeClientEventBus {
   }
 }
 
-/** The workspace a terminal's event names, which its terminal is filed under; undefined for others. */
-function terminalEventWorkspace(event: RuntimeClientEvent): string | undefined {
+/** The workspace a terminal's event names, which its terminal is filed under (`ptyWorkspaceOf`):
+ *  null when unknown, undefined for an event about no terminal. */
+function terminalEventWorkspace(event: RuntimeClientEvent): string | null | undefined {
   if (event.type === 'terminalSideEffects') {
-    return event.batch.worktreeId ?? inferWorktreeIdFromPtyId(event.batch.ptyId) ?? undefined
+    return event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
   }
   return event.type === 'worktreeTerminalSleepState' ? event.worktreeId : undefined
 }
 
-function hearsTabList(lists: ClientEventTabLists | undefined, list: string): boolean {
+// A terminal no one can place is no list's: only a listener taking every list hears it.
+function hearsTabList(lists: ClientEventTabLists | undefined, list: string | null): boolean {
   if (lists === 'every') {
     return true
+  }
+  if (list === null) {
+    return false
   }
   return lists === undefined || lists === 'host' ? windowOwns(list) : lists(list)
 }

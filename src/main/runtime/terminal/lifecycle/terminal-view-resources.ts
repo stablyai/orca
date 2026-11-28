@@ -1,5 +1,4 @@
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
-import { windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -15,8 +14,10 @@ import type {
   ProviderBufferAcquisition,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
+import { isOwnerPty, isTeammatePty, ownerPtys } from '../records/pty-audience'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -29,6 +30,18 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
+  /** The owner's live terminals (`isOwnerPty`): every owner-facing reader's view of the registry. */
+  ownerPtys(): RuntimePtyWorktreeRecord[] {
+    return ownerPtys(this.ptysById.values())
+  }
+  /** Whether a terminal is the owner's, by its record or else its minted id (`isOwnerPty`). */
+  isOwnerPtyId(ptyId: string): boolean {
+    return isOwnerPty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
+  isTeammatePtyId(ptyId: string): boolean {
+    return isTeammatePty(ptyId, this.ptysById.get(ptyId))
+  }
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
@@ -256,7 +269,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   /** The window hears of a terminal's driver only for a terminal it shows. */
   protected notifyWindowOfTerminalDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
-    if (windowShowsPty(this.ptysById.get(ptyId))) {
+    if (this.isOwnerPtyId(ptyId)) {
       this.notifier?.terminalDriverChanged(ptyId, next)
     }
   }

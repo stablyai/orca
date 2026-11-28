@@ -170,7 +170,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       return { workspaceId: held.worktreeId, holder: held.person }
     }
     if (pty) {
-      return { workspaceId: pty.worktreeId, holder: undefined }
+      return { workspaceId: pty.worktreeId, holder: teammateOfPty(pty) }
     }
     const hostPane = sessionId
       ? null
@@ -243,7 +243,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     const pane = parsePaneKey(recorded.paneKey ?? '')
     return Boolean(
       pty?.connected &&
-      tabListOfPty(pty) === worktreeId &&
+      pty.worktreeId === worktreeId &&
       recorded.tabId === parentTabId &&
       pane?.leafId === leafId
     )

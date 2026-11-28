@@ -1,7 +1,4 @@
-import {
-  homeOfPersonWorkspace,
-  isPersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
@@ -88,7 +85,7 @@ export function filedWorkspaceOf(sessionId: string, worktreeId?: string): string
   if (worktreeId === undefined) {
     return minted
   }
-  return minted && isPersonWorkspaceKey(minted) && homeOfPersonWorkspace(minted) === worktreeId
+  return minted && minted !== worktreeId && physicalWorkspaceOf(minted) === worktreeId
     ? minted
     : worktreeId
 }

@@ -4,7 +4,7 @@ import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runt
 import { guardDesktopSurface, guardWindowRelays, type WindowRelayLists } from './window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { windowOwns, windowShowsPty } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { teammateListHoldsPane } from '../../session-tabs/restoration/status-pane-placement'
 
 /** A workspace, or a terminal whose tabs' workspace is its holder's list. */
@@ -32,7 +32,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     return typeof of === 'string' ? of : of.worktreeId
   }
 
-  /** A live terminal's record, for where its facts go (`windowShowsPty`). */
+  /** A live terminal's record, for where its facts go (`isOwnerPty`). */
   ptyRecordOf(ptyId: string): Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined {
     return this.ptysById.get(ptyId)
   }
@@ -49,7 +49,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
   /** What the window guard reads to tell a teammate's own workspace's PTYs, pages and tabs. */
   protected windowRelayLists(): WindowRelayLists {
     return {
-      heldPty: (ptyId) => !windowShowsPty(this.ptysById.get(ptyId)),
+      heldPty: (ptyId) => this.isTeammatePtyId(ptyId),
       heldPage: (browserPageId) =>
         getRuntimeBrowserPageRegistry(this).heldBy(browserPageId) !== null
     }

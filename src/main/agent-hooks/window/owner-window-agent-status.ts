@@ -2,10 +2,8 @@
 // terminal in a shared agent's Home reports to their own devices, never to the owner's window or the
 // paired clients it relays to. Every other status is the owner's.
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import {
-  windowOwns,
-  windowShowsPty
-} from '../../runtime/session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../runtime/session-tabs/person/person-workspace-target'
+import { isOwnerPty } from '../../runtime/terminal/records/pty-audience'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
 export type OwnerWindowAgentStatusRuntime = {
@@ -28,8 +26,8 @@ export function ownerWindowShowsAgentPane(
   }
   const ptyId = identity.ptyId ?? (identity.paneKey ? getPtyIdForPaneKey(identity.paneKey) : null)
   const pty = ptyId ? runtime.ptyRecordOf(ptyId) : undefined
-  if (pty) {
-    return windowShowsPty(pty)
+  if (pty && ptyId) {
+    return isOwnerPty(ptyId, pty)
   }
   return !identity.paneKey || !runtime.teammateListHoldsPane(identity.paneKey)
 }

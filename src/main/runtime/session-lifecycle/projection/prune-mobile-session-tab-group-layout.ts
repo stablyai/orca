@@ -37,7 +37,6 @@ import {
 } from '../../session-tabs/chat/structured-conversation-tab-title'
 import { structuredConversationTabNamer } from '../../session-tabs/chat/structured-conversation-tab-namer'
 import { hostMobileTerminalTheme } from './host-mobile-terminal-theme'
-import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithSavedConversationTitlePublication {
   private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
@@ -242,7 +241,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       if (this.mobileTerminalTabMatchesPty(worktreeId, tab, pty, paneKey)) {
         return pty
       }
-      if (options.allowWorktreeOnlyMatch === true && tabListOfPty(pty) === worktreeId) {
+      if (options.allowWorktreeOnlyMatch === true && pty.worktreeId === worktreeId) {
         const recorded = this.paneOfPty(pty)
         if (recorded.tabId === null && recorded.paneKey === null) {
           return pty
@@ -287,7 +286,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     pty: RuntimePtyWorktreeRecord,
     paneKey = this.getMobileTerminalPaneKey(tab)
   ): boolean {
-    if (tabListOfPty(pty) !== worktreeId) {
+    if (pty.worktreeId !== worktreeId) {
       return false
     }
     const recorded = this.paneOfPty(pty)

@@ -9,7 +9,7 @@ import {
   spawnSurfaceClaimSequence
 } from '../surface/pty-recorded-surface-topology'
 import { randomUUID } from 'node:crypto'
-import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { ownerSurfacing } from './terminal-presentation'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -18,7 +18,7 @@ import { UNMEASURED_PTY_SIZE } from '../../../ipc/pty/delivery/pty-first-size'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
 import type { TerminalCreateOptions } from './terminal-create-options'
-import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 // Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
 const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
@@ -101,10 +101,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       tabId: parentTabId,
       leafId,
       persistHostSessionBinding: true,
-      // A teammate's terminal carries their workspace in its id, so a reattach files it there.
-      ...(windowOwns(list)
-        ? {}
-        : { sessionId: mintServePtySessionId(list, randomUUID()), isNewSession: true }),
+      ...teammateTerminalStart(list, workspace.connectionId),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Layout-owner build: views mounting the pane from main's frame attach, never spawn.
       ...this.paneStartStatusArgs({}),
@@ -154,7 +151,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     }
 
     // A teammate's own terminal splits in their workspace alone, which no window shows.
-    const windowShowsSource = windowOwns(tabListOfPty(pty))
+    const windowShowsSource = windowOwns(pty.worktreeId)
     const revealSplit = async (): Promise<void> => {
       if (!windowShowsSource) {
         return

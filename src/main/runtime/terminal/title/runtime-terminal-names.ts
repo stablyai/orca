@@ -1,4 +1,4 @@
-import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
@@ -22,7 +22,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       pty.pty.manualTitle = customTitle
       const recordedTabId = (): string | null => this.paneOfPty(pty.pty).tabId
       this.touchMobileSessionSnapshotsForPty(pty.pty.ptyId)
-      const list = tabListOfPty(pty.pty)
+      const list = pty.pty.worktreeId
       if (!windowOwns(list)) {
         // A teammate's own terminal is named in their workspace, headless as on a paired server.
         const tabId = recordedTabId() ?? pty.record.tabId

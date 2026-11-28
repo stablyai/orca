@@ -1,4 +1,5 @@
 // Only local PTYs belong here; remote PIDs cannot be sampled by this host.
+import { isTeammatePty } from '../runtime/terminal/records/pty-audience'
 
 export type PtyRegistration = {
   ptyId: string
@@ -40,6 +41,12 @@ export function hasRegisteredPtyWithPid(): boolean {
 
 export function listRegisteredPtys(): PtyRegistration[] {
   return [...registry.values()]
+}
+
+/** The owner's terminals (`isOwnerPty`'s complement of a teammate's own): what the owner's
+ *  Resource Manager attributes to workspaces; a teammate's processes count as other. */
+export function listOwnerRegisteredPtys(): PtyRegistration[] {
+  return listRegisteredPtys().filter((pty) => !isTeammatePty(pty.ptyId, pty))
 }
 
 export function registeredPtyCount(): number {

@@ -18,7 +18,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { tabListOfPty, windowShowsPty } from '../../session-tabs/person/person-workspace-target'
+import { isOwnerPty } from '../records/pty-audience'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
   protected abstract pruneDisconnectedPtyRecords(): void
@@ -161,7 +161,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
       if (pty && recorded.tabId && parsedPaneKey) {
         // The tab list its pane is in: a teammate's own workspace for theirs.
-        const list = tabListOfPty(pty)
+        const list = pty.worktreeId
         exactSurfaceByKey.set(`${list}\0${recorded.tabId}\0${parsedPaneKey.leafId}`, {
           worktreeId: list,
           parentTabId: recorded.tabId,
@@ -230,7 +230,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
 
       if (this.terminalFitOverrides.has(ptyId)) {
         this.terminalFitOverrides.delete(ptyId)
-        if (windowShowsPty(pty)) {
+        if (isOwnerPty(ptyId, pty)) {
           this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
         }
         this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)

@@ -17,6 +17,8 @@ import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-top
 import { recordFreshLaunch } from './launch-evidence'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 
 export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
@@ -108,8 +110,9 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     if (!controller?.spawn) {
       return this.keepSplitThatCannotStart(source, opts, new Error('runtime_unavailable'))
     }
+    // A teammate's pane splits in their own workspace (`source.worktreeId`) and runs in its Home.
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      `id:${source.worktreeId}`,
+      `id:${physicalWorkspaceOf(source.worktreeId)}`,
       undefined,
       { wslUserAct: opts.wslUserAct === true }
     ).catch((error: unknown) => this.keepSplitThatCannotStart(source, opts, error))
@@ -126,7 +129,8 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       envToDelete: opts.envToDelete,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
       connectionId: workspace.connectionId,
-      worktreeId: workspace.id,
+      worktreeId: source.worktreeId,
+      ...teammateTerminalStart(source.worktreeId, workspace.connectionId),
       resolvedWorkspace: workspace,
       preAllocatedHandle,
       tabId: source.tabId,
@@ -141,7 +145,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     if (result.wslDistro) {
       this.preparePtyExecutionContext(result.id, result.wslDistro)
     }
-    this.registerPty(result.id, workspace.id, workspace.connectionId)
+    this.registerPty(result.id, source.worktreeId, workspace.connectionId)
     const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
     if (!createdPty) {
       throw new Error('terminal_exited')
@@ -156,7 +160,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       makePaneKey(source.tabId, leafId),
       spawnSurfaceClaimSequence(this.graphSequence)
     )
-    this.publishPtyBackedMobileSessionTerminal(workspace.id, createdPty, {
+    this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,

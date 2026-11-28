@@ -33,7 +33,7 @@ import { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-st
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { PersonSessionTabLists } from './person-session-tab-lists'
 import { readerOfTabList, tabListOfPty, windowOwns } from './person-workspace-target'
-import { HeldTerminalStamps, heldPageOf } from './teammate-workspace-surfaces'
+import { HeldPageStarts, heldPageOf } from './teammate-workspace-surfaces'
 import type { PersonSurface } from './person-tab-list-snapshot'
 import { personSurfaceRow } from './person-surface-rows'
 import {
@@ -175,7 +175,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     return includeAgentSenders ? this.withMobileSessionTabSenders(result) : result
   }
 
-  protected readonly heldTerminals = new HeldTerminalStamps()
+  protected readonly heldTerminals = new HeldPageStarts()
 
   /** Chat tabs titled for the list's reader (`readerOfTabList`), and their Home pinned: the host's list (the owner's), or
    *  a teammate's own (theirs; no saved tabs). */

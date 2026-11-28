@@ -43,6 +43,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
+import { isOwnerFiled } from '../terminal/records/pty-audience'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
@@ -294,7 +295,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this.crewChanges.notify(crewStatusRowChange(mutation))
     )
     this.crewChanges.notify(new Set(['status', 'names']))
-    const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
+    // The owner's paired devices hear of the owner's rows alone.
+    const detachRows = store.subscribeStatusRowMutations(({ before, after }) => {
+      if ([before, after].some((row) => row && isOwnerFiled(row.worktreeId))) {
+        this.worktreeRowsChanges?.changed()
+      }
+    })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)

@@ -1,5 +1,7 @@
 // A teammate's own workspace in a shared agent's Home, read by their devices as the Home itself.
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   physicalWorkspaceOf,
   isPersonWorkspaceKey
@@ -23,8 +25,9 @@ import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-pat
 
 export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
   /** The workspace a terminal's hook row is filed under: its terminal's, which is a teammate's own
-   *  for theirs. A row from a terminal not known here in a shared agent's Home is dropped: it may be a
-   *  teammate's, and the owner's is never told on a guess. */
+   *  for theirs. A row from a terminal not known here, in an agent's Home (any host) or naming no
+   *  workspace while agents exist, is dropped: it may be a teammate's, and the owner's is never told
+   *  on a guess. A chat's row is the chat's own. */
   hookRowWorkspace(row: {
     paneKey: string
     worktreeId?: string
@@ -34,11 +37,17 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     if (pty) {
       return isPersonWorkspaceKey(pty.worktreeId) ? pty.worktreeId : row.worktreeId
     }
-    const home = row.worktreeId ? parseWorkspaceKey(row.worktreeId) : null
+    if (structuredAgentSessionIdOfTab(parsePaneKey(row.paneKey)?.tabId ?? '') !== null) {
+      return row.worktreeId
+    }
+    const agents = this.bots.list()
+    if (!row.worktreeId) {
+      return agents.length > 0 ? null : row.worktreeId
+    }
+    const home = parseWorkspaceKey(row.worktreeId)
     const agentsHome =
-      !row.connectionId &&
       home?.type === 'folder' &&
-      this.bots.list().some((bot) => bot.folderWorkspaceId === home.folderWorkspaceId)
+      agents.some((bot) => bot.folderWorkspaceId === home.folderWorkspaceId)
     return agentsHome ? null : row.worktreeId
   }
 

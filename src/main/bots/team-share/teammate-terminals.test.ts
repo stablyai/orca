@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
@@ -220,19 +221,27 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
 it('tells only a terminal’s own list’s devices of its bells and titles', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
-  const sideEffects = (deviceId: string) => {
+  const sideEffectBatches = (deviceId: string) => {
     const replies = r.stream(deviceId, 'runtime.clientEvents.subscribe', {})
     return () =>
       replies.flatMap((reply) => {
         const event = z
           .object({
-            result: z.looseObject({ type: z.string(), batch: z.looseObject({ ptyId: z.string() }) })
+            result: z.looseObject({
+              type: z.string(),
+              batch: z.looseObject({ ptyId: z.string(), worktreeId: z.string().optional() })
+            })
           })
           .safeParse(reply).data?.result
-        return event?.type === 'terminalSideEffects' ? [event.batch.ptyId] : []
+        return event?.type === 'terminalSideEffects' ? [event.batch] : []
       })
   }
+  const sideEffects = (deviceId: string) => {
+    const batches = sideEffectBatches(deviceId)
+    return () => batches().map((batch) => batch.ptyId)
+  }
   const owners$ = sideEffects('owner-desk')
+  const mates$ = sideEffectBatches('mate-desk')
   const others$ = sideEffects('other-desk')
   // The owner's window's own feed, and a main-side listener taking the default (host) lists.
   const windowFeed: string[] = []
@@ -256,6 +265,18 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
     r.runtime.onPtyData(ptyId, '\x1b]0;Build\x1b\\\x07', Date.now())
   }
   await vi.waitFor(() => expect(owners$()).toContain(owners.ptyId))
+  // Their own terminal's title reaches their own devices, naming the Home they address.
+  await vi.waitFor(() =>
+    expect(mates$()).toContainEqual(expect.objectContaining({ ptyId: mates.ptyId }))
+  )
+  expect(new Set(mates$().map((batch) => [batch.ptyId, batch.worktreeId].join(' ')))).toEqual(
+    new Set([`${mates.ptyId} ${r.workspace}`])
+  )
+  // A terminal no one can place (no record, an id minted in no workspace) is no one's news.
+  r.runtime['clientEvents'].emit({
+    type: 'terminalSideEffects',
+    batch: { ptyId: 'stray-pty', seq: 1, facts: [{ kind: 'bell' }] }
+  })
   stopListening()
   expect(owners$()).not.toContain(mates.ptyId)
   expect(others$()).not.toContain(mates.ptyId)
@@ -303,6 +324,22 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
   }
   try {
     const before = await probe.ownerState()
+    // A hook script's own post from their terminal (local hooks) is filed under their workspace
+    // where it enters, as the terminal's reports are.
+    const [matesTab, matesLeaf] = mates.id.split('::')
+    const posted = await postHookEvent(
+      hooks.server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', session_id: 'mate-session', prompt: 'task' },
+        { paneKey: makePaneKey(matesTab!, matesLeaf!), tabId: matesTab!, worktreeId: r.workspace }
+      )
+    )
+    expect(posted.status).toBe(204)
+    expect(
+      hooks.server
+        .getStatusSnapshotForPane(makePaneKey(matesTab!, matesLeaf!))
+        .map((row) => row.worktreeId)
+    ).toEqual([r.runtime['ptysById'].get(mates.ptyId)!.worktreeId])
     const matesPane = runAgent(mates.id)
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)

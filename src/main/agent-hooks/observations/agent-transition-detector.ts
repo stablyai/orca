@@ -1,4 +1,6 @@
 import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -282,8 +284,12 @@ export class AgentTransitionDetector {
   }
 
   private emit(change: AgentPaneChange): void {
-    // A teammate's own terminal's rows are filed under their workspace, never the owner's.
-    const hostList = !isPersonWorkspaceKey(change.workspace?.worktreeId)
+    // A chat's change is the owner's; a terminal's when filed under a workspace not a teammate's own.
+    // One no one can place is no one's news.
+    const filed = change.workspace?.worktreeId
+    const hostList =
+      structuredAgentSessionIdOfTab(parsePaneKey(change.paneKey)?.tabId ?? '') !== null ||
+      (filed !== undefined && !isPersonWorkspaceKey(filed))
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue
