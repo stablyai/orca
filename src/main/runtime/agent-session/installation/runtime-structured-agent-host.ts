@@ -1,3 +1,4 @@
+import { AGY_USAGE_LIMIT_ACCOUNTS } from '../../../antigravity/agy-usage-limit-accounts'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
@@ -27,6 +28,16 @@ import {
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { shouldPreTrustAgentWorkspace } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+
+/** agy's saved accounts share one home, so a hold also reads which one a start would use. */
+function withSavedAccounts(sources: ReturnType<typeof usageLimitAccountSources>) {
+  const { witness, ...accounts } = AGY_USAGE_LIMIT_ACCOUNTS
+  return {
+    ...sources,
+    ...accounts,
+    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
+  }
+}
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
@@ -86,14 +97,16 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
-      ...usageLimitAccountSources({
-        rateLimits: () => this.accounts.usageRateLimits(),
-        settings: () => this.requireStore().getSettings(),
-        // The last capture: this runs every sweep pass and must not start a login shell.
-        shellEnvironment: () => hostShellEnvironment(true),
-        shellEnvironmentRevision: hostShellEnvironmentRevision,
-        claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-      })
+      ...withSavedAccounts(
+        usageLimitAccountSources({
+          rateLimits: () => this.accounts.usageRateLimits(),
+          settings: () => this.requireStore().getSettings(),
+          // The last capture: this runs every sweep pass and must not start a login shell.
+          shellEnvironment: () => hostShellEnvironment(true),
+          shellEnvironmentRevision: hostShellEnvironmentRevision,
+          claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
+        })
+      )
     }
   }
 

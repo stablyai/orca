@@ -1,17 +1,11 @@
-import {
-  antigravityChatAuthEnvironment,
-  launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
 import { checkAcpLaunchVersion } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 import {
-  assertStructuredAgentResolutionCurrent,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings,
@@ -34,8 +28,8 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import type { AcpLaunchSpec } from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import type { AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
+import { readAcpLaunchInvocation } from './acp-read-launch-invocation'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import {
   nothingExchangedOn,
@@ -88,6 +82,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   toolsKey?: string
   /** The saved model the launch line carries. */
   launchModel?: string
+  /** Set by the account's preparation (`prepareAcpLaunch`). */
+  preparedAccount?: AcpPreparedAccount
   /** The launched program's version, when its check or managed release names it. */
   version?: string
   /** The home this launch moved the chat to, which the chat keeps from now on. */
@@ -154,38 +150,6 @@ export function resolveAcpLaunchInvocation(
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
-}
-
-async function readAcpLaunchInvocation(
-  agentSpec: AcpLaunchSpec,
-  accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps
-): Promise<AcpLaunchInvocation> {
-  const spec = acpLaunchSpecForAccount(agentSpec, accountHome)
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const base = await deps.resolveEnvironment()
-  assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = spec.account.environment(
-    accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(spec.agent), process.platform)
-  )
-  const commandSettings = deps.resolveCommandSettings?.()
-  // Orca's account-type setting reaches only agy run on a home Orca owns.
-  const antigravityChatAuth = launchAntigravityChatAuth(spec, commandSettings?.antigravityChatAuth)
-  const envToDelete =
-    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, antigravityChatAuth) ?? []
-  if (antigravityChatAuth) {
-    Object.assign(env, await antigravityChatAuthEnvironment(antigravityChatAuth, env))
-    assertStructuredAgentResolutionCurrent(deps.operation)
-  }
-  Object.assign(env, spec.env)
-  return {
-    ...resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings }),
-    env,
-    envToDelete,
-    spec,
-    ...(antigravityChatAuth ? { antigravityChatAuth } : {})
-  }
 }
 
 export function acpStructuredLaunchPart(
