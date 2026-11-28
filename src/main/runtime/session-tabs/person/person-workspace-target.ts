@@ -79,9 +79,14 @@ export function titledForItsReader<S extends { worktree: string }, R extends { w
   snapshot: S,
   title: (asRead: S, reader: BotHomeOf) => R
 ): R {
-  const { home, holder } = holderOfTabList(snapshot.worktree)
-  const reader = holder ? { accountId: tabListTeammate(holder).accountId } : 'owner'
+  const { home, reader } = readerOfTabList(snapshot.worktree)
   return { ...title({ ...snapshot, worktree: home }, reader), worktree: snapshot.worktree }
+}
+
+/** The Home a tab list is in and whose it is there: a teammate's for their own workspace. */
+export function readerOfTabList(list: string): { home: string; reader: BotHomeOf } {
+  const { home, holder } = holderOfTabList(list)
+  return { home, reader: holder ? { accountId: tabListTeammate(holder).accountId } : 'owner' }
 }
 
 function tabListOfHolder(workspaceId: string, holder: string | undefined): string {

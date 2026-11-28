@@ -1,6 +1,6 @@
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { withOwnSurfacesOnly } from '../person/teammate-workspace-surfaces'
-import { windowOwns } from '../person/person-workspace-target'
+import { readerOfTabList, windowOwns } from '../person/person-workspace-target'
 import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
 import { botHomeSessionId, placeBotHomeInSnapshot } from '../chat/bot-home-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -33,10 +33,12 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
     snapshot = reconcileChatTabIdentities(snapshot, existing)
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
+    // A teammate's own workspace has no window placer and places its reader's Home.
+    const { home, reader } = readerOfTabList(worktreeId)
     const homeSessionId =
-      ORCA_LAYOUT_OWNER_IS_MAIN || this.hasAuthoritativeWindow()
+      ORCA_LAYOUT_OWNER_IS_MAIN || (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
         ? null
-        : botHomeSessionId(this.store, worktreeId)
+        : botHomeSessionId(this.store, home, reader)
     if (homeSessionId) {
       snapshot = placeBotHomeInSnapshot(
         snapshot,

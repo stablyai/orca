@@ -515,6 +515,13 @@ describe('a teammate’s devices, once their reads come from their own workspace
     })
     expect((await r.list('mate-desk')).activeTabId).toBe(before)
     expect(await r.hostChats()).toEqual([])
+
+    // The link names C, the chat its thread leads in the Home: it opens in their own list.
+    const seam = { linkedChat: () => ({ sessionId: C, worktreeId: r.workspace }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link check reads only linkedChat.
+    vi.spyOn(r.runtime, 'getExternalConversationSeam').mockReturnValue(seam as never)
+    expect(await activate(link(C))).toMatchObject({ ok: true })
+    expect((await r.list('mate-desk')).activeTabId).toBe(`agent-session:${C}`)
   })
 
   it('answers a teammate’s close with no reason from their own list, never republishing the owner’s', async () => {

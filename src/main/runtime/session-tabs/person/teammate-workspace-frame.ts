@@ -166,7 +166,9 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
         clientNavigationId: caller.clientNavigationId
       })
     }
-    return this.listMobileSessionTabs(worktreeSelector, caller.clientNavigationId)
+    return this.teammateWorkspaceFrame(list, true, {
+      clientNavigationId: caller.clientNavigationId
+    })
   }
 
   /** A teammate's activate in their agent's Home picks the tab in their own workspace, answered as

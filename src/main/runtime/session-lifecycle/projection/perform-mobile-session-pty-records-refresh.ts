@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeWorkspaceSelectors as WorkspaceSelectors } from '../../workspaces/workspace-selectors'
@@ -156,8 +157,9 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       throw new Error('tab_not_found')
     }
 
+    // The check reads the workspace the caller names: a teammate's own is their Home.
     const check = (sessionId?: string, actualWorktreeId = worktreeId) =>
-      opts.beforeActivate?.({ sessionId, worktreeId: actualWorktreeId })
+      opts.beforeActivate?.({ sessionId, worktreeId: toWireWorkspaceId(actualWorktreeId) })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
     if (tab.type === 'terminal') {
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(

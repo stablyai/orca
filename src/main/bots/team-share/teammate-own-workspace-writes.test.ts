@@ -17,9 +17,11 @@ import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
+  B,
+  C,
+  O,
   rig,
   settleTeammateRig,
-  C,
   stubUserData,
   TEAMMATE,
   type Tabs
@@ -522,4 +524,50 @@ it("moves a teammate's device to the terminal it opens selected, as a paired ser
   ).toEqual([
     personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   ])
+})
+
+it("keeps a teammate's own Home pinned and their side chats unpinned in their own workspace", async () => {
+  const r = await rig()
+  const bot = r.runtime.bots.list()[0]!
+  // O is the owner's Home, C Mate's.
+  r.profile.saveBot({
+    ...bot,
+    chatSessionId: O,
+    shares: bot.shares?.map((share) =>
+      share.kind === 'account' && share.accountId === TEAMMATE.accountId
+        ? { ...share, homeSessionId: C }
+        : share
+    )
+  })
+  await r.reveal('mate-desk', B)
+  await r.reveal('mate-desk', C)
+  const worktree = `id:${r.workspace}`
+  for (const [sessionId, isPinned] of [
+    [B, true],
+    [C, false]
+  ] as const) {
+    expect(
+      await r.send('mate-desk', 'session.tabs.setTabProps', {
+        worktree,
+        tabId: `agent-session:${sessionId}`,
+        isPinned
+      }),
+      sessionId
+    ).toMatchObject({ ok: false })
+  }
+})
+
+it("answers a teammate's file open that moves no device with their own workspace, never the owner's tabs", async () => {
+  const { r, probe } = await teammateHome()
+  probe.close()
+  await mkdir(join(root, 'notes'), { recursive: true })
+  await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
+  const reply = await r.runtime.openTabListFile(
+    `id:${r.home}`,
+    { relativePath: 'notes/plan.md', mode: 'edit' },
+    { person: 'teammate:bot-1:usr_mate' }
+  )
+
+  expect(reply.worktree).toBe(r.home)
+  expect(reply.tabs).toMatchObject([{ type: 'markdown', relativePath: 'notes/plan.md' }])
 })
