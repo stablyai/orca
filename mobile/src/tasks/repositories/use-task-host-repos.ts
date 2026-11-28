@@ -30,19 +30,15 @@ export function useTaskHostRepos(args: {
   )
   const serverRepoList = useMemo(() => [...reposByHost.values()].flat(), [reposByHost])
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
-  const serverLabels = useMemo(
-    () => withServerHosts(NO_LABELS, servers ?? [], (host) => host.label),
-    [servers]
-  )
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
     () =>
       serverRepoList.length === 0
         ? null
         : {
-            hostLabelById: serverLabels,
+            hostLabelById: withServerHosts(NO_LABELS, servers ?? [], (host) => host.label),
             hostPlatform: desktopPlatform
           },
-    [desktopPlatform, serverLabels, serverRepoList]
+    [desktopPlatform, serverRepoList, servers]
   )
   const desktopRepos = desktopRepoList.state.repos
   const repos = useMemo(
@@ -77,8 +73,6 @@ export function useTaskHostRepos(args: {
 
   return {
     client,
-    serverClients,
-    serverLabels,
     repos,
     serverRepoList,
     repoListEnsureLoaded,

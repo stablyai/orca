@@ -86,22 +86,14 @@ export function useMobileTasksRouteAndItemState() {
       : null
   )
   // One routed client sends each server repo’s calls to its owner.
-  const {
-    client,
-    serverClients,
-    serverLabels,
-    repos,
-    serverRepoList,
-    repoListEnsureLoaded,
-    repoListReload,
-    repoHostLabels
-  } = useTaskHostRepos({
-    hostId,
-    desktopClient,
-    connState,
-    hostCapabilities,
-    desktopRepoList: repoList
-  })
+  const { client, repos, serverRepoList, repoListEnsureLoaded, repoListReload, repoHostLabels } =
+    useTaskHostRepos({
+      hostId,
+      desktopClient,
+      connState,
+      hostCapabilities,
+      desktopRepoList: repoList
+    })
   const [provider, setProvider] = useState<TaskProvider>('github')
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
@@ -223,8 +215,6 @@ export function useMobileTasksRouteAndItemState() {
     client,
     desktopClient,
     hostCapabilities,
-    serverClients,
-    serverLabels,
     connState,
     reconnectAttempts,
     lastConnectedAt,

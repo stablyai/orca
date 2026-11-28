@@ -9,7 +9,11 @@ import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useAddProjectFlow } from '../../project-admission/use-add-project-flow'
 import { useProjectAdmissionHosts } from '../../project-admission/use-project-admission-hosts'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+
+const NO_SERVERS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 type PendingCreate = {
   row: GitHubProjectRow
@@ -27,8 +31,6 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     hostId,
     desktopClient,
     hostCapabilities,
-    serverClients,
-    serverLabels,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca,
     repoListReload,
@@ -38,7 +40,6 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   } = model
   const label = useHostDisplay(useHostProfile(hostId)).title
   const [visible, setVisible] = useState(false)
-  const [row, setRow] = useState<GitHubProjectRow | null>(null)
   // The create to run again once its project lists; a ref, as the effect that runs it must not set state.
   const pending = useRef<PendingCreate | null>(null)
   const [pendingSince, setPendingSince] = useState(0)
@@ -46,19 +47,23 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     client: desktopClient,
     label,
     capabilities: hostCapabilities,
-    serverClients,
-    serverLabels,
-    active: projectRepoNotInOrca != null || visible
+    // Clone and Choose its folder add to this computer; Tasks offers no other.
+    serverClients: NO_SERVERS,
+    serverLabels: NO_LABELS,
+    active: false
   })
   const flow = useAddProjectFlow({
     hosts,
-    onAdded: (repo, host) => {
+    // `tag` is the item that started this add, even when a clone left running lands after another opens.
+    onAdded: (repo, host, tag) => {
       setVisible(false)
+      const row = tag as GitHubProjectRow | undefined
       if (row) {
         pending.current = { row, repoId: repo.id, executionHost: host.executionHost }
         setPendingSince(Date.now())
       }
-      void repoListReload()
+      // A failed reread keeps the create waiting; the next refresh lists the project.
+      repoListReload().catch(() => undefined)
     },
     onExit: () => setVisible(false)
   })
@@ -85,16 +90,16 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     if (!prompt) {
       return
     }
-    setRow(prompt.row ?? null)
     setProjectRepoNotInOrca(null)
     setVisible(true)
     flow.open(
       way,
       way === 'clone'
         ? {
-            cloneUrl: `https://${prompt.githubHost ?? 'github.com'}/${prompt.owner}/${prompt.repo}.git`
+            cloneUrl: `https://${prompt.githubHost ?? 'github.com'}/${prompt.owner}/${prompt.repo}.git`,
+            tag: prompt.row
           }
-        : {}
+        : { tag: prompt.row }
     )
   }
 
