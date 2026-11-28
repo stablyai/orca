@@ -35,6 +35,7 @@ function readSizes(file: string): { paneKey: string; size: string }[] {
 }
 
 function savedGrids(userDataDir: string, tabId: string): Record<string, Grid> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved profile's own schema; a missing field reads as no grids and fails the length check.
   const state = readPersistedProfileState(userDataDir) as {
     workspaceSession?: {
       terminalLayoutsByTabId?: Record<string, { lastGridsByLeafId?: Record<string, Grid> }>
@@ -120,6 +121,7 @@ test('a restored terminal starts at its last known size before a window attaches
                 'list',
                 '--json'
               ])
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's documented `terminal list --json` result; the length read below checks it.
               listed = (run.json?.ok ? run.json.result : listed) as typeof listed
               return listed.terminals.length
             },

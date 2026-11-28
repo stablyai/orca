@@ -123,5 +123,5 @@ export function setupLayoutOwnerRuntime() {
     terminalFitOverrideChanged: vi.fn(),
     terminalDriverChanged: vi.fn()
   })
-  return { runtime, spawn, renameTerminal, session: () => session }
+  return { runtime, store, spawn, renameTerminal, session: () => session }
 }

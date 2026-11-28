@@ -2,18 +2,16 @@
 import { expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { storeOf } from '../layout/profile-session-store.test-fixture'
 
 const TAB_ID = 'floating-tab'
 const LEAF_ID = '22222222-2222-4222-8222-222222222222'
 const PTY_ID = `${FLOATING_TERMINAL_WORKTREE_ID}@@pty-1`
 
 it('polls floating tabs with one liveness check per terminal and no repo or process inventory', async () => {
-  const { runtime, session } = setupLayoutOwnerRuntime()
-  const store = storeOf(runtime) as { getRepos: () => unknown[] } & ReturnType<typeof storeOf>
+  const { runtime, store, session } = setupLayoutOwnerRuntime()
   const getRepos = vi.spyOn(store, 'getRepos')
   const saved = session()
-  store?.setWorkspaceSession?.({
+  store.setWorkspaceSession({
     ...saved,
     activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
     activeTabIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: TAB_ID },
