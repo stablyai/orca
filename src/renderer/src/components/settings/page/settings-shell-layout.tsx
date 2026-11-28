@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import {
   createSettingsFocusSettlement,
+  isInsideSettingsOverlay,
   type SettingsFocusSettlement
 } from './settings-focus-settlement'
 import type { SettingsDeepLinkTargetWatch } from '../navigation/settings-deep-link-target-watcher'
@@ -27,6 +28,9 @@ import type {
   SettingsNavDrawerHandle
 } from './settings-nav-drawer-handle'
 import { useSettingsShellWidths } from './use-settings-shell-widths'
+import { useSettingsActionToken } from './use-settings-action-token'
+import { repairSettingsShellCrossing } from './settings-shell-crossing-repair'
+import { useSettingsSubPageEntry } from './use-settings-sub-page-entry'
 import { buildPickChain, element, runInLayoutEffect } from './settings-shell-focus-chains'
 
 type SettingsShellLayoutProps = {
@@ -34,19 +38,22 @@ type SettingsShellLayoutProps = {
   activeSectionId: string
   /** Whether Settings opened for a deep link, which owns entry focus. */
   entryHasTarget: boolean
+  /** The open sub-page's identity (not its title), or null on a section's own page. */
+  subPageKey: string | null
   sidebar: ReactNode
   header: ReactNode
   content: ReactNode
 }
 
 /**
- * The Settings shell. Wide renders today's sidebar + content row. Below 720 CSS px (any UI zoom) the
+ * The Settings shell. Wide renders today's sidebar + content row. Below 800 CSS px (any UI zoom) the
  * same sidebar becomes an overlay drawer; state stays local so the section tree never re-renders.
  */
 export function SettingsShellLayout({
   interactions,
   activeSectionId,
   entryHasTarget,
+  subPageKey,
   sidebar,
   header,
   content
@@ -73,6 +80,7 @@ export function SettingsShellLayout({
   }, [])
   const {
     setSettingsRootNode,
+    contentScrollRef,
     navDrawerRef,
     destinationProgressRef,
     searchInputRef,
@@ -83,30 +91,7 @@ export function SettingsShellLayout({
     pendingFocusWatchRef
   } = interactions
 
-  // One action token: new authority bumps it; an accepted action's own close keeps it.
-  const tokenRef = useRef(0)
-  const retiredListenersRef = useRef(new Map<number, Set<() => void>>())
-  const bumpToken = useCallback((): number => {
-    const retired = tokenRef.current
-    tokenRef.current += 1
-    const listeners = retiredListenersRef.current.get(retired)
-    retiredListenersRef.current.delete(retired)
-    listeners?.forEach((listener) => listener())
-    return tokenRef.current
-  }, [])
-  const isCurrent = useCallback((token: number) => token === tokenRef.current, [])
-  const onTokenRetired = useCallback((token: number, listener: () => void) => {
-    if (token !== tokenRef.current) {
-      listener()
-      return () => {}
-    }
-    const listeners = retiredListenersRef.current.get(token) ?? new Set<() => void>()
-    listeners.add(listener)
-    retiredListenersRef.current.set(token, listeners)
-    return () => {
-      listeners.delete(listener)
-    }
-  }, [])
+  const { tokenRef, disposedRef, bumpToken, isCurrent, onTokenRetired } = useSettingsActionToken()
 
   // Created on first use from a callback or effect, so refs are only read when it runs.
   const settlementRef = useRef<SettingsFocusSettlement | null>(null)
@@ -115,7 +100,7 @@ export function SettingsShellLayout({
       return settlementRef.current
     }
     settlementRef.current = createSettingsFocusSettlement({
-      isCurrent: (token) => token === tokenRef.current,
+      isCurrent,
       isReady: (readiness: SettingsFocusReadiness) => {
         const open = rootRef.current?.hasAttribute('data-settings-nav-open') === true
         if (readiness === 'drawerOpen') {
@@ -143,6 +128,7 @@ export function SettingsShellLayout({
     })
     return settlementRef.current
   }, [
+    isCurrent,
     destinationProgressRef,
     pendingFocusTargetRef,
     pendingFocusWatchRef,
@@ -152,12 +138,16 @@ export function SettingsShellLayout({
   ])
   const inLayoutEffectRef = useRef(false)
   const requestFocus = useCallback(
-    (chain: SettingsFocusChain, options: { token: number; ready?: SettingsFocusReadiness }) =>
+    (chain: SettingsFocusChain, options: { token: number; ready?: SettingsFocusReadiness }) => {
+      if (disposedRef.current) {
+        return
+      }
       getSettlement().request(chain, {
         ...options,
         inLayoutEffect: inLayoutEffectRef.current
-      }),
-    [getSettlement]
+      })
+    },
+    [disposedRef, getSettlement]
   )
 
   const pickChain = useCallback(
@@ -185,22 +175,30 @@ export function SettingsShellLayout({
           ? 'toggle'
           : focused.closest('.settings-view-shell > aside')
             ? 'aside'
-            : 'other'
+            : isInsideSettingsOverlay(focused)
+              ? 'overlay'
+              : 'other'
   })
   const { compact, parentNarrow } = widths.state
   const open = compact && navOpen
 
   const openDrawer = useCallback(() => {
+    if (disposedRef.current) {
+      return
+    }
     const token = bumpToken()
     setNavOpen(true)
     requestFocus([() => element(searchInputRef.current), () => element(closeButtonRef.current)], {
       token,
       ready: 'drawerOpen'
     })
-  }, [bumpToken, requestFocus, searchInputRef])
+  }, [bumpToken, disposedRef, requestFocus, searchInputRef])
 
   const closeDrawer = useCallback(
     (reason: SettingsNavDrawerCloseReason, options?: { owner?: number }) => {
+      if (disposedRef.current) {
+        return
+      }
       const ownsClose = options?.owner !== undefined && options.owner === tokenRef.current
       const token = ownsClose ? tokenRef.current : bumpToken()
       // Every compact close clears the sidebar's typed query, so no hidden search filters the page.
@@ -213,14 +211,17 @@ export function SettingsShellLayout({
         })
       }
     },
-    [bumpToken, requestFocus, setSearchQuery]
+    [bumpToken, disposedRef, requestFocus, setSearchQuery, tokenRef]
   )
 
   const requestSearchFocus = useCallback(() => {
+    if (disposedRef.current) {
+      return
+    }
     bumpToken()
     setNavOpen(true)
     setSearchFocusRequest((count) => count + 1)
-  }, [bumpToken])
+  }, [bumpToken, disposedRef])
 
   // Every press, including repeats while open, focuses and selects after inert has dropped.
   useLayoutEffect(() => {
@@ -267,7 +268,7 @@ export function SettingsShellLayout({
     requestSearchFocus
   ])
 
-  // Width transitions: entry, 720 crossings and the 400px parent swap, all repaired postcommit.
+  // Width transitions: entry, compact crossings and the 400px parent swap, all repaired postcommit.
   const enteredRef = useRef(false)
   useLayoutEffect(() => {
     runInLayoutEffect(inLayoutEffectRef, () => {
@@ -281,66 +282,58 @@ export function SettingsShellLayout({
         }
         return
       }
-      if (!capture) {
-        return
-      }
+      // Wide never keeps a drawer open, so re-entering compact starts closed, captured owner or not.
       if (!compact) {
         setNavOpen(false)
       }
-      const { focused, token, kind } = capture
-      const active = document.activeElement
-      // Repair only a lost owner: still on the hidden/unmounted control, or dropped to body/root.
-      const lost =
-        active === null ||
-        active === document.body ||
-        active === document.documentElement ||
-        (active === focused &&
-          !(
-            focused.isConnected &&
-            focused.getClientRects().length > 0 &&
-            !focused.closest('[inert]')
-          ))
-      if (!isCurrent(token) || !focused || !lost) {
+      if (!capture) {
         return
       }
-      if (kind === 'parent') {
-        const row = document.querySelector<HTMLElement>('[data-settings-parent-action="row"]')
-        const crumb = document.querySelector<HTMLElement>('[data-settings-parent-action="crumb"]')
-        const counterpart = compact && parentNarrow ? element(row, true) : element(crumb)
-        requestFocus([() => counterpart, ...pickChain()], { token })
-        return
-      }
-      if (compact && kind === 'aside') {
-        const query = useAppStore.getState().settingsSearchInputQuery
-        if (focused === searchInputRef.current && query.trim() !== '') {
-          setNavOpen(true)
-          return
-        }
-        if (query !== '') {
-          setSearchQuery('')
-        }
-        requestFocus([() => element(toggleRef.current)], { token })
-        return
-      }
-      if (!compact && kind === 'toggle') {
-        requestFocus(
-          [
-            () => element(document.querySelector<HTMLElement>('aside [aria-current="page"]')),
-            () => element(searchInputRef.current)
-          ],
-          { token }
-        )
-      }
+      repairSettingsShellCrossing(capture, {
+        compact,
+        parentNarrow,
+        root: rootRef.current,
+        toggle: toggleRef.current,
+        searchInput: searchInputRef.current,
+        isCurrent,
+        requestFocus,
+        pickChain,
+        setNavOpen,
+        setSearchQuery
+      })
     })
     // Width changes only; the capture carries the pre-change focus owner.
   }, [compact, parentNarrow]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useSettingsSubPageEntry({
+    subPageKey,
+    compact,
+    rootRef,
+    contentScrollRef,
+    hasPendingTarget: () =>
+      pendingScrollTargetRef.current !== null || pendingFocusTargetRef.current !== null,
+    inLayoutEffectRef,
+    requestFocus,
+    pickChain,
+    bumpToken
+  })
 
   // Requests made outside a layout effect are evaluated after the commit they scheduled.
   useLayoutEffect(() => {
     getSettlement().evaluatePending()
   }, [getSettlement, settleTick, navOpen, compact, parentNarrow])
 
-  useLayoutEffect(() => () => getSettlement().dispose(), [getSettlement])
+  // Unmount ends the visit: retire the current action (its open prompt closes as Cancel), then fence
+  // the settlement so no late continuation can reattach guards or a timer. A remount starts fresh.
+  useLayoutEffect(() => {
+    disposedRef.current = false
+    return () => {
+      disposedRef.current = true
+      settlementRef.current?.dispose()
+      settlementRef.current = null
+      bumpToken()
+    }
+  }, [bumpToken, disposedRef])
 
   const setRoot = useCallback(
     (node: HTMLDivElement | null) => {

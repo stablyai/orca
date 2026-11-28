@@ -3005,7 +3005,7 @@ html.native-shell .app-layout {
   margin-bottom: var(--radius-xl);
 }
 
-/* Compact Settings shell: below 720 CSS px (any UI zoom) the sidebar becomes an overlay drawer.
+/* Compact Settings shell: below 800 CSS px (any UI zoom) the sidebar becomes an overlay drawer.
    Every rule is scoped to [data-compact], so the wide layout matches none of them. */
 .settings-view-shell[data-compact] {
   container: settings-shell / inline-size;
@@ -3114,18 +3114,19 @@ html.native-shell .app-layout {
     overflow: hidden;
   }
 }
+/* A pill that doesn't fit whole beside its label wraps to a second line, which the one-line row clips. */
 .settings-view-shell[data-compact] [data-settings-nav-row] {
   container: settings-nav-row / inline-size;
+  flex-wrap: wrap;
+  row-gap: 0;
+  height: calc(1lh + 0.75rem);
+  overflow: hidden;
 }
 .settings-view-shell[data-compact] [data-nav-label] {
   min-width: 0;
   flex-shrink: 1;
 }
 .settings-view-shell[data-compact] [data-nav-pill] {
-  min-width: 0;
-  flex-shrink: 100;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 @container settings-nav-row (max-width: 159.98px) {
@@ -4968,105 +4969,226 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   display: none;
 }
 
-/* Compact Settings panes: nothing may extend past its card. Rows wrap (controls go under their label), controls
-   are capped to their container, and long labels and paths break. Only overflowing content changes; wide
-   Settings matches none of this. */
+/* Compact Settings panes. Only the shared layout primitives change: a setting row puts its control under
+   the label when both don't fit, prose wraps at word boundaries (code and paths may break anywhere),
+   select triggers keep one line and truncate, and segmented options wrap. Buttons, checkboxes and grids
+   are left to their components. Wide Settings matches none of this. */
 .settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse) {
+  [data-settings-content-scroller]
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse) {
+  flex-wrap: wrap;
+}
+/* The label block (an authored `min-w-0` text column) keeps a readable width; when it and the control
+   don't fit, the control wraps below. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse)
+  > div.min-w-0:first-child:not(:only-child) {
+  min-width: min(8rem, 100%);
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is([data-settings-row].flex, [data-settings-row] > .flex):not(.flex-col, .flex-col-reverse)
+  > :last-child:not(:only-child) {
+  max-width: 100%;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is(p, label, h3, h4, li, td, th, span.block, [data-slot='label']):not(
+    [class*='wrap-'],
+    [class*='break-']
+  ) {
+  overflow-wrap: break-word;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is(code, pre, kbd, .font-mono, [data-settings-path]) {
+  overflow-wrap: anywhere;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is([data-slot='select-trigger'], button[role='combobox']) {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-slot='select-value'] {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* A plain-text value ends in an ellipsis; a value with an icon keeps its row and truncates its text. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  [data-slot='select-value']:not(:has(> *)) {
+  display: block;
+  text-overflow: ellipsis;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  [data-slot='select-value']
+  > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [role='radiogroup'] {
+  max-width: 100%;
   flex-wrap: wrap;
 }
 .settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
+  [data-settings-content-scroller]
+  [role='radiogroup']
+  > [role='radio'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* A row of text and actions (a button, a popup trigger or a non-shrinking group after the text) wraps,
+   so the actions move under the text when both don't fit; the text column keeps a readable width.
+   Controls themselves (buttons, links, roles) are never such a row. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse, button, a, [role]):has(
+    > :is([data-slot='button'], [data-slot$='-trigger'], .shrink-0:not(:first-child))
+  ) {
+  flex-wrap: wrap;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse, button, a, [role]):has(
+    > :is([data-slot='button'], [data-slot$='-trigger'], .shrink-0:not(:first-child))
+  )
+  > :is(div, span).min-w-0:is(:first-child, .flex-1, .grow):not(:only-child) {
+  min-width: min(8rem, 100%);
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse, button, a, [role]):has(
+    > :is([data-slot='button'], [data-slot$='-trigger'], .shrink-0:not(:first-child))
+  )
+  > .shrink-0 {
+  max-width: 100%;
+}
+/* In a wrapping row, a growing text column keeps a readable width instead of being crushed. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  .flex-wrap
+  > :is(div, span).min-w-0.flex-1 {
+  min-width: min(8rem, 100%);
+}
+/* Non-shrinking action groups and fixed-width controls stay inside their card. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
   :is(
-    button,
-    input,
-    select,
-    textarea,
-    a,
-    [role='combobox'],
-    [role='radiogroup'],
-    [data-slot='select-trigger']
+    .flex-wrap.shrink-0,
+    .w-48,
+    .w-52,
+    .w-56,
+    .w-60,
+    .w-64,
+    .w-72,
+    .w-80,
+    .w-96,
+    [data-slot='tabs-list']
   ) {
   max-width: 100%;
 }
-.settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  button:not([role='switch'], [role='radio'], [role='combobox'], [data-slot='select-trigger']) {
-  min-width: 0;
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-slot='tabs-list'] {
   height: auto;
-  min-height: 1.75rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  flex-wrap: wrap;
 }
-.settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  :is(code, pre, p, h3, label) {
-  overflow-wrap: anywhere;
+/* A grid item may shrink to its track instead of widening the card. */
+.settings-view-shell[data-compact] [data-settings-content-scroller] .grid > * {
   min-width: 0;
 }
+/* Text buttons (the Button component, also as a popup trigger) fit their card: a long label wraps and the
+   button grows from its authored height. Icon buttons keep their square size; comboboxes truncate. */
 .settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  :where(div, form, span, label, ul, li) {
+  [data-settings-content-scroller]
+  [data-size]:is([data-slot='button'], [data-slot$='-trigger']):not(
+    [data-size^='icon'],
+    [data-size='chip'],
+    [role='combobox'],
+    [aria-haspopup]
+  ) {
   max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  :where(.flex, .inline-flex, .grid)
-  > :where(:not([class*='min-w-'])) {
-  min-width: 0;
+  [data-settings-content-scroller]
+  [data-size]:is([data-slot='button'], [data-slot$='-trigger']):not(
+    [data-size^='icon'],
+    [data-size='chip'],
+    [role='combobox'],
+    [aria-haspopup]
+  ):is(.h-6, .h-7, .h-8, .h-9, .h-10) {
+  height: auto;
 }
-/* Authored minimums still force a wrap, but never exceed the card. */
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-32 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-size].h-6 {
+  min-height: 1.5rem;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-size].h-7 {
+  min-height: 1.75rem;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-size].h-8 {
+  min-height: 2rem;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-size].h-9 {
+  min-height: 2.25rem;
+}
+.settings-view-shell[data-compact] [data-settings-content-scroller] [data-size].h-10 {
+  min-height: 2.5rem;
+}
+/* A menu or popup trigger shows a value: it keeps one line and truncates, its chevron inside. */
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  [data-size][aria-haspopup]:not([data-size^='icon']) {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-scroller]
+  [data-size][aria-haspopup]:not([data-size^='icon'])
+  :is(> :not(svg), > :not(svg) > :last-child) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Authored minimum widths still force a wrap, but never exceed the card. */
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-32 {
   min-width: min(8rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-36 {
-  min-width: min(9rem, 100%);
-}
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-40 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-40 {
   min-width: min(10rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-48 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-48 {
   min-width: min(12rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-52 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-52 {
   min-width: min(13rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-56 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-56 {
   min-width: min(14rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-64 {
+.settings-view-shell[data-compact] [data-settings-content-scroller] .min-w-64 {
   min-width: min(16rem, 100%);
 }
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-72 {
-  min-width: min(18rem, 100%);
-}
-.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-80 {
-  min-width: min(20rem, 100%);
-}
-/* Below a 400px content column, multi-column grids collapse to one column. */
+/* Full-width card buttons (an explicit opt-in) give their text the room below a 400px column. */
 .settings-view-shell[data-compact]
   [data-settings-content-column][data-parent-narrow]
-  section
-  .grid {
-  grid-template-columns: minmax(0, 1fr);
+  [data-settings-content-scroller]
+  [data-settings-card-button] {
+  padding-inline: 0.75rem;
 }
+/* A 56px number field between two steppers keeps the stepper on one line below a 400px column. */
 .settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden']) {
-  min-width: min(6rem, 100%);
-}
-.settings-view-shell[data-compact]
-  [data-settings-content-column]
-  section
-  [data-settings-row]
-  > div:first-child {
-  min-width: min(8rem, 100%);
+  [data-settings-content-column][data-parent-narrow]
+  [data-settings-content-scroller]
+  input[type='number'].w-14 {
+  width: 2.5rem;
 }
