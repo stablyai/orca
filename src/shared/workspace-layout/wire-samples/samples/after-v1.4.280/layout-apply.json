@@ -126,5 +126,76 @@
         "index": 1
       }
     }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "openEditorTab",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-package",
+        "fileId": "/Users/dev/orca/package.json",
+        "contentType": "editor",
+        "file": {
+          "filePath": "/Users/dev/orca/package.json",
+          "relativePath": "package.json",
+          "language": "json"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "openBrowserTab",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-docs",
+        "browserTabId": "browser-2",
+        "pageId": "page-2",
+        "groupId": "id-5"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "closePane",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-api",
+        "leafId": "00000000-0000-4000-8000-000000000001"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "closeTabs",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabIds": ["tab-agent"]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "closeTabs",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabIds": ["tab-readme"]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "closeTabs",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabIds": ["tab-docs"]
+      }
+    }
   }
 ]

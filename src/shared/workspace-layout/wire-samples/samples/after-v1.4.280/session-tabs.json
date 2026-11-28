@@ -8,13 +8,13 @@
       {
         "id": "id-1",
         "activeTabId": "tab-api",
-        "tabOrder": ["tab-api", "tab-agent", "tab-readme"],
+        "tabOrder": ["tab-api", "tab-agent", "tab-readme", "tab-package"],
         "recentTabIds": []
       },
       {
         "id": "id-5",
         "activeTabId": "agent-session:session-1",
-        "tabOrder": ["tab-browser", "agent-session:session-1"],
+        "tabOrder": ["tab-browser", "agent-session:session-1", "tab-docs"],
         "recentTabIds": []
       }
     ],
@@ -39,6 +39,7 @@
         "customTitle": "api server",
         "parentTabId": "tab-api",
         "leafId": "00000000-0000-4000-8000-0000000000a1",
+        "ptyId": "pty-1",
         "parentLayout": {
           "root": {
             "type": "split",
@@ -54,6 +55,10 @@
           },
           "activeLeafId": "00000000-0000-4000-8000-0000000000a1",
           "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "pty-1",
+            "00000000-0000-4000-8000-000000000001": "pty-2"
+          },
           "titlesByLeafId": {
             "00000000-0000-4000-8000-0000000000a1": "logs"
           }
@@ -69,6 +74,7 @@
         "customTitle": "api server",
         "parentTabId": "tab-api",
         "leafId": "00000000-0000-4000-8000-000000000001",
+        "ptyId": "pty-2",
         "parentLayout": {
           "root": {
             "type": "split",
@@ -84,6 +90,10 @@
           },
           "activeLeafId": "00000000-0000-4000-8000-0000000000a1",
           "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "pty-1",
+            "00000000-0000-4000-8000-000000000001": "pty-2"
+          },
           "titlesByLeafId": {
             "00000000-0000-4000-8000-0000000000a1": "logs"
           }
@@ -99,6 +109,7 @@
         "customTitle": null,
         "parentTabId": "tab-agent",
         "leafId": "00000000-0000-4000-8000-0000000000a2",
+        "ptyId": "pty-3",
         "launchAgent": "claude",
         "startupCwd": "/Users/dev/orca",
         "parentLayout": {
@@ -107,7 +118,10 @@
             "leafId": "00000000-0000-4000-8000-0000000000a2"
           },
           "activeLeafId": "00000000-0000-4000-8000-0000000000a2",
-          "expandedLeafId": null
+          "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a2": "pty-3"
+          }
         },
         "isActive": false
       },
@@ -129,12 +143,25 @@
         "documentVersion": "file:/Users/dev/orca/README.md"
       },
       {
+        "id": "tab-package",
+        "filePath": "/Users/dev/orca/package.json",
+        "relativePath": "package.json",
+        "isDirty": false,
+        "color": null,
+        "isPinned": false,
+        "isActive": false,
+        "type": "file",
+        "title": "package.json",
+        "language": "json",
+        "mode": "edit"
+      },
+      {
         "type": "browser",
         "id": "tab-browser",
-        "title": "Browser",
+        "title": "Example",
         "browserWorkspaceId": "browser-1",
         "browserPageId": "page-1",
-        "url": "about:blank",
+        "url": "https://example.com",
         "loading": false,
         "canGoBack": false,
         "canGoForward": false,
@@ -149,6 +176,21 @@
         "title": "Codex Chat",
         "sessionId": "session-1",
         "agent": "codex",
+        "isActive": false
+      },
+      {
+        "type": "browser",
+        "id": "tab-docs",
+        "title": "Docs",
+        "browserWorkspaceId": "browser-2",
+        "browserPageId": "page-2",
+        "url": "https://docs.example.com",
+        "loading": false,
+        "canGoBack": false,
+        "canGoForward": false,
+        "loadError": null,
+        "color": null,
+        "isPinned": false,
         "isActive": false
       }
     ]

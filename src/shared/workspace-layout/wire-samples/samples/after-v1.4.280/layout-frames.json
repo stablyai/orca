@@ -179,6 +179,198 @@
     ]
   },
   {
+    "type": "records",
+    "epoch": "epoch-1",
+    "seq": 6,
+    "workspaces": [
+      {
+        "key": "repo-1::/Users/dev/orca",
+        "change": "records",
+        "bindings": {
+          "set": [
+            {
+              "leafId": "00000000-0000-4000-8000-0000000000a1",
+              "ptyId": "pty-1"
+            },
+            {
+              "leafId": "00000000-0000-4000-8000-000000000001",
+              "ptyId": "pty-2"
+            },
+            {
+              "leafId": "00000000-0000-4000-8000-0000000000a2",
+              "ptyId": "pty-3"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "type": "records",
+    "epoch": "epoch-1",
+    "seq": 7,
+    "workspaces": [
+      {
+        "key": "repo-1::/Users/dev/orca",
+        "change": "records",
+        "workspace": {
+          "worktreeId": "repo-1::/Users/dev/orca",
+          "groups": [
+            {
+              "id": "id-1",
+              "tabIds": ["tab-api", "tab-agent", "tab-readme", "tab-package"]
+            },
+            {
+              "id": "id-5",
+              "tabIds": ["tab-browser", "tab-chat", "tab-docs"]
+            }
+          ],
+          "groupLayout": {
+            "type": "split",
+            "direction": "horizontal",
+            "first": {
+              "type": "leaf",
+              "groupId": "id-1"
+            },
+            "second": {
+              "type": "leaf",
+              "groupId": "id-5"
+            },
+            "ratio": 0.5
+          }
+        },
+        "tabs": {
+          "set": [
+            {
+              "id": "tab-package",
+              "kind": "editor",
+              "entityId": "/Users/dev/orca/package.json",
+              "executionHostId": "local",
+              "createdAt": 1700000006000,
+              "customTitle": null,
+              "color": null
+            },
+            {
+              "id": "tab-docs",
+              "kind": "browser",
+              "entityId": "browser-2",
+              "executionHostId": "local",
+              "createdAt": 1700000007000,
+              "customTitle": null,
+              "color": null
+            }
+          ],
+          "order": [
+            "tab-api",
+            "tab-agent",
+            "tab-readme",
+            "tab-package",
+            "tab-browser",
+            "tab-chat",
+            "tab-docs"
+          ]
+        },
+        "editorFiles": {
+          "set": [
+            {
+              "filePath": "/Users/dev/orca/package.json",
+              "relativePath": "package.json",
+              "language": "json"
+            }
+          ],
+          "order": [
+            "editor::local:%2FUsers%2Fdev%2Forca%2FREADME.md",
+            "editor::local:%2FUsers%2Fdev%2Forca%2Fpackage.json"
+          ]
+        },
+        "browserTabs": {
+          "set": [
+            {
+              "id": "browser-2",
+              "createdAt": 1700000007000,
+              "sessionProfileId": null,
+              "pageIds": ["page-2"]
+            }
+          ],
+          "order": ["browser-1", "browser-2"]
+        }
+      }
+    ]
+  },
+  {
+    "type": "records",
+    "epoch": "epoch-1",
+    "seq": 8,
+    "workspaces": [
+      {
+        "key": "repo-1::/Users/dev/orca",
+        "change": "records",
+        "workspace": {
+          "worktreeId": "repo-1::/Users/dev/orca",
+          "groups": [
+            {
+              "id": "id-1",
+              "tabIds": ["tab-api", "tab-package"]
+            },
+            {
+              "id": "id-5",
+              "tabIds": ["tab-browser", "tab-chat"]
+            }
+          ],
+          "groupLayout": {
+            "type": "split",
+            "direction": "horizontal",
+            "first": {
+              "type": "leaf",
+              "groupId": "id-1"
+            },
+            "second": {
+              "type": "leaf",
+              "groupId": "id-5"
+            },
+            "ratio": 0.5
+          }
+        },
+        "tabs": {
+          "removed": ["tab-agent", "tab-readme", "tab-docs"],
+          "order": ["tab-api", "tab-package", "tab-browser", "tab-chat"]
+        },
+        "paneTrees": {
+          "set": [
+            {
+              "tabId": "tab-api",
+              "root": {
+                "type": "leaf",
+                "leafId": "00000000-0000-4000-8000-0000000000a1"
+              },
+              "panes": [
+                {
+                  "leafId": "00000000-0000-4000-8000-0000000000a1",
+                  "title": "logs"
+                }
+              ]
+            }
+          ],
+          "removed": ["tab-agent"]
+        },
+        "bindings": {
+          "removed": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-0000000000a2"
+          ]
+        },
+        "editorFiles": {
+          "removed": ["editor::local:%2FUsers%2Fdev%2Forca%2FREADME.md"],
+          "order": ["editor::local:%2FUsers%2Fdev%2Forca%2Fpackage.json"]
+        },
+        "browserTabs": {
+          "removed": ["browser-2"],
+          "order": ["browser-1"]
+        }
+      }
+    ]
+  },
+  {
     "type": "workspace",
     "key": "repo-1::/Users/dev/orca",
     "layout": {
@@ -186,7 +378,7 @@
       "groups": [
         {
           "id": "id-1",
-          "tabIds": ["tab-api", "tab-agent", "tab-readme"]
+          "tabIds": ["tab-api", "tab-package"]
         },
         {
           "id": "id-5",
@@ -218,58 +410,25 @@
           "isPinned": true,
           "terminal": {
             "root": {
-              "type": "split",
-              "direction": "vertical",
-              "first": {
-                "type": "leaf",
-                "leafId": "00000000-0000-4000-8000-0000000000a1"
-              },
-              "second": {
-                "type": "leaf",
-                "leafId": "00000000-0000-4000-8000-000000000001"
-              }
+              "type": "leaf",
+              "leafId": "00000000-0000-4000-8000-0000000000a1"
             },
             "panes": [
               {
                 "leafId": "00000000-0000-4000-8000-0000000000a1",
+                "ptyId": "pty-1",
                 "title": "logs"
-              },
-              {
-                "leafId": "00000000-0000-4000-8000-000000000001"
               }
             ],
             "defaultTitle": "Terminal 1"
           }
         },
         {
-          "id": "tab-agent",
-          "kind": "terminal",
-          "entityId": "tab-agent",
-          "executionHostId": "local",
-          "createdAt": 1700000002000,
-          "customTitle": null,
-          "color": null,
-          "terminal": {
-            "root": {
-              "type": "leaf",
-              "leafId": "00000000-0000-4000-8000-0000000000a2"
-            },
-            "panes": [
-              {
-                "leafId": "00000000-0000-4000-8000-0000000000a2"
-              }
-            ],
-            "defaultTitle": "Terminal 2",
-            "startupCwd": "/Users/dev/orca",
-            "launchAgent": "claude"
-          }
-        },
-        {
-          "id": "tab-readme",
+          "id": "tab-package",
           "kind": "editor",
-          "entityId": "/Users/dev/orca/README.md",
+          "entityId": "/Users/dev/orca/package.json",
           "executionHostId": "local",
-          "createdAt": 1700000003000,
+          "createdAt": 1700000006000,
           "customTitle": null,
           "color": null
         },
@@ -295,9 +454,9 @@
       ],
       "editorFiles": [
         {
-          "filePath": "/Users/dev/orca/README.md",
-          "relativePath": "README.md",
-          "language": "markdown"
+          "filePath": "/Users/dev/orca/package.json",
+          "relativePath": "package.json",
+          "language": "json"
         }
       ],
       "browserTabs": [
@@ -309,12 +468,12 @@
         }
       ]
     },
-    "seq": 6
+    "seq": 9
   },
   {
     "type": "records",
     "epoch": "epoch-1",
-    "seq": 7,
+    "seq": 10,
     "workspaces": [
       {
         "key": "repo-1::/Users/dev/orca",
