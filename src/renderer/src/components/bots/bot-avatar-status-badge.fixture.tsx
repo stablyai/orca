@@ -24,6 +24,18 @@ const states: [string, BotAvatarBadgeState][] = [
       stopTip: { title: 'Usage limit reached', detail: 'Resumes Mon, Nov 30, 8:13 PM' }
     }
   ],
+  ['Needs you items', { status: 'active', sleeping: false, attention: true }],
+  ['Working, Needs you items', { status: 'working', sleeping: false, attention: true }],
+  ['Failed, Needs you items', { status: 'failed', sleeping: false, attention: true }],
+  [
+    'Usage limit, Needs you items',
+    {
+      status: 'active',
+      sleeping: false,
+      stopTip: { title: 'Usage limit reached', detail: 'Resumes Mon, Nov 30, 8:13 PM' },
+      attention: true
+    }
+  ],
   ['No status', { status: null, sleeping: false }]
 ]
 
