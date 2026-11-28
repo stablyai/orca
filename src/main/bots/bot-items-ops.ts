@@ -12,6 +12,7 @@ export const BOT_ITEMS_OPS = [
   'itemsLinking',
   'reportFact',
   'linkedDispatchRefs',
+  'workingDispatchItemUids',
   'list',
   'needsYou',
   'viewRows',
