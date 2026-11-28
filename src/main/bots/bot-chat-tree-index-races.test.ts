@@ -96,6 +96,25 @@ describe('a record commit during a walk', () => {
     expect(h.walksOfBot()).toHaveLength(2)
   })
 
+  it('walks again from a store reopened during the walk, never handing back its old chats', async () => {
+    const h = walkHarness()
+    const reopenedChat = testOrcaSessionId('reopened-chat-session')
+    h.commit(chatRecord(SIDE_CHAT, 'Old store chat'))
+    h.hold()
+    const reading = h.index.base(h.bot)
+    await h.walkArrived(1)
+    h.reopenStore([chatRecord(reopenedChat, 'New store chat')])
+    h.release()
+
+    const build = await reading
+    expect(build.chats.has(SIDE_CHAT)).toBe(false)
+    expect(build.chats.get(reopenedChat)?.title).toBe('New store chat')
+    expect(h.walksOfBot()).toHaveLength(2)
+    // What it kept is the new store's: the next read walks nothing.
+    expect(await h.index.base(h.bot)).toBe(build)
+    expect(h.walksOfBot()).toHaveLength(2)
+  })
+
   it('that adds a chat to the home reaches the read that waited on that walk', async () => {
     const h = walkHarness()
     h.hold()

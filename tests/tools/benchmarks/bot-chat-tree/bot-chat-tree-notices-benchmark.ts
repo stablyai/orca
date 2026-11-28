@@ -1,5 +1,7 @@
 // Bench, not a CI test: `node tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-bench.mjs`.
 // Main-thread ms that one botsChanged costs the host: every chat tree it makes a client re-read.
+// Walks run here through an in-process stand-in for the orchestration reader thread, so on this
+// thread; their time is reported apart (readerThreadMs) and left out of mainMs, as on a host.
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { afterAll, it } from 'vitest'
@@ -89,8 +91,19 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
   const seedMs = performance.now() - seedStarted
 
   const notices: Notice[] = []
-  // The reader thread's handler in process: walks leave main's connection, as on a host.
-  const walkReader = new OrchestrationReaderClient(inProcessWorker(handleOrchestrationRead).factory)
+  // The reader thread's handler in process: walks leave main's connection, as on a host, and the time
+  // they take here is counted as the reader thread's.
+  let readerThreadMs = 0
+  const walkReader = new OrchestrationReaderClient(
+    inProcessWorker((request: Parameters<typeof handleOrchestrationRead>[0]) => {
+      const started = performance.now()
+      try {
+        return handleOrchestrationRead(request)
+      } finally {
+        readerThreadMs += performance.now() - started
+      }
+    }).factory
+  )
   const base: BotChatTreeHost = {
     walkReader,
     bots: () => bots,
@@ -135,7 +148,8 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
   }
 
   /** The bots one notice makes a client re-read: those it names, or all of them. */
-  const reread = async (): Promise<{ ms: number; reads: number; dbStatements: number }> => {
+  type Reread = { ms: number; readerMs: number; reads: number; dbStatements: number }
+  const reread = async (): Promise<Reread> => {
     await new Promise((resolve) => setImmediate(resolve))
     const named = new Set<string>()
     let all: boolean = !index
@@ -147,12 +161,14 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
     }
     const targets = all ? bots : bots.filter((bot) => named.has(bot.id))
     const statementsBefore = dbStatements
+    const readerBefore = readerThreadMs
     const started = performance.now()
     for (const bot of targets) {
       await readBotChatTree(host, { botId: bot.id })
     }
     return {
       ms: performance.now() - started,
+      readerMs: readerThreadMs - readerBefore,
       reads: targets.length,
       dbStatements: dbStatements - statementsBefore
     }
@@ -180,9 +196,9 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
       await store.setConversationName('other-00001', `Elsewhere ${step}`)
     }
   }
-  const results: Record<string, { ms: number; reads: number; dbStatements: number }> = {}
+  const results: Record<string, Reread> = {}
   for (const [name, apply] of Object.entries(events)) {
-    const runs: { ms: number; reads: number; dbStatements: number }[] = []
+    const runs: Reread[] = []
     const reps = BOTS * CHATS > 20_000 ? 2 : 5
     for (let rep = 0; rep < reps; rep += 1) {
       notices.splice(0)
@@ -192,7 +208,7 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
       const run = await reread()
       runs.push({ ...run, dbStatements: dbStatements - statementsAtWrite })
     }
-    const sorted = runs.toSorted((a, b) => a.ms - b.ms)
+    const sorted = runs.toSorted((a, b) => a.ms - a.readerMs - (b.ms - b.readerMs))
     results[name] = sorted[Math.floor(sorted.length / 2)]!
   }
   // The full check against every record, as an idle host runs it per bot at most every 15 min.
@@ -217,7 +233,14 @@ it(`one botsChanged at ${BOTS} bots x ${CHATS} chats`, { timeout: 1_800_000 }, a
     perNotice: Object.fromEntries(
       Object.entries(results).map(([name, r]) => [
         name,
-        { mainMs: Number(r.ms.toFixed(1)), chatTreeReads: r.reads, dbStatements: r.dbStatements }
+        {
+          // Elapsed re-read time, less the walks a host runs on its reader thread.
+          mainMs: Number((r.ms - r.readerMs).toFixed(1)),
+          elapsedMs: Number(r.ms.toFixed(1)),
+          readerThreadMs: Number(r.readerMs.toFixed(1)),
+          chatTreeReads: r.reads,
+          dbStatements: r.dbStatements
+        }
       ])
     )
   }

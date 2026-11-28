@@ -121,16 +121,18 @@ export function walkHarness(
   let now = 1_000_000
   let title: string | undefined
   const notices: BotChangeScope[] = []
-  const views = new Map<string, AgentSessionConversationView>()
+  let views = new Map<string, AgentSessionConversationView>()
   const listeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
-  const records: AgentSessionRecordReader = {
+  // Each opening of the store has its own commit hook, which is how a reader tells a store opened anew.
+  const openStore = (): AgentSessionRecordReader => ({
     getRecord: (sessionId) => views.get(sessionId) ?? null,
     listRecords: () => [...views.values()],
     onRecordsChanged: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     }
-  }
+  })
+  let records = openStore()
   const inputs = (of: Bot): BotChatInputs => ({
     bot: of,
     workspaceId: folderWorkspaceKey(of.folderWorkspaceId),
@@ -200,6 +202,11 @@ export function walkHarness(
     commit(view: AgentSessionConversationView) {
       views.set(view.sessionId, view)
       listeners.forEach((listener) => listener([view.sessionId], false))
+    },
+    /** The record store opens anew holding only these records; no commit is told. */
+    reopenStore(next: AgentSessionConversationView[]) {
+      views = new Map(next.map((view) => [view.sessionId, view]))
+      records = openStore()
     },
     advance(ms: number) {
       now += ms

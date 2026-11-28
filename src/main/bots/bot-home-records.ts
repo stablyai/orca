@@ -28,7 +28,9 @@ export class BotHomeRecords {
     private readonly onChanged: (
       changes: readonly RecordWorkspaceChange[],
       tabsChanged: boolean
-    ) => void
+    ) => void,
+    /** The store was read whole again: what was built from it before may miss its changes. */
+    private readonly onSeeded: () => void = () => {}
   ) {}
 
   /** Follows the reader's store: `same` when already followed, `seeded` when read whole now (the first
@@ -68,6 +70,7 @@ export class BotHomeRecords {
       stop,
       lineage: reader.lineageRevision?.()
     }
+    this.onSeeded()
   }
 
   stop(): void {

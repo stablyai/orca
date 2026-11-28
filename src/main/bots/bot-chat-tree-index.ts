@@ -48,8 +48,10 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
-  private readonly records = new BotHomeRecords((changes, tabsChanged) =>
-    this.recordsChanged(changes, tabsChanged)
+  // A store read whole again (opened anew, or a missed commit): every base rebuilds.
+  private readonly records = new BotHomeRecords(
+    (changes, tabsChanged) => this.recordsChanged(changes, tabsChanged),
+    () => this.swapped()
   )
   private readonly fullChecks: BotChatTreeFullChecks
   private db: OrchestrationDb | null = null
@@ -78,6 +80,7 @@ export class BotChatTreeIndex {
       build: (bot, inputs, reader) =>
         buildBotChatTreeEntry(this.context(), bot, inputs, reader, this.records),
       kept: this.entries,
+      reopened: () => this.records.follow(this.deps.records()) === 'seeded',
       track: (botId) => this.fullChecks.track(botId)
     })
   }
@@ -105,10 +108,7 @@ export class BotChatTreeIndex {
     inputs: BotChatInputs,
     reader: AgentSessionRecordReader | null
   ): BotChatBaseBuild | null {
-    const followed = this.records.follow(reader)
-    if (followed === 'seeded') {
-      this.swapped()
-    } else if (followed === 'unfollowable') {
+    if (this.records.follow(reader) === 'unfollowable') {
       // No commit is ever heard from such a reader: each read builds from it whole, as before the index.
       this.markAllFull()
     }
@@ -157,7 +157,6 @@ export class BotChatTreeIndex {
     const missed = this.records.missed(reader)
     if (missed) {
       this.records.seed(reader)
-      this.swapped()
       return missed
     }
     return botChatTreeStampsMissed(entry, reader, this.records) ? 'record' : null

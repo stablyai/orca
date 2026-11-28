@@ -76,6 +76,8 @@ export type BotChatTreeRebuildDeps = {
   kept: Map<string, BotChatTreeEntry>
   /** A bot whose entry is kept now, for its full checks. */
   track: (botId: string) => void
+  /** Follows the record store as it is now; true when it was opened anew since last followed. */
+  reopened?: () => boolean
 }
 
 export class BotChatTreeRebuilds {
@@ -259,10 +261,12 @@ export class BotChatTreeRebuilds {
       return entry
     }
     // Walk again from the records and inputs as they are now when a reset removed rows the walk may
-    // hold, the database swapped, or the base was invalidated meanwhile (a chat joined or left the home,
-    // the record store reopened): its readers must not get a base that already misses that.
+    // hold, the database swapped, the record store reopened (asked here, before keeping, not left to the
+    // next read), or the base was invalidated meanwhile (a chat joined or left the home): its readers
+    // must not get a base that already misses that.
+    const reopened = this.deps.reopened?.() ?? false
     const invalidated = entry.full && rebuild.attempt < INVALIDATED_REWALKS
-    if (rebuild.removed || this.deps.db() !== db || invalidated) {
+    if (rebuild.removed || this.deps.db() !== db || reopened || invalidated) {
       // That walk takes the bot's current inputs, newer than any ask queued behind this one.
       rebuild.queuedInputs = null
       return this.again(botId, invalidated ? rebuild.attempt + 1 : 0)
