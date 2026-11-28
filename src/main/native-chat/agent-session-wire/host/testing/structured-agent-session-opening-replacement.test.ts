@@ -222,8 +222,9 @@ it('another card’s attempt on the same child never releases S', async () => {
   const S2 = sent.value.clientMessageId
   expect(sent.value.submission.queuedMessageId).toBe(other)
   f.rig.dispatch.mockResolvedValueOnce(rejectedSend(agentSessionFailureFact('providerRejected')))
-  // The held card paused the queue; removing it lets Send Now's submission, the only one, run.
+  // The held card paused the queue: remove it, then resume, so Send Now's submission runs alone.
   expect(await f.rig.deleteQueued(first!)).toMatchObject({ ok: true })
+  expect(await f.rig.resume()).toMatchObject({ ok: true })
   await eventually(async () =>
     expect((await f.journal().reads.submission(S2))?.dispatchState).toBe('rejected')
   )
