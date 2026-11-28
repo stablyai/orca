@@ -35,11 +35,11 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function useAddProjectFlow(args: {
+export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
   /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running.
    *  `tag` is what `open` was given when that add started, so a late clone answers its own opener. */
-  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost, tag: unknown) => void
+  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost, tag: Tag | undefined) => void
   /** Back from the first sheet. */
   onExit: () => void
 }) {
@@ -52,7 +52,7 @@ export function useAddProjectFlow(args: {
   const [page, setPage] = useState<AddProjectPage | 'transition' | null>(null)
   const [start, setStart] = useState<AddProjectPage>('choose')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [tag, setTag] = useState<unknown>(undefined)
+  const [tag, setTag] = useState<Tag | undefined>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
   const host =
@@ -105,7 +105,7 @@ export function useAddProjectFlow(args: {
     }, PAGE_TRANSITION_MS)
   }
 
-  function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: unknown } = {}): void {
+  function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: Tag } = {}): void {
     setStart(way)
     setTag(options.tag)
     setAddError(null)
@@ -338,4 +338,4 @@ export function useAddProjectFlow(args: {
   }
 }
 
-export type AddProjectFlow = ReturnType<typeof useAddProjectFlow>
+export type AddProjectFlow<Tag = undefined> = ReturnType<typeof useAddProjectFlow<Tag>>

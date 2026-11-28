@@ -13,7 +13,13 @@ import { AddProjectChoices } from './AddProjectChoices'
 import { CloneRepositorySheet, NewRepositorySheet } from './AddProjectFormSheets'
 import type { AddProjectFlow } from './use-add-project-flow'
 
-export function AddProjectDrawers({ flow, visible }: { flow: AddProjectFlow; visible: boolean }) {
+export function AddProjectDrawers<Tag>({
+  flow,
+  visible
+}: {
+  flow: AddProjectFlow<Tag>
+  visible: boolean
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { page, host } = flow

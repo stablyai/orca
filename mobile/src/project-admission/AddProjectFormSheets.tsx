@@ -35,9 +35,9 @@ function useElapsed(startedAt: number | null): string {
   return startedAt === null ? '' : elapsedLabel(now - startedAt)
 }
 
-export function CloneRepositorySheet(props: {
+export function CloneRepositorySheet<Tag>(props: {
   visible: boolean
-  flow: AddProjectFlow
+  flow: AddProjectFlow<Tag>
   subtitle: string
 }) {
   const t = useMobileTranslation()
@@ -187,9 +187,9 @@ export function CloneRepositorySheet(props: {
   )
 }
 
-export function NewRepositorySheet(props: {
+export function NewRepositorySheet<Tag>(props: {
   visible: boolean
-  flow: AddProjectFlow
+  flow: AddProjectFlow<Tag>
   subtitle: string
 }) {
   const t = useMobileTranslation()
