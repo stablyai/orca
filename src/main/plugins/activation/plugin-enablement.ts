@@ -26,6 +26,7 @@ type PluginConsentInput = PluginConsentRequest & {
   store: Store
   pluginService: PluginService
   teamRequirementStillApplies?: (entry: PluginLockEntry) => boolean
+  approvalStillApplies?: () => boolean
 }
 
 /** Approval records current reviewed identity; declining disables future consent prompts. */
@@ -43,6 +44,9 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
     // Why: IPC and serve callers can bypass the renderer dialog, so main must
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
+    if (input.approvalStillApplies?.() === false) {
+      throw new Error(`plugin ${pluginKey} changed before update consent could be recorded`)
+    }
   }
   const required = input.teamRequirementStillApplies
   if (required) {

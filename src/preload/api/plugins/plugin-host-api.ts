@@ -46,6 +46,8 @@ import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-en
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
+import type { PluginSelfUpdateRequest } from '../../../shared/plugins/workers/plugin-host-api-self-update'
 
 export type PluginHostLogLine = {
   ts: number
@@ -153,6 +155,20 @@ export type PluginMarketplaceHostInstallPreview = {
   /** The release's repository claim, as an install records it: catalog metadata, not authorship. */
   authorRepository?: string
 }
+
+export type PluginUpdateReviewPreview = Pick<
+  PluginMarketplaceHostInstallPreview,
+  | 'pluginKey'
+  | 'source'
+  | 'resolvedCommit'
+  | 'manifest'
+  | 'official'
+  | 'managedByTeams'
+  | 'bundled'
+  | 'accessGrowth'
+  | 'repositoryMoved'
+> &
+  Partial<Pick<PluginMarketplaceHostInstallPreview, 'marketplaceName' | 'marketplaceCommit'>>
 
 export type PluginsApi = {
   list: () => Promise<PluginHostListEntry[]>
@@ -274,6 +290,11 @@ export type PluginsApi = {
   getAutoUpdateState: () => Promise<PluginAutoUpdateState>
   /** Held updates not yet told to the user, each returned once per version; never approves. */
   takeUpdateReviewNotices: () => Promise<PluginUpdateReviewNotice[]>
+  onGitUpdateReview?: (callback: (review: PluginGitUpdateReview) => void) => () => void
+  decideGitUpdateReview?: (args: {
+    reviewId: string
+    approve: boolean
+  }) => Promise<PluginSelfUpdateRequest | { status: 'cancelled' }>
   /** Public install counts by plugin key, display only; empty when unknown. Older hosts reject. */
   getInstallCounts: () => Promise<Record<string, number>>
   onInstallCountsChanged: (callback: () => void) => () => void

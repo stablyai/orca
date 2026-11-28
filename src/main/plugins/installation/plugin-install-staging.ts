@@ -25,7 +25,10 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { publishPluginInstall } from './plugin-install-publication'
+import {
+  PLUGIN_INSTALL_CANDIDATE_CHANGED,
+  publishPluginInstall
+} from './plugin-install-publication'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -151,6 +154,8 @@ export async function installStagedPluginTree(input: {
   /** Bytes approved at staging; refuse before copying if the source changed. */
   expectedContentHash?: string
   blockedPluginReason?: (pluginKey: string) => string | null
+  expectedContent?: { pluginKey: string; contentHash: string }
+  canReplace?: (previous: PluginLockEntry | undefined) => boolean
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
@@ -172,6 +177,13 @@ export async function installStagedPluginTree(input: {
     sourceInspection.contentHash !== input.expectedContentHash
   ) {
     return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
+  }
+  if (
+    input.expectedContent &&
+    (input.expectedContent.pluginKey !== sourceInspection.pluginKey ||
+      input.expectedContent.contentHash !== sourceInspection.contentHash)
+  ) {
+    return { ok: false, error: PLUGIN_INSTALL_CANDIDATE_CHANGED }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -299,7 +311,8 @@ export async function installStagedPluginTree(input: {
   }
   try {
     await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    const { pluginsDir, canReplace } = input
+    await publishPluginInstall({ pluginsDir, pluginDir, entry, canReplace })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }

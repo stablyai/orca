@@ -28,6 +28,8 @@ export type PluginHostMethodSpec<
   paramCapabilities?: Readonly<Record<string, PluginCapabilityKind>>
   /** Runs only on transient user activation in the calling frame, checked by the frame host. */
   userActivation?: true
+  /** This method runs only from an isolated desktop frame. */
+  desktopOnly?: true
   /** Mutations are audit-logged with actor `plugin:<id>`. */
   mutation: boolean
   /** Where plugin code may call it; any other surface gets `not_permitted`. */

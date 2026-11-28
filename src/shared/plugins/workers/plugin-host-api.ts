@@ -326,14 +326,15 @@ export function pluginHostMethodsFor(surface: PluginSurface, allowProposed = fal
   })
 }
 
-/** A frame's methods: user-gesture methods only where Orca can verify the gesture (a guest). */
+/** Isolated guests support desktop-only and user-gesture methods. */
 export function pluginFrameMethodsFor(
   surface: 'panel' | 'editor',
   isolatedGuest: boolean
 ): PluginHostMethodName[] {
-  return pluginHostMethodsFor(surface).filter(
-    (name) => isolatedGuest || PLUGIN_HOST_API[name].userActivation !== true
-  )
+  return pluginHostMethodsFor(surface).filter((name) => {
+    const entry = PLUGIN_HOST_API[name]
+    return isolatedGuest || (!entry.desktopOnly && !entry.userActivation)
+  })
 }
 
 /** The minor a frame reports: the newest method it is actually offered, so iframes stay at 0. */

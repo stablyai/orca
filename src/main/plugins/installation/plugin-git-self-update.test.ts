@@ -1,0 +1,220 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
+import { PluginService } from '../plugin-service'
+import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
+import { installStagedPluginTree } from './plugin-install-staging'
+import { readPluginLockfile } from './plugin-install-lockfile-store'
+import { PluginGitSelfUpdater } from './plugin-git-self-update'
+import { resolvePluginGitSource } from './plugin-git-ref-resolution'
+import { checkoutPluginGitSource } from './plugin-git-repository'
+
+vi.mock('./plugin-git-ref-resolution', { spy: true })
+vi.mock('./plugin-git-repository', { spy: true })
+
+const GIT_SOURCE = {
+  kind: 'git' as const,
+  url: 'https://example.com/samples/demo.git',
+  ref: 'main'
+}
+
+it('rejects a plugin-provided target or profile at the Host API boundary', async () => {
+  const caller = {
+    pluginId: 'samples.demo',
+    surface: 'panel' as const,
+    grantedCapabilities: [],
+    services: null
+  }
+  await expect(
+    executePluginHostCall({
+      ...caller,
+      method: 'plugin.checkForUpdate',
+      params: { url: 'https://example.com/samples/other.git' }
+    })
+  ).resolves.toMatchObject({ ok: false, code: 'invalid_params' })
+  await expect(
+    executePluginHostCall({
+      ...caller,
+      method: 'plugin.requestUpdate',
+      params: {
+        candidateId: '00000000-0000-4000-8000-000000000001',
+        pluginKey: 'samples.other',
+        profile: 'other'
+      }
+    })
+  ).resolves.toMatchObject({ ok: false, code: 'invalid_params' })
+})
+
+async function writePluginVersion(dir: string, version: string, grows = false): Promise<void> {
+  await writeFile(
+    join(dir, 'orca-plugin.json'),
+    JSON.stringify({
+      manifestVersion: 1,
+      id: 'demo',
+      publisher: 'samples',
+      name: 'Demo',
+      version,
+      pluginApi: 1,
+      engines: { orca: '>=1.0.0' },
+      contributes: { panels: [{ id: 'panel', entry: 'panel.html', title: 'Panel' }] },
+      capabilities: grows ? [{ kind: 'workspace:read' }] : []
+    })
+  )
+  await writeFile(join(dir, 'panel.html'), '<p>Demo</p>')
+}
+
+it('leaves the newer predecessor installed when publishing a stale Git update', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-update-cas-'))
+  try {
+    const pluginsDir = join(root, 'plugins')
+    const stagingDir = join(root, 'candidate')
+    await mkdir(stagingDir)
+    const install = async (version: string, expectedPreviousHash?: string) => {
+      await writePluginVersion(stagingDir, version)
+      return installStagedPluginTree({
+        pluginsDir,
+        stagingDir,
+        hostVersion: '1.4.281',
+        source: GIT_SOURCE,
+        resolvedCommit: '1'.repeat(40),
+        identity: { publisher: 'samples' },
+        canReplace: expectedPreviousHash
+          ? (previous) => previous?.contentHash === expectedPreviousHash
+          : undefined
+      })
+    }
+    const first = await install('1.0.0')
+    if (!first.ok) {
+      throw new Error(first.error)
+    }
+    expect((await install('3.0.0')).ok).toBe(true)
+    expect((await install('2.0.0', first.contentHash)).ok).toBe(false)
+    expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('3.0.0')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('binds a Git update to its owner and reviewed commit while access grows', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-update-review-'))
+  let service: PluginService | undefined
+  try {
+    const pluginsDir = join(root, 'plugins')
+    const stagingDir = join(root, 'candidate')
+    await mkdir(stagingDir)
+    await writePluginVersion(stagingDir, '1.0.0')
+    const installed = await installStagedPluginTree({
+      pluginsDir,
+      stagingDir,
+      hostVersion: '1.4.281',
+      source: GIT_SOURCE,
+      resolvedCommit: '1'.repeat(40),
+      identity: { publisher: 'samples' }
+    })
+    if (!installed.ok) {
+      throw new Error(installed.error)
+    }
+    const consents = { 'samples.demo': installed.consentFingerprint }
+    const plugins = (service = new PluginService({
+      userDataPath: root,
+      hostVersion: '1.4.281',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => consents,
+      getDevPluginPaths: () => []
+    }))
+    await plugins.refresh()
+    const updater = new PluginGitSelfUpdater({
+      service: plugins,
+      isCurrentWindow: (id) => id === 1,
+      approve: async (_key, fingerprint, stillApplies) => {
+        if (!stillApplies()) {
+          throw new Error('approval no longer applies')
+        }
+        consents['samples.demo'] = fingerprint
+      }
+    })
+    let head = '2'.repeat(40)
+    let version = '1.0.0+build.2'
+    vi.mocked(resolvePluginGitSource).mockImplementation(async ({ url, ref }) => ({
+      ok: true,
+      kind: 'branch',
+      url,
+      ref,
+      commit: head
+    }))
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ ref, destination }) => {
+      await writePluginVersion(destination, version, true)
+      return ref
+    })
+
+    expect(await updater.check('samples.demo', 1)).toEqual({
+      status: 'up-to-date',
+      currentVersion: '1.0.0'
+    })
+    version = '2.0.0'
+    const candidate = await updater.check('samples.demo', 1)
+    if (candidate.status !== 'available') {
+      throw new Error(`expected an update, got ${candidate.status}`)
+    }
+    const reviews: PluginGitUpdateReview[] = []
+    const review = (payload: PluginGitUpdateReview): void => {
+      reviews.push(payload)
+    }
+    expect(await updater.request('samples.other', 1, candidate.candidateId, review)).toEqual({
+      status: 'changed'
+    })
+    expect(await updater.request('samples.demo', 2, candidate.candidateId, review)).toEqual({
+      status: 'changed'
+    })
+    expect(await updater.request('samples.demo', 1, candidate.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(await updater.request('samples.demo', 1, candidate.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(new Set(reviews.map(({ reviewId }) => reviewId)).size).toBe(1)
+    expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('1.0.0')
+    expect(await updater.decide(2, reviews[0]!.reviewId, true)).toEqual({ status: 'changed' })
+
+    head = '3'.repeat(40)
+    version = '3.0.0'
+    expect(await updater.decide(1, reviews[0]!.reviewId, true)).toEqual({ status: 'changed' })
+    expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('1.0.0')
+    expect(consents['samples.demo']).toBe(installed.consentFingerprint)
+
+    const current = await updater.check('samples.demo', 1)
+    if (current.status !== 'available') {
+      throw new Error(`expected another update, got ${current.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, current.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(await updater.decide(1, reviews.at(-1)!.reviewId, true)).toEqual({
+      status: 'updated',
+      version: '3.0.0'
+    })
+    expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('3.0.0')
+
+    head = '4'.repeat(40)
+    version = '3.1.0'
+    const checking = updater.check('samples.demo', 1)
+    expect(await updater.check('samples.demo', 1)).toEqual({ status: 'busy' })
+    const sameAccess = await checking
+    if (sameAccess.status !== 'available') {
+      throw new Error(`expected a same-access update, got ${sameAccess.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, sameAccess.candidateId, review)).toEqual({
+      status: 'updated',
+      version: '3.1.0'
+    })
+    expect(reviews).toHaveLength(3)
+    expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('3.1.0')
+  } finally {
+    await service?.dispose()
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
+  }
+})

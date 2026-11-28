@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginManifestWithPublisher } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
@@ -27,7 +28,9 @@ export type StagedPluginInstall = {
   resolvedCommit: string | null
   vmRecipeIdentities: PluginVmRecipeIdentities
   /** Publishes exactly the staged bytes. */
-  install: () => Promise<PluginInstallResult>
+  install: (
+    canReplace?: (previous: PluginLockEntry | undefined) => boolean
+  ) => Promise<PluginInstallResult>
   dispose: () => Promise<void>
 }
 
@@ -92,7 +95,7 @@ export async function stagePluginGitInstall(input: {
     return {
       ...staged,
       resolvedCommit,
-      install: () =>
+      install: (canReplace) =>
         serializePluginMutation(input.pluginsDir, () =>
           installStagedPluginTree({
             pluginsDir: input.pluginsDir,
@@ -101,6 +104,8 @@ export async function stagePluginGitInstall(input: {
             source: { kind: 'git', url: input.url, ref: input.ref },
             resolvedCommit,
             identity: { publisher },
+            expectedContent: staged,
+            canReplace,
             blockedPluginReason: input.blockedPluginReason
           })
         ),

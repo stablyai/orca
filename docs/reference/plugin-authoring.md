@@ -125,6 +125,21 @@ A closed page gets no notice, so save as you go. Do not rely on `document.visibi
 them and keep running at full speed. Keep its polling, animation and other background work light. It
 also holds its memory the whole time it is hidden.
 
+#### Git plugin updates
+
+An installed Git plugin can show an update action in its desktop panel when
+`orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.
+The host checks the panel's own install and Git source. When
+`await orca.host.call('plugin.checkForUpdate')` returns `status: 'available'`, display its
+`version` and keep its `candidateId`. Pass `{ candidateId }` to
+`orca.host.call('plugin.requestUpdate', { candidateId })` directly from the user's button press
+(`onPress` in a components panel).
+
+`updated` means that version was installed. `review-required` means Orca opened its own review
+and the old version stays active while the user decides. On `changed`, clear the candidate and
+offer to check again. `busy` means an operation is already in progress. After a successful update,
+Orca may replace the panel before its JavaScript receives the result.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,
