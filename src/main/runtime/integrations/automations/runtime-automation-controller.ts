@@ -47,6 +47,7 @@ import {
   botAutomationTarget,
   requireCreatableAutomationBot,
   assertThreadReplies,
+  eventThreadAsk,
   resolveRuntimeAutomationTarget,
   type BotChatLookup,
   type RuntimeAutomationTargetResolvers
@@ -148,7 +149,7 @@ export class RuntimeAutomationController {
     }
     const createAutomation = store.createAutomation.bind(store)
     const bot = requireCreatableAutomationBot(store, input, this.webhooks)
-    assertThreadReplies(this.takesThreadReplies, input.bot)
+    assertThreadReplies(this.takesThreadReplies, eventThreadAsk(input.bot, input.bot, input.on))
     const target = bot
       ? botAutomationTarget(bot)
       : await resolveRuntimeAutomationTarget(this.resolvers, input)
@@ -218,7 +219,11 @@ export class RuntimeAutomationController {
     if (current.bot ? targetChanged : botChanged) {
       throw new Error('An automation cannot move between a bot and a project.')
     }
-    assertThreadReplies(this.takesThreadReplies, updates.bot, current)
+    assertThreadReplies(
+      this.takesThreadReplies,
+      eventThreadAsk(updates.bot, current.bot, updates.on ?? current.on),
+      current
+    )
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
     }

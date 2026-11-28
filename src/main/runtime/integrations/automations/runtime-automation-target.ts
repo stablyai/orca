@@ -174,6 +174,16 @@ export function assertBotHearsEventTriggers(
   }
 }
 
+/** The target whose thread results need the cloud to bind an event's thread: none for an
+ *  automation a Slack thread's turn made with no events, which answers through that thread's chat. */
+export function eventThreadAsk(
+  next: AutomationBotTarget | undefined,
+  saved: Pick<AutomationBotTarget, 'originThread'> | undefined,
+  on: readonly unknown[] | undefined
+): AutomationBotTarget | undefined {
+  return saved?.originThread && !on?.length ? undefined : next
+}
+
 /** A rule an older cloud reads without its thread would lose every final post, so it is never saved. */
 export function assertThreadReplies(
   takesThreadReplies: () => boolean,

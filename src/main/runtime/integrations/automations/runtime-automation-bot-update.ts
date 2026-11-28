@@ -18,7 +18,10 @@ import type {
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { Bot } from '../../../../shared/bot-types'
-import { routeToOriginThread } from '../../../automations/bot-automation-origin-thread'
+import {
+  routeToOriginThread,
+  type OriginRouteOptions
+} from '../../../automations/bot-automation-origin-thread'
 import {
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
@@ -50,7 +53,12 @@ export async function botAutomationCreateRules(
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
     : {}
   const on = placed.on ?? rules
-  return { on, bot: await inOriginThread(lookups, bot, placed.bot ?? inChat, Boolean(on?.length)) }
+  const routed = await inOriginThread(lookups, bot, placed.bot ?? inChat, {
+    hasEvents: Boolean(on?.length),
+    once: Boolean(input.once),
+    trustedRef: !suppliedRef(input.bot?.resultsTo)
+  })
+  return { on, bot: routed }
 }
 
 /** A target made answering a thread, routed to answer there; its places must already be refs. */
@@ -58,15 +66,41 @@ async function inOriginThread(
   lookups: Pick<BotAutomationLookups, 'botChat'>,
   bot: Bot | null | undefined,
   target: AutomationBotTarget | undefined,
-  hasEvents: boolean
+  options: OriginRouteOptions
 ): Promise<AutomationBotTarget | undefined> {
-  const thread = target?.originThread
-  if (!target || !thread || !bot || hasEvents) {
+  if (!target?.originThread || !bot) {
     return target
   }
-  // Its title, for the chat it then continues; a chat that is gone fails at its run as on main.
-  const originChat = await lookups.botChat(bot, thread.sessionId)
-  return routeToOriginThread(target, { hasEvents, originChat })
+  const routed = routeToOriginThread(target, options)
+  // The chat it continues is looked up for its title only when it lands there untitled.
+  const chat = routed.chat
+  if (!chat || chat.title || chat.sessionId !== target.originThread.sessionId) {
+    return routed
+  }
+  const found = await lookups.botChat(bot, chat.sessionId)
+  return found?.title ? { ...routed, chat: { ...chat, title: found.title } } : routed
+}
+
+/** A channel ref the caller sent with its place: the host never takes it for the thread's own. */
+function suppliedRef(resultsTo: AutomationBotTarget['resultsTo'] | undefined): string | undefined {
+  return typeof resultsTo === 'object' ? resultsTo.ref : undefined
+}
+
+/** Whether an edit's target asks for what was saved: the same runs-in, chat and place by its value
+ *  (a ref or name the host filled in later, such as the hello pass, is no new choice). */
+function sameChoice(next: AutomationBotTarget, saved: AutomationBotTarget): boolean {
+  const place = (target: AutomationBotTarget) =>
+    typeof target.resultsTo === 'object'
+      ? 'channel' in target.resultsTo
+        ? `channel:${target.resultsTo.channel}`
+        : `linear:${target.resultsTo.linearIssue}`
+      : target.resultsTo
+  return (
+    next.runsIn === saved.runsIn &&
+    next.chat?.sessionId === saved.chat?.sessionId &&
+    place(next) === place(saved) &&
+    Boolean(next.agentSetup) === Boolean(saved.agentSetup)
+  )
 }
 
 export async function patchBotAutomationUpdate(
@@ -88,6 +122,7 @@ export async function patchBotAutomationUpdate(
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
   assertNoBotOwnedSettings(updates, agent)
+  const askedRef = suppliedRef(patch.bot?.resultsTo)
   patch.bot &&= withOriginThread(
     await withCheckedBotChat(patch.bot, bot, lookups.botChat, current.bot),
     current.bot
@@ -105,13 +140,24 @@ export async function patchBotAutomationUpdate(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
   )
-  // An edit of where it runs or answers is routed as on create.
-  patch.bot &&= await inOriginThread(
-    lookups,
-    bot,
-    patch.bot,
-    Boolean((patch.on ?? current.on)?.length)
-  )
+  // An edit of where it runs or answers, or of whether events start it, is routed as on create; one
+  // that asks for what was saved (a rename, or refs the host filled in) leaves its route alone.
+  const hasEvents = Boolean((patch.on ?? current.on)?.length)
+  const eventsChanged = patch.on !== undefined && hasEvents !== Boolean(current.on?.length)
+  const options = {
+    hasEvents,
+    once: Boolean(patch.once ?? current.once),
+    // A ref the caller sent counts only when it is the one this host saved.
+    trustedRef: askedRef === undefined || askedRef === suppliedRef(current.bot.resultsTo)
+  }
+  const edited = patch.bot && !sameChoice(patch.bot, current.bot) ? patch.bot : undefined
+  const target = edited ?? (eventsChanged ? (patch.bot ?? current.bot) : undefined)
+  if (target) {
+    const routed = await inOriginThread(lookups, bot, target, options)
+    if (patch.bot || JSON.stringify(routed) !== JSON.stringify(current.bot)) {
+      patch.bot = routed
+    }
+  }
 }
 
 /** Clients can't send the thread an automation was made in, so an edit keeps the saved one. */

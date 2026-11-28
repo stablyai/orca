@@ -238,7 +238,8 @@ export async function getBotTargetFlags(
   const asked = parseResultsTo(getOptionalStringFlag(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked === 'thread' && !bot.threadReplies) {
+  // Without events the host decides: a thread's own automation answers there by its chat.
+  if (asked === 'thread' && !bot.threadReplies && on?.length) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
   const resultsTo =

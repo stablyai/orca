@@ -23,14 +23,19 @@ export function namesThreadChannel(
   return teamId === origin.teamId && channelId === origin.channelId
 }
 
-/** Results the caller sent somewhere else by name: they go there, not to the thread. */
-function sentElsewhere(target: AutomationBotTarget, thread: AutomationOriginThread): boolean {
+/** Results the caller sent somewhere else by name: they go there, not to the thread. A channel
+ *  counts as the thread's own only by a ref this host resolved or saved (trustedRef). */
+function sentElsewhere(
+  target: AutomationBotTarget,
+  thread: AutomationOriginThread,
+  trustedRef: boolean
+): boolean {
   const { resultsTo } = target
   if (resultsTo === 'none') {
     return true
   }
   if (typeof resultsTo === 'object') {
-    return 'linearIssue' in resultsTo || !namesThreadChannel(resultsTo, thread)
+    return 'linearIssue' in resultsTo || !trustedRef || !namesThreadChannel(resultsTo, thread)
   }
   return resultsTo === 'chat' && otherChat(target, thread)
 }
@@ -44,30 +49,64 @@ function otherChat(target: AutomationBotTarget, thread: AutomationOriginThread):
   )
 }
 
+/** It continues the thread's own chat and answers the thread there. */
+function answersInThreadChat(target: AutomationBotTarget, thread: AutomationOriginThread): boolean {
+  return (
+    target.runsIn === 'chat' &&
+    target.chat?.sessionId === thread.sessionId &&
+    target.chat.toConversation === true
+  )
+}
+
+/** The same target without the thread answer its chat would give. */
+function withoutThreadAnswer(target: AutomationBotTarget): AutomationBotTarget {
+  if (!target.chat?.toConversation) {
+    return target
+  }
+  const { toConversation: _dropped, ...chat } = target.chat
+  return { ...target, chat }
+}
+
+export type OriginRouteOptions = {
+  hasEvents: boolean
+  /** A wait; with events it keeps the thread answer main gives a wait made in a thread. */
+  once: boolean
+  /** Its channel ref is one this host resolved or saved, not one the caller supplied. */
+  trustedRef: boolean
+}
+
 /**
- * Where an automation with no events, made answering a thread, runs and answers. Unless its results
- * go to another place by name, it runs in the chat that made it, whose answer is the thread's reply
- * and where `bot reply` posts mid-run. One that can't run there (its own agent, or another chat
- * chosen by id) keeps its results in Orca rather than post beside the thread in its channel.
+ * Where an automation made answering a Slack thread runs and answers. With no events, and unless its
+ * results go to another place by name, it runs in the chat that made it, whose answer is the
+ * thread's reply and where `bot reply` posts mid-run. Results named elsewhere go only there; one
+ * that can't run in that chat (its own agent, or another chat chosen by id) keeps its results in
+ * Orca rather than post beside the thread. Once events start it, it is left as main would make it.
  */
 export function routeToOriginThread(
   target: AutomationBotTarget,
-  options: { hasEvents: boolean; originChat?: { title: string | null } | null }
+  { hasEvents, once, trustedRef }: OriginRouteOptions
 ): AutomationBotTarget {
   const thread = target.originThread
-  if (!thread || options.hasEvents || sentElsewhere(target, thread)) {
+  if (!thread) {
     return target
   }
-  if (target.agentSetup || otherChat(target, thread)) {
-    return { ...target, resultsTo: 'chat' }
+  if (hasEvents) {
+    return once ? target : withoutThreadAnswer(target)
   }
-  const title = options.originChat?.title ?? target.chat?.title
+  if (sentElsewhere(target, thread, trustedRef)) {
+    return answersInThreadChat(target, thread) ? withoutThreadAnswer(target) : target
+  }
+  if (target.agentSetup || otherChat(target, thread)) {
+    return { ...withoutThreadAnswer(target), resultsTo: 'chat' }
+  }
   return {
     ...target,
     runsIn: 'chat',
     chat: {
       sessionId: thread.sessionId,
-      ...(title ? { title } : {}),
+      ...(target.chat?.sessionId === thread.sessionId && target.chat.title
+        ? { title: target.chat.title }
+        : {}),
       homeIfGone: true,
       toConversation: true
     },
@@ -78,7 +117,11 @@ export function routeToOriginThread(
 /** Which of its flags the caller gave: only those can have been overridden. */
 export type GivenFlags = { runsIn: boolean; resultsTo: boolean }
 
-/** The create or edit output's note when the thread changed a choice the caller gave; null otherwise. */
+/**
+ * The create or edit output's note when the thread changed a choice the caller gave; null
+ * otherwise. It compares what was asked with what was saved, so a place saved as asked (a Linear
+ * issue, another channel, an event's thread) never reads as overridden.
+ */
 export function originThreadNote(
   asked: AutomationBotTarget,
   saved: AutomationBotTarget | undefined,
@@ -89,30 +132,24 @@ export function originThreadNote(
     return null
   }
   const where = originThreadText(thread)
-  const inThread = saved.runsIn === 'chat' && saved.chat?.toConversation === true
-  if (!inThread) {
+  const askedPlace = typeof asked.resultsTo === 'object' || asked.resultsTo === 'thread'
+  const placeOverridden = given.resultsTo && askedPlace && saved.resultsTo === 'chat'
+  if (!answersInThreadChat(saved, thread)) {
     // It can't answer there; say so when results asked for the thread or its channel.
-    const askedThread =
-      given.resultsTo &&
-      (asked.resultsTo === 'thread' ||
-        (typeof asked.resultsTo === 'object' && saved.resultsTo === 'chat'))
-    return askedThread
+    return placeOverridden && (saved.agentSetup || otherChat(saved, thread))
       ? `Made while answering ${where}, but it ${saved.agentSetup ? 'runs on another agent' : 'runs in another chat'}, so its results stay in Orca instead of replying in that thread. To answer there, leave out ${saved.agentSetup ? '--agent' : '--runs-in'}.`
       : null
   }
   const runsInChanged =
     asked.runsIn !== saved.runsIn || asked.chat?.sessionId !== saved.chat?.sessionId
-  const namedChannel = typeof asked.resultsTo === 'object'
+  const namedChannel = placeOverridden && typeof asked.resultsTo === 'object'
   const flags = [
     ...(given.runsIn && runsInChanged ? ['--runs-in'] : []),
-    ...(given.resultsTo && (namedChannel || (asked.resultsTo === 'chat' && runsInChanged))
-      ? ['--results-to']
-      : [])
+    ...(namedChannel ? ['--results-to'] : [])
   ]
   if (flags.length === 0) {
     return null
   }
-  const why =
-    given.resultsTo && namedChannel ? " (--results-to named this thread's own channel)" : ''
+  const why = namedChannel ? " (--results-to named this thread's own channel)" : ''
   return `Made while answering ${where}, so it runs in this chat and replies there: this overrode ${flags.join(' and ')}${why}. To post in a different channel instead, name that channel with --results-to channel:<channel>.`
 }

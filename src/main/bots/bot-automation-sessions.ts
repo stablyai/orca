@@ -103,14 +103,14 @@ export function botAutomationSessions(
         fingerprint: agentSessionSendBodyFingerprint(sessionId, botMessageBody(text))
       }
     },
-    sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
+    sendToBotChat: async (bot, chatId, text, run, homeIfGone, homeText) => {
       if (isBotGroupMemberSession(chatId)) {
         return deps.sendToGroupRoom(bot, chatId, text, run)
       }
       const chat = await deps.chatTakingMail(bot, chatId)
       if (!chat && homeIfGone) {
         return chatThatTookIt(
-          await deps.chats.sendToChat(bot.id, text, undefined, withoutConversation(run))
+          await deps.chats.sendToChat(bot.id, homeText ?? text, undefined, withoutConversation(run))
         )
       }
       if (!chat) {

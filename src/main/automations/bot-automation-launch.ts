@@ -44,13 +44,14 @@ export type BotAutomationSessions = {
     }
   ): Promise<BotRunSend>
   /** One of the bot's chats by its id from `orca bot chats`; when it is gone, the bot's Chat with
-   *  `homeIfGone`, else refused. */
+   *  `homeIfGone` (sent `homeText` when given, the message as that Chat takes it), else refused. */
   sendToBotChat(
     bot: Bot,
     chatId: string,
     text: string,
     run?: BotRunFields,
-    homeIfGone?: boolean
+    homeIfGone?: boolean,
+    homeText?: string
   ): Promise<BotRunSend>
   /** A chat of the bot's by its session, behind its running turn. */
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
@@ -179,9 +180,15 @@ export function createBotAutomationDispatcher(
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     // Its last line says where its final message goes, so the bot writes it for there.
-    const text = automation.bot
-      ? [prompt, '', `[Orca: ${automationResultsSentence(automation.bot, run.trigger)}]`].join('\n')
-      : prompt
+    // Its last line says where its final message goes, so the bot writes it for there; a chat that
+    // is gone when the run starts sends it to the bot's Chat, whose line says so instead.
+    const resultsLine = (target: NonNullable<Automation['bot']>) =>
+      [prompt, '', `[Orca: ${automationResultsSentence(target, run.trigger)}]`].join('\n')
+    const text = automation.bot ? resultsLine(automation.bot) : prompt
+    const homeText =
+      automation.bot?.chat?.homeIfGone === true
+        ? resultsLine({ ...automation.bot, chat: undefined })
+        : undefined
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const fields: BotRunFields = {
       memorySource: automationRunMemoryLabel(automation.name, run.event),
@@ -212,7 +219,8 @@ export function createBotAutomationDispatcher(
                 destination.chatId,
                 text,
                 fields,
-                automation.bot?.chat?.homeIfGone
+                automation.bot?.chat?.homeIfGone,
+                homeText
               )
             : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, text, fields)
