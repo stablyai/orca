@@ -45,5 +45,6 @@ export function middleClipName(name: string, max = 28): string {
 const styles = StyleSheet.create({
   frame: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
   head: { flexShrink: 1 },
-  tail: { flexShrink: 0, maxWidth: '70%' }
+  // At most MAX_TAIL characters by the split, so it never needs to shrink.
+  tail: { flexShrink: 0 }
 })
