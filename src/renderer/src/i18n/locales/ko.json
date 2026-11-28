@@ -14587,10 +14587,12 @@
             "2f4483d6c4": "이 필터와 일치하는 파일이 없습니다"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "붙여넣기",
             "3b5e2dcb8d": "새 폴더",
             "21fe46ed36": "새 파일"
           },
           "FileExplorerRow": {
+            "paste": "붙여넣기",
             "addc01145f": "삭제",
             "fc747429bf": "이름 바꾸기",
             "0df0e5abac": "폴더에서 찾기",
@@ -26626,6 +26628,7 @@
       "fileExplorerCopyPath": "파일 경로 복사",
       "fileExplorerCopyRelativePath": "파일 상대 경로 복사",
       "fileExplorerDelete": "파일 삭제",
+      "fileExplorerPaste": "파일 탐색기에 붙여넣기",
       "fileExplorerToggleDotfiles": "도트 파일 표시/숨기기",
       "terminalCopySelection": "터미널 선택 영역 복사",
       "terminalSelectAll": "터미널 텍스트 모두 선택",

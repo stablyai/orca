@@ -15750,10 +15750,12 @@
             "2f4483d6c4": "Нет файлов, соответствующих фильтру"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Вставить",
             "3b5e2dcb8d": "Новая папка",
             "21fe46ed36": "Новый файл"
           },
           "FileExplorerRow": {
+            "paste": "Вставить",
             "addc01145f": "Удалить",
             "fc747429bf": "Переименовать",
             "0df0e5abac": "Найти в папке",
@@ -27557,6 +27559,7 @@
       "fileExplorerCopyPath": "Скопировать путь к файлу",
       "fileExplorerCopyRelativePath": "Скопировать относительный путь к файлу",
       "fileExplorerDelete": "Удалить файл",
+      "fileExplorerPaste": "Вставить в проводник",
       "fileExplorerToggleDotfiles": "Переключить показ скрытых файлов",
       "fileExplorerRedo": "Повторить операцию с файлом",
       "fileExplorerUndo": "Отменить операцию с файлом",
