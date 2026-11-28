@@ -36,7 +36,6 @@ export type ConfigLocations = {
   hostWorktreePath: string
   gitDir: string
   commonDir: string
-  candidates: string[]
 }
 
 export function configFileKey(filePath: string): string {
@@ -240,8 +239,7 @@ export function buildConfigCandidates(
 
 export async function resolveConfigLocations(
   worktreePath: string,
-  options: GitRuntimeOptions,
-  discoveredSystemFiles: Iterable<string>
+  options: GitRuntimeOptions
 ): Promise<ConfigLocations | null> {
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostWorktreePath) {
@@ -259,8 +257,7 @@ export async function resolveConfigLocations(
   return {
     hostWorktreePath,
     gitDir,
-    commonDir,
-    candidates: buildConfigCandidates(hostWorktreePath, gitDir, commonDir, discoveredSystemFiles)
+    commonDir
   }
 }
 

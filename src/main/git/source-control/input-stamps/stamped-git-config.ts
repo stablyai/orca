@@ -144,27 +144,25 @@ async function readConfig(
   options: GitRuntimeOptions,
   cached: CachedConfig | undefined
 ): Promise<StampedGitConfig | null> {
-  const resolved = await resolveConfigLocations(
-    worktreePath,
-    options,
-    discoveredSystemConfigFiles.values()
-  )
-  if (!resolved) {
+  const locations = await resolveConfigLocations(worktreePath, options)
+  if (!locations) {
     return null
   }
-  let locations = resolved
   const worktreeConfigPath = path.join(locations.gitDir, 'config.worktree')
   const allowRepoSharing = !hasRelativeConfigEnvOverride()
   const repoKey = repoConfigCacheKey(locations.commonDir)
   if (allowRepoSharing) {
-    const reused = await tryReuseSharedRepoConfig(
-      worktreePath,
-      locations,
-      repoKey,
-      worktreeConfigPath
-    )
-    if (reused) {
-      return reused
+    // Only await reuse when a shared entry exists so cold-start callers register sharedRepoReads without yielding.
+    if (cachedRepoConfigs.has(repoKey)) {
+      const reused = await tryReuseSharedRepoConfig(
+        worktreePath,
+        locations,
+        repoKey,
+        worktreeConfigPath
+      )
+      if (reused) {
+        return reused
+      }
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const inFlightRepoRead = sharedRepoReads.get(repoKey)
@@ -172,24 +170,16 @@ async function readConfig(
         break
       }
       await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
-      const reusedAfterInFlight = await tryReuseSharedRepoConfig(
-        worktreePath,
-        locations,
-        repoKey,
-        worktreeConfigPath
-      )
-      if (reusedAfterInFlight) {
-        return reusedAfterInFlight
-      }
-      // Refresh synchronously so newly discovered system configs are stamped without yielding to another waiter.
-      locations = {
-        ...locations,
-        candidates: buildConfigCandidates(
-          locations.hostWorktreePath,
-          locations.gitDir,
-          locations.commonDir,
-          discoveredSystemConfigFiles.values()
+      if (cachedRepoConfigs.has(repoKey)) {
+        const reusedAfterInFlight = await tryReuseSharedRepoConfig(
+          worktreePath,
+          locations,
+          repoKey,
+          worktreeConfigPath
         )
+        if (reusedAfterInFlight) {
+          return reusedAfterInFlight
+        }
       }
     }
   }
@@ -222,8 +212,15 @@ async function readUncachedConfig(
   worktreeConfigPath: string,
   allowRepoSharing: boolean
 ): Promise<StampedGitConfig | null> {
+  // Build candidates synchronously at read time so system configs discovered during prior awaits are always stamped.
+  const candidates = buildConfigCandidates(
+    locations.hostWorktreePath,
+    locations.gitDir,
+    locations.commonDir,
+    discoveredSystemConfigFiles.values()
+  )
   // Stamp before reading, including inputs the last read named, so an edit during the read invalidates.
-  const stampedFiles = dedupeConfigFiles([...locations.candidates, ...(cached?.config.files ?? [])])
+  const stampedFiles = dedupeConfigFiles([...candidates, ...(cached?.config.files ?? [])])
   const worktreeConfigKey = configFileKey(worktreeConfigPath)
   const sharedStampedFiles = stampedFiles.filter(
     (file) => configFileKey(file) !== worktreeConfigKey
@@ -258,7 +255,7 @@ async function readUncachedConfig(
     hasNonFileOrigin
   } = parseStampedGitConfigList(stdout, locations)
   if (!process.env.GIT_CONFIG_NOSYSTEM && !process.env.GIT_CONFIG_SYSTEM) {
-    const candidateKeys = new Set(locations.candidates.map(configFileKey))
+    const candidateKeys = new Set(candidates.map(configFileKey))
     for (const originFile of originFiles) {
       const originKey = configFileKey(originFile)
       if (
