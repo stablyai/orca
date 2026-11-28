@@ -113,13 +113,21 @@ it('vibe sidecar enriches without reparse, and its parser already applied it', (
   expect(sidecarAppliedByParser(c)).toBe(true)
 })
 
-it('converges a short directory id to the full session id from meta.json and rebuilds the resume command', async () => {
+it('converges a short directory id to the full session id from meta.json, through the cache reuse path', async () => {
   const sessionDir = join(dir, 'session_20260101_120000_abcd1234')
   await writeMeta(sessionDir, JSON.stringify({ session_id: 'full-uuid-9' }))
-  const before = fold({ sessionId: 'abcd1234', resumeCommand: 'vibe --resume abcd1234' })
-  const result = await enrichSessionFromSidecar(candidate(sessionDir), before, 'linux')
-  expect(result.session?.sessionId).toBe('full-uuid-9')
-  expect(result.session?.resumeCommand).toContain('full-uuid-9')
+  const before = fold({
+    sessionId: 'abcd1234',
+    id: 'local:mistral-vibe:abcd1234:messages.jsonl',
+    resumeCommand: 'vibe --resume abcd1234'
+  })
+  const enriched = await enrichSessionFromSidecar(candidate(sessionDir), before, 'linux')
+  // parseCachedInLane stores reuseUnchangedSidecarSession(entry.session, enriched.session).
+  const stored = reuseUnchangedSidecarSession(before, enriched.session)
+  expect(stored?.sessionId).toBe('full-uuid-9')
+  // The id embeds the session id and the full transcript path, as the accumulator builds it.
+  expect(stored?.id).toBe(`local:mistral-vibe:full-uuid-9:${before.filePath}`)
+  expect(stored?.resumeCommand).toContain('full-uuid-9')
 })
 
 it('propagates scan cancellation instead of recording a refused sidecar', async () => {
@@ -136,11 +144,18 @@ it('reuseUnchangedSidecarSession keeps identity when only enriched fields match,
   const before = fold()
   const same = { ...fold() }
   expect(reuseUnchangedSidecarSession(before, same)).toBe(before)
-  const renamed = fold({ title: 'Renamed', resumeCommand: 'vibe --resume full-1 --cwd /repo' })
+  const renamed = fold({
+    sessionId: 'full-2',
+    id: 'local:mistral-vibe:full-2:messages.jsonl',
+    title: 'Renamed',
+    resumeCommand: 'vibe --resume full-2 --cwd /repo'
+  })
   const merged = reuseUnchangedSidecarSession(before, renamed)
   expect(merged).not.toBe(before)
+  expect(merged?.sessionId).toBe('full-2')
+  expect(merged?.id).toBe('local:mistral-vibe:full-2:messages.jsonl')
   expect(merged?.title).toBe('Renamed')
-  expect(merged?.resumeCommand).toBe('vibe --resume full-1 --cwd /repo')
+  expect(merged?.resumeCommand).toBe('vibe --resume full-2 --cwd /repo')
   // Fields the sidecar does not carry stay from the previous fold.
   expect(merged?.messageCount).toBe(before.messageCount)
   expect(reuseUnchangedSidecarSession(before, null)).toBeNull()

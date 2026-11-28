@@ -200,6 +200,18 @@ describe('withAcpSessionOpen', () => {
     await expect(promise).rejects.toThrow('stop')
   })
 
+  it('bounds a hung undo by the open timeout instead of hanging the returned promise', async () => {
+    const launch = {
+      aroundSessionOpen: async () => async () => {
+        await new Promise<void>(() => {})
+      }
+    }
+    // The open itself succeeds at once; only the undo hangs.
+    await expect(
+      withAcpSessionOpen(launch, dir, () => Promise.resolve('opened'), { timeoutMs: 100 })
+    ).resolves.toBe('opened')
+  })
+
   it('releases what the open placed when the signal aborts a hung open', async () => {
     const controller = new AbortController()
     const launch = await launchFor('rules')

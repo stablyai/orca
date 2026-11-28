@@ -2,10 +2,10 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { ACP_SESSION_OPEN_TIMEOUT_MS, type AcpInstructionsDelivery } from './acp-instructions'
 import {
-  VIBE_AGENT_NAME,
   removeFolderContextFileResolved,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
+import { VIBE_AGENT_NAME } from './acp-folder-context-file-vibe'
 import { acquireFolderContextSlotChainResolved } from './acp-folder-context-slots'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -70,7 +70,10 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
               )
               .catch(() => undefined),
             AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
-          ).finally(release)
+          )
+            .finally(release)
+            // The bound firing rejects this chain and nobody awaits it; swallow it here.
+            .catch(() => undefined)
         }
         throw error
       }
@@ -79,7 +82,9 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
           // The undo never races the caller's signal — after an abort it must still run — but it
           // is bounded on its own, so a hung fs call cannot wedge the shared slot chain forever.
           // It removes only this open's block, so a pass that outlives the bound cannot strip a
-          // block a later open placed after the slots freed.
+          // block a later open placed after the slots freed — unless that later open placed the
+          // same text, which makes the blocks byte-identical; vibe reads AGENTS.md only at open,
+          // so the later chat is unaffected either way.
           if (
             text &&
             !(await waitForPromiseWithSignal(

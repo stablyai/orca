@@ -102,9 +102,12 @@ export async function withAcpSessionOpen<T>(
   } catch (error) {
     return rethrow(error)
   } finally {
-    await undo?.().catch((error: unknown) => {
-      console.warn('[acp] removing what a session open placed failed', error)
-    })
+    // A failed undo never fails the open; a hung one is bounded like the open itself.
+    if (undo) {
+      await waitForPromiseWithSignal(undo(), AbortSignal.timeout(timeoutMs)).catch((error) => {
+        console.warn('[acp] removing what a session open placed failed', error)
+      })
+    }
   }
 }
 

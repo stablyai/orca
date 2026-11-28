@@ -263,6 +263,22 @@ it('a targeted removal that outlives its caller leaves a later chat’s block al
   expect(await readFile(path, 'utf8')).toBe(content)
 })
 
+it('a targeted removal still matches the placed block after a CRLF save', async () => {
+  const path = join(dir, 'AGENTS.md')
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  // An editor or git saved the whole file with CRLF line endings meanwhile; the header prefix
+  // no longer matches byte-for-byte, so the file is not owned, but its block must still go.
+  const lf = await readFile(path, 'utf8')
+  await writeFile(path, lf.replace(/\n/g, '\r\n'))
+  await expect(
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+  ).resolves.toBe(true)
+  const after = await readFile(path, 'utf8')
+  expect(after).not.toContain('orca:begin')
+  expect(after).not.toContain('chat A rules')
+  expect(after).toContain('Orca writes this file')
+})
+
 it("leaves every byte around Orca's block as the user wrote it", async () => {
   const path = join(dir, 'GEMINI.md')
   const user = '# Rules\r\n\n```\n    indented code\n```\n  \n'

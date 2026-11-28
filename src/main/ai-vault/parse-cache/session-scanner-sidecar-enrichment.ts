@@ -17,8 +17,7 @@ import { vibeMetaFields } from '../scanners/mistral-vibe/session-scanner-vibe-me
 import type { SessionSidecarObservation } from './session-sidecar-stat'
 import type { SessionFileCandidate } from '../session-scanner-types'
 
-/** Reapply sibling metadata to the transcript fold so rewritten sidecars replace earlier enrichment. */
-
+/** The sidecar-enriched fold, plus whether the sidecar was unreadable so the next scan retries. */
 export type SidecarEnrichment = {
   session: AiVaultSession | null
   /** Keep unreadable sidecars unknown so later scans retry. */
@@ -34,6 +33,8 @@ export function reuseUnchangedSidecarSession(
     return next
   }
   if (
+    previous.sessionId === next.sessionId &&
+    previous.id === next.id &&
     previous.title === next.title &&
     previous.cwd === next.cwd &&
     previous.branch === next.branch &&
@@ -47,6 +48,8 @@ export function reuseUnchangedSidecarSession(
   }
   return {
     ...previous,
+    sessionId: next.sessionId,
+    id: next.id,
     title: next.title,
     cwd: next.cwd,
     branch: next.branch,
@@ -183,11 +186,23 @@ async function enrichVibeSessionFromMeta(
   }
   const fields = vibeMetaFields(meta)
   const sessionId = fields.sessionId ?? foldSession.sessionId
+  const id =
+    sessionId === foldSession.sessionId
+      ? foldSession.id
+      : `${foldSession.executionHostId}:${foldSession.agent}:${sessionId}:${foldSession.filePath}`
+  // A title generated from the old short id regenerates from the full one.
+  const title =
+    fields.title ??
+    (sessionId !== foldSession.sessionId &&
+    foldSession.title === generatedSessionTitle(foldSession.agent, foldSession.sessionId)
+      ? generatedSessionTitle(foldSession.agent, sessionId)
+      : foldSession.title)
   const cwd = fields.cwd ?? foldSession.cwd
   const merged: AiVaultSession = {
     ...foldSession,
     sessionId,
-    title: fields.title ?? foldSession.title,
+    id,
+    title,
     cwd,
     branch: fields.branch ?? foldSession.branch,
     createdAt: Number.isFinite(fields.startMs)
