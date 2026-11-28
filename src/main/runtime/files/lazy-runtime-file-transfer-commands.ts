@@ -1,3 +1,6 @@
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import type { RuntimeStagedFileSaves } from './staged-file-save-commands'
 import type { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
@@ -135,7 +138,24 @@ export class LazyRuntimeStagedFileSaves implements RuntimeStagedFileSavesSurface
   }
 
   sweepOrphans: RuntimeStagedFileSaves['sweepOrphans'] = () => {
-    this.instance?.sweepOrphans()
+    if (this.instance) {
+      this.instance.sweepOrphans()
+      return
+    }
+    // Host start with the module unloaded: a crashed run's staging folder lives in the profile,
+    // so probe it first and load the save machinery only when there is something to sweep.
+    // Mirrors profileStagingDir in staged-file-save-commands.ts.
+    void (async () => {
+      try {
+        const entries = await readdir(join(getProfileUserDataPath(), 'staged-saves'))
+        if (entries.length === 0) {
+          return
+        }
+        ;(await this.load()).sweepOrphans()
+      } catch {
+        // No staging folder, or it is unreadable: nothing this run must clear.
+      }
+    })()
   }
 }
 
