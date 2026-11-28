@@ -21,6 +21,7 @@ import {
   LinearIssueRelationWrite,
   LinearIssueSetState,
   LinearIssueUpdateTask,
+  LinearProjectCreate,
   LinearProjectList,
   LinearSaveIssue,
   LinearTeamLookup,
@@ -98,6 +99,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     params: LinearProjectList,
     handler: async (params, { runtime, signal }) =>
       runtime.linearProjectListForAgents(params, signal)
+  }),
+  defineMethod({
+    name: 'linear.agentProjectCreate',
+    permission: 'workspace',
+    params: LinearProjectCreate,
+    handler: async (params, { runtime, signal }) =>
+      runtime.linearProjectCreateForAgents(params, signal)
   }),
   defineMethod({
     name: 'linear.resolveCurrentIssue',

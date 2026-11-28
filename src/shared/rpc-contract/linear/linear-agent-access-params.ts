@@ -56,6 +56,19 @@ export const LinearProjectList = lazyZodSchema(() =>
   })
 )
 
+export const LinearProjectCreate = lazyZodSchema(() =>
+  z.object({
+    name: requiredString('Project name is required'),
+    teamInputs: z.array(requiredString('Invalid team')).min(1, 'At least one team is required'),
+    description: OptionalString,
+    content: OptionalString,
+    priority: z.number().int().min(0).max(4).optional(),
+    startDate: OptionalLinearDueDate,
+    targetDate: OptionalLinearDueDate,
+    workspaceId: OptionalString
+  })
+)
+
 export const LinearIncludeFlags = lazyZodSchema(() =>
   z.object({
     comments: z.boolean(),

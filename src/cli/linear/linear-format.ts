@@ -6,6 +6,7 @@ import type {
   LinearIssueContextResult,
   LinearIssueTaskUpdateResult,
   LinearSaveIssueResult,
+  LinearProjectCreateResult,
   LinearProjectListResult,
   LinearSearchIssueSummary,
   LinearSearchResult,
@@ -172,6 +173,11 @@ export function printLinearMcpIssueListWarnings(result: LinearMcpIssueListResult
 
 export function formatLinearProjectList(result: LinearProjectListResult): string {
   return formatLinearProjectListRows(result)
+}
+
+export function formatLinearProjectCreate(result: LinearProjectCreateResult): string {
+  const url = result.project.url ? ` ${safe(result.project.url)}` : ''
+  return `Created project ${safe(result.project.name)} (${safe(result.project.id)}).${url}`
 }
 
 export function formatLinearStatusSet(result: LinearStatusSetResult): string {

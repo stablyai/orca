@@ -192,6 +192,21 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'linear create' && flag === 'parent-current') {
     return '--parent-current      Use the current linked issue as parent'
   }
+  if (command === 'linear project create' && flag === 'name') {
+    return '--name <text>         New Linear project name'
+  }
+  if (command === 'linear project create' && flag === 'team') {
+    return '--team <key|id>       Linear team key or id; repeat for several'
+  }
+  if (command === 'linear project create' && flag === 'description') {
+    return '--description <text>  One-line project summary'
+  }
+  if (command === 'linear project create' && flag === 'start-date') {
+    return '--start-date <yyyy-mm-dd> Planned start date'
+  }
+  if (command === 'linear project create' && flag === 'target-date') {
+    return '--target-date <yyyy-mm-dd> Target completion date'
+  }
   if (command === 'worktree create' && flag === 'parent-worktree') {
     return '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>'
   }

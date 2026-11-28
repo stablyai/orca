@@ -1,17 +1,73 @@
 import { LINEAR_SEARCH_MAX_LIMIT } from '../../../../shared/linear/agent-access'
 import { isLinearUuid } from '../../../../shared/linear/uuid'
 import {
+  createProject as createLinearProject,
   getProject as getLinearProject,
   listProjectsByExactName as listLinearProjectsByExactName,
   listProjects as listLinearProjects
 } from '../../../linear/projects/linear-project-queries'
 import { listProjectTeams as listLinearProjectTeams } from '../../../linear/projects/linear-project-team-queries'
 import { getViewerForWorkspaceOrThrow as getLinearViewerForWorkspaceOrThrow } from '../../../linear/teams/linear-team-queries'
-import { linearError } from '../../../linear/issues/context/linear-access-errors'
+import {
+  linearError,
+  sanitizeLinearErrorMessage
+} from '../../../linear/issues/context/linear-access-errors'
 import type { LinearProjectSummary } from '../../../../shared/linear/project-types'
+import type { LinearProjectCreateRequest } from '../../../../shared/linear/agent-access'
+import type { LinearProjectCreateResult } from '../../../../shared/linear/agent-result-types'
 import { RuntimeLinearTeamWriteCommands } from './runtime-linear-team-write-commands'
 
 export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCommands {
+  async linearProjectCreateForAgents(
+    params: LinearProjectCreateRequest,
+    signal?: AbortSignal
+  ): Promise<LinearProjectCreateResult> {
+    const teams = await Promise.all(
+      params.teamInputs.map((input) =>
+        this.resolveLinearTeamInput(input.trim(), params.workspaceId, signal)
+      )
+    )
+    const workspaceId = teams[0].workspaceId
+    if (teams.some((team) => team.workspaceId !== workspaceId)) {
+      throw linearError(
+        'linear_workspace_ambiguous',
+        "A project's teams must all be in one Linear workspace."
+      )
+    }
+    signal?.throwIfAborted()
+    let result: Awaited<ReturnType<typeof createLinearProject>>
+    try {
+      result = await createLinearProject(
+        {
+          name: params.name.trim(),
+          description: params.description?.trim() || undefined,
+          content: params.content?.trim() || undefined,
+          teamIds: [...new Set(teams.map((team) => team.id))],
+          priority: params.priority,
+          startDate: params.startDate,
+          targetDate: params.targetDate
+        },
+        workspaceId
+      )
+    } catch (error) {
+      throw this.mapLinearReadFailure(error)
+    }
+    if (!result.ok) {
+      throw linearError('linear_write_failed', sanitizeLinearErrorMessage(result.error))
+    }
+    const { project } = result
+    return {
+      project: {
+        id: project.id,
+        name: project.name,
+        ...(project.url ? { url: project.url } : {}),
+        ...(project.workspaceId ? { workspaceId: project.workspaceId } : {}),
+        ...(project.workspaceName ? { workspaceName: project.workspaceName } : {}),
+        ...(project.teams ? { teams: project.teams } : {})
+      }
+    }
+  }
+
   public async resolveLinearCreateProject(
     input: string,
     team: { id: string; workspaceId: string },
