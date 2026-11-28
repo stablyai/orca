@@ -195,7 +195,7 @@ export async function createProject(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<{ ok: true; project: LinearProjectDetail } | { ok: false; error: string }> {
-  const entry = (await getClients(workspaceId))[0]
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
   }

@@ -65,7 +65,9 @@ export const LinearProjectCreate = lazyZodSchema(() =>
     priority: z.number().int().min(0).max(4).optional(),
     startDate: OptionalLinearDueDate,
     targetDate: OptionalLinearDueDate,
-    workspaceId: OptionalString
+    workspaceId: OptionalString.refine((value) => value !== 'all', {
+      message: '--workspace all is not valid for Linear writes'
+    })
   })
 )
 

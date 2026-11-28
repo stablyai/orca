@@ -1,4 +1,3 @@
-import { LINEAR_SEARCH_MAX_LIMIT } from '../../../../shared/linear/agent-access'
 import { isLinearUuid } from '../../../../shared/linear/uuid'
 import {
   createProject as createLinearProject,
@@ -13,7 +12,11 @@ import {
   sanitizeLinearErrorMessage
 } from '../../../linear/issues/context/linear-access-errors'
 import type { LinearProjectSummary } from '../../../../shared/linear/project-types'
-import type { LinearProjectCreateRequest } from '../../../../shared/linear/agent-access'
+import {
+  LINEAR_SEARCH_MAX_LIMIT,
+  LINEAR_WRITE_BODY_CAP,
+  type LinearProjectCreateRequest
+} from '../../../../shared/linear/agent-access'
 import type { LinearProjectCreateResult } from '../../../../shared/linear/agent-result-types'
 import { RuntimeLinearTeamWriteCommands } from './runtime-linear-team-write-commands'
 
@@ -22,6 +25,9 @@ export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCom
     params: LinearProjectCreateRequest,
     signal?: AbortSignal
   ): Promise<LinearProjectCreateResult> {
+    if ((params.content?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
+      throw linearError('linear_body_too_large', 'Linear project body is too large.')
+    }
     const teams = await Promise.all(
       params.teamInputs.map((input) =>
         this.resolveLinearTeamInput(input.trim(), params.workspaceId, signal)
