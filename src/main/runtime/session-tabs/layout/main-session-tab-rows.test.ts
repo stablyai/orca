@@ -29,7 +29,8 @@ const projected: MainSessionTabRows = {
 }
 
 describe('main session tab rows', () => {
-  const NO_PAGE = { faviconUrl: null, certificateFailure: null }
+  // No live guest: the saved row stands.
+  const NO_PAGE = { certificateFailure: null }
   const own = { runtimePageIds: () => new Set<string>(), livePage: () => NO_PAGE }
 
   it("a window page takes main's own page fields; a held row never freezes its saved state", () => {
@@ -95,6 +96,56 @@ describe('main session tab rows', () => {
       color: '#00ff00',
       isPinned: true,
       isActive: true
+    })
+  })
+
+  it('a live page with no icon yet shows none, never the saved one from before it navigated', () => {
+    const saved = browser({ faviconUrl: 'https://old.example.com/icon.ico' })
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [saved] },
+      {
+        ...own,
+        windowView: null,
+        held: undefined,
+        keepsRuntimePage: () => false,
+        livePage: () => ({ ...NO_PAGE, faviconUrl: null, url: 'https://new.example.com' })
+      }
+    )
+    expect(rows.tabs[0]).toMatchObject({ faviconUrl: null, url: 'https://new.example.com' })
+  })
+
+  it('matches a desktop-saved runtime tab to its held row by page, once', () => {
+    // A saved tab names its page apart from itself; the runtime's own row names both by the page.
+    const savedTab = browser({ browserWorkspaceId: 'tab-record', browserPageId: 'page-7' })
+    const runtimeRow = browser({
+      id: 'page-7',
+      browserWorkspaceId: 'page-7',
+      browserPageId: 'page-7',
+      url: 'https://live.example.com',
+      loading: true
+    })
+    const held: RuntimeMobileSessionTabsSnapshot = {
+      ...projected,
+      publicationEpoch: 'headless:1',
+      snapshotVersion: 3,
+      tabs: [runtimeRow]
+    }
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [savedTab] },
+      {
+        ...own,
+        windowView: null,
+        held,
+        keepsRuntimePage: () => true,
+        runtimePageIds: () => new Set(['page-7'])
+      }
+    )
+    expect(rows.tabs).toHaveLength(1)
+    expect(rows.tabs[0]).toMatchObject({
+      id: 'tab-1',
+      browserWorkspaceId: 'tab-record',
+      url: 'https://live.example.com',
+      loading: true
     })
   })
 

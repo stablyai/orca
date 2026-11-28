@@ -1,6 +1,6 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { app, nativeTheme, shell } from 'electron'
+import { app, nativeTheme, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
@@ -29,6 +29,11 @@ import {
 } from '../core-desktop/desktop-core-composition'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
+  const id = browserManager.getGuestWebContentsId(browserPageId)
+  return id === null ? null : (webContents.fromId(id) ?? null)
+}
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -152,7 +157,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
           : null
       )
       runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
-        readBrowserTabLiveRowFields(browserManager, tabId, pageId)
+        readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
       )
       browserManager.setOffscreenTabOpener(async (request) => {
         const { openOffscreenBrowserPageLink } =

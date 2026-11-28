@@ -156,28 +156,24 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     })
   }
 
-  /** The window's own mute of a page it draws: no echo back to it; session rows take it. */
-  setWindowGuestAudioMuted(guest: Electron.WebContents, muted: boolean): void {
-    guest.setAudioMuted(muted)
-    this.rememberPageMute(guest, muted)
-    this.notifyBrowserGuestStateChanged(guest.id)
-  }
-
-  private rememberPageMute(guest: Electron.WebContents, muted: boolean): void {
-    const browserPageId = this.tabIdByWebContentsId.get(guest.id)
-    if (browserPageId && muted) {
-      this.mutedPageIds.add(browserPageId)
-    } else if (browserPageId) {
-      this.mutedPageIds.delete(browserPageId)
-    }
-  }
-
   /** A viewer's mute of a page this host runs; the window drawing it updates its tab, server pages republish. */
   setGuestAudioMuted(guest: Electron.WebContents, muted: boolean): void {
     guest.setAudioMuted(muted)
     const browserPageId = this.tabIdByWebContentsId.get(guest.id)
-    if (this.offscreenGuestIds.has(guest.id)) {
-      this.rememberPageMute(guest, muted)
+    if (browserPageId && this.offscreenGuestIds.has(guest.id)) {
+      if (muted) {
+        this.mutedOffscreenPageIds.add(browserPageId)
+      } else {
+        this.mutedOffscreenPageIds.delete(browserPageId)
+      }
+    }
+    if (browserPageId && !this.offscreenGuestIds.has(guest.id)) {
+      // The window's tab strip takes it from the message below; main-written rows from here.
+      this.windowPageRows.setTabMuted(
+        this.workspaceIdByPageId.get(browserPageId) ?? browserPageId,
+        muted,
+        this.worktreeIdByTabId.get(browserPageId)
+      )
     }
     if (browserPageId) {
       this.resolveRendererForBrowserTab(browserPageId)?.send('browser:audio-muted-changed', {

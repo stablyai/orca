@@ -69,9 +69,18 @@ function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
   }
 }
 
-/** Main's row with its own page's live fields; a page with no icon yet keeps the saved one. */
+/** Main's row with its own page's live fields; only a page with no live guest keeps the saved icon. */
 function withOwnPage(row: BrowserRow, live: BrowserTabLiveRowFields): BrowserRow {
-  return { ...row, ...live, faviconUrl: live.faviconUrl ?? row.faviconUrl ?? null }
+  return {
+    ...row,
+    ...live,
+    faviconUrl: 'faviconUrl' in live ? live.faviconUrl : (row.faviconUrl ?? null)
+  }
+}
+
+/** A browser row's ids: a desktop-saved tab names its page apart from itself, a runtime row by the page. */
+function browserIds(row: BrowserRow): string[] {
+  return row.browserPageId ? [row.browserWorkspaceId, row.browserPageId] : [row.browserWorkspaceId]
 }
 
 /** Main's rows with the live facts it adds. A browser row the runtime runs (client-hosted or
@@ -83,16 +92,13 @@ export function withMainRowFacts(
 ): MainSessionTabRows {
   const heldPages = new Map(
     (facts.held?.tabs ?? []).flatMap((row) =>
-      row.type === 'browser' ? [[row.browserWorkspaceId, row] as const] : []
+      row.type === 'browser' ? browserIds(row).map((id) => [id, row] as const) : []
     )
   )
   let runtimePages: ReadonlySet<string> | undefined
   const runtimeRuns = (row: BrowserRow): boolean => {
     runtimePages ??= facts.runtimePageIds()
-    return (
-      runtimePages.has(row.browserWorkspaceId) ||
-      (row.browserPageId !== null && runtimePages.has(row.browserPageId))
-    )
+    return browserIds(row).some((id) => runtimePages!.has(id))
   }
   const tabs = projected.tabs.map((row): RuntimeMobileSessionSnapshotTab => {
     if (row.type === 'terminal') {
@@ -101,19 +107,20 @@ export function withMainRowFacts(
     if (row.type !== 'browser') {
       return row
     }
-    const held = heldPages.get(row.browserWorkspaceId)
+    const held = browserIds(row)
+      .map((id) => heldPages.get(id))
+      .find((entry) => entry !== undefined)
     return held && runtimeRuns(row)
       ? withRuntimePage(row, held)
       : withOwnPage(row, facts.livePage(row))
   })
   const listed = new Set(
-    tabs.flatMap((row) => (row.type === 'browser' ? [row.browserWorkspaceId, row.id] : [row.id]))
+    tabs.flatMap((row) => (row.type === 'browser' ? [row.id, ...browserIds(row)] : [row.id]))
   )
   const kept = (facts.held?.tabs ?? []).filter(
     (row): row is BrowserRow =>
       row.type === 'browser' &&
-      !listed.has(row.id) &&
-      !listed.has(row.browserWorkspaceId) &&
+      ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
   const inventory = facts.windowView?.browserPageInventory

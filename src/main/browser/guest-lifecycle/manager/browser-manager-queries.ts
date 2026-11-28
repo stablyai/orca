@@ -16,15 +16,13 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
-  private windowPageRowChangedListener: ((worktreeId: string) => void) | null = null
-
-  /** A window page's sound, icon, certificate error or agent mark changed: main-written rows take it. */
+  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
   setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
-    this.windowPageRowChangedListener = listener
+    this.windowPageRows.setListener(listener)
   }
 
-  protected observesWindowPages(): boolean {
-    return this.windowPageRowChangedListener !== null
+  isBrowserTabAudioMuted(browserTabId: string): boolean {
+    return this.windowPageRows.isTabMuted(browserTabId)
   }
 
   isGuestMemoryProtected(browserPageId: string): boolean {
@@ -196,7 +194,7 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     const guest = webContentsId === undefined ? undefined : webContents.fromId(webContentsId)
     if (!guest || guest.isDestroyed()) {
       // A page freed for memory keeps its tab and the mute it wakes with.
-      return this.mutedPageIds.has(browserPageId) ? { audioMuted: true } : {}
+      return this.mutedOffscreenPageIds.has(browserPageId) ? { audioMuted: true } : {}
     }
     return {
       ...(guest.isCurrentlyAudible() ? { audible: true as const } : {}),
@@ -282,11 +280,7 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
       return
     }
-    try {
-      this.windowPageRowChangedListener?.(worktreeId)
-    } catch (error) {
-      console.error('[browser-manager] windowPageRowChanged listener failed', error)
-    }
+    this.windowPageRows.changed(worktreeId)
   }
 
   notifyPermissionDenied(args: {
