@@ -155,7 +155,13 @@ const PADDED_BRIEF = buildDispatchPreamble({
 // Windows Codex counts 2 more per LF, and 1 for an Enter the burst absorbed.
 const chip = (text: string, windows = false): string =>
   `[Pasted Content ${[...text].length + (windows ? 2 * (text.split('\n').length - 1) + 1 : 0)} chars]`
-const cutAt = (marker: string): number => PADDED_BRIEF.indexOf(marker) + marker.length - 2
+const cutAt = (marker: string): number => {
+  const index = PADDED_BRIEF.indexOf(marker)
+  if (index === -1) {
+    throw new Error(`marker not in brief: ${marker}`)
+  }
+  return index + marker.length - 2
+}
 
 it('holds a Codex brief flushed as chips only', () => {
   const at = cutAt('Padding line 15: this')
@@ -168,7 +174,7 @@ it('holds a Codex brief flushed as chips only', () => {
 })
 
 it.each([
-  ['text then chip', 'Do only this task, yourself'],
+  ['text then chip', "Your agent's own subagent settings"],
   ['text then chip', 'Padding line 29: this'],
   ['chip then text', 'Padding line 30: this']
 ])('holds a Codex brief flushed as %s split before `%s`', (order, marker) => {
@@ -187,7 +193,7 @@ it.each([
 })
 
 it('reads a mixed draft whose chip Codex wrapped at its spaces as the held brief', async () => {
-  const at = cutAt('Do only this task, yourself')
+  const at = cutAt("Your agent's own subagent settings")
   const head = PADDED_BRIEF.slice(0, at)
   const rows = `${head}[Pasted`
     .split('\n')
@@ -212,7 +218,7 @@ it('reads a mixed draft whose chip Codex wrapped at its spaces as the held brief
 })
 
 it('rejects a mixed draft holding text that is not the brief', () => {
-  const at = cutAt('Do only this task, yourself')
+  const at = cutAt("Your agent's own subagent settings")
   const head = PADDED_BRIEF.slice(0, at)
   const tail = PADDED_BRIEF.slice(at)
   expect(isHeldAgentPromptDraft(`${chip(PADDED_BRIEF)}\nalso push it`, PADDED_BRIEF, 1)).toBe(false)
