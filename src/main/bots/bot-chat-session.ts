@@ -14,6 +14,7 @@ import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-s
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
+import { promoteBotChat } from './bot-chat-promote'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -154,6 +155,12 @@ export function botChatSessions(deps: BotChatDependencies) {
   const reset = (botId: string): Promise<string> =>
     underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
 
+  /** Makes an existing chat the Home Chat; the one it replaces stops and stays in history. */
+  const promote = (botId: string, sessionId: string): Promise<string> =>
+    underLock(botId, async (host, bot) =>
+      promoteBotChat({ deps, host, bot, sessionId, show: shown })
+    )
+
   const deliver = async (
     host: BotChatHost,
     /** Sends the turn; the lock is released once it is admitted. */
@@ -236,7 +243,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  return { ensure, reset, promote, withChat, sendToChat: send, sendToSession }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */

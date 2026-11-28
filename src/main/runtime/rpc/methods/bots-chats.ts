@@ -5,7 +5,7 @@ import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
+import { BotChatPromote, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -24,8 +24,9 @@ import {
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
@@ -66,7 +67,35 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   }
 })
 
-export const BOT_CHATS_METHODS = [BOT_CHATS_METHOD, BOT_CHATS_UNSEEN_METHOD, BOT_CHATS_SEEN_METHOD]
+const BOT_CHAT_PROMOTE_METHOD = defineMethod({
+  name: 'bots.chat.promote',
+  permission: 'workspace',
+  params: BotChatPromote,
+  handler: async (params, context) => {
+    const { runtime } = context
+    runtime.bots.assertEnabled()
+    const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+    // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
+    if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
+      throw new InvalidArgumentError(
+        'Only the bot’s own Home Chat can make another chat its Home Chat.'
+      )
+    }
+    // Its own open chat, by the id `orca bot chats` prints; a /clear may have moved it on.
+    const chat = await botChatTakingMail(runtime, bot, params.sessionId)
+    if (!chat) {
+      throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
+    }
+    return { sessionId: await runtimeBotChats(runtime).promote(bot.id, chat.sessionId) }
+  }
+})
+
+export const BOT_CHATS_METHODS = [
+  BOT_CHATS_METHOD,
+  BOT_CHAT_PROMOTE_METHOD,
+  BOT_CHATS_UNSEEN_METHOD,
+  BOT_CHATS_SEEN_METHOD
+]
 
 /** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
 export async function readBotChats(

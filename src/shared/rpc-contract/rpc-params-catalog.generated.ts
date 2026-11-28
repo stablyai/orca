@@ -225,6 +225,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatPromote,
   BotChatReset,
   BotChatSearch,
   BotChatTreeRead,
@@ -1311,6 +1312,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
   'bots.avatar.upload': BotAvatarUpload,
   'bots.chat.open': BotChat,
+  'bots.chat.promote': BotChatPromote,
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,

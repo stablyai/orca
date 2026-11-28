@@ -71,6 +71,17 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'home'],
+    hidden: true,
+    summary: 'Make an existing chat the Home Chat, so mail without --chat lands there',
+    usage: 'orca bot home --chat <chat-id> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'chat', 'bot'],
+    notes: [
+      'Take the id from `orca bot chats`; the row marked Home is where `--to bot:<name>` lands without a chat.',
+      'The chat must be one of the bot’s own open chats. The Home Chat it replaces stops and stays in history; unread mail there is dropped as a new Home Chat drops it.'
+    ]
+  },
+  {
     path: ['bot', 'memory', 'forget'],
     hidden: true,
     summary: 'Take a fact out of MEMORY.md',
