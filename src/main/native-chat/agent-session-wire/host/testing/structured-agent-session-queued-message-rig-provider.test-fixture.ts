@@ -36,6 +36,8 @@ export type QueuedRigProviderOptions = {
   /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
    *  `during-startup`: its open fails as its connection closes. */
   endedBeforeAcquire?: true | 'during-startup'
+  /** Each acquisition gets its own generation (`generation-<n>`), so children are told apart. */
+  distinctGenerations?: true
 }
 
 export const KEPT_ENDED_GENERATION = 'kept-ended'
@@ -120,7 +122,9 @@ export function createQueuedRigProvider(
         acquisitionGeneration:
           options.endedBeforeAcquire && starts.mock.calls.length === 1
             ? KEPT_ENDED_GENERATION
-            : 'generation-1',
+            : options.distinctGenerations
+              ? `generation-${starts.mock.calls.length}`
+              : 'generation-1',
         ...(accountHome ? { accountHome } : {}),
         link: {
           linkId: `link-${fence}`,
