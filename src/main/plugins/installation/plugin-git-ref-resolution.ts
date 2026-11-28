@@ -155,6 +155,7 @@ export async function resolvePluginGitSource(input: {
   ref: string
   /** An existing install whose lock source follows HEAD, even if tags have since appeared. */
   followDefaultBranch?: boolean
+  requiredRefKind?: 'branch'
 }): Promise<PluginGitSourceResolution> {
   const ref = input.ref.trim()
   if (!isAllowedPluginGitUrl(input.url) || (ref && !isSafePluginGitRef(ref))) {
@@ -170,7 +171,13 @@ export async function resolvePluginGitSource(input: {
   try {
     if (ref || !input.followDefaultBranch) {
       const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
-      const resolved = resolvePluginGitRefFromRemote(refs, ref)
+      const branchCommit = refs.branches.get(ref)
+      const resolved =
+        input.requiredRefKind === 'branch'
+          ? branchCommit
+            ? { kind: 'branch' as const, ref, commit: branchCommit }
+            : null
+          : resolvePluginGitRefFromRemote(refs, ref)
       if (resolved) {
         return { ok: true, url: input.url, ...resolved }
       }

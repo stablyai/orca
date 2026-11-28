@@ -16,6 +16,7 @@ import {
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
+import { resolvePreviewedVersionRef } from './plugin-git-update-source'
 import {
   inspectPluginInstallTree,
   installStagedPluginTree,
@@ -125,9 +126,10 @@ export async function installPluginFromGit(input: {
     const stagingDir = await mkdtemp(join(tmpdir(), 'orca-plugin-install-'))
     try {
       const ref = input.ref.trim()
+      const selection = await resolvePreviewedVersionRef(input.url, ref, input.expectedCommit)
       const resolvedCommit = await checkoutPluginGitSource({
         url: input.url,
-        ref,
+        ref: selection.checkoutRef,
         destination: stagingDir,
         workingDirectory: tmpdir()
       })
@@ -147,7 +149,7 @@ export async function installPluginFromGit(input: {
         pluginsDir: input.pluginsDir,
         stagingDir,
         hostVersion: input.hostVersion,
-        source: { kind: 'git', url: input.url, ref },
+        source: { kind: 'git', url: input.url, ref, refKind: selection.refKind },
         resolvedCommit,
         identity: { publisher },
         blockedPluginReason: input.blockedPluginReason

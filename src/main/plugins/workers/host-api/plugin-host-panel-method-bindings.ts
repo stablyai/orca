@@ -11,7 +11,8 @@ import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError, type PluginHostCallScope } from './plugin-host-call-scope'
 import type {
   PluginSelfUpdateCheck,
-  PluginSelfUpdateRequest
+  PluginSelfUpdateRequest,
+  PluginSelfUpdateSourceFilter
 } from '../../../../shared/plugins/workers/plugin-host-api-self-update'
 
 /** What `plugin.request`, `events.subscribe` and data-change notices reach (PluginPanelBridge). */
@@ -26,7 +27,11 @@ export type PluginPanelBridgeServices = {
 }
 
 export type PluginSelfUpdateDesktopServices = {
-  checkForUpdate?(pluginId: string, scope: PluginHostCallScope): Promise<PluginSelfUpdateCheck>
+  checkForUpdate?(
+    pluginId: string,
+    scope: PluginHostCallScope,
+    requireSource?: PluginSelfUpdateSourceFilter
+  ): Promise<PluginSelfUpdateCheck>
   requestUpdate?(
     pluginId: string,
     candidateId: string,
@@ -55,11 +60,11 @@ const api = PLUGIN_HOST_API
 export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
   'plugin.checkForUpdate': bind(
     api['plugin.checkForUpdate'],
-    async (_params, { pluginId, services, scope }) => {
+    async (params, { pluginId, services, scope }) => {
       if (!services.desktop?.checkForUpdate) {
         throw new PluginHostCallError('unavailable', 'plugin updates require the desktop app')
       }
-      return services.desktop.checkForUpdate(pluginId, scope)
+      return services.desktop.checkForUpdate(pluginId, scope, params?.requireSource)
     }
   ),
   'plugin.requestUpdate': bind(

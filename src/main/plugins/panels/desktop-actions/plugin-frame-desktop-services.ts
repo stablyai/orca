@@ -124,7 +124,7 @@ export function installPluginDesktopFrameServices(
     return
   }
   services = {
-    async checkForUpdate(pluginId, scope) {
+    async checkForUpdate(pluginId, scope, requireSource) {
       const { loadUpdater, window } = selfUpdateContext(scope)
       const owner = window.webContents.id
       await admit(window, pluginId)
@@ -132,7 +132,7 @@ export function installPluginDesktopFrameServices(
       scope.assertActive()
       let result
       try {
-        result = await updater.check(pluginId, owner)
+        result = await updater.check(pluginId, owner, requireSource)
       } catch (error) {
         throw new PluginHostCallError(
           'action_failed',

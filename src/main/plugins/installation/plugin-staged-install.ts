@@ -62,6 +62,7 @@ export async function stagePluginGitInstall(input: {
   pluginsDir: string
   url: string
   ref: string
+  refKind?: 'branch' | 'tag'
   commit: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -102,7 +103,12 @@ export async function stagePluginGitInstall(input: {
             pluginsDir: input.pluginsDir,
             stagingDir,
             hostVersion: input.hostVersion,
-            source: { kind: 'git', url: input.url, ref: input.ref },
+            source: {
+              kind: 'git',
+              url: input.url,
+              ref: input.ref,
+              ...(input.refKind ? { refKind: input.refKind } : {})
+            },
             resolvedCommit,
             identity: { publisher },
             expectedContent: staged,
