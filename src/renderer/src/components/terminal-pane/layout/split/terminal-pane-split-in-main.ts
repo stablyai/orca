@@ -2,6 +2,7 @@
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
+import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -140,6 +141,11 @@ function failDrawnAheadSplitMark(
   })
 }
 
+function isLeafInStore(tabId: string, leafId: string): boolean {
+  const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+  return Boolean(layout && collectLeafIds(layout.root).includes(leafId))
+}
+
 /** `refusedAsToday`: true when the caller took the refusal over. */
 function sendPaneSplit(
   target: RuntimeClientTarget,
@@ -168,8 +174,12 @@ function sendPaneSplit(
       ? expectPaneToMountUnfocused(tabId, newLeafId)
       : () => {}
   const prior = pendingSplitByLeafId.get(sourceLeafId)
-  const splitPromise = (async () => {
+  const splitPromise = (async (): Promise<boolean> => {
     const [cwd] = await Promise.all([request.cwd, prior])
+    // The user closed the drawn-ahead pane before main was asked; cancel before starting a shell.
+    if (drewAhead && !isLeafInStore(tabId, newLeafId)) {
+      return false
+    }
     await callRuntimeRpc(target, 'terminal.split', {
       pane: { worktreeId, tabId: hostTabId, leafId: sourceLeafId },
       newLeafId,
@@ -179,6 +189,7 @@ function sendPaneSplit(
       ...(request.command ? { command: request.command } : {}),
       ...(request.env ? { env: request.env } : {})
     })
+    return true
   })()
   const settled = splitPromise.then(
     () => {},
@@ -186,9 +197,31 @@ function sendPaneSplit(
   )
   pendingSplitByLeafId.set(newLeafId, settled)
   void splitPromise.then(
-    () => {
+    (sent) => {
       if (pendingSplitByLeafId.get(newLeafId) === settled) {
         pendingSplitByLeafId.delete(newLeafId)
+      }
+      if (!sent) {
+        releasePaneTreeHold?.()
+        if (mark) {
+          clearWindowTabMark(useAppStore, paneKey, mark)
+        }
+        return
+      }
+      if (drewAhead && !isLeafInStore(tabId, newLeafId)) {
+        if (mark) {
+          clearWindowTabMark(useAppStore, paneKey, mark)
+        }
+        // Close arrived while `terminal.split` was in flight; close in main before releasing the hold.
+        callLayoutApply(
+          target,
+          worktreeId,
+          { type: 'closePane', tabId: hostTabId, leafId: newLeafId },
+          () => {
+            releasePaneTreeHold?.()
+          }
+        )
+        return
       }
       releasePaneTreeHold?.()
       if (mark) {
