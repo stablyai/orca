@@ -107,6 +107,9 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
         return { ok: false, reason: 'resize-failed' }
       }
       this.resizeHeadlessTerminal(ptyId, target.cols, target.rows)
+    }
+    // A terminal that started at its pane's size never resizes, so its first layout is its grid too.
+    if (dimsChanged || prev === null) {
       this.notePaneGrid(ptyId, target.cols, target.rows)
     }
 
