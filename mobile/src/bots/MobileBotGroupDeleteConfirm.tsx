@@ -13,13 +13,18 @@ import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 export function MobileBotGroupDeleteConfirm({
   client,
   hostId,
+  draftHostId,
   group,
   onClose,
   onDeleted,
   onError
 }: {
   client: RpcClient
+  /** The host `group` is deleted on, which for a relayed server is not the paired computer. */
   hostId: string
+  /** The room's route host, under which its drafts are saved; a server's room routes through the paired
+   *  computer, so this is not `hostId` when the group is relayed. */
+  draftHostId: string
   /** The group to ask about; null keeps the drawer closed. */
   group: Pick<BotGroup, 'id' | 'name' | 'threads'> | null
   onClose: () => void
@@ -50,7 +55,7 @@ export function MobileBotGroupDeleteConfirm({
           .then((reply) => {
             groupDelete.interpret(reply)
             for (const room of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
-              closeMobileNativeChatTabDraft(mobileBotGroupDraftKey(hostId, group.id, room))
+              closeMobileNativeChatTabDraft(mobileBotGroupDraftKey(draftHostId, group.id, room))
             }
             onDeleted()
           })

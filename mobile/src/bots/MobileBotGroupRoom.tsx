@@ -371,6 +371,7 @@ export function MobileBotGroupRoom({
       <MobileBotGroupDeleteConfirm
         client={client}
         hostId={hostId}
+        draftHostId={hostId}
         group={menu === 'delete' ? (anyRoomGroup ?? null) : null}
         onClose={() => setMenu(null)}
         onDeleted={() => router.back()}

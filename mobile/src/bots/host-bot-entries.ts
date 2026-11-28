@@ -33,6 +33,7 @@ import {
 } from '../../../src/shared/bots/bot-sidebar-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots, HostBotListing } from './host-bot-listing'
+import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { hostAgentsByPaneKey, hostBotGroupRow } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
@@ -139,12 +140,29 @@ export function drawHostBotEntries(
       ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
       : []
   })
+  // Homes are matched only to arrange the list, so a group keeps its own record (whose `hostId` is always
+  // 'local') and this host, which that match compares, rides beside it.
+  const listedGroups: ({
+    group: BotGroup
+    id: string
+    hostId: ExecutionHostId
+    folderWorkspaceId: string
+    sidebarOrder?: unknown
+    createdAt?: unknown
+  })[] = (listing.groups ?? []).map((group) => ({
+    group,
+    id: group.id,
+    hostId,
+    folderWorkspaceId: group.folderWorkspaceId,
+    sidebarOrder: group.sidebarOrder,
+    createdAt: group.createdAt
+  }))
   const entries = getBotSidebarEntries(
     listing.bots.map((bot) => ({ ...bot, hostId })),
     // Groups relay like their bots: bots.groups.list runs on this host's own client, so a server's rooms
     // list here too. `isBotHome` compares `hostId`, not `host` (a recorded group's is always 'local'), so
-    // each row carries the host that listed it or a server's rooms match no home and vanish.
-    (listing.groups ?? []).map((group) => ({ ...group, hostId })),
+    // each group is arranged by the host that listed it or a server's rooms match no home and vanish.
+    listedGroups,
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
@@ -166,21 +184,22 @@ export function drawHostBotEntries(
     listed.add(identity(home.row))
     if (entry.kind === 'group') {
       const groupRow = hostBotGroupRow({
-        group: entry.group,
-        hostId,
+        group: entry.group.group,
+        hostId: entry.group.hostId,
         hostLabel: listing.hostLabel,
         drawnHome: shown(home.row),
         sectionListKey: `bot-group:${identity(home.row)}`,
         bots: listing.bots,
         agentByPaneKey
       })
-      if (!query || matchBotSearchText(entry.group.name, inputs.search)) {
+      if (!query || matchBotSearchText(entry.group.group.name, inputs.search)) {
         drawn.push({
-          entry,
+          // The list arranges a group's own record; the host that listed it scopes its row.
+          entry: { kind: 'group', group: entry.group.group },
           items: [groupRow],
           activity: {
             needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
-            activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
+            activityAt: Math.max(activityAt([home.row]), entry.group.group.latest?.at ?? 0)
           }
         })
       }
