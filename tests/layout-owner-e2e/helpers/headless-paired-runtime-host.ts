@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import type { RmOptions } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
@@ -66,6 +66,26 @@ async function cleanupHeadlessHostResources(cleanups: HeadlessHostCleanup[]): Pr
   if (failures.length > 0) {
     throw new AggregateError(failures, 'Failed to clean up headless paired runtime host')
   }
+}
+
+function diagCopyCrashDumps(userDataDir: string): void {
+  const log = process.env.ORCA_LAYOUT_SAVE_DIVERGENCE_LOG
+  if (!log) {
+    return
+  }
+  const target = path.join(path.dirname(log), 'crash-dumps', path.basename(userDataDir))
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+      } else if (entry.name.endsWith('.dmp')) {
+        cpSync(full, path.join(target, entry.name))
+        console.log(`[serve host] crash dump copied: ${full}`)
+      }
+    }
+  }
+  walk(userDataDir)
 }
 
 // Stderr and exit only: stdout carries the pairing offer. A serve host that dies mid-spec is otherwise silent.
@@ -218,6 +238,7 @@ export async function launchHeadlessPairedRuntimeHost(
             : []),
           () => cleanupE2EDaemons(userDataDir),
           () => preserveProfileLogs(userDataDir),
+          () => diagCopyCrashDumps(userDataDir),
           () => rmSync(userDataDir, PROFILE_REMOVAL),
           ...(socketDir
             ? [
