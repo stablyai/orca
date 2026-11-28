@@ -303,7 +303,21 @@ function IpynbSourceEditor({
         callbacksRef.current.onChange(model.getValue())
       }
     })
-    editorInstance.onDidBlurEditorWidget(() => callbacksRef.current.onDeactivate())
+    const focusIsInEditor = (): boolean => container.contains(document.activeElement)
+    const deactivateUnlessFocusReturned = (): void => {
+      if (!focusIsInEditor()) {
+        callbacksRef.current.onDeactivate()
+      }
+    }
+    // Why: leaving the app keeps the cell editing so the caret comes back; recheck when the window
+    // refocuses because focus may have moved meanwhile, e.g. into a browser pane.
+    editorInstance.onDidBlurEditorWidget(() => {
+      if (focusIsInEditor()) {
+        window.addEventListener('focus', deactivateUnlessFocusReturned, { once: true })
+      } else {
+        callbacksRef.current.onDeactivate()
+      }
+    })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
@@ -312,6 +326,7 @@ function IpynbSourceEditor({
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
+      window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
       editorInstance.dispose()
       model.dispose()
