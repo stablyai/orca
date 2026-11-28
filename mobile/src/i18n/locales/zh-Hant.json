@@ -2795,7 +2795,10 @@
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
       "runFailed": "無法執行設定指令碼。"
-    }
+    },
+    "groupProjects_one": "群組 · {{count}} 個專案",
+    "groupProjects_other": "群組 · {{count}} 個專案",
+    "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。"
   },
   "notifications": {
     "desktopChannel": {

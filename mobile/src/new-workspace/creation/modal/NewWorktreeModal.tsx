@@ -48,11 +48,7 @@ import {
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-
-const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
-const NO_HOST_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
+import { useNewWorkspaceGroupTarget } from './use-new-workspace-group-target'
 
 /** The server a repo runs on; undefined for the desktop's own (local, SSH, folder). */
 function serverOf(repo: MobileWorkspaceRepo): `runtime:${string}` | undefined {
@@ -120,8 +116,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client: desktopClient,
     hostId,
     hostCapabilities: folderLaunch ? undefined : props.hostCapabilities,
-    serverClients: serverClients ?? NO_SERVER_CLIENTS,
-    hostLabelById: hostLabelById ?? NO_HOST_LABELS,
+    serverClients,
+    hostLabelById,
     // An added project is picked as a picker pick is, dropping a source from another repo.
     admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
     relist,
@@ -246,8 +242,22 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       : {})
   })
 
+  const groupTarget = useNewWorkspaceGroupTarget({
+    hosts: addProject.hosts,
+    active: visible && !folderLaunch,
+    repos: allRepos,
+    hostPlatform,
+    hostLabelById,
+    name: composer.name,
+    agent: agentSelection.selectedAgent.id,
+    setError,
+    onCreated,
+    onClose
+  })
+  // A group's workspace opens its folder: a name, no source, no repo setup.
+  const group = groupTarget.selected
   const sourceAvailability: SmartModeAvailabilityInput = {
-    textOnly: selectedRepo != null && !selectedRepoIsGit,
+    textOnly: group != null || (selectedRepo != null && !selectedRepoIsGit),
     tasksSupported,
     hasRepo: selectedRepo != null,
     githubAvailable: runtime.availableProviders.includes('github'),
@@ -294,6 +304,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
 
   function selectRepo(repo: MobileWorkspaceRepo, clearRepoScopedSource: boolean): void {
+    groupTarget.clear()
     const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
     setSelectedRepo(repo)
     if (
@@ -328,11 +339,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onRetryLoad={retryLoad}
         addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
-        project={selectedProject}
-        runTarget={selectedRunTarget}
+        project={group ? { label: group.group.name } : selectedProject}
+        runTarget={groupTarget.runTarget ?? selectedRunTarget}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
-        selectedRepoIsGit={selectedRepoIsGit}
-        selectedRepoConnectionId={selectedRepoConnectionId}
+        selectedRepoIsGit={group ? false : selectedRepoIsGit}
+        selectedRepoConnectionId={group ? null : selectedRepoConnectionId}
         selectedRepoName={
           selectedRepo?.displayName ??
           t('components.newWorktreeModal.remoteRepository', 'Remote repository')
@@ -342,19 +353,19 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         selectedAgent={agentSelection.selectedAgent}
         showAdvanced={showOptions}
         note={note}
-        setupCommand={setupScript.setupCommand}
-        setupSource={setupScript.setupSource}
+        setupCommand={group ? null : setupScript.setupCommand}
+        setupSource={group ? null : setupScript.setupSource}
         setupRunPolicy={setupScript.setupRunPolicy}
         setupDecisionChoice={setupScript.setupDecisionChoice}
         runSetup={setupScript.runSetup}
         waitForSetup={setupScript.waitForSetup}
         error={error}
-        creating={createSubmit.creating}
-        canCreate={canCreate}
+        creating={createSubmit.creating || groupTarget.creating}
+        canCreate={group ? !groupTarget.creating : canCreate}
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
         onOpenProject={() => openPicker('project')}
-        onOpenRunTarget={() => openPicker('runTarget')}
+        onOpenRunTarget={() => !group && openPicker('runTarget')}
         onOpenSource={navigation.openSourceDrawer}
         onClearError={() => setError('')}
         onConnect={() => void executionTarget.connect()}
@@ -369,7 +380,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onSetupDecisionChange={setupScript.setSetupDecisionChoice}
         onRunSetupChange={setupScript.setRunSetup}
         onWaitForSetupChange={setupScript.setWaitForSetup}
-        onCreate={() => void createSubmit.create()}
+        onCreate={() => void (group ? groupTarget.create() : createSubmit.create())}
       />
 
       <NewWorktreeModalDrawers
@@ -385,7 +396,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         jiraSites={runtime.jiraConnection.sites}
         sshReady={!executionTarget.sshGate.requiresConnection}
         projectPickerItems={projectPickerItems}
-        selectedProjectId={selectedProjectId}
+        groupPickerItems={groupTarget.options}
+        selectedProjectId={groupTarget.selectedOptionId ?? selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
         pickerAgentOptions={agentSelection.pickerAgentOptions}
         selectedAgent={agentSelection.selectedAgent}
@@ -393,6 +405,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}
         onRepoChange={(repo) => selectRepo(repo, true)}
+        onGroupChange={groupTarget.pick}
         onAgentChange={(agent) => {
           agentSelection.setAgentOverridden(true)
           agentSelection.setSelectedAgent(agent)

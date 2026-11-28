@@ -14,6 +14,8 @@ import type { AddProjectPage } from '../../../project-admission/add-project-flow
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
 
 const NO_CAPABILITIES: readonly string[] = []
+const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const NO_HOST_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 const ADD_PROJECT_VIEW_OF: Record<AddProjectPage, Exclude<NewWorktreeDrawerView, 'transition'>> = {
   choose: 'addChoose',
@@ -39,8 +41,8 @@ export function useNewWorkspaceAddProject(args: {
   client: RpcClient | null
   hostId: string | undefined
   hostCapabilities: readonly string[] | undefined
-  serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
+  serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => unknown
   relist: (executionHost?: ExecutionHostId) => void
   /** The form drawer's settled view (formContentView): during a transition, the one it is leaving. */
@@ -52,23 +54,25 @@ export function useNewWorkspaceAddProject(args: {
   // Servers are asked whether they take projects only once Add project opens, not on every form.
   const [opened, setOpened] = useState(false)
   // The relay feed rebuilds its label map every poll; an equal one keeps the hosts as they are.
+  const hostLabels = args.hostLabelById ?? NO_HOST_LABELS
   // Hidden, the key stays put and keeps the last map: nothing reads the labels then.
   const labelsKey = useMemo(() => {
     if (!args.visible) {
       return ''
     }
     let key = ''
-    for (const [id, name] of args.hostLabelById) {
-      key += `${id}\t${name}\n`
+    for (const [id, name] of hostLabels) {
+      key += `${id}	${name}
+`
     }
     return key
-  }, [args.hostLabelById, args.visible])
-  const serverLabels = useKeptByKey(labelsKey, args.hostLabelById)
+  }, [hostLabels, args.visible])
+  const serverLabels = useKeptByKey(labelsKey, hostLabels)
   const hosts = useProjectAdmissionHosts({
     client: args.client,
     label,
     capabilities: args.hostCapabilities ?? NO_CAPABILITIES,
-    serverClients: args.serverClients,
+    serverClients: args.serverClients ?? NO_SERVER_CLIENTS,
     serverLabels,
     active: args.visible && opened
   })
@@ -106,5 +110,5 @@ export function useNewWorkspaceAddProject(args: {
     setOpened(true)
     flow.open(way)
   }
-  return { flow, available: hosts.length > 0, open }
+  return { flow, hosts, available: hosts.length > 0, open }
 }
