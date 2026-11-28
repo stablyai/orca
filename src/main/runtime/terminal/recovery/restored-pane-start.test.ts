@@ -12,7 +12,10 @@ const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-
 const paneKey = `${pane.tabId}:${pane.leafId}`
 
 function heldPaneStarter() {
-  const world = { newerDaemonHolding: true, bound: 'pty-old' as string | undefined }
+  const world: { newerDaemonHolding: boolean; bound: string | undefined } = {
+    newerDaemonHolding: true,
+    bound: 'pty-old'
+  }
   const changes: string[] = []
   const statuses = new PaneStartStatuses(() => changes.push(String(statuses.peek(paneKey)?.status)))
   const starts: RestoredPaneTrigger[] = []
