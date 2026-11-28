@@ -1,3 +1,4 @@
+import { RailPageScroll } from '@/components/rail-page/RailPage'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -10,7 +11,7 @@ import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { GitLabItemActions } from './GitLabItemActions'
 
 const GITLAB_ITEM_GRID_CLASS =
-  'grid grid-cols-[80px_minmax(0,3fr)_120px_110px_56px] @max-xl:grid-cols-[48px_minmax(0,1fr)_76px_56px] gap-3 px-3 py-2'
+  'grid grid-cols-[80px_minmax(0,3fr)_120px_110px_56px] @max-xl:grid-cols-[48px_minmax(0,1fr)_76px_56px] gap-3 rail-page-row-gutter py-2'
 
 export function TaskPageGitLabItemList({
   model
@@ -31,7 +32,7 @@ export function TaskPageGitLabItemList({
     setGitlabRefreshNonce
   } = model
   return (
-    <div className="@container flex min-h-0 max-h-full flex-col rounded-md border border-t-0 border-border/50 bg-muted/50 overflow-hidden rounded-t-none shadow-sm">
+    <div className="@container flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <div
         className={cn(
           GITLAB_ITEM_GRID_CLASS,
@@ -46,12 +47,7 @@ export function TaskPageGitLabItemList({
         </span>
         <span />
       </div>
-      <div
-        className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek"
-        style={{
-          scrollbarGutter: 'stable'
-        }}
-      >
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
         {gitlabError ? (
           <div className="border-b border-border px-4 py-4 text-sm text-destructive">
             {gitlabError}
@@ -181,7 +177,7 @@ export function TaskPageGitLabItemList({
             </div>
           ))}
         </div>
-      </div>
+      </RailPageScroll>
     </div>
   )
 }
