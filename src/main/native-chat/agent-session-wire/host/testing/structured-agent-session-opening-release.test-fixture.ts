@@ -19,7 +19,7 @@ export async function openingReleaseRig(
   options: Parameters<typeof createQueuedMessageTestRig>[0] = {}
 ) {
   let held: string | undefined
-  let heldOnce = false
+  let parkedBefore: number | undefined
   const rig = await createQueuedMessageTestRig({
     restartable: true,
     distinctGenerations: true,
@@ -29,7 +29,7 @@ export async function openingReleaseRig(
       assertQueuedMessageAllowed: (_sessionId, messageId) => {
         if (messageId === held) {
           held = undefined
-          heldOnce = true
+          parkedBefore = parks.mock.calls.length
           throw new Error('held by this case')
         }
       },
@@ -37,6 +37,7 @@ export async function openingReleaseRig(
     }
   })
   const { deps, sessions, runtimeState } = rig.host.collaboratorsForTests()
+  const parks = vi.spyOn(runtimeState.deliveryOrder, 'parkSends')
   const session = () => sessions.get(SESSION)!
   const journal = () => session().journal
   const released = () => vi.mocked(deps.adapter.releaseOpeningNotice!)
@@ -141,7 +142,8 @@ export async function openingReleaseRig(
   return {
     rig,
     holdNextAutomatic,
-    automaticHeld: () => heldOnce,
+    /** Delivery refused that claim and has since parked, so a later wake starts it afresh. */
+    automaticParked: () => parkedBefore !== undefined && parks.mock.calls.length > parkedBefore,
     session,
     journal,
     released,
