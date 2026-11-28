@@ -31,7 +31,9 @@ export type AntigravityAccountState = {
      *  token, so on its own this doesn't mean signed out. Absent while it still works, when agy
      *  saved no expiry, and from older hosts. */
     expiredAt?: number
-    /** With `expiredAt`: the login has no refresh token, so agy can't renew it. */
+    /** When the stored access token will expire, until it does; absent like `expiredAt`. */
+    expiresAt?: number
+    /** With either time: the login has no refresh token, so agy can't renew it. */
     cannotRefresh?: true
   } | null
   selectedAccountId: string | null

@@ -93,6 +93,20 @@ function useAgyLoginRevision(
   return login
 }
 
+// setTimeout holds at most this long.
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1
+
+/** When the shown login turns Expired: its token's deadline, where agy won't renew it (no refresh
+ *  token, gcloud mode, or agy signed out). Time passing writes nothing for the host to see. */
+function expiryDeadline(state: AntigravityAccountState | null): number | null {
+  const current = state?.currentAccount
+  const expiresAt = current?.expiresAt
+  if (expiresAt === undefined) {
+    return null
+  }
+  return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut ? expiresAt : null
+}
+
 /** Re-reads the rows each time the host sees agy's stored login change (a terminal sign-in, a
  *  token refresh), and calls `loginChanged` once they show another login, so errors about the
  *  previous one clear. `follow`: the rows are the host's, whose login agy's stores hold. Returns
@@ -120,5 +134,20 @@ export function useAgyLoginChange(
   }, [login])
   useOnLaterChange(login, reread)
   useOnLaterChange(loginKey(state), loginChanged)
+  const deadline = expiryDeadline(state)
+  const latestReread = useRef(reread)
+  useEffect(() => {
+    latestReread.current = reread
+  })
+  useEffect(() => {
+    if (deadline === null || !visible) {
+      return
+    }
+    const timer = setTimeout(
+      () => latestReread.current(),
+      Math.min(Math.max(deadline - Date.now(), 0) + 1000, LONGEST_TIMEOUT_MS)
+    )
+    return () => clearTimeout(timer)
+  }, [deadline, visible])
   return visible
 }

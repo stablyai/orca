@@ -269,11 +269,13 @@ export function antigravityAccountState(
               subject: known.subject,
               authMethod: known.authMethod,
               identityKnown: known.subject !== null,
-              ...(known.expiresAt !== undefined && known.expiresAt <= now
-                ? {
-                    expiredAt: known.expiresAt,
-                    ...(known.cannotRefresh ? { cannotRefresh: true as const } : {})
-                  }
+              ...(known.expiresAt === undefined
+                ? {}
+                : known.expiresAt <= now
+                  ? { expiredAt: known.expiresAt }
+                  : { expiresAt: known.expiresAt }),
+              ...(known.expiresAt !== undefined && known.cannotRefresh
+                ? { cannotRefresh: true as const }
                 : {})
             }
           : null
