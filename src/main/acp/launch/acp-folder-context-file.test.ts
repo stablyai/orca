@@ -263,6 +263,39 @@ it('a targeted removal that outlives its caller leaves a later chat’s block al
   expect(await readFile(path, 'utf8')).toBe(content)
 })
 
+it('a targeted removal matches placed text that itself carries CR characters', async () => {
+  const path = join(dir, 'AGENTS.md')
+  // CRLF-sourced standing instructions keep their \r in the placed block.
+  await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'line one\r\nline two')
+  await expect(
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'line one\r\nline two')
+  ).resolves.toBe(true)
+  await expect(lstat(path)).rejects.toThrow()
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses to publish when an intermediate folder is swapped for a symlink mid-write',
+  async () => {
+    const outside = join(dir, 'outside')
+    await mkdir(join(dir, 'sub'))
+    await mkdir(outside)
+    await writeFile(join(dir, 'sub', 'AGENTS.md'), 'user file\n')
+    // The link target holds a file, so the read recheck still passes and the swap is caught by
+    // the pre-publish guard instead. The next read of the context file triggers the swap.
+    await writeFile(join(outside, 'AGENTS.md'), 'outside file\n')
+    saveAfterNextRead = async () => {
+      await rm(join(dir, 'sub'), { recursive: true, force: true })
+      await symlink(outside, join(dir, 'sub'))
+    }
+    await expect(
+      writeFolderContextFile(dir, 'sub/AGENTS.md', 'Mistral Vibe', 'rules')
+    ).rejects.toThrow('left the folder')
+    // Nothing was written through the link.
+    expect(await readFile(join(outside, 'AGENTS.md'), 'utf8')).toBe('outside file\n')
+    saveAfterNextRead = null
+  }
+)
+
 it('a targeted removal still matches the placed block after a CRLF save', async () => {
   const path = join(dir, 'AGENTS.md')
   await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')

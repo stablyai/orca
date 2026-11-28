@@ -16,7 +16,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
+import { assertFolderPathReal, isFolderPathReal } from '../../filesystem/real-folder-under-root'
 import { BLOCK_END, BLOCK_START, header } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
 
@@ -80,20 +80,6 @@ function assertInsideFolder(path: string): void {
   }
 }
 
-const folderSegmentsOf = (path: string): string[] =>
-  dirname(path)
-    .split(/[\\/]/)
-    .filter((segment) => segment && segment !== '.')
-
-/** Throws when an intermediate folder on the way to `path` is a symlink, so the write or removal
- *  would land outside the chat folder. Checked up front and again right before each publish,
- *  since the folder can be swapped meanwhile (Node has no compare-and-swap). */
-async function assertFoldersReal(realCwd: string, path: string): Promise<void> {
-  if ((await realFolderUnderRoot(realCwd, realCwd, folderSegmentsOf(path))) === 'other') {
-    throw new Error(`folder context path left the folder: ${path}`)
-  }
-}
-
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
@@ -122,7 +108,7 @@ export async function writeFolderContextFileResolved(
 ): Promise<boolean> {
   assertInsideFolder(path)
   // A linked folder on the way would carry the bot's instructions somewhere else: no-op.
-  if ((await realFolderUnderRoot(realCwd, realCwd, folderSegmentsOf(path))) === 'other') {
+  if (!(await isFolderPathReal(realCwd, path))) {
     return false
   }
   const target = join(realCwd, path)
@@ -146,7 +132,7 @@ export async function writeFolderContextFileResolved(
         : undefined
     },
     (existing) => withOrcaText(existing, text, agentName),
-    () => assertFoldersReal(realCwd, path)
+    () => assertFolderPathReal(realCwd, path)
   )
 }
 
@@ -178,7 +164,8 @@ export async function removeFolderContextFileResolved(
   placedText?: string
 ): Promise<boolean> {
   assertInsideFolder(path)
-  const placedBlock = placedText === undefined ? undefined : orcaBlockFor(placedText)
+  // Normalized like the file side, so instruction text carrying its own CRs still matches.
+  const placedBlock = placedText === undefined ? undefined : normalizeEol(orcaBlockFor(placedText))
   const target = join(realCwd, path)
   await replaceWhileUnchanged(
     target,
@@ -188,7 +175,7 @@ export async function removeFolderContextFileResolved(
     },
     (existing) =>
       existing === null ? undefined : withoutOrcaText(existing, agentName, placedBlock),
-    () => assertFoldersReal(realCwd, path)
+    () => assertFolderPathReal(realCwd, path)
   )
   const info = await lstat(target).catch(() => null)
   // Absent, or not a file Orca could have written, leaves nothing of ours behind. A symlink is
@@ -328,10 +315,7 @@ async function createFrom(staged: string, target: string): Promise<boolean> {
     await link(staged, target)
     return true
   } catch (error) {
-    if (errnoCodeOrUnknown(error) === 'EEXIST') {
-      return false
-    }
-    if (!isHardLinkUnsupported(error)) {
+    if (errnoCodeOrUnknown(error) !== 'EEXIST' && !isHardLinkUnsupported(error)) {
       throw error
     }
   }
