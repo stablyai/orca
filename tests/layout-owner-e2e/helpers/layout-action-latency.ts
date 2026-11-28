@@ -179,8 +179,6 @@ export async function timeLayoutAction(
           await until(() => text(title))
           break
         }
-        default:
-          throw new Error(name)
       }
       return performance.now() - t0
     },
