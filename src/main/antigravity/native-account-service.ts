@@ -5,7 +5,10 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { fetchGoogleIdentity } from './google-userinfo-identity'
-import { AntigravityRewrittenLoginIdentity } from './native-account-rewritten-login'
+import {
+  AntigravityRewrittenLoginIdentity,
+  updateLoginSnapshot
+} from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -318,15 +321,7 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential
   ): boolean {
     const account = vault.accounts.find((entry) => this.matches(entry, current))
-    if (!account || account.credentials === current.contents) {
-      return false
-    }
-    account.credentials = current.contents
-    account.email = current.identity?.email ?? account.email
-    // A login saved before Google named it takes its name once agy's token carries one.
-    account.subject ??= current.identity?.subject ?? null
-    account.updatedAt = this.now()
-    return true
+    return updateLoginSnapshot(account, current, this.now())
   }
 
   private state({
