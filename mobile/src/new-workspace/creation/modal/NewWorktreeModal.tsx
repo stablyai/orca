@@ -119,7 +119,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostCapabilities: folderLaunch ? undefined : props.hostCapabilities,
     serverClients: serverClients ?? NO_SERVER_CLIENTS,
     hostLabelById: hostLabelById ?? NO_HOST_LABELS,
-    admitRepo,
+    // An added project is picked as a picker pick is, dropping a source from another repo.
+    admitRepo: (repo, executionHost) => selectRepo(admitRepo(repo, executionHost), true),
     drawerView: navigation.drawerView,
     transitionDrawer: navigation.transitionDrawer
   })

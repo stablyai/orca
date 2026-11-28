@@ -9135,6 +9135,8 @@
     "clonesTo": "Будет клонирован в {{path}}",
     "create": "Создать",
     "in": "В",
-    "createsWithGit": "Создаёт {{path}} с Git."
+    "createsWithGit": "Создаёт {{path}} с Git.",
+    "cloneLost": "Связь с {{host}} потеряна",
+    "cloneLostMessage": "Возможно, {{name}} там всё ещё клонируется. Проект появится в списке, когда клонирование завершится."
   }
 }

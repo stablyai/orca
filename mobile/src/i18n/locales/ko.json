@@ -8765,6 +8765,8 @@
     "clonesTo": "{{path}}에 복제합니다",
     "create": "만들기",
     "in": "위치",
-    "createsWithGit": "Git으로 {{path}}을(를) 만듭니다."
+    "createsWithGit": "Git으로 {{path}}을(를) 만듭니다.",
+    "cloneLost": "{{host}}와(과) 연결이 끊어졌습니다",
+    "cloneLostMessage": "아직 그곳에서 {{name}}을(를) 복제 중일 수 있습니다. 완료되면 프로젝트에 표시됩니다."
   }
 }

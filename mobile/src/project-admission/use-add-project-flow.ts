@@ -1,28 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
-import { readHostDirectory } from '../host-folders/host-directory-read'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 import {
   addHostProject,
+  readHostPlaces,
+  type HostPlaces,
   checkHostCloneTarget,
   cloneHostProject,
   createHostProject,
-  readHostDefaultCreateParent,
   type CloneTargetCheck
 } from './project-admission-operations'
 import type { AddProjectWay } from './AddProjectChoices'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 export type AddProjectPage = 'choose' | AddProjectWay | 'cloneInto' | 'createIn'
-
-/** Where new projects go on a host, and its home so paths read with `~`. */
-export type HostPlaces = { home: string; pathFlavor: 'posix' | 'win32'; defaultParent: string }
 
 export type CloneJob =
   | { status: 'idle' }
   | { status: 'cloning'; name: string; startedAt: number }
   | { status: 'failed'; name: string; error: string }
+  /** The reply never came (connection lost, or the wait ran out): the computer may still be cloning. */
+  | { status: 'lost'; name: string }
+
+/** A folder picked for one computer; it means nothing on another. */
+type HostPath = { hostKey: string; path: string }
 
 // One frame between sheets: they share the drawer host's one Modal, as New workspace's pickers do.
 const PAGE_TRANSITION_MS = 16
@@ -32,18 +35,11 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function readHostPlaces(host: ProjectAdmissionHost): Promise<HostPlaces> {
-  const [home, defaultParent] = await Promise.all([
-    readHostDirectory(host.client, '~'),
-    readHostDefaultCreateParent(host.client)
-  ])
-  return { home: home.resolvedPath, pathFlavor: home.pathFlavor, defaultParent }
-}
-
 export function useAddProjectFlow(args: {
   hosts: readonly ProjectAdmissionHost[]
-  /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running. */
-  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost) => void
+  /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running.
+   *  `tag` is what `open` was given when that add started, so a late clone answers its own opener. */
+  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost, tag: unknown) => void
   /** Back from the first sheet. */
   onExit: () => void
 }) {
@@ -56,8 +52,15 @@ export function useAddProjectFlow(args: {
   const [page, setPage] = useState<AddProjectPage | 'transition' | null>(null)
   const [start, setStart] = useState<AddProjectPage>('choose')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [tag, setTag] = useState<unknown>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
-  const host = hosts.find((candidate) => candidate.key === hostKey) ?? hosts[0] ?? null
+  // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
+  const host =
+    hostKey === null
+      ? (hosts[0] ?? null)
+      : (hosts.find((candidate) => candidate.key === hostKey) ?? null)
+  const onHost = (picked: HostPath | null) =>
+    picked && host && picked.hostKey === host.key ? picked.path : null
 
   const [places, setPlaces] = useState<{ key: string; places: HostPlaces | null } | null>(null)
   const hostPlaces = places && host && places.key === host.key ? places.places : null
@@ -68,7 +71,7 @@ export function useAddProjectFlow(args: {
 
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
-  const [cloneInto, setCloneInto] = useState<string | null>(null)
+  const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
   const [cloneCheck, setCloneCheck] = useState<
     | { status: 'checking' }
     | { status: 'checked'; check: CloneTargetCheck }
@@ -78,7 +81,7 @@ export function useAddProjectFlow(args: {
   const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
 
   const [createName, setCreateName] = useState('')
-  const [createIn, setCreateIn] = useState<string | null>(null)
+  const [createIn, setCreateIn] = useState<HostPath | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
@@ -102,8 +105,9 @@ export function useAddProjectFlow(args: {
     }, PAGE_TRANSITION_MS)
   }
 
-  function open(way: AddProjectPage, options: { cloneUrl?: string } = {}): void {
+  function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: unknown } = {}): void {
     setStart(way)
+    setTag(options.tag)
     setAddError(null)
     setCreateError(null)
     if (options.cloneUrl !== undefined && cloneJob.status !== 'cloning') {
@@ -152,13 +156,15 @@ export function useAddProjectFlow(args: {
     }
   }, [host, needsPlaces, places])
 
-  const into = cloneInto ?? hostPlaces?.defaultParent ?? null
+  const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
+  const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
   const trimmedUrl = url.trim()
   const trimmedCloneName = cloneName.trim()
   // The host derives the folder from the URL and says whether it is taken, as the desktop asks it.
+  // Only while the Clone sheet shows: a closed sheet's check would load the host for nothing.
+  const checking = page === 'clone' && cloneJob.status === 'idle'
   useEffect(() => {
-    if (!host || !into || !trimmedUrl || cloneJob.status === 'cloning') {
-      setCloneCheck(null)
+    if (!checking || !host || !into || !trimmedUrl) {
       return
     }
     let live = true
@@ -177,7 +183,7 @@ export function useAddProjectFlow(args: {
       live = false
       clearTimeout(wait)
     }
-  }, [cloneJob.status, host, into, trimmedCloneName, trimmedUrl])
+  }, [checking, host, into, trimmedCloneName, trimmedUrl])
 
   async function addFolder(folder: HostFolder): Promise<void> {
     if (!host || adding) {
@@ -193,7 +199,7 @@ export function useAddProjectFlow(args: {
         folder.isGitRepo ? 'git' : 'folder'
       )
       close()
-      onAddedRef.current(repo, host)
+      onAddedRef.current(repo, host, tag)
     } catch (error) {
       setAddError(messageOf(error))
     } finally {
@@ -207,6 +213,7 @@ export function useAddProjectFlow(args: {
     }
     const name = cloneCheck.check.folderName
     const cloneHost = host
+    const cloneTag = tag
     setCloneJob({ status: 'cloning', name, startedAt: Date.now() })
     try {
       const repo = await cloneHostProject(cloneHost.client, {
@@ -218,14 +225,18 @@ export function useAddProjectFlow(args: {
       setUrl('')
       setCloneName('')
       close()
-      onAddedRef.current(repo, cloneHost)
+      onAddedRef.current(repo, cloneHost, cloneTag)
     } catch (error) {
-      setCloneJob({ status: 'failed', name, error: messageOf(error) })
+      // Git may still be writing there, so Retry would only find the folder taken.
+      setCloneJob(
+        isRpcDeliveryUnknown(error)
+          ? { status: 'lost', name }
+          : { status: 'failed', name, error: messageOf(error) }
+      )
     }
   }
 
   async function create(): Promise<void> {
-    const parent = createIn ?? hostPlaces?.defaultParent
     const name = createName.trim()
     if (!host || !parent || !name || creating) {
       return
@@ -236,7 +247,7 @@ export function useAddProjectFlow(args: {
       const repo = await createHostProject(host.client, parent, name)
       setCreateName('')
       close()
-      onAddedRef.current(repo, host)
+      onAddedRef.current(repo, host, tag)
     } catch (error) {
       setCreateError(messageOf(error))
     } finally {
@@ -245,11 +256,14 @@ export function useAddProjectFlow(args: {
   }
 
   function pickParent(folder: HostFolder): void {
+    if (!host) {
+      return
+    }
     if (page === 'cloneInto') {
-      setCloneInto(folder.path)
+      setCloneInto({ hostKey: host.key, path: folder.path })
       go('clone')
     } else {
-      setCreateIn(folder.path)
+      setCreateIn({ hostKey: host.key, path: folder.path })
       go('create')
     }
   }
@@ -258,28 +272,27 @@ export function useAddProjectFlow(args: {
     if (key === host?.key) {
       return
     }
-    // Paths belong to one computer: a folder picked on another means nothing here.
     setHostKey(key)
-    setCloneInto(null)
-    setCreateIn(null)
     setAddError(null)
   }
 
+  // A check for an emptied URL or another computer's folder isn't this form's.
+  const shownCheck = checking && trimmedUrl && into ? cloneCheck : null
   const clonePath =
-    into && cloneCheck?.status === 'checked' && hostPlaces
-      ? joinHostBrowsePath(into, cloneCheck.check.folderName, hostPlaces.pathFlavor)
+    into && shownCheck?.status === 'checked' && hostPlaces
+      ? joinHostBrowsePath(into, shownCheck.check.folderName, hostPlaces.pathFlavor)
       : null
   const createPath =
-    (createIn ?? hostPlaces?.defaultParent) && createName.trim() && hostPlaces
-      ? joinHostBrowsePath(
-          createIn ?? hostPlaces.defaultParent,
-          createName.trim(),
-          hostPlaces.pathFlavor
-        )
+    parent && createName.trim() && hostPlaces
+      ? joinHostBrowsePath(parent, createName.trim(), hostPlaces.pathFlavor)
       : null
 
   /** Out of the flow from any sheet, as Back from the first one is. */
   function exit(): void {
+    // A failed or lost clone's sheet starts over next time; a running one keeps its state.
+    if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
+      setCloneJob({ status: 'idle' })
+    }
     close()
     args.onExit()
   }
@@ -303,7 +316,7 @@ export function useAddProjectFlow(args: {
       name: cloneName,
       setName: setCloneName,
       into,
-      check: cloneCheck,
+      check: shownCheck,
       path: clonePath,
       job: cloneJob,
       clone,
@@ -315,7 +328,7 @@ export function useAddProjectFlow(args: {
         setCreateName(value)
         setCreateError(null)
       },
-      parent: createIn ?? hostPlaces?.defaultParent ?? null,
+      parent,
       path: createPath,
       creating,
       error: createError,

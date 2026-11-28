@@ -8796,6 +8796,8 @@
     "clonesTo": "Clones to {{path}}",
     "create": "Create",
     "in": "In",
-    "createsWithGit": "Creates {{path}} with Git."
+    "createsWithGit": "Creates {{path}} with Git.",
+    "cloneLost": "Lost touch with {{host}}",
+    "cloneLostMessage": "It may still be cloning {{name}} there. It shows in your projects when it’s done."
   }
 }

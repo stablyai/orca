@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -40,7 +41,7 @@ export function useNewWorkspaceRepositories(args: {
   loadError: string | null
   retryLoad: () => void
   /** A project just added on its host: listed and picked now, and its host's list read again. */
-  admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => void
+  admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => MobileWorkspaceRepo
 } {
   const { client, serverClients = NO_SERVER_CLIENTS, hostId, visible, initialRepo } = args
   const queryClient = useQueryClient()
@@ -61,10 +62,18 @@ export function useNewWorkspaceRepositories(args: {
   const allRepos = useMemo(() => {
     const listed =
       serverRepos.size === 0 ? desktopRepos : [...desktopRepos, ...[...serverRepos.values()].flat()]
-    return admitted && !listed.some((repo) => isSameMobileWorkspaceRepo(repo, admitted))
+    // A server that stopped answering takes its added project with it, as its listing goes.
+    const admittedHost = admitted?.executionHostId
+    const admittedReachable =
+      !admittedHost || parseExecutionHostId(admittedHost)?.kind !== 'runtime'
+        ? true
+        : serverClients.has(admittedHost)
+    return admitted &&
+      admittedReachable &&
+      !listed.some((repo) => isSameMobileWorkspaceRepo(repo, admitted))
       ? [...listed, admitted]
       : listed
-  }, [admitted, desktopRepos, serverRepos])
+  }, [admitted, desktopRepos, serverClients, serverRepos])
   const initialRepoId = initialRepo?.id
   const initialRepoHost = initialRepo?.executionHostId
   // Opened for one host's folder: every picker offers only that host, whose store holds the folder.
@@ -134,6 +143,12 @@ export function useNewWorkspaceRepositories(args: {
           return
         }
         setDesktopRepos(listed)
+        // Listed now: the host's row stands for it from here on.
+        setAdmitted((current) =>
+          current && listed.some((repo) => isSameMobileWorkspaceRepo(repo, current))
+            ? null
+            : current
+        )
       })
       .catch((err: unknown) => {
         if (!stale) {
@@ -168,6 +183,7 @@ export function useNewWorkspaceRepositories(args: {
       } else {
         setLoadAttempt((attempt) => attempt + 1)
       }
+      return stamped
     }
   }
 }

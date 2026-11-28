@@ -8331,6 +8331,8 @@
     "clonesTo": "{{path}} にクローンします",
     "create": "作成",
     "in": "場所",
-    "createsWithGit": "{{path}} を Git 付きで作成します。"
+    "createsWithGit": "{{path}} を Git 付きで作成します。",
+    "cloneLost": "{{host}} との接続が切れました",
+    "cloneLostMessage": "そちらでまだ {{name}} をクローン中の可能性があります。完了するとプロジェクトに表示されます。"
   }
 }

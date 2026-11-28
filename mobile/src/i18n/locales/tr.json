@@ -8787,6 +8787,8 @@
     "clonesTo": "{{path}} konumuna klonlanır",
     "create": "Oluştur",
     "in": "Konum",
-    "createsWithGit": "{{path}} Git ile oluşturulur."
+    "createsWithGit": "{{path}} Git ile oluşturulur.",
+    "cloneLost": "{{host}} ile bağlantı kesildi",
+    "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür."
   }
 }

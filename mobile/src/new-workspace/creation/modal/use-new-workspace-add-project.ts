@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useHostProfile } from '../../../host-catalog/use-host-profile'
@@ -20,19 +20,21 @@ export function useNewWorkspaceAddProject(args: {
   hostCapabilities: readonly string[] | undefined
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
   hostLabelById: ReadonlyMap<ExecutionHostId, string>
-  admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => void
+  admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => unknown
   drawerView: NewWorktreeDrawerView
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
 }) {
   const queryClient = useQueryClient()
   const label = useHostDisplay(useHostProfile(args.hostId ?? '')).title
+  // Servers are asked whether they take projects only once Add project opens, not on every form.
+  const [opened, setOpened] = useState(false)
   const hosts = useProjectAdmissionHosts({
     client: args.client,
     label,
     capabilities: args.hostCapabilities ?? NO_CAPABILITIES,
     serverClients: args.serverClients,
     serverLabels: args.hostLabelById,
-    active: args.visible
+    active: args.visible && opened
   })
   // Back from the first sheet returns to where Add project was opened: the picker or the form.
   const origin = useRef<'project' | 'form'>('form')
@@ -53,6 +55,7 @@ export function useNewWorkspaceAddProject(args: {
   })
   function open(way: AddProjectWay | 'choose', from: 'project' | 'form'): void {
     origin.current = from
+    setOpened(true)
     transitionDrawer('addProject')
     flow.open(way)
   }

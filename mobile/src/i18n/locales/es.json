@@ -8545,6 +8545,8 @@
     "clonesTo": "Se clona en {{path}}",
     "create": "Crear",
     "in": "En",
-    "createsWithGit": "Crea {{path}} con Git."
+    "createsWithGit": "Crea {{path}} con Git.",
+    "cloneLost": "Se perdió la conexión con {{host}}",
+    "cloneLostMessage": "Puede que siga clonando {{name}} allí. Aparecerá en tus proyectos cuando termine."
   }
 }

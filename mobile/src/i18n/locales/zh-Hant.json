@@ -8331,6 +8331,8 @@
     "clonesTo": "複製到 {{path}}",
     "create": "建立",
     "in": "位置",
-    "createsWithGit": "使用 Git 建立 {{path}}。"
+    "createsWithGit": "使用 Git 建立 {{path}}。",
+    "cloneLost": "與 {{host}} 的連線中斷",
+    "cloneLostMessage": "那裡可能仍在複製 {{name}}。完成後會顯示在你的專案中。"
   }
 }

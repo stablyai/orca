@@ -63,7 +63,11 @@ export function CloneRepositorySheet(props: {
       <SheetHeader
         title={t('projectAdmission.cloneRepository', 'Clone repository')}
         subtitle={props.subtitle}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: () => flow.back('clone') }}
+        leading={
+          job.status === 'lost'
+            ? { label: t('common.close', 'Close'), onPress: flow.exit }
+            : { label: t('common.cancel', 'Cancel'), onPress: () => flow.back('clone') }
+        }
         {...(job.status === 'idle'
           ? {
               trailing: {
@@ -78,7 +82,7 @@ export function CloneRepositorySheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      onClose={() => (job.status === 'cloning' ? flow.exit() : flow.back('clone'))}
+      onClose={() => (job.status === 'idle' ? flow.back('clone') : flow.exit())}
     >
       {header}
       {job.status === 'cloning' ? (
@@ -92,6 +96,19 @@ export function CloneRepositorySheet(props: {
             {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
           </Text>
         </View>
+      ) : job.status === 'lost' ? (
+        <MobileStateView
+          icon={CircleAlert}
+          title={t('projectAdmission.cloneLost', 'Lost touch with {{host}}', {
+            host: flow.host?.label ?? ''
+          })}
+          message={t(
+            'projectAdmission.cloneLostMessage',
+            'It may still be cloning {{name}} there. It shows in your projects when it’s done.',
+            { name: job.name }
+          )}
+          action={{ label: t('common.close', 'Close'), onPress: flow.exit }}
+        />
       ) : job.status === 'failed' ? (
         <MobileStateView
           icon={CircleAlert}

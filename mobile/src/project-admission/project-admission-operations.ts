@@ -5,6 +5,7 @@ import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-wo
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+import { readHostDirectory } from '../host-folders/host-directory-read'
 
 // Desktop's budgets for the same calls: an add is a few Git reads, a create runs git init, a clone downloads.
 const ADD_TIMEOUT_MS = 15_000
@@ -68,7 +69,8 @@ const cloneTargetCheck = z.discriminatedUnion('status', [
     status: z.literal('taken'),
     folderName: z.string(),
     reason: z.string(),
-    suggestedFolderName: z.string().optional()
+    // Null when every suggestion is taken too.
+    suggestedFolderName: z.string().nullable().optional()
   })
 ])
 
@@ -142,4 +144,14 @@ const repoDefaultCreateParentRead = bindDeferredRpcOperation(
 export async function readHostDefaultCreateParent(client: RpcClient): Promise<string> {
   return repoDefaultCreateParentRead.interpret(await repoDefaultCreateParentRead.request(client))
     .parentPath
+}
+
+/** Where new projects go on a host, and its home so paths read with `~`. */
+export type HostPlaces = { home: string; pathFlavor: 'posix' | 'win32'; defaultParent: string }
+export async function readHostPlaces(host: { client: RpcClient }): Promise<HostPlaces> {
+  const [home, defaultParent] = await Promise.all([
+    readHostDirectory(host.client, '~'),
+    readHostDefaultCreateParent(host.client)
+  ])
+  return { home: home.resolvedPath, pathFlavor: home.pathFlavor, defaultParent }
 }
