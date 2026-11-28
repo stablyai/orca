@@ -72,16 +72,25 @@ export async function timeLayoutAction(
             [...document.querySelectorAll('button')].find((b) =>
               re.test((b.getAttribute('aria-label') ?? b.textContent ?? '').trim())
             )
-          if (!find(/^New Terminal/i)) {
-            const trigger = find(/^New tab$/)
+          // Opening the menu is setup, not timed: wait for its trigger and retry a menu that did not open.
+          const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+          const waitFor = async (re: RegExp, ms: number) => {
+            const deadline = performance.now() + ms
+            while (!find(re) && performance.now() < deadline) {
+              await sleep(25)
+            }
+            return find(re)
+          }
+          for (let attempt = 0; attempt < 3 && !find(/^New Terminal/i); attempt++) {
+            const trigger = await waitFor(/^New tab$/, 5_000)
             for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
               trigger?.dispatchEvent(
                 new PointerEvent(type, { bubbles: true, button: 0, pointerType: 'mouse' })
               )
             }
-            const until2 = performance.now() + 5_000
-            while (!find(/^New Terminal/i) && performance.now() < until2) {
-              await frame()
+            if (!(await waitFor(/^New Terminal/i, 3_000))) {
+              document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+              await sleep(200)
             }
           }
           const button = find(/^New Terminal/i)

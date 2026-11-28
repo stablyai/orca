@@ -34,7 +34,11 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
 {}, testInfo) => {
   test.setTimeout(3_600_000)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
-  const session = createRestartSession(testInfo, { NODE_ENV })
+  const session = createRestartSession(testInfo, {
+    NODE_ENV,
+    // The lane logs window-save drift only on the main path; keep both paths doing the same work.
+    ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: ''
+  })
   const layoutOwner = LAYOUT_OWNER_SWITCH_ON ? 'on' : 'off'
   const samples: Record<string, number[]> = {}
   let launchMs = 0
