@@ -47,9 +47,13 @@ export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCom
           startDate: params.startDate,
           targetDate: params.targetDate
         },
-        workspaceId
+        workspaceId,
+        signal
       )
     } catch (error) {
+      if (signal?.aborted) {
+        throw error
+      }
       throw this.mapLinearReadFailure(error)
     }
     if (!result.ok) {

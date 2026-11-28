@@ -192,15 +192,18 @@ export async function getProject(
 
 export async function createProject(
   input: LinearProjectCreateInput,
-  workspaceId?: string | null
+  workspaceId?: string | null,
+  signal?: AbortSignal
 ): Promise<{ ok: true; project: LinearProjectDetail } | { ok: false; error: string }> {
   const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
   }
 
-  await acquire()
+  await acquire(signal)
   try {
+    // A request cancelled while queued must not still create the project.
+    signal?.throwIfAborted()
     const result = await entry.client.client.rawRequest<
       ProjectMutationResponse,
       LinearRawVariables
@@ -212,6 +215,9 @@ export async function createProject(
     }
     return { ok: true, project: mapProjectDetailForWorkspace(entry, project) }
   } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     if (isAuthError(error)) {
       await clearToken(entry.workspace.id)
       throw error
