@@ -15,7 +15,8 @@ import { activeProviderContext } from '../../../shared/agent-session/conversatio
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { ownerUntouchedBy } from './owner-untouched-by.test-support'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   B,
   C,
@@ -29,36 +30,6 @@ import {
 afterEach(settleTeammateRig)
 
 type Rig = Awaited<ReturnType<typeof rig>>
-
-const HOST_WIDE = new Set(['sleepingMailChanged', 'botsChanged'])
-
-/** One teammate act, watched: the owner gets nothing and sees nothing new, and no chat stops. */
-async function ownerUntouchedBy(
-  r: Rig,
-  act: () => Promise<unknown>,
-  /** The act ends a chat by design (a delete, a Home Chat replaced). */
-  { ends = false }: { ends?: boolean } = {}
-): Promise<void> {
-  const view = await r.ownerView()
-  const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace)
-  const stops = vi.spyOn(r.host, 'close')
-  try {
-    const owner = await probe.ownerState()
-    await act()
-    await chatTabCommandsSettled()
-    // The held-mail set is host-wide, so a newly attached window (the probe's) is sent it whole,
-    // and the agents list is too (a share's Home Chat pointer).
-    expect(probe.relays.filter((relay) => !HOST_WIDE.has(relay.name))).toEqual([])
-    expect(await probe.ownerState()).toBe(owner)
-    if (!ends) {
-      expect(stops).not.toHaveBeenCalled()
-    }
-  } finally {
-    probe.close()
-    stops.mockRestore()
-  }
-  expect(await r.ownerView()).toBe(view)
-}
 
 const closes = {
   'session.tabs.close': (r: Rig, sessionId: string) => r.closeMine(sessionId),
@@ -332,7 +303,7 @@ it('opens a teammate’s fork in their own list, placed and titled by its source
     itemId: throughItemId
   })
   // Placed after its source, live and saved.
-  expect(r.mine().chats).toEqual([C, sessionId, B])
+  expect(r.mine().order).toEqual([C, sessionId, B])
   expect(r.mineSaved()).toEqual([C, sessionId, B])
   expect(r.host.isSessionTabVisible(sessionId)).toBe(false)
   const row = r.runtime['toMobileSessionTabsResult'](
@@ -424,6 +395,54 @@ it('keeps a chat closed when its save lands after the restore, as under a main-o
 
   const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
   await vi.waitFor(() => expect(held).toHaveLength(1))
+  await fresh.runtime.restoreStructuredAgentSessionTabs()
+  expect(fresh.mine().chats).toEqual([B])
+  for (const land of held.splice(0)) {
+    await land()
+  }
+  await closing
+
+  expect(fresh.mine().chats).toEqual([B])
+  expect(fresh.mineSaved()).toEqual([B])
+})
+
+it('places a teammate’s create where asked while its save has not landed', async () => {
+  const r = await rig()
+  await r.reveal('mate-desk', C)
+  await r.reveal('mate-desk', B)
+  // Saves land later, in order, as main's layout queue applies them.
+  const save = r.runtime['changeWindowlessChatTabs'].bind(r.runtime)
+  const held: (() => Promise<void>)[] = []
+  r.runtime['changeWindowlessChatTabs'] = (...args) =>
+    new Promise<void>((resolve) => held.push(() => save(...args).then(resolve)))
+
+  const creating = r.create('mate-desk', undefined, { afterTabId: `agent-session:${C}` })
+  await vi.waitFor(() => expect(held).toHaveLength(1))
+  expect(r.mine().order).toEqual([C, expect.any(String), B])
+  for (const land of held.splice(0)) {
+    await land()
+  }
+  const created = await creating
+
+  expect(r.mine().order).toEqual([C, created, B])
+  expect(r.mineSaved()).toEqual([C, created, B])
+})
+
+it('keeps a teammate’s chat closed when the close comes before the chat host is up', async () => {
+  const r = await rig()
+  await r.reveal('mate-desk', C)
+  await r.reveal('mate-desk', B)
+  const fresh = await rig({ opened: await physicalReload(r, { restore: false }) })
+  const save = fresh.runtime['changeWindowlessChatTabs'].bind(fresh.runtime)
+  const held: (() => Promise<void>)[] = []
+  fresh.runtime['changeWindowlessChatTabs'] = (...args) =>
+    new Promise<void>((resolve) => held.push(() => save(...args).then(resolve)))
+
+  setStructuredAgentSessionHost(null)
+  const closing = fresh.closeMine(C)
+  setStructuredAgentSessionHost(fresh.host)
+  await vi.waitFor(() => expect(held).toHaveLength(1))
+  // The close's save has not landed: the list goes live without the closed chat.
   await fresh.runtime.restoreStructuredAgentSessionTabs()
   expect(fresh.mine().chats).toEqual([B])
   for (const land of held.splice(0)) {

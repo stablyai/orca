@@ -17,9 +17,17 @@ export function teammateOwnWorkspaceReads(
     /** The chats in a teammate's own workspace, live, and its active tab. */
     mine: (teammate?: Teammate) => {
       const snapshot = opened.runtime['mobileSessionTabsByWorktree'].get(listOf(teammate))
+      const chatOf = (id: string) => snapshot?.tabs.find((tab) => tab.id === id)
       return {
         chats: (snapshot?.tabs ?? []).flatMap((tab) =>
           tab.type === 'agent-session' ? [tab.sessionId] : []
+        ),
+        /** The chats in the order the list shows them, group by group. */
+        order: (snapshot?.tabGroups ?? []).flatMap((group) =>
+          group.tabOrder.flatMap((id) => {
+            const tab = chatOf(id)
+            return tab?.type === 'agent-session' ? [tab.sessionId] : []
+          })
         ),
         activeTabId: snapshot?.activeTabId ?? null,
         snapshotVersion: snapshot?.snapshotVersion ?? 0
