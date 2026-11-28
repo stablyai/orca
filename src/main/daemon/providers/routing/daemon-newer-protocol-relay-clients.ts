@@ -94,3 +94,13 @@ export function newerDaemonUnreachable(instance: string): boolean {
 export function isNewerDaemonRelayClient(client: DaemonClient): boolean {
   return client instanceof NewerDaemonRelayClient
 }
+
+/** The daemon start a newer-daemon client's pid record named at launch; null for any other client. */
+export function newerDaemonRelayClientInstance(client: DaemonClient): string | null {
+  for (const generation of generations.values()) {
+    if (generation.client === client) {
+      return generation.instance
+    }
+  }
+  return null
+}

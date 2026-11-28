@@ -1,4 +1,5 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
@@ -82,7 +83,7 @@ export class ProviderRelayChannel {
         this.partial.delete(relayId)
       }
       if (this.sinks.size === 0) {
-        this.stopListening()
+        this.idle()
       }
     }
   }
@@ -93,7 +94,15 @@ export class ProviderRelayChannel {
     this.sinks.delete(relayId)
     this.partial.delete(relayId)
     if (this.sinks.size === 0) {
-      this.stopListening()
+      this.idle()
+    }
+  }
+
+  /** No relay is bound here: stop listening, and a newer Orca's daemon is let go so it can retire. */
+  private idle(): void {
+    this.stopListening()
+    if (isNewerDaemonRelayClient(this.client)) {
+      this.client.disconnect()
     }
   }
 

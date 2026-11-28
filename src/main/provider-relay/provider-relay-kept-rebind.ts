@@ -19,11 +19,15 @@ export function noteKeptProviderRelayUnderNewerOrca(chatKey: string, held: boole
 export class KeptProviderRelayUnreachableError extends Error {
   readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
 
-  constructor(readonly chatKey: string) {
+  /** `newerOrca`: this refusal already knows a newer Orca holds the agent. */
+  constructor(
+    readonly chatKey: string,
+    newerOrca = false
+  ) {
     super('agent_kept_running_unreachable')
     this.name = 'KeptProviderRelayUnreachableError'
     this.providerDiagnostic = providerDiagnostic(
-      underNewerOrca.has(chatKey)
+      newerOrca || underNewerOrca.has(chatKey)
         ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
         : KEPT_UNREACHABLE_START_DETAIL,
       'person'
