@@ -11,6 +11,7 @@ import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { ListRow } from '../../components/list/ListGroup'
 import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
 import { MobileNativeChatWorkerDock } from '../../session/native-chat/input/tasks/MobileNativeChatWorkerDock'
 import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
@@ -147,11 +148,11 @@ const englishT: Translate = (_key, fallback, options) => interpolate(fallback, o
 const germanMap: Record<string, string> = {
   'bots.items.link.serverPr': 'PR für Serverarbeit noch nicht angezeigt',
   'bots.items.link.automation': 'Automatisierung',
-  'bots.items.link.automationOn': 'Weckt den Agenten für dieses Element',
+  'bots.items.link.automationOn': 'Weckt den Agenten für diesen Eintrag',
   'bots.items.link.automationEnded': 'Beendet',
   'bots.items.link.pr': 'PR #{{number}}',
   'bots.items.link.open': 'Offen',
-  'worktree.agentRowDisplay.working': 'Arbeitet',
+  'worktree.agentRowDisplay.working': 'In Arbeit',
   'worktree.agentRowDisplay.failed': 'Fehlgeschlagen',
   'worktree.agentRowDisplay.done': 'Erledigt',
   'bots.chats.statusUnknown': 'Status unbekannt',
@@ -231,7 +232,9 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     { kind: 'pr', ref: 'server', pr: { shown: false, reason: 'server' } },
     { kind: 'automation', ref: 'a1', name: null, active: true },
     { kind: 'automation', ref: 'a2', name: 'Nightly watch', active: false },
-    workerLink('empty', '')
+    workerLink('empty', ''),
+    workerLink('named', 'Audit search'),
+    { ...workerLink('ref_only', ''), title: null, ref: 'ctx_ref_only', latest: 'ctx_ref_only' }
   ])
 
   it('matches server PR fallback title, unnamed automation fallback, empty worker title fallback, and status text in English', () => {
@@ -248,8 +251,12 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     expect(botItemLinkSearch(index, 'ended', 'all').rows.map((r) => r.key)).toEqual([
       'automation:a2'
     ])
+    // Only the empty-title worker matches the fallback title; titled and ref-titled workers do not.
     expect(botItemLinkSearch(index, 'worker', 'all').rows.map((r) => r.key)).toEqual([
       'dispatch:ctx_empty'
+    ])
+    expect(botItemLinkSearch(index, 'ctx_ref_only', 'all').rows.map((r) => r.key)).toEqual([
+      'dispatch:ctx_ref_only'
     ])
   })
 
@@ -460,9 +467,10 @@ describe('worker accessibility labels across native chat dock and both Links sur
       dockEntry('w_sig', 'Worker signal', 'unexpected', 'Killed by signal'),
       dockEntry('w_wait', 'Worker waiting', 'waiting'),
       dockEntry('w_run', 'Worker running', 'running'),
-      dockEntry('w_ask', 'Worker approval', 'running')
+      dockEntry('w_ask', 'Worker approval', 'running'),
+      dockEntry('w_blank_q', 'Worker blank-q', 'running')
     ]
-    const approvals = [approvalFor('w_ask', 'Run shell command?')]
+    const approvals = [approvalFor('w_ask', 'Run shell command?'), approvalFor('w_blank_q', '   ')]
 
     act(() => {
       tree = create(createElement(MobileNativeChatWorkerDock, { rows, approvals }))
@@ -489,6 +497,49 @@ describe('worker accessibility labels across native chat dock and both Links sur
       )
     ).toBe(true)
     expect(labels).toContain('Worker approval, Run shell command?, Needs you')
+    expect(labels).toContain('Worker blank-q, Needs you')
+  })
+
+  it('keeps non-pressable ListRow children discoverable unless accessible grouping is explicitly opted in', () => {
+    act(() => {
+      tree = create(
+        createElement(
+          'View',
+          null,
+          createElement(ListRow, {
+            title: 'Usage window',
+            subtitle: 'Resets in 2h',
+            accessibilityLabel: 'Usage window',
+            detail: createElement('Text', null, '80% remaining'),
+            accessory: createElement('Pressable', {
+              accessibilityRole: 'button',
+              accessibilityLabel: 'Inspect usage'
+            }),
+            testID: 'nonpressable-ungrouped'
+          }),
+          createElement(ListRow, {
+            title: 'Open row',
+            accessibilityLabel: 'Open row, Ready',
+            onPress: () => {},
+            testID: 'pressable-row'
+          })
+        )
+      )
+    })
+
+    const ungrouped = tree!.root.find(
+      (node) => typeof node.type === 'string' && node.props.testID === 'nonpressable-ungrouped'
+    )
+    expect(ungrouped.props.accessible).toBeUndefined()
+    expect(ungrouped.props.accessibilityLabel).toBeUndefined()
+    const nestedAction = ungrouped.find((node) => node.props.accessibilityLabel === 'Inspect usage')
+    expect(nestedAction.props.accessibilityRole).toBe('button')
+
+    const pressable = tree!.root.find(
+      (node) => typeof node.type === 'string' && node.props.testID === 'pressable-row'
+    )
+    expect(pressable.props.accessibilityRole).toBe('button')
+    expect(pressable.props.accessibilityLabel).toBe('Open row, Ready')
   })
 
   it('announces worker states on both the item page preview and the Links page', () => {

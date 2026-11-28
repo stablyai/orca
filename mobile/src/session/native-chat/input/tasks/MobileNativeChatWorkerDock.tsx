@@ -198,6 +198,7 @@ function MobileNativeChatWorkerDockImpl({
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
             const preciseState = stateLabel(t, row.state)
+            const question = row.question?.trim() || null
             const reason =
               row.state === 'failed' || row.state === 'unexpected'
                 ? row.reason?.trim() || null
@@ -208,7 +209,7 @@ function MobileNativeChatWorkerDockImpl({
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={row.question ?? reason ?? preciseState}
+                subtitle={question ?? reason ?? preciseState}
                 stateLabel={preciseState}
                 onOpen={() => {
                   afterClose.current = openWorker

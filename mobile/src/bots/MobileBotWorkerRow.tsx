@@ -33,13 +33,13 @@ function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
   switch (state) {
     case 'running':
     case 'asking-bot':
-      return <AgentStateDot state="working" />
+      return <AgentStateDot state="working" decorative />
     case 'unreachable':
-      return <AgentStateDot state="unverifiable" />
+      return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
       return <AgentStateDot state="permission" decorative />
     case 'done':
-      return <AgentStateDot state="done" />
+      return <AgentStateDot state="done" decorative />
     case 'failed':
       return <CircleX size={13} color={AGENT_FAILURE_COLOR} />
   }
@@ -106,6 +106,7 @@ export function MobileBotWorkerRow({
         subtitleLines={subtitle === undefined ? undefined : 1}
         leading={<WorkerIcon state={worker.state} />}
         value={value}
+        accessible={onOpen === undefined ? true : undefined}
         accessibilityLabel={accessibilityLabel}
         onPress={onOpen}
         onLongPress={onLongPress}
