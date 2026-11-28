@@ -117,6 +117,36 @@ function listedActiveRow(state: AppState): RemovedActiveRow | null {
     : null
 }
 
+/** Move off the active workspace as soon as its deletion is confirmed, so teardown happens out of view. Targets must already be marked deleting so none is picked. */
+export function leaveActiveWorktreeBeingDeleted(
+  targets: readonly Pick<Worktree, 'id' | 'hostId'>[],
+  store = useAppStore
+): void {
+  const state = store.getState()
+  if (state.activeView !== 'terminal' || state.activePendingCreationId !== null) {
+    return
+  }
+  const active = listedActiveRow(state)
+  if (
+    !active ||
+    !targets.some(
+      (target) =>
+        target.id === active.id && (!target.hostId || active.ownerHostIds.includes(target.hostId))
+    )
+  ) {
+    return
+  }
+  const successor = pickActiveWorktreeSuccessor(state, active, getSidebarSleepingSweepRetainedIds())
+  if (successor) {
+    activateAndRevealWorktree(successor.id, {
+      revealInSidebar: false,
+      executionHostId: successor.hostId
+    })
+  } else {
+    state.setActiveWorktree(null)
+  }
+}
+
 function isSelectionEmptyTerminalView(state: AppState): boolean {
   return (
     state.activeView === 'terminal' &&
