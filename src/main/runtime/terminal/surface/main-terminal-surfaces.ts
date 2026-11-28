@@ -41,7 +41,12 @@ class MainSurfacePublisher {
     this.index.start()
     this.lastWindowGraph = { windowId, graph }
     this.installed = this.index.surfaces()
-    const composed = composeMainTerminalSurfaces(graph, this.installed, this.host.registered)
+    const composed = composeMainTerminalSurfaces(
+      graph,
+      this.installed,
+      this.host.registered,
+      this.host.exited
+    )
     // Main writes the rows of what it owns; a window frame for one is not read.
     const owned = this.installed.worktreeIds
     return graph.mobileSessionTabs?.some((rows) => owned.has(rows.worktree))

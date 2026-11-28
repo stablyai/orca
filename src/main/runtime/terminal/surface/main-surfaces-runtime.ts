@@ -19,6 +19,8 @@ import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobil
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
 
+const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } as const
+
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   declare protected readonly paneStartStatuses: PaneStartStatuses | null
@@ -86,11 +88,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
+      // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
+      exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
-      publish: (publisher, next) => {
-        this.syncWindowGraph(publisher, next, { includeAgentSenders: false })
-      },
+      publish: (publisher, next) => void this.syncWindowGraph(publisher, next, MAIN_REPUBLISH),
       heldRows: () => this.mobileSessionTabsByWorktree,
       replaceHeldRows: (worktreeId, next) => {
         this.storeMobileSessionSnapshot(worktreeId, next)
