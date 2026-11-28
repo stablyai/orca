@@ -196,7 +196,7 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     const guest = webContentsId === undefined ? undefined : webContents.fromId(webContentsId)
     if (!guest || guest.isDestroyed()) {
       // A page freed for memory keeps its tab and the mute it wakes with.
-      return this.mutedOffscreenPageIds.has(browserPageId) ? { audioMuted: true } : {}
+      return this.mutedPageIds.has(browserPageId) ? { audioMuted: true } : {}
     }
     return {
       ...(guest.isCurrentlyAudible() ? { audible: true as const } : {}),
