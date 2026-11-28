@@ -11,7 +11,7 @@ export function NativeChatCompactionRow({ label }: { label: string }): React.JSX
     >
       <span
         aria-hidden
-        className="h-px w-7 shrink-0 bg-linear-to-r from-transparent to-foreground/15"
+        className="h-px w-7 shrink-0 bg-linear-to-r from-transparent to-foreground/25 dark:to-foreground/15"
       />
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <Minimize2 aria-hidden className="size-3 shrink-0" />
@@ -19,7 +19,7 @@ export function NativeChatCompactionRow({ label }: { label: string }): React.JSX
       </span>
       <span
         aria-hidden
-        className="h-px w-7 shrink-0 bg-linear-to-l from-transparent to-foreground/15"
+        className="h-px w-7 shrink-0 bg-linear-to-l from-transparent to-foreground/25 dark:to-foreground/15"
       />
     </div>
   )

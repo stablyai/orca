@@ -35,15 +35,18 @@ describe('the compaction notice', () => {
 })
 
 describe('the turn bar over a compaction', () => {
-  const bar = (ruleless?: boolean) =>
-    render(<NativeChatWorkingStatus startedAt={1} workedSeconds={7} ruleless={ruleless} />)
-      .container.firstElementChild
+  const bar = (compactionBelow?: boolean) =>
+    render(
+      <NativeChatWorkingStatus startedAt={1} workedSeconds={7} compactionBelow={compactionBelow} />
+    ).container.firstElementChild
 
-  it('keeps its rule by default', () => {
+  it('keeps its rule and full gap by default', () => {
     expect(bar()).toHaveClass('border-b')
+    expect(bar()).not.toHaveClass('-mb-2')
   })
 
-  it('leaves out its rule when a compaction row sits right below', () => {
+  it('leaves out its rule and draws the compaction row close when one sits right below', () => {
     expect(bar(true)).not.toHaveClass('border-b')
+    expect(bar(true)).toHaveClass('-mb-2')
   })
 })

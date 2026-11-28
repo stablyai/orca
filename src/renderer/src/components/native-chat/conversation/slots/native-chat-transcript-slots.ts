@@ -327,7 +327,7 @@ export function buildNativeChatTranscript(
   }
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
-  markNativeChatBarsOverCompaction(drawn)
+  markNativeChatBarsOverCompaction(drawn, typography)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
