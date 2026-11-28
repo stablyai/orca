@@ -10,14 +10,8 @@ import { physicalReload } from '../../runtime/agent-session/lifecycle/structured
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../../runtime/browser-host/leases/browser-host-lease-registry-instance'
-import {
-  O,
-  openTerminal,
-  rig,
-  settleTeammateRig,
-  startTerminalsOnTheHost,
-  type Tabs
-} from './teammate-tabs.test-support'
+import { O, rig, settleTeammateRig, type Tabs } from './teammate-tabs.test-support'
+import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import {
   browserUnavailableError,
   setRuntimeBrowserCommandsFactory

@@ -4,10 +4,8 @@
 # A person's tabs read through pagesOf / ptyInList. A whole-workspace read (teardown, removal,
 # census, lookup by id) needs a row here: count, file, and a trailing # why.
 # Prune after a fix: pnpm check:raw-tab-list-read-ratchet --prune
-
 1 src/main/orcad/browser-providers/orcad-client-page-commands.ts # census: whether any client-hosted page exists on the host
 2 src/main/runtime/agent-senders/agent-sender-live-panes.ts # lookup by id: each sender pane's live PTY, from one copy of the map
-1 src/main/runtime/browser/client-pages/client-hosted-browser-page-persistence.ts # persistence: saves every list's pages, each row keeps its holder
 1 src/main/runtime/browser/client-pages/client-hosted-pages-settings-note.ts # census: whether any client-hosted page exists, for a settings note
 1 src/main/runtime/browser/client-pages/runtime-browser-client-page-recovery.ts # reconnect: the pages the attaching computer's lease placed, matched against its own inventory (by device, not holder)
 1 src/main/runtime/browser/client-pages/runtime-browser-page-registry.ts # pagesOf itself: the per-list filter over every page

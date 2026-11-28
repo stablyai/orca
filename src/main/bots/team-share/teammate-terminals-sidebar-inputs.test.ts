@@ -6,8 +6,13 @@ vi.hoisted(() => Reflect.set(globalThis, 'ORCA_SIDEBAR_INPUTS', 'main'))
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { requireSwitchedOn } from '../../runtime/construction/require-sidebar-inputs-enabled'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { openTerminal, rig, settleTeammateRig } from './teammate-tabs.test-support'
-import { bothTerminals, hookStatusStore, type Rig } from './teammate-terminals.test-support'
+import { rig, settleTeammateRig } from './teammate-tabs.test-support'
+import {
+  bothTerminals,
+  hookStatusStore,
+  openTerminal,
+  type Rig
+} from './teammate-terminals.test-support'
 
 afterEach(settleTeammateRig)
 

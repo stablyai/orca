@@ -5,11 +5,11 @@ import { runPtySpawn } from './spawn-operation'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import type { WorktreeTerminalSpawnLeaseOptions } from '../../../runtime/terminal/stop/terminal-update-admission'
-import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 const LEASED = new Error('leased')
 
-async function leaseListOf(holder?: TeammateTabListKey) {
+async function leaseListOf(paneWorkspaceId?: string) {
   let leased: WorktreeTerminalSpawnLeaseOptions | undefined
   const runtime = {
     acquireWorktreeTerminalSpawn: async (
@@ -29,8 +29,8 @@ async function leaseListOf(holder?: TeammateTabListKey) {
   const state = createRuntimePtySpawnState(deps, {
     cols: 80,
     rows: 24,
-    worktreeId: 'repo::/w',
-    ...(holder ? { holder } : {})
+    worktreeId: 'folder:home-1',
+    ...(paneWorkspaceId ? { paneWorkspaceId } : {})
   })
   await expect(
     runPtySpawn({
@@ -46,7 +46,11 @@ async function leaseListOf(holder?: TeammateTabListKey) {
 }
 
 it("takes the spawn lease of the list the start opens in, the host's by default", async () => {
-  const holder: TeammateTabListKey = 'teammate:bot-1:account-1'
-  expect(await leaseListOf(holder)).toBe(holder)
+  const own = personWorkspaceKey({
+    folderWorkspaceId: 'home-1',
+    botId: 'bot-1',
+    accountId: 'acct-1'
+  })
+  expect(await leaseListOf(own)).toBe('teammate:bot-1:acct-1')
   expect(await leaseListOf()).toBe('host')
 })
