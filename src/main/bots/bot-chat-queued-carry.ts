@@ -49,14 +49,21 @@ function carriedOptions(
  *  reading it and withdrawing it, and a card someone is editing stays. It is queued in the new Chat
  *  under the same id, with its hold, before it leaves the old one: a crash between leaves a copy in
  *  the old Chat, whose close paused its queue, so nothing runs twice on its own and nothing is lost. */
+export type QueuedCarryOutcome = {
+  moved: number
+  /** False when an error left cards behind; the sender may retry from the closed Chat. */
+  complete: boolean
+}
+
 export async function carryQueuedMessages(
   host: QueuedCarryHost,
   from: string | null,
   to: string
-): Promise<void> {
+): Promise<QueuedCarryOutcome> {
   if (!from || !host.deps.store.getConversation(from)) {
-    return
+    return { moved: 0, complete: true }
   }
+  let moved = 0
   try {
     const source = (await host.conversation(from)).journal.queuedMessages
     const target = (await host.conversation(to)).journal.queuedMessages
@@ -70,6 +77,7 @@ export async function carryQueuedMessages(
           // Its reply is owed from the chat that took it: withdrawn there, its sender is told it
           // stopped, and its next message reaches the new Chat.
           await source.withdraw([messageId])
+          moved += 1
           return
         }
         const hold = card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason
@@ -83,9 +91,12 @@ export async function carryQueuedMessages(
           ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
         })
         await source.withdraw([messageId])
+        moved += 1
       })
     }
+    return { moved, complete: true }
   } catch (error) {
     console.warn('[bots] could not move queued messages to the new Chat', error)
+    return { moved, complete: false }
   }
 }

@@ -90,7 +90,15 @@ export async function promoteBotChat(input: {
     }
   }
   await deps.bots.setChatSession(bot.id, adopted.sessionId)
-  await carryQueuedMessages(host, replacedLive, adopted.sessionId)
+  const carried = await carryQueuedMessages(host, replacedLive, adopted.sessionId)
+  if (!carried.complete) {
+    console.warn('[bots] promotion left queued messages in the retired Chat', {
+      botId: bot.id,
+      from: replacedLive,
+      to: adopted.sessionId,
+      moved: carried.moved
+    })
+  }
   // Mail is addressed to the /clear root, so end what the old Home never read by that id.
   await deps.dropUnreadMail(bot, replaced, 'moved-home')
   await nameNewHome(host, { ...bot, chatSessionId: adopted.sessionId }, replacedLive)

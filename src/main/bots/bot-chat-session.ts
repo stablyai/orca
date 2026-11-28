@@ -68,7 +68,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     return bot
   }
 
-  /** The session running a chat now, following /clear without requiring it to take mail. */
+  /** The session running a chat now; an unprovable chain closes the stored id, which may miss a successor. */
   const liveChatId = (host: BotChatHost, sessionId: string): string =>
     lineageLiveSession(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
