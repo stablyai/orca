@@ -7,10 +7,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type {
-  LayoutApplyOutcome,
-  LayoutCommand
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   findSavedBrowserPage,
   savedBrowserTabEntryId,
@@ -30,9 +27,19 @@ import {
   serveBrowserOpenRefusal,
   type OpenedServeBrowserPage
 } from './serve-browser-page-open'
-import { startableSavedPages, type RestorableBrowserPage } from './serve-browser-page-restore-list'
-
-type LayoutApply = (command: LayoutCommand, hostId: ExecutionHostId) => Promise<LayoutApplyOutcome>
+import {
+  savedPagesInProfile,
+  savedTabProfileIds,
+  startableSavedPages,
+  unstartedTabInfos,
+  type RestorableBrowserPage,
+  type SavedPartition
+} from './serve-browser-page-restore-list'
+import {
+  applyLoggedLayoutCommand,
+  PendingLayoutApplies,
+  type LayoutApply
+} from './serve-browser-layout-applies'
 
 export class ServeBrowserTabs {
   constructor(
@@ -52,6 +59,7 @@ export class ServeBrowserTabs {
 
   /** Pages whose tab main wrote and whose page is still starting: listed nowhere until they run. */
   private readonly starting = new Map<string, Promise<unknown>>()
+  private readonly closes = new PendingLayoutApplies()
 
   /** Switch-off only: the tab is saved after its page started. */
   opened(page: ServeBrowserPageState & { profileId?: string; groupId?: string }): void {
@@ -64,26 +72,56 @@ export class ServeBrowserTabs {
   /**
    * Main writes the tab (or the page into the tab it joins) first, then the page starts, as main
    * starts a terminal pane. A refused write starts nothing; a failed start closes what was written.
+   * Every caller for a page while it opens awaits the same promise, failure and cancel included.
    */
   async openThenStart(
     page: OpenedServeBrowserPage,
     start: () => Promise<{ browserPageId: string }>
   ): Promise<{ browserPageId: string }> {
-    const applyLayout = this.deps.applyLayout
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !applyLayout) {
-      throw new Error('openThenStart needs the layout owner')
-    }
+    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
     page = redactBrowserMetadata(page)
     const { worktreeId, pageId } = page
-    const saved = this.deps.backend() ? this.deps.session(worktreeId) : null
-    if (!saved) {
+    const saved = applyLayout && this.deps.backend() ? this.deps.session(worktreeId) : null
+    if (!applyLayout || !saved) {
       throw new BrowserError('browser_error', 'This host does not support browser panes.')
+    }
+    const opening = this.starting.get(pageId)
+    if (opening) {
+      await opening
+      return { browserPageId: pageId }
     }
     if (findSavedBrowserPage(saved, worktreeId, pageId)) {
       // Another screen drew this page from the frame before it ran: it is this page, started once.
-      await this.start(worktreeId, pageId)
+      if (!(await this.start(worktreeId, pageId)) && !this.isRunning(worktreeId, pageId)) {
+        throw new BrowserError('browser_tab_not_found', `Browser page ${pageId} could not start.`)
+      }
       return { browserPageId: pageId }
     }
+    // Registered before the write, so no second caller starts it between the write and the start.
+    const running = this.openAndStart(page, applyLayout, start)
+    this.starting.set(pageId, running)
+    try {
+      return await running
+    } finally {
+      this.starting.delete(pageId)
+    }
+  }
+
+  /** Whether a page is opening now: it is listed nowhere yet, but callers wait for it. */
+  isStarting(pageId: string): boolean {
+    return this.starting.has(pageId)
+  }
+
+  private isRunning(worktreeId: string, pageId: string): boolean {
+    return this.deps.livePageIds(worktreeId).has(pageId)
+  }
+
+  private async openAndStart(
+    page: OpenedServeBrowserPage,
+    applyLayout: LayoutApply,
+    start: () => Promise<{ browserPageId: string }>
+  ): Promise<{ browserPageId: string }> {
+    const { worktreeId, pageId } = page
     const outcome = await applyLayout(serveBrowserOpenCommand(page), this.deps.hostId(worktreeId))
     if (!outcome.ok) {
       throw serveBrowserOpenRefusal(outcome.code, page.browserTabId !== undefined)
@@ -91,17 +129,10 @@ export class ServeBrowserTabs {
     this.write(worktreeId, (_hostId, next) =>
       withServeBrowserPageRecord(next, page, page.browserTabId ?? pageId)
     )
-    const running = start()
-    this.starting.set(pageId, running)
-    let started: { browserPageId: string }
-    try {
-      started = await running
-    } catch (error) {
+    const started = await start().catch(async (error: unknown) => {
       this.closed(worktreeId, pageId)
       throw error
-    } finally {
-      this.starting.delete(pageId)
-    }
+    })
     const session = this.deps.session(worktreeId)
     if (!session || !findSavedBrowserPage(session, worktreeId, pageId)) {
       // Closed while it started: the page goes too, so nothing runs that no tab shows.
@@ -154,15 +185,7 @@ export class ServeBrowserTabs {
 
   /** Saved tabs whose page has not started, listed as running tabs are. */
   listUnstarted(worktreeId: string): BrowserTabInfo[] {
-    return this.listRestorable(worktreeId).map((page, index) => ({
-      browserPageId: page.pageId,
-      index,
-      url: page.url,
-      title: page.title,
-      active: false,
-      worktreeId,
-      ...(page.profileId ? { profileId: page.profileId } : {})
-    }))
+    return unstartedTabInfos(this.listRestorable(worktreeId), worktreeId)
   }
 
   /** Saved tabs whose page has not started; every worktree's when none is named. */
@@ -200,33 +223,19 @@ export class ServeBrowserTabs {
 
   /** Saved web pages, started or not and active or not, whose tab names this profile. */
   pagesInProfile(profileId: string): { worktreeId: string; pageId: string; tabId: string }[] {
-    if (!this.deps.backend()) {
-      return []
-    }
-    return [...new Set(this.deps.savedWorktreeIds())].flatMap((worktreeId) => {
-      const session = this.deps.session(worktreeId)
-      return (session?.browserTabsByWorktree?.[worktreeId] ?? [])
-        .filter((tab) => tab.sessionProfileId === profileId)
-        .flatMap((tab) =>
-          (session?.browserPagesByWorkspace?.[tab.id] ?? [])
-            .filter((page) => !page.docLocation && !page.remoteBrowserPageId)
-            .map((page) => ({ worktreeId, pageId: page.id, tabId: tab.id }))
-        )
-    })
+    return this.deps.backend() ? savedPagesInProfile(this.savedPartitions(), profileId) : []
   }
 
   /** Profiles that saved tabs name; a tab with no profile is Default's. */
   savedProfileIds(): Set<string> {
-    if (!this.deps.backend()) {
-      return new Set()
-    }
-    return new Set(
-      [...new Set(this.deps.savedWorktreeIds())].flatMap((worktreeId) =>
-        (this.deps.session(worktreeId)?.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) =>
-          tab.sessionProfileId ? [tab.sessionProfileId] : []
-        )
-      )
-    )
+    return this.deps.backend() ? savedTabProfileIds(this.savedPartitions()) : new Set()
+  }
+
+  private savedPartitions(): SavedPartition[] {
+    return [...new Set(this.deps.savedWorktreeIds())].flatMap((worktreeId) => {
+      const session = this.deps.session(worktreeId)
+      return session ? [{ worktreeId, session }] : []
+    })
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
@@ -292,7 +301,7 @@ export class ServeBrowserTabs {
     // A page of a tab that keeps others closes alone.
     if (withoutServeBrowserPage(session, saved.tabId, pageId)) {
       this.write(worktreeId, (_hostId, next) => withoutServeBrowserPage(next, saved.tabId, pageId))
-      void this.applyLogged(applyLayout, worktreeId, {
+      this.trackClose(applyLayout, worktreeId, {
         type: 'closeBrowserPage',
         workspace: worktreeId,
         browserTabId: saved.tabId,
@@ -302,7 +311,7 @@ export class ServeBrowserTabs {
     }
     // Drop pages first so close is visible immediately; refused closes leave only an unlisted tab record.
     this.write(worktreeId, (_hostId, next) => withoutServeBrowserPages(next, saved.tabId))
-    void this.applyLogged(applyLayout, worktreeId, {
+    this.trackClose(applyLayout, worktreeId, {
       type: 'closeTabs',
       workspace: worktreeId,
       tabIds: [savedBrowserTabEntryId(session, worktreeId, saved.tabId)],
@@ -311,24 +320,21 @@ export class ServeBrowserTabs {
     return true
   }
 
-  /** True when main applied the command; a refusal or failure is logged, never thrown. */
+  /** Settles once every close written so far is in main's layout, so a reply's frame shows it. */
+  closesSettled(): Promise<void> {
+    return this.closes.settled()
+  }
+
+  private trackClose(applyLayout: LayoutApply, worktreeId: string, command: LayoutCommand): void {
+    this.closes.track(this.applyLogged(applyLayout, worktreeId, command))
+  }
+
   private applyLogged(
     applyLayout: LayoutApply,
     worktreeId: string,
     command: LayoutCommand
   ): Promise<boolean> {
-    return applyLayout(command, this.deps.hostId(worktreeId)).then(
-      (outcome) => {
-        if (!outcome.ok) {
-          console.warn(`[serve-browser-tabs] ${command.type} refused:`, outcome.code)
-        }
-        return outcome.ok
-      },
-      (error: unknown) => {
-        console.warn(`[serve-browser-tabs] could not ${command.type}:`, error)
-        return false
-      }
-    )
+    return applyLoggedLayoutCommand(applyLayout, command, this.deps.hostId(worktreeId))
   }
 
   private write(

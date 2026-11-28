@@ -1,5 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
+import { replyOnceInLayout } from './browser-tab-create-reply'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { useAppStore } from '../../../store/index'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
@@ -101,7 +103,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           : null
         if (joinedPage) {
           acquireBrowserAutomationBootstrapLease(worktreeId, joinedPage.id)
-          window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId: joinedPage.id })
+          replyOnceInLayout(data.requestId, joinedPage.id, joinedPage.id)
           return
         }
         // Why: CLI-created tabs should land in the active browser tab's group, not the terminal's UI-active group.
@@ -125,6 +127,8 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const workspace = store.createBrowserTab(worktreeId, data.url, {
           title: data.url,
           browserPageId: data.browserPageId,
+          // A paired desktop drew this tab under its page id; main writes it under that id too.
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.browserPageId ? { namedByPage: true } : {}),
           ...(data.split && !browserPaneGroupId
             ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
             : {
@@ -147,7 +151,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const browserPageId =
           data.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
         acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
-        window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
+        replyOnceInLayout(data.requestId, workspace.id, browserPageId)
       } catch (err) {
         window.api.ui.replyTabCreate({
           requestId: data.requestId,
