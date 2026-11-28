@@ -160,7 +160,7 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
-    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3; `skippedHosts` extended in 1.11. */
+    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3; `skippedHosts` extended in 1.11. */
     "workspace.list": {
       params: { includeStatus?: boolean } | undefined
       result: { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean; skippedHosts?: { hostId: string; reason: "offline" | "timeout" | "error" }[] }

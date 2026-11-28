@@ -181,4 +181,36 @@ describe('listPluginWorkspaces', () => {
     expect(new Set(result.workspaces.map((row) => row.id)).size).toBe(result.workspaces.length)
     expect(dialed).not.toContain('env-off')
   })
+
+  it("keeps a server's workspace in its local twin's slot when the local rows fill the limit", async () => {
+    const twin = {
+      id: 'repo1::/home/me/app',
+      repoId: 'repo1',
+      displayName: 'app',
+      path: '/home/me/app',
+      hostId: 'runtime:env-a'
+    }
+    const others = Array.from({ length: 499 }, (_, i) => ({
+      id: `repo1::/home/me/w${i}`,
+      repoId: 'repo1',
+      displayName: `w${i}`,
+      path: `/home/me/w${i}`,
+      hostId: 'local'
+    }))
+    const full: PluginRuntimeRpc = async (method) =>
+      method === 'worktree.list'
+        ? { worktrees: [twin, ...others], totalCount: 500 }
+        : LOCAL_ANSWERS[method]
+    const pairedRuntimes: PluginPairedRuntimeHosts = {
+      list: async () => [{ environmentId: 'env-a', offline: false }],
+      call: async (_environmentId, method) => SERVER_ANSWERS[method]
+    }
+
+    const result = await listPluginWorkspaces(full, false, full, { pairedRuntimes })
+
+    expect(result.workspaces).toHaveLength(500)
+    expect(result.workspaces[0]).toEqual(serverRows('runtime:env-a')[0])
+    expect(result.workspaces.filter((row) => row.path === '/home/me/app')).toHaveLength(1)
+    expect(result.truncated).toBe(true)
+  })
 })

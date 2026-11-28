@@ -274,7 +274,7 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
+      "Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
     extendedSince: { skippedHosts: 11 },
     scope: 'any-workspace',

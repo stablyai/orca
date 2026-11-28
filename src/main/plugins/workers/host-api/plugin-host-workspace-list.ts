@@ -149,20 +149,27 @@ export async function listPluginWorkspaces(
     const status = statuses?.byId.get(row.id)
     return status ? { ...row, status } : row
   }
-  // A server that answered is the authority on its own workspaces; a local twin row is dropped.
-  const answeredWorktrees = new Set(
+  // A server that answered is the authority on its own workspaces: its row takes the slot of a
+  // local twin, so the workspace stays listed even when the local rows fill the limit.
+  const answeredWorktrees = new Map(
     runtime.hosts.flatMap(({ hostId, listing }) =>
-      listing.worktreeRows.map(({ rawId }) => `${hostId}\n${rawId}`)
+      listing.worktreeRows.map(({ rawId, row }) => [`${hostId}\n${rawId}`, row] as const)
     )
   )
-  const worktreeRows = local.worktreeRows
-    .filter(({ rawId, rawHostId }) => !answeredWorktrees.has(`${rawHostId}\n${rawId}`))
-    .map(({ row }) => withStatus(row))
+  const placedRuntimeRows = new Set<PluginWorkspaceRow>()
+  const worktreeRows = local.worktreeRows.map(({ rawId, rawHostId, row }) => {
+    const runtimeRow = answeredWorktrees.get(`${rawHostId}\n${rawId}`)
+    if (!runtimeRow) {
+      return withStatus(row)
+    }
+    placedRuntimeRows.add(runtimeRow)
+    return runtimeRow
+  })
   const projectFolders = local.projectFolders.map(withStatus)
   const room = PLUGIN_WORKSPACE_LIST_LIMIT - worktreeRows.length
   const localCandidates = [...worktreeRows, ...projectFolders.slice(0, room)]
   const runtimeCandidates = runtime.hosts.flatMap(({ listing }) => [
-    ...listing.worktreeRows.map(({ row }) => row),
+    ...listing.worktreeRows.map(({ row }) => row).filter((row) => !placedRuntimeRows.has(row)),
     ...listing.projectFolders
   ])
   const runtimeRoom = PLUGIN_WORKSPACE_LIST_LIMIT - localCandidates.length
@@ -181,7 +188,9 @@ export async function listPluginWorkspaces(
       ? {
           statusTruncated:
             statuses.truncated &&
-            localCandidates.some((row) => fitsPluginBounds(row) && !('status' in row))
+            localCandidates.some(
+              (row) => fitsPluginBounds(row) && !placedRuntimeRows.has(row) && !('status' in row)
+            )
         }
       : {}),
     ...(runtime.skipped.length > 0 ? { skippedHosts: runtime.skipped } : {})
