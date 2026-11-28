@@ -412,7 +412,7 @@ describe('protected Antigravity account snapshots', () => {
     expect(h.getNative()).toBe(credential('b'))
   })
 
-  it('keeps a login Google will not name when signing in over it, and survives a restart', async () => {
+  it('keeps a login Google will not name when signing in over it, through a restart and a later named token', async () => {
     const h = harness(refreshedWithoutIdToken(1))
     await expect(h.service.addCurrentAccount()).rejects.toThrow('Google did not confirm')
     expect(h.getVault().accounts).toEqual([])
@@ -428,6 +428,12 @@ describe('protected Antigravity account snapshots', () => {
     const id = (await store.read()).accounts[0].id
     await restarted.selectAccount(id)
     expect(h.getNative()).toBe(refreshedWithoutIdToken(1))
+    // agy's next token for that grant names it; the vault takes the name and still reads.
+    h.setNative(credential('a', 1))
+    await restarted.listAccounts()
+    expect(await store.read()).toMatchObject({
+      accounts: [{ id, subject: 'a', credentials: credential('a', 1) }]
+    })
   })
 
   it.skipIf(process.platform === 'win32')(

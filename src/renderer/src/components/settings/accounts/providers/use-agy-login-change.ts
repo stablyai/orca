@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agyLoginRevisions } from '@/runtime/provider-accounts/sign-in/agy-login-revision-store'
@@ -26,10 +26,14 @@ function documentShown(): boolean {
   )
 }
 
-/** Whether the window is shown. macOS can leave the document reporting hidden after display
- *  sleep; input then proves it shown. */
-function useWindowShown(follow: boolean): boolean {
+/** Whether the window is shown, calling `shown` each time it is shown again. macOS can leave the
+ *  document reporting hidden after display sleep; input then proves it shown. */
+function useWindowShown(follow: boolean, shown: () => void): boolean {
   const [visible, setVisible] = useState(documentShown)
+  const latestShown = useRef(shown)
+  useEffect(() => {
+    latestShown.current = shown
+  })
   useEffect(() => {
     if (!follow) {
       return
@@ -40,6 +44,9 @@ function useWindowShown(follow: boolean): boolean {
       if (now !== before) {
         before = now
         setVisible(now)
+        if (now) {
+          latestShown.current()
+        }
       }
     }
     document.addEventListener('visibilitychange', update)
@@ -97,9 +104,20 @@ export function useAgyLoginChange(
   loginChanged: () => void
 ): boolean {
   // Showing the window again opens a new stream, whose first answer reads once, since the host
-  // stops watching while nothing follows.
-  const visible = useWindowShown(follow)
-  useOnLaterChange(useAgyLoginRevision(owner, follow, visible), reread)
+  // stops watching while nothing follows; a host without the stream reads on showing instead.
+  const streamed = useRef(false)
+  const visible = useWindowShown(follow, () => {
+    if (!streamed.current) {
+      reread()
+    }
+  })
+  const login = useAgyLoginRevision(owner, follow, visible)
+  useEffect(() => {
+    if (login !== null) {
+      streamed.current = true
+    }
+  }, [login])
+  useOnLaterChange(login, reread)
   useOnLaterChange(loginKey(state), loginChanged)
   return visible
 }

@@ -323,6 +323,8 @@ export class AntigravityAccountService {
     }
     account.credentials = current.contents
     account.email = current.identity?.email ?? account.email
+    // A login saved before Google named it takes its name once agy's token carries one.
+    account.subject ??= current.identity?.subject ?? null
     account.updatedAt = this.now()
     return true
   }

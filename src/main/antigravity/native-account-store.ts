@@ -123,10 +123,13 @@ export function createEncryptedAntigravityAccountStore(
           }
           for (const account of value.accounts) {
             const credential = parseCredential(account.credentials)
-            // agy refreshes drop the id_token, so a saved account may hold a credential without one.
+            // agy refreshes drop the id_token, so a saved account may hold a credential without one,
+            // and one saved before Google named it has no subject to check.
             if (
               credential.authMethod !== account.authMethod ||
-              (credential.identity !== null && credential.identity.subject !== account.subject)
+              (credential.identity !== null &&
+                account.subject !== null &&
+                credential.identity.subject !== account.subject)
             ) {
               throw new Error('inconsistent identity')
             }
