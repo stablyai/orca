@@ -19,6 +19,10 @@ describe('resumeInvocationFromOptions', () => {
     expect(resumeInvocationFromOptions(['vibe', '--resume', 'abc', '-c'], OPTIONS)).toEqual({
       target: null
     })
+    // The inline form keeps the old precedence too, unless markerTargetWins is set.
+    expect(resumeInvocationFromOptions(['vibe', '--resume=abc', '-c'], OPTIONS)).toEqual({
+      target: null
+    })
   })
 
   it('lets the marker target win with markerTargetWins', () => {

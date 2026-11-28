@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { withAcpSessionOpen } from './acp-instructions'
 import { deliverVibeInstructions } from './acp-instructions-vibe'
+import { writeFolderContextFile } from './acp-folder-context-file'
 
 let dir = ''
 beforeEach(async () => {
@@ -40,14 +41,36 @@ describe('deliverVibeInstructions', () => {
   })
 
   it('an instruction-less open clears a stale block left by a failed cleanup', async () => {
-    await writeFile(
-      join(dir, 'AGENTS.md'),
-      '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\nold chat rules\n'
-    )
+    // A realistic leftover: a previous open wrote the file and its undo never ran.
+    await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'old chat rules')
     const launch = await launchFor('')
     const undo = await launch.aroundSessionOpen!(dir)
     await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()
     await undo()
+  })
+
+  it('an instruction-less open refuses to proceed while a stale block is readable through a symlink', async () => {
+    const real = join(dir, 'real.md')
+    await writeFolderContextFile(dir, 'real.md', 'Mistral Vibe', 'stale rules')
+    await symlink(real, join(dir, 'AGENTS.md'))
+    const launch = await launchFor('')
+    // Removal leaves the symlink alone, so the block stays readable: the open must not proceed.
+    await expect(launch.aroundSessionOpen!(dir)).rejects.toThrow('could not be removed')
+    expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+  })
+
+  it('a forged header alone does not make a repo file Orca-owned', async () => {
+    const spoofed =
+      '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\nrepo content\n'
+    await writeFile(join(dir, 'AGENTS.md'), spoofed)
+    const launch = await launchFor('rules')
+    const undo = await launch.aroundSessionOpen!(dir)
+    // The repo file keeps its bytes and gains a block instead of being replaced whole.
+    const during = await readFile(join(dir, 'AGENTS.md'), 'utf8')
+    expect(during).toContain('repo content')
+    expect(during).toContain('rules')
+    await undo()
+    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(spoofed)
   })
 
   it('serializes opens in nested folders on the shared parent AGENTS.md slot', async () => {
@@ -95,7 +118,17 @@ describe('withAcpSessionOpen', () => {
       () => new Promise<void>(() => {}),
       controller.signal
     )
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Poll instead of sleeping: wait until the hook has placed the file (or give up).
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const placed = await readFile(join(dir, 'AGENTS.md'), 'utf8').then(
+        (content) => content.includes('rules'),
+        () => false
+      )
+      if (placed) {
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
     expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('rules')
     controller.abort(new Error('stop'))
     await expect(promise).rejects.toThrow('stop')

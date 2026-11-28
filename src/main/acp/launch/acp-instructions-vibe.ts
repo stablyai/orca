@@ -2,8 +2,8 @@ import { realpath } from 'node:fs/promises'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import {
   acquireFolderContextSlotChain,
-  removeFolderContextFile,
-  writeFolderContextFile
+  removeFolderContextFileResolved,
+  writeFolderContextFileResolved
 } from './acp-folder-context-file'
 
 // Vibe builds its system prompt from AGENTS.md files at session open (walk-up from the cwd plus
@@ -23,9 +23,12 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
       const release = await acquireFolderContextSlotChain(realCwd, 'AGENTS.md', signal)
       try {
         if (text) {
-          await writeFolderContextFile(realCwd, 'AGENTS.md', 'Mistral Vibe', text)
+          await writeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe', text)
         }
-        if (!text && !(await removeFolderContextFile(realCwd, 'AGENTS.md', 'Mistral Vibe'))) {
+        if (
+          !text &&
+          !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe'))
+        ) {
           throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
         }
       } catch (error) {
@@ -34,7 +37,10 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
       }
       return async () => {
         try {
-          if (text && !(await removeFolderContextFile(realCwd, 'AGENTS.md', 'Mistral Vibe'))) {
+          if (
+            text &&
+            !(await removeFolderContextFileResolved(realCwd, 'AGENTS.md', 'Mistral Vibe'))
+          ) {
             throw new Error('the Mistral Vibe block in AGENTS.md could not be removed')
           }
         } finally {

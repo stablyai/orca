@@ -104,3 +104,41 @@ it('skips malformed jsonl lines and decodes tool_calls, keeping raw arguments on
   expect(toolTexts).toContain('shell: ls')
   expect(toolTexts.some((t) => t.startsWith('read'))).toBe(true)
 })
+
+it('maps a tool role record to a tool message', async () => {
+  const file = await writeSession(
+    'abcd1234',
+    [
+      JSON.stringify({ role: 'user', content: 'run it' }),
+      JSON.stringify({ role: 'tool', content: 'file contents here' })
+    ],
+    JSON.stringify({ session_id: 'full-1' })
+  )
+  const pushed: { role: string; text: string }[] = []
+  const sink = { active: true, push: (m: { role: string; text: string }) => pushed.push(m) }
+  await parseVibeSessionFile(file, 'linux', sink)
+  expect(pushed.some((m) => m.role === 'tool' && m.text.includes('file contents here'))).toBe(true)
+})
+
+it('returns null when even the directory name carries no session id', async () => {
+  const sessionDir = join(dir, 'not-a-session-dir')
+  await mkdir(sessionDir, { recursive: true })
+  const file = join(sessionDir, 'messages.jsonl')
+  await writeFile(file, `${JSON.stringify({ role: 'user', content: 'hi' })}\n`)
+  const session = await parseVibeSessionFile(
+    { path: file, mtimeMs: 1, modifiedAt: '2026-01-01T00:00:00.000Z' },
+    'linux'
+  )
+  expect(session).toBeNull()
+})
+
+it('propagates scan cancellation', async () => {
+  const file = await writeSession(
+    'abcd1234',
+    [JSON.stringify({ role: 'user', content: 'hi' })],
+    null
+  )
+  const controller = new AbortController()
+  controller.abort(new Error('scan stopped'))
+  await expect(parseVibeSessionFile(file, 'linux', undefined, controller.signal)).rejects.toThrow()
+})

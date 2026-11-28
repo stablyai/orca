@@ -148,6 +148,11 @@ export function resumeInvocationFromOptions(
   args: readonly string[],
   options: { targetless: readonly string[]; markers: readonly string[]; markerTargetWins?: boolean }
 ): StructuredAgentResumeInvocation | null {
+  const hasTargetless = args.some((token) => options.targetless.includes(token))
+  // By default a target-less flag wins, as it always has; only markerTargetWins lets a marker win.
+  if (hasTargetless && !options.markerTargetWins) {
+    return { target: null }
+  }
   const inline = args.find((token) =>
     options.markers.some((marker) => token.startsWith(`${marker}=`))
   )
@@ -159,10 +164,10 @@ export function resumeInvocationFromOptions(
     args,
     args.findIndex((token) => options.markers.includes(token))
   )
-  if (options.markerTargetWins && marker?.target != null) {
+  if (marker?.target != null) {
     return marker
   }
-  if (args.some((token) => options.targetless.includes(token))) {
+  if (hasTargetless) {
     return { target: null }
   }
   return marker

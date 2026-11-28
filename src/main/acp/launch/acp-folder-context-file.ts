@@ -9,6 +9,7 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   writeFile
 } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -16,6 +17,7 @@ import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-er
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
+import { abortRejection } from './acp-abort'
 
 const header = (agentName: string) =>
   `<!-- Orca writes this file for ${agentName} chats in this folder; edits are replaced. -->`
@@ -23,11 +25,25 @@ const header = (agentName: string) =>
 const BLOCK_START = '<!-- orca:begin -->'
 const BLOCK_END = '<!-- orca:end -->'
 
+/** Whether the file is one Orca wrote for `agentName`. Mistral Vibe is new, so its own file is
+ *  exactly the header line followed by Orca's block; a file that merely starts with the (public,
+ *  in-source) header line — or carries other text before the block — is a user's or a cloned
+ *  repo's, and is never replaced or deleted whole. */
+function isOrcaOwned(existing: string, agentName: string): boolean {
+  const head = header(agentName)
+  if (!existing.startsWith(head)) {
+    return false
+  }
+  return agentName !== 'Mistral Vibe' || existing.startsWith(`${head}\n\n${BLOCK_START}\n`)
+}
+
 /** Orca's own file is replaced whole; a file the user wrote keeps their text and gets Orca's block. */
 function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
   const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
-  if (existing === null || existing.startsWith(header(agentName))) {
-    return `${header(agentName)}\n\n${text}\n`
+  if (existing === null || isOrcaOwned(existing, agentName)) {
+    return agentName === 'Mistral Vibe'
+      ? `${header(agentName)}\n\n${BLOCK_START}\n${text}\n${BLOCK_END}\n`
+      : `${header(agentName)}\n\n${text}\n`
   }
   const block = `${BLOCK_START}\n${text}\n${BLOCK_END}`
   const range = orcaBlockRange(existing)
@@ -58,12 +74,26 @@ export async function writeFolderContextFile(
   agentName: string,
   text: string
 ): Promise<void> {
-  const realCwd = await realpath(cwd).catch(() => resolve(cwd))
+  await writeFolderContextFileResolved(
+    await realpath(cwd).catch(() => resolve(cwd)),
+    path,
+    agentName,
+    text
+  )
+}
+
+/** Same, for a cwd already resolved with realpath, to skip the redundant resolution per open. */
+export async function writeFolderContextFileResolved(
+  realCwd: string,
+  path: string,
+  agentName: string,
+  text: string
+): Promise<void> {
   const folders = dirname(path)
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
   // A linked folder on the way would carry the bot's instructions somewhere else.
-  if ((await realFolderUnderRoot(cwd, realCwd, folders)) === 'other') {
+  if ((await realFolderUnderRoot(realCwd, realCwd, folders)) === 'other') {
     return
   }
   const target = join(realCwd, path)
@@ -142,6 +172,12 @@ export async function acquireFolderContextSlotChain(
       try {
         releases.push(await Promise.race([slot, aborted]))
       } catch (error) {
+        // The abandoned slot may still resolve once its holder releases; release it then, or
+        // its gate never settles and the map entry would wedge every later acquire.
+        void slot.then(
+          (release) => release(),
+          () => undefined
+        )
         releaseAll()
         throw error
       }
@@ -155,28 +191,29 @@ export async function acquireFolderContextSlotChain(
   return releaseAll
 }
 
-/** Rejects with the signal's reason, immediately when the signal is already aborted. */
-function abortRejection(signal: AbortSignal): Promise<never> {
-  if (signal.aborted) {
-    return Promise.reject(signal.reason ?? new Error('aborted'))
-  }
-  return new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), {
-      once: true
-    })
-  })
-}
-
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
  *  removes only Orca's block from a file the user wrote. A symlink, or a file that cannot be
- *  read as UTF-8, stays. Resolves false when Orca's block is still in the file afterwards (every
- *  pass saw a save land), so a leftover is reported instead of passing silently. */
+ *  read as UTF-8, stays. Resolves false when Orca's block is still readable afterwards (a save
+ *  landed on every pass, or it sits behind a symlink), so a leftover is reported, not silent. */
 export async function removeFolderContextFile(
   cwd: string,
   path: string,
   agentName: string
 ): Promise<boolean> {
-  const target = join(await realpath(cwd).catch(() => resolve(cwd)), path)
+  return removeFolderContextFileResolved(
+    await realpath(cwd).catch(() => resolve(cwd)),
+    path,
+    agentName
+  )
+}
+
+/** Same, for a cwd already resolved with realpath, to skip the redundant resolution per open. */
+export async function removeFolderContextFileResolved(
+  realCwd: string,
+  path: string,
+  agentName: string
+): Promise<boolean> {
+  const target = join(realCwd, path)
   await replaceWhileUnchanged(
     target,
     async () => {
@@ -187,22 +224,27 @@ export async function removeFolderContextFile(
   )
   const info = await lstat(target).catch(() => null)
   // Absent, or not a file Orca could have written, leaves nothing of ours behind. A symlink is
-  // read through: the agent follows it, so a block in the link's target is still live.
+  // checked through: the agent reads through it, so a block in the link's target is still live —
+  // but only a regular-file target is read, so a link to a FIFO cannot hang the undo.
   if (!info || (!info.isFile() && !info.isSymbolicLink())) {
+    return true
+  }
+  const followed = info.isSymbolicLink() ? await stat(target).catch(() => null) : info
+  if (!followed?.isFile()) {
     return true
   }
   const current = await readUtf8(target).catch(() => undefined)
   if (current === undefined) {
     return true
   }
-  return !current.startsWith(header(agentName)) && !orcaBlockRange(current)
+  return !(isOrcaOwned(current, agentName) || orcaBlockRange(current))
 }
 
 /** Orca's own file goes whole (null). From a file the user wrote only Orca's block goes, with the
  *  line break after it and the one blank line Orca put before it, so the user's bytes stay; with no
  *  block there is nothing to do (undefined). */
 function withoutOrcaText(existing: string, agentName: string): string | null | undefined {
-  if (existing.startsWith(header(agentName))) {
+  if (isOrcaOwned(existing, agentName)) {
     return null
   }
   const range = orcaBlockRange(existing)

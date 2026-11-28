@@ -22,8 +22,8 @@ export function approvalRequestPresentation(
     : undefined
 }
 
-/** The first trimmed, non-empty capture of `pattern` in the tool call's text blocks. The pattern
- *  must not carry /g: lastIndex is reset per block so results never depend on call order. */
+/** The first trimmed, non-empty capture of `pattern` in the tool call's text blocks. A /g pattern
+ *  is safe: lastIndex is reset per block, so results never depend on call order. */
 export function approvalNameFromToolCall(
   pattern: RegExp,
   request: RequestPermissionRequest

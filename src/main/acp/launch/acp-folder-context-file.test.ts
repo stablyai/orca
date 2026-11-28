@@ -279,18 +279,24 @@ describe('acquireFolderContextSlotChain', () => {
     rootAgain()
   })
 
-  it('releases the slots taken so far when the signal aborts mid-chain', async () => {
+  it('releases a contended slot when the signal aborts while the chain waits on it', async () => {
     const nested = join(dir, 'a', 'b')
     await mkdir(nested, { recursive: true })
+    // Hold the ancestor slot, so the chain blocks on it mid-walk.
+    const holder = await acquireFolderContextSlot(dir, 'AGENTS.md')
     const controller = new AbortController()
     const pending = acquireFolderContextSlotChain(nested, 'AGENTS.md', controller.signal)
-    // Abort while the chain is still walking up: the leaf slot must be released again.
+    // Let the chain reach the held ancestor slot, then abort.
+    await new Promise((resolve) => setTimeout(resolve, 50))
     controller.abort(new Error('stop'))
     await expect(pending).rejects.toThrow('stop')
+    // Once the holder releases, the abandoned slot must resolve and release itself:
+    // a fresh acquire of the ancestor slot must succeed, not hang.
+    holder()
+    const again = await acquireFolderContextSlot(dir, 'AGENTS.md')
+    again()
     const leaf = await acquireFolderContextSlot(nested, 'AGENTS.md')
-    const ancestor = await acquireFolderContextSlot(dir, 'AGENTS.md')
     leaf()
-    ancestor()
   })
 
   it('reports not-clean when a stale block is readable through a symlinked context file', async () => {

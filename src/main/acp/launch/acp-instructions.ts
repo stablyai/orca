@@ -11,6 +11,7 @@ import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
+import { abortRejection } from './acp-abort'
 import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
@@ -33,7 +34,8 @@ export type AcpInstructionsLaunch = {
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it.
-   *  Must reject on `signal` abort, releasing anything it already took. */
+   *  Should reject on `signal` abort, releasing anything it already took; a hook that finishes
+   *  late anyway is undone by `withAcpSessionOpen`. */
   aroundSessionOpen?: (cwd: string, signal?: AbortSignal) => Promise<() => Promise<void>>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
@@ -66,28 +68,16 @@ export async function withAcpSessionOpen<T>(
     )
     throw error
   }
-  const opening = open()
-  // Keep a rejection of the abandoned open from surfacing as unhandled.
-  opening.catch(() => undefined)
   try {
+    const opening = open()
+    // Keep a rejection of the abandoned open from surfacing as unhandled.
+    opening.catch(() => undefined)
     return await (aborted ? Promise.race([opening, aborted]) : opening)
   } finally {
     await undo?.().catch((error: unknown) => {
       console.warn('[acp] removing what a session open placed failed', error)
     })
   }
-}
-
-/** Rejects with the signal's reason, immediately when the signal is already aborted. */
-function abortRejection(signal: AbortSignal): Promise<never> {
-  if (signal.aborted) {
-    return Promise.reject(signal.reason ?? new Error('aborted'))
-  }
-  return new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), {
-      once: true
-    })
-  })
 }
 
 export type AcpInstructionsDelivery = {
