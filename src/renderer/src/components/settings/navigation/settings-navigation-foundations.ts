@@ -191,6 +191,16 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   const targetRect = target.getBoundingClientRect()
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+  // Compact sub-pages: a target at the top of the page (or within the first screen) keeps the back row in view.
+  const backRow = container.querySelector<HTMLElement>('[data-settings-back-row]')
+  if (backRow && backRow.getClientRects().length > 0) {
+    const backTop = backRow.getBoundingClientRect().top - containerRect.top + container.scrollTop
+    // The sub-page's own top block (back row, host row, gaps) is about 160px; tiny panes still show the route.
+    if (targetTop - backTop <= Math.max(container.clientHeight - 48, 160)) {
+      container.scrollTo({ top: 0 })
+      return
+    }
+  }
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
 }
 

@@ -4961,3 +4961,112 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
 }
+
+/* Compact Settings owns the narrow page: the parked floating-workspace launcher would cover its header and search. */
+[data-workspace-shell-content]:has(.settings-view-shell[data-compact])
+  [data-floating-terminal-toggle] {
+  display: none;
+}
+
+/* Compact Settings panes: nothing may extend past its card. Rows wrap (controls go under their label), controls
+   are capped to their container, and long labels and paths break. Only overflowing content changes; wide
+   Settings matches none of this. */
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse) {
+  flex-wrap: wrap;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  :is(
+    button,
+    input,
+    select,
+    textarea,
+    a,
+    [role='combobox'],
+    [role='radiogroup'],
+    [data-slot='select-trigger']
+  ) {
+  max-width: 100%;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  button:not([role='switch'], [role='radio'], [role='combobox'], [data-slot='select-trigger']) {
+  min-width: 0;
+  height: auto;
+  min-height: 1.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  :is(code, pre, p, h3, label) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  :where(div, form, span, label, ul, li) {
+  max-width: 100%;
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  :where(.flex, .inline-flex, .grid)
+  > :where(:not([class*='min-w-'])) {
+  min-width: 0;
+}
+/* Authored minimums still force a wrap, but never exceed the card. */
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-32 {
+  min-width: min(8rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-36 {
+  min-width: min(9rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-40 {
+  min-width: min(10rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-48 {
+  min-width: min(12rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-52 {
+  min-width: min(13rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-56 {
+  min-width: min(14rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-64 {
+  min-width: min(16rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-72 {
+  min-width: min(18rem, 100%);
+}
+.settings-view-shell[data-compact] [data-settings-content-column] section .min-w-80 {
+  min-width: min(20rem, 100%);
+}
+/* Below a 400px content column, multi-column grids collapse to one column. */
+.settings-view-shell[data-compact]
+  [data-settings-content-column][data-parent-narrow]
+  section
+  .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden']) {
+  min-width: min(6rem, 100%);
+}
+.settings-view-shell[data-compact]
+  [data-settings-content-column]
+  section
+  [data-settings-row]
+  > div:first-child {
+  min-width: min(8rem, 100%);
+}

@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useSettingsNavDrawer } from '../page/settings-nav-drawer-context'
+import { skipTooltipOnShellFocus } from '../page/settings-shell-focus-guard'
 
 /**
  * Compact parent route on a sub-page: "‹ {parent}" at the top of the page. Shown only below a 400px
@@ -18,6 +19,14 @@ export function SettingsCompactBackRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const drawer = useSettingsNavDrawer()
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  // Entering a sub-page (the row is keyed per sub-page) starts at the top, so its back route is visible.
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    if (row && row.getClientRects().length > 0) {
+      row.closest('[data-settings-content-scroller]')?.scrollTo({ top: 0 })
+    }
+  }, [])
   if (!drawer.compact) {
     return null
   }
@@ -25,9 +34,9 @@ export function SettingsCompactBackRow({
     value0: parentTitle
   })
   return (
-    <div data-settings-back-row="" className="flex min-w-0">
+    <div ref={rowRef} data-settings-back-row="" className="flex min-w-0">
       <Tooltip>
-        <TooltipTrigger asChild>
+        <TooltipTrigger asChild onFocus={skipTooltipOnShellFocus}>
           <Button
             variant="link-muted"
             size="inline"

@@ -6,6 +6,7 @@ import { BreadcrumbButton } from '../../ui/breadcrumb-button'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useSettingsNavDrawer } from '../page/settings-nav-drawer-context'
+import { skipTooltipOnShellFocus } from '../page/settings-shell-focus-guard'
 
 type SettingsHeaderProps = {
   title: string
@@ -46,7 +47,7 @@ export function SettingsHeader({
     >
       {compact ? (
         <Tooltip>
-          <TooltipTrigger asChild>
+          <TooltipTrigger asChild onFocus={skipTooltipOnShellFocus}>
             <Button
               ref={setToggleNode}
               variant="ghost"
