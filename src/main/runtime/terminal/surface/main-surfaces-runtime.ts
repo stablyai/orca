@@ -17,8 +17,6 @@ import {
 import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
-import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
-import { readBrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
 
@@ -146,7 +144,10 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) =>
-        readBrowserTabLiveRowFields(browserManager, row.browserWorkspaceId, row.browserPageId)
+        this.agentBrowserBridge?.getTabLiveRowFields(row.browserWorkspaceId, row.browserPageId) ?? {
+          faviconUrl: null,
+          certificateFailure: null
+        }
     })
     return mainTerminalSurfaces(this, host)
   }

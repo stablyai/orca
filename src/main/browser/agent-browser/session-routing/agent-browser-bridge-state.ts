@@ -2,6 +2,10 @@ import { app } from 'electron'
 import type { ChildProcess } from 'node:child_process'
 import { BrowserError } from '../../browser-error'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
+import {
+  readBrowserTabLiveRowFields,
+  type BrowserTabLiveRowFields
+} from '../../guest-lifecycle/manager/browser-tab-live-row-fields'
 import type { BrowserPopupPage } from '../../guest-lifecycle/popups/browser-popup-ownership'
 import {
   createAgentBrowserProcessEnvironment,
@@ -62,6 +66,10 @@ export abstract class AgentBrowserBridgeState {
     this.ownsAgentBrowserSocketDirectory = processEnvironment.ownsSocketDirectory
     const idleTimeoutMs = Number(this.agentBrowserEnv.AGENT_BROWSER_IDLE_TIMEOUT_MS)
     this.agentBrowserIdleTimeoutMs = idleTimeoutMs > 0 ? idleTimeoutMs : null
+  }
+  /** A browser tab's session-row fields from the guests of its pages. */
+  getTabLiveRowFields(browserTabId: string, shownPageId: string | null): BrowserTabLiveRowFields {
+    return readBrowserTabLiveRowFields(this.browserManager, browserTabId, shownPageId)
   }
 
   protected recordRefPage(browserPageId: string): void {
