@@ -17,7 +17,6 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type MobileBotGroupEditor = {
@@ -66,13 +65,18 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
-  // `/h/<hostId>` names the paired connection, so a server's room cannot stand there: it keeps this
-  // computer and names the server in `executionHost`, which the page scopes the room's calls by.
+  // `/h/<hostId>` names the paired connection, so a server's room keeps this computer and rides
+  // `executionHost`, which the route hands the page to scope the room's calls by.
   const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => {
-    const href = `/h/${encodeURIComponent(hostId ?? '')}/group/${encodeURIComponent(group.id)}`
-    router.push(
-      workspaceRouteHref(href, on === LOCAL_EXECUTION_HOST_ID || on === hostId ? undefined : on)
-    )
+    const relayed = on !== undefined && on !== LOCAL_EXECUTION_HOST_ID && on !== hostId
+    router.push({
+      pathname: '/h/[hostId]/group/[groupId]',
+      params: {
+        hostId: hostId ?? '',
+        groupId: group.id,
+        ...(relayed ? { executionHost: on } : {})
+      }
+    })
   }
   const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
     const scoped = scopedClient(on)
