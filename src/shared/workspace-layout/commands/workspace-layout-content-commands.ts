@@ -12,7 +12,7 @@ import type {
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
-import { withRefreshedClientHost } from './workspace-layout-browser-commands'
+import { withRefreshedClientHost } from './workspace-layout-browser-client-host'
 import { placeContentTab, promotePreviewTab } from './workspace-layout-tab-commands'
 
 function contentTab(
