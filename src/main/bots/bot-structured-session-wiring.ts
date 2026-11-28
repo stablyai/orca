@@ -38,6 +38,7 @@ import {
 } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { isBotItemAskRecheckTurn } from '../../shared/bots/bot-item-ask-recheck-mail'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -269,7 +270,10 @@ export function botStructuredSessionWiring(deps: {
         : deps.lookAround.botOfTidyUp(sessionId) !== null
           ? 'reply-only'
           : null,
-    quietTurnEnd: (sessionId, outcome, usageLimited) =>
+    // A question re-check's turn is no news either way, whatever it ends with (owner's call: no
+    // unread mark and no failure notice); its tool prompts still reach the owner.
+    quietTurnEnd: (sessionId, outcome, usageLimited, openerMail) =>
+      isBotItemAskRecheckTurn(openerMail) ||
       deps.lookAround.lookTurnIsQuiet(sessionId, outcome, usageLimited === true),
     isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
   }

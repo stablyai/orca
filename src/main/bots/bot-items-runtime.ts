@@ -65,6 +65,8 @@ export class BotItemsHost {
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
   private mailAgain = false
+  /** Told of every items change, as the question re-checks retire a wake whose ask closed. */
+  onItemsChanged: ((uids: readonly string[]) => void) | null = null
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
@@ -212,6 +214,7 @@ export class BotItemsHost {
     this.notifyChanged(items)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
+      this.onItemsChanged?.(items.map((item) => item.uid))
     }
   }
 

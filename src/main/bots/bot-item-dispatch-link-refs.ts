@@ -22,7 +22,13 @@ const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'latestEventId',
   'ownerCommentByRequest',
   'owedMail',
-  'owedCommentAttachmentUploads'
+  'owedCommentAttachmentUploads',
+  'askRecheckReady',
+  'askRecheckCandidates',
+  'askRecheckStillOpen',
+  'askRechecksMailedSince',
+  'askRecheckOpenRows',
+  'askRecheckOutcomes'
 ])
 
 export type TrackedBotItems = {

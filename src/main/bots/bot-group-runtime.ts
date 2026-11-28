@@ -48,6 +48,7 @@ import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
+import { runtimeAskRechecks } from './bot-item-ask-recheck-runtime'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 /** `homeChat`, also finding the group rooms a bot is a member of, where its automations may run. */
@@ -101,10 +102,15 @@ export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
     mailHeld: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
-    narrowBatch: (sessionId, messages) =>
-      isBotGroupMemberSession(sessionId)
-        ? runtimeBotGroups(runtime).narrowMailBatch(sessionId, messages)
-        : { messages, ended: [] }
+    // Question re-check mail first: one it found stale is ended before any turn takes it.
+    narrowBatch: (sessionId, messages) => {
+      const rechecked = runtimeAskRechecks(runtime).narrow(messages)
+      if (!isBotGroupMemberSession(sessionId)) {
+        return rechecked
+      }
+      const grouped = runtimeBotGroups(runtime).narrowMailBatch(sessionId, rechecked.messages)
+      return { messages: grouped.messages, ended: [...rechecked.ended, ...grouped.ended] }
+    }
   }
 }
 

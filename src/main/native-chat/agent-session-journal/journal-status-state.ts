@@ -12,6 +12,8 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   turnFailure?: AgentSessionFailureFact
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** The latest turn was opened by orchestration mail: those messages' ids. */
+  openerMail?: readonly string[]
   /** Set by the host: the latest request ended in a way its host keeps quiet. */
   quiet?: true
 }

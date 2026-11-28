@@ -299,7 +299,9 @@ export type StructuredAgentSessionHostDeps = {
 export type QuietTurnEnd = (
   sessionId: string,
   outcome: 'success' | 'failure',
-  usageLimited?: boolean
+  usageLimited?: boolean,
+  /** The ids of the orchestration mail that opened the turn; absent when a person's message did. */
+  openerMail?: readonly string[]
 ) => boolean
 
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']

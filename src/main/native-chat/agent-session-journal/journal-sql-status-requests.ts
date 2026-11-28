@@ -20,6 +20,9 @@ import {
   type AgentSessionFailureFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 
@@ -30,6 +33,8 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** The latest turn was opened by orchestration mail: those messages' ids. */
+  openerMail?: readonly string[]
 }
 
 function* newestCandidates(
@@ -80,6 +85,7 @@ export function readJournalSqlRequestStatus(
   }
   const commands = commandTurnsByBody(bodyOf)
   let latestRequest: StructuredAgentSessionLatestRequest | null = null
+  let latestRequestItem: AgentJournalRenderItem | undefined
   for (const { item } of newestCandidates(
     selects({ kind: 'turns', root: true, floor }),
     selects({ kind: 'users', unknown: true, floor }),
@@ -107,6 +113,7 @@ export function readJournalSqlRequestStatus(
     )
     if (candidate !== undefined) {
       latestRequest = candidate
+      latestRequestItem = item
       break
     }
   }
@@ -136,13 +143,31 @@ export function readJournalSqlRequestStatus(
     }
   }
   const lastAssistantMessage = normalizeOptionalField(assistant, AGENT_STATUS_MAX_FIELD_LENGTH)
+  const openerMail =
+    latestRequest?.kind === 'turn' ? journalTurnOpenerMail(latestRequestItem, bodyOf) : undefined
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
-    ...(quietAnswer ? { quietAnswer: true as const } : {})
+    ...(quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(openerMail ? { openerMail } : {})
   }
+}
+
+/** The ids of the orchestration mail whose message opened a turn, read from its turn row's opener;
+ *  undefined when a person's message, or nothing readable, opened it. */
+export function journalTurnOpenerMail(
+  item: AgentJournalRenderItem | undefined,
+  bodyOf: (id: string) => AgentJournalRenderItem['body'] | null
+): readonly string[] | undefined {
+  const opener =
+    item?.body.kind === 'turn' ? readAgentJournalTurn(item.body)?.userItemId : undefined
+  const body = opener ? bodyOf(opener) : item?.body
+  const notice = body?.kind === 'message' ? orchestrationMailNotice(body.from) : null
+  return notice && notice.messages.length > 0
+    ? notice.messages.map((message) => message.messageId)
+    : undefined
 }
 
 /** Why the settled latest request failed: a refused send's rejection, else the newest failure status

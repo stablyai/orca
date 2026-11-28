@@ -5,11 +5,26 @@ import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/a
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
-import { migrateBotItems } from './bot-items-schema'
+import { migrateBotItems, type BotItemRecord } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf } from './bot-items-rows'
+import {
+  askRecheckOutcomes,
+  askRecheckRecorded,
+  askRechecksMailedSince,
+  beginAskRecheck,
+  ensureAskRechecks,
+  forgetPendingAskRecheck,
+  hasAskRechecks,
+  openAskRechecks,
+  settleAskRecheck,
+  skipStaleAskRecheck,
+  type BotItemAskRecheckRow
+} from './bot-item-ask-recheck-store'
+import { isBotItemSnoozed, isBotItemStale } from '../../shared/bots/bot-items'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
 
 export { BotItemError }
 
@@ -27,6 +42,7 @@ export class BotItemsStore extends BotItemsOwner {
     const writable = migrateBotItems(db)
     if (writable) {
       ensureKeptWaitingAsks(db)
+      ensureAskRechecks(db)
       db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
         WHERE kind = 'commented' AND json_extract(data, '$.requestId') IS NOT NULL;
@@ -39,6 +55,109 @@ export class BotItemsStore extends BotItemsOwner {
       hardenSqliteDatabaseFiles(path)
     }
     return new BotItemsStore(db, !writable)
+  }
+
+  /** Question re-checks run only on a file this build writes, with their table there. */
+  askRecheckReady(): boolean {
+    return !this.readOnly && hasAskRechecks(this.db)
+  }
+
+  /** Up to `limit` Needs you items after `cursor` (by uid; null from the start), each open ask of the
+   *  owning bot that is due and has no re-check yet. `staleDays` names each bot this host has; an item
+   *  of any other bot is left. `next`: where the following page starts, null past the last. */
+  askRecheckCandidates(
+    now: number,
+    afterMs: number,
+    staleDays: Readonly<Record<string, number | null>>,
+    cursor: string | null,
+    limit: number
+  ): { candidates: BotItemAskRecheckCandidate[]; next: string | null } {
+    const rows = this.db
+      .prepare(`SELECT * FROM items WHERE status = 'needs_you' AND uid > ? ORDER BY uid LIMIT ?`)
+      .all(cursor ?? '', limit)
+    const candidates: BotItemAskRecheckCandidate[] = []
+    for (const item of rows.map(itemRecordOf)) {
+      const days = staleDays[item.ownerBotId]
+      if (days === undefined || isBotItemSnoozed(item, now)) {
+        continue
+      }
+      const open = this.openAskEvent(item)
+      if (!open || open.createdAt + afterMs > now || askRecheckRecorded(this.db, open.id)) {
+        continue
+      }
+      const shape = botItemQuestionShape(open.data)
+      candidates.push({
+        uid: item.uid,
+        number: item.number,
+        ownerBotId: item.ownerBotId,
+        ask: open.id,
+        askAt: open.createdAt,
+        askChatId: open.actor.kind === 'bot' ? open.actor.chatId : item.chatId,
+        gist: botItemQuestionLine(shape.decisions[0]?.question ?? shape.body),
+        stale: isBotItemStale({ ...item, links: [] }, days, now)
+      })
+    }
+    return { candidates, next: rows.length === limit ? uidOf(rows.at(-1)) : null }
+  }
+
+  /** Whether `ask` is still the item's open question, unsnoozed, and (with `staleDays`) not Stale. */
+  askRecheckStillOpen(uid: string, ask: number, now: number, staleDays?: number | null): boolean {
+    const item = this.get(uid)
+    return (
+      item !== null &&
+      !isBotItemSnoozed(item, now) &&
+      this.openAskOf(item) === ask &&
+      (staleDays === undefined || !isBotItemStale({ ...item, links: [] }, staleDays, now))
+    )
+  }
+
+  askRecheckBegin(row: {
+    ask: number
+    uid: string
+    messageId: string
+    sessionId: string
+    at: number
+  }): boolean {
+    return !this.readOnly && beginAskRecheck(this.db, row)
+  }
+
+  askRecheckSettle(ask: number, outcome: 'sent' | 'taken' | 'retired'): void {
+    if (!this.readOnly) {
+      settleAskRecheck(this.db, ask, outcome)
+    }
+  }
+
+  askRecheckForget(ask: number): void {
+    if (!this.readOnly) {
+      forgetPendingAskRecheck(this.db, ask)
+    }
+  }
+
+  askRecheckSkipStale(ask: number, uid: string, at: number): void {
+    if (!this.readOnly) {
+      skipStaleAskRecheck(this.db, ask, uid, at)
+    }
+  }
+
+  askRechecksMailedSince(at: number): number {
+    return askRechecksMailedSince(this.db, at)
+  }
+
+  askRecheckOpenRows(uids: readonly string[] | null): BotItemAskRecheckRow[] {
+    return openAskRechecks(this.db, uids)
+  }
+
+  askRecheckOutcomes(): ReturnType<typeof askRecheckOutcomes> {
+    return askRecheckOutcomes(this.db)
+  }
+
+  private openAskEvent(item: BotItemRecord) {
+    const ask = this.openAskOf(item)
+    const row =
+      ask === null
+        ? undefined
+        : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
+    return row === undefined ? null : eventRecordOf(row)
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
@@ -67,4 +186,21 @@ export class BotItemsStore extends BotItemsOwner {
       }
     }
   }
+}
+
+/** A due question re-check: the ask, when and from which chat it was asked, its first line. */
+export type BotItemAskRecheckCandidate = {
+  uid: string
+  number: number
+  ownerBotId: string
+  ask: number
+  askAt: number
+  askChatId: string
+  gist: string
+  /** Hidden as Stale from its owner: skipped for good, never woken. */
+  stale: boolean
+}
+
+function uidOf(row: { uid?: unknown } | undefined): string | null {
+  return typeof row?.uid === 'string' ? row.uid : null
 }

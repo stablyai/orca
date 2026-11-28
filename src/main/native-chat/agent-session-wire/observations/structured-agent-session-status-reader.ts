@@ -62,8 +62,11 @@ export function createStructuredAgentSessionStatusReader(
     const turnEnd = record
       ? {
           botSession: deps.isBotHome?.(record.location.workspaceId) === true,
-          quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
-            deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true
+          quietEnd: (
+            outcome: 'success' | 'failure',
+            usageLimited?: boolean,
+            openerMail?: readonly string[]
+          ) => deps.quietTurnEnd?.(sessionId, outcome, usageLimited, openerMail) === true
         }
       : undefined
     return projections.readSql(

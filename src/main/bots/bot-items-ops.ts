@@ -35,7 +35,17 @@ export const BOT_ITEMS_OPS = [
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',
-  'markMailSent'
+  'markMailSent',
+  'askRecheckReady',
+  'askRecheckCandidates',
+  'askRecheckStillOpen',
+  'askRecheckBegin',
+  'askRecheckSettle',
+  'askRecheckForget',
+  'askRecheckSkipStale',
+  'askRechecksMailedSince',
+  'askRecheckOpenRows',
+  'askRecheckOutcomes'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
