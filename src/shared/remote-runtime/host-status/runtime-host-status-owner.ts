@@ -1,3 +1,4 @@
+import { runEveryStep } from '../run-every-step'
 import {
   runtimeHostStatusBlockedReason,
   runtimeHostStatusError,
@@ -28,6 +29,7 @@ type StatusOwnerOptions = {
 export class RuntimeHostStatusOwner {
   private active = false
   private disposed = false
+  private disposeFinished = false
   private persistent: boolean
   private retry: ReturnType<typeof setTimeout> | null = null
   /** Consecutive failed checks from any caller; only a verified status or a reconnect clears them. */
@@ -190,19 +192,26 @@ export class RuntimeHostStatusOwner {
   }
 
   dispose(): void {
-    if (this.disposed) {
+    if (this.disposeFinished) {
       return
     }
     this.disposed = true
     this.active = false
-    this.retireRequest()
-    this.clearRetry()
-    this.response = runtimeHostStatusFailure(
-      'runtime_manually_disconnected',
-      'Runtime environment was disconnected or replaced.'
-    )
-    this.update({ retired: true, transport: 'disconnected', verification: 'blocked' })
-    this.settleWaiters()
+    // Every step runs even when one throws (e.g. a status listener); calling dispose again
+    // finishes whatever failed instead of returning early.
+    runEveryStep([
+      () => this.retireRequest(),
+      () => this.clearRetry(),
+      () => {
+        this.response = runtimeHostStatusFailure(
+          'runtime_manually_disconnected',
+          'Runtime environment was disconnected or replaced.'
+        )
+        this.update({ retired: true, transport: 'disconnected', verification: 'blocked' })
+      },
+      () => this.settleWaiters()
+    ])
+    this.disposeFinished = true
   }
 
   private startRequest(): void {

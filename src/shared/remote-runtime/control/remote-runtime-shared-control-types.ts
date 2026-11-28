@@ -126,6 +126,8 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   onIdleStop?: () => void
   /** The server's VM is asleep: no socket is opened or retried until its workspace wakes it. */
   prepareSleepCheck?: () => (() => boolean) | Promise<() => boolean>
+  /** Asked before every dial, retries included; an error refuses it, e.g. a removed server. */
+  prepareDialAdmission?: () => Promise<RemoteRuntimeClientError | null>
   /** Publishes local transport diagnostics after a meaningful state transition. */
   onDiagnosticsChanged?: (diagnostics: RemoteRuntimeSharedConnectionDiagnostics) => void
   /** Any inbound frame, ping or pong on the current socket. */

@@ -33,35 +33,46 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
-import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  capturePairedRuntimeBrowserClientHostIncarnations,
+  hasLoadedPairedRuntimeBrowserClientHosts,
+  listPairedRuntimeBrowserClientHostEnvironmentIds
+} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   forgetPortForwardsOfRemovedEnvironments,
   registerRuntimeEnvironmentPortForwardHandlers
 } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
-import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
+import { retireMobileDesktopRelayEnvironments } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
+import {
+  detachDesktopBrowserBridgeEnvironments,
+  resetDesktopBrowserBridgeEnvironment
+} from '../browser/desktop-browser-bridge-reconcile'
+import {
+  watchRemovedRuntimeEnvironments,
+  type RemovedRuntimeEnvironmentRetirementStep
+} from './catalog/runtime-environment-removal-watch'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
 
-function closeSubscriptionsForEnvironment(environmentId: string): void {
+function closeSubscriptionsForEnvironments(environmentIds: ReadonlySet<string>): void {
   for (const pending of pendingSubscriptions.values()) {
-    if (pending.environmentId === environmentId) {
+    if (environmentIds.has(pending.environmentId)) {
       pending.close()
     }
   }
-  closeEstablishedSubscriptionsForEnvironment(environmentId)
+  closeEstablishedSubscriptionsForEnvironments(environmentIds)
 }
 
-function closeEstablishedSubscriptionsForEnvironment(environmentId: string): number {
+function closeEstablishedSubscriptionsForEnvironments(environmentIds: ReadonlySet<string>): number {
   let closed = 0
   // Removed runtimes must release terminal/browser sockets before renderer teardown.
   for (const [subscriptionId, subscription] of remoteRuntimeSubscriptions) {
-    if (subscription.environmentId !== environmentId) {
+    if (!environmentIds.has(subscription.environmentId)) {
       continue
     }
     closed += 1
@@ -84,23 +95,24 @@ function closeEstablishedSubscriptionsForEnvironment(environmentId: string): num
 // A retired generation's frames are discarded (runtime-environment-subscription-handlers.ts), so its
 // streams must close and tell their renderers, which resubscribe from where they left off. Streams
 // still being set up fail their own generation check instead.
-onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
-  const closed = closeEstablishedSubscriptionsForEnvironment(environmentId)
+onRuntimeEnvironmentTransportGenerationRetired((environmentIds) => {
+  const closed = closeEstablishedSubscriptionsForEnvironments(environmentIds)
   if (closed > 0) {
     console.warn(`[runtime-environments] transport retired; reopening ${closed} stream(s)`, {
-      environmentId
+      environmentIds: [...environmentIds]
     })
   }
 })
 
 /** Returns once the environment's client-hosted browser pages have been released. */
 export async function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
+  const environmentIds = new Set([environmentId])
   // Same-ID re-pairing must retire every transport authenticated as the former peer.
   advanceRuntimeEnvironmentCapabilityIncarnation(environmentId)
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
   closeRemoteRuntimeRequestConnection(environmentId)
-  closeSubscriptionsForEnvironment(environmentId)
-  retireMobileDesktopRelayEnvironment(environmentId)
+  closeSubscriptionsForEnvironments(environmentIds)
+  retireMobileDesktopRelayEnvironments(environmentIds)
   resetDesktopBrowserBridgeEnvironment(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
   if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
@@ -117,6 +129,59 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
       console.warn('[runtime-environments] browser client host retirement failed:', error)
     }
   )
+}
+
+/** Desktop-only holders beyond the cached sockets: renderer streams and browser leases. */
+function listDesktopRuntimeEnvironmentIdsHoldingTransports(): Set<string> {
+  const ids = new Set(listPairedRuntimeBrowserClientHostEnvironmentIds())
+  for (const subscription of remoteRuntimeSubscriptions.values()) {
+    ids.add(subscription.environmentId)
+  }
+  for (const pending of pendingSubscriptions.values()) {
+    ids.add(pending.environmentId)
+  }
+  return ids
+}
+
+const DESKTOP_REMOVED_RUNTIME_ENVIRONMENT_RETIREMENT: readonly RemovedRuntimeEnvironmentRetirementStep[] =
+  [
+    { name: 'subscriptions', run: closeSubscriptionsForEnvironments },
+    { name: 'mobile-relay', run: retireMobileDesktopRelayEnvironments },
+    { name: 'desktop-browser-bridge', run: detachDesktopBrowserBridgeEnvironments },
+    {
+      name: 'browser-client-host',
+      run: async (environmentIds) => {
+        // Captured before the lazy import: a same-id re-add starting meanwhile keeps its lease.
+        const held = capturePairedRuntimeBrowserClientHostIncarnations(environmentIds)
+        if (held.size === 0) {
+          return
+        }
+        // Loaded only when this desktop actually holds one: the runtime is lazy (no lease, no load).
+        const { retirePairedRuntimeBrowserClientHostIncarnation } =
+          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+        const leased = [...held]
+        const results = await Promise.allSettled(
+          leased.map(([environmentId, incarnation]) =>
+            retirePairedRuntimeBrowserClientHostIncarnation(
+              environmentId,
+              incarnation,
+              new Error('Runtime environment was removed')
+            )
+          )
+        )
+        return leased.flatMap(([environmentId], index) =>
+          results[index].status === 'rejected' ? [environmentId] : []
+        )
+      }
+    }
+  ]
+
+/** The desktop's removal watch: every host's socket retirement plus its streams, relays and leases. */
+export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string): () => void {
+  return watchRemovedRuntimeEnvironments(userDataPath, {
+    listHeldIds: listDesktopRuntimeEnvironmentIdsHoldingTransports,
+    steps: DESKTOP_REMOVED_RUNTIME_ENVIRONMENT_RETIREMENT
+  })
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */

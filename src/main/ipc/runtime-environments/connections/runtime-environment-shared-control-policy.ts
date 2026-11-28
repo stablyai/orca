@@ -5,6 +5,7 @@ import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../../shared/remot
 import { isRuntimeEnvironmentCapabilityPaused } from './runtime-environment-capability-evidence'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { handleSharedControlRefusal } from '../pairing/runtime-environment-pairing-refusal-registry'
+import { runtimeEnvironmentDialRefusal } from './runtime-environment-transport-lifecycle'
 import { traceSharedControlSocketClose } from '../status/runtime-environment-control-socket-close-trace'
 import { prepareRecipeVmServerSleepCheck } from '../../../ephemeral-vm/recipe-vm-asleep'
 import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
@@ -24,6 +25,7 @@ export function sharedControlEnvironmentPolicy(
   | 'isIdleStopped'
   | 'onIdleStop'
   | 'prepareSleepCheck'
+  | 'prepareDialAdmission'
   | 'onAuthenticationRejected'
   | 'onSocketClosed'
 > {
@@ -39,6 +41,8 @@ export function sharedControlEnvironmentPolicy(
         }
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
+    // A removed server's reconnect ladder stops at its next dial, even before the watch closes it.
+    prepareDialAdmission: () => runtimeEnvironmentDialRefusal(environmentId, true),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId),
     onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
   }

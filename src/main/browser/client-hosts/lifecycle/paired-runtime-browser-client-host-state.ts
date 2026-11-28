@@ -14,6 +14,7 @@ let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
 let hostPageQuery: ((environmentId: string, browserPageId: string) => boolean) | null = null
+let currentLeases: () => ReadonlyMap<string, object> = () => new Map()
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
   orcaProfileId: string
@@ -42,6 +43,52 @@ export function registerPairedRuntimeBrowserClientHostPageQuery(
   query: (environmentId: string, browserPageId: string) => boolean
 ): void {
   hostPageQuery = query
+}
+
+/** The lease registry lives in the lazily loaded runtime; it reports its leases here once loaded. */
+export function registerPairedRuntimeBrowserClientHostLeaseQuery(
+  query: () => ReadonlyMap<string, object>
+): void {
+  currentLeases = query
+}
+
+/** Servers this desktop holds a browser client host lease or route for. */
+export function listPairedRuntimeBrowserClientHostEnvironmentIds(): string[] {
+  return [...new Set([...clientHostRouteIdentities.keys(), ...currentLeases().keys()])]
+}
+
+/** The route and lease a server holds right now, so a later retirement touches only these and
+ *  never what a same-id re-add starts in the meantime. */
+export type PairedRuntimeBrowserClientHostIncarnation = {
+  route: ClientHostRouteIdentity | undefined
+  lease: object | undefined
+}
+
+export function capturePairedRuntimeBrowserClientHostIncarnations(
+  environmentIds: Iterable<string>
+): Map<string, PairedRuntimeBrowserClientHostIncarnation> {
+  const leases = currentLeases()
+  const captured = new Map<string, PairedRuntimeBrowserClientHostIncarnation>()
+  for (const environmentId of environmentIds) {
+    const route = clientHostRouteIdentities.get(environmentId)
+    const lease = leases.get(environmentId)
+    if (route || lease) {
+      captured.set(environmentId, { route, lease })
+    }
+  }
+  return captured
+}
+
+/** Forgets a server's route identity only while it is still the captured one; true when it did. */
+export function forgetCapturedPairedRuntimeBrowserClientRoute(
+  environmentId: string,
+  route: ClientHostRouteIdentity | undefined
+): boolean {
+  return (
+    route !== undefined &&
+    clientHostRouteIdentities.get(environmentId) === route &&
+    clientHostRouteIdentities.delete(environmentId)
+  )
 }
 
 export function hasLoadedPairedRuntimeBrowserClientHosts(): boolean {

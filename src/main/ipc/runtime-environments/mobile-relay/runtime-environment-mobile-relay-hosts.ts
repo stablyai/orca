@@ -41,12 +41,14 @@ import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environmen
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
 
-const retirementListeners = new Set<(environmentId: string) => void>()
+import { runEveryClose } from '../connections/runtime-environment-transport-lifecycle'
 
-export function retireMobileDesktopRelayEnvironment(environmentId: string): void {
-  for (const listener of retirementListeners) {
-    listener(environmentId)
-  }
+const retirementListeners = new Set<(environmentIds: ReadonlySet<string>) => void>()
+
+/** Each listener hears a batch once, so retiring many servers costs one pass, not one per server. */
+export function retireMobileDesktopRelayEnvironments(environmentIds: ReadonlySet<string>): void {
+  // Every relay hears it even when one throws; the first failure is rethrown for the retry.
+  runEveryClose([...retirementListeners].map((listener) => () => listener(environmentIds)))
 }
 
 // Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.

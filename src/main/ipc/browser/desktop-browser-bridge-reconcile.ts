@@ -2,6 +2,7 @@
 type DesktopBrowserBridgeControl = {
   reconcile(): void
   resetEnvironment(environmentId: string): void
+  detachEnvironments(environmentIds: ReadonlySet<string>): void
 }
 
 let control: DesktopBrowserBridgeControl | null = null
@@ -24,6 +25,14 @@ export function resetDesktopBrowserBridgeEnvironment(environmentId: string): voi
     control?.resetEnvironment(environmentId)
   } catch (error) {
     console.warn('[desktop-browser-bridge] reset failed:', error)
+  }
+}
+
+/** Removed servers' bridge sockets close without re-reading every candidate host. Throws, so
+ *  the removal watch can retry a failed detach. */
+export function detachDesktopBrowserBridgeEnvironments(environmentIds: ReadonlySet<string>): void {
+  if (environmentIds.size > 0) {
+    control?.detachEnvironments(environmentIds)
   }
 }
 

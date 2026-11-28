@@ -1,3 +1,4 @@
+import { runEveryStep } from '../run-every-step'
 import * as sharedControlProtocol from './remote-runtime-shared-control-protocol'
 import * as sharedControlState from './remote-runtime-shared-control-state'
 
@@ -58,4 +59,22 @@ export function replayRuntimeControlSubscriptions(args: {
       }),
     tagReplayedResponses: args.tagReplayedResponses
   })
+}
+
+/** Every subscription and then the socket close even when one throws, and diagnostics publish
+ *  either way; whatever stayed open is still there for the caller's retry to finish. */
+export function closeSharedControlEverything(args: {
+  subscriptionIds: Iterable<string>
+  closeSubscription: (requestId: string) => void
+  closeSocket: () => void
+  publish: () => void
+}): void {
+  try {
+    runEveryStep([
+      ...Array.from(args.subscriptionIds, (requestId) => () => args.closeSubscription(requestId)),
+      args.closeSocket
+    ])
+  } finally {
+    args.publish()
+  }
 }

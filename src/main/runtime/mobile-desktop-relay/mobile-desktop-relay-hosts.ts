@@ -74,7 +74,8 @@ export type MobileDesktopRelayHosts = {
     host: MobileDesktopRelayHost,
     enabled: boolean
   ) => Promise<BrowserPageCreationPlacement>
-  onEnvironmentRetired: (listener: (environmentId: string) => void) => () => void
+  /** One call per retirement batch (a re-pair, or every server one registry write removed). */
+  onEnvironmentRetired: (listener: (environmentIds: ReadonlySet<string>) => void) => () => void
   onStatusChanged: (
     listener: (contact?: { environmentId: string; inContact: boolean }) => void
   ) => () => void

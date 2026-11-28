@@ -41,6 +41,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
   options?: RemoteRuntimeSubscriptionOptions
 ): Promise<RemoteRuntimeTransportSubscription> {
   throwIfSignalAborted(options?.signal)
+  const refusal = await options?.prepareDial?.()
+  if (refusal) {
+    throw refusal
+  }
+  throwIfSignalAborted(options?.signal)
   const requestId = randomUUID()
   const serializedRequest = serializeRemoteRuntimeRpcRequest({
     requestId,

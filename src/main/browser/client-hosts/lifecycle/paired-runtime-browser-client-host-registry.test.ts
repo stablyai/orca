@@ -47,4 +47,72 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
     await expect(start('runtime-b')).resolves.toEqual(authority)
     expect(started).toEqual(['runtime-a', 'runtime-b'])
   })
+
+  it('retires only the lease it captured, never a same-id lease started after it', async () => {
+    const closed: number[] = []
+    let created = 0
+    const registry = new PairedRuntimeBrowserClientHostRegistry({
+      createComposition: () => {
+        const lease = ++created
+        return {
+          start: async () => authority,
+          replaceAuthority: async () => authority,
+          retirePage: async () => true,
+          hostsPage: () => false,
+          close: async () => {
+            closed.push(lease)
+            return true
+          },
+          whenClosed: () => Promise.resolve()
+        }
+      }
+    })
+    const start = (pairingRevision: number) =>
+      registry.start({ environmentId: 'environment-a', pairingRevision, authorityRuntimeId: 'r' })
+    await start(1)
+    const captured = registry.leases().get('environment-a')!
+
+    // Removed and saved again under the same id before the queued retirement runs.
+    await registry.closeEnvironment('environment-a')
+    await start(2)
+    const retired = await registry.retireEnvironment(
+      'environment-a',
+      new Error('removed'),
+      captured
+    )
+
+    expect(retired).toBe(false)
+    expect(closed).toEqual([1])
+    expect(registry.environmentIds()).toEqual(['environment-a'])
+  })
+
+  it('announces a lease when it starts, still in flight, and not for a start that reuses it', async () => {
+    const onCreated: string[] = []
+    let attach = (): void => {}
+    const attached = new Promise<void>((resolve) => (attach = resolve))
+    const registry = new PairedRuntimeBrowserClientHostRegistry({
+      onCreated: (environmentId) => onCreated.push(environmentId),
+      createComposition: () => ({
+        start: async () => {
+          await attached
+          return authority
+        },
+        replaceAuthority: async () => authority,
+        retirePage: async () => true,
+        hostsPage: () => false,
+        close: async () => true,
+        whenClosed: () => Promise.resolve()
+      })
+    })
+    const input = { environmentId: 'environment-a', pairingRevision: 1, authorityRuntimeId: 'r' }
+
+    const first = registry.start(input)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onCreated).toEqual(['environment-a'])
+    attach()
+    await first
+    await registry.start(input)
+
+    expect(onCreated).toEqual(['environment-a'])
+  })
 })

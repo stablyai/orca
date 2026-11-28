@@ -19,7 +19,12 @@ type PairedRuntimeBrowserClientHostRegistryOptions<
   Start extends PairedRuntimeBrowserClientHostStart
 > = {
   createComposition(input: Start): RegisteredBrowserClientHost<Start>
+  /** A new lease began starting (a cache hit or authority swap is not one). */
+  onCreated?(environmentId: string): void
 }
+
+/** Names one lease, so a queued retirement cannot close a later lease for the same server. */
+export type PairedRuntimeBrowserClientHostLease = object
 
 type EnvironmentHostRecord<Start> = {
   pairingRevision: number
@@ -93,6 +98,7 @@ export class PairedRuntimeBrowserClientHostRegistry<
         cleanupPending: false
       }
       this.hosts.set(input.environmentId, record)
+      this.options.onCreated?.(input.environmentId)
       try {
         return await authority
       } catch (error) {
@@ -100,6 +106,15 @@ export class PairedRuntimeBrowserClientHostRegistry<
         throw error
       }
     })
+  }
+
+  environmentIds(): string[] {
+    return [...this.hosts.keys()]
+  }
+
+  /** Each server's current lease, including one still starting. */
+  leases(): ReadonlyMap<string, PairedRuntimeBrowserClientHostLease> {
+    return new Map(this.hosts)
   }
 
   hostsPage(environmentId: string, browserPageId: string): boolean {
@@ -128,12 +143,20 @@ export class PairedRuntimeBrowserClientHostRegistry<
     return this.enqueue(environmentId, () => this.closeEnvironmentRecord(environmentId, error))
   }
 
-  /** Waits for deferred page teardown before callers clear partition storage. */
-  async retireEnvironment(environmentId: string, error?: Error): Promise<boolean> {
+  /** Waits for deferred page teardown before callers clear partition storage. With `lease`, only
+   *  that lease is retired: a later one for the same server (re-added meanwhile) is left alone. */
+  async retireEnvironment(
+    environmentId: string,
+    error?: Error,
+    lease?: PairedRuntimeBrowserClientHostLease
+  ): Promise<boolean> {
     const pendingCleanup: Promise<void>[] = []
     try {
       return await this.enqueue(environmentId, async () => {
         const record = this.hosts.get(environmentId)
+        if (lease !== undefined && record !== lease) {
+          return false
+        }
         try {
           const settled = await this.closeEnvironmentRecord(environmentId, error)
           if (!settled && record) {
@@ -150,6 +173,17 @@ export class PairedRuntimeBrowserClientHostRegistry<
     } finally {
       await Promise.all(pendingCleanup.map((cleanup) => cleanup.catch(() => undefined)))
     }
+  }
+
+  /** Retires only `lease`; with none (the server held only a route) there is nothing to retire. */
+  retireLease(
+    environmentId: string,
+    lease: PairedRuntimeBrowserClientHostLease | undefined,
+    error: Error
+  ): Promise<boolean> {
+    return lease === undefined
+      ? Promise.resolve(false)
+      : this.retireEnvironment(environmentId, error, lease)
   }
 
   private async closeEnvironmentRecord(environmentId: string, error?: Error): Promise<boolean> {

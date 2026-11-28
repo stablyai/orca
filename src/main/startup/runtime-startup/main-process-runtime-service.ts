@@ -46,6 +46,7 @@ import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
+import { watchRemovedRuntimeEnvironmentTransports } from '../../ipc/runtime-environments/runtime-environments'
 
 export type DesktopRuntimeServiceDeps = {
   store: Store
@@ -145,6 +146,8 @@ export function initializeMainProcessRuntime(
   // Each host titles its own workspaces' untitled GitHub issue links once, when they are linked.
   const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
   deps.registerCleanup(disposeIssueLinkTitleFill)
+  // `orca environment rm` only rewrites the registry; close whatever the removed server held.
+  deps.registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
   providePairedDesktopComputerName(() => runtime.readMachineName())

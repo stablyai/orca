@@ -159,7 +159,10 @@ export async function openPreparedSharedControlSocket(
     accept: (opened: ReturnType<typeof openSharedControlSocket>) => void
   }
 ): Promise<void> {
-  const refusal = await prepareOpenRefusal(false, options)
+  const [refusal, admissionRefusal] = await Promise.all([
+    prepareOpenRefusal(false, options),
+    options.prepareDialAdmission?.() ?? null
+  ])
   if (!args.current()) {
     return
   }
@@ -167,7 +170,7 @@ export async function openPreparedSharedControlSocket(
   if (!args.hasDemand()) {
     return
   }
-  const error = refusal()
+  const error = admissionRefusal ?? refusal()
   if (error) {
     args.refuse(error)
     return

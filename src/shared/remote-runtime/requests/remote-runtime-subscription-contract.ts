@@ -35,4 +35,6 @@ export type RemoteRuntimeSubscriptionOptions = RemoteRuntimeSocketLivenessOption
   outboundMemoryBudget?: RemoteRuntimeOutboundMemoryBudget
   // Override to test ordering against the subscription-start timeout without production waits.
   connectTimeoutMs?: number
+  /** Asked before the dial; an error refuses it, e.g. for a server removed from the saved list. */
+  prepareDial?: () => Promise<Error | null>
 }

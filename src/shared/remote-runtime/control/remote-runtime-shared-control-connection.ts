@@ -94,11 +94,12 @@ export class RemoteRuntimeSharedControlConnection {
     this.retryEpoch += 1
     this.socketGeneration.invalidate()
     this.reconnect.clear()
-    for (const subscription of Array.from(this.subscriptions.values())) {
-      this.closeSubscription(subscription.requestId)
-    }
-    this.closeSocket(error)
-    this.publishDiagnostics()
+    sharedControlActions.closeSharedControlEverything({
+      subscriptionIds: this.subscriptions.keys(),
+      closeSubscription: (requestId) => this.closeSubscription(requestId),
+      closeSocket: () => this.closeSocket(error),
+      publish: this.publishDiagnostics
+    })
   }
   readonly retryNow = (): boolean => this.reconnect.retryNow()
   pauseStandingRetry(): void {

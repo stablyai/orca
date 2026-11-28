@@ -3,14 +3,12 @@ import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from './runti
 import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
   RuntimeRpcResponse
 } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RemoteRuntimeRequestConnection } from '../../../../shared/remote-runtime/requests/remote-runtime-request-connection'
 import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { probeAllRemoteRuntimeSocketsNow } from '../../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import type {
@@ -32,11 +30,17 @@ import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-en
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
-
-type CachedRuntimeConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeRequestConnection
-}
+import {
+  cachedRuntimeRequestConnectionIds,
+  closeCachedRuntimeRequestConnection,
+  isCachedRuntimeRequestConnectionReady,
+  sendCachedRuntimeRequest
+} from './runtime-environment-request-socket-cache'
+import {
+  closeCachedConnection,
+  noteRuntimeEnvironmentTransportCreated,
+  runEveryClose
+} from './runtime-environment-transport-lifecycle'
 
 type CachedSharedControlConnection = {
   pairingKey: string
@@ -44,7 +48,6 @@ type CachedSharedControlConnection = {
   answeredAt: () => number | null
 }
 
-const requestConnections = new Map<string, CachedRuntimeConnection>()
 const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
 
 export const {
@@ -54,7 +57,8 @@ export const {
   getRuntimeEnvironmentStatusSnapshot,
   getRuntimeEnvironmentStatusSnapshots,
   getOwnedRuntimeEnvironmentStatusOwner,
-  retireRuntimeEnvironmentStatusOwner
+  retireRuntimeEnvironmentStatusOwner,
+  listRuntimeEnvironmentStatusOwnerIds
 } = createRuntimeEnvironmentStatusOwnerRegistry({
   closeRemoteRuntimeRequestConnection,
   getRemoteRuntimeSharedControlDiagnostics,
@@ -64,14 +68,23 @@ export const {
   pauseRemoteRuntimeSharedControlRetry
 })
 
+/** Every server id this process holds a status owner or cached socket for. */
+export function listCachedRuntimeEnvironmentIds(): Set<string> {
+  const ids = new Set([...cachedRuntimeRequestConnectionIds(), ...sharedControlConnections.keys()])
+  listRuntimeEnvironmentStatusOwnerIds().forEach((id) => ids.add(id))
+  return ids
+}
+
 /** Consult owned authenticated transports without acquiring another host channel. */
 export function isRemoteRuntimeConnectionReady(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection
 ): boolean {
   const pairingKey = getPairingKey(pairedConnection)
-  return [sharedControlConnections.get(environmentId), requestConnections.get(environmentId)].some(
-    (cached) => cached?.pairingKey === pairingKey && cached.connection.isReady()
+  const cached = sharedControlConnections.get(environmentId)
+  return (
+    (cached?.pairingKey === pairingKey && cached.connection.isReady()) ||
+    isCachedRuntimeRequestConnectionReady(environmentId, pairingKey)
   )
 }
 
@@ -83,28 +96,23 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const pairingKey = getPairingKey(pairedConnection)
-  let cached = requestConnections.get(environmentId)
-  if (!cached || cached.pairingKey !== pairingKey) {
-    cached?.connection.close()
-    cached = {
-      pairingKey,
-      connection: new RemoteRuntimeRequestConnection(
-        pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-      )
-    }
-    requestConnections.set(environmentId, cached)
-  }
-  return cached.connection.request(method, params, timeoutMs, signal)
+  return sendCachedRuntimeRequest(
+    environmentId,
+    pairedConnection,
+    method,
+    params,
+    timeoutMs,
+    signal
+  )
 }
 
 export function closeRemoteRuntimeRequestConnection(environmentId: string): void {
-  retireRuntimeEnvironmentStatusOwner(environmentId)
-  const cached = requestConnections.get(environmentId)
-  requestConnections.delete(environmentId)
-  cached?.connection.close()
-  closeRemoteRuntimeSharedControlConnection(environmentId)
+  // A throwing owner or socket must not leave the other sockets (and their redial timers) open.
+  runEveryClose([
+    () => retireRuntimeEnvironmentStatusOwner(environmentId),
+    () => closeCachedRuntimeRequestConnection(environmentId),
+    () => closeRemoteRuntimeSharedControlConnection(environmentId)
+  ])
 }
 
 export function sendRemoteRuntimeSharedControlRequest<TResult>(
@@ -205,10 +213,8 @@ export function subscribeRemoteRuntimeSharedControlRequest<TResult>(
 }
 
 export function closeRemoteRuntimeSharedControlConnection(environmentId: string): void {
-  const cached = sharedControlConnections.get(environmentId)
-  sharedControlConnections.delete(environmentId)
   clearSharedControlAnswerSource(environmentId)
-  cached?.connection.close()
+  closeCachedConnection(sharedControlConnections, environmentId)
 }
 
 /** This desktop signed in, out or switched: every paired host it holds open hears the new account. */
@@ -312,6 +318,7 @@ function getSharedControlConnection(
     setSharedControlAnswerSource(environmentId, entry.connection, () =>
       entry.connection.getDiagnostics().state === 'ready' ? entry.answeredAt() : null
     )
+    noteRuntimeEnvironmentTransportCreated(environmentId)
   }
   return cached.connection
 }

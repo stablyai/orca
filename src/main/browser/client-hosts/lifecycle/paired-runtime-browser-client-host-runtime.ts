@@ -55,13 +55,20 @@ import {
 import {
   clientHostRouteIdentities,
   configurePairedRuntimeBrowserClientHostsForOrcaProfile,
+  forgetCapturedPairedRuntimeBrowserClientRoute,
   getActivePairedRuntimeBrowserOrcaProfileId,
   getPairedRuntimeBrowserClientRouteIdentity,
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage,
+  registerPairedRuntimeBrowserClientHostLeaseQuery,
   registerPairedRuntimeBrowserClientHostPageQuery,
-  type ClientHostRouteIdentity
+  type ClientHostRouteIdentity,
+  type PairedRuntimeBrowserClientHostIncarnation
 } from './paired-runtime-browser-client-host-state'
+import {
+  noteRuntimeEnvironmentTransportCreated,
+  runtimeEnvironmentDialSubscription
+} from '../../../ipc/runtime-environments/connections/runtime-environment-transport-lifecycle'
 
 export {
   configurePairedRuntimeBrowserClientHostsForOrcaProfile,
@@ -81,6 +88,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
+    onCreated: noteRuntimeEnvironmentTransportCreated,
     createComposition: (input) => {
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
@@ -154,7 +162,8 @@ const browserClientHosts =
             onAuthority,
             onTransportLost,
             onReconnected,
-            onError
+            onError,
+            subscription: runtimeEnvironmentDialSubscription(input.environmentId)
           })
           fileChannel.bind(host)
           routes.pageMetadata.bind(host)
@@ -168,6 +177,7 @@ const browserClientHosts =
 registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =>
   browserClientHosts.hostsPage(environmentId, browserPageId)
 )
+registerPairedRuntimeBrowserClientHostLeaseQuery(() => browserClientHosts.leases())
 
 export async function startPairedRuntimeBrowserClientHost(options: {
   environment: KnownRuntimeEnvironment
@@ -239,6 +249,18 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   return browserClientHosts.retireEnvironment(environmentId, error)
 }
 
+/** Retires only the route and lease captured earlier: what a same-id re-add started since stays. */
+export function retirePairedRuntimeBrowserClientHostIncarnation(
+  environmentId: string,
+  incarnation: PairedRuntimeBrowserClientHostIncarnation,
+  error: Error
+): Promise<boolean> {
+  if (forgetCapturedPairedRuntimeBrowserClientRoute(environmentId, incarnation.route)) {
+    notifyRouteProfilesChanged()
+  }
+  return browserClientHosts.retireLease(environmentId, incarnation.lease, error)
+}
+
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
   if (clientHostRouteIdentities.size > 0) {
     clientHostRouteIdentities.clear()
@@ -264,7 +286,8 @@ function createNetworkRoutes(
         executionHostRevision: executionHost.kind === 'native' ? executionHost.revision : 0,
         onError: reportBrowserClientHostError,
         // Retire the host after bounded recovery fails so its pages cannot keep issuing doomed requests.
-        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
+        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error),
+        subscription: runtimeEnvironmentDialSubscription(environmentId)
       })
   })
 }

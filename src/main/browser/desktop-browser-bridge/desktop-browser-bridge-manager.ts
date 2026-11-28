@@ -1,3 +1,4 @@
+import { runEveryStep } from '../../../shared/remote-runtime/run-every-step'
 import type { DesktopBrowserBridgeRequest } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DesktopBrowserBridgeConnection,
@@ -46,6 +47,10 @@ export class DesktopBrowserBridgeManager {
   private readonly entries = new Map<string, Entry>()
   private disposed = false
   private reconcileRevision = 0
+  // Removed servers by the removal count when they went: a reconcile whose listing began earlier
+  // must not attach them again from its stale listing.
+  private removals = 0
+  private readonly removedAt = new Map<string, number>()
 
   constructor(private readonly deps: DesktopBrowserBridgeManagerDeps) {}
 
@@ -61,17 +66,31 @@ export class DesktopBrowserBridgeManager {
       return
     }
     const wanted = new Map<string, DesktopBrowserBridgeCandidate>()
+    const removalsAtListing = this.removals
     const candidates = await this.deps.listCandidates()
     if (this.disposed || revision !== this.reconcileRevision) {
       return
     }
     for (const candidate of candidates) {
-      wanted.set(candidate.environmentId, candidate)
+      const removedAt = this.removedAt.get(candidate.environmentId)
+      if (removedAt === undefined || removedAt <= removalsAtListing) {
+        wanted.set(candidate.environmentId, candidate)
+      }
     }
-    for (const [environmentId, entry] of this.entries) {
+    // A listing that began after a removal already reflects it; its fence is no longer needed.
+    for (const [environmentId, removedAt] of this.removedAt) {
+      if (removedAt <= removalsAtListing) {
+        this.removedAt.delete(environmentId)
+      }
+    }
+    for (const [environmentId, entry] of Array.from(this.entries)) {
       const next = wanted.get(environmentId)
       if (!next || next.targetId !== entry.candidate.targetId) {
-        this.detach(environmentId, 'host is no longer allowed or connected')
+        try {
+          this.detach(environmentId, 'host is no longer allowed or connected')
+        } catch (error) {
+          this.deps.log(`detach failed: env=${environmentId} (${String(error)})`)
+        }
       } else {
         entry.candidate = next
       }
@@ -96,14 +115,29 @@ export class DesktopBrowserBridgeManager {
     this.reconcile()
   }
 
+  /** Removed servers only detach: they are no longer candidates, so nothing needs reconciling. */
+  detachEnvironments(environmentIds: ReadonlySet<string>): void {
+    // Each server on its own; a failed close keeps its entry for the removal watch's retry.
+    runEveryStep(
+      Array.from(environmentIds, (environmentId) => () => {
+        this.removedAt.set(environmentId, ++this.removals)
+        this.detach(environmentId, 'environment was removed')
+      })
+    )
+  }
+
   isAttached(environmentId: string): boolean {
     return this.entries.get(environmentId)?.connection?.ready === true
   }
 
   dispose(): void {
     this.disposed = true
-    for (const environmentId of this.entries.keys()) {
-      this.detach(environmentId, 'desktop is shutting down')
+    for (const environmentId of Array.from(this.entries.keys())) {
+      try {
+        this.detach(environmentId, 'desktop is shutting down')
+      } catch (error) {
+        this.deps.log(`detach failed during shutdown: env=${environmentId} (${String(error)})`)
+      }
     }
   }
 
@@ -203,7 +237,15 @@ export class DesktopBrowserBridgeManager {
     const connection = entry.connection
     entry.connection = null
     if (connection) {
-      connection.close()
+      try {
+        connection.close()
+      } catch (error) {
+        entry.connection = connection
+        if (!this.entries.has(environmentId)) {
+          this.entries.set(environmentId, entry)
+        }
+        throw error
+      }
       this.deps.log(`detached: host=${entry.candidate.hostLabel} env=${environmentId} (${reason})`)
     }
   }

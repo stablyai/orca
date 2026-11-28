@@ -73,7 +73,7 @@ export async function copyBrowserServerDownloadHere(
     running.cancelReason !== null && error === running.cancelReason
   // Removing or re-pairing the server retires its transport; this copy's socket goes with it.
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === environmentId) {
+    if (retired.has(environmentId)) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })

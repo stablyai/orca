@@ -9,6 +9,10 @@ import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../conn
 import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import type * as Transports from '../connections/runtime-environment-request-connections'
+import {
+  closeCachedOrKeepForRetry,
+  noteRuntimeEnvironmentTransportCreated
+} from '../connections/runtime-environment-transport-lifecycle'
 
 type RegistryTransports = Pick<
   typeof Transports,
@@ -70,6 +74,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       })
       cached = { key, owner }
       statusOwners.set(environment.id, cached)
+      noteRuntimeEnvironmentTransportCreated(environment.id)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         owner.dispose()
       }
@@ -96,10 +101,13 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
   ): RuntimeHostStatusOwner | undefined {
     return statusOwners.get(environmentId)?.owner
   }
+  function listRuntimeEnvironmentStatusOwnerIds(): string[] {
+    return [...statusOwners.keys()]
+  }
+
   function retireRuntimeEnvironmentStatusOwner(environmentId: string): void {
-    const status = statusOwners.get(environmentId)
-    statusOwners.delete(environmentId)
-    status?.owner.dispose()
+    // An owner whose dispose throws stays registered, so a retry can still reach and finish it.
+    closeCachedOrKeepForRetry(statusOwners, environmentId, (status) => status.owner.dispose())
   }
 
   return {
@@ -109,6 +117,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
     getRuntimeEnvironmentStatusSnapshot,
     getRuntimeEnvironmentStatusSnapshots,
     getOwnedRuntimeEnvironmentStatusOwner,
-    retireRuntimeEnvironmentStatusOwner
+    retireRuntimeEnvironmentStatusOwner,
+    listRuntimeEnvironmentStatusOwnerIds
   }
 }

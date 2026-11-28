@@ -54,12 +54,14 @@ const ForwardSpec = lazyZodSchema(() =>
 )
 
 // A person's disconnect stops the server's forwards; a transport swap only redials them.
-onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
-  if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-    void closePairedPortForwards(environmentId)
-    return
+onRuntimeEnvironmentTransportGenerationRetired((environmentIds) => {
+  for (const environmentId of environmentIds) {
+    if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+      void closePairedPortForwards(environmentId)
+      continue
+    }
+    resetPairedPortForwardTunnel(environmentId)
   }
-  resetPairedPortForwardTunnel(environmentId)
 })
 
 // One restore pass each time a server comes back; an older server without forwarding restores none.

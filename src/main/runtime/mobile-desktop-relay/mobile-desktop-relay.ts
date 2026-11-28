@@ -51,8 +51,8 @@ export class MobileDesktopRelay {
       options.listPhones,
       options.relayedPhoneServers
     )
-    this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
-      this.retireEnvironment(environmentId)
+    this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentIds) =>
+      this.retireEnvironments(environmentIds)
     )
   }
 
@@ -211,10 +211,12 @@ export class MobileDesktopRelay {
     }
   }
 
-  retireEnvironment(environmentId: string): void {
-    this.grants.delete(environmentId)
+  retireEnvironments(environmentIds: ReadonlySet<string>): void {
+    for (const environmentId of environmentIds) {
+      this.grants.delete(environmentId)
+    }
     for (const link of this.links.values()) {
-      if (link.environmentId === environmentId) {
+      if (environmentIds.has(link.environmentId)) {
         link.retire(() => this.endLink(link, unavailable('The server connection was reset.')))
       }
     }

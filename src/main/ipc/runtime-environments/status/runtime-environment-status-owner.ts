@@ -34,6 +34,7 @@ import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
 } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { runtimeEnvironmentDialRefusal } from '../connections/runtime-environment-transport-lifecycle'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -92,6 +93,11 @@ export function createRuntimeEnvironmentStatusOwner(
         RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
         RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
       )
+    }
+    // Every probe is a dial that repeats while the server is unreachable: a removed one stops here.
+    const removed = await runtimeEnvironmentDialRefusal(environment.id, true)
+    if (removed) {
+      return runtimeHostStatusFailure(removed.code, removed.message)
     }
     signal.throwIfAborted()
     if (!isCurrent()) {

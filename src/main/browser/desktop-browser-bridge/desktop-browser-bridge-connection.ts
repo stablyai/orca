@@ -84,15 +84,20 @@ export class DesktopBrowserBridgeConnection {
   }
 
   close(): void {
-    if (this.closed) {
-      return
+    if (!this.closed) {
+      this.closed = true
+      this.revoked.abort()
+      this.attachmentId = null
     }
-    this.closed = true
-    this.revoked.abort()
-    this.attachmentId = null
+    // A subscription whose close throws stays here, so calling close again finishes the job.
     const subscription = this.subscription
     this.subscription = null
-    subscription?.close()
+    try {
+      subscription?.close()
+    } catch (error) {
+      this.subscription ??= subscription
+      throw error
+    }
   }
 
   private handleResponse(response: RuntimeRpcResponse<unknown>): void {

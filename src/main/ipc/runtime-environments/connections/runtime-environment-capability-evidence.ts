@@ -27,6 +27,9 @@ type EvidenceState = {
 }
 
 const evidenceByEnvironment = new Map<string, EvidenceState>()
+// Process-wide, so an entry deleted on removal and recreated later never reuses an epoch that
+// in-flight evidence captured before the deletion.
+let epochSequence = 0
 
 export function resetRuntimeEnvironmentCapabilityEvidence(): void {
   evidenceByEnvironment.clear()
@@ -39,7 +42,7 @@ export function clearRuntimeEnvironmentCapabilityEvidence(environmentId: string)
 function stateFor(environmentId: string): EvidenceState {
   let state = evidenceByEnvironment.get(environmentId)
   if (!state) {
-    state = { epoch: 0, nextSequence: 0, accepted: null }
+    state = { epoch: ++epochSequence, nextSequence: 0, accepted: null }
     evidenceByEnvironment.set(environmentId, state)
   }
   return state
@@ -60,7 +63,7 @@ export function captureRuntimeEnvironmentCapabilityEvidence(
 
 export function advanceRuntimeEnvironmentCapabilityIncarnation(environmentId: string): void {
   const state = stateFor(environmentId)
-  state.epoch += 1
+  state.epoch = ++epochSequence
   state.accepted = null
 }
 
@@ -73,8 +76,11 @@ export function applyRuntimeEnvironmentCapabilityVerdict(args: {
   verdict: RuntimeEnvironmentCapabilityVerdict
   runtimeId: string
 }): boolean {
-  const state = stateFor(args.evidence.environmentId)
+  // Evidence always comes from a live entry; none means it was retired (e.g. its server removed),
+  // so a late verdict must not allocate a fresh entry for it.
+  const state = evidenceByEnvironment.get(args.evidence.environmentId)
   if (
+    !state ||
     args.evidence.epoch !== state.epoch ||
     (state.accepted !== null && args.evidence.sequence <= state.accepted.evidence.sequence)
   ) {
@@ -105,7 +111,7 @@ export function getAcceptedRuntimeEnvironmentCapabilityOutcome(
   connection: PairedRuntimeConnection,
   runtimeId: string | null
 ): RuntimeEnvironmentCapabilityOutcome | null {
-  const accepted = stateFor(environmentId).accepted
+  const accepted = evidenceByEnvironment.get(environmentId)?.accepted
   if (
     !accepted ||
     accepted.evidence.pairingKey !== runtimeEnvironmentConnectionPairingKey(connection) ||
@@ -126,8 +132,8 @@ export function isRuntimeEnvironmentCapabilityOutcomeCurrent(
   if (outcome.kind === 'stale_incarnation') {
     return false
   }
-  const state = stateFor(outcome.evidence.environmentId)
-  if (outcome.evidence.epoch !== state.epoch) {
+  const state = evidenceByEnvironment.get(outcome.evidence.environmentId)
+  if (!state || outcome.evidence.epoch !== state.epoch) {
     return false
   }
   const accepted = state.accepted
@@ -142,7 +148,7 @@ export function isRuntimeEnvironmentCapabilityOutcomeCurrent(
 }
 
 export function isRuntimeEnvironmentCapabilityPaused(environmentId: string): boolean {
-  return stateFor(environmentId).accepted?.verdict === 'absent'
+  return evidenceByEnvironment.get(environmentId)?.accepted?.verdict === 'absent'
 }
 
 export function runtimeEnvironmentConnectionPairingKey(

@@ -77,12 +77,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       }
       changed()
     })
-    const stopRetired = hosts.onEnvironmentRetired((environmentId) => {
+    const stopRetired = hosts.onEnvironmentRetired((environmentIds) => {
       if (this.attachment !== attachment) {
         return
       }
-      const entry = this.servers.get(environmentId)
-      if (entry) {
+      for (const entry of [...environmentIds].flatMap((id) => this.servers.get(id) ?? [])) {
         this.sourceGeneration++
         this.retire(entry)
       }
