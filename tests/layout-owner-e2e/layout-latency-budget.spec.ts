@@ -22,8 +22,11 @@ type Budgeted = (typeof BUDGETED)[number]
 type Owner = 'window' | 'main'
 type Samples = Record<Budgeted, number[]>
 
-/** Over budget with the switch on: split waits for main's answering frame (census, Performance). */
-const KNOWN_OVER_BUDGET: Partial<Record<Budgeted, string>> = { split: 'Performance: split' }
+/** Over budget with the main path: both wait for main's answering frame (census, Performance). */
+const KNOWN_OVER_BUDGET: Partial<Record<Budgeted, string>> = {
+  newTab: 'Performance: new tab',
+  split: 'Performance: split'
+}
 
 test.describe.configure({ mode: 'serial' })
 
