@@ -282,7 +282,7 @@ function callTabQuery(
     case 'browserTabList':
       return queries.browserTabList({ worktree }, holderArg(args[1]))
     case 'browserTabCurrent':
-      return queries.browserTabCurrent({ worktree })
+      return queries.browserTabCurrent({ worktree }, holderArg(args[1]))
     case 'browserTabShow':
       if (!page) {
         throw new BrowserError('invalid_argument', 'Missing required --page')

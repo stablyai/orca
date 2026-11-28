@@ -115,7 +115,8 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.tabCurrent',
     ...notShared('workspace'),
     params: TabCurrent,
-    handler: async (params, { runtime }) => runtime.browserTabCurrent(params)
+    handler: async (params, { runtime, callerScope }) =>
+      runtime.browserTabCurrent(params, await runtime.tabListHolderOf(params.worktree, callerScope))
   }),
   defineMethod({
     name: 'browser.tabAnnotations',

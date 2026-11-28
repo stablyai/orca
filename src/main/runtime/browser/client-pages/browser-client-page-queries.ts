@@ -80,9 +80,12 @@ export class BrowserClientPageQueries {
     return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
   }
 
-  async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabShowResult> {
+  async browserTabCurrent(
+    params: { worktree?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabShowResult> {
     // Unscoped automation never routes to client pages.
-    const listed = params.worktree ? await this.browserTabList(params) : { tabs: [] }
+    const listed = params.worktree ? await this.browserTabList(params, holder) : { tabs: [] }
     const clientTab = listed.tabs.find(
       (candidate) =>
         candidate.active &&
@@ -91,7 +94,8 @@ export class BrowserClientPageQueries {
     if (clientTab) {
       return { tab: clientTab }
     }
-    if (this.engine) {
+    // A teammate's own workspace has no engine tabs.
+    if (this.engine && !holder) {
       return this.engine.current(params)
     }
     throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')

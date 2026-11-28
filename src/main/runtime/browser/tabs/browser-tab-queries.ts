@@ -109,8 +109,13 @@ export class RuntimeBrowserTabQueries {
     return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
   }
 
-  async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
-    const tab = (await this.browserTabList(params)).tabs.find((candidate) => candidate.active)
+  async browserTabCurrent(
+    params: { worktree?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabCurrentResult> {
+    const tab = (await this.browserTabList(params, holder)).tabs.find(
+      (candidate) => candidate.active
+    )
     if (!tab) {
       throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
     }

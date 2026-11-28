@@ -792,3 +792,23 @@ it('lists a teammate’s own pages in their agent’s Home, as a paired computer
     [matesPage, r.workspace]
   ])
 })
+
+// A paired computer's current tab is the server's selection in the list it reads, which only browser
+// commands move (never the computer's own tab pick). A teammate reads their own list the same way, and
+// no window selects a page there.
+it('gives a teammate no current page in their agent’s Home, never the owner’s', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  hostPagesOnTheCallersComputer(r)
+  const ownersPage = await openPage(r, 'owner-desk')
+  await openPage(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  const current = (deviceId: string) =>
+    r.call(deviceId, 'browser.tabCurrent', { worktree: `id:${r.workspace}` }).then(
+      (answer) =>
+        z.object({ tab: z.object({ browserPageId: z.string() }) }).parse(answer).tab.browserPageId,
+      (error: unknown) => String(error).match(/"code":"(\w+)"/)?.[1]
+    )
+  expect(await current('owner-desk')).toBe(ownersPage)
+  expect(await current('mate-desk')).toBe('browser_no_tab')
+})
