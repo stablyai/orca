@@ -124,24 +124,37 @@ export class WorkspaceSurfaceCache {
     routes: ReadonlyMap<string, ExecutionHostId | null>,
     generatedTitlesEnabled: boolean
   ): WorkspaceSurfaces[] | null {
+    const servers = hostIds.flatMap((hostId, at) =>
+      parseExecutionHostId(hostId)?.kind === 'runtime' ? [loaded[at]] : []
+    )
+    // Checked before any local work: a spill makes every share moot.
+    const spills = servers.some((partition) =>
+      Object.keys(partition?.layout.workspaces ?? {}).some(
+        (key) => routes.get(key) === LOCAL_EXECUTION_HOST_ID
+      )
+    )
+    if (spills) {
+      this.byKey.clear()
+      return null
+    }
     const shares: WorkspaceSurfaces[] = []
     const keys = new Set<string>()
     const tabIds = new Set<string>()
     for (const [at, hostId] of hostIds.entries()) {
       const partition = loaded[at]
-      const server = parseExecutionHostId(hostId)?.kind === 'runtime'
+      if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+        continue
+      }
       for (const [key, workspace] of Object.entries(partition?.layout.workspaces ?? {})) {
-        const route = routes.get(key)
-        if (server && route === LOCAL_EXECUTION_HOST_ID) {
-          return null
-        }
-        if (server || route !== hostId) {
+        if (routes.get(key) !== hostId) {
           continue
         }
         keys.add(key)
         const share = this.surfacesOf(hostId, partition!, key, workspace, generatedTitlesEnabled)
         for (const tab of share.tabs) {
           if (tabIds.has(tab.tabId)) {
+            // The whole projection answers until the duplicate goes; cached shares would only leak.
+            this.byKey.clear()
             return null
           }
           tabIds.add(tab.tabId)

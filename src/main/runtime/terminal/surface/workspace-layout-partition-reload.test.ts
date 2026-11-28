@@ -65,3 +65,25 @@ describe('a partial partition reload', () => {
     expect(loaded.facts).toMatchObject({ tabLabels, terminalRows, scrollback, browserTabs })
   })
 })
+
+it('leaves the previous load’s partition order as it was when a reload falls back to a whole load', () => {
+  const session = fleet()
+  const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
+  const rank = load.refs!.rank
+  const order = [...rank]
+  // A new workspace listed first reorders the partition; a key the slice cannot load makes the reload bail.
+  const next = {
+    ...session,
+    openFilesByWorktree: { [key(50)]: [], ...session.openFilesByWorktree }
+  }
+  const reloaded = reloadWorkspaces(
+    LOCAL_EXECUTION_HOST_ID,
+    load,
+    next,
+    new Set([key(50), 'no-such-workspace']),
+    nameBasedLoadContext()
+  )
+  expect(reloaded).toBeNull()
+  expect(load.refs!.rank).toBe(rank)
+  expect([...load.refs!.rank]).toEqual(order)
+})

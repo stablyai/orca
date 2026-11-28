@@ -1,7 +1,10 @@
 // Main's surfaces kept per workspace across writes must equal surfaces projected afresh, or a pane main moved goes unpublished.
 
 import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
@@ -12,6 +15,7 @@ import {
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
+import { WorkspaceSurfaceCache } from './terminal-surface-workspaces'
 import {
   loadWholePartition,
   reloadWorkspaces,
@@ -93,5 +97,23 @@ describe('main surfaces kept per workspace', () => {
       nameBasedLoadContext()
     )!.load
     expect(kept.surfaces()).toBe(before)
+  })
+})
+
+describe('main surfaces when only the whole projection is exact', () => {
+  it('drop the shares kept per workspace, so none outlives its workspace', () => {
+    const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, fleet(), nameBasedLoadContext()).loaded
+    const server = toRuntimeExecutionHostId('env-1')
+    const hostIds = [LOCAL_EXECUTION_HOST_ID, server]
+    const routes = new Map(
+      Object.keys(load.layout.workspaces).map((key) => [key, LOCAL_EXECUTION_HOST_ID])
+    )
+    const cache = new WorkspaceSurfaceCache()
+    const first = cache.shares(hostIds, [load, null], routes, false)!
+    expect(cache.shares(hostIds, [load, null], routes, false)![0]).toBe(first[0])
+
+    // The server's partition lists local workspaces: only the whole projection is exact.
+    expect(cache.shares(hostIds, [load, load], routes, false)).toBeNull()
+    expect(cache.shares(hostIds, [load, null], routes, false)![0]).not.toBe(first[0])
   })
 })

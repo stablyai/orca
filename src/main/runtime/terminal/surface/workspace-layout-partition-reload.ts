@@ -104,11 +104,11 @@ export function reloadWorkspaces(
     (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
   )
   // With no workspace tied, the empty slice still refreshes partition-wide view selections.
-  if (tied.size > 1 || moved) {
-    // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
-    refs.rank = new Map(workspaceKeys(session).map((key, rank) => [key, rank]))
-  }
-  const keys = [...tied.keys()].sort((left, right) => refs.rank.get(left)! - refs.rank.get(right)!)
+  // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
+  // Kept apart until the reload succeeds: a bail-out leaves the previous load's refs as they were.
+  const rank =
+    tied.size > 1 || moved ? new Map(workspaceKeys(session).map((key, at) => [key, at])) : refs.rank
+  const keys = [...tied.keys()].sort((left, right) => rank.get(left)! - rank.get(right)!)
   const subsumedElsewhere = new Map<string, string>()
   for (const [key, subsumed] of refs.subsumedByKey) {
     if (!tied.has(key)) {
@@ -139,13 +139,8 @@ export function reloadWorkspaces(
     }
     nextRefs.set(key, all)
   }
-  const loaded = mergeReloaded(
-    previous.loaded,
-    part.loaded,
-    keys,
-    refs.byKey,
-    moved ? refs.rank : null
-  )
+  const loaded = mergeReloaded(previous.loaded, part.loaded, keys, refs.byKey, moved ? rank : null)
+  refs.rank = rank
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
     refs.membership.set(key, workspaceMembership(session, key))
