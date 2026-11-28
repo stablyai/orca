@@ -119,7 +119,6 @@ describe('adaptive worktree scan TTL performance contract', () => {
 
     // Control 1: explicit invalidation (e.g. worktree add/remove) forces an immediate rescan.
     invalidateDetectedWorktreeScanCache(giantRepo.id)
-    vi.setSystemTime(121_000)
     await listDetectedGitWorktrees(store, giantRepo)
     expect(giantScans).toBe(3)
 
