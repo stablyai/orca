@@ -1,4 +1,7 @@
-import type { CommitMessageModel } from '../../../source-control/ai/generation/commit-message-agent-spec'
+import type {
+  CommitMessageModel,
+  ThinkingLevel
+} from '../../../source-control/ai/generation/commit-message-agent-spec'
 import { labelFromModelId } from './model-id-label'
 
 // Use OMP’s only machine-readable listing; provider-grouped tables require brittle parsing.
@@ -22,6 +25,35 @@ function parseJsonObject(stdout: string): unknown {
       return null
     }
   }
+}
+
+/** Picker labels for the levels OMP's `--thinking` accepts, in its own order. */
+const OMP_THINKING_LABELS: Record<string, string> = {
+  off: 'Off',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+  auto: 'Auto'
+}
+
+/** The picker label for one OMP thinking value; an unknown value keeps its own text. */
+export function ompThinkingLabel(level: string): string {
+  return OMP_THINKING_LABELS[level] ?? level
+}
+
+/** One row's thinking ladder; a listing that states none leaves the model without one. */
+function parseThinkingLevels(value: object): ThinkingLevel[] {
+  if (!('thinking' in value) || !Array.isArray(value.thinking)) {
+    return []
+  }
+  return value.thinking.flatMap((level: unknown) =>
+    typeof level === 'string' && level.trim()
+      ? [{ id: level.trim(), label: ompThinkingLabel(level.trim()) }]
+      : []
+  )
 }
 
 /** OMP's `provider/model` selector, the id its listing and `--model` share. */
@@ -62,11 +94,14 @@ export function parseOmpModelList(stdout: string): CommitMessageModel[] {
       'contextWindow' in value && typeof value.contextWindow === 'number'
         ? value.contextWindow
         : null
+    const thinkingLevels = parseThinkingLevels(value)
     byId.set(id, {
       id,
       label: name || labelFromModelId(id),
       // Provider distinguishes identical model labels across accounts/providers.
       ...(provider ? { description: provider } : {}),
+      // The ladder is the model's own ceiling; a chat's effort menu never offers past it.
+      ...(thinkingLevels.length > 0 ? { thinkingLevels } : {}),
       ...(contextWindow !== null && Number.isFinite(contextWindow) && contextWindow > 0
         ? { contextWindowTokens: contextWindow }
         : {})
