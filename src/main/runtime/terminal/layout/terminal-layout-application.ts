@@ -12,8 +12,23 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
 
   /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
   protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
+    this.paneGridRecorder()?.record(ptyId, { cols, rows })
+  }
+
+  /** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
+  notePaneStartGrid(ptyId: string, grid: { cols: number; rows: number }, keepSaved: boolean): void {
+    this.paneGridRecorder()?.recordStart(ptyId, grid, keepSaved)
+  }
+
+  /** Runs on terminal exit; an exited id may come back for a new start. */
+  protected override dropLayoutQueue(ptyId: string): void {
+    super.dropLayoutQueue(ptyId)
+    this.paneGrids?.forget(ptyId)
+  }
+
+  private paneGridRecorder(): PaneGridRecorder | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
+      return null
     }
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
@@ -23,7 +38,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
         }),
       apply: (command) => this.applyLayoutCommand(command)
     })
-    this.paneGrids.record(ptyId, { cols, rows })
+    return this.paneGrids
   }
 
   /** Layout-owner build: writes each grid still waiting out its burst; null when none waits. */
