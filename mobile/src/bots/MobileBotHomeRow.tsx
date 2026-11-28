@@ -203,6 +203,15 @@ export function MobileBotGroupRow({
       title={item.displayName}
       unread={item.unread}
       preview={line.text}
+      previewLeading={
+        facts.host ? (
+          <HostContextPill
+            hostId={facts.host.id}
+            label={facts.host.label}
+            healthLabel={undefined}
+          />
+        ) : null
+      }
       age={line.at === null ? null : formatTimeAgo(line.at, now, t)}
       active={item.isActive}
       divider={divider}

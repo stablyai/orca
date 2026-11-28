@@ -141,10 +141,12 @@ export function drawHostBotEntries(
   })
   const entries = getBotSidebarEntries(
     listing.bots.map((bot) => ({ ...bot, hostId })),
-    // A room opens through the paired host only, so a relayed server's groups stay hidden, not listed.
-    hostId === LOCAL_EXECUTION_HOST_ID
-      ? (listing.groups ?? []).map((group) => ({ ...group, hostId }))
-      : [],
+    // Groups relay like their bots: bots.groups.list runs on this host, so a server's rooms list here too.
+    (listing.groups ?? []).map((group) => ({
+      ...group,
+      // A group's own `hostId` is always 'local'; the row's host is the one it was listed by.
+      host: hostId
+    })),
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
@@ -167,6 +169,8 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const groupRow = hostBotGroupRow({
         group: entry.group,
+        hostId,
+        hostLabel: listing.hostLabel,
         drawnHome: shown(home.row),
         sectionListKey: `bot-group:${identity(home.row)}`,
         bots: listing.bots,

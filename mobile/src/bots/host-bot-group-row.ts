@@ -1,6 +1,10 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
@@ -17,6 +21,9 @@ export function hostAgentsByPaneKey(rows: readonly Worktree[]): ReadonlyMap<stri
 /** A group's row in the Bots list, drawn over its hidden home's row as the desktop draws the room. */
 export function hostBotGroupRow(input: {
   group: BotGroup
+  /** The host the room runs on, named on its row when it is a server rather than the paired computer. */
+  hostId: ExecutionHostId
+  hostLabel: string
   drawnHome: WorkspaceListItem
   sectionListKey: string
   bots: readonly ListedBot[]
@@ -38,7 +45,10 @@ export function hostBotGroupRow(input: {
           name: bot.name,
           avatar: mobileBotAvatarSource(bot)
         })),
-        dot: botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey))
+        dot: botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey)),
+        ...(input.hostId === LOCAL_EXECUTION_HOST_ID
+          ? {}
+          : { host: { id: input.hostId, label: input.hostLabel } })
       }
     }
   }
