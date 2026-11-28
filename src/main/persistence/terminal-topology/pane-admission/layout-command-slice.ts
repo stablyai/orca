@@ -49,7 +49,27 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
             leafIds: [command.leafId],
             groupIds: [command.groupId, command.split?.besideGroupId]
           }
-    default:
+    case 'applyDefaultTabs':
+    case 'closeBrowserPage':
+    case 'movePaneToNewTab':
+    case 'moveTabToWorkspace':
+    case 'openAgentSessionTab':
+    case 'openBrowserPage':
+    case 'openBrowserTab':
+    case 'openEditorTab':
+    case 'openRoomTab':
+    case 'openSimulatorTab':
+    case 'promotePreviewTab':
+    case 'releasePaneTerminal':
+    case 'renameEditorFiles':
+    case 'replaceTabContent':
+    case 'restartPane':
+    case 'setBrowserTabProfile':
+    case 'setDefaultTabsApplied':
+    case 'setPaneGrid':
+    case 'sleep':
+    case 'startPane':
+    case 'wake':
       return null
   }
 }

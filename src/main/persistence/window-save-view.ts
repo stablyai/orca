@@ -22,14 +22,14 @@ import {
 } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
-import { windowPatchScope } from './window-session-written-workspaces'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import {
   loadTiedSlice,
   tieWorkspaces
 } from './terminal-topology/pane-admission/pane-admission-slice-load'
+
+/** The workspaces a window save changed, and refs naming more (window-session-written-workspaces.ts). */
+export type WindowPatchScope = { workspaces: ReadonlySet<string>; refs?: ReadonlySet<string> }
 
 const FIELD_OWNERS: Readonly<Record<string, string>> = SESSION_FIELD_OWNERS
 
@@ -81,7 +81,7 @@ function storedWithWindowView(
   stored: WorkspaceSessionState,
   window: WorkspaceSessionState,
   touched?: TouchedSessionRecords,
-  scope?: WrittenWorkspaceScope
+  scope?: WindowPatchScope
 ): WorkspaceSessionState {
   const sliced = scope && slicedWithWindowView(partition, stored, window, scope, touched)
   if (sliced) {
@@ -103,7 +103,7 @@ function slicedWithWindowView(
   partition: ExecutionHostId,
   stored: WorkspaceSessionState,
   window: WorkspaceSessionState,
-  scope: WrittenWorkspaceScope,
+  scope: WindowPatchScope,
   touched?: TouchedSessionRecords
 ): WorkspaceSessionState | null {
   const tied = tieWorkspaces([stored, window], [...scope.workspaces], [...(scope.refs ?? [])])
@@ -187,8 +187,8 @@ export function windowViewPatchForMain(
   patch: WorkspaceSessionPatch,
   hostId: string | null | undefined,
   reconnectFacts?: ReconnectFactsFor,
-  /** The window's changed keys, when it sent only those: the merge then loads only their workspaces. */
-  entries?: WorkspaceSessionEntriesPatch
+  /** The workspaces the window changed, when it said: the merge then loads only those. */
+  scope?: WindowPatchScope
 ): { patch: WorkspaceSessionPatch; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
@@ -199,13 +199,7 @@ export function windowViewPatchForMain(
   const joined =
     fields.length === 0
       ? null
-      : storedWithWindowView(
-          partition,
-          stored,
-          { ...stored, ...patch },
-          touched,
-          windowPatchScope(stored, patch, entries)
-        )
+      : storedWithWindowView(partition, stored, { ...stored, ...patch }, touched, scope)
   const result = joined ? withMainLayoutFields(patch, joined, fields) : patch
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))

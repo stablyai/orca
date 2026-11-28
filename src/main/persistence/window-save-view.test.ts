@@ -15,6 +15,7 @@ import {
   leaf
 } from './terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { isLayoutField, windowViewPatchForMain } from './window-save-view'
+import { windowPatchScope } from './window-session-written-workspaces'
 import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 
 const layoutTouched = (touched: TouchedSessionRecords | null) =>
@@ -136,7 +137,7 @@ describe('a window entries patch on a main-owned layout', () => {
       patch,
       LOCAL_EXECUTION_HOST_ID,
       undefined,
-      entries
+      windowPatchScope(stored, patch, entries)
     )
 
     expect(slices.loaded).toBe(2)
