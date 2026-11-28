@@ -34,13 +34,16 @@ export class AntigravityRewrittenLoginIdentity {
       !current ||
       current.identity ||
       !accounts.some((account) => account.subject) ||
-      // Google rejects an expired access token; agy refreshes it on its next run.
-      (current.accessTokenExpiresAt !== null && current.accessTokenExpiresAt <= this.now()) ||
       accounts.some((account) => matches(account, current))
     ) {
       return current
     }
     if (this.last?.accessToken !== current.accessToken) {
+      // Google rejects an expired access token, which agy refreshes on its next run; what Google
+      // said about it while it worked still holds.
+      if (current.accessTokenExpiresAt !== null && current.accessTokenExpiresAt <= this.now()) {
+        return current
+      }
       this.last = {
         accessToken: current.accessToken,
         identity: this.lookup()(current.accessToken).catch(() => null)
@@ -81,8 +84,10 @@ export function takeOverReplacedSelection(
   vault: AntigravityAccountVault,
   savedId: string | undefined,
   replacing: string | undefined
-): void {
-  if (savedId && replacing && vault.selectedAccountId === replacing) {
-    vault.selectedAccountId = savedId
+): boolean {
+  if (!savedId || !replacing || vault.selectedAccountId !== replacing || savedId === replacing) {
+    return false
   }
+  vault.selectedAccountId = savedId
+  return true
 }

@@ -18,7 +18,8 @@ function loginKey(state: AntigravityAccountState | null): string | null {
   return current ? [current.subject, current.email, current.expiredAt].join('|') : 'signedOut'
 }
 
-function documentShown(): boolean {
+/** Whether the window is shown, counting macOS's stale hidden state once input proves it shown. */
+export function documentShown(): boolean {
   return (
     typeof document === 'undefined' ||
     document.visibilityState === 'visible' ||

@@ -5,11 +5,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { fetchGoogleIdentity } from './google-userinfo-identity'
-import {
-  AntigravityRewrittenLoginIdentity,
-  takeOverReplacedSelection,
-  type AntigravityLoginSaveOptions
-} from './native-account-rewritten-login'
+import * as saved from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -44,7 +40,7 @@ export class AntigravityAccountService {
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
   private readonly logins: AntigravityLoginReader
-  private readonly rewrittenLogins = new AntigravityRewrittenLoginIdentity(
+  private readonly rewrittenLogins = new saved.AntigravityRewrittenLoginIdentity(
     () => this.lookupIdentity,
     () => this.now()
   )
@@ -110,13 +106,17 @@ export class AntigravityAccountService {
     return this.serialize(async () => this.state(await this.reconcile()))
   }
 
-  addCurrentAccount(options?: AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
+  addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      if (vault.accounts.some((entry) => this.matches(entry, current))) {
+      const existing = vault.accounts.find((entry) => this.matches(entry, current))
+      if (existing) {
+        if (saved.takeOverReplacedSelection(vault, existing.id, options?.replacing)) {
+          await this.store.write(vault)
+        }
         return this.state({ vault, current })
       }
       const identity = await this.rewrittenLogins.identifyToSave(current, options)
@@ -138,8 +138,8 @@ export class AntigravityAccountService {
         })
       }
       this.updateSnapshot(latest, identified)
-      const saved = latest.accounts.find((entry) => this.matches(entry, identified))
-      takeOverReplacedSelection(latest, saved?.id, options?.replacing)
+      const kept = latest.accounts.find((entry) => this.matches(entry, identified))
+      saved.takeOverReplacedSelection(latest, kept?.id, options?.replacing)
       await this.store.write(latest)
       return this.state({ vault: latest, current: identified })
     })

@@ -441,6 +441,8 @@ describe('protected Antigravity account snapshots', () => {
     const { accounts } = await h.service.addCurrentAccount()
     await h.service.selectAccount(accounts[0].id)
     h.setNative(credential('b', 2))
+    // Another save can reach the new login first; the sign-in's own save still moves the selection.
+    await h.service.addCurrentAccount()
     const saved = await h.service.addCurrentAccount({ replacing: accounts[0].id })
     const b = saved.accounts.find((account) => account.subject === 'b')
     expect(saved.selectedAccountId).toBe(b?.id)
