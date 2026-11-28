@@ -20,7 +20,9 @@ import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
-import { isFolderRepoWorktreeIdForRepo } from '../folder-workspace-model'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import { isPerforceCopyWorktreeIdForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
   applyFreshDetectedWorktreeScanSideEffects,
@@ -75,9 +77,20 @@ export async function listDetectedWorktreesForCapturedRepo(
       if (!isCurrent()) {
         return null
       }
-      const folderWorkspaceIds = Object.keys(store.getAllWorktreeMeta()).filter((worktreeId) =>
-        isFolderRepoWorktreeIdForRepo(repo, worktreeId)
-      )
+      const rootId = getFolderWorkspaceRootId(repo)
+      const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+      const folderWorkspaceIds: string[] = []
+      const allWorktreeMeta = store.getAllWorktreeMeta()
+      for (const worktreeId in allWorktreeMeta) {
+        if (
+          (worktreeId === rootId ||
+            worktreeId.startsWith(instancePrefix) ||
+            isPerforceCopyWorktreeIdForRepo(repo, worktreeId)) &&
+          Object.hasOwn(allWorktreeMeta, worktreeId)
+        ) {
+          folderWorkspaceIds.push(worktreeId)
+        }
+      }
       if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
         return {
           repoId: repo.id,

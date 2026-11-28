@@ -2,8 +2,9 @@ import { copyFileSync, renameSync, rmSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
-// Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms) cover typical scans without hiding persistent permission errors (#1507).
-const DEFAULT_MAX_ATTEMPTS = 6
+// Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms by default) cover typical scans without hiding persistent permission errors (#1507).
+const DEFAULT_ATTEMPTS = 6
+
 export function renameFileWithWindowsRetry(
   source: string,
   target: string,
@@ -17,7 +18,7 @@ export function renameFileWithWindowsRetry(
       renameSync(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt, DEFAULT_MAX_ATTEMPTS)) {
+      if (!shouldRetryFileOperation(error, attempt)) {
         throw error
       }
       sleepSync(attempt * 50)
@@ -25,14 +26,14 @@ export function renameFileWithWindowsRetry(
   }
 }
 
-/** `maxAttempts` raises the budget (attempt n waits n × 50 ms), e.g. for a just-killed process tree. */
 export async function renameFileWithWindowsRetryAsync(
   source: string,
   target: string,
   isCurrent: () => boolean = () => true,
-  maxAttempts = DEFAULT_MAX_ATTEMPTS
+  { attempts = DEFAULT_ATTEMPTS, signal }: { attempts?: number; signal?: AbortSignal } = {}
 ): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted()
     if (!isCurrent()) {
       return false
     }
@@ -40,10 +41,10 @@ export async function renameFileWithWindowsRetryAsync(
       await rename(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt, maxAttempts)) {
+      if (!shouldRetryFileOperation(error, attempt, attempts)) {
         throw error
       }
-      await setTimeout(attempt * 50)
+      await setTimeout(attempt * 50, undefined, { signal })
     }
   }
 }
@@ -63,7 +64,7 @@ function runFileOperationWithWindowsRetry(operation: () => void): void {
       operation()
       return
     } catch (error) {
-      if (shouldRetryFileOperation(error, attempt, DEFAULT_MAX_ATTEMPTS)) {
+      if (shouldRetryFileOperation(error, attempt)) {
         sleepSync(attempt * 50)
         continue
       }
@@ -72,10 +73,14 @@ function runFileOperationWithWindowsRetry(operation: () => void): void {
   }
 }
 
-function shouldRetryFileOperation(error: unknown, attempt: number, maxAttempts: number): boolean {
+function shouldRetryFileOperation(
+  error: unknown,
+  attempt: number,
+  attempts = DEFAULT_ATTEMPTS
+): boolean {
   return (
     process.platform === 'win32' &&
-    attempt < maxAttempts &&
+    attempt < attempts &&
     error instanceof Error &&
     'code' in error &&
     (error.code === 'EPERM' || error.code === 'EACCES' || error.code === 'EBUSY')

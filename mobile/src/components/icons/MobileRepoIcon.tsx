@@ -29,8 +29,8 @@ import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-rep
 import { PERFORCE_MARK_PATH } from '../../../../src/shared/repository/appearance/perforce-repo-icon'
 import { softMarkColors } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { monogramFontScale } from '../../../../src/shared/repository/appearance/repo-monogram'
-import { colors, radii } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii } from '../../theme/mobile-theme'
+import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const PerforceMark = createLucideIcon('Perforce', [
   ['path', { d: PERFORCE_MARK_PATH, fill: 'currentColor', stroke: 'none', key: 'mark' }]
@@ -69,8 +69,10 @@ type Props = {
 }
 
 // Render desktop-style custom image/emoji/lucide with Folder fallback, never bare project dot.
-export function MobileRepoIcon({ repoIcon, size = 14, color = colors.textSecondary }: Props) {
+export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props) {
   const scheme = useMobileColorScheme()
+  const colors = useMobileColors()
+  const color = colorProp ?? colors.textSecondary
   // Keyed by src so a changed icon gets a fresh try; the page shell refuses every https load.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (repoIcon?.type === 'image' && repoIcon.src !== failedSrc) {

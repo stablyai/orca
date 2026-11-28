@@ -65,7 +65,9 @@ async function moveFolderAside(host: WorkspaceCopyHost, plan: RemovalPlan): Prom
     `${REMOVING_PREFIX}${plan.name}-${randomBytes(4).toString('hex')}`
   )
   try {
-    await renameFileWithWindowsRetryAsync(plan.copyRoot, aside, () => true, MOVE_ASIDE_ATTEMPTS)
+    await renameFileWithWindowsRetryAsync(plan.copyRoot, aside, undefined, {
+      attempts: MOVE_ASIDE_ATTEMPTS
+    })
     return aside
   } catch (error) {
     // Orca's own terminals were stopped before this; any still holding the folder are named too.
