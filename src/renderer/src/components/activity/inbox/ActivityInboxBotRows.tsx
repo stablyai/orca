@@ -1,4 +1,5 @@
 // The bot side of the inbox: which bots have items new to you, those items, and pending access requests.
+import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   readBotNeedsYouOthersLast,
@@ -58,19 +59,23 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   // A bot stays read for this visit once it had something new, so opening its last item keeps the opened
   // row visible until you open another row or leave Activity.
-  const shown = useRef(new Set<string>())
-  const bots = useMemo(
-    () =>
-      readActivityInboxBots(botsEnabled).filter(({ bot }) => {
-        const key = botRefKey(bot)
-        if (botHasNewNeedingYou(bot)) {
-          shown.current.add(key)
-        }
-        return shown.current.has(key)
-      }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- botsKey and allBots are what the read depends on.
+  const [shown, setShown] = useState<Set<string>>(() => new Set())
+  const candidates = useMemo(
+    () => recomputeOn([botsKey, allBots], () => readActivityInboxBots(botsEnabled)),
     [botsEnabled, botsKey, allBots]
   )
+  useEffect(() => {
+    setShown((previous) => {
+      const next = new Set(previous)
+      for (const { bot } of candidates) {
+        if (botHasNewNeedingYou(bot)) {
+          next.add(botRefKey(bot))
+        }
+      }
+      return next.size === previous.size ? previous : next
+    })
+  }, [candidates])
+  const bots = candidates.filter(({ bot }) => shown.has(botRefKey(bot)) || botHasNewNeedingYou(bot))
   const requests = useLiveAccessRequests()
   return { bots, requests: botsEnabled ? requests : NO_REQUESTS }
 }

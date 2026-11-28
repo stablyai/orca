@@ -1,5 +1,6 @@
 // Access requests you can still answer. A request is a to-do: it stays until it is decided or expires, and an
 // expiry takes it away on time, not at the next unrelated change.
+import { recomputeOn } from '@/lib/recompute-on'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots, readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
@@ -15,8 +16,10 @@ export function useLiveAccessRequests(): readonly HostAccessRequest[] {
   const liveHosts = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const [expiryTick, setExpiryTick] = useState(0)
   const live = useMemo(
-    () => all.filter((request) => isLiveAccessRequest(request)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- allBots, liveHosts and expiryTick are what the check reads.
+    () =>
+      recomputeOn([allBots, liveHosts, expiryTick], () =>
+        all.filter((request) => isLiveAccessRequest(request))
+      ),
     [all, allBots, liveHosts, expiryTick]
   )
   useEffect(() => {

@@ -53,8 +53,9 @@ export function useBotHostRead<T, S = T>(
   read: BotHostRead<T>,
   bot: Bot | null,
   select?: (value: T) => S,
-  kinds: readonly BotChangeKind[] = read.kinds
+  kinds?: readonly BotChangeKind[]
 ): S | null {
+  const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const key = bot ? botRefKey(bot) : null
@@ -143,13 +144,13 @@ export function useBotHostRead<T, S = T>(
       }
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds })
+    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopListening()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [read, botId, hostId, kinds])
+  }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
