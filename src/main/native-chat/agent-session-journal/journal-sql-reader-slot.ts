@@ -23,6 +23,7 @@ import type {
 } from './journal-sql-reader-protocol'
 
 import {
+  hasIsolatedPendingRead,
   JournalReaderAdmission,
   journalReaderOperationAdmitted,
   type JournalReaderTicket
@@ -40,6 +41,7 @@ export class ReaderSlot {
     {
       operation: JournalSqlReaderOperation
       chat?: string | null
+      cancelled?: boolean
       resolve: (response: JournalSqlReaderResult, release?: () => void) => void
       reject: (error: Error) => void
     }
@@ -60,6 +62,11 @@ export class ReaderSlot {
 
   get pendingCount(): number {
     return this.pending.size + this.conversions
+  }
+
+  /** Slots running a cancelled read or continuation export must not block unrelated reads. */
+  get isolatedFromRegularReads(): boolean {
+    return hasIsolatedPendingRead(this.pending)
   }
 
   constructor(
@@ -209,7 +216,9 @@ export class ReaderSlot {
     const settled = new AbortController()
     const admissionSignal = signal ? AbortSignal.any([signal, settled.signal]) : settled.signal
     const cancel = () => {
-      if (this.pending.has(id)) {
+      const entry = this.pending.get(id)
+      if (entry) {
+        entry.cancelled = true
         try {
           this.worker.postMessage({ cancel: id } satisfies JournalSqlReaderCancellation)
         } catch {

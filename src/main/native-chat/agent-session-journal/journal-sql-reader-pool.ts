@@ -6,7 +6,10 @@ import type {
 import { ReaderSlot } from './journal-sql-reader-slot'
 import { JOURNAL_SQL_READERS } from './journal-sql-reader-requests'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import type { JournalOutlineCache } from './journal-domain-outline'
 import type { JournalLegacyChatComparison } from './journal-sql-reader-protocol'
 import {
@@ -24,7 +27,11 @@ import type {
   JournalDomainHistoryRequest,
   JournalDomainHistoryWork
 } from './journal-domain-history-page'
-import { JournalReaderAdmission } from './journal-sql-reader-admission'
+import {
+  JournalContinuationExportGate,
+  JournalReaderAdmission,
+  selectJournalReaderSlot
+} from './journal-sql-reader-admission'
 import { JournalReaderReplyCredit } from './journal-sql-reader-reply-credit'
 import {
   trackJournalReaderRetention,
@@ -42,6 +49,9 @@ export class JournalSqlReaderPool {
   private sourceRelease?: PromiseWithResolvers<void>
   private forkSlot?: ReaderSlot
   private forkRelease?: PromiseWithResolvers<void>
+  private readonly continuationGate = new JournalContinuationExportGate(
+    Math.max(1, JOURNAL_SQL_READERS - 2)
+  )
   private readonly replyCredit = new JournalReaderReplyCredit()
   /** Lifetime totals of readers already replaced, so the pool's totals never go backwards. */
   private readonly replaced = { receivedBytes: 0, consumedBytes: 0, creditWaitsExpired: 0 }
@@ -91,30 +101,7 @@ export class JournalSqlReaderPool {
         throw new Error('journal reader pool is closed')
       }
       throwIfSignalAborted(signal)
-      const current = this.forkRelease.promise
-      await (!signal
-        ? current
-        : new Promise<void>((resolve, reject) => {
-            const aborted = () => {
-              cleanup()
-              reject(signal.reason)
-            }
-            const cleanup = () => signal.removeEventListener('abort', aborted)
-            signal.addEventListener('abort', aborted, { once: true })
-            void current.then(
-              () => {
-                cleanup()
-                resolve()
-              },
-              (error: unknown) => {
-                cleanup()
-                reject(error)
-              }
-            )
-            if (signal.aborted) {
-              aborted()
-            }
-          }))
+      await waitForPromiseWithSignal(this.forkRelease.promise, signal)
     }
     throwIfSignalAborted(signal)
     const slot = this.slot(true)
@@ -202,6 +189,7 @@ export class JournalSqlReaderPool {
       this.closed ||
       this.sourceLease ||
       this.forkSlot ||
+      this.continuationGate.busy ||
       this.slots.some((slot) => slot.pendingCount !== 0)
     ) {
       return null
@@ -264,16 +252,21 @@ export class JournalSqlReaderPool {
     request: JournalSqlPointRead,
     signal?: AbortSignal
   ): Promise<JournalSqlPointReadResult> {
-    const response = await this.slot().request({ kind: 'point', request }, { signal })
-    if (response.type !== 'point') {
-      throw new Error('journal reader returned no point result')
-    }
-    if (response.result.kind === 'conversation-outline' && response.result.cache) {
-      const { cache, ...result } = response.result
-      this.cacheOutline?.(cache)
-      return result
-    }
-    return response.result
+    const gated =
+      request.operation.kind === 'continuation-spill' ||
+      request.operation.kind === 'continuation-context'
+    return this.continuationGate.run(gated, signal, async () => {
+      const response = await this.slot().request({ kind: 'point', request }, { signal })
+      if (response.type !== 'point') {
+        throw new Error('journal reader returned no point result')
+      }
+      if (response.result.kind === 'conversation-outline' && response.result.cache) {
+        const { cache, ...result } = response.result
+        this.cacheOutline?.(cache)
+        return result
+      }
+      return response.result
+    })
   }
 
   private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {
@@ -294,10 +287,15 @@ export class JournalSqlReaderPool {
         this.retiring.add(closed)
       }
     }
-    let slot = this.slots
-      .filter((slot) => slot !== this.forkSlot && (!forFork || slot !== this.conversionSlot))
-      .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
-    if ((!slot || slot.pendingCount > 0) && this.slots.length < JOURNAL_SQL_READERS) {
+    let slot = selectJournalReaderSlot(this.slots, {
+      forkSlot: this.forkSlot,
+      conversionSlot: this.conversionSlot,
+      forFork
+    })
+    if (
+      (!slot || slot.pendingCount > 0 || slot.isolatedFromRegularReads) &&
+      this.slots.length < JOURNAL_SQL_READERS
+    ) {
       slot = new ReaderSlot(
         this.filename,
         this.originalFilename,
@@ -314,6 +312,7 @@ export class JournalSqlReaderPool {
     this.sourceLease?.abort()
     this.closed = true
     this.forkRelease?.resolve()
+    this.continuationGate.close(new Error('journal SQL reader pool is closed'))
     return (this.closing ??= Promise.all([
       this.sourceRelease?.promise,
       ...this.retiring,

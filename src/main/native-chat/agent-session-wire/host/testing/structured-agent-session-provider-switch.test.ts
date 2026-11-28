@@ -1,6 +1,13 @@
+import { EventEmitter } from 'node:events'
 import { createHash } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as readerSpawn from '../../../agent-session-journal/journal-sql-reader-spawn'
+import type {
+  JournalSqlReaderCancellation,
+  JournalSqlReaderReply,
+  JournalSqlReaderRequest
+} from '../../../agent-session-journal/journal-sql-reader-protocol'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -218,6 +225,157 @@ it('accepts Stop while a switched send is extracting a spill and never dispatche
   } finally {
     releaseSpill.resolve()
     spill.mockRestore()
+    await chat.host.flushAllStreamedEvents()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('completes Stop reply before release while continuation-spill is held inside the real reader pool', async () => {
+  const realSpawn = readerSpawn.spawnJournalSqlReader
+  const spillHeld = Promise.withResolvers<void>()
+  const spillCancelled = Promise.withResolvers<void>()
+  const releaseSpill = Promise.withResolvers<void>()
+  let spillForwardedAfterAbort = false
+
+  const spawnSpy = vi
+    .spyOn(readerSpawn, 'spawnJournalSqlReader')
+    .mockImplementation((workerPath, workerData, inProcess) => {
+      const realWorker = realSpawn(workerPath, workerData, inProcess)
+      const emitter = new EventEmitter()
+      realWorker.on('message', (reply: unknown, release?: () => void) =>
+        emitter.emit('message', reply, release)
+      )
+      realWorker.on('error', (error: unknown) => emitter.emit('error', error))
+      realWorker.once('exit', (code: number) => emitter.emit('exit', code))
+      let heldSpillId: number | null = null
+      let aborted = false
+      const queuedAfterHeld: unknown[] = []
+      return {
+        postMessage(message: unknown) {
+          const msg = message as JournalSqlReaderRequest | JournalSqlReaderCancellation
+          if ('cancel' in msg && heldSpillId === msg.cancel) {
+            aborted = true
+            spillCancelled.resolve()
+            return
+          }
+          if (
+            !('cancel' in msg) &&
+            msg.operation.kind === 'point' &&
+            msg.operation.request.operation.kind === 'continuation-spill'
+          ) {
+            heldSpillId = msg.id
+            spillHeld.resolve()
+            void releaseSpill.promise.then(() => {
+              const id = heldSpillId!
+              heldSpillId = null
+              if (aborted) {
+                emitter.emit('message', {
+                  type: 'failed',
+                  id,
+                  error: { name: 'Error', message: 'journal continuation export cancelled' }
+                } satisfies JournalSqlReaderReply)
+              } else {
+                spillForwardedAfterAbort = true
+                realWorker.postMessage(msg)
+              }
+              for (const pending of queuedAfterHeld.splice(0)) {
+                realWorker.postMessage(pending)
+              }
+            })
+            return
+          }
+          if (heldSpillId !== null) {
+            queuedAfterHeld.push(message)
+            return
+          }
+          realWorker.postMessage(message)
+        },
+        ref: () => realWorker.ref(),
+        unref: () => realWorker.unref(),
+        terminate: () => realWorker.terminate(),
+        on: (event: string, listener: (...args: any[]) => void) => emitter.on(event, listener),
+        once: (event: string, listener: (...args: any[]) => void) => emitter.once(event, listener),
+        off: (event: string, listener: (...args: any[]) => void) => emitter.off(event, listener),
+        removeAllListeners: (event?: string) => emitter.removeAllListeners(event)
+      }
+    })
+
+  const chat = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      resolveProviderSwitchAccount: async () => ({
+        variable: 'CODEX_HOME',
+        path: '/test/codex'
+      })
+    }
+  })
+  rig = chat
+  const { journal } = await chat.host.conversation(SESSION)
+  const stateDirectory = chat.host.deps.journalDatabase.stateDirectory
+  const root = agentSessionContextSnapshotRoot(stateDirectory)
+  const output = 'saved tool output '.repeat(8_192)
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'large-tool-output-held-pool' },
+    {
+      kind: 'tool-call',
+      name: 'shell',
+      input: {},
+      state: 'completed',
+      output: {
+        head: output,
+        byteLength: output.length,
+        truncated: false,
+        digest: createHash('sha256').update(output).digest('hex')
+      }
+    },
+    {
+      fence: chat.store.getRecord(SESSION)!.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+
+  try {
+    expect(await chat.host.selectProvider({ sessionId: SESSION, agent: 'codex' })).toEqual({
+      status: 'selected'
+    })
+    const sendA = chat.send('Use the saved output')
+    expect(await sendA.result).toMatchObject({ ok: true })
+    await spillHeld.promise
+
+    const fence = chat.store.getRecord(SESSION)!.lease.runtimeFence
+    const sendB = chat.send('Follow up', 'queue-if-active', { fence })
+    expect(await sendB.result).toMatchObject({
+      ok: true,
+      value: { queued: { position: 1, state: 'waiting' } }
+    })
+
+    const operationId = hostTestOperationId()
+    const stopPromise = chat.host.cancel(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...chat.envelope({}, 'agentSession.cancel', operationId),
+        expectedRuntimeFence: fence
+      }
+    })
+
+    // Stop RPC reply must complete BEFORE the held continuation-spill is released.
+    const stopResult = await stopPromise
+    expect(stopResult).toMatchObject({ ok: true, value: { cancelled: true } })
+    await spillCancelled.promise
+    expect(spillForwardedAfterAbort).toBe(false)
+
+    releaseSpill.resolve()
+    await eventually(async () => {
+      expect(chat.store.getRecord(SESSION)?.providerSwitch).toBeUndefined()
+      expect((await chat.submission(sendA.id))?.dispatchState).toBe('rejected')
+    })
+    expect(chat.dispatch.mock.calls.map(([input]) => input.clientMessageId)).not.toContain(sendA.id)
+    expect((await readdir(root)).filter((file) => file !== 'spills')).toEqual([])
+    const spillsDir = await readdir(`${root}/spills`).catch(() => [])
+    expect(spillsDir).toEqual([])
+  } finally {
+    releaseSpill.resolve()
+    spawnSpy.mockRestore()
     await chat.host.flushAllStreamedEvents()
     await rm(root, { recursive: true, force: true })
   }

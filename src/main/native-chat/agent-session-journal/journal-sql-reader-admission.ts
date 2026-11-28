@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import type { JournalSqlReaderOperation } from './journal-sql-reader-protocol'
 
 /**
@@ -151,5 +152,118 @@ export function journalReaderOperationAdmitted(operation: JournalSqlReaderOperat
     case 'legacy-proof':
     case 'point':
       return true
+  }
+}
+
+export function isContinuationExportOperation(operation: JournalSqlReaderOperation): boolean {
+  return (
+    operation.kind === 'point' &&
+    (operation.request.operation.kind === 'continuation-spill' ||
+      operation.request.operation.kind === 'continuation-context')
+  )
+}
+
+export function hasIsolatedPendingRead(
+  pending: ReadonlyMap<number, { operation: JournalSqlReaderOperation; cancelled?: boolean }>
+): boolean {
+  for (const entry of pending.values()) {
+    if (entry.cancelled || isContinuationExportOperation(entry.operation)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function selectJournalReaderSlot<
+  TSlot extends { pendingCount: number; isolatedFromRegularReads: boolean }
+>(
+  slots: readonly TSlot[],
+  excluded: { forkSlot?: TSlot; conversionSlot?: TSlot; forFork: boolean }
+): TSlot | undefined {
+  const eligible = slots.filter(
+    (slot) => slot !== excluded.forkSlot && (!excluded.forFork || slot !== excluded.conversionSlot)
+  )
+  const preferred = eligible.filter((slot) => !slot.isolatedFromRegularReads)
+  return (preferred.length > 0 ? preferred : eligible).toSorted(
+    (a, b) => a.pendingCount - b.pendingCount
+  )[0]
+}
+
+type ContinuationWaiter = { admit: () => void; reject: (error: Error) => void }
+
+/** Bounds concurrent continuation exports so control reads (Stop, send) always retain a free reader. */
+export class JournalContinuationExportGate {
+  private active = 0
+  private closed = false
+  private readonly waiters = new Set<ContinuationWaiter>()
+
+  constructor(private readonly limit: number) {}
+
+  get busy(): boolean {
+    return this.active > 0 || this.waiters.size > 0
+  }
+
+  async run<T>(gated: boolean, signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+    if (!gated) {
+      return fn()
+    }
+    await this.acquire(signal)
+    try {
+      return await fn()
+    } finally {
+      this.release()
+    }
+  }
+
+  acquire(signal?: AbortSignal): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error('journal SQL reader pool is closed'))
+    }
+    throwIfSignalAborted(signal)
+    if (this.waiters.size === 0 && this.active < this.limit) {
+      this.active += 1
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => signal?.removeEventListener('abort', aborted)
+      const waiter: ContinuationWaiter = {
+        admit: () => {
+          cleanup()
+          resolve()
+        },
+        reject: (error) => {
+          cleanup()
+          reject(error)
+        }
+      }
+      const aborted = () => {
+        if (this.waiters.delete(waiter)) {
+          reject(signal?.reason)
+        }
+      }
+      signal?.addEventListener('abort', aborted, { once: true })
+      this.waiters.add(waiter)
+    })
+  }
+
+  release(): void {
+    this.active = Math.max(0, this.active - 1)
+    if (this.closed || this.active >= this.limit) {
+      return
+    }
+    const next = this.waiters.values().next()
+    if (!next.done) {
+      this.waiters.delete(next.value)
+      this.active += 1
+      next.value.admit()
+    }
+  }
+
+  close(error: Error): void {
+    this.closed = true
+    for (const waiter of this.waiters) {
+      waiter.reject(error)
+    }
+    this.waiters.clear()
   }
 }
