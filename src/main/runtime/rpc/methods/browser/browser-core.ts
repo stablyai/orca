@@ -101,7 +101,9 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.tabList',
     ...notShared('workspace'),
     params: TabList,
-    handler: async (params, { runtime }) => runtime.browserTabList(params)
+    // A teammate reads their own list in their agent's Home, as a paired computer reads a server's.
+    handler: async (params, { runtime, callerScope }) =>
+      runtime.browserTabList(params, await runtime.tabListHolderOf(params.worktree, callerScope))
   }),
   defineMethod({
     name: 'browser.tabShow',

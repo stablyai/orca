@@ -12,6 +12,8 @@ import {
   browserManager
 } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { BrowserError } from '../../../browser/browser-error'
+import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
+import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import type {
   BrowserCommandTargetParams,
@@ -51,16 +53,24 @@ export class RuntimeBrowserTabQueries {
     >
   ) {}
 
-  async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
-    return { tabs: await this.tabsOf({ worktree: params.worktree }) }
+  /** `holder`: the teammate whose own list in the workspace the caller reads (`tabListHolderOf`). */
+  async browserTabList(
+    params: { worktree?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabListResult> {
+    return { tabs: await this.tabsOf({ worktree: params.worktree }, holder) }
   }
 
-  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
-  private async tabsOf(params: { worktree?: string; page?: string }) {
+  /** The tabs of one list: a teammate's own, a named page's own, else the host's (`tab list`). */
+  private async tabsOf(params: { worktree?: string; page?: string }, holder?: TeammateTabListKey) {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
     const pages = this.host.getRuntimeBrowserPageRegistry()
+    if (workspaceId && holder) {
+      const list = tabListOfPty({ worktreeId: workspaceId, holder })
+      return this.catalog.listLogicalBrowserTabs(list, pages.pagesOf(list))
+    }
     const named = params.page ? pages.getPage(params.page) : undefined
     return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }

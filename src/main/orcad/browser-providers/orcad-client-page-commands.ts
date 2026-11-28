@@ -1,4 +1,5 @@
 // Paired desktops can host pages without a local engine; present engine and desktop pages as one tab list.
+import { isTeammateTabList, type TeammateTabListKey } from '../../bots/team-share/teammate-rules'
 import { BrowserError } from '../../browser/browser-error'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
@@ -279,7 +280,7 @@ function callTabQuery(
   const page = typeof params.page === 'string' ? params.page : undefined
   switch (name) {
     case 'browserTabList':
-      return queries.browserTabList({ worktree })
+      return queries.browserTabList({ worktree }, holderArg(args[1]))
     case 'browserTabCurrent':
       return queries.browserTabCurrent({ worktree })
     case 'browserTabShow':
@@ -295,6 +296,10 @@ function callTabQuery(
         focus: typeof params.focus === 'boolean' ? params.focus : undefined
       })
   }
+}
+
+function holderArg(value: unknown): TeammateTabListKey | undefined {
+  return typeof value === 'string' && isTeammateTabList(value) ? value : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

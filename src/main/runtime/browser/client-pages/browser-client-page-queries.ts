@@ -1,4 +1,5 @@
-import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import { tabListOfPty, toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -43,28 +44,35 @@ export class BrowserClientPageQueries {
     private readonly engine: BrowserEngineTabs | null
   ) {}
 
-  async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
-    return this.tabsOf({ worktree: params.worktree })
+  /** `holder`: the teammate whose own list in the workspace the caller reads (`tabListHolderOf`). */
+  async browserTabList(
+    params: { worktree?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabListResult> {
+    return this.tabsOf({ worktree: params.worktree }, holder)
   }
 
-  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
-  private async tabsOf(params: {
-    worktree?: string
-    page?: string
-  }): Promise<BrowserTabListResult> {
+  /** The tabs of one list: a teammate's own, a named page's own, else the host's (`tab list`). */
+  private async tabsOf(
+    params: { worktree?: string; page?: string },
+    holder?: TeammateTabListKey
+  ): Promise<BrowserTabListResult> {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
     const registry = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? registry.getPage(params.page) : undefined
-    const pages = registry.pagesNamed(named, workspaceId)
+    const own = workspaceId && holder ? tabListOfPty({ worktreeId: workspaceId, holder }) : null
+    const pages = own ? registry.pagesOf(own) : registry.pagesNamed(named, workspaceId)
     const clientPageActive = pages.some((page) => page.active)
-    const engineTabs = this.engine
-      ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
-          ...tab,
-          active: clientPageActive ? false : tab.active
-        }))
-      : []
+    // A teammate's own workspace has no engine tabs: no window shows it.
+    const engineTabs =
+      this.engine && !own
+        ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
+            ...tab,
+            active: clientPageActive ? false : tab.active
+          }))
+        : []
     const tabs = [
       ...engineTabs,
       ...pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))

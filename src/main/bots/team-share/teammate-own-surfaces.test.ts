@@ -771,3 +771,24 @@ it('closes a teammate’s pages with the Home they were opened in when it is rem
   expect(pages.everyPage()).toEqual([])
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs ?? []).toEqual([])
 })
+
+it('lists a teammate’s own pages in their agent’s Home, as a paired computer lists the server’s', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  hostPagesOnTheCallersComputer(r)
+  const ownersPage = await openPage(r, 'owner-desk')
+  const matesPage = await openPage(r, 'mate-desk')
+  const TabList = z.object({
+    tabs: z.array(z.looseObject({ browserPageId: z.string(), worktreeId: z.string() }))
+  })
+  const listed = async (deviceId: string) =>
+    TabList.parse(await r.call(deviceId, 'browser.tabList', { worktree: `id:${r.workspace}` })).tabs
+  // Every paired computer of the owner's, the one that hosts nothing too, lists the server's pages.
+  for (const device of ['owner-desk', 'owner-phone']) {
+    expect((await listed(device)).map((tab) => tab.browserPageId)).toEqual([ownersPage])
+  }
+  // The teammate lists their own list's, named by the Home.
+  expect((await listed('mate-desk')).map((tab) => [tab.browserPageId, tab.worktreeId])).toEqual([
+    [matesPage, r.workspace]
+  ])
+})
