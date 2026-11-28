@@ -65,7 +65,8 @@ export class LazyPluginPanelBridge {
   async subscribe(...args: Parameters<PluginPanelBridge['subscribe']>): Promise<void> {
     const epoch = this.closeEpoch
     const bridge = await this.load()
-    if (this.disposed || (this.closedBeforeLoad.get(args[0]) ?? 0) > epoch) {
+    // args[1] is the panel id; close() keys the pre-load tombstones by it.
+    if (this.disposed || (this.closedBeforeLoad.get(args[1]) ?? 0) > epoch) {
       return
     }
     bridge.subscribe(...args)
