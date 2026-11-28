@@ -1,8 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../../../shared/app-environment'
 import {
-  MobileWebBundleManifestSchema,
+  getAppEnvironment,
+  hasAppEnvironment
+} from '../../../../../shared/app-lifecycle/app-environment'
+import {
+  InstalledMobileWebBundleManifestSchema,
   type MobileWebBundleManifest
 } from '../../../../../shared/mobile-web-bundle/manifest-contract'
 
@@ -13,48 +17,107 @@ export type BundledMobileWebBundle = {
   manifest: MobileWebBundleManifest
 }
 
-/** AppEnvironment keeps runtime imports Node-safe; absent environment means no install root.
- * Probe app.asar/out and unpacked entrypoint layouts like getBundledWebClientRoot. */
-export function getBundledMobileWebBundleRoot(): string | undefined {
+// An install keeps its layout, so only a miss is probed again (a dev build may produce the bundle later).
+let probedRoot: { appPath: string; root: string } | undefined
+
+// Once a manifest validates for this appPath, getStatus() advertises it with zero fs calls until an async load observes it gone/invalid.
+let validatedRoot: { appPath: string; root: string } | undefined
+
+// Linux package managers replace the install under a running app, so the cache holds only while manifest.json's bytes do.
+let cached: { root: string; raw: Buffer; bundle: BundledMobileWebBundle | null } | undefined
+
+/** Probe packaged and unpacked entrypoint layouts like findBundledWebClientRoot. */
+function candidateBundleRoots(appPath: string): string[] {
+  if (probedRoot?.appPath === appPath) {
+    return [probedRoot.root]
+  }
+  // Electron reads app.asar paths through the header it parsed at launch, which misses files an in-place update wrote.
+  const filesPath = appPath.endsWith('.asar') ? `${appPath}.unpacked` : appPath
+  return [
+    join(filesPath, 'out', 'mobile-web'),
+    // Unpacked electron-vite sets appPath to out/main.
+    join(filesPath, '..', 'mobile-web')
+  ]
+}
+
+export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBundle | null> {
   if (!hasAppEnvironment()) {
-    return undefined
+    return null
   }
   const appPath = getAppEnvironment().getAppPath()
-  const roots = [
-    join(appPath, 'out', 'mobile-web'),
-    // Unpacked electron-vite sets appPath to out/main.
-    join(appPath, '..', 'mobile-web')
-  ]
-  return roots.find((root) => existsSync(join(root, MANIFEST_FILENAME)))
+  for (const root of candidateBundleRoots(appPath)) {
+    const manifestPath = join(root, MANIFEST_FILENAME)
+    let raw: Buffer
+    try {
+      raw = await readFile(manifestPath)
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        console.warn(`[mobile-web-bundle] cannot read ${manifestPath}:`, error)
+      }
+      continue
+    }
+    probedRoot = { appPath, root }
+    const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
+    if (bundle) {
+      validatedRoot = { appPath, root }
+    } else if (validatedRoot?.appPath === appPath) {
+      validatedRoot = undefined
+    }
+    return bundle
+  }
+  if (validatedRoot?.appPath === appPath) {
+    validatedRoot = undefined
+  }
+  return null
 }
 
-// Installs are immutable until restart; undefined means unprobed, null means absent.
-let cachedBundle: BundledMobileWebBundle | null | undefined
-
-export function loadBundledMobileWebBundle(): BundledMobileWebBundle | null {
-  if (cachedBundle === undefined) {
-    cachedBundle = readBundledMobileWebBundle()
+/** Synchronous check for capability advertisement: only advertise when manifest.json parses and validates. */
+export function hasValidBundledMobileWebBundle(): boolean {
+  if (!hasAppEnvironment()) {
+    return false
   }
-  return cachedBundle
+  const appPath = getAppEnvironment().getAppPath()
+  if (validatedRoot?.appPath === appPath) {
+    return true
+  }
+  for (const root of candidateBundleRoots(appPath)) {
+    const manifestPath = join(root, MANIFEST_FILENAME)
+    let raw: Buffer
+    try {
+      raw = readFileSync(manifestPath)
+    } catch {
+      continue
+    }
+    probedRoot = { appPath, root }
+    if (parseAndCacheBundledMobileWebBundle(root, manifestPath, raw) !== null) {
+      validatedRoot = { appPath, root }
+      return true
+    }
+    return false
+  }
+  return false
 }
 
-export function resetBundledMobileWebBundleCacheForTests(): void {
-  cachedBundle = undefined
+function parseAndCacheBundledMobileWebBundle(
+  root: string,
+  manifestPath: string,
+  raw: Buffer
+): BundledMobileWebBundle | null {
+  if (cached?.root !== root || !cached.raw.equals(raw)) {
+    cached = {
+      root,
+      raw,
+      bundle: parseBundledMobileWebBundle(root, manifestPath, raw.toString('utf8'))
+    }
+  }
+  return cached.bundle
 }
 
-function readBundledMobileWebBundle(): BundledMobileWebBundle | null {
-  const root = getBundledMobileWebBundleRoot()
-  if (!root) {
-    return null
-  }
-  const manifestPath = join(root, MANIFEST_FILENAME)
-  let raw: string
-  try {
-    raw = readFileSync(manifestPath, 'utf8')
-  } catch (error) {
-    console.warn(`[mobile-web-bundle] cannot read ${manifestPath}:`, error)
-    return null
-  }
+function parseBundledMobileWebBundle(
+  root: string,
+  manifestPath: string,
+  raw: string
+): BundledMobileWebBundle | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -62,7 +125,7 @@ function readBundledMobileWebBundle(): BundledMobileWebBundle | null {
     console.warn(`[mobile-web-bundle] ${manifestPath} is not valid JSON:`, error)
     return null
   }
-  const manifest = MobileWebBundleManifestSchema.safeParse(parsed)
+  const manifest = InstalledMobileWebBundleManifestSchema.safeParse(parsed)
   if (!manifest.success) {
     // Bad dev/hand-edited bundles must degrade to absent, not crash a phone-accessible path.
     console.warn(`[mobile-web-bundle] ${manifestPath} does not match the manifest contract:`, {

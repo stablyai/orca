@@ -6,11 +6,19 @@ export type SttRecognizerInit = {
   sampleRate: number
   /** Absent = auto-detect. */
   language?: string
+  /** Silero VAD GGUF; when present, offline models show live text at each pause. */
+  vadModelPath?: string
 }
 
 export type SttRecognizerEvent =
-  /** One decoded offline chunk; `samples` counts the stream's input-rate samples decoded so far. */
-  { type: 'chunk'; streamId: string; text: string; samples: number }
+  /** Newly committed text; `samples` counts the stream's input-rate samples it and earlier chunks account for. */
+  | { type: 'chunk'; streamId: string; text: string; samples: number }
+  /** The uncommitted text so far, which may still change; the next chunk replaces it. */
+  | { type: 'partial'; streamId: string; text: string }
+  /** Pause-cut streams only: speech was heard whose text hasn't arrived yet. */
+  | { type: 'speech-pending'; streamId: string; pending: boolean }
+  /** A load step finished, so a slow load is told apart from a hung GPU. */
+  | { type: 'loading' }
 
 export type SttRecognizerPost = (event: SttRecognizerEvent) => void
 
@@ -23,4 +31,6 @@ export type SttRecognizer = {
   finish(streamId: string): Promise<void>
   /** Drop the stream's audio undecoded. */
   discard(streamId: string): void
+  /** Called on a cancel's arrival, ahead of the queue: skip the stream's remaining chunks; the running decode finishes. */
+  cancel(streamId: string): void
 }

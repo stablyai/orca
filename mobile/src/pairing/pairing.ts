@@ -1,4 +1,3 @@
-import '../transport/hosts/host-profile'
 import {
   PairingOfferSchema,
   type PairingOffer

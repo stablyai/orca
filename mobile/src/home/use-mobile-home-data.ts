@@ -7,20 +7,21 @@ import {
   useQueryClient,
   type QueryObserverResult
 } from '@tanstack/react-query'
-import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src'
+import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
 import {
   countAgentsNeedingYouByHost,
+  selectActiveAgents,
   selectAgentsNeedingYou,
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
-import type { AccountsSnapshot } from '../components/AccountUsage'
+import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   HOST_LIST_TARGET,
   homeWorktreeCountsKey,
   NO_HOST_LIST_INPUT
-} from '../host-screen/host-list-queries'
+} from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
 import {
   loadMobileOnboardingSteps,
@@ -29,21 +30,23 @@ import {
 import {
   selectConnectableHostProfiles,
   sortHostsByLastConnected
-} from '../transport/hosts/host-catalog-selection'
-import { loadHostCatalog } from '../transport/hosts/host-store'
-import type { HostCatalogEntry } from '../transport/hosts/host-profile'
+} from '../host-catalog/host-catalog-selection'
+import { loadHostCatalog } from '../host-catalog/host-store'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
-import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   homeWorktreeCountsQuery,
   type HomeWorktreeCounts
-} from '../worktree/home-host-worktree-fetch'
-import { homeWorktreeInfo, type HostWorktreeInfo } from '../worktree/home-worktree-info'
+} from '../worktree/catalog/home-host-worktree-fetch'
+import { homeWorktreeInfo, type HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
+import { useHomeBots } from './bots/use-home-bots'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { restoreHomeQueries } from './home-query-restore'
+import { homeWorktreeRead } from './home-worktree-read'
+import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
@@ -57,13 +60,6 @@ const homeQueryOptions = <TData>(
   query: HostQuery<typeof NO_HOST_LIST_INPUT, TData>,
   host: HomeHost
 ) => hostObserverOptions(query, host.client, host.hostId, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-
-const readOf = (result: QueryObserverResult<HomeWorktreeCounts>) => ({
-  data: result.data,
-  dataUpdatedAt: result.dataUpdatedAt,
-  // A read refused because the desktop isn't connected yet says nothing about its list.
-  failed: result.isError && !isHostNotConnectedError(result.error)
-})
 
 export function useMobileHomeData() {
   const router = useRouter()
@@ -116,7 +112,7 @@ export function useMobileHomeData() {
       const byHost: Record<string, HostWorktreeInfo> = {}
       homeHosts.forEach(({ hostId }, at) => {
         const result = results[at]
-        const info = result && homeWorktreeInfo(hostId, readOf(result), isLive)
+        const info = result && homeWorktreeInfo(hostId, homeWorktreeRead(result), isLive)
         if (info) {
           byHost[hostId] = info
         }
@@ -221,10 +217,11 @@ export function useMobileHomeData() {
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
   const now = useNow(30_000, homeFocused)
-  // A fresh read, not one already out: that one may predate the write it must carry. The cached rows stay
-  // its delta base, so the desktop answers with only what changed.
+  // A write's read is fresh, not one already out: that one may predate the write it must carry. The cached
+  // rows stay its delta base, so the desktop answers with only what changed. Pull to refresh joins a read
+  // already out instead, so it never cancels the one a write awaits.
   const refetchHostAgents = useCallback(
-    async (hostId: string): Promise<void> => {
+    async (hostId: string, cancelRefetch = true): Promise<void> => {
       const entry = allClientsRef.current.find((candidate) => candidate.hostId === hostId)
       if (entry?.client.getState() !== 'connected') {
         return
@@ -232,7 +229,7 @@ export function useMobileHomeData() {
       await queryClient
         .refetchQueries(
           { queryKey: homeWorktreeCountsKey(hostId), exact: true },
-          { cancelRefetch: true, throwOnError: false }
+          { cancelRefetch, throwOnError: false }
         )
         .catch(() => undefined)
       // Resolves once observers hold the answer, so the write's guess isn't dropped a frame early.
@@ -240,6 +237,9 @@ export function useMobileHomeData() {
     },
     [queryClient]
   )
+  const refreshAgents = useCallback(async (): Promise<void> => {
+    await Promise.all(allClientsRef.current.map((entry) => refetchHostAgents(entry.hostId, false)))
+  }, [refetchHostAgents])
   const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(
@@ -253,6 +253,7 @@ export function useMobileHomeData() {
     [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
+  const activeAgents = useMemo(() => selectActiveAgents(agentList), [agentList])
   const needsYouByHost = useMemo(
     () => countAgentsNeedingYouByHost(agentsNeedingYou),
     [agentsNeedingYou]
@@ -261,19 +262,36 @@ export function useMobileHomeData() {
     () => sortedHosts.filter((host) => hostStates[host.id] === 'connected'),
     [sortedHosts, hostStates]
   )
-  // Before a desktop's first connect settles, "not connected" is not yet true.
-  const hostsConnecting = hosts.some((host) => {
-    const state = hostStates[host.id]
-    return state === undefined || state === 'connecting' || state === 'handshaking'
-  })
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
   const hostConnections = useMemo(() => projectHomeHostConnections(allClients), [allClients])
+  const { autoConnectHostIds, hostAttempts } = connections
+  const unreachableHosts = useHomeUnreachableHosts(
+    hosts,
+    { autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates },
+    now
+  )
+  // A desktop still dialing may yet connect; one Home never dials or gave up on won't.
+  const hostsConnecting = hosts.some(
+    (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
+  )
+  const { bots, botsByHost } = useHomeBots({
+    homeHosts,
+    hosts: sortedHosts,
+    hostStates,
+    unreachableHosts,
+    worktreeInfo,
+    now,
+    subscribed: homeFocused
+  })
 
   return {
     ...connections,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
+    activeAgents,
+    bots,
+    botsByHost,
     agentList,
     agentsNeedingYou,
     connectedHosts,
@@ -282,11 +300,13 @@ export function useMobileHomeData() {
     hostConnections,
     hostsConnecting,
     needsYouByHost,
+    refreshAgents,
     router,
     setHostCatalog,
     sortedHostCatalog,
     sortedHosts,
     stats,
+    unreachableHosts,
     worktreeInfo
   }
 }

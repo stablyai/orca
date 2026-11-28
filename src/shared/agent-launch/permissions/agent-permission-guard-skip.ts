@@ -2,6 +2,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../choices/tui-agent-launch-defaults'
+import { isAgentStatusHooksEnabledForAgent } from '../../agent-hook-listener/configuration/agent-status-hooks-setting'
 import { resolveAgentPermission } from './tui-agent-permission-choice'
 
 /** Lifts the refusals (`rm -rf ~` and friends) Claude Code keeps under --dangerously-skip-permissions. */
@@ -19,4 +20,18 @@ export function permissionGuardSkipInUse(
       ['1', 'true', 'yes', 'on'].includes(value.toLowerCase().trim())
     )
   })
+}
+
+type HookPlanSettings = Parameters<typeof isAgentStatusHooksEnabledForAgent>[0] &
+  Parameters<typeof permissionGuardSkipInUse>[0]
+
+// The guard skip retires Orca's PermissionRequest hook, which every Claude session shares.
+export function claudePermissionHookPlanChanged(
+  before: HookPlanSettings,
+  after: HookPlanSettings
+): boolean {
+  return (
+    isAgentStatusHooksEnabledForAgent(after, 'claude') &&
+    permissionGuardSkipInUse(before) !== permissionGuardSkipInUse(after)
+  )
 }

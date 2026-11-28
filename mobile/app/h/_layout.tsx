@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { colors } from '../../src/theme/mobile-theme'
-import { themedStyleSheet } from '../../src/theme/themed-styles'
-import { useMobileColorScheme } from '../../src/theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
@@ -13,12 +11,12 @@ import {
   loadHostSidebarWidth,
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
-import { HostProtocolGate } from '../../src/components/HostProtocolGate'
+import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
-import { HostAreaServingContext } from '../../src/mobile-web-shell/host-area-serving'
-import { usePageOwnsHostArea } from '../../src/mobile-web-shell/page-owns-host-area'
+import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
+import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
@@ -37,7 +35,7 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
 }
 
 export default function HostGroupLayout() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
   const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
@@ -158,7 +156,7 @@ export default function HostGroupLayout() {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flex: 1,
     flexDirection: 'row',
