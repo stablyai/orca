@@ -22,7 +22,7 @@ To compare the output in an independent Rex client, inspect the new session labe
 
 ## Session capacity and natural exits
 
-Orca reclaims its own managed identity after the original process has exited and the same Rex server confirms the block has ended (or is absent). It detaches without closing the native session or its history. When its 128-record admission limit is reached, Orca attempts a bounded read-only scan for exited, detached identities. Uncertain launches and retirements remain fenced; no live process is terminated to make capacity.
+Orca reclaims its own managed identity after the original process has exited and the same Rex server confirms the block has ended (or is absent). It detaches without closing the native session or its history. When its 128-record admission limit is reached, Orca attempts a bounded read-only scan for exited, detached identities. Uncertain launches and retirements remain fenced; no live process is terminated to make capacity. The capacity scan bounds the caller’s wait to eight seconds; process inventory bounds it to five seconds (or an earlier requested deadline). An outstanding filesystem operation may still finish with its ownership retained. A timed-out scan does not certify absence.
 
 Rex Server has a separate default limit of 64 sessions, including ended sessions and empty sessions. Its native auto-close can remove a block but does not remove the session. Orca does not automatically destroy sessions that another Rex client might use. A definitive session-limit rejection leaves no unresolved launch reservation. To free native capacity, use Rex to remove only sessions you have confirmed are no longer needed, or configure the server's `--max-sessions` limit according to your own retention policy. Closing just the last block is not sufficient. Orca never changes this server setting or destroys a whole session.
 
@@ -32,11 +32,12 @@ Keep the Orca profile on the local host, not a shared or synchronized filesystem
 
 - After a controller exits, a reservation with no dispatch marker and no saved record can be cleared automatically. A new launch still requires a new or explicitly fresh identity.
 - If a completed gate handoff and immutable record exist, the next controller can clear the reservation only after exact native server, block, root PID and precise OS process-start identity agree. Reattachment is still attach-only. An exact recorded process confirmed exited can also be reconciled without a release receipt.
+- A proven local refusal before the create request reaches the transport can clear the reservation and permit an explicit retry of the same fresh identity. A send exception or lost reply is not proof of non-dispatch.
 - When creation might have happened but no exact immutable record exists, automatic recovery is intentionally refused. Rex API revision 24 does not provide a create idempotency key or an authoritative negative receipt for a lost reply. An error includes the recorded native session label when available. The label is diagnostic, not authority to adopt or delete a block.
-- Interrupted retirement is reconciled only when the original controller PID is absent and the same server and recorded process-exit evidence agree. Natural-exit reclamation preserves the native history; explicit close reconciliation requires block absence and the captured process census to certify retirement. A block still present after an uncertain close remains fenced. No close is reissued.
-- A PID still present (including reuse), an older reservation without owner/dispatch evidence, a changed server, weak process identity for live restore, or a crash during recovery itself can leave a fence. Never delete journal files to bypass it.
+- Interrupted retirement is reconciled only after the original controller PID is absent or that exact retirement attempt has durably released ownership, and the same server and recorded process-exit evidence agree. Natural-exit reclamation preserves the native history; explicit close reconciliation requires block absence and the captured process census to certify retirement. A block still present after an uncertain close remains fenced. No close is reissued.
+- A PID still present (including reuse) without an applicable release receipt, an older reservation without owner/dispatch evidence, a changed server or weak process identity for live restore can leave a fence. A dead recovery owner can be superseded by an exclusive successor claim; an unverifiable owner or exhausted recovery chain still fails closed. Never delete journal files to bypass it.
 
-If an error persists after quitting and reopening Orca, inspect the original server using the Rex client's session list and the label in the error. The private profile subdirectories `rex-live-pty/fresh`, `fresh-evidence`, `fresh-recovery`, `retirements`, and `retirement-recovery` hold diagnostic evidence; preserve them when asking for help. Do not copy them into a public issue without reviewing identifiers. An unresolved operation is not a proof that a process has died. The integration does not automate abandonment, native session destruction, or force a retry.
+If an error persists after quitting and reopening Orca, inspect the original server using the Rex client's session list and the label in the error. The private profile subdirectories `rex-live-pty/fresh`, `fresh-evidence`, `fresh-recovery`, `retirements`, `retirement-recovery`, and `retirement-released` hold diagnostic evidence; preserve them when asking for help. Do not copy them into a public issue without reviewing identifiers. An unresolved operation is not a proof that a process has died. The integration does not automate abandonment, native session destruction, or force a retry.
 
 ## Boundaries
 
@@ -46,3 +47,13 @@ If an error persists after quitting and reopening Orca, inspect the original ser
 - Native input-mode reset, arbitrary signal requests, and history-retaining/fenced owner shutdown are unsupported. The native server owns live terminal state. A server restart is not guaranteed to preserve Orca's live identity.
 - After an ambiguous dispatch, do not delete the identity or intent records to force a retry. Establish whether the original process exists with the owning Rex server. The private records contain identifiers, not launch commands or arbitrary environment values.
 - Opt-out affects only new terminals. Before uninstalling this experimental integration, close the Rex terminals you deliberately want to terminate, or keep the Rex server/client available to access them. A code revert does not migrate existing Rex identities.
+
+## Native dispatch regression probes
+
+With Rex preview.25, the verified Ghostty 1.0.2 small WASM, Python 3, and the current Electron main workers built in `out/main`, run from the repository root:
+
+```sh
+python3 tests/tools/spikes/rex-core-dispatch-smoke.py --wasm /absolute/ghostty-vt-1.0.2-small.wasm
+```
+
+The runner starts a separate private Unix-socket server for each case and checks native create receipts, local intent cleanup and close fencing. It injects local pre-dispatch refusals and a client receive-boundary failure after a successful native close; it does not physically disconnect the transport or simulate power loss. Do not point these probes at a user's existing server.
