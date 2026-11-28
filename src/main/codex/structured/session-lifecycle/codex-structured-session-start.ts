@@ -260,26 +260,20 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
-  const restate = () =>
-    restateKeptCodexBackgroundWork(
-      session.backgroundTasks,
-      keptTurns,
-      connection.relay?.endedWork()?.command,
-      connection.relay?.openWork()?.command ?? kept.open,
-      kept.spawns
-    )
-  // Before the frames buffered since the open: those helper ends came first. The tracker sees each
-  // helper working first, so the end the settle gives it closes its card.
-  const settling = rebuilt && translator
-  if (settling) {
-    restate()
-    settleKeptCodexHelperTurns(translator, sessionId, opened.threadId, keptTurns)
-  }
   for (const event of attempt.window.drain()) {
     event()
   }
-  if (!settling) {
-    restate()
+  restateKeptCodexBackgroundWork(
+    session.backgroundTasks,
+    keptTurns,
+    connection.relay?.endedWork()?.command,
+    connection.relay?.openWork()?.command ?? kept.open,
+    kept.spawns
+  )
+  // Last: the tracker has seen each helper working (restate), so the end given here closes its
+  // card. Only a helper whose latest turn ended is settled, so no later turn of it is buffered.
+  if (rebuilt && translator) {
+    settleKeptCodexHelperTurns(translator, sessionId, opened.threadId, keptTurns)
   }
   connection.relay?.releaseOutput()
   current()
