@@ -106,8 +106,9 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
     ['browser.tabCreate', { url: 'https://example.com' }],
     ['browser.tabCreate', { url: 'https://example.com', placement: { kind: 'server' } }],
     ['browser.tabCreate', { placement: CLIENT_PLACEMENT, navigation: 'all' }],
-    ['browser.openUrl', { url: 'https://example.com', worktree: 'id:wt' }],
+    // Their own page alone: a clone of no page, or another computer's, is the host's.
     ['browser.tabProfileClone', { profileId: 'p' }],
+    ['browser.tabProfileClone', { profileId: 'p', page: 'owners-page' }],
     ['session.tabs.activate', { worktree: 'id:wt', tabId: 't', navigation: 'host' }],
     ['terminal.focus', { terminal: 't', navigation: 'host' }],
     // Pageless commands fall back to the host's active tab; another computer's page isn't theirs.

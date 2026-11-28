@@ -1215,10 +1215,8 @@
   "hostWindow": {
     "refused": [
       "browser.fileChooserAnswer",
-      "browser.openUrl",
       "browser.pagePromptAnswer",
       "browser.screencast",
-      "browser.tabProfileClone",
       "files.open",
       "files.openDiff",
       "terminal.reveal"
@@ -1309,6 +1307,7 @@
         "browser.storage.session.get",
         "browser.storage.session.set",
         "browser.tabClose",
+        "browser.tabProfileClone",
         "browser.tabProfileShow",
         "browser.tabSetProfile",
         "browser.tabShow",
@@ -1414,6 +1413,7 @@
       "browser.clientHost.pageMetadata",
       "browser.clientHost.requestResult",
       "browser.downloadCopyStream",
+      "browser.openUrl",
       "browser.readPrintPdf",
       "browser.releaseDownloadCopy",
       "browser.releasePrintPdf",
@@ -1740,7 +1740,9 @@
       "agentSession.close",
       "agentSession.create",
       "agentSession.reveal",
+      "browser.openUrl",
       "browser.tabCreate",
+      "browser.tabProfileClone",
       "session.tabs.activate",
       "session.tabs.close",
       "session.tabs.createTerminal",
@@ -1768,12 +1770,7 @@
       "terminal.createAgentSession",
       "terminal.ensureAgentSession"
     ],
-    "hostList": [
-      "browser.openUrl",
-      "session.tabs.closeLifecycle",
-      "terminal.adoptOrphans",
-      "worktree.sleep"
-    ],
+    "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
     "none": ["session.tabs.terminalShellChoices"]
   }
 }

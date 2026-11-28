@@ -3,7 +3,7 @@
 // engine or window holds, so no answer reaches either. A list that cannot be resolved answers empty,
 // never the owner's. Selection moves as a paired computer's does on a server's list.
 import { z } from 'zod'
-import type { RpcMethod, RpcStreamingMethod } from '../../rpc/core'
+import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../rpc/core'
 import { isStreamingMethod } from '../../rpc/core'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
@@ -12,15 +12,42 @@ import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-p
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import { readBrowserTabAnnotations } from './browser-tab-annotations'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
+import { BrowserTabCreateParams as BrowserTabCreateSchema } from '../../../../shared/rpc-contract/browser/browser-tab-create-params'
+import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
+import { assertClientOpenableUrl } from '../client-pages/browser-client-page-opening'
 
-type OwnListHost = WeakKey & {
+type OwnListHost = Parameters<typeof getBrowserHostLeaseRegistry>[0] & {
   /** The list's rows, as this host renders client pages (`RuntimeBrowserCommands`). */
   browserOwnListTabs(list: string): Promise<BrowserTabListResult>
   notifyBrowserPageList(page: ClientPageList): void
+  createOwnListBrowserTab(
+    params: BrowserTabCreateParams,
+    caller: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime'; signal?: AbortSignal },
+    list: string
+  ): Promise<{ browserPageId: string }>
 }
+type BrowserTabCreateParams = z.infer<typeof BrowserTabCreateSchema>
 type Tab = BrowserTabListResult['tabs'][number]
 
 const Target = z.looseObject({ page: z.string().optional(), index: z.number().optional() })
+const ProfileTarget = z.looseObject({ page: z.string(), profileId: z.string() })
+const OpenUrl = z.looseObject({ url: z.string() })
+
+/** The list a page is filed into; an unresolved one opens nothing, never into the owner's. */
+function requireList(list: string | null): string {
+  if (list === null) {
+    throw new BrowserError('browser_tab_not_found', 'No tab list of yours was found here')
+  }
+  return list
+}
+
+function callerOf(context: RpcContext) {
+  return {
+    pairedDeviceId: context.pairedDeviceId,
+    clientKind: context.clientKind,
+    signal: context.signal
+  }
+}
 
 async function listed(host: OwnListHost, list: string | null): Promise<readonly Tab[]> {
   return list === null ? [] : (await host.browserOwnListTabs(list)).tabs
@@ -44,8 +71,71 @@ async function named(host: OwnListHost, list: string | null, params: unknown): P
 }
 
 const OWN_LIST_METHODS: Readonly<
-  Record<string, (host: OwnListHost, list: string | null, params: unknown) => Promise<unknown>>
+  Record<
+    string,
+    (
+      host: OwnListHost,
+      list: string | null,
+      params: unknown,
+      context: RpcContext
+    ) => Promise<unknown>
+  >
 > = {
+  'browser.tabCreate': async (host, list, params, context) =>
+    host.createOwnListBrowserTab(
+      BrowserTabCreateSchema.parse(params),
+      callerOf(context),
+      requireList(list)
+    ),
+  // Opens on their own computer, as their client-placed create does.
+  'browser.openUrl': async (host, list, params, context) => {
+    const { url } = OpenUrl.parse(params)
+    assertClientOpenableUrl(url)
+    const lease = context.pairedDeviceId
+      ? getBrowserHostLeaseRegistry(host).select(undefined, [], {
+          ofDevice: context.pairedDeviceId
+        })
+      : undefined
+    if (!lease) {
+      throw new BrowserError('browser_host_unavailable', 'This computer is not hosting pages')
+    }
+    return host.createOwnListBrowserTab(
+      {
+        url,
+        activate: true,
+        navigation: 'caller',
+        placement: { kind: 'client', browserHostClientId: lease.browserHostClientId }
+      },
+      callerOf(context),
+      requireList(list)
+    )
+  },
+  // The copy opens beside its page, in the same list: a create of its URL in the other profile.
+  'browser.tabProfileClone': async (host, list, params, context) => {
+    const { page, profileId } = ProfileTarget.parse(params)
+    await named(host, list, { page })
+    const source = getRuntimeBrowserPageRegistry(host).getPage(page)
+    if (!source) {
+      throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
+    }
+    const { browserPageId } = await host.createOwnListBrowserTab(
+      {
+        url: source.url,
+        activate: false,
+        profileId,
+        placement: { kind: 'client', browserHostClientId: source.placement.browserHostClientId }
+      },
+      callerOf(context),
+      requireList(list)
+    )
+    const tab = await named(host, list, { page: browserPageId })
+    return {
+      sourceBrowserPageId: page,
+      browserPageId,
+      profileId: tab.profileId ?? profileId,
+      profileLabel: tab.profileLabel ?? null
+    }
+  },
   'browser.tabList': async (host, list) => ({ tabs: await listed(host, list) }),
   'browser.tabCurrent': async (host, list) => ({ tab: await current(host, list) }),
   'browser.tabShow': async (host, list, params) => ({ tab: await named(host, list, params) }),
@@ -104,9 +194,9 @@ export function withOwnTabList<M extends RpcMethod | RpcStreamingMethod>(
   if (isStreamingMethod(method)) {
     return method
   }
-  const handler: RpcMethod['handler'] = (params) =>
+  const handler: RpcMethod['handler'] = (params, context) =>
     answer
-      ? answer(host, list, params)
+      ? answer(host, list, params, context)
       : Promise.reject(new BrowserError('browser_tab_not_found', 'Not in this list'))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a unary method's handler is replaced, with one of the same signature.
   return { ...method, handler } as M

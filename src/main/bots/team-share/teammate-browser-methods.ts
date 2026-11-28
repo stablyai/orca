@@ -3,10 +3,13 @@
 // never reads this. `browserTabListOf` resolves the list an `ownList` method is answered from.
 
 /** `ownList`: tab rows or indexes, answered from the caller's own list alone (empty when it cannot
- *  be resolved). `ownComputer`: their own connection, or a page on their own computer by its id,
+ *  be resolved), and the pages they open, filed into it (refused when it cannot). `ownComputer`: their own connection, or a page on their own computer by its id,
  *  as the host-window fence admits it. `refused`: never theirs. */
 export const TEAMMATE_BROWSER_METHODS = {
   ownList: [
+    'browser.tabCreate',
+    'browser.openUrl',
+    'browser.tabProfileClone',
     'browser.tabList',
     'browser.tabCurrent',
     'browser.tabSwitch',
@@ -111,7 +114,6 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.storage.session.get',
     'browser.storage.session.set',
     'browser.tabClose',
-    'browser.tabCreate',
     'browser.tabSetProfile',
     'browser.type',
     'browser.upload',
@@ -125,7 +127,6 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.fileChooserAnswer',
     'browser.identity.get',
     'browser.identity.set',
-    'browser.openUrl',
     'browser.pagePromptAnswer',
     'browser.profileClearCookies',
     'browser.profileClearDefaultCookies',
@@ -136,8 +137,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileImportFromBrowser',
     'browser.profileList',
     'browser.screencast',
-    'browser.screencast.reclaimForDesktop',
-    'browser.tabProfileClone'
+    'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>
 

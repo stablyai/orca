@@ -76,35 +76,25 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     closeListTab: (person, home, tabId) => this.closePersonSessionTab(person, home, tabId)
   })
 
-  /** A browser tab create, for the person who opens it: a teammate's in their agent's Home is stamped
-   *  as their own workspace's as its page is published, so no host list ever shows it. */
-  async createSessionBrowserTab(
+  /** A teammate's browser tab create, filed into their own list `list` (resolved once at admission,
+   *  `browserTabListOf`): stamped as its page is published, so no host list ever shows it. */
+  async createOwnListBrowserTab(
     params: Parameters<RuntimeEdgeCommandSurface['browserTabCreate']>[0],
     caller: Parameters<RuntimeEdgeCommandSurface['browserTabCreate']>[1],
-    options: { person: TabPerson }
+    list: string
   ): Promise<{ browserPageId: string }> {
-    const { person } = options
-    const worktreeId =
-      person === 'owner' || !params.worktree
-        ? null
-        : (this.getExplicitSessionWorktreeIdSelector(params.worktree) ??
-          (await this.resolveWorkspaceSelector(params.worktree).then(
-            (workspace) => workspace.id,
-            () => null
-          )))
-    const list = worktreeId ? this.personTabListOf(person, worktreeId) : null
-    const { holder } = holderOfTabList(list ?? '')
-    if (!list || !holder) {
-      return this.browserTabCreate(params, caller)
+    const { home, holder: listHolder } = holderOfTabList(list)
+    if (!listHolder) {
+      throw new Error('teammate_tab_list_required')
     }
     const browserPageId = params.page ?? randomUUID()
-    const created = await this.heldTerminals.whileStarting(browserPageId, holder, () =>
-      this.browserTabCreate({ ...params, page: browserPageId }, caller)
+    const created = await this.heldTerminals.whileStarting(browserPageId, listHolder, () =>
+      this.browserTabCreate({ ...params, worktree: `id:${home}`, page: browserPageId }, caller)
     )
     if (params.activate !== false) {
       // Their device shows what it opened; no other list's pick moves.
-      await this.activateMobileSessionTab(`id:${worktreeId}`, browserPageId, undefined, {
-        person: options.person,
+      await this.activateMobileSessionTab(`id:${home}`, browserPageId, undefined, {
+        person: listHolder,
         navigation: 'caller',
         clientNavigationId: caller?.pairedDeviceId,
         notifyClients: true

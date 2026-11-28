@@ -7,7 +7,15 @@ import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { rig, settleTeammateRig } from './teammate-tabs.test-support'
+import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
+import { RuntimeBrowserCommandTargets } from '../../runtime/browser/commands/browser-command-targets'
+import { getBrowserHostLeaseRegistry } from '../../runtime/browser-host/leases/browser-host-lease-registry-instance'
+import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
+
+const personWorkspaceKeyOf = (r: { workspace: string }) =>
+  personWorkspaceKey({ folderWorkspaceId: r.workspace.slice('folder:'.length), ...TEAMMATE })
 import {
   hostPagesOnTheCallersComputer,
   openPage,
@@ -244,5 +252,133 @@ describe('a teammate’s tab commands never reach the owner’s tabs', () => {
     expect(current).toBe('browser_no_tab')
     vi.restoreAllMocks()
     expect(await owners()).toBe(before)
+  })
+})
+
+// A teammate's browser runs on their own computer: what they open, copy or end is theirs alone, filed
+// into their own list, on every host. The owner's pages, selection and live state never move.
+describe('a teammate’s pages on their own computer', () => {
+  async function homeWithOwnersPage(serve: () => void = servePagesHeadless) {
+    serve()
+    const r = await rig()
+    hostPagesOnTheCallersComputer(r)
+    const ownersPage = await openPage(r, 'owner-desk')
+    await chatTabCommandsSettled()
+    const pages = getRuntimeBrowserPageRegistry(r.runtime)
+    const worktree = `id:${r.workspace}`
+    const owners = async () =>
+      JSON.stringify([
+        pages.pagesOf(r.workspace).map((page) => [page.browserPageId, page.active]),
+        pages
+          .everyPage()
+          .filter((page) => page.active)
+          .map((page) => page.browserPageId),
+        await ownersSide(r)
+      ])
+    const before = await owners()
+    const call = (deviceId: string, method: string, params: object) =>
+      r.call(deviceId, method, params).then(
+        (result) => JSON.stringify(result),
+        (error: unknown) => String(error).match(/"code":"(\w+)"/)?.[1] ?? String(error)
+      )
+    const own = () =>
+      pages
+        .everyPage()
+        .filter((page) => page.pairedDeviceId === 'mate-desk')
+        .map((page) => page.browserPageId)
+    expect(pages.pagesOf(r.workspace).map((page) => page.browserPageId)).toEqual([ownersPage])
+    return { r, pages, worktree, owners, before, call, own }
+  }
+
+  it('lists, shows and switches their own pages on a desktop host, never by a page operation', async () => {
+    const { r, worktree, call, owners, before, own } = await homeWithOwnersPage(() =>
+      setRuntimeBrowserCommandsFactory((host) => new RuntimeBrowserCommands(host), {
+        clientHosting: true
+      })
+    )
+    const operations = vi.spyOn(RuntimeBrowserCommandTargets.prototype, 'withPageOperation')
+    await openPage(r, 'mate-desk')
+    const [matesPage] = own()
+    expect(await call('mate-desk', 'browser.tabList', { worktree })).toContain(matesPage)
+    expect(await call('mate-desk', 'browser.tabShow', { page: matesPage })).toContain(matesPage)
+    expect(await call('mate-desk', 'browser.tabSwitch', { worktree, index: 0 })).toContain(
+      matesPage
+    )
+    expect(await call('mate-desk', 'browser.tabCurrent', { worktree })).toContain(matesPage)
+    expect(operations).not.toHaveBeenCalled()
+    expect(await owners()).toBe(before)
+  })
+
+  it('opens nothing, never into the owner’s list, when their list cannot be found', async () => {
+    const { r, worktree, call, owners, before, own } = await homeWithOwnersPage()
+    vi.spyOn(r.runtime['store']!, 'getBots').mockReturnValue([])
+    const opened = await call('mate-desk', 'browser.tabCreate', {
+      worktree,
+      url: 'about:blank',
+      activate: true,
+      placement: { kind: 'client', browserHostClientId: 'mate-desk-host' }
+    })
+    expect(opened).toBe('browser_tab_not_found')
+    expect(own()).toEqual([])
+    vi.restoreAllMocks()
+    expect(await owners()).toBe(before)
+  })
+
+  it('opens a link on their own computer, into their own list', async () => {
+    const { r, pages, worktree, call, owners, before, own } = await homeWithOwnersPage()
+    r.stream('mate-desk', 'browser.clientHost.attach', {
+      authorityRuntimeId: r.runtime.getRuntimeId(),
+      browserHostClientId: 'mate-desk-host',
+      hostCapabilities: [BROWSER_HOST_WEBVIEW_CAPABILITY],
+      pageCommandProtocolVersion: 1,
+      pageInventoryProtocolVersion: 1,
+      pageInventory: [],
+      pageReconciliationProtocolVersion: 1
+    })
+    await vi.waitFor(() =>
+      expect(
+        getBrowserHostLeaseRegistry(r.runtime).select(undefined, [], { ofDevice: 'mate-desk' })
+      ).toBeDefined()
+    )
+    const opened = await call('mate-desk', 'browser.openUrl', {
+      url: 'https://example.com/',
+      worktree
+    })
+    expect(own()).toHaveLength(1)
+    expect(opened).toContain(own()[0])
+    expect(pages.getPage(own()[0]!)).toMatchObject({
+      workspaceId: personWorkspaceKeyOf(r),
+      placement: { browserHostClientId: 'mate-desk-host' }
+    })
+    expect(await owners()).toBe(before)
+  })
+
+  it('copies their own page into another profile beside it, in their own list', async () => {
+    const { r, pages, call, owners, before, own } = await homeWithOwnersPage()
+    await openPage(r, 'mate-desk')
+    const [source] = own()
+    const cloned = JSON.parse(
+      await call('mate-desk', 'browser.tabProfileClone', { page: source, profileId: 'default' })
+    )
+    expect(cloned).toMatchObject({ sourceBrowserPageId: source, profileId: 'default' })
+    expect(own()).toEqual([source, cloned.browserPageId])
+    expect(pages.getPage(cloned.browserPageId)?.workspaceId).toBe(personWorkspaceKeyOf(r))
+    expect(await owners()).toBe(before)
+  })
+
+  it('ends only their own subscriptions, never the owner’s live ones', async () => {
+    const { r, call } = await homeWithOwnersPage()
+    let ended = false
+    r.runtime.registerSubscriptionCleanup(
+      'browser-client-host:owner-desk-host',
+      () => {
+        ended = true
+      },
+      'socket-owner-desk'
+    )
+    await call('mate-desk', 'browser.screencast.unsubscribe', {
+      subscriptionId: 'browser-client-host:owner-desk-host'
+    })
+    expect(ended).toBe(false)
   })
 })
