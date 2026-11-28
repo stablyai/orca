@@ -1,3 +1,4 @@
+import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -149,6 +150,9 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
         ORCA_LAYOUT_OWNER_IS_MAIN
           ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
           : null
+      )
+      runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
+        readBrowserTabLiveRowFields(browserManager, tabId, pageId)
       )
       browserManager.setOffscreenTabOpener(async (request) => {
         const { openOffscreenBrowserPageLink } =

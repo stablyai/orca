@@ -17,8 +17,16 @@ import {
 import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
+
+type BrowserTabLiveRowReader = (
+  browserTabId: string,
+  shownPageId: string | null
+) => BrowserTabLiveRowFields
+
+const NO_LIVE_PAGE: BrowserTabLiveRowFields = { faviconUrl: null, certificateFailure: null }
 
 const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } as const
 
@@ -65,6 +73,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
     this.mainSurfaces().refreshOwnedRows(only)
+  }
+
+  private readBrowserTabLiveRow: BrowserTabLiveRowReader = () => NO_LIVE_PAGE
+
+  /** The browser host's reader of a tab's live row fields (its pages' guests). */
+  setBrowserTabLiveRowReader(reader: BrowserTabLiveRowReader): void {
+    this.readBrowserTabLiveRow = reader
   }
 
   /** A window page's live row fields changed: main's rows of its workspace take them. */
@@ -143,11 +158,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
-      livePage: (row) =>
-        this.agentBrowserBridge?.getTabLiveRowFields(row.browserWorkspaceId, row.browserPageId) ?? {
-          faviconUrl: null,
-          certificateFailure: null
-        }
+      livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
     })
     return mainTerminalSurfaces(this, host)
   }
