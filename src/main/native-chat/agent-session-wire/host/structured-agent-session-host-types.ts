@@ -30,6 +30,7 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderSwitchBoundary } from '../../../../shared/agent-session/lifecycle/records/agent-session-provider-selection'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
@@ -260,6 +261,19 @@ export type StructuredAgentSessionHostDeps = {
   botHomeDefault?: (botId: string, sessionId: string, workspaceId?: string) => string | undefined
   /** True for a room operation reserved before broadening consent, admitted to native chat afterward. */
   isPreConsentOperation?: (sessionId: string, clientMessageId: string) => boolean
+  /** Durable mailbox and room-store sequence frontier captured synchronously at broadening consent. */
+  readConsentAdmissionFrontier?: (
+    sessionId: string
+  ) => Pick<AgentSessionProviderSwitchBoundary, 'mailSequence' | 'groupMessageSequence'> | undefined
+  /** Earliest durable mailbox or room-store sequence for a send's original mail or room post. */
+  readOperationAdmissionPosition?: (input: {
+    sessionId: string
+    clientMessageId: string
+    queuedMessageId?: string
+    from?: AgentMessageSource
+  }) =>
+    | Pick<AgentSessionProviderSwitchBoundary, 'mailSequence' | 'groupMessageSequence'>
+    | undefined
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */
   launchTools?: {

@@ -23,6 +23,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveProviderSwitchAccount?: StructuredAgentSessionHostDeps['resolveProviderSwitchAccount']
   botHomeDefault?: StructuredAgentSessionHostDeps['botHomeDefault']
   isPreConsentOperation?: StructuredAgentSessionHostDeps['isPreConsentOperation']
+  readConsentAdmissionFrontier?: StructuredAgentSessionHostDeps['readConsentAdmissionFrontier']
+  readOperationAdmissionPosition?: StructuredAgentSessionHostDeps['readOperationAdmissionPosition']
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
   legacySessionTabIds?: readonly string[]

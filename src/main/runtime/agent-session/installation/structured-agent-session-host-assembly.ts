@@ -113,6 +113,12 @@ export async function installOnJournal(
       !deps.readOnlySession?.(sessionId) || lookAroundSupported(agent),
     ...(deps.botHomeDefault ? { botHomeDefault: deps.botHomeDefault } : {}),
     ...(deps.isPreConsentOperation ? { isPreConsentOperation: deps.isPreConsentOperation } : {}),
+    ...(deps.readConsentAdmissionFrontier
+      ? { readConsentAdmissionFrontier: deps.readConsentAdmissionFrontier }
+      : {}),
+    ...(deps.readOperationAdmissionPosition
+      ? { readOperationAdmissionPosition: deps.readOperationAdmissionPosition }
+      : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})

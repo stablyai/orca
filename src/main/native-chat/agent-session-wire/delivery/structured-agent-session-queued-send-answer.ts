@@ -89,7 +89,10 @@ async function submissionAnswer(
       return {
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
-        recovered: at !== undefined && (accepted > at || cleared > at)
+        recovered:
+          submission.rejection?.kind !== 'providerSwitchQueuedPermission' &&
+          at !== undefined &&
+          (accepted > at || cleared > at)
       }
     }
     case 'unknown':

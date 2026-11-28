@@ -1,5 +1,6 @@
 import { AGENT_CHAT_PERMISSION_MODES } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  admittedBeforeProviderSwitchBoundary,
   botProviderSelectionWithoutConsent,
   providerSwitchPermission
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-provider-selection'
@@ -12,11 +13,11 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
 import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 
 import {
+  appendProviderHandoff,
   providerSwitchHostRunId,
   providerSwitchSourcePermission,
   type ProviderSelectionHost
@@ -105,13 +106,24 @@ export async function prepareStructuredChatProviderSwitch(
     next.queuedMessageId && (activeBoundary || selection?.consent)
       ? await session.journal.queuedMessages.get(next.queuedMessageId)
       : undefined
-  const body = selection
-    ? await session.journal.reads.itemBody(agentJournalSubmissionKey(next.clientMessageId))
-    : undefined
+  const body =
+    selection || activeBoundary
+      ? await session.journal.reads.itemBody(agentJournalSubmissionKey(next.clientMessageId))
+      : undefined
+  const admissionPosition =
+    activeBoundary || selection?.consent
+      ? deps.readOperationAdmissionPosition?.({
+          sessionId,
+          clientMessageId: next.clientMessageId,
+          ...(next.queuedMessageId ? { queuedMessageId: next.queuedMessageId } : {}),
+          ...(body?.kind === 'message' && body.from ? { from: body.from } : {})
+        })
+      : undefined
   const allowsSwitch = body?.kind === 'message' && !body.command
   if (
     activeBoundary &&
     (preConsent ||
+      admittedBeforeProviderSwitchBoundary(admissionPosition, activeBoundary) ||
       (next.queuedMessageId &&
         queuedBeforeConsent(
           queued?.queuedAt,
@@ -165,7 +177,11 @@ export async function prepareStructuredChatProviderSwitch(
         selection.agent
       )
     }
-    if (preConsent || (next.submittedSequence ?? 0) <= consent.queueThrough.sequence) {
+    if (
+      preConsent ||
+      admittedBeforeProviderSwitchBoundary(admissionPosition, consent.queueThrough) ||
+      (next.submittedSequence ?? 0) <= consent.queueThrough.sequence
+    ) {
       return 'none'
     }
     if (
@@ -271,29 +287,6 @@ export async function recordProviderHandoff(
     record.provider,
     fence,
     failed
-  )
-}
-
-async function appendProviderHandoff(
-  session: StructuredAgentSessionHostSession,
-  clientMessageId: string,
-  source: string,
-  target: string,
-  fence: number,
-  failure: boolean | string
-): Promise<void> {
-  const from = tuiAgentDisplayName(source) ?? source
-  const to = tuiAgentDisplayName(target) ?? target
-  const retry = failure === true ? 'Retry sends to the agent shown in the composer.' : failure
-  await session.journal.appendItem(
-    { provider: 'orca', clientMessageId: `context-handoff:${clientMessageId}` },
-    {
-      kind: 'status',
-      presentation: 'context-handoff',
-      text: `Context handoff · ${from} → ${to}${typeof retry === 'string' ? ` · ${retry}` : ''}`,
-      ...(failure ? { tone: 'error' } : {})
-    },
-    { fence, turnScope: { kind: 'thread' } }
   )
 }
 

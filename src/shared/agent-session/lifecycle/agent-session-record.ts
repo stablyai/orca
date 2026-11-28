@@ -1,12 +1,12 @@
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import type { AgentSessionRewindRecord } from './rewind/agent-session-rewind'
-import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type {
   AgentSessionProviderSelection,
   AgentSessionProviderSwitch,
+  AgentSessionProviderSwitchBoundary,
   DeferredProviderContext
 } from './records/agent-session-provider-selection'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
@@ -97,7 +97,7 @@ export type AgentSessionRecord = {
   providerHandleChain: AgentSessionProviderHandleLink[]
   selectedProvider?: AgentSessionProviderSelection
   providerSwitch?: AgentSessionProviderSwitch
-  providerSwitchQueueBoundary?: AgentJournalCursor
+  providerSwitchQueueBoundary?: AgentSessionProviderSwitchBoundary
   deferredProviderContext?: DeferredProviderContext
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome

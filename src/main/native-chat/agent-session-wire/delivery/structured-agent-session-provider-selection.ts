@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   providerSwitchPermission,
+  type AgentSessionProviderSwitchBoundary,
   type AgentSessionSelectProviderParams,
   type AgentSessionSelectProviderResult
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-provider-selection'
@@ -19,6 +20,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
 import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 
 // A crash before the handoff must leave the next send subject to a fresh confirmation.
 const providerSwitchRunIds = new WeakMap<StructuredAgentSessionHostDeps, string>()
@@ -117,6 +119,17 @@ export async function selectStructuredChatProvider(
       ) {
         return { status: 'consent-required', from: record.provider, fromPermission }
       }
+      const admissionFrontier = deps.readConsentAdmissionFrontier?.(sessionId)
+      const queueThrough: AgentSessionProviderSwitchBoundary = {
+        ...session.journal.physicalCursor(),
+        sequence: cursor.sequence,
+        ...(admissionFrontier?.mailSequence !== undefined
+          ? { mailSequence: admissionFrontier.mailSequence }
+          : {}),
+        ...(admissionFrontier?.groupMessageSequence !== undefined
+          ? { groupMessageSequence: admissionFrontier.groupMessageSequence }
+          : {})
+      }
       await deps.store.updateRecord(sessionId, {
         kind: 'select-provider',
         selection: {
@@ -126,7 +139,7 @@ export async function selectStructuredChatProvider(
             fromPermission,
             hostRunId: providerSwitchHostRunId(deps),
             through: cursor,
-            queueThrough: { ...session.journal.physicalCursor(), sequence: cursor.sequence }
+            queueThrough
           }
         },
         now: host.now()
@@ -136,4 +149,27 @@ export async function selectStructuredChatProvider(
   }
   await deps.store.updateRecord(sessionId, { kind: 'select-provider', selection, now: host.now() })
   return { status: 'selected' }
+}
+
+export async function appendProviderHandoff(
+  session: StructuredAgentSessionHostSession,
+  clientMessageId: string,
+  source: string,
+  target: string,
+  fence: number,
+  failure: boolean | string
+): Promise<void> {
+  const from = tuiAgentDisplayName(source) ?? source
+  const to = tuiAgentDisplayName(target) ?? target
+  const retry = failure === true ? 'Retry sends to the agent shown in the composer.' : failure
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: `context-handoff:${clientMessageId}` },
+    {
+      kind: 'status',
+      presentation: 'context-handoff',
+      text: `Context handoff · ${from} → ${to}${typeof retry === 'string' ? ` · ${retry}` : ''}`,
+      ...(failure ? { tone: 'error' } : {})
+    },
+    { fence, turnScope: { kind: 'thread' } }
+  )
 }

@@ -32,6 +32,7 @@ import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 import { isBotGroupPreConsentOperation } from '../bots/bot-group-runtime'
+import { providerSwitchFrontierDeps } from './orchestration/mailbox/structured-mail/provider-switch-mail-frontier'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -268,6 +269,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       isPreConsentOperation: (sessionId: string, messageId: string) =>
         isBotGroupPreConsentOperation(this, sessionId, messageId),
+      ...providerSwitchFrontierDeps(() => this.getExistingOrchestrationDb()),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message)
     }
   }

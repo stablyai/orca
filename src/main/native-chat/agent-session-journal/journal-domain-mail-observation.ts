@@ -81,6 +81,7 @@ export function readJournalDomainMailObservation(
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
         recovered:
+          submission.rejection?.kind !== 'providerSwitchQueuedPermission' &&
           at !== undefined &&
           ((accepted.kind === 'latest-accepted-handover' && accepted.sequence > at) ||
             readJournalDomainQueueHead(scope.db, scope).clearedThrough > at)

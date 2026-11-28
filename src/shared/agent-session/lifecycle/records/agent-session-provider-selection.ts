@@ -8,6 +8,28 @@ import {
 } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 
+/** Durable admission cut captured at broadening consent across the journal, mailbox and room store. */
+export type AgentSessionProviderSwitchBoundary = AgentJournalCursor & {
+  mailSequence?: number
+  groupMessageSequence?: number
+}
+
+export function admittedBeforeProviderSwitchBoundary(
+  position:
+    | Pick<AgentSessionProviderSwitchBoundary, 'mailSequence' | 'groupMessageSequence'>
+    | undefined,
+  boundary: AgentSessionProviderSwitchBoundary
+): boolean {
+  return (
+    (position?.mailSequence !== undefined &&
+      boundary.mailSequence !== undefined &&
+      position.mailSequence <= boundary.mailSequence) ||
+    (position?.groupMessageSequence !== undefined &&
+      boundary.groupMessageSequence !== undefined &&
+      position.groupMessageSequence <= boundary.groupMessageSequence)
+  )
+}
+
 export type AgentSessionProviderSelection = {
   agent: string
   options?: Record<string, string>
@@ -18,7 +40,7 @@ export type AgentSessionProviderSelection = {
     fromPermission: AgentChatPermissionChoice
     hostRunId?: string
     through: AgentJournalCursor
-    queueThrough?: AgentJournalCursor
+    queueThrough?: AgentSessionProviderSwitchBoundary
   }
 }
 
@@ -80,7 +102,7 @@ export type AgentSessionProviderSwitch = {
   from: AgentSessionProviderSetup
   fromLinkId?: string
   through: AgentJournalCursor
-  queueBoundary?: AgentJournalCursor
+  queueBoundary?: AgentSessionProviderSwitchBoundary
   retryHome?: AgentSessionProviderSelection
 }
 

@@ -144,7 +144,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionProviderSelection(record.selectedProvider)) &&
     (record.providerSwitch === undefined || isAgentSessionProviderSwitch(record.providerSwitch)) &&
     (record.providerSwitchQueueBoundary === undefined ||
-      isProviderSwitchCursor(record.providerSwitchQueueBoundary)) &&
+      isProviderSwitchBoundary(record.providerSwitchQueueBoundary)) &&
     (record.deferredProviderContext === undefined ||
       isDeferredProviderContext(record.deferredProviderContext)) &&
     (!head ||
@@ -175,7 +175,7 @@ function isAgentSessionProviderSelection(value: unknown): value is AgentSessionP
         isStructuredAgentId(consent.from) &&
         isAgentChatPermissionChoice(consent.fromPermission) &&
         (consent.hostRunId === undefined || typeof consent.hostRunId === 'string') &&
-        (consent.queueThrough === undefined || isProviderSwitchCursor(consent.queueThrough)) &&
+        (consent.queueThrough === undefined || isProviderSwitchBoundary(consent.queueThrough)) &&
         isProviderSwitchCursor(consent.through)))
   )
 }
@@ -185,6 +185,16 @@ function isProviderSwitchCursor(value: unknown): boolean {
     isStoredRecordObject(value) &&
     typeof value.epoch === 'string' &&
     isNonNegativeSafeInteger(value.sequence)
+  )
+}
+
+function isProviderSwitchBoundary(value: unknown): boolean {
+  return (
+    isProviderSwitchCursor(value) &&
+    isStoredRecordObject(value) &&
+    (value.mailSequence === undefined || isNonNegativeSafeInteger(value.mailSequence)) &&
+    (value.groupMessageSequence === undefined ||
+      isNonNegativeSafeInteger(value.groupMessageSequence))
   )
 }
 
@@ -198,7 +208,7 @@ function isAgentSessionProviderSwitch(value: unknown): value is AgentSessionProv
     typeof value.hostRunId === 'string' &&
     (value.fromLinkId === undefined || typeof value.fromLinkId === 'string') &&
     (value.retryHome === undefined || isAgentSessionProviderSelection(value.retryHome)) &&
-    (value.queueBoundary === undefined || isProviderSwitchCursor(value.queueBoundary)) &&
+    (value.queueBoundary === undefined || isProviderSwitchBoundary(value.queueBoundary)) &&
     isProviderSwitchCursor(value.through) &&
     isStoredRecordObject(from) &&
     isStructuredAgentId(from.provider) &&
