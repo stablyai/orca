@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { NativeChatThreadGoalBanner } from '../../../session/goals/NativeChatThreadGoalBanner'
 import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
@@ -103,8 +103,13 @@ export const goal = (
   />
 )
 
-export function FindBar() {
-  const rootRef = useRef<HTMLDivElement>(null)
+export function FindBar({
+  rootRef: externalRootRef
+}: {
+  rootRef?: RefObject<HTMLDivElement | null>
+} = {}) {
+  const fallbackRootRef = useRef<HTMLDivElement>(null)
+  const rootRef = externalRootRef ?? fallbackRootRef
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   return (
