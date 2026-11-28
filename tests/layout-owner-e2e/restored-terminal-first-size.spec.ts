@@ -84,6 +84,7 @@ test('a restored terminal starts at its last known size before a window attaches
 
     // 2. Warm: main restarts alone; the program keeps running and nothing resizes it before the window.
     const linesAtQuit = readSizes(programLog).length
+    let beforeWindow: string[] = []
     const warm = await session.launch({
       beforeFirstWindow: async () => {
         await expect
@@ -92,13 +93,14 @@ test('a restored terminal starts at its last known size before a window attaches
             message: 'The program stopped across the restart'
           })
           .toBeGreaterThan(linesAtQuit + 5)
+        beforeWindow = readSizes(programLog)
+          .filter((line) => line.paneKey === programPane)
+          .map((line) => line.size)
       }
     })
     app = warm.app
-    await waitForSessionReady(warm.page)
-    await waitForPaneCount(warm.page, 2, 30_000)
-    const warmSizes = readSizes(programLog).filter((line) => line.paneKey === programPane)
-    expect(new Set(warmSizes.map((line) => line.size))).toEqual(new Set([shown]))
+    // Only what the program saw before a window: the window may refit the pane once it draws.
+    expect(new Set(beforeWindow)).toEqual(new Set([shown]))
     await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: session.userDataDir })
     app = undefined
 
