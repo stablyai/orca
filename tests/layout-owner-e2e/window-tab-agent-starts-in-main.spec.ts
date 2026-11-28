@@ -11,6 +11,11 @@ import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 const STUB_DIR = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-stub-agent')
 const DRAFT = 'DRAFT_FROM_WINDOW_TAB'
 
+declare global {
+  // Main-process record of the window's refused fresh spawns, read back by the test.
+  var __windowSpawnTabs: string[] | undefined
+}
+
 type Launch = { pane: string; cols: number; rows: number }
 type Resize = { pane: string; resize: [number, number] }
 
@@ -58,7 +63,7 @@ async function refuseWindowSpawns(app: ElectronApplication): Promise<void> {
       ._invokeHandlers
     const attachOrSpawn = handlers.get('pty:spawn')!
     const seen: string[] = []
-    Object.assign(globalThis, { __windowSpawnTabs: seen })
+    globalThis.__windowSpawnTabs = seen
     ipcMain.removeHandler('pty:spawn')
     ipcMain.handle('pty:spawn', (event, args: { tabId?: string; sessionId?: string }) => {
       // An attach names the terminal main already started; only a fresh spawn starts one.
@@ -72,10 +77,7 @@ async function refuseWindowSpawns(app: ElectronApplication): Promise<void> {
 }
 
 async function windowSpawnTabs(app: ElectronApplication): Promise<string[]> {
-  return app.evaluate(() => {
-    const seen: unknown = Reflect.get(globalThis, '__windowSpawnTabs')
-    return Array.isArray(seen) ? seen.map(String) : []
-  })
+  return app.evaluate(() => globalThis.__windowSpawnTabs ?? [])
 }
 
 async function paneBinding(
