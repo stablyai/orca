@@ -1,8 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import { closeAndReply, closeBrowserTabWithReply } from './browser-tab-close-with-reply'
-import { replyOnceInLayout } from './browser-tab-create-reply'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
+import {
+  browserCreatePageNaming,
+  closeAndReply,
+  replyOnceInLayout
+} from './browser-tab-layout-replies'
 import { useAppStore } from '../../../store/index'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
@@ -124,15 +126,12 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           : undefined
 
-        // A paired desktop drew the tab under its page id; any other caller's is minted here.
-        const createdPageId =
-          data.browserPageId ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? createBrowserUuid() : undefined)
+        const naming = browserCreatePageNaming(data.browserPageId)
         // Foreground explicit user opens; agent/automation/paired-device background opens stay in the browser group without moving this host’s view.
         const workspace = store.createBrowserTab(worktreeId, data.url, {
           title: data.url,
-          browserPageId: createdPageId,
-          // Named by its page in main too, so this answer can wait for main to hold that tab.
-          ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { namedByPage: true } : {}),
+          browserPageId: naming.browserPageId,
+          ...(naming.namedByPage ? { namedByPage: true } : {}),
           ...(data.split && !browserPaneGroupId
             ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
             : {
@@ -153,7 +152,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
         // A layout-owner build draws the page once main's frame lands: answer the id it was opened under.
         const browserPageId =
-          createdPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
+          naming.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
         acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
         replyOnceInLayout(data.requestId, workspace.id, browserPageId)
       } catch (err) {
@@ -276,7 +275,12 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               )
               return
             }
-            closeAndReply(data.requestId, workspaceId, pages.length > 1 ? tabToClose : undefined)
+            closeAndReply(
+              useAppStore.getState(),
+              data.requestId,
+              workspaceId,
+              pages.length > 1 ? tabToClose : undefined
+            )
             return
           }
         }
@@ -296,7 +300,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           replyBrowserTabNotFound(explicitTargetId)
           return
         }
-        closeAndReply(data.requestId, tabToClose)
+        closeAndReply(useAppStore.getState(), data.requestId, tabToClose)
       } catch (err) {
         window.api.ui.replyTabClose({
           requestId: data.requestId,
