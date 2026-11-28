@@ -46,7 +46,8 @@ import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import {
   MobileBotItemCommentBoxRow,
-  MobileBotItemCommentBoxSlot
+  MobileBotItemCommentBoxSlot,
+  useCommentBoxRowExpansion
 } from './MobileBotItemCommentBoxRow'
 import { useBotDraftImages } from '../use-bot-draft-images'
 import {
@@ -195,15 +196,14 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
-  const [focused, setFocused] = useState(false)
-  // As chat's composer: idle and empty it is one line; focus, words, photos or dictation open it out.
-  const open =
-    focused ||
-    text !== '' ||
+  const { open, onFieldHeight: handleFieldHeight } = useCommentBoxRowExpansion(
+    key,
+    text,
     photos.images.length > 0 ||
-    micActive ||
-    mic?.micStarting === true ||
-    mic?.micProcessing === true
+      micActive ||
+      mic?.micStarting === true ||
+      mic?.micProcessing === true
+  )
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
     online &&
@@ -293,6 +293,7 @@ export function MobileBotItemCommentBox({
       ) : null}
       <MobileBotItemCommentBoxRow
         open={open}
+        onFieldHeight={handleFieldHeight}
         field={
           <MobileNativeChatComposerField
             ref={input}
@@ -301,11 +302,7 @@ export function MobileBotItemCommentBox({
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
             onChangeText={menu.onFieldChange}
-            onFocus={() => {
-              setFocused(true)
-              focusMobileNativeChatTextDestination(scope)
-            }}
-            onBlur={() => setFocused(false)}
+            onFocus={() => focusMobileNativeChatTextDestination(scope)}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
             onSelectionChange={(event) => {
@@ -408,7 +405,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pill: {
     minHeight: PILL_HEIGHT,
     paddingVertical: PILL_INSET,
-    borderRadius: radii.pill
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill
   },
   card: {
     paddingTop: spacing.sm,
