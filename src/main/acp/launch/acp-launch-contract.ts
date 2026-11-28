@@ -68,8 +68,8 @@ export type AcpLaunchSpec = {
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): string[]
   dialect: AcpDialect
-  /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
-  clientInfo?: Implementation
+  /** Resolves a client identity when connecting to the agent. */
+  clientInfo?(): Implementation
   loginCommand: readonly string[]
   /** Selects authentication from the execution host's resolved launch inputs. */
   authMethod?(input: {
