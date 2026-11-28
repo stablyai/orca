@@ -14,6 +14,7 @@ import type {
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import { isPowerShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 import { repaintAfterScrollbackClear } from './session-repaint-nudge'
@@ -128,7 +129,10 @@ export class SessionOutputPlane {
     this.emulator.clearScrollback()
     this.record({ kind: 'clear' })
     subprocess.clear?.()
-    const onEmptyPowerShellPrompt = this.isCursorOnEmptyPromptLine()
+    // Must track whether the Ctrl+L nudge actually fires: it also requires a PowerShell foreground
+    // process, so the bare empty-prompt line would suppress the repaint for a non-PowerShell program.
+    const onEmptyPowerShellPrompt =
+      isPowerShellProcess(subprocess.getForegroundProcess()) && this.isCursorOnEmptyPromptLine()
     nudgePowerShellPromptRepaint({
       subprocess,
       isGatingWrites,
