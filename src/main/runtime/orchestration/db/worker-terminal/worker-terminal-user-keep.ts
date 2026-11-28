@@ -19,12 +19,6 @@ import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/
 
 type PaneResource = { id: string; owner_dispatch_id: string; pane_key: string }
 
-export function workerTerminalLeafResourcesSql(matchSql: string): string {
-  return `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-    WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
-    ORDER BY updated_at DESC`
-}
-
 // Exact pane key first; a reminted tab id still names the same leaf.
 function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): PaneResource[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this projection selects exactly the three columns the row type names.
@@ -39,7 +33,11 @@ function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): 
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this projection selects exactly the three columns the row type names.
   const candidates = db.db
-    .prepare(workerTerminalLeafResourcesSql(matchSql))
+    .prepare(
+      `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
+        WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
+        ORDER BY updated_at DESC`
+    )
     .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
   return candidates.filter((candidate) => isEquivalentPaneKey(candidate.pane_key, paneKey))
 }

@@ -209,7 +209,7 @@ export function workerTerminalResourceHasIdentityConflict(
   )
 }
 
-export const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT * FROM worker_terminal_resources
+const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT * FROM worker_terminal_resources
   WHERE process_incarnation >= ? AND process_incarnation < ? ORDER BY updated_at DESC`
 
 function incarnationPrefixUpperBound(prefix: string): string | null {
@@ -251,7 +251,7 @@ export function listWorkerTerminalResourcesByIncarnationPrefix(
       `SELECT * FROM worker_terminal_resources
         WHERE substr(process_incarnation, 1, ?) = ? ORDER BY updated_at DESC`
     )
-    .all(prefix.length, prefix) as WorkerTerminalResourceRow[]
+    .all([...prefix].length, prefix) as WorkerTerminalResourceRow[]
 }
 
 const IDENTITY_COHORT_SQL =
