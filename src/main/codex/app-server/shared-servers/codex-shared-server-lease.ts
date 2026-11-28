@@ -206,10 +206,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
-    if (this.state === 'ended' || this.shedding) {
+    // Handed off: its daemon replays what follows (acks are held), so it keeps nothing and never
+    // sheds, which would stop the work it handed on.
+    if (this.state === 'ended' || this.shedding || this.handedOff) {
       return
     }
-    if (this.paused || this.handedOff || this.queue.pending > 0) {
+    if (this.paused || this.queue.pending > 0) {
       if (this.queue.push(frame) > CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES) {
         this.shed()
       }

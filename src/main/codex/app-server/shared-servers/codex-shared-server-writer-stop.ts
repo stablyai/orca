@@ -71,13 +71,17 @@ export async function stopCodexLeaseWriter(
   // Unlisted, the close stays unproven: the chat keeps routing its threads and the server runs on.
   const seeded =
     kept !== null && (await seedRunningCodexTurns(reads, kept, turns, requestTimeoutMs))
-  // A read that failed may fail again: a retry waits for a change, or a slow timer.
-  lease.readsFailed = !seeded
   // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
     requestTimeoutMs
   )
+  // A restored chat's resume that answered during the wait may hold a turn no frame showed.
+  const abandonedSeeded =
+    !lease.restored ||
+    (await seedRunningCodexTurns(reads, lease.abandonedThreads, turns, requestTimeoutMs))
+  // A read that failed may fail again: a retry waits for a change, or a slow timer.
+  lease.readsFailed = !seeded || !abandonedSeeded
   // Shared with earlier attempts, so a retry never interrupts the same turn twice.
   const interrupted = lease.interruptedTurns
   for (let pass = 0; pass < 2; pass += 1) {
@@ -107,6 +111,7 @@ export async function stopCodexLeaseWriter(
   const threads = [...lease.threads, ...lease.abandonedThreads]
   return (
     seeded &&
+    abandonedSeeded &&
     lease.pendingOpens.size === 0 &&
     !turns.anyStartPending(threads) &&
     threads.every((threadId) => turns.runningOn(threadId) === undefined)

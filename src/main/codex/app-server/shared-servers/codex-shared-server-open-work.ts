@@ -92,6 +92,12 @@ export async function readCodexSharedOpenWork(reads: Reads): Promise<CodexShared
             throw error
           })
     )
+    // A helper spawned during the reads came from a turn read as active, unless that turn ended
+    // first; then it is loaded by now. Any thread new since the first listing makes this unknown.
+    const after = await listCodexLoadedThreads(reads)
+    if ([...after].some((threadId) => !loaded.includes(threadId))) {
+      return null
+    }
     const turn: string[][] = []
     const command: string[][] = []
     for (const result of read) {
