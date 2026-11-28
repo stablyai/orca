@@ -128,7 +128,7 @@ The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestra
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
 the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
-${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task. Your agent's own subagent settings apply; start no helper workers (\`${cli} orchestration worker-start\`) unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
