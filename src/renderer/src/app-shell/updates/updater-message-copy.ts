@@ -104,6 +104,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.linuxPackageExternallyManaged',
       UPDATER_FAILURE_COPY.linuxPackageExternallyManaged
     ),
+  appImageNotReplaceable: () =>
+    translate(
+      'updates.failure.appImageNotReplaceable',
+      UPDATER_FAILURE_COPY.appImageNotReplaceable
+    ),
   linuxPackageManualInstall: () =>
     translate(
       'updates.failure.linuxPackageManualInstall',

@@ -1,5 +1,8 @@
 import { X } from 'lucide-react'
-import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
+import type {
+  ChangelogData,
+  ExternallyManagedReason
+} from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -8,15 +11,24 @@ function isAnimatedGif(url: string | undefined): boolean {
   return typeof url === 'string' && url.toLowerCase().endsWith('.gif')
 }
 
-/** A package manager owns this install: the release is real but Orca can never apply it here. */
-function ExternallyManagedNote(): React.JSX.Element {
+/** The release is real but Orca can never apply it here; the reason picks the guidance. */
+function ExternallyManagedNote({
+  reason
+}: {
+  reason: ExternallyManagedReason | undefined
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <p className="text-xs leading-relaxed text-muted-foreground">
-      {t(
-        'auto.components.UpdateCard.7f1a4c9e02',
-        'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
-      )}
+      {reason === 'appimage-not-replaceable'
+        ? t(
+            'auto.components.UpdateCard.appImageNotReplaceableNote',
+            "This installation can't update itself automatically. Update Orca the same way you installed it — for example, through your package manager or by downloading the new release."
+          )
+        : t(
+            'auto.components.UpdateCard.7f1a4c9e02',
+            'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
+          )}
     </p>
   )
 }
@@ -31,7 +43,8 @@ export function UpdateAvailableRichContent({
   onMediaLoad,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  externallyManagedReason
 }: {
   release: NonNullable<ChangelogData['release']>
   releasesBehind: number | null
@@ -43,6 +56,7 @@ export function UpdateAvailableRichContent({
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  externallyManagedReason?: ExternallyManagedReason
 }): React.JSX.Element {
   const t = useTranslate()
   const showMedia =
@@ -108,7 +122,7 @@ export function UpdateAvailableRichContent({
         {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
       </button>
       {externallyManaged ? (
-        <ExternallyManagedNote />
+        <ExternallyManagedNote reason={externallyManagedReason} />
       ) : (
         <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
           {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
@@ -123,13 +137,15 @@ export function UpdateAvailableSimpleContent({
   releaseUrl,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  externallyManagedReason
 }: {
   version: string
   releaseUrl?: string
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  externallyManagedReason?: ExternallyManagedReason
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -149,12 +165,16 @@ export function UpdateAvailableSimpleContent({
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        {t('auto.components.UpdateCard.05ad78a6d1', 'Orca v{{value0}} is ready.', {
-          value0: version
-        })}
+        {externallyManagedReason === 'appimage-not-replaceable'
+          ? t('auto.components.UpdateCard.versionAvailable', 'Orca v{{value0}} is available.', {
+              value0: version
+            })
+          : t('auto.components.UpdateCard.05ad78a6d1', 'Orca v{{value0}} is ready.', {
+              value0: version
+            })}
       </p>
       {externallyManaged ? (
-        <ExternallyManagedNote />
+        <ExternallyManagedNote reason={externallyManagedReason} />
       ) : (
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t('auto.components.UpdateCard.fdd4a364fa', "Sessions won't be interrupted.")}

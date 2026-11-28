@@ -12,10 +12,15 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
+import {
+  getUpdateCheckClickOptions,
+  getUpdateCheckHint
+} from '@/app-shell/updates/update-check-click-options'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
+  getRemoteServerHostReportText,
   getRemoteServerManualUpdateHelp,
   RemoteServerUpdateStatus
 } from './RemoteServerUpdateStatus'
@@ -39,6 +44,10 @@ function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): st
   }
   if (entry.phase === 'manual') {
     return getRemoteServerManualUpdateHelp(entry, t)
+  }
+  const reported = getRemoteServerHostReportText(entry, t)
+  if (reported) {
+    return reported
   }
   if (entry.phase === 'restarting') {
     return t(
@@ -121,7 +130,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
     entries.length > 0 &&
     !checking &&
     !running &&
-    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated')
+    // Only a verified check counts; an update or a matching version is not one.
+    entries.every((entry) => entry.phase === 'current')
   const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
@@ -223,8 +233,19 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </p>
         ) : null}
 
-        {eligible.length > 1 ? (
-          <DialogFooter>
+        <DialogFooter>
+          {/* Opening the dialog only compares versions; this asks each server's own updater. */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            title={getUpdateCheckHint()}
+            onClick={(event) => void refresh(getUpdateCheckClickOptions(event))}
+            disabled={checking || running}
+          >
+            {t('auto.components.settings.serverList.checkForUpdates', 'Check for updates')}
+          </Button>
+          {eligible.length > 1 ? (
             <Button
               type="button"
               size="sm"
@@ -238,8 +259,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 { value0: eligible.length }
               )}
             </Button>
-          </DialogFooter>
-        ) : null}
+          ) : null}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

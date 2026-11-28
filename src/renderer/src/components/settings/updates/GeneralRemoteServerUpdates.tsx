@@ -7,7 +7,7 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import { getRemoteServerNewerThanClientVersion } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import { getRemoteServerParity } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-report'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
@@ -24,15 +24,26 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
     return null
   }
 
+  // Offers, held releases and parity are counted apart; only a verified check is "up to date"
+  // (an updated server runs the offered version, which is not a check of its channel).
   const available = entries.filter(
     (entry) => entry.phase === 'available' || entry.phase === 'failed'
   ).length
+  const current = entries.filter((entry) => entry.phase === 'current').length
+  const held = entries.filter((entry) => entry.hostReport?.kind === 'held').length
   const manual = entries.filter((entry) => entry.phase === 'manual').length
   const offline = entries.filter((entry) => entry.phase === 'offline').length
-  const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
-  // A newer server needs nothing from its own updater; this app is the one behind.
-  const newer = settled.filter((entry) => getRemoteServerNewerThanClientVersion(entry)).length
-  const current = settled.length - newer
+  const parityOf = (wanted: 'older' | 'equal' | 'newer'): number =>
+    entries.filter(
+      (entry) =>
+        (entry.phase === 'available' ||
+          entry.phase === 'unverified' ||
+          entry.phase === 'updated') &&
+        getRemoteServerParity(entry) === wanted
+    ).length
+  const older = parityOf('older')
+  const matchesClient = parityOf('equal')
+  const newer = parityOf('newer')
   const summary = [
     entries.length === 1
       ? t('auto.components.settings.GeneralRemoteServerUpdates.serverCountOne', '1 paired server')
@@ -55,11 +66,32 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
           { value0: current }
         )
       : null,
+    older > 0
+      ? t(
+          'auto.components.settings.GeneralRemoteServerUpdates.olderCount',
+          '{{value0}} older than this app',
+          { value0: older }
+        )
+      : null,
     newer > 0
       ? t(
           'auto.components.settings.GeneralRemoteServerUpdates.newerCount',
           '{{value0}} newer than this app',
           { value0: newer }
+        )
+      : null,
+    matchesClient > 0
+      ? t(
+          'auto.components.settings.GeneralRemoteServerUpdates.matchesClientCount',
+          '{{value0}} matching this app',
+          { value0: matchesClient }
+        )
+      : null,
+    held > 0
+      ? t(
+          'auto.components.settings.GeneralRemoteServerUpdates.heldCount',
+          '{{value0}} with a held release',
+          { value0: held }
         )
       : null,
     manual > 0

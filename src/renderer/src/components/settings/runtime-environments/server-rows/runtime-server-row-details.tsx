@@ -11,7 +11,10 @@ import {
   getRuntimeCapabilitiesSummary,
   type RuntimeHostDetails
 } from '../catalog/runtime-environment-host-details'
-import { getRemoteServerManualUpdateHelp } from '../updates/RemoteServerUpdateStatus'
+import {
+  getRemoteServerHostReportText,
+  getRemoteServerManualUpdateHelp
+} from '../updates/RemoteServerUpdateStatus'
 
 type RuntimeServerRowDetailsProps = {
   endpoint: string | null
@@ -52,6 +55,7 @@ export function RuntimeServerRowDetails({
   const runtimeStatus = details?.runtimeStatus ?? null
   const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
+  const hostReport = remoteUpdate ? getRemoteServerHostReportText(remoteUpdate, t) : null
   const rawError = [problem, updateError].filter(Boolean).join('\n')
   const kind = unreachable ? endpointKind(endpoint) : null
   const lead = unreachable
@@ -86,6 +90,7 @@ export function RuntimeServerRowDetails({
       {remoteUpdate?.phase === 'manual' ? (
         <p className="text-muted-foreground">{getRemoteServerManualUpdateHelp(remoteUpdate, t)}</p>
       ) : null}
+      {hostReport ? <p className="text-muted-foreground">{hostReport}</p> : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-muted-foreground">
         <dt>{t('auto.components.settings.serverList.address', 'Address')}</dt>
         <dd className="truncate font-mono text-foreground">

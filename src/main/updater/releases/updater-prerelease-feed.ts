@@ -1,5 +1,6 @@
 import { net } from 'electron'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
+import { isPerfReleaseBuildVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   FETCH_TIMEOUT_MS,
   getPlatformManifestReadiness,
@@ -37,15 +38,7 @@ export function normalizeTagToVersion(tag: string): string {
 type ReleaseFeedTag = DatedReleaseTag
 
 export function isPerfPrereleaseTag(tag: string): boolean {
-  const version = normalizeTagToVersion(tag)
-  const match = version.match(/^\d+\.\d+\.\d+-([0-9A-Za-z-.]+)(?:\+[0-9A-Za-z-.]+)?$/)
-  const identifiers = match?.[1]?.split('.') ?? []
-  return (
-    identifiers.length === 3 &&
-    identifiers[0] === 'rc' &&
-    /^\d+$/.test(identifiers[1]) &&
-    identifiers[2] === 'perf'
-  )
+  return isPerfReleaseBuildVersion(normalizeTagToVersion(tag))
 }
 
 async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {

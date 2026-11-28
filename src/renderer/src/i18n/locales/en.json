@@ -4746,7 +4746,9 @@
           "statusDownloaded": "Update ready to install",
           "statusError": "Update error"
         },
-        "b3b02a9d84": "Try again"
+        "b3b02a9d84": "Try again",
+        "appImageNotReplaceableNote": "This installation can't update itself automatically. Update Orca the same way you installed it — for example, through your package manager or by downloading the new release.",
+        "versionAvailable": "Orca v{{value0}} is available."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Move",
@@ -9728,7 +9730,8 @@
           "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.",
           "versionReadyToInstall": "Version {{version}} is ready to install.",
           "versionInstalling": "Version {{version}} is being installed.",
-          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…"
+          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…",
+          "appImageNotReplaceableVersionAvailable": "Version {{version}} is available. This installation can't auto-update — update Orca the same way you installed it."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choose apps available from a workspace's Open in menu.",
@@ -13549,7 +13552,10 @@
           "serverCountOne": "1 paired server",
           "fdd271abf0": "Remote Orca servers",
           "e4e5937469": "Check for updates",
-          "newerCount": "{{value0}} newer than this app"
+          "newerCount": "{{value0}} newer than this app",
+          "matchesClientCount": "{{value0}} matching this app",
+          "olderCount": "{{value0}} older than this app",
+          "heldCount": "{{value0}} with a held release"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
@@ -13587,7 +13593,16 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshHelp": "This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers."
+          "managedOverSshHelp": "This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers.",
+          "matchesClient": "Matches this app",
+          "olderThanClient": "Older than this app",
+          "newerThanClient": "Newer than this app",
+          "noStableOffer": "No update offered when checked for stable releases.",
+          "noRcOffer": "No update offered when checked for RC releases.",
+          "noPerfOffer": "No update offered when checked for perf builds.",
+          "heldReleaseHelp": "This server’s update delay holds v{{version}}. It becomes eligible on {{date}}.",
+          "unsupportedSystemHelp": "Orca {{version}} requires macOS {{macos}} or later on this server.",
+          "checkNotRunHelp": "The server did not run the check. Check again later."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -26317,6 +26332,7 @@
       "linuxPackageInvalidPath": "The downloaded package is not at a usable path, so Orca cannot build a safe install command. Show the package and install it with your package manager.",
       "linuxPackageMarkerUnusable": "Orca could not verify the installed Linux package format, so it will not install this update automatically. Download the update from the official release page and install it manually.",
       "linuxPackageExternallyManaged": "This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.",
+      "appImageNotReplaceable": "This installation can't update itself automatically. Update Orca the same way you installed it — for example, through your package manager or by downloading the new release.",
       "linuxPackageManualInstall": "Quit Orca before running the system package install command.",
       "linuxPackageMetadataUnusable": "The downloaded package metadata could not be verified. Quit Orca before downloading and installing the update from the official release page.",
       "unknownReleaseChannel": "Unknown release channel \"{{channel}}\".",

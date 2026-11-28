@@ -1,12 +1,28 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Loader2, ServerOff, Wrench } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Download,
+  Equal,
+  Info,
+  Loader2,
+  ServerOff,
+  Wrench
+} from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
 } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { RemoteServerHostReport } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
+import {
+  getRemoteServerParity,
+  type RemoteServerParity
+} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-report'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUpdateDelayDate } from '../../updates/update-delay-copy'
 
 export function getRemoteServerUpdatePhaseLabel(
   phase: RemoteServerUpdatePhase,
@@ -21,6 +37,11 @@ export function getRemoteServerUpdatePhaseLabel(
       return t('auto.components.settings.RemoteServerUpdateStatus.current', 'Up to date')
     case 'manual':
       return t('auto.components.settings.RemoteServerUpdateStatus.manual', 'Manual update')
+    case 'unverified':
+      return t(
+        'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
+        'Version unavailable'
+      )
     case 'offline':
       return t('auto.components.settings.RemoteServerUpdateStatus.offline', 'Offline')
     case 'queued':
@@ -42,8 +63,50 @@ export function getRemoteServerUpdatePhaseLabel(
   }
 }
 
-function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
-  switch (phase) {
+export function getRemoteServerParityLabel(
+  parity: RemoteServerParity,
+  t: Translate = translate
+): string {
+  switch (parity) {
+    case 'older':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.olderThanClient',
+        'Older than this app'
+      )
+    case 'equal':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.matchesClient',
+        'Matches this app'
+      )
+    case 'newer':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.newerThanClient',
+        'Newer than this app'
+      )
+    case 'unknown':
+      return t(
+        'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
+        'Version unavailable'
+      )
+  }
+}
+
+/** Rows at rest state parity; only a verified check says "Up to date". */
+function showsParity(phase: RemoteServerUpdatePhase): boolean {
+  return phase === 'available' || phase === 'manual' || phase === 'unverified'
+}
+
+export function getRemoteServerUpdateBadgeLabel(
+  entry: RemoteServerUpdateEntry,
+  t: Translate = translate
+): string {
+  return showsParity(entry.phase)
+    ? getRemoteServerParityLabel(getRemoteServerParity(entry), t)
+    : getRemoteServerUpdatePhaseLabel(entry.phase, t)
+}
+
+function phaseIcon(entry: RemoteServerUpdateEntry): React.JSX.Element {
+  switch (entry.phase) {
     case 'checking':
     case 'queued':
     case 'checking-update':
@@ -51,18 +114,25 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
       return <Loader2 className="animate-spin" />
     case 'downloading':
     case 'downloaded':
+    case 'available':
       return <Download />
     case 'current':
     case 'updated':
       return <CheckCircle2 />
     case 'manual':
       return <Wrench />
+    case 'unverified':
+      return entry.hostReport?.kind === 'held' ? (
+        <Clock />
+      ) : getRemoteServerParity(entry) === 'equal' ? (
+        <Equal />
+      ) : (
+        <Info />
+      )
     case 'offline':
       return <ServerOff />
     case 'failed':
       return <AlertCircle />
-    case 'available':
-      return <Download />
   }
 }
 
@@ -83,11 +153,104 @@ export function RemoteServerUpdateStatus({
       variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {phaseIcon(entry)}
+      {getRemoteServerUpdateBadgeLabel(entry, t)}
       {progress}
     </Badge>
   )
+}
+
+function noOfferText(
+  report: Extract<RemoteServerHostReport, { kind: 'none' }>,
+  parity: RemoteServerParity,
+  t: Translate
+): string {
+  if (report.coversClient && (parity === 'older' || parity === 'unknown')) {
+    return t(
+      'auto.runtime.remoteServerUpdateErrors.requestedVersionUnavailable',
+      'The server updater did not offer the requested Orca version.'
+    )
+  }
+  switch (report.channel) {
+    case 'stable':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.noStableOffer',
+        'No update offered when checked for stable releases.'
+      )
+    case 'rc':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.noRcOffer',
+        'No update offered when checked for RC releases.'
+      )
+    case 'perf':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.noPerfOffer',
+        'No update offered when checked for perf builds.'
+      )
+  }
+}
+
+/** What this request's check of the server's updater reported, in the server's own versions. */
+export function getRemoteServerHostReportText(
+  entry: RemoteServerUpdateEntry,
+  t: Translate = translate,
+  intlLocale?: string
+): string | null {
+  const report = entry.hostReport
+  switch (report?.kind) {
+    case undefined:
+      return null
+    case 'offer':
+      if (report.installing) {
+        return t(
+          'auto.components.settings.GeneralUpdateSettingsSection.versionInstalling',
+          'Version {{version}} is being installed.',
+          { version: report.version }
+        )
+      }
+      if (report.state === 'downloaded') {
+        return t(
+          'auto.components.settings.GeneralUpdateSettingsSection.versionReadyToInstall',
+          'Version {{version}} is ready to install.',
+          { version: report.version }
+        )
+      }
+      return report.state === 'downloading'
+        ? t(
+            'auto.components.settings.GeneralUpdateSettingsSection.downloadingVersion',
+            'Downloading version {{version}} ({{percent}}%)…',
+            { version: report.version, percent: Math.round(report.percent ?? 0) }
+          )
+        : null
+    case 'none':
+      return noOfferText(report, getRemoteServerParity(entry), t)
+    case 'held': {
+      const availableAt = Date.parse(report.availableAt)
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.heldReleaseHelp',
+        'This server’s update delay holds v{{version}}. It becomes eligible on {{date}}.',
+        {
+          version: report.version,
+          date: Number.isFinite(availableAt)
+            ? formatUpdateDelayDate(availableAt, intlLocale)
+            : report.availableAt
+        }
+      )
+    }
+    case 'unsupported-system':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.unsupportedSystemHelp',
+        'Orca {{version}} requires macOS {{macos}} or later on this server.',
+        { version: report.version, macos: report.minimumMacosVersion }
+      )
+    case 'refused':
+      return report.message
+    case 'not-run':
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.checkNotRunHelp',
+        'The server did not run the check. Check again later.'
+      )
+  }
 }
 
 export function getRemoteServerManualUpdateHelp(

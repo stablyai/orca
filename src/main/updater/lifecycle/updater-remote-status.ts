@@ -7,10 +7,7 @@ import type {
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
-import {
-  getLinuxPackageType,
-  isAppImageWithoutUpdateTarget
-} from '../linux-package/linux-update-package-type'
+import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
@@ -40,8 +37,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       linuxPackageType === 'deb' ||
       linuxPackageType === 'rpm' ||
       linuxPackageType === 'unusable' ||
-      // Same predicate isExternallyManagedLinuxInstall uses: the native updater cannot replace this copy.
-      isAppImageWithoutUpdateTarget(linuxPackageType)
+      // The native updater has no $APPIMAGE file to replace (set at setup from the same predicate).
+      this.appImageUpdateTargetMissing
     ) {
       return {
         installMode: this.updateInstallMode,

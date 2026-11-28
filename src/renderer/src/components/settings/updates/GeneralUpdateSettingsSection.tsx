@@ -227,17 +227,23 @@ export function GeneralUpdateSettingsSection({
             )}
           {updateStatus.state === 'available' && (
             <>
-              {updateStatus.externallyManaged
+              {updateStatus.externallyManagedReason === 'appimage-not-replaceable'
                 ? t(
-                    'auto.components.settings.GeneralUpdateSettingsSection.externallyManagedVersionAvailable',
-                    'Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.',
+                    'auto.components.settings.GeneralUpdateSettingsSection.appImageNotReplaceableVersionAvailable',
+                    "Version {{version}} is available. This installation can't auto-update — update Orca the same way you installed it.",
                     { version: updateStatus.version }
                   )
-                : t(
-                    'auto.components.settings.GeneralUpdateSettingsSection.versionAvailable',
-                    'Version {{version}} is available.',
-                    { version: updateStatus.version }
-                  )}
+                : updateStatus.externallyManaged
+                  ? t(
+                      'auto.components.settings.GeneralUpdateSettingsSection.externallyManagedVersionAvailable',
+                      'Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.',
+                      { version: updateStatus.version }
+                    )
+                  : t(
+                      'auto.components.settings.GeneralUpdateSettingsSection.versionAvailable',
+                      'Version {{version}} is available.',
+                      { version: updateStatus.version }
+                    )}
               {updateStatus.source !== 'local' && (
                 <a
                   href={

@@ -9,8 +9,9 @@ import type { UpdateCheckOptions } from '../../updater/update-status-types'
 export type RemoteServerUpdatePhase =
   | 'checking'
   | 'available'
-  | 'current'
+  | 'current' // Same version as this app, and this request's check of its channel found nothing.
   | 'manual'
+  | 'unverified' // At rest without an offer or a verified "up to date"; the badge states parity.
   | 'offline'
   | 'queued'
   | 'checking-update'
@@ -39,7 +40,27 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
+  /** What this request's check of the server's own updater reported; absent when not checked. */
+  hostReport?: RemoteServerHostReport | null
 }
+
+/** The release channel a check asked for; the server may widen or narrow it (sticky RC, team). */
+export type RemoteServerCheckChannel = 'stable' | 'rc' | 'perf'
+
+/** Versions and dates exactly as the server reported them. */
+export type RemoteServerHostReport =
+  | {
+      kind: 'offer'
+      state: 'available' | 'downloading' | 'downloaded'
+      version: string
+      percent?: number
+      installing?: boolean
+    }
+  | { kind: 'none'; channel: RemoteServerCheckChannel; coversClient: boolean }
+  | { kind: 'held'; version: string; availableAt: string }
+  | { kind: 'unsupported-system'; version: string; minimumMacosVersion: string }
+  | { kind: 'refused'; message: string }
+  | { kind: 'not-run' }
 
 export type RemoteServerUpdateTransport = {
   getRuntimeStatus: (
