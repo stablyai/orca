@@ -21,7 +21,7 @@ import type {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-import { refusesWindowSpawnForMainStart, releaseDeferredCwdFence } from './deferred-spawn-release'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
@@ -31,7 +31,6 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
     if (
-      refusesWindowSpawnForMainStart(session) ||
       effectiveStartup?.resumeSource?.cancelled ||
       hasWorktreeTeardownStarted(
         useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
@@ -107,6 +106,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       ...(coldRestoreOverride ? { launchToken: coldRestoreOverride.launchToken } : {}),
       ...(coldRestoreOverride ? { launchAgent: coldRestoreOverride.agent } : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+      // Main ran this pane's start: the window may only attach to main's terminal, never start one.
+      ...(session.windowSpawnFencedByMainStart ? { attachOnlyView: true as const } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
       resumeSpawnIntent:
         visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',

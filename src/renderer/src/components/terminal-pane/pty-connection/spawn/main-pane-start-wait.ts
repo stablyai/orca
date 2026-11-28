@@ -6,7 +6,6 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { resolveTerminalTabId } from '../terminal-tab-id'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
@@ -64,7 +63,6 @@ export function waitsForMainPaneStart(
     }
   }
   showFailure()
-  let bindingWait: ReturnType<typeof setTimeout> | null = null
   const unsubscribe = useAppStore.subscribe((state) => {
     const found = state.terminalPaneStartsByPaneKey[session.cacheKey]
     const next = found && gated(found.status) ? found : undefined
@@ -72,30 +70,11 @@ export function waitsForMainPaneStart(
       return
     }
     if (next) {
-      if (bindingWait) {
-        clearTimeout(bindingWait)
-        bindingWait = null
-      }
       shown = next
       showFailure()
       return
     }
-    // Main's start ended. Its binding comes in a layout frame that can trail the status; until it
-    // is drawn the pane waits, or its connect would start a second terminal.
-    if (!bindingDrawnOrPaneGone(session, state)) {
-      bindingWait ??= setTimeout(() => finish(useAppStore.getState()), MAIN_BINDING_WAIT_MS)
-      return
-    }
-    finish(state)
-  })
-  const finish = (state: ReturnType<typeof useAppStore.getState>): void => {
-    if (bindingWait) {
-      clearTimeout(bindingWait)
-      bindingWait = null
-    }
-    if (waiting.get(session) !== wait) {
-      return
-    }
+    // Main's start ended: the pane is bound to its terminal now, or main took it back.
     heldCards.get(session)?.()
     heldCards.delete(session)
     adoptMainBinding(session, state)
@@ -110,28 +89,9 @@ export function waitsForMainPaneStart(
         waiter()
       }
     }
-  }
-  session.waitTeardowns.push(unsubscribe, () => {
-    if (bindingWait) {
-      clearTimeout(bindingWait)
-    }
   })
+  session.waitTeardowns.push(unsubscribe)
   return true
-}
-
-/** How long a pane whose start main ended waits for main's binding frame before connecting anyway. */
-const MAIN_BINDING_WAIT_MS = 5_000
-
-function bindingDrawnOrPaneGone(
-  session: ConnectPanePtySession,
-  state: ReturnType<typeof useAppStore.getState>
-): boolean {
-  const layout = state.terminalLayoutsByTabId[resolveTerminalTabId(state, session.deps.tabId)]
-  return (
-    !layout ||
-    Boolean(layout.ptyIdsByLeafId?.[session.pane.leafId]) ||
-    !collectLeafIds(layout.root).includes(session.pane.leafId)
-  )
 }
 
 /** The terminal main bound the pane to, as the pane's restore id: the connect then attaches it. */
