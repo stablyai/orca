@@ -3,16 +3,11 @@ import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { isSelectionChangeFromCopyClamp } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { useAddSelectionToChatShortcut } from './use-add-selection-to-chat-shortcut'
 
 // Why: shown at once, a double-click's action would sit under the pointer and take the third click.
 const DOUBLE_CLICK_SETTLE_MS = 500
@@ -144,39 +139,7 @@ export function SelectionAddToChatPopover({
 
   const shortcut = useShortcutKeyComboDetails('chat.addSelectionToChat')[0]
   const offering = request !== null
-  useEffect(() => {
-    if (!offering) {
-      return
-    }
-    const platform = getShortcutPlatform()
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const button = buttonRef.current
-      if (
-        event.defaultPrevented ||
-        isImeOwnedKeyboardEvent(event) ||
-        // The default is a bare letter, which a text field types.
-        isEditableTarget(event.target) ||
-        // A selection scrolled out of view hides the offer, and its shortcut with it.
-        !button?.checkVisibility({ visibilityProperty: true }) ||
-        !keybindingMatchesAction(
-          'chat.addSelectionToChat',
-          event,
-          platform,
-          useAppStore.getState().keybindings
-        )
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) {
-        button.click()
-      }
-    }
-    // Why: an app owner runs ahead of the chat's typing redirect, which would type a bare letter.
-    addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [offering])
+  useAddSelectionToChatShortcut(offering, buttonRef)
 
   const label = t('components.native-chat.addSelectionToChat', 'Add to chat')
   return (
