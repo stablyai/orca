@@ -23254,6 +23254,12 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "sessionMenu": {
+        "environment": "Environment",
+        "newSessionOn": "New session on",
+        "newWorkspace": "New workspace…",
+        "label": "Session: {{host}}"
       }
     },
     "tab": {
