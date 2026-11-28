@@ -1,6 +1,5 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
-import { join } from 'node:path'
 import type { McpServer } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
@@ -19,14 +18,10 @@ import {
   McpServerUpdate,
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
-import { botToolProblems } from '../../../bots/bot-tools-host'
+import { cancelHostListHealthChecks } from '../../../mcp-servers/mcp-host-list-health-checks'
 import { botToolsEpoch } from '../../../bots/bot-tools-revision'
-import {
-  cancelHostListHealthChecks,
-  joinHostListHealthCheck
-} from '../../../mcp-servers/mcp-host-list-health-checks'
+import { hostListProblems } from './mcp-servers-problems'
 import { resolveBotToolInput } from '../../../bots/bot-tool-details'
-import { MCP_HOST_LIST_RELAY_OWNER } from '../../../bots/tool-relay/bot-tool-relay'
 import {
   readMcpHostList,
   setMcpAgentFileAllowed,
@@ -37,15 +32,13 @@ import {
   setMcpServerWorkspaces,
   updateMcpServer
 } from '../../../mcp-servers/mcp-host-list'
-import { mcpServerProblemTargets } from '../../../mcp-servers/mcp-host-list-launch'
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
-import { rpcCallerOperationKey } from '../callers/rpc-caller-identity'
+import { problemsClient } from './problems-client'
 import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../core'
-import { toolsHomeFor } from './bots-tools'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
 import {
   agentMcpImportHost,
@@ -88,15 +81,6 @@ export async function onHost<T>(
 }
 
 export const changed = (server: McpServer) => ({ server })
-
-/** The asking window or connection, and the request it names, if any: cancelling with one drops
- *  only that request, so trays and Settings in one window don't end each other's checks. */
-function problemsClient(context: RpcContext, requestId?: string): string {
-  const client =
-    context.connectionId ??
-    (context.caller ? rpcCallerOperationKey(context.caller) : 'unidentified')
-  return requestId ? `${client}\0${requestId}` : client
-}
 
 export const MCP_SERVER_METHODS = [
   defineMethod({
@@ -170,40 +154,7 @@ export const MCP_SERVER_METHODS = [
     name: 'mcpServers.problems',
     ...notShared('workspace'),
     params: McpServerProblems,
-    handler: (params, context) =>
-      onHost(context, async () => {
-        const agent = params.agent ?? 'claude'
-        const remote = params.scope === 'remote'
-        const folder = mcpHostListFolder()
-        // A chat's tray checks only its own servers, so it starts none it doesn't list.
-        const only = params.ids ? new Set(params.ids) : null
-        // The bots' check, run by that agent's CLI over the host's list: one per agent, scope and list
-        // write (epoch) at a time, so a request after an edit never joins a check of the old list. Read
-        // without waiting, so the request joins before a cancel sent right after it can arrive.
-        // Ids come from the checked run's own read, so a request that joins it gets that run's.
-        const problems = await joinHostListHealthCheck(
-          `${agent}\0${remote ? 'remote' : 'all'}\0${only ? [...only].sort().join(',') : '*'}\0${botToolsEpoch(folder)}`,
-          problemsClient(context, params.requestId),
-          context.signal,
-          async (signal) => {
-            const { ids, names } = await mcpServerProblemTargets(agent, only, folder)
-            const home = await toolsHomeFor(context.runtime, agent, undefined, {
-              botId: MCP_HOST_LIST_RELAY_OWNER,
-              folder,
-              signInFolder: join(folder, '.orca', 'sign-in'),
-              otherBotFolders: []
-            })
-            const byName = await botToolProblems(home, { remote, signal, only: names })
-            return Object.fromEntries(
-              Object.entries(byName).flatMap(([name, problem]) => {
-                const id = ids.get(name)
-                return id ? [[id, problem] as const] : []
-              })
-            )
-          }
-        )
-        return { problems }
-      })
+    handler: (params, context) => onHost(context, () => hostListProblems(params, context))
   }),
   defineMethod({
     // The asking window let go; the check's CLI and servers close once no other client waits on it.

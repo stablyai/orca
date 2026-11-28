@@ -37,7 +37,9 @@ export const botToolsListRead = bindDeferredRpcOperation(
       z.looseObject({
         own: z.array(OwnToolSchema).optional(),
         inherited: z.array(InheritedToolSchema).optional(),
-        hostMcpServers: z.boolean().optional().catch(undefined)
+        hostMcpServers: z.boolean().optional().catch(undefined),
+        // The settings a check of these tools runs under; absent from an older host.
+        checkBasis: z.string().optional().catch(undefined)
       })
     )
   })
@@ -56,9 +58,13 @@ export const botToolProblemsRead = bindDeferredRpcOperation(
           z.string(),
           z.looseObject({
             kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-            detail: z.string().optional()
+            detail: z.string().optional(),
+            // Renaming the bot's tool fixes it: its agent's own config has the name.
+            reason: z.literal('nameTaken').optional().catch(undefined)
           })
-        )
+        ),
+        // The settings the check ran under; absent from an older host.
+        checkBasis: z.string().optional().catch(undefined)
       })
     )
   })

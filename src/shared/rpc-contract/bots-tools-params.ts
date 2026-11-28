@@ -10,9 +10,18 @@ const ToolName = lazyZodSchema(() =>
 )
 
 export const BotToolsList = lazyZodSchema(() => z.object(Target))
+// A window's own check request: cancelling with it drops only that request's interest.
+const ProblemsRequestId = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,64}$/))
 // remote: only the URL servers, so the check starts no command.
 export const BotToolProblems = lazyZodSchema(() =>
-  z.object({ ...Target, scope: z.enum(['all', 'remote']).optional() })
+  z.object({
+    ...Target,
+    scope: z.enum(['all', 'remote']).optional(),
+    requestId: ProblemsRequestId.optional()
+  })
+)
+export const BotToolProblemsCancel = lazyZodSchema(() =>
+  z.object({ ...Target, requestId: ProblemsRequestId.optional() })
 )
 
 const BotToolPasteAdd = lazyZodSchema(() =>

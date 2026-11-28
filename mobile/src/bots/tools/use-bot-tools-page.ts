@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
+import { newMcpProblemsRequestId } from '../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -32,8 +33,13 @@ type ToolProblems = Readonly<Record<string, BotToolProblem>>
 type SharedTools = { own: readonly PhoneOwnTool[]; problems: ToolProblems }
 
 /** The list and the last check, apart: a check can land before Needs you reads the list. */
+/** `basis`: the settings the last check ran under; a list naming others drops its problems. */
 const toolsCells = connectorReadCells(
-  (): ConnectorReadCell<{ tools: SharedTools | null; problems: ToolProblems }> => ({
+  (): ConnectorReadCell<{
+    tools: SharedTools | null
+    problems: ToolProblems
+    basis?: string | null
+  }> => ({
     value: { tools: null, problems: {} }
   })
 )
@@ -41,13 +47,26 @@ const toolsCells = connectorReadCells(
 function shareTools(
   hostKey: string | undefined,
   botId: string,
-  update: { own?: readonly PhoneOwnTool[]; problems?: ToolProblems }
+  update: {
+    own?: readonly PhoneOwnTool[]
+    problems?: ToolProblems
+    /** With `problems`: the settings they were checked under. With `own`: the list's. */
+    basis?: string | null
+  }
 ) {
   if (hostKey) {
     const cell = toolsCells(connectorReadKey(hostKey, 'tools', botId))
-    const problems = update.problems ?? cell.value.problems
+    const checkedUnder = update.problems ? update.basis : cell.value.basis
+    // The list names other settings than the last check ran under: its problems are old.
+    const stale =
+      !update.problems && update.own && checkedUnder !== undefined && update.basis !== checkedUnder
+    const problems = stale ? {} : (update.problems ?? cell.value.problems)
     const own = update.own ?? cell.value.tools?.own
-    setConnectorRead(cell, { tools: own ? { own, problems } : null, problems })
+    setConnectorRead(cell, {
+      tools: own ? { own, problems } : null,
+      problems,
+      ...(stale || checkedUnder === undefined ? {} : { basis: checkedUnder })
+    })
   }
 }
 
@@ -71,7 +90,8 @@ export function useSharedBotTools(
       .request(client, { botId })
       .then((response) => {
         if (live) {
-          shareTools(hostKey, botId, { own: botToolsListRead.interpret(response).own ?? [] })
+          const read = botToolsListRead.interpret(response)
+          shareTools(hostKey, botId, { own: read.own ?? [], basis: read.checkBasis ?? null })
         }
       })
       // Unread, Needs you keeps what it showed.
@@ -82,6 +102,9 @@ export function useSharedBotTools(
   }, [client, hostKey, botId, enabled, again])
   return shared.tools
 }
+
+/** A check answered under settings other than the tools' read: never shown, read again. */
+class StaleCheck extends Error {}
 
 export function useBotToolsPage(
   client: RpcClient | null,
@@ -97,14 +120,20 @@ export function useBotToolsPage(
   const [error, setError] = useState<string | null>(null)
   /** Null while the check runs. */
   const [problems, setProblems] = useState<Record<string, BotToolProblem> | null>(null)
-  const check = useRef({ generation: 0, running: false })
+  const check = useRef({ generation: 0, running: false, requestId: '' })
+  // The settings the tools' read names (`list`) and the shown check ran under (`checked`):
+  // a check under other settings is old, so it is never shown and the tools are checked again.
+  const basis = useRef<{ list?: string | null; checked?: string | null }>({})
+  const checkAfresh = useRef<(() => void) | null>(null)
   // A read answering after the page closed must not start a check nobody will stop.
   const mounted = useRef(false)
 
   const stopCheck = useCallback(() => {
     check.current.generation += 1
     if (check.current.running && client) {
-      void botToolProblemsCancel.request(client, { botId }).catch(() => {})
+      // Only this page's request lets go; another page's check of the bot keeps running.
+      const { requestId } = check.current
+      void botToolProblemsCancel.request(client, { botId, requestId }).catch(() => {})
     }
     check.current.running = false
   }, [client, botId])
@@ -120,39 +149,55 @@ export function useBotToolsPage(
         return
       }
       const gen = check.current.generation
-      check.current.running = true
+      const requestId = newMcpProblemsRequestId()
+      check.current = { ...check.current, running: true, requestId }
+      basis.current.checked = basis.current.list
       setProblems(null)
       void botToolProblemsRead
         // The host polls the CLI's check for up to 30 s after starting it.
         .request(
           client,
-          { botId, scope: scope === 'all' ? 'all' : 'remote' },
+          { botId, scope: scope === 'all' ? 'all' : 'remote', requestId },
           { timeoutMs: 120_000 }
         )
-        .then((response) => botToolProblemsRead.interpret(response).problems)
-        .catch(() =>
-          // Orca's own sign-ins and missing keys aren't checked, so they never read as unconfirmed.
-          Object.fromEntries(
-            checked
-              .filter((tool) => !tool.signIn && !tool.keyMissing)
-              .map((tool) => [
-                tool.name,
-                {
-                  kind: 'unconfirmed' as const,
-                  detail: t(
-                    'bots.tools.checkUnfinished',
-                    'The native check did not finish. Check again to retry.'
-                  )
-                }
-              ])
-          )
+        .then((response) => {
+          const answer = botToolProblemsRead.interpret(response)
+          // Ran under settings the tools' read didn't (a change in between): read both again.
+          const listed = basis.current.list
+          if (answer.checkBasis !== undefined && listed && answer.checkBasis !== listed) {
+            throw new StaleCheck()
+          }
+          return answer.problems
+        })
+        .catch((error: unknown) =>
+          error instanceof StaleCheck
+            ? null
+            : // Not finished: every checked tool is unconfirmed, one Orca signs in to too (its
+              // grant stays; whether it starts isn't known).
+              Object.fromEntries(
+                checked.map((tool) => [
+                  tool.name,
+                  {
+                    kind: 'unconfirmed' as const,
+                    detail: t(
+                      'bots.tools.checkUnfinished',
+                      'The native check did not finish. Check again to retry.'
+                    )
+                  }
+                ])
+              )
         )
         .then((found) => {
-          if (gen === check.current.generation) {
-            check.current.running = false
-            setProblems(found)
-            shareTools(hostKey, botId, { problems: found })
+          if (gen !== check.current.generation) {
+            return
           }
+          check.current.running = false
+          if (!found) {
+            checkAfresh.current?.()
+            return
+          }
+          setProblems(found)
+          shareTools(hostKey, botId, { problems: found, basis: basis.current.checked })
         })
     },
     [client, botId, scope, stopCheck, t, hostKey]
@@ -183,8 +228,13 @@ export function useBotToolsPage(
             inherited: read.inherited ?? [],
             ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers })
           }
+          basis.current.list = read.checkBasis ?? null
+          // The shown check ran under other settings (Codex Arguments): it is old, check again.
+          if (basis.current.checked !== undefined && basis.current.checked !== basis.current.list) {
+            lists.current.recheck = true
+          }
           setTools(next)
-          shareTools(hostKey, botId, { own: next.own })
+          shareTools(hostKey, botId, { own: next.own, basis: basis.current.list })
           setError(null)
           if (lists.current.recheck) {
             lists.current.recheck = false
@@ -202,6 +252,9 @@ export function useBotToolsPage(
     },
     [client, botId, runCheck, hostKey]
   )
+  useEffect(() => {
+    checkAfresh.current = () => void reread(true)
+  }, [reread])
 
   useEffect(() => {
     mounted.current = true

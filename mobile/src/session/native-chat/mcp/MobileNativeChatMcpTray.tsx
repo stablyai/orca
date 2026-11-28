@@ -1,3 +1,4 @@
+import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
 import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
@@ -86,8 +87,18 @@ function useOrcaMcpProblems(
       })
       // A check that can't run leaves the rows as the host listed them.
       .catch(() => {})
+    // The list or the agent's Arguments changed while the tray is open: the check no longer says
+    // how the servers are now, so its rows go back to as the host lists them, a late answer too.
+    const stopListening = subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'mcpServersChanged' && live) {
+        live = false
+        setLoaded({ runKey: '', problems: NO_PROBLEMS })
+        void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
+      }
+    })
     return () => {
       live = false
+      stopListening()
       void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
     }
   }, [agent, client, ids, runKey])

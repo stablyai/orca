@@ -25,12 +25,16 @@ vi.mock('@/lib/bot-hosts', () => ({
   callBotRpc: (bot: Ref, method: string, params: Record<string, unknown>) =>
     new Promise((resolve) => host.calls.push({ bot, method, params, resolve }))
 }))
-vi.mock('@/lib/bot-catalog', () => ({
-  useBots: () => [
+vi.mock('@/lib/bot-catalog', () => {
+  const bots = [
     { hostId: 'local', id: 'bot-1', agent: 'codex' },
     { hostId: 'runtime:other', id: 'bot-2', agent: 'codex' }
   ]
-}))
+  return {
+    useBots: () => bots,
+    readHostBots: (hostId: string) => bots.filter((bot) => bot.hostId === hostId)
+  }
+})
 vi.mock('@/lib/bots-changed-window-event', () => ({
   onBotsChanged: (listener: (hostId: string, scope: unknown) => void) => {
     host.changed = listener
@@ -77,7 +81,7 @@ describe('useBotTools', () => {
     }
     await answer(pending('bots.tools.list')[0], tools([signedIn]))
     expect(pending('bots.tools.problems').map((call) => call.params)).toEqual([
-      { botId: 'bot-1', scope: 'remote' }
+      { botId: 'bot-1', scope: 'remote', requestId: expect.any(String) }
     ])
   })
 
@@ -146,5 +150,39 @@ describe('useBotTools', () => {
     expect(pending('bots.tools.list', OTHER)).toHaveLength(1)
     expect(pending('bots.tools.problems', OTHER)).toHaveLength(1)
     expect(pending('bots.tools.cancelProblems', OTHER)).toEqual([])
+  })
+
+  it('never shows or checks a cached read whose tools, read again on a revisit, name other settings', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const first = renderHook(() => useBotTools(BOT, 'check'))
+    await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+    await answer(pending('bots.tools.problems')[0], { problems: failed, checkBasis: 'a' })
+    expect(first.result.current.view).toMatchObject({ problems: failed })
+    first.unmount()
+    // A settings notice while nothing shows the bot keeps its finished check, marked stale.
+    act(() => host.changed?.('local', undefined))
+
+    const again = renderHook(() => useBotTools(BOT, 'check'))
+    // The revisit reads the tools again; they name other Arguments.
+    await answer(pending('bots.tools.list').at(-1), tools([linear], 'b'))
+    expect(again.result.current.view).not.toMatchObject({ problems: failed })
+    // The dropped read started no check; only the fresh read does.
+    expect(pending('bots.tools.problems')).toHaveLength(1)
+    await answer(pending('bots.tools.list').at(-1), tools([linear], 'b'))
+    expect(pending('bots.tools.problems')).toHaveLength(2)
+    await answer(pending('bots.tools.problems')[1], { problems: {}, checkBasis: 'b' })
+    expect(again.result.current.view).toMatchObject({ status: 'ready', problems: {} })
+  })
+
+  it('cancels only its own request when it lets go of a check', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const shown = renderHook(() => useBotTools(BOT, 'check'))
+    await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+    const [started] = pending('bots.tools.problems')
+    shown.unmount()
+    expect(pending('bots.tools.cancelProblems').map((call) => call.params)).toEqual([
+      { botId: 'bot-1', requestId: started?.params.requestId }
+    ])
+    expect(started?.params.requestId).toEqual(expect.any(String))
   })
 })

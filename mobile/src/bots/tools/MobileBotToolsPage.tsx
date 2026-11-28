@@ -34,6 +34,7 @@ import {
 import { MobileBotAddToolPage } from './MobileBotAddToolPage'
 import { MobileBotEditToolPage } from './MobileBotEditToolPage'
 import { MobileBotHostMcpServersRow } from './MobileBotHostMcpServersRow'
+import { botToolFailureWins } from './bot-tool-failure-face'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { useBotToolsPage, type PhoneBotTools } from './use-bot-tools-page'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
@@ -108,7 +109,8 @@ export function MobileBotToolsPage(props: {
   online: boolean
   onBack: () => void
   showToast: (message: string, durationMs?: number) => void
-  /** The route's reads: the host's notices read the tools again (a lost sign-in found). */
+  /** The route's reads (the host's notices: a lost sign-in found, a settings change): the tools
+   *  are read again, and checked again when the settings their check ran under changed. */
   reads?: number
 }) {
   const t = useMobileTranslation()
@@ -302,9 +304,14 @@ export function ToolRow(props: {
   const t = useMobileTranslation()
   const { tool, problem } = props
   const face = botToolSignInFace(tool, problem, false, undefined)
-  const keyMissingLine = tool.keyMissing ? t('bots.tools.keyMissing', 'Saved key is missing') : null
-  const signInLine = face === 'signed-in' ? null : botToolSignInLine(face, t, props.hostName)
-  const signIn = botToolSignInActionLabel(face, t) !== null
+  const nameTaken = problem?.kind === 'failed' && problem.reason === 'nameTaken'
+  const keyMissingLine =
+    !nameTaken && tool.keyMissing ? t('bots.tools.keyMissing', 'Saved key is missing') : null
+  // A failure says so over the sign-in unless a sign-in that is due may be its fix.
+  const failureWins = botToolFailureWins(problem, face)
+  const signInLine =
+    face === 'signed-in' || failureWins ? null : botToolSignInLine(face, t, props.hostName)
+  const signIn = !failureWins && botToolSignInActionLabel(face, t) !== null
   const trouble =
     problem?.kind === 'failed'
       ? t('bots.tools.wontStart', 'Won’t start')

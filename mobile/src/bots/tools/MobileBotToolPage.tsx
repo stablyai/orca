@@ -5,6 +5,7 @@ import { Text } from 'react-native'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+import { botToolFailureWins } from './bot-tool-failure-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
@@ -138,7 +139,12 @@ export function MobileBotToolPage(props: {
         />
       )
     }
-    const trouble = !tool.keyMissing && problem && problem.kind !== 'sign-in' ? problem : undefined
+    const trouble =
+      (!tool.keyMissing || (problem?.kind === 'failed' && problem.reason === 'nameTaken')) &&
+      problem &&
+      problem.kind !== 'sign-in'
+        ? problem
+        : undefined
     const troubleLabel =
       trouble?.kind === 'failed'
         ? t('bots.tools.wontStart', 'Won’t start')
@@ -159,9 +165,13 @@ export function MobileBotToolPage(props: {
         </>
       )
     }
-    const signInAction =
-      botToolSignInActionLabel(face, t) ??
-      (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
+    const failureWins = botToolFailureWins(problem, face)
+    // Signing in again can't free a name Codex's config already has; Edit renames the tool.
+    const nameTaken = trouble?.kind === 'failed' && trouble.reason === 'nameTaken'
+    const signInAction = nameTaken
+      ? null
+      : (botToolSignInActionLabel(face, t) ??
+        (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null))
     const agent = botAgentLabel(bot.agent)
     const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
     const signInDetail = tool.signIn
@@ -177,11 +187,15 @@ export function MobileBotToolPage(props: {
         <SheetHeader
           title={name}
           subtitle={
-            tool.keyMissing
-              ? t('bots.tools.keyMissing', 'Saved key is missing')
-              : face === 'update-needed'
-                ? undefined
-                : (botToolSignInLine(face, t, props.hostName) ?? undefined)
+            nameTaken
+              ? troubleLabel
+              : tool.keyMissing
+                ? t('bots.tools.keyMissing', 'Saved key is missing')
+                : failureWins
+                  ? troubleLabel
+                  : face === 'update-needed'
+                    ? undefined
+                    : (botToolSignInLine(face, t, props.hostName) ?? undefined)
           }
           onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
         />
@@ -208,12 +222,22 @@ export function MobileBotToolPage(props: {
               navigates={trouble.detail !== undefined}
               onPress={trouble.detail === undefined ? undefined : () => setReadingProblem(true)}
             />
-            <ListRow
-              key="check"
-              title={t('bots.tools.checkAgain', 'Check again')}
-              disabled={locked || props.checking}
-              onPress={props.onCheckAgain}
-            />
+            {nameTaken ? (
+              <ListRow
+                key="rename"
+                title={t('bots.tools.edit', 'Edit')}
+                navigates
+                disabled={locked}
+                onPress={props.onEdit}
+              />
+            ) : (
+              <ListRow
+                key="check"
+                title={t('bots.tools.checkAgain', 'Check again')}
+                disabled={locked || props.checking}
+                onPress={props.onCheckAgain}
+              />
+            )}
           </SettingsSection>
         ) : null}
         <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
