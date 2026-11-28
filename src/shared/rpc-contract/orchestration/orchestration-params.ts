@@ -54,7 +54,7 @@ export function sendInterruptArgumentError(params: {
 }
 
 export const WORKER_DONE_BLANK_BODY_ERROR =
-  'worker_done body is empty, so nothing was sent. Pass the completion summary with --body or --body-file.'
+  'worker_done body is empty, so nothing was sent. Pass the body with --body or --body-file.'
 
 export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 

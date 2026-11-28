@@ -193,6 +193,15 @@ lists problems; if a later Task should start only on good results, start it
 yourself after reading the report instead of making it depend on this one.
 Send fixes to a worker unless the user gave them to you.
 
+If the `worker_done` body needs a specific format, name the body and give its format
+in the spec; a format for a report file does not change the body. An older paired
+server's preamble still asks for three sentences: update it, or also write in the
+spec that the format replaces that rule. Orca does not check the body's format.
+An Antigravity worker without Full access can stop to ask the user when the body
+is not one plain line (no apostrophes, backslashes, `$`, `%` or backticks). To
+stay unattended, ask for a one-line body and, if you can open its path, a separate
+report file (`--report-path`).
+
 If the user said which machine to use, this one ("here") included, or "Which
 machine" picked it, a new Task's spec ends with a second line, either a line
 break inside the quotes or the last line of a `--spec-file`:
