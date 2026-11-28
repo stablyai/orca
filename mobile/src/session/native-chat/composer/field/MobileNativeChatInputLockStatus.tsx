@@ -54,6 +54,7 @@ function LockStatusAction({
 }: {
   action: MobileNativeChatAgentNoticeAction
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
