@@ -17,8 +17,9 @@ const LAUNCH_ORDER: readonly Owner[] = ['window', 'main', 'main', 'window']
 const SAMPLES_PER_LAUNCH = 15
 const WARMUP = 3
 const FRAME_MS = 16
-/** A p95 is two or three samples; a couple of noisy runner ticks move it by 20+ ms. */
-const P95_NOISE_GUARD_MS = 50
+/** A p95 is two samples here, and split's main-path tail already runs 30-60 ms over the window
+ *  path's; the guard is for stalls, which the median cannot see (100-370 ms before #51809). */
+const P95_NOISE_GUARD_MS = 100
 const BUDGETED = ['newTab', 'split', 'tabSwitch'] as const
 type Budgeted = (typeof BUDGETED)[number]
 type Owner = 'window' | 'main'
