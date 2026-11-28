@@ -2383,7 +2383,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "pax_label": "Pax"
+          "pax_label": "Pax",
+          "code_puppy_label": "Code Puppy"
         },
         "skill": {
           "cli": {

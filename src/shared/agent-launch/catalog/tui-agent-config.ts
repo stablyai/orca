@@ -336,7 +336,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'pydantic-ai-pax',
     // `pax -p` is headless (one turn, then exit), so launch the TUI and inject after startup.
     promptInjectionMode: 'stdin-after-start'
-  }
+  },
+  // Code Puppy ships Pax's TUI and flags, so it shares Pax's after-start injection.
+  'code-puppy': { detectCmd: 'code-puppy', promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

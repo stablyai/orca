@@ -20,8 +20,9 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   trae: isPrintModeHeadlessOneShotCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,
   ante: isAnteHeadlessOneShotCommand,
-  // Pax's argparse -p/--prompt is the same one-shot form as Ante's.
+  // Pax and Code Puppy (a Pax distribution) share Ante's argparse -p/--prompt one-shot form.
   pax: isAnteHeadlessOneShotCommand,
+  'code-puppy': isAnteHeadlessOneShotCommand,
   muse: isMuseHeadlessOneShotCommand,
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,

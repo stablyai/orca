@@ -50,7 +50,8 @@ const TUI_AGENT_KIND_BY_AGENT = {
   zcode: 'zcode',
   dsh: 'dsh',
   jcode: 'jcode',
-  pax: 'pax'
+  pax: 'pax',
+  'code-puppy': 'code-puppy'
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
 // Persisted settings/IPC may contain unknown strings despite the exhaustive type; retain telemetry with other.

@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'pydantic-ai-pax',
       searchAliases: ['pydantic', 'pydantic-ai'],
       homepageUrl: 'https://github.com/pydantic/pydantic-ai/tree/main/src/pydantic_ai_pax'
+    },
+    {
+      id: 'code-puppy',
+      label: translate('auto.lib.agent.catalog.code_puppy_label', 'Code Puppy'),
+      cmd: 'code-puppy',
+      searchAliases: ['pup', 'codepuppy'],
+      homepageUrl: 'https://github.com/mpfaffenberger/code_puppy'
     }
   ]
 }
