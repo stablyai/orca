@@ -40,6 +40,8 @@ const fold = (overrides: Partial<AiVaultSession> = {}): AiVaultSession => ({
   filePath: join(dir, 'messages.jsonl'),
   codexHome: null,
   modifiedAt: '2026-01-01T00:00:00.000Z',
+  messageCount: 0,
+  previewMessages: [],
   createdAt: null,
   updatedAt: null,
   totalTokens: 0,
