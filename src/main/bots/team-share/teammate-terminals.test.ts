@@ -8,8 +8,12 @@ import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
 import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
-import { openTerminal } from './teammate-terminals.test-support'
-import { bothTerminals, hookStatusStore, type Rig } from './teammate-terminals.test-support'
+import {
+  bothTerminals,
+  hookStatusStore,
+  openTerminal,
+  type Rig
+} from './teammate-terminals.test-support'
 import { randomUUID } from 'node:crypto'
 import { spawnWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { teammateTabListKey } from './teammate-rules'

@@ -7,8 +7,12 @@ import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-la
 import { requireSwitchedOn } from '../../runtime/construction/require-sidebar-inputs-enabled'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { rig, settleTeammateRig } from './teammate-tabs.test-support'
-import { openTerminal } from './teammate-terminals.test-support'
-import { bothTerminals, hookStatusStore, type Rig } from './teammate-terminals.test-support'
+import {
+  bothTerminals,
+  hookStatusStore,
+  openTerminal,
+  type Rig
+} from './teammate-terminals.test-support'
 
 afterEach(settleTeammateRig)
 
