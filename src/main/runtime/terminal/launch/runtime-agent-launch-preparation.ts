@@ -8,8 +8,8 @@ import {
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
 import {
   firstSizeFor,
-  type FirstSizePane,
-  type PtyGridSize
+  type FirstSize,
+  type FirstSizePane
 } from '../../../ipc/pty/delivery/pty-first-size'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
@@ -32,7 +32,7 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
   }
 
   /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
-  protected firstPaneSize(pane: FirstSizePane): PtyGridSize {
+  protected firstPaneSize(pane: FirstSizePane): FirstSize {
     return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
       byGroupId: this.terminalGroupGridSizes,
       singleGroup: this.singleGroupWorkspaceGridSize

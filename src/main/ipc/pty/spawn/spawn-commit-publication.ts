@@ -14,6 +14,7 @@ import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
+import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
@@ -77,12 +78,15 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
-  if (!result.isReattach) {
-    // A terminal that never resizes must still restart at its first grid; a cold restore starts at its history's.
-    const restored = result.coldRestore
-    const started =
-      restored?.cols && restored.rows ? { cols: restored.cols, rows: restored.rows } : committedSize
-    runtime?.notePaneGrid?.(result.id, started.cols, started.rows)
+  const start = result.isReattach
+    ? null
+    : startGridToRecord(
+        result.coldRestore,
+        committedSize,
+        state.provisionalPtySize?.startGridUnmeasured ?? true
+      )
+  if (start) {
+    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
   }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)

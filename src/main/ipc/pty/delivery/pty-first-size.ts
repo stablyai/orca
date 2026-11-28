@@ -12,6 +12,9 @@ export type WorkspaceViewGrids = {
   singleGroup?: PtyGridSize
 }
 
+/** `startGridUnmeasured`: nothing measured this pane, so its start must not become its saved grid. */
+export type FirstSize = PtyGridSize & { startGridUnmeasured?: true }
+
 export type FirstSizePane = {
   workspaceId: string
   tabId?: string
@@ -36,7 +39,7 @@ export function firstSizeFor(
   session: WorkspaceSessionState | null | undefined,
   pane: FirstSizePane,
   views: WorkspaceViewGrids
-): PtyGridSize {
+): FirstSize {
   const groups = session?.tabGroups?.[pane.workspaceId] ?? []
   const { tabId, leafId } = pane
   const ownGroupId =
@@ -54,5 +57,5 @@ export function firstSizeFor(
     groupId ? views.byGroupId?.[groupId] : undefined,
     groups.length <= 1 ? views.singleGroup : undefined
   ]
-  return candidates.find(isMeasured) ?? UNMEASURED_PTY_SIZE
+  return candidates.find(isMeasured) ?? { ...UNMEASURED_PTY_SIZE, startGridUnmeasured: true }
 }

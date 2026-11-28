@@ -59,7 +59,8 @@ async function launchWindowless(userDataDir: string): Promise<ElectronApplicatio
   const isolation = createElectronHomeIsolation({
     inheritedEnv: cleanEnv,
     launchEnv: { NODE_ENV: 'development', ORCA_E2E_HEADLESS: '1' },
-    extraEnv: {},
+    // A serve host reads the server setting, not the desktop one.
+    extraEnv: { ORCA_SERVER_LAYOUT_OWNER: 'main' },
     userDataDir
   })
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
@@ -77,6 +78,7 @@ async function launchWindowless(userDataDir: string): Promise<ElectronApplicatio
   try {
     await readServeReadiness(app, { requirePairingOffer: false })
     await expectServerTookLayoutOwner(app, isolation.env)
+    expect(await app.evaluate(() => process.env.ORCA_LAYOUT_OWNER_RESOLVED)).toBe('main')
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
   } catch (error) {
     await closeElectronAppForE2E(app)
