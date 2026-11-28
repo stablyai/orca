@@ -131,6 +131,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     pane: activeProps,
     directory: fileLinkContext,
     messages: controller.messages,
+    journalItems: controller.journalItems,
+    contextFloor: controller.contextFloor,
     epoch: controller.epoch,
     focusComposer
   })
@@ -285,6 +287,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                       pane={activeProps}
                       chat={submits.rows}
                       forks={forks}
+                      handOff={handOff.rowSurface}
                     >
                       <NativeChatOrcaStopContext.Provider value={continuation.view}>
                         <NativeChatHostSetupContext.Provider value={setup}>

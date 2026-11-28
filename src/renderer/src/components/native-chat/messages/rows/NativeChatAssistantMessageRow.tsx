@@ -20,6 +20,7 @@ import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
+import { NativeChatHandOffAction } from '../actions/NativeChatHandOffAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
@@ -59,7 +60,8 @@ export function NativeChatAssistantMessageRow({
     endsResponse,
     latestResponse = true,
     runtimeContext,
-    fork
+    fork,
+    handOff
   } = props
   const { prose, hasImages } = content
   const toolRun = toolRunProps(props, content, run)
@@ -144,7 +146,13 @@ export function NativeChatAssistantMessageRow({
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
-          action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+          action={
+            fork ? (
+              <NativeChatForkAction itemId={message.id} fork={fork} />
+            ) : handOff ? (
+              <NativeChatHandOffAction messageId={message.id} handOff={handOff} />
+            ) : null
+          }
           hoverStrip={!latestResponse}
           // Where a pointer hovers, an earlier reply's row takes no height: a 16px strip in the block
           // gap below, shown on hover or keyboard focus (or while its fork is pending). It spans the
