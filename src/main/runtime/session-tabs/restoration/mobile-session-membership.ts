@@ -1,4 +1,5 @@
-import { tabListOfPty } from '../person/person-workspace-target'
+import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
+import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as SessionTabsProjection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -32,7 +33,8 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract selectMobileSessionTabsListeners(
     worktree?: string,
     clientNavigationId?: string,
-    candidates?: Iterable<MobileSessionTabSubscription>
+    candidates?: Iterable<MobileSessionTabSubscription>,
+    list?: SessionTabListName
   ): MobileSessionTabSubscription[]
 
   abstract getTerminalPtyIdForHandle(handle: string): string | null
@@ -60,7 +62,15 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
         this.mobileSessionTabsByWorktree.keys()
       )
       for (const worktreeId of changed) {
-        if (this.selectMobileSessionTabsListeners(worktreeId, undefined, listeners).length > 0) {
+        // A teammate's own workspace is listened to as their Home, by their devices.
+        const wire = toWireTabList({ worktree: worktreeId })
+        const heard = this.selectMobileSessionTabsListeners(
+          wire.frame.worktree,
+          undefined,
+          listeners,
+          wire.list
+        )
+        if (heard.length > 0) {
           // Sender scope is carried by the host's snapshot frames alone.
           this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
         }

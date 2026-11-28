@@ -1,3 +1,4 @@
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
@@ -46,9 +47,11 @@ export class ClientSessionTabSelectionStore {
   }
 
   private seesList(worktreeId: string, list: SessionTabListName): (client: string) => boolean {
+    // A teammate's own workspace holds one list only, theirs, whichever list a caller names.
+    const seen = holderOfTabList(worktreeId).holder ?? list
     return (client) => {
       const owner = this.listOf(client, worktreeId)
-      return owner !== null && sessionTabListName(owner) === list
+      return owner !== null && sessionTabListName(owner) === seen
     }
   }
 

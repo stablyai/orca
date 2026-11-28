@@ -1,5 +1,8 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { NewChatTabPerson } from '../../../../../../../bots/team-share/teammate-rules'
+import {
+  homeTabListOf,
+  type NewChatTabPerson
+} from '../../../../../../../bots/team-share/teammate-rules'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -69,12 +72,15 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   launchPreferences?: AgentLaunchPreferences
   taskId: string
   effects: WorkerEffect[]
-  /** The terminal that asked for this worker. */
-  askerHandle?: string
+  /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
+  person: NewChatTabPerson
 }): Promise<RuntimeTerminalCreate> {
-  const holder = args.runtime.terminalHolderIn(args.askerHandle, args.worktreeId)
+  const list =
+    args.person === 'no-one'
+      ? 'host'
+      : homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
   const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
-    ...(holder ? { holder } : {}),
+    ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
     launchSource: 'orchestration',

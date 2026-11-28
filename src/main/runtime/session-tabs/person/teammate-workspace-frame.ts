@@ -22,6 +22,19 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     includeAgentSenders = true,
     projectFor?: { clientNavigationId: string | undefined }
   ): RuntimeMobileSessionTabsResult {
+    const framed = this.teammateWorkspaceSnapshot(list, includeAgentSenders)
+    // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
+    return toWireTabList(
+      projectFor
+        ? this.projectMobileSessionTabsForClient(framed, projectFor.clientNavigationId)
+        : framed
+    ).frame
+  }
+
+  protected override teammateWorkspaceSnapshot(
+    list: string,
+    includeAgentSenders = true
+  ): RuntimeMobileSessionTabsResult {
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
     // Read empty, it is published empty, so its first tab moves it to a new version, not a new list.
     const snapshot =
@@ -31,13 +44,7 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
         publicationEpoch: `headless:${Date.now().toString(36)}`
       })
     const frame = this.toMobileSessionTabsResult(snapshot)
-    const framed = includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
-    // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
-    return toWireTabList(
-      projectFor
-        ? this.projectMobileSessionTabsForClient(framed, projectFor.clientNavigationId)
-        : framed
-    ).frame
+    return includeAgentSenders ? this.withMobileSessionTabSenders(frame) : frame
   }
 
   /** The stamp a caller's terminal in `worktreeSelector` takes: theirs in their agent's Home. */
@@ -73,21 +80,21 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
 
   /** The teammate list a terminal's PTY is stamped with (`holder`), by its handle. */
   terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
-    const ptyId = this.getTerminalPtyIdForHandle(handle)
-    return ptyId ? this.ptysById.get(ptyId)?.holder : undefined
+    return this.heldPtyOfHandle(handle)?.holder
   }
 
-  /** A worker started in `worktreeId` from a teammate's terminal there joins their own workspace. */
-  terminalHolderIn(handle: string | undefined, worktreeId: string): TeammateTabListKey | undefined {
-    let ptyId: string | null = null
+  /** The terminal a handle names, from what the host knows now. Only a window pane's handle waits
+   *  on the window's graph, and no window shows a teammate's, so an unsettled graph names none. */
+  private heldPtyOfHandle(
+    handle: string
+  ): { worktreeId: string; holder?: TeammateTabListKey } | undefined {
+    let ptyId: string | null
     try {
-      ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null
+      ptyId = this.getTerminalPtyIdForHandle(handle)
     } catch {
-      // Only a window pane's handle waits on the window's graph, and no window shows a teammate's.
       return undefined
     }
-    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    return pty?.worktreeId === worktreeId ? pty.holder : undefined
+    return ptyId ? this.ptysById.get(ptyId) : undefined
   }
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the
@@ -144,7 +151,9 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
         clientNavigationId: caller.clientNavigationId
       })
     }
-    return this.listMobileSessionTabs(worktreeSelector, caller.clientNavigationId)
+    return this.teammateWorkspaceFrame(list, true, {
+      clientNavigationId: caller.clientNavigationId
+    })
   }
 
   /** A teammate's activate in their agent's Home picks the tab in their own workspace, answered as

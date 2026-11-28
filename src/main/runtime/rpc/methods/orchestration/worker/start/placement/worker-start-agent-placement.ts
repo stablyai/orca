@@ -255,6 +255,13 @@ function workerSurfaceFactory(
       effects: args.effects
     })
   }
+  const person = (worktreeId: string) =>
+    workerTabPerson(
+      args.runtime,
+      args.runtime.bots.list(),
+      args.db.getDispatchContextById(args.dispatchId),
+      worktreeId
+    )
   return {
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
@@ -265,12 +272,7 @@ function workerSurfaceFactory(
         dispatchId: args.dispatchId,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
-        person: workerTabPerson(
-          args.runtime,
-          args.runtime.bots.list(),
-          args.db.getDispatchContextById(args.dispatchId),
-          worktreeId
-        )
+        person: person(worktreeId)
       })
       onStructuredSession(session)
       return {
@@ -288,7 +290,7 @@ function workerSurfaceFactory(
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
         effects: args.effects,
-        ...(args.params.from ? { askerHandle: args.params.from } : {})
+        person: person(worktreeId)
       })
       onTerminalCreation(terminal)
       return {

@@ -13,29 +13,24 @@ import {
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
+import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import { rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
+import {
+  B,
+  C,
+  O,
+  rig,
+  settleTeammateRig,
+  stubUserData,
+  TEAMMATE,
+  type Tabs
+} from './teammate-tabs.test-support'
+import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 
 afterEach(settleTeammateRig)
 
 type Rig = Awaited<ReturnType<typeof rig>>
-
-function startTerminalsOnTheHost(r: Rig) {
-  r.runtime['graphStatus'] = 'ready'
-  r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId }) => {
-      const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
-      r.runtime.vouchSpawnedTerminal(id)
-      return { id }
-    },
-    write: () => true,
-    kill: (ptyId) => {
-      void r.runtime.onPtyExit(ptyId, 0)
-      return true
-    },
-    getForegroundProcess: async () => null
-  })
-}
 
 const Terminal = z.object({
   tab: z.looseObject({
@@ -403,4 +398,160 @@ it("starts a teammate's saved terminal again in their own workspace when they op
   expect(started).toMatchObject([{ worktreeId: fresh.home, holder: 'teammate:bot-1:usr_mate' }])
   expect(fresh.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
   expect(tabIds(await fresh.list('owner-desk', worktree))).toEqual([ownersTerminal.id])
+})
+
+it("keeps a teammate's own workspace whole when the owner's window syncs the Home, and never names it to the owner", async () => {
+  const { r, K, probe } = await teammateHome()
+  probe.close()
+  await mkdir(join(root, 'notes'), { recursive: true })
+  await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
+  await r.call('mate-desk', 'session.tabs.openFile', {
+    worktree: `id:${r.home}`,
+    relativePath: 'notes/plan.md'
+  })
+  const ownerHears: string[] = []
+  const stop = r.runtime.onMobileSessionTabsChanged(
+    (frame) => ownerHears.push(frame.worktree),
+    'owner-desk'
+  )
+  try {
+    // The owner's window sends its frame of the Home, which never holds the teammate's workspace.
+    const home = r.runtime['mobileSessionTabsByWorktree'].get(r.home)!
+    r.runtime['syncMobileSessionTabs']([home])
+    await chatTabCommandsSettled()
+
+    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toMatchObject([
+      { type: 'markdown', relativePath: 'notes/plan.md' }
+    ])
+    expect(ownerHears.filter((worktree) => worktree.startsWith('person:'))).toEqual([])
+  } finally {
+    stop()
+  }
+})
+
+it("launches a teammate's chat agent in the Home in their own workspace, never the owner's", async () => {
+  const { r, probe } = await teammateHome()
+  stubUserData()
+  try {
+    const before = await probe.ownerState()
+    const hostChats = await r.hostChats()
+    const launched = await r.send('mate-desk', 'agent.launch', {
+      agent: 'codex',
+      target: { kind: 'existing', worktree: `id:${r.home}` },
+      surface: 'chat',
+      operationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`
+    })
+    expect(launched, JSON.stringify(launched)).toMatchObject({ ok: true })
+    await chatTabCommandsSettled()
+
+    const [chat] = r.mine().chats
+    expect(chat).toBe(
+      z
+        .object({ result: z.object({ outcome: z.object({ sessionId: z.string() }) }) })
+        .parse(launched).result.outcome.sessionId
+    )
+    // It acts for them, as a chat they create there does.
+    expect(readBotConversationActsFor(r.runtime, chat!)?.actsFor).toHaveLength(1)
+    expect(await r.hostChats()).toEqual(hostChats)
+    expect(probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')).toEqual([])
+    expect(await probe.ownerState()).toBe(before)
+  } finally {
+    probe.close()
+  }
+})
+
+it("starts a terminal worker from a teammate's chat in the Home in their own workspace, never the owner's", async () => {
+  const { r, K, probe, ownersTerminal } = await teammateHome()
+  try {
+    const before = await probe.ownerState()
+    // As a dispatch places it: the starting chat's person.
+    await createExistingWorktreeWorkerTerminal({
+      runtime: r.runtime,
+      worktreeId: r.home,
+      agent: 'codex',
+      taskId: 'task-1',
+      effects: [],
+      person: r.runtime.chatTabPersonOf(C)
+    })
+    await chatTabCommandsSettled()
+
+    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toMatchObject([
+      { type: 'terminal' }
+    ])
+    expect(tabIds(await r.list('owner-desk', `id:${r.home}`))).toEqual([ownersTerminal.id])
+    expect(probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')).toEqual([])
+    expect(await probe.ownerState()).toBe(before)
+  } finally {
+    probe.close()
+  }
+})
+
+it("moves a teammate's device to the terminal it opens selected, as a paired server does", async () => {
+  const { r, probe, openTerminal } = await teammateHome()
+  probe.close()
+  const worktree = `id:${r.home}`
+  const first = await openTerminal('mate-desk')
+  await r.call('mate-desk', 'session.tabs.activate', { worktree, tabId: first.id })
+  const second = Terminal.parse(
+    await r.call('mate-desk', 'session.tabs.createTerminal', {
+      worktree,
+      select: true,
+      navigation: 'caller'
+    })
+  ).tab
+  await chatTabCommandsSettled()
+
+  expect((await r.list('mate-desk', worktree)).activeTabId).toBe(second.id)
+  // Kept under their own workspace alone, never also under the Home.
+  expect(
+    Object.keys(r.runtime['clientSessionTabSelections'].serialize()['mate-desk'] ?? {})
+  ).toEqual([
+    personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
+  ])
+})
+
+it("keeps a teammate's own Home pinned and their side chats unpinned in their own workspace", async () => {
+  const r = await rig()
+  const bot = r.runtime.bots.list()[0]!
+  // O is the owner's Home, C Mate's.
+  r.profile.saveBot({
+    ...bot,
+    chatSessionId: O,
+    shares: bot.shares?.map((share) =>
+      share.kind === 'account' && share.accountId === TEAMMATE.accountId
+        ? { ...share, homeSessionId: C }
+        : share
+    )
+  })
+  await r.reveal('mate-desk', B)
+  await r.reveal('mate-desk', C)
+  const worktree = `id:${r.workspace}`
+  for (const [sessionId, isPinned] of [
+    [B, true],
+    [C, false]
+  ] as const) {
+    expect(
+      await r.send('mate-desk', 'session.tabs.setTabProps', {
+        worktree,
+        tabId: `agent-session:${sessionId}`,
+        isPinned
+      }),
+      sessionId
+    ).toMatchObject({ ok: false })
+  }
+})
+
+it("answers a teammate's file open that moves no device with their own workspace, never the owner's tabs", async () => {
+  const { r, probe } = await teammateHome()
+  probe.close()
+  await mkdir(join(root, 'notes'), { recursive: true })
+  await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
+  const reply = await r.runtime.openTabListFile(
+    `id:${r.home}`,
+    { relativePath: 'notes/plan.md', mode: 'edit' },
+    { person: 'teammate:bot-1:usr_mate' }
+  )
+
+  expect(reply.worktree).toBe(r.home)
+  expect(reply.tabs).toMatchObject([{ type: 'markdown', relativePath: 'notes/plan.md' }])
 })
