@@ -15,7 +15,7 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 
 installWorkerSendLedger('orca-bots-db')
 
-const IDLE_SHRINK_MS = 10_000
+const IDLE_SHRINK_MS = 30_000
 let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */

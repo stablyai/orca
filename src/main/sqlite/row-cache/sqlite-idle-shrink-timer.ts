@@ -1,6 +1,6 @@
 import type SyncDatabase from '../sync-database'
 
-const DEFAULT_IDLE_SHRINK_MS = 10_000
+const DEFAULT_IDLE_SHRINK_MS = 30_000
 
 export class SqliteIdleShrinkTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
