@@ -14,24 +14,25 @@ function formatWorktreeActivate(
   remote: boolean,
   environment: string | null
 ): string {
-  // An empty or blank ORCA_ENVIRONMENT names no computer.
-  const name = environment?.trim() || null
+  // An empty ORCA_ENVIRONMENT beside a pairing code names no computer.
+  const name = environment || null
   const computer = remote ? (name ?? 'the paired computer') : 'this computer'
   if (hostWindow === 'none') {
     return `No screen changed: no Orca window is open on ${computer} to show ${worktreeId}.`
   }
   if (hostWindow === 'unavailable') {
-    return `No screen changed: could not send the request to the Orca window on ${computer} to open ${worktreeId}.`
+    return `No screen changed: could not submit the request to the Orca window on ${computer} to open ${worktreeId}.`
   }
   const scope = remote
     ? name
       ? `Remote window only (${name})`
       : 'Remote window only'
     : 'Local window only'
+  // Requested means the host submitted it to its window, never that the window switched.
   const request =
     hostWindow === 'requested'
-      ? `sent a request to the Orca window on ${computer} to open ${worktreeId}.`
-      : `sent a request to open ${worktreeId} on ${computer}. This Orca version does not report whether a window received the request.`
+      ? `requested that the Orca window on ${computer} open ${worktreeId}; Orca does not confirm it switched.`
+      : `requested that ${worktreeId} open on ${computer}; this Orca version does not report whether the request was submitted to a window.`
   return `${scope}: ${request} No screen changes on any other computer, phone, or Slack.`
 }
 

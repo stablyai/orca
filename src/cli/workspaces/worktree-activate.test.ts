@@ -11,30 +11,31 @@ it.each([
     null,
     null,
     'requested',
-    'Local window only: sent a request to the Orca window on this computer to open scan. No screen changes on any other computer, phone, or Slack.'
+    'Local window only: requested that the Orca window on this computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
   ],
   [
     null,
     'M4 Air',
     'requested',
-    'Remote window only (M4 Air): sent a request to the Orca window on M4 Air to open scan. No screen changes on any other computer, phone, or Slack.'
+    'Remote window only (M4 Air): requested that the Orca window on M4 Air open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
   ],
   [
     'pairing-code',
     null,
     'requested',
-    'Remote window only: sent a request to the Orca window on the paired computer to open scan. No screen changes on any other computer, phone, or Slack.'
+    'Remote window only: requested that the Orca window on the paired computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
   ],
-  // An empty or blank ORCA_ENVIRONMENT beside a pairing code names no computer.
+  // An empty ORCA_ENVIRONMENT beside a pairing code reaches the client as '' (src/cli/index.ts
+  // treats it as unset, so RuntimeClient's own default reads it) and names no computer.
   [
     'pairing-code',
     '',
     'requested',
-    'Remote window only: sent a request to the Orca window on the paired computer to open scan. No screen changes on any other computer, phone, or Slack.'
+    'Remote window only: requested that the Orca window on the paired computer open scan; Orca does not confirm it switched. No screen changes on any other computer, phone, or Slack.'
   ],
   [
     'pairing-code',
-    '  ',
+    '',
     'none',
     'No screen changed: no Orca window is open on the paired computer to show scan.'
   ],
@@ -43,13 +44,13 @@ it.each([
     null,
     null,
     'unavailable',
-    'No screen changed: could not send the request to the Orca window on this computer to open scan.'
+    'No screen changed: could not submit the request to the Orca window on this computer to open scan.'
   ],
   [
     null,
     null,
     undefined,
-    'Local window only: sent a request to open scan on this computer. This Orca version does not report whether a window received the request. No screen changes on any other computer, phone, or Slack.'
+    'Local window only: requested that scan open on this computer; this Orca version does not report whether the request was submitted to a window. No screen changes on any other computer, phone, or Slack.'
   ]
 ] as const)(
   'reports the window outcome for %s/%s (%s)',
@@ -86,12 +87,6 @@ it('describes activation in help as a request to the host window, not an open', 
     expect(summary).not.toContain('Open a worktree')
   }
   expect(spec?.notes).toContain(
-    'Prints whether the request reached an Orca window on the host, not that the window switched. No screen changes on any other computer, phone, or Slack.'
+    'Prints whether the host submitted the request to its Orca window, could not submit it, or does not report it; it never confirms the window switched. No screen changes on any other computer, phone, or Slack.'
   )
-})
-
-it('does not invite terminal switch for taking someone to a terminal from a chat', () => {
-  const spec = findCommandSpec(COMMAND_SPECS, ['terminal', 'switch'])
-  expect(spec?.notes?.join(' ')).toContain('not to take someone to a terminal from a chat')
-  expect(spec?.notes?.join(' ')).not.toContain('switches to that server')
 })

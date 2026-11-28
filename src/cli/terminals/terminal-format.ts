@@ -254,7 +254,7 @@ export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): st
   if (result.focus.navigated === false) {
     return `Focus request for terminal ${result.focus.handle} was superseded or host navigation was skipped (tab ${result.focus.tabId}).`
   }
-  return `Focused terminal ${result.focus.handle} (tab ${result.focus.tabId}).`
+  return `Requested focus for terminal ${result.focus.handle} (tab ${result.focus.tabId}).`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */
