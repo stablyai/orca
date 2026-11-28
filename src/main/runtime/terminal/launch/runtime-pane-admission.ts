@@ -146,16 +146,26 @@ export async function startInAdmittedPane<T>(
 }
 
 /** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
-function rememberStartGrid(store: RuntimeStore | null | undefined, args: AdmittedSpawnArgs): void {
+function rememberStartGrid(
+  store: RuntimeStore | null | undefined,
+  args: AdmittedSpawnArgs,
+  result: Awaited<ReturnType<Spawn>>
+): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
   }
   const hostId = hostIdOf(args)
-  const { worktreeId: workspace, tabId, leafId, cols, rows } = args
+  const { worktreeId: workspace, tabId, leafId } = args
+  // A cold restore starts the shell at its history's grid, not the requested one.
+  const restored = result.coldRestore
+  const grid =
+    restored?.cols && restored.rows
+      ? { cols: restored.cols, rows: restored.rows }
+      : { cols: args.cols, rows: args.rows }
   // A refusal means the pane went away meanwhile: nothing to remember.
   void store
     ?.applyLayoutCommand?.(
-      { type: 'setPaneGrid', workspace, tabId, leafId, grid: { cols, rows } },
+      { type: 'setPaneGrid', workspace, tabId, leafId, grid },
       hostId ? [hostId] : []
     )
     .catch(() => {})
@@ -252,7 +262,7 @@ export async function spawnInAdmittedPane(
     await withdrawRuntimePane(store, args)
   }
   if (!elsewhere && !result.isReattach) {
-    rememberStartGrid(store, args)
+    rememberStartGrid(store, args, result)
   }
   if (elsewhere) {
     resumeOutcomes?.clear(paneKey)
