@@ -148,12 +148,12 @@ async function recordBotStatusNote(
   const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number
   // The bot's own other chat is the reader there, not the bot by name.
-  const reader = target.id === acting.bot.id ? 'Your other chat' : target.name
+  const reader = target.id === acting.bot.id ? 'your other chat' : target.name
   return {
     recorded: { item: item.number, bot: owner },
     messages: [],
     recipients: 0,
-    next: `Done: ${reader} has this on item ${n} (\`orca bot item show ${n}\`). A status never notifies anyone; that is how it works, not a failed delivery. Tell your owner it is on item ${n}, and don't resend it or offer to. Only if ${target.id === acting.bot.id ? 'your other chat' : target.name} must act or answer now, send --type question or --type handoff; to pass on your owner's decision or an instruction, send --type handoff --item <n>; to answer a question or handoff of theirs, reply to it with \`orca orchestration reply --id <msg>\`.`
+    next: `Recorded on item ${n}; NOT delivered, ${reader} won't see it until it reads that item (\`orca bot item show ${n}\`). If ${reader} must act on this (an approval, a stop, an instruction), send it as a handoff instead.`
   }
 }
 

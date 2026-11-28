@@ -84,10 +84,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(comments(uid)[0]!.data.text).toContain('PR is up')
     expect(receipt.recorded).toEqual({ item: number, bot: 'Ranger' })
     expect(receipt.next).toMatch(
-      new RegExp(`^Done: (Docs|Your other chat) has this on item ${number} `)
+      new RegExp(`^Recorded on item ${number}; NOT delivered, (Docs|your other chat) won't see it`)
     )
     expect(receipt.next).toContain(`orca bot item show ${number}`)
-    expect(receipt.next).toContain("don't resend it")
+    expect(receipt.next).toContain('send it as a handoff instead')
   })
 
   it('refuses, naming the items, when the chat has several open items or none', async () => {
@@ -157,7 +157,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'PR is ready' })
     ).rejects.toThrow(
       new RegExp(
-        `Ranger is waiting on your answer to its question ${asked.message.id}.*orca orchestration reply --id ${asked.message.id}`
+        `Ranger is waiting on your answer to its question ${asked.message.id}.*orca orchestration reply --id ${asked.message.id}.*send it as a handoff`
       )
     )
     expect(messageCount()).toEqual({ n: 2 })
