@@ -2,6 +2,7 @@ import { selectWslHostsServing } from '../../../../runtime/hosts/wsl/use-wsl-hos
 import { useCallback, useMemo, useState } from 'react'
 import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import { useShallow } from 'zustand/react/shallow'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useAppStore } from '@/store/index'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -97,7 +98,8 @@ function createSidebarHostOptionsSelector() {
 }
 
 export function useSidebarSectionRows(args: SectionRowsArgs) {
-  const { repos, worktrees, repoMap, defaultHostId } = args
+  const { repos, worktrees, defaultHostId } = args
+  const repoMap = getIndexedRepoMap(args.visibleReposForRows)
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
   const { setWorkspaceHostOrder } = getAppStoreState()

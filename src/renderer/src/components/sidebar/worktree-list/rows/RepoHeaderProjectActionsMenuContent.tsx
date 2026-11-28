@@ -1,3 +1,4 @@
+import { isSavedSidebarRow } from '@/store/repos/saved-sidebar-host-catalog'
 import React from 'react'
 import {
   CircleX,
@@ -137,7 +138,11 @@ export function RepoHeaderProjectActionsMenuContent({
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={() =>
-          void setProjectHidden(hostRepos ? [...hostRepos.values()] : [repo], true, label)
+          void setProjectHidden(
+            hostRepos ? [...hostRepos.values()].filter((row) => !isSavedSidebarRow(row)) : [repo],
+            true,
+            label
+          )
         }
       >
         <EyeOff className="size-3.5" />

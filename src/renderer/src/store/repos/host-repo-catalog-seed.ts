@@ -8,6 +8,7 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRepoRowIdentity } from './repo-host-identity'
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { seedSidebarHostCatalogs } from './saved-sidebar-host-catalog'
 import { hasLiveRepoCatalogApplied, markSavedHostCatalogRow } from './saved-host-catalog-rows'
 
 /** Adds saved rows the store lacks; the host's next live list replaces them like any other row. */
@@ -21,7 +22,11 @@ export function withHostCatalogSnapshotRepos(
   const added: Repo[] = []
   for (const [environmentId, snapshot] of Object.entries(snapshots)) {
     const hostId = toRuntimeExecutionHostId(environmentId)
-    if (isRemovedRuntimeHostId(hostId, removedEnvironmentIds) || hasLiveList(hostId)) {
+    if (
+      snapshot.sidebarOnly ||
+      isRemovedRuntimeHostId(hostId, removedEnvironmentIds) ||
+      hasLiveList(hostId)
+    ) {
       continue
     }
     const target = { kind: 'environment' as const, environmentId }
@@ -62,6 +67,9 @@ export async function seedReposFromHostCatalogSnapshots(
       s.removedRuntimeEnvironmentIds,
       (hostId) => hasLiveRepoCatalogApplied(get, hostId)
     )
-    return repos === s.repos ? s : { repos: applyManualRepoOrder(repos, s.manualRepoOrder) }
+    return {
+      savedSidebarHostCatalogs: seedSidebarHostCatalogs(s, snapshots),
+      ...(repos === s.repos ? {} : { repos: applyManualRepoOrder(repos, s.manualRepoOrder) })
+    }
   })
 }

@@ -12,6 +12,7 @@ import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 
 import '@/store/project-groups/project-group-owner-routing'
+import { isSavedSidebarRow } from '@/store/repos/saved-sidebar-host-catalog'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getHeaderDragRepo,
@@ -66,19 +67,21 @@ export function renderWorktreeSectionHeaderRow(
 ): React.JSX.Element {
   const { ctx, row, vItem, isActiveStickyHeader } = args
   const { headerDrag } = ctx
+  const displayOnly = isSavedSidebarRow(row.repo ?? row.projectGroup)
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
   const usesRootProjectDrag = Boolean(
     headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
   )
-  const headerRepo = isRepoHeader
-    ? usesRootProjectDrag
-      ? (row.anchorRepo ?? row.repo)
-      : getHeaderDragRepo(row)
-    : undefined
+  const headerRepo =
+    isRepoHeader && !displayOnly
+      ? usesRootProjectDrag
+        ? (row.anchorRepo ?? row.repo)
+        : getHeaderDragRepo(row)
+      : undefined
   const projectIdForHeader = headerRepo?.id
   const projectGroupIdForHeader =
-    isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
+    isProjectGroupHeader && !displayOnly && !row.repo && typeof row.projectGroup?.id === 'string'
       ? row.projectGroup.id
       : undefined
   const projectGroupDragIdForHeader =
@@ -98,7 +101,8 @@ export function renderWorktreeSectionHeaderRow(
     projectGroupDragIdForHeader !== undefined
       ? headerDrag.projectGroupHeaderBucketByGroupId.get(projectGroupDragIdForHeader)
       : undefined
-  const rootProjectHeaderKey = usesRootProjectDrag ? getRootProjectHeaderKey(row) : undefined
+  const rootProjectHeaderKey =
+    usesRootProjectDrag && !displayOnly ? getRootProjectHeaderKey(row) : undefined
   const rootProjectHeaderCount = rootProjectHeaderKey
     ? (headerDrag.rootProjectHeaderCountByOccurrenceKey.get(
         getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey, row.hostId)
@@ -336,7 +340,9 @@ export function renderWorktreeSectionHeaderRow(
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
-                {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                {isRepoHeader && !displayOnly ? (
+                  <RepoScanUnavailableIndicator repo={row.repo!} />
+                ) : null}
               </div>
             </div>
           </div>
@@ -382,7 +388,7 @@ export function renderWorktreeSectionHeaderRow(
               />
             ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
+            {row.repo && !displayOnly && ctx.groupBy === 'repo' ? (
               <RepoHeaderProjectActionsMenu
                 repo={row.repo}
                 hostRepos={row.hostRepos}
@@ -392,7 +398,7 @@ export function renderWorktreeSectionHeaderRow(
               />
             ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
+            {row.repo && !displayOnly && ctx.groupBy === 'repo' ? (
               <RepoHeaderCreateWorkspaceButton
                 key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
                 repo={row.repo}

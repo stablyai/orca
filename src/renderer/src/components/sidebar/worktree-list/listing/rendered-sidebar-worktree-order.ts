@@ -12,6 +12,7 @@ import {
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { selectSidebarHostCatalog } from '@/store/repos/saved-sidebar-host-catalog'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
@@ -35,6 +36,7 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
+  filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -69,21 +71,23 @@ export function computeRenderedSidebarRows(
     state.visibleWorkspaceHostIds,
     state.workspaceHostScope
   )
-  const projectGroups = state.projectGroups ?? []
+  const { repos, projectGroups } = selectSidebarHostCatalog(state)
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
     state.groupBy,
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const repoMap = getIndexedRepoMap(
+    filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  )
   const rows = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
-    repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
+    repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
@@ -111,7 +115,7 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId)
+    hiddenProjects: indexHiddenProjects(repos, defaultHostId)
   }).render(state.collapsedGroups)
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
@@ -122,7 +126,7 @@ export function computeRenderedSidebarRows(
         rows,
         hostOptions: orderHostSectionOptions(
           buildSidebarHostOptions({
-            repos: state.repos,
+            repos,
             sshTargetLabels: state.sshTargetLabels,
             sshConnectionStates: state.sshConnectionStates,
             settings: state.settings,

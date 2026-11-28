@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
+import { selectSidebarHostCatalog } from '@/store/repos/saved-sidebar-host-catalog'
 import type { AppState } from '@/store/types'
 
 type CatalogSource = {
@@ -20,35 +21,42 @@ let cachedCatalogSource: CatalogSource | null = null
 export function getProjectSectionCatalogFromState(
   state: Pick<
     AppState,
-    'repos' | 'projects' | 'projectHostSetups' | 'projectOrderBy' | 'projectGroups'
+    | 'repos'
+    | 'projects'
+    | 'projectHostSetups'
+    | 'projectOrderBy'
+    | 'projectGroups'
+    | 'savedSidebarHostCatalogs'
+    | 'removedRuntimeEnvironmentIds'
   >
 ): MobileProjectSectionCatalog | null {
   // Why: graph publication must not fail on a store slice that holds no repo catalog.
   if (!Array.isArray(state.repos)) {
     return null
   }
+  const { repos, projectGroups } = selectSidebarHostCatalog(state)
   const projection = getProjectHostSetupProjectionFromState(state)
   const cached = cachedCatalogSource
   if (
     cached &&
-    cached.repos === state.repos &&
+    cached.repos === repos &&
     cached.projection === projection &&
     cached.projectOrderBy === state.projectOrderBy &&
-    cached.projectGroups === state.projectGroups
+    cached.projectGroups === projectGroups
   ) {
     return cached.catalog
   }
   const catalog = buildMobileProjectSectionCatalog(
-    state.repos,
+    repos,
     projection,
     state.projectOrderBy,
-    state.projectGroups
+    projectGroups
   )
   cachedCatalogSource = {
-    repos: state.repos,
+    repos,
     projection,
     projectOrderBy: state.projectOrderBy,
-    projectGroups: state.projectGroups,
+    projectGroups,
     catalog
   }
   return catalog

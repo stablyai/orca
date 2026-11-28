@@ -180,6 +180,9 @@ export function planSidebarFeedRows(
     view.workspaceHostScope
   )
   const visibleRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  // Empty project headers have only a repo id; resolve twins within the selected hosts.
+  const visibleRepoMap =
+    visibleRepos === repos ? repoMap : new Map(visibleRepos.map((repo) => [repo.id, repo]))
   const hostVisibleFolderWorkspaces = filterFolderWorkspacesForVisibleHosts(
     withoutBotListedFolderWorkspaces(folderWorkspaces, extras.botListedWorktreeIdentities),
     projectGroups,
@@ -216,7 +219,7 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
-    repoMap,
+    repoMap: visibleRepoMap,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
       prGroupOfReviewFact(domains.review.get(getWorktreeHostIdentity(worktree))),

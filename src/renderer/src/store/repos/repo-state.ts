@@ -39,6 +39,8 @@ import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-proj
 import type { ConfirmedUnsavedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { HostCatalogIdentity } from '../host-catalog/host-catalog-fence'
 
+import type { SavedSidebarHostCatalogs } from './saved-sidebar-host-catalog'
+
 export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId
   /** Retry after the Archive script failed, removing the folder anyway. */
@@ -187,6 +189,7 @@ export type RepoSlice = {
   repos: readonly Repo[]
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
+  savedSidebarHostCatalogs: SavedSidebarHostCatalogs
   projectGroups: readonly ProjectGroup[]
   folderWorkspaces: readonly FolderWorkspace[]
   folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>

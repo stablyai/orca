@@ -9,7 +9,8 @@ import {
   useWorktreeMap
 } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
-import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { selectSidebarHostCatalog } from '@/store/repos/saved-sidebar-host-catalog'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { openHeaderCreateComposer } from '../rows/header-create-workspace-target'
@@ -29,7 +30,6 @@ import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { VirtualizedWorktreeViewport } from '../viewport/VirtualizedWorktreeViewport'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
-import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../drag/drop-commit-context'
 import { useAgentSendTargetWorktreeId } from './use-agent-send-target'
 import { useProjectGroupDialogs } from '../rows/use-project-group-dialogs'
@@ -86,9 +86,10 @@ const WorktreeList = React.memo(function WorktreeList({
   projectsCollapseTarget
 }: WorktreeListProps) {
   const allWorktrees = useAllWorktrees()
-  const repoMap = useRepoMap()
+  const { repos, projectGroups } = useAppStore(selectSidebarHostCatalog)
+  const repoMap = getIndexedRepoMap(repos)
+  const liveProjectGroups = useAppStore((s) => s.projectGroups)
   const worktreeMap = useWorktreeMap()
-  const repos = useAppStore((s) => s.repos)
   const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
@@ -119,7 +120,6 @@ const WorktreeList = React.memo(function WorktreeList({
   const pendingRevealWorktree = useAppStore((s) => s.pendingRevealWorktree)
   const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const settings = useAppStore((s) => s.settings)
   const cardProps = useAppStore((s) => s.worktreeCardProperties)
@@ -206,7 +206,7 @@ const WorktreeList = React.memo(function WorktreeList({
     workspaceStatuses: boardStatuses,
     sortBy
   })
-  const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
+  const projectGroupDialogs = useProjectGroupDialogs()
 
   const handleImmediateWorktreeActivate = useCallback((worktreeId: string, rowKey?: string) => {
     // Update the active row directly on pointer input to avoid virtualized rerender latency; store state reconciles afterward.
@@ -385,7 +385,7 @@ const WorktreeList = React.memo(function WorktreeList({
         hostedReviewCache={hostedReviewCache}
         workspaceStatuses={boardStatuses}
         projectGrouping={projectGrouping}
-        projectGroups={projectGroups}
+        projectGroups={liveProjectGroups}
         visibleProjectGroups={visibleScope.visibleProjectGroupsForRows}
         onMoveWorktreeToStatus={statusMutations.moveWorktreeToStatus}
         onMoveWorktreesToStatus={statusMutations.moveWorktreesToStatus}

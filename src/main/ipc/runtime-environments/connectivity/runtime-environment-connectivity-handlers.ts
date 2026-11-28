@@ -172,9 +172,8 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
 
 type RecordRuntimeEnvironmentAnswer = (
   environment: Awaited<ReturnType<typeof resolveEnvironment>>,
-  method: string,
-  response: RuntimeRpcResponse<unknown>
-) => void
+  method: string
+) => ((response?: RuntimeRpcResponse<unknown>) => void) | undefined
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
@@ -234,6 +233,7 @@ function registerPassiveCallHandler(
           _meta: { runtimeId: environment.runtimeId }
         }
       }
+      const finishRecording = recordAnswer?.(environment, args.method)
       let response: RuntimeRpcResponse<unknown>
       try {
         response = await callRuntimeEnvironment(
@@ -251,6 +251,7 @@ function registerPassiveCallHandler(
           }
         )
       } catch (error) {
+        finishRecording?.()
         const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
         if (failure) {
           return failure
@@ -258,10 +259,11 @@ function registerPassiveCallHandler(
         throw error
       }
       observeWslOrcadHostResponse(environment.id, args.method, response)
-      recordAnswer?.(environment, args.method, response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
+      const answer = isRuntimeEnvironmentManuallyDisconnected(environment.id)
         ? manuallyDisconnectedResponse(environment)
         : response
+      finishRecording?.(answer)
+      return answer
     }
   )
 }

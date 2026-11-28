@@ -1,3 +1,4 @@
+import { retireSavedSidebarHostCatalog } from '../repos/saved-sidebar-host-catalog'
 import type { StateCreator } from 'zustand'
 import {
   projectGroupHookTrustHost,
@@ -40,14 +41,16 @@ export function createProjectGroupCatalogActions(
         const host = projectGroupHookTrustHost(key)
         return host && catalogOwnsHost(catalog.hostId, host) && !validHookOwners.has(key)
       })
+      const retired = retireSavedSidebarHostCatalog(s, catalog.hostId, 'groups')
       if (arrayElementsUnchanged(projectGroups, s.projectGroups) && retiredKeys.length === 0) {
-        return s
+        return retired ?? s
       }
       const trustedOrcaHooks = { ...s.trustedOrcaHooks }
       for (const key of retiredKeys) {
         delete trustedOrcaHooks[key]
       }
       return {
+        ...retired,
         projectGroups,
         trustedOrcaHooks,
         folderWorkspacePathStatuses: {}
