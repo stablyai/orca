@@ -148,6 +148,7 @@ export function renderSettingsPage(
       content={
         <div
           ref={interactions.setContentScrollNode}
+          data-settings-content-scroller=""
           className={cn(
             'min-h-0 flex-1',
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
@@ -167,7 +168,11 @@ export function renderSettingsPage(
             )}
           >
             {subPageTitle ? (
-              <SettingsCompactBackRow parentTitle={sectionTitle} onParent={onParent} />
+              <SettingsCompactBackRow
+                key={subPageTitle}
+                parentTitle={sectionTitle}
+                onParent={onParent}
+              />
             ) : null}
             {hostPicker ? <SettingsCompactHostRow>{hostPicker}</SettingsCompactHostRow> : null}
             {navigation.visibleNavSections.length === 0 ? (

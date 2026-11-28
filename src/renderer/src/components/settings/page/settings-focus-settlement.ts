@@ -93,7 +93,13 @@ export function createSettingsFocusSettlement(deps: SettingsFocusSettlementDeps)
     for (const resolve of request.chain) {
       const candidate = resolve()
       if (candidate && isInteractive(candidate.element)) {
-        candidate.element.focus({ preventScroll: candidate.reveal !== true })
+        // Focus the shell places is not the user's: tooltips on the target must not open (and eat Escape).
+        candidate.element.dataset.settingsShellFocus = ''
+        try {
+          candidate.element.focus({ preventScroll: candidate.reveal !== true })
+        } finally {
+          delete candidate.element.dataset.settingsShellFocus
+        }
         return
       }
     }
