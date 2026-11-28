@@ -28,7 +28,7 @@ export function recordTabOrderInLayoutOwner(
         holdDrawnTabs([{ workspace: change.worktreeId, ids: change.to }])
       ])
     : null
-  let remaining = 0
+  let remaining = 1
   const settle = (): void => {
     if (--remaining === 0) {
       releaseGroupHold?.()
@@ -57,7 +57,5 @@ export function recordTabOrderInLayoutOwner(
       remaining--
     }
   }
-  if (remaining === 0) {
-    releaseGroupHold?.()
-  }
+  settle()
 }
