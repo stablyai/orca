@@ -22932,9 +22932,9 @@
       },
       "tookOver": "Took over {{workspace}}",
       "memorySave": {
-        "estimate": "Memory save · started when context was about {{percent}}% full",
-        "report": "Memory save · started when context was {{percent}}% full",
-        "unknown": "Memory save · started when context was getting full"
+        "estimate": "Started when context was about {{percent}}% full",
+        "report": "Started when context was {{percent}}% full",
+        "unknown": "Started when context was getting full"
       },
       "memoryUpdated": {
         "added": "Added",

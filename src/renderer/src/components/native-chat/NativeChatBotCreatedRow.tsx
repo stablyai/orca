@@ -78,19 +78,16 @@ export function NativeChatMemorySaveRow({
   const percent = memorySave?.percent
   const label =
     percent === undefined
-      ? t(
-          'components.native-chat.memorySave.unknown',
-          'Memory save · started when context was getting full'
-        )
+      ? t('components.native-chat.memorySave.unknown', 'Started when context was getting full')
       : memorySave?.estimated
         ? t(
             'components.native-chat.memorySave.estimate',
-            'Memory save · started when context was about {{percent}}% full',
+            'Started when context was about {{percent}}% full',
             { percent }
           )
         : t(
             'components.native-chat.memorySave.report',
-            'Memory save · started when context was {{percent}}% full',
+            'Started when context was {{percent}}% full',
             { percent }
           )
   return (
