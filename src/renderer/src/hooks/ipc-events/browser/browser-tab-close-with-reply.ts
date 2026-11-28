@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../store/index'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { closeAndReply } from './browser-tab-layout-replies'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import {
   guardPinnedTabClose,
@@ -29,6 +29,7 @@ export function closeBrowserTabWithReply(params: {
       const latest = useAppStore.getState()
       // Siblings may have closed while the prompt was open; the last page closes its tab.
       closeAndReply(
+        useAppStore.getState(),
         requestId,
         workspaceId,
         pageId && (latest.browserPagesByWorkspace[workspaceId]?.length ?? 0) > 1
@@ -51,29 +52,4 @@ export function closeBrowserTabWithReply(params: {
       }),
     unsentNotes
   })
-}
-
-/** The code a refused close answers, as a paired desktop reads it. */
-const CLOSE_REFUSED_CODE = 'browser_tab_close_refused'
-
-/**
- * Closes the tab, or one page of it, and answers once main's layout dropped it, so the frame
- * main's reply names no longer shows it; a close main refused answers an error.
- */
-export function closeAndReply(requestId: string, workspaceId: string, pageId?: string): void {
-  const state = useAppStore.getState()
-  const tabBarId = Object.values(state.unifiedTabsByWorktree)
-    .flat()
-    .find((tab) => tab.contentType === 'browser' && tab.entityId === workspaceId)?.id
-  if (pageId) {
-    state.closeBrowserPage(pageId)
-  } else {
-    state.closeBrowserTab(workspaceId)
-  }
-  // Not pending (today's path, or no tab-bar entry): it closed as it was asked.
-  afterPendingTab(pageId ?? tabBarId ?? workspaceId, (outcome) =>
-    window.api.ui.replyTabClose(
-      outcome === null ? { requestId, error: CLOSE_REFUSED_CODE } : { requestId }
-    )
-  )
 }
