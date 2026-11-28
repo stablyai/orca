@@ -29,13 +29,20 @@ export function recordTabOrderInLayoutOwner(
       ])
     : null
   let remaining = 1
+  let pendingReplies = 1
   const settle = (): void => {
     if (--remaining === 0) {
       groupHold?.release()
     }
   }
+  const onReplied = (): void => {
+    if (--pendingReplies === 0) {
+      groupHold?.replied()
+    }
+  }
   for (const { tabId, index } of moves) {
     remaining++
+    pendingReplies++
     const sent = sendLayoutApply(
       state,
       change.worktreeId,
@@ -50,12 +57,15 @@ export function recordTabOrderInLayoutOwner(
       {
         apply: settle,
         asToday: settle,
-        refused: settle
+        refused: settle,
+        replied: onReplied
       }
     )
     if (!sent) {
       remaining--
+      pendingReplies--
     }
   }
+  onReplied()
   settle()
 }

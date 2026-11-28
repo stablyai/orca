@@ -11,6 +11,7 @@ import { recordTabOrderInLayoutOwner } from './tab-order-layout-owner'
 type PendingCall = {
   tabId: string
   answer: (reply: LayoutApplyReply | null) => void
+  replied?: () => void
 }
 
 const pendingCalls: PendingCall[] = []
@@ -20,9 +21,10 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-call', () => ({
     _target: unknown,
     _worktreeId: string,
     command: { type: string; tabId?: string },
-    answer: (reply: LayoutApplyReply | null) => void
+    answer: (reply: LayoutApplyReply | null) => void,
+    replied?: () => void
   ) => {
-    pendingCalls.push({ tabId: command.tabId ?? '', answer })
+    pendingCalls.push({ tabId: command.tabId ?? '', answer, replied })
   }
 }))
 
@@ -115,6 +117,42 @@ describe('recordTabOrderInLayoutOwner', () => {
     vi.advanceTimersByTime(0)
     for (const id of to) {
       expect(isDrawnTabHeld(WT, id)).toBe(false)
+    }
+  })
+
+  it('starts the 15s frame-wait fallback once all moveTab RPCs reply even if frames never arrive', () => {
+    vi.useFakeTimers()
+    const store = createTestStore()
+    const redraws: (readonly string[])[] = []
+    const stop = onDrawnTabsRedraw((workspaces) => redraws.push(workspaces))
+    try {
+      const from = ['t1', 't2', 't3']
+      const to = ['t3', 't2', 't1']
+      recordTabOrderInLayoutOwner(store.getState(), GROUP, { worktreeId: WT, from, to })
+
+      expect(pendingCalls.length).toBe(2)
+      // Wait for main's reply is unbounded: advancing 20s before all replies arrive keeps the hold.
+      pendingCalls[0]!.replied?.()
+      vi.advanceTimersByTime(20_000)
+      for (const id of to) {
+        expect(isDrawnTabHeld(WT, id)).toBe(true)
+      }
+      expect(redraws).toEqual([])
+
+      // Once every RPC has replied, missing frames fall back after 15s.
+      pendingCalls[1]!.replied?.()
+      vi.advanceTimersByTime(14_999)
+      for (const id of to) {
+        expect(isDrawnTabHeld(WT, id)).toBe(true)
+      }
+      vi.advanceTimersByTime(1)
+      vi.runOnlyPendingTimers()
+      for (const id of to) {
+        expect(isDrawnTabHeld(WT, id)).toBe(false)
+      }
+      expect(redraws).toEqual([[WT]])
+    } finally {
+      stop()
     }
   })
 })
