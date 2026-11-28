@@ -29,7 +29,7 @@ export type RestoredPaneStartPorts = {
   boundPtyId: (pane: RestoredPane) => string | null | undefined
   isLive: (ptyId: string) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
-  isHeld?: (pane: RestoredPane) => boolean
+  isHeld?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
@@ -82,7 +82,7 @@ export class RestoredPaneStarter {
     }
     this.started.delete(key)
     // Why: only Reopen releases a hold; an automatic retry would flip the pane to starting and back.
-    if (trigger.automatic && this.ports.isHeld?.(pane)) {
+    if (trigger.automatic && this.ports.isHeld?.(pane, bound)) {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
     }
     this.ports.starting?.(pane)
