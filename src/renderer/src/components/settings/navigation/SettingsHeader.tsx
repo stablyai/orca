@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { PanelLeftOpen, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BreadcrumbButton } from '../../ui/breadcrumb-button'
 import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { useSettingsNavDrawer } from '../page/settings-nav-drawer-context'
 
 type SettingsHeaderProps = {
   title: string
   subPageTitle?: string
   hostPicker?: ReactNode
-  /** The middle crumb: back from a sub-page to its section. */
-  onParent: () => void
+  /** The middle crumb: back from a sub-page to its section. Resolves true when it navigated. */
+  onParent: () => Promise<boolean>
   onClose: () => void
 }
 
@@ -21,38 +24,87 @@ export function SettingsHeader({
   onClose
 }: SettingsHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const drawer = useSettingsNavDrawer()
+  const { setToggleNode } = drawer
+  const { compact } = drawer
+  const navigationLabel = t('settings.navigation.toggle', 'Settings navigation')
+  const goToParent = (): void => {
+    const token = compact ? drawer.beginAction() : null
+    void onParent().then((accepted) => {
+      if (accepted && token !== null) {
+        drawer.requestFocus(drawer.pickChain(), { token })
+      }
+    })
+  }
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-5 text-sm">
+    <header
+      className={cn(
+        'flex h-12 shrink-0 items-center gap-3 border-b border-border px-5 text-sm',
+        // Compact: same inset as the content, and the scroller's gutter so the X meets the card edge.
+        compact && 'scrollbar-sleek overflow-y-hidden px-4 [scrollbar-gutter:stable]'
+      )}
+    >
+      {compact ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              ref={setToggleNode}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={navigationLabel}
+              aria-expanded={drawer.open}
+              aria-controls={drawer.drawerId}
+              onClick={drawer.openDrawer}
+            >
+              <PanelLeftOpen className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{navigationLabel}</TooltipContent>
+        </Tooltip>
+      ) : null}
       <nav
         aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
         className="flex min-w-0 items-center gap-2"
       >
-        <span className="text-muted-foreground">
+        <span className={cn('text-muted-foreground', compact && 'sr-only')}>
           {t('settings.breadcrumb.settings', 'Settings')}
         </span>
-        <span aria-hidden="true" className="text-muted-foreground">
+        <span aria-hidden="true" className={cn('text-muted-foreground', compact && 'hidden')}>
           /
         </span>
         {subPageTitle ? (
           <>
-            <BreadcrumbButton onClick={onParent}>{title}</BreadcrumbButton>
-            <span aria-hidden="true" className="text-muted-foreground">
-              /
+            {/* Hidden as one unit below a 400px content column, where the page's back row takes over. */}
+            <span
+              data-settings-parent-crumb=""
+              className={cn('flex items-center gap-2', compact && 'min-w-0 shrink-[100]')}
+            >
+              <BreadcrumbButton
+                data-settings-parent-action="crumb"
+                className={cn(compact && 'min-w-[4ch]')}
+                onClick={goToParent}
+              >
+                {title}
+              </BreadcrumbButton>
+              <span aria-hidden="true" className="text-muted-foreground">
+                /
+              </span>
             </span>
-            <span aria-current="page" className="truncate">
+            <span aria-current="page" className={cn('truncate', compact && 'min-w-0')}>
               {subPageTitle}
             </span>
           </>
         ) : (
-          <span aria-current="page" className="truncate">
+          <span aria-current="page" className={cn('truncate', compact && 'min-w-0')}>
             {title}
           </span>
         )}
       </nav>
-      <div className="ml-auto min-w-0">{hostPicker}</div>
+      {compact ? null : <div className="ml-auto min-w-0">{hostPicker}</div>}
       <Button
         variant="ghost"
         size="icon-sm"
+        className={cn(compact && 'ml-auto shrink-0')}
         onClick={onClose}
         aria-label={t('settings.breadcrumb.close', 'Close settings')}
       >
