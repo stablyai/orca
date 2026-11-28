@@ -97,7 +97,7 @@ describe('jcode chat transcript import', () => {
         launchEnv: {},
         strictErrors: true
       })
-    ).rejects.toThrow()
+    ).rejects.toThrow('The saved conversation could not be read.')
   })
 
   it('still treats a missing snapshot as a normal miss under strict lookup', async () => {
