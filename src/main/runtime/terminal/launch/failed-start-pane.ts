@@ -127,6 +127,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
+  protected isRestoredPaneHeld(paneKey: string): boolean {
+    return this.paneStartStatuses?.peek(paneKey)?.status === 'held'
+  }
+
   protected paneStartStatusArgs: PaneStartArgsOf = (opts) => {
     const sink = this.paneStartStatuses
     return sink
