@@ -169,6 +169,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./source-control/git/git')).GIT_METHODS
   ),
   prefixRpcMethodGroup(
+    ['perforce.'],
+    async () => (await import('./source-control/perforce/perforce')).PERFORCE_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['clipboard.'],
     async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS
   ),
