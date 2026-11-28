@@ -125,6 +125,20 @@ function confirmCardAnswer(
       // An older client claimed the card and hasn't said whether the bot took it.
       throw new InvalidArgumentError(OFFER_CARD_STILL_ANSWERING)
     }
+    const earlier = operations.get(key)
+    const earlierAction = earlier?.told?.googleAction
+    if (earlier?.told && earlierAction && earlierAction.id !== googleActionId) {
+      // Another Google action's turn may have been admitted: finish it under its own receipt first, so
+      // this action neither borrows its line nor files its receipt against that choice.
+      const told = await tell(earlier.told.text, earlier.operationId)
+      operations.delete(key)
+      if (told.sent) {
+        const write = { botId, googleAction: earlierAction, selection: earlier.told.selection }
+        pending.set(key, write)
+        await saveCardAnswer(runtime, write)
+        pending.delete(key)
+      }
+    }
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     const current = bot?.offerAnswers?.find((entry) => entry.cardId === selection.cardId)
     let googleAction: PendingBotOfferAnswer['googleAction']
@@ -154,7 +168,7 @@ function confirmCardAnswer(
         operations.delete(key)
         throw error
       }
-      line = text === null ? undefined : { text, selection }
+      line = text === null ? undefined : { text, selection, googleAction }
     }
     let told: BotOfferTold | null = null
     if (line) {
@@ -172,7 +186,8 @@ function confirmCardAnswer(
     }
     const write = {
       botId,
-      googleAction,
+      // A replayed line keeps the action and admission cutoff it was first told under.
+      googleAction: line ? line.googleAction : googleAction,
       selection: line ? line.selection : { cardId: selection.cardId }
     }
     pending.set(key, write)

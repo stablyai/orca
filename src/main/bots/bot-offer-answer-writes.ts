@@ -23,7 +23,12 @@ export const OFFER_CARD_STILL_ANSWERING =
 export type BotOfferAnswerOperation = {
   botId: string
   operationId: string
-  told?: { text: string; selection: BotOfferSelection }
+  told?: {
+    text: string
+    selection: BotOfferSelection
+    /** The Google action the line answers; its receipt is saved under this action, never a later one. */
+    googleAction?: PendingBotOfferAnswer['googleAction']
+  }
 }
 
 export class BotOfferAnswerWrites {

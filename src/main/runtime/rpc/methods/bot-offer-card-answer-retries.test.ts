@@ -401,6 +401,23 @@ describe('host-confirmed offer answers', () => {
     })
   })
 
+  it('finishes an admitted Google action under its own receipt before a different action', async () => {
+    chat.failAfterAdmit = true
+    await expect(googleAccount('b', 'first')).rejects.toThrow('failed after the host took it')
+    await expect(googleAccount('c', 'second')).resolves.toMatchObject({
+      sent: true,
+      answer: { sent: { chosen: ['c@example.com'] } }
+    })
+    expect(heardAccounts()).toEqual(['b@example.com', 'c@example.com'])
+    expect(persistedCard('google')).toMatchObject({
+      sent: { chosen: ['c@example.com'] },
+      googleActionIds: [actionId('first'), actionId('second')]
+    })
+    // The earlier action's retry finds its receipt and tells nothing again.
+    await expect(googleAccount('b', 'first')).resolves.toMatchObject({ sent: false })
+    expect(sends).toHaveLength(2)
+  })
+
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {
     const lostReply = importItems(['1', '2']).then(() => {
       throw new Error('The connection closed before the reply.')
