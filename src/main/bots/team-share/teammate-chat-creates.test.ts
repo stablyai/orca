@@ -5,6 +5,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import { startBotSession } from '../bot-chat-session'
+import { runtimeBotConversations } from '../bot-conversations'
+import { ConnectorAsker } from '../../../shared/connector-asker-contract'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
@@ -151,8 +153,9 @@ it('keeps the owner’s workers in the owner’s tabs: from his Home Chat, elsew
   const unstarted = (await startWorker(r, { kind: 'system' })).sessionId
   startTerminalsOnTheHost(r)
   const ownerTerminal = await openTerminal(r, 'owner-desk')
-  const fromTerminal = (await startWorker(r, { kind: 'terminal', handle: ownerTerminal }, r.home))
-    .sessionId
+  const fromTerminal = (
+    await startWorker(r, { kind: 'terminal', handle: ownerTerminal.terminal }, r.home)
+  ).sessionId
   // The owner's Home Chat from before Orca recorded whom a chat acts for.
   r.profile.saveBot({ ...bot(r), chatSessionId: O })
   const fromHomeChat = (await startWorker(r, sessionCreator(O), r.home)).sessionId
@@ -197,7 +200,7 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   await ownerUntouchedBy(
     r,
     async () => {
-      worker = (await startWorker(r, { kind: 'terminal', handle: terminal })).sessionId
+      worker = (await startWorker(r, { kind: 'terminal', handle: terminal.terminal })).sessionId
     },
     { dispatches: true }
   )
@@ -205,4 +208,67 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   expect(r.mine().chats).toEqual([worker])
   expect(await r.hostChats()).toEqual([O])
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
+
+  // Once that terminal is gone, whose the worker is cannot be read; closing it still drops it
+  // from every list that holds it, and only those.
+  await r.call('mate-desk', 'session.tabs.close', {
+    worktree: `id:${r.workspace}`,
+    tabId: terminal.id,
+    reason: 'user'
+  })
+  await r.runtime.onPtyExit(terminal.ptyId, 0)
+  // As after a restart that did not bring the terminal back: the host no longer knows it.
+  r.runtime['terminalIdentity'].removePty(terminal.ptyId)
+  expect(r.runtime.chatTabPersonOf(worker)).toBe('no-one')
+  await ownerUntouchedBy(
+    r,
+    () => closeStructuredAgentSessionChild(worker, { runtime: r.runtime }),
+    { ends: true }
+  )
+  expect(r.mine().chats).toEqual([])
+  expect(r.mineSaved()).toEqual([])
+})
+
+it('stamps a Slack thread’s chat as it is opened, so a linked teammate’s thread work lands in their list', async () => {
+  const r = await rig()
+  await r.reveal('owner-desk', O)
+  stubUserData()
+  const bots = runtimeBotConversations(r.runtime)
+  const opened = (userId: string, role: 'owner' | 'member', viaAccount?: string) =>
+    bots.open(
+      { kind: 'bot', botId: TEAMMATE.botId },
+      {
+        key: { source: 'slack', externalId: `T1:C1:${userId}` },
+        // As the cloud delivers it: the Slack login's linked Orca account rides on the asker.
+        asker: ConnectorAsker.parse({
+          userId,
+          role,
+          place: { kind: 'public_channel', id: 'C1' },
+          text: 'look into it',
+          context: [],
+          ...(viaAccount ? { viaAccount } : {})
+        })
+      }
+    )
+
+  const mates = (await opened('U-mate', 'member', TEAMMATE.accountId)).sessionId
+  const owners = (await opened('U-owner', 'owner')).sessionId
+  const outsiders = (await opened('U-outsider', 'member')).sessionId
+  expect(readBotConversationActsFor(r.runtime, mates)?.actsFor).toMatchObject([
+    { source: 'slack', userId: 'U-mate', viaAccount: TEAMMATE.accountId }
+  ])
+  let mateWork = ''
+  await ownerUntouchedBy(
+    r,
+    async () => {
+      mateWork = (await startWorker(r, sessionCreator(mates))).sessionId
+    },
+    { dispatches: true }
+  )
+  const ownerWork = (await startWorker(r, sessionCreator(owners))).sessionId
+  const outsiderWork = (await startWorker(r, sessionCreator(outsiders))).sessionId
+
+  expect(r.mine().chats).toEqual([mateWork])
+  expect(r.host.isSessionTabVisible(mateWork)).toBe(false)
+  expect(await r.hostChats()).toEqual([O, ownerWork, outsiderWork])
 })

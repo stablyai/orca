@@ -71,9 +71,14 @@ export function startTerminalsOnTheHost(r: Rig) {
 }
 
 /** A terminal a device opens in the rig's workspace, ready to attach by its handle. */
-export async function openTerminal(r: Rig, deviceId: string): Promise<string> {
+export async function openTerminal(
+  r: Rig,
+  deviceId: string
+): Promise<{ id: string; ptyId: string; terminal: string }> {
   const opened = await r.call(deviceId, 'session.tabs.createTerminal', {
     worktree: `id:${r.workspace}`
   })
-  return z.object({ tab: z.looseObject({ terminal: z.string() }) }).parse(opened).tab.terminal
+  return z
+    .object({ tab: z.looseObject({ id: z.string(), ptyId: z.string(), terminal: z.string() }) })
+    .parse(opened).tab
 }
