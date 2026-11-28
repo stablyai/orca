@@ -155,6 +155,11 @@ it('places a Home worker started by a chat with no record in no one’s list', a
   expect(await r.hostChats()).toEqual([O])
   expect(savedIds(r)).toEqual([O])
   expect(r.host.isSessionTabVisible(worker)).toBe(false)
+
+  // Brought back, it still has no tab anywhere.
+  await ownerUntouchedBy(r, () => publishChatTabInBackground(r.runtime, r.host, worker))
+  expect(r.mine().chats).not.toContain(worker)
+  expect(await r.hostChats()).toEqual([O])
 })
 
 it('places a Home worker a teammate’s chat elsewhere started in no one’s list', async () => {
@@ -186,11 +191,14 @@ it('keeps the owner’s workers in the owner’s tabs: from his Home Chat, elsew
   const unstarted = (await startWorker(r, { kind: 'system' })).sessionId
   const fromTerminal = (await startWorker(r, { kind: 'terminal', handle: 'term_owner' }, r.home))
     .sessionId
+  // The owner's Home Chat from before Orca recorded whom a chat acts for.
+  r.profile.saveBot({ ...bot(r), chatSessionId: O })
+  const fromHomeChat = (await startWorker(r, sessionCreator(O), r.home)).sessionId
 
-  expect(await hostChatsOf(r, r.home)).toEqual([ownerChat, fromHome, fromTerminal])
+  expect(await hostChatsOf(r, r.home)).toEqual([ownerChat, fromHome, fromTerminal, fromHomeChat])
   expect(await hostChatsOf(r, r.workspace)).toEqual([elsewhere, unstarted])
   expect(r.mine().chats).toEqual([])
-  for (const id of [ownerChat, fromHome, elsewhere, unstarted, fromTerminal]) {
+  for (const id of [ownerChat, fromHome, elsewhere, unstarted, fromTerminal, fromHomeChat]) {
     expect(r.host.isSessionTabVisible(id)).toBe(true)
   }
 
