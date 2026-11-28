@@ -17,6 +17,8 @@ import { createGroupWorkspace } from '../group-workspace-create'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { uncertainCreateMessage } from '../runtime/new-workspace-create-copy'
 
+const NO_OPTIONS: NewWorkspaceGroupOption[] = []
+
 /** A group row in the project picker. */
 export type NewWorkspaceGroupOption = {
   id: string
@@ -36,7 +38,12 @@ export function useNewWorkspaceGroupPick(args: {
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   const { repos } = args
   // Counted once per listing, not per render: typing in the form re-renders it.
+  const { active } = args
   const options = useMemo<NewWorkspaceGroupOption[]>(() => {
+    // Hidden or no groups: no repo is visited.
+    if (!active || groups.length === 0) {
+      return NO_OPTIONS
+    }
     const counts = new Map<string, number>()
     for (const repo of repos) {
       if (repo.projectGroupId) {
@@ -57,7 +64,7 @@ export function useNewWorkspaceGroupPick(args: {
         group: entry
       }
     })
-  }, [groups, repos, t])
+  }, [active, groups, repos, t])
   const selected = groups.find((entry) => entry.key === pickedKey) ?? null
   return {
     options,
