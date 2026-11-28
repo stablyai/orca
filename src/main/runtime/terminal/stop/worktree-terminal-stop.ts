@@ -22,10 +22,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
-import {
-  clearClosedWorktreeResumeRecords,
-  clearWorkspaceTerminals
-} from './worktree-sleep-resume-records'
+import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import {
   anySleepKeyNames,
   listSleepWorkspaceId,
@@ -51,8 +48,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       : { resolvedConnectionId: parsedHost?.kind === 'ssh' ? parsedHost.targetId : null }
   }
 
-  /** `list`: whose terminals. The host's list closes its tabs first; a teammate's are stopped, then
-   *  their saved tabs and resume records dropped from their own workspace. */
+  /** `list`: whose terminals. Closes that list's tabs (a teammate's own workspace's for theirs), then
+   *  stops what is left and drops its resume records. */
   async closeTerminalsForWorktree(
     worktreeSelector: string,
     { list = 'host' }: { list?: PtyList } = {}
@@ -67,12 +64,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       const listWorkspaceId = listSleepWorkspaceId(worktree.id, list)
       // Clearing a rotated partition can reroute ownership; retain the session host that held tabs when close began.
       const sessionHostId = this.getWorkspaceSessionHostIdForWorktree(listWorkspaceId)
-      const hostTabs =
-        list === 'host'
-          ? await this.listMobileSessionTabs(`id:${worktree.id}`, undefined, {
-              includeAgentSenders: false
-            })
-          : null
+      const listTabs = await this.listMobileSessionTabs(`id:${listWorkspaceId}`, undefined, {
+        includeAgentSenders: false
+      })
       const targetPtyIds = collectWorktreePtyIds(
         // Switch point: main's bound terminals too, registered or not.
         ORCA_LAYOUT_OWNER_IS_MAIN
@@ -90,27 +84,18 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
           (ptyId) => ORCA_LAYOUT_OWNER_IS_MAIN && mainHoldsTerminal(this, ptyId)
         )
       )
-      let closed: number | null = null
-      if (hostTabs) {
-        const parentTabIds = [
-          ...new Set(
-            hostTabs.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
-          )
-        ]
-        closed = await this.closeWorktreeTabsOwingPtyStops(worktree.id, parentTabIds)
-        await this.clearWorktreeTerminalResumeRecords(worktree.id, sessionHostId, parentTabIds)
-      }
+      const parentTabIds = [
+        ...new Set(
+          listTabs.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
+        )
+      ]
+      const closed = await this.closeWorktreeTabsOwingPtyStops(listWorkspaceId, parentTabIds)
+      await this.clearWorktreeTerminalResumeRecords(listWorkspaceId, sessionHostId, parentTabIds)
       const { stopped } = await this.stopTerminalsForWorktree(`id:${worktree.id}`, {
         list,
         resolvedWorktreeId: worktree.id,
         ...hostFence
       })
-      if (!hostTabs) {
-        // No window closes their tabs: their saved ones, slept ones included, go with their records.
-        await this.commitWorkspaceSessionEdit(sessionHostId, (session) =>
-          clearWorkspaceTerminals(session, listWorkspaceId)
-        )
-      }
       const ptyStop = summarizeWorktreePtyStopVerdict(
         targetPtyIds,
         (ptyId) => this.getPtyLivenessVerdict(ptyId),
@@ -120,7 +105,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
           (this.isSshOwnedPtyId(ptyId) && this.ptysById.has(ptyId))
       )
       return {
-        closed: closed ?? stopped,
+        closed,
         stopped,
         retiredSurfaces: true,
         ...ptyStop

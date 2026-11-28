@@ -7,17 +7,13 @@ import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-la
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
+import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
 import {
-  B,
-  C,
-  O,
+  bothTerminals,
+  hookStatusStore,
   openTerminal,
-  rig,
-  settleTeammateRig,
-  SCOPE,
-  TEAMMATE
-} from './teammate-tabs.test-support'
-import { bothTerminals, hookStatusStore, type Rig } from './teammate-terminals.test-support'
+  type Rig
+} from './teammate-terminals.test-support'
 import { randomUUID } from 'node:crypto'
 import { spawnWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { teammateTabListKey } from './teammate-rules'
@@ -200,7 +196,7 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
   await r.call('mate-desk', 'terminal.closeAll', { worktree })
   const team = r.profile.getWorkspaceSession(TEAM)
   expect(team.sleepingAgentSessionsByPaneKey?.[matesPane]).toBe(undefined)
-  expect(team.tabsByWorktree[K]).toBe(undefined)
+  expect(team.tabsByWorktree[K] ?? []).toEqual([])
   expect((await r.list('mate-desk')).tabs).toEqual([])
 
   // The owner's sleep takes the host list's alone, as before; only their devices hear it, and an
