@@ -154,9 +154,7 @@ export class BotItemsStore extends BotItemsOwner {
   private openAskEvent(item: BotItemRecord) {
     const ask = this.openAskOf(item)
     const row =
-      ask === null
-        ? undefined
-        : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
+      ask === null ? undefined : this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
     return row === undefined ? null : eventRecordOf(row)
   }
 

@@ -3,7 +3,6 @@
 // whose premise no longer holds. At most one wake per ask, ever; paced; skipped for paused or held
 // bots before any chat is resolved; retired, with no turn, once its ask closes before the bot takes it.
 import type { Bot } from '../../shared/bot-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import {
   botItemAskRecheckMailId,
   isBotItemAskRecheckMailId
@@ -15,7 +14,11 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemAskRecheckRow } from './bot-item-ask-recheck-store'
 import type { BotItemAskRecheckCandidate } from './bot-items-store'
-import { BOT_ITEM_ASK_RECHECK_SUBJECT, botItemAskRecheckNote } from './bot-item-ask-recheck-note'
+import {
+  askRecheckMailbox,
+  askRecheckSessionOf,
+  insertAskRecheckMail
+} from './bot-item-ask-recheck-mailbox'
 
 /** How long a question waits before its one wake: the single tunable. */
 export const ASK_RECHECK_AFTER_MS = 60 * 60_000
@@ -45,14 +48,6 @@ export type BotItemAskRecheckDeps = {
 }
 
 type Verdict = 'live' | 'stale'
-
-function mailboxOf(sessionId: string): string {
-  return `orca_session_id:${sessionId}`
-}
-
-function sessionOfMailbox(handle: string): string | null {
-  return handle.startsWith('orca_session_id:') ? handle.slice('orca_session_id:'.length) : null
-}
 
 function warn(error: unknown): void {
   console.warn('[bots] items: question re-check', error)
@@ -143,7 +138,7 @@ export class BotItemAskRechecks {
       } else if (verdict === 'stale' || this.ready) {
         ended.push(message.id)
       } else {
-        const sessionId = sessionOfMailbox(message.to_handle)
+        const sessionId = askRecheckSessionOf(message.to_handle)
         if (sessionId) {
           this.held.add(sessionId)
         }
@@ -261,27 +256,9 @@ export class BotItemAskRechecks {
       throw new Error('orchestration database unavailable')
     }
     this.verdicts.set(messageId, 'live')
-    const to = mailboxOf(sessionId)
-    if (!db.getMessageById(messageId)) {
-      db.insertMessage({
-        id: messageId,
-        from: BOT_ITEM_MAIL_SENDER,
-        to,
-        type: 'status',
-        subject: BOT_ITEM_ASK_RECHECK_SUBJECT,
-        body: botItemAskRecheckNote({
-          number: candidate.number,
-          ask: candidate.ask,
-          gist: candidate.gist,
-          askedFrom: this.deps.chatTitle(candidate.askChatId)
-        }),
-        payload: JSON.stringify({
-          recheck: { uid: candidate.uid, ask: `e${candidate.ask}` }
-        }),
-        orcaAuthored: 'item-mail'
-      })
-    }
-    this.deps.notifyArrived(to)
+    const askedFrom = this.deps.chatTitle(candidate.askChatId)
+    insertAskRecheckMail(db, messageId, sessionId, candidate, askedFrom)
+    this.deps.notifyArrived(askRecheckMailbox(sessionId))
   }
 
   private async reconcileAll(now: number): Promise<void> {
@@ -313,7 +290,7 @@ export class BotItemAskRechecks {
       return
     }
     const message = db.getMessageById(row.messageId)
-    const to = message?.to_handle ?? mailboxOf(row.sessionId)
+    const to = message?.to_handle ?? askRecheckMailbox(row.sessionId)
     const bot = this.deps.bots().find((entry) => entry.id === row.ownerBotId)
     const home = bot ? this.deps.homeChat(bot) : null
     // Only a Home Chat read that names another chat proves it was replaced; no read proves nothing.

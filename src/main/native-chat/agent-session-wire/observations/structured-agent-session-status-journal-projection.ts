@@ -17,6 +17,10 @@ import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usa
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
+import {
+  withHostTurnEnd,
+  type StructuredAgentSessionTurnEndPolicy
+} from './structured-agent-session-turn-end-policy'
 export type StructuredAgentSessionStatusState = JournalObserverResult['state']
 
 export type StructuredAgentSessionJournalProjection = {
@@ -297,34 +301,4 @@ export class StructuredAgentSessionJournalProjections {
     observed?.(projection)
     return projection
   }
-}
-
-/** A bot host's rules for a chat's settled turns: its preview skips quiet markers, and some endings
- *  are no news. */
-export type StructuredAgentSessionTurnEndPolicy = {
-  botSession: boolean
-  quietEnd: (
-    outcome: 'success' | 'failure',
-    usageLimited?: boolean,
-    openerMail?: readonly string[]
-  ) => boolean
-}
-
-/** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around that already failed last time). */
-export function withHostTurnEnd(
-  state: StructuredAgentSessionStatusState,
-  quietEnd?: StructuredAgentSessionTurnEndPolicy['quietEnd'],
-  usageLimited = false
-): StructuredAgentSessionStatusState {
-  const outcome = state.summary.turnOutcome
-  const request = state.latestRequest
-  const quiet =
-    outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited, state.openerMail) === true
-      : request?.kind === 'turn' &&
-        request.outcome === 'success' &&
-        (state.quietAnswer === true ||
-          quietEnd?.('success', undefined, state.openerMail) === true)
-  return quiet ? { ...state, quiet: true } : state
 }

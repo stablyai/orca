@@ -1,0 +1,42 @@
+// A re-check wake as the orchestration database holds it: Orca's item mail in the bot's Home Chat
+// mailbox, with the note and the ask it names.
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { BotItemAskRecheckCandidate } from './bot-items-store'
+import { BOT_ITEM_ASK_RECHECK_SUBJECT, botItemAskRecheckNote } from './bot-item-ask-recheck-note'
+
+export function askRecheckMailbox(sessionId: string): string {
+  return `orca_session_id:${sessionId}`
+}
+
+export function askRecheckSessionOf(handle: string): string | null {
+  return handle.startsWith('orca_session_id:') ? handle.slice('orca_session_id:'.length) : null
+}
+
+/** Puts the wake in once: one already there (a crash after it went in) is left as it is. */
+export function insertAskRecheckMail(
+  db: OrchestrationDb,
+  messageId: string,
+  sessionId: string,
+  candidate: BotItemAskRecheckCandidate,
+  askedFrom: string | null
+): void {
+  if (db.getMessageById(messageId)) {
+    return
+  }
+  db.insertMessage({
+    id: messageId,
+    from: BOT_ITEM_MAIL_SENDER,
+    to: askRecheckMailbox(sessionId),
+    type: 'status',
+    subject: BOT_ITEM_ASK_RECHECK_SUBJECT,
+    body: botItemAskRecheckNote({
+      number: candidate.number,
+      ask: candidate.ask,
+      gist: candidate.gist,
+      askedFrom
+    }),
+    payload: JSON.stringify({ recheck: { uid: candidate.uid, ask: `e${candidate.ask}` } }),
+    orcaAuthored: 'item-mail'
+  })
+}

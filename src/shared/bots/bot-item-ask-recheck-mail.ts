@@ -17,8 +17,6 @@ export function isBotItemAskRecheckMailId(id: string): boolean {
 /** A turn only re-check wakes opened: its end is no news to the owner (no unread mark, no notice). */
 export function isBotItemAskRecheckTurn(openerMail: readonly string[] | undefined): boolean {
   return (
-    openerMail !== undefined &&
-    openerMail.length > 0 &&
-    openerMail.every(isBotItemAskRecheckMailId)
+    openerMail !== undefined && openerMail.length > 0 && openerMail.every(isBotItemAskRecheckMailId)
   )
 }

@@ -10,10 +10,8 @@ import {
   isBotItemAskRecheckTurn
 } from '../../shared/bots/bot-item-ask-recheck-mail'
 import { journalTurnOpenerMail } from '../native-chat/agent-session-journal/journal-sql-status-requests'
-import {
-  withHostTurnEnd,
-  type StructuredAgentSessionStatusState
-} from '../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
+import type { StructuredAgentSessionStatusState } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
+import { withHostTurnEnd } from '../native-chat/agent-session-wire/observations/structured-agent-session-turn-end-policy'
 
 const RECHECK = botItemAskRecheckMailId('item-uid', 41)
 const scope = { executionHostId: 'local', workspaceId: 'bot-home' }

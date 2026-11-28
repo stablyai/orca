@@ -22,7 +22,7 @@ export function botItemAskRecheckNote(input: {
     ...(input.askedFrom ? [`Asked from: ${input.askedFrom}.`] : []),
     'Questions go stale. Check now whether it is still needed:',
     `1. Read the item: ${BOT_ORCA_CLI} bot item show ${number}`,
-    '2. Re-run the check that made you ask (the command, read or probe whose result led to the question). Your earlier result, a memory note or the item\'s text is not a check. A timeout or no answer is not a result.',
+    "2. Re-run the check that made you ask (the command, read or probe whose result led to the question). Your earlier result, a memory note or the item's text is not a check. A timeout or no answer is not a result.",
     `3. If the check now shows it is not needed: ${BOT_ORCA_CLI} bot item ask withdraw ${number} --ask ${ask} --reason "<one plain sentence: what is true now>", then carry on with the work it held.`,
     `4. Otherwise, or if the item no longer shows this question, change nothing: no comment, no new question, no message to your owner or anyone. Your entire final message is exactly ${BOT_QUIET_MARKER}: no other words, no status line.]`
   ].join('\n')
