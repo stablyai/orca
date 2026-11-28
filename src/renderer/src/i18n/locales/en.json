@@ -16135,10 +16135,12 @@
             "79b1537dd3": "Select a workspace to browse files"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Paste",
             "3b5e2dcb8d": "New Folder",
             "21fe46ed36": "New File"
           },
           "FileExplorerRow": {
+            "paste": "Paste",
             "addc01145f": "Delete",
             "fc747429bf": "Rename",
             "0df0e5abac": "Find in Folder",
@@ -28205,6 +28207,7 @@
       "fileExplorerCopyPath": "Copy file path",
       "fileExplorerCopyRelativePath": "Copy relative file path",
       "fileExplorerDelete": "Delete file",
+      "fileExplorerPaste": "Paste into file explorer",
       "fileExplorerToggleDotfiles": "Toggle dotfiles",
       "terminalCopySelection": "Copy terminal selection",
       "terminalSelectAll": "Select all terminal text",

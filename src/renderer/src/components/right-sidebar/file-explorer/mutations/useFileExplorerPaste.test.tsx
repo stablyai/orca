@@ -3,19 +3,24 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileWriteRefusedError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { ImportItemResult } from '../../../../../../shared/file-import/filesystem-import-result'
-import {
-  resolvePasteDestination,
-  useFileExplorerPaste
-} from './useFileExplorerPaste'
+import type { ClipboardPasteContent } from '../../../../../../shared/clipboard/clipboard-paste-content'
+import { resolvePasteDestination, useFileExplorerPaste } from './useFileExplorerPaste'
+import type {
+  RunFileExplorerExternalImportArgs,
+  runFileExplorerExternalImport
+} from './file-explorer-import-executor'
+import type { commitFileExplorerOp } from './fileExplorerUndoRedo'
 
-const runImportMock = vi.fn()
+const runImportMock =
+  vi.fn<(args: RunFileExplorerExternalImportArgs) => Promise<ImportItemResult[]>>()
 vi.mock('./file-explorer-import-executor', () => ({
-  runFileExplorerExternalImport: (...args: unknown[]) => runImportMock(...args)
+  runFileExplorerExternalImport: (...args: Parameters<typeof runFileExplorerExternalImport>) =>
+    runImportMock(...args)
 }))
 
-const commitOpMock = vi.fn()
+const commitOpMock = vi.fn<typeof commitFileExplorerOp>()
 vi.mock('./fileExplorerUndoRedo', () => ({
-  commitFileExplorerOp: (...args: unknown[]) => commitOpMock(...args)
+  commitFileExplorerOp: (...args: Parameters<typeof commitFileExplorerOp>) => commitOpMock(...args)
 }))
 
 const deleteRuntimePathMock = vi.fn()
@@ -47,8 +52,11 @@ vi.mock('sonner', () => ({
   toast: { error: (...args: unknown[]) => toastErrorMock(...args) }
 }))
 
-const readFilePathsMock = vi.fn()
-const saveImageAsTempFileMock = vi.fn()
+const readClipboardContentMock = vi.fn<() => Promise<ClipboardPasteContent>>()
+const saveImageAsTempFileMock = vi.fn<() => Promise<string | null>>()
+
+/** Narrowed so the plain props object stays assignable to FileExplorerOperationOwner. */
+const LOCAL_OPERATION_OWNER = { kind: 'local' } as const
 
 const GUARD_ROUTE = {
   target: { kind: 'local' },
@@ -61,8 +69,17 @@ const guardMock = {
   assertCurrent: vi.fn(() => GUARD_ROUTE)
 }
 
-function importedResult(sourcePath: string, destPath: string, kind: 'file' | 'directory' = 'file'): ImportItemResult {
+function importedResult(
+  sourcePath: string,
+  destPath: string,
+  kind: 'file' | 'directory' = 'file'
+): ImportItemResult {
   return { sourcePath, status: 'imported', destPath, kind, renamed: false }
+}
+
+/** A clipboard snapshot with no files, no text and no picture; tests override only what they exercise. */
+function clipboardSnapshot(overrides: Partial<ClipboardPasteContent> = {}): ClipboardPasteContent {
+  return { text: '', filePaths: [], linkHtml: '', hasImage: false, ...overrides }
 }
 
 function renderPasteHook(overrides: Partial<Parameters<typeof useFileExplorerPaste>[0]> = {}) {
@@ -73,7 +90,7 @@ function renderPasteHook(overrides: Partial<Parameters<typeof useFileExplorerPas
     selectedNode: null,
     refreshDir: vi.fn(),
     setSelectedPath: vi.fn(),
-    operationOwner: { kind: 'local' },
+    operationOwner: LOCAL_OPERATION_OWNER,
     ...overrides
   }
   return renderHook(() => useFileExplorerPaste(props))
@@ -82,19 +99,25 @@ function renderPasteHook(overrides: Partial<Parameters<typeof useFileExplorerPas
 beforeEach(() => {
   vi.clearAllMocks()
   isWebMock.mockReturnValue(false)
-  readFilePathsMock.mockResolvedValue([])
+  readClipboardContentMock.mockResolvedValue(clipboardSnapshot())
   saveImageAsTempFileMock.mockResolvedValue(null)
-  window.api = {
+  vi.stubGlobal('api', {
+    ...window.api,
     ui: {
-      readClipboardFilePaths: readFilePathsMock,
+      ...window.api?.ui,
+      readClipboardPasteContent: readClipboardContentMock,
       saveClipboardImageAsTempFile: saveImageAsTempFileMock
     }
-  } as unknown as typeof window.api
+  })
   captureGuardMock.mockReturnValue(guardMock)
   runImportMock.mockResolvedValue([])
   deleteRuntimePathMock.mockResolvedValue(undefined)
   deleteWithPermanentFallbackMock.mockImplementation(
-    async ({ deletePath }: { deletePath: (options?: { permanent?: boolean }) => Promise<void> }) => {
+    async ({
+      deletePath
+    }: {
+      deletePath: (options?: { permanent?: boolean }) => Promise<void>
+    }) => {
       await deletePath()
       return { permanent: false }
     }
@@ -103,6 +126,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
 
 describe('resolvePasteDestination', () => {
@@ -158,7 +182,9 @@ describe('resolvePasteDestination', () => {
 
 describe('useFileExplorerPaste pasteInto', () => {
   it('imports clipboard file paths through the shared executor and registers undo', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png', '/os/b.txt'])
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/os/a.png', '/os/b.txt'] })
+    )
     runImportMock.mockResolvedValue([importedResult('/os/a.png', '/repo/a.png')])
     const refreshDir = vi.fn()
     const setSelectedPath = vi.fn()
@@ -170,16 +196,16 @@ describe('useFileExplorerPaste pasteInto', () => {
         selectedNode: null,
         refreshDir,
         setSelectedPath,
-        operationOwner: { kind: 'local' }
+        operationOwner: LOCAL_OPERATION_OWNER
       })
     )
 
     await result.current.pasteInto('/repo')
 
-    expect(readFilePathsMock).toHaveBeenCalled()
+    expect(readClipboardContentMock).toHaveBeenCalled()
     expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
     expect(runImportMock).toHaveBeenCalledTimes(1)
-    const args = runImportMock.mock.calls[0][0] as Record<string, unknown>
+    const args = runImportMock.mock.calls[0][0]
     expect(args.worktreeId).toBe('wt-1')
     expect(args.worktreePath).toBe('/repo')
     expect(args.destinationDir).toBe('/repo')
@@ -191,30 +217,60 @@ describe('useFileExplorerPaste pasteInto', () => {
   })
 
   it('falls back to the clipboard bitmap as a temp file when no file paths exist', async () => {
-    readFilePathsMock.mockResolvedValue([])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ hasImage: true }))
     saveImageAsTempFileMock.mockResolvedValue('/tmp/orca-clipboard.png')
-    runImportMock.mockResolvedValue([importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')])
+    runImportMock.mockResolvedValue([
+      importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')
+    ])
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
 
     expect(saveImageAsTempFileMock).toHaveBeenCalledTimes(1)
     expect(runImportMock).toHaveBeenCalledTimes(1)
-    expect((runImportMock.mock.calls[0][0] as Record<string, unknown>).sourcePaths).toEqual([
-      '/tmp/orca-clipboard.png'
-    ])
+    expect(runImportMock.mock.calls[0][0].sourcePaths).toEqual(['/tmp/orca-clipboard.png'])
   })
 
   it('is a silent no-op when the clipboard has neither file paths nor an image', async () => {
-    readFilePathsMock.mockResolvedValue([])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot())
     saveImageAsTempFileMock.mockResolvedValue(null)
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
 
     expect(runImportMock).not.toHaveBeenCalled()
+    expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
     expect(commitOpMock).not.toHaveBeenCalled()
     expect(toastErrorMock).not.toHaveBeenCalled()
+  })
+
+  it('does not import the bitmap when the clipboard also holds text', async () => {
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ text: 'copied words', hasImage: null })
+    )
+    saveImageAsTempFileMock.mockResolvedValue('/tmp/should-not-import.png')
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
+    expect(runImportMock).not.toHaveBeenCalled()
+  })
+
+  it('still tries the bitmap fallback when the image probe fails', async () => {
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ hasImage: null, imageProbeError: 'probe unavailable' })
+    )
+    saveImageAsTempFileMock.mockResolvedValue('/tmp/orca-clipboard.png')
+    runImportMock.mockResolvedValue([
+      importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')
+    ])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+
+    expect(saveImageAsTempFileMock).toHaveBeenCalledTimes(1)
+    expect(runImportMock).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing when the display root is missing', async () => {
@@ -226,13 +282,13 @@ describe('useFileExplorerPaste pasteInto', () => {
         selectedNode: null,
         refreshDir: vi.fn(),
         setSelectedPath: vi.fn(),
-        operationOwner: { kind: 'local' }
+        operationOwner: LOCAL_OPERATION_OWNER
       })
     )
 
     await result.current.pasteInto('/repo')
 
-    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(readClipboardContentMock).not.toHaveBeenCalled()
     expect(runImportMock).not.toHaveBeenCalled()
   })
 
@@ -245,7 +301,7 @@ describe('useFileExplorerPaste pasteInto', () => {
   })
 
   it('reports an import failure toast when the guard capture fails', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
     captureGuardMock.mockImplementation(() => {
       throw new Error('owner unresolved')
     })
@@ -264,7 +320,7 @@ describe('useFileExplorerPaste pasteInto', () => {
     expect(result.current.canPasteUI).toBe(false)
     await result.current.pasteInto('/repo')
 
-    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(readClipboardContentMock).not.toHaveBeenCalled()
     expect(saveImageAsTempFileMock).not.toHaveBeenCalled()
     expect(runImportMock).not.toHaveBeenCalled()
   })
@@ -277,7 +333,7 @@ describe('useFileExplorerPaste pasteInto', () => {
 
 describe('useFileExplorerPaste pasteFromClipboard', () => {
   it('resolves the destination from the current selection', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
     runImportMock.mockResolvedValue([])
     const dirNode = {
       name: 'src',
@@ -294,7 +350,7 @@ describe('useFileExplorerPaste pasteFromClipboard', () => {
         selectedNode: dirNode,
         refreshDir: vi.fn(),
         setSelectedPath: vi.fn(),
-        operationOwner: { kind: 'local' }
+        operationOwner: LOCAL_OPERATION_OWNER
       })
     )
 
@@ -303,7 +359,7 @@ describe('useFileExplorerPaste pasteFromClipboard', () => {
     await waitFor(() => {
       expect(runImportMock).toHaveBeenCalledTimes(1)
     })
-    expect((runImportMock.mock.calls[0][0] as Record<string, unknown>).destinationDir).toBe('/repo/src')
+    expect(runImportMock.mock.calls[0][0].destinationDir).toBe('/repo/src')
   })
 
   it('is a no-op when the display root is missing', () => {
@@ -315,20 +371,22 @@ describe('useFileExplorerPaste pasteFromClipboard', () => {
         selectedNode: null,
         refreshDir: vi.fn(),
         setSelectedPath: vi.fn(),
-        operationOwner: { kind: 'local' }
+        operationOwner: LOCAL_OPERATION_OWNER
       })
     )
 
     result.current.pasteFromClipboard()
 
-    expect(readFilePathsMock).not.toHaveBeenCalled()
+    expect(readClipboardContentMock).not.toHaveBeenCalled()
     expect(runImportMock).not.toHaveBeenCalled()
   })
 })
 
 describe('useFileExplorerPaste undo/redo op', () => {
   it('deletes every imported destPath on undo and refreshes the destination', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png', '/os/dir'])
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/os/a.png', '/os/dir'] })
+    )
     runImportMock.mockResolvedValue([
       importedResult('/os/a.png', '/repo/a.png', 'file'),
       importedResult('/os/dir', '/repo/dir', 'directory')
@@ -342,14 +400,14 @@ describe('useFileExplorerPaste undo/redo op', () => {
         selectedNode: null,
         refreshDir,
         setSelectedPath: vi.fn(),
-        operationOwner: { kind: 'local' }
+        operationOwner: LOCAL_OPERATION_OWNER
       })
     )
 
     await result.current.pasteInto('/repo')
 
     expect(commitOpMock).toHaveBeenCalledTimes(1)
-    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+    const op = commitOpMock.mock.calls[0][0]
 
     await act(async () => {
       await op.undo()
@@ -367,7 +425,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
   })
 
   it('does not register an undo op when nothing was imported', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
     runImportMock.mockResolvedValue([])
     const { result } = renderPasteHook()
 
@@ -377,13 +435,13 @@ describe('useFileExplorerPaste undo/redo op', () => {
   })
 
   it('re-runs the import on redo and tracks the freshly imported paths for the next undo', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
     runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+    const op = commitOpMock.mock.calls[0][0]
 
     await act(async () => {
       await op.undo()
@@ -407,7 +465,9 @@ describe('useFileExplorerPaste undo/redo op', () => {
   })
 
   it('redo stays a silent no-op when the sources no longer exist', async () => {
-    readFilePathsMock.mockResolvedValue(['/tmp/orca-clipboard.png'])
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/tmp/orca-clipboard.png'] })
+    )
     runImportMock.mockResolvedValueOnce([
       importedResult('/tmp/orca-clipboard.png', '/repo/orca-clipboard.png')
     ])
@@ -415,7 +475,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+    const op = commitOpMock.mock.calls[0][0]
 
     // The temp image was cleaned up by the OS, so the re-import yields nothing.
     runImportMock.mockResolvedValueOnce([])
@@ -431,14 +491,14 @@ describe('useFileExplorerPaste undo/redo op', () => {
   })
 
   it('propagates a refused undo deletion so the explorer undo stack keeps the op', async () => {
-    readFilePathsMock.mockResolvedValue(['/os/a.png'])
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
     runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
     deleteWithPermanentFallbackMock.mockRejectedValue(new FileWriteRefusedError())
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0] as { undo: () => Promise<void>; redo: () => Promise<void> }
+    const op = commitOpMock.mock.calls[0][0]
 
     await expect(op.undo()).rejects.toBeInstanceOf(FileWriteRefusedError)
   })

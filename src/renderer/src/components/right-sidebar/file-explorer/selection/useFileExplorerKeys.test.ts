@@ -82,6 +82,7 @@ function renderExplorerKeys(
         startRename: () => {},
         requestDelete: () => {},
         requestDeleteAll: () => {},
+        onPasteShortcut: () => {},
         scrollToIndex: () => {},
         activeWorktreeId: 'wt-1',
         pathOwner: 'unresolved',
