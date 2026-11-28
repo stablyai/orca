@@ -1,6 +1,6 @@
 // A chat chip's live status: one read by uid, then re-read on the bot's item notices while mounted.
 // The open Items tab's last read shows until it lands. No timer.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botItemLastRead, showBotItem } from '@/components/bots/items/use-bot-items'
@@ -19,6 +19,7 @@ type Fetched = { key: string; item: BotItem | null }
 
 export function useBotItemChipPreview(bot: BotRef | null, uid: string): BotItem | null {
   const [fetched, setFetched] = useState<Fetched | null>(null)
+  const latest = useRef(0)
   const known = bot ? botItemLastRead(bot, uid) : null
   const { hostId, id } = bot ?? { hostId: null, id: null }
   const key = id ? `${hostId}:${id}:${uid}` : ''
@@ -27,9 +28,12 @@ export function useBotItemChipPreview(bot: BotRef | null, uid: string): BotItem 
       return
     }
     let live = true
+    latest.current = 0
     const reread = (): void => {
+      latest.current += 1
+      const read = latest.current
       void readItem({ hostId, id }, uid).then((item) => {
-        if (live) {
+        if (live && read === latest.current) {
           setFetched({ key, item })
         }
       })

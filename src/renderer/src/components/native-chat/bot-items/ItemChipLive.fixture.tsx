@@ -93,6 +93,39 @@ export const chipLiveWorking = defineFixture({
   render
 })
 
+let showCalls = 0
+function stubOverlappingReads(): void {
+  showCalls = 0
+  stubBots([chipBot])
+  const runtime = window.api.runtime
+  const fallback = runtime.call
+  Reflect.set(window.api, 'runtime', {
+    ...runtime,
+    call: async (request: Parameters<typeof fallback>[0]) => {
+      if (request.method !== 'bots.items.owner.show') {
+        return fallback(request)
+      }
+      if (++showCalls === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        return { ok: true, result: { item: liveItem('needs_you'), events: [] } }
+      }
+      return { ok: true, result: { item: liveItem('done'), events: [] } }
+    }
+  })
+}
+
+export const chipIgnoresLateRead = defineFixture({
+  width: 680,
+  store: { activeWorktreeId: chipWorkspace },
+  setup: stubOverlappingReads,
+  render,
+  interact: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    emitBotsChangedWindowEvent('local', { botIds: [chipBot.id], kinds: ['items'] })
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
+})
+
 const noticeResult: BotItemShow = { item: liveItem('needs_you'), events: [] }
 export const chipUpdatesOnNotice = defineFixture({
   width: 680,
