@@ -62,8 +62,8 @@ export class DesktopCore {
   pluginInstallStatsService: PluginInstallStatsService | null = null
   pluginMarketplaceService: PluginMarketplaceService | null = null
   pluginMarketplaceInstaller: PluginMarketplaceInstaller | null = null
-  pluginAutoUpdater: PluginAutoUpdater | null = null
-  pluginUpdateReviewNotices: PluginUpdateReviewNotices | null = null
+  pluginAutoUpdater: Pick<PluginAutoUpdater, 'getState' | 'dispose'> | null = null
+  pluginUpdateReviewNotices: Pick<PluginUpdateReviewNotices, 'take'> | null = null
   keybindings: KeybindingService | null = null
   emulatorBridge: EmulatorBridge | null = null
   skillTransactionRecovery: Promise<unknown> = Promise.resolve()
