@@ -126,14 +126,14 @@ function confirmCardAnswer(
       throw new InvalidArgumentError(OFFER_CARD_STILL_ANSWERING)
     }
     const earlier = operations.get(key)
-    const earlierAction = earlier?.told?.googleAction
-    if (earlier?.told && earlierAction && earlierAction.id !== googleActionId) {
-      // Another Google action's turn may have been admitted: finish it under its own receipt first, so
-      // this action neither borrows its line nor files its receipt against that choice.
-      const told = await tell(earlier.told.text, earlier.operationId)
+    // A turn for another action (or for no Google action) may have been admitted: finish it under its own
+    // receipt first, so this answer neither borrows its line nor files its receipt against that choice.
+    if (earlier?.told && earlier.told.googleAction?.id !== googleActionId) {
+      const heard = earlier.told
+      const told = await tell(heard.text, earlier.operationId)
       operations.delete(key)
       if (told.sent) {
-        const write = { botId, googleAction: earlierAction, selection: earlier.told.selection }
+        const write = { botId, googleAction: heard.googleAction, selection: heard.selection }
         pending.set(key, write)
         await saveCardAnswer(runtime, write)
         pending.delete(key)

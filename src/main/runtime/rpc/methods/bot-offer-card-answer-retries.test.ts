@@ -418,6 +418,34 @@ describe('host-confirmed offer answers', () => {
     expect(sends).toHaveLength(2)
   })
 
+  it('finishes an admitted dismissal before a Google sign-in on the same card', async () => {
+    chat.failAfterAdmit = true
+    const dismiss = request(
+      'bots.offer.answer',
+      {
+        botId: 'b1',
+        sessionId: 'chat-1',
+        text: 'Dismiss',
+        answer: { cardId: 'google', dismissed: true }
+      },
+      paired
+    )
+    await expect(dismiss).rejects.toThrow('failed after the host took it')
+    await expect(googleAccount('b', 'first')).resolves.toMatchObject({
+      sent: true,
+      answer: { dismissed: true, sent: { chosen: ['b@example.com'] } }
+    })
+    expect(sends.map((send) => send.body.blocks[0]?.text.split(' ')[0])).toEqual([
+      'Dismiss',
+      'Connected'
+    ])
+    expect(persistedCard('google')).toMatchObject({
+      dismissed: true,
+      sent: { chosen: ['b@example.com'] },
+      googleActionIds: [actionId('first')]
+    })
+  })
+
   it('returns the recorded import after a lost confirmation without queuing a second turn', async () => {
     const lostReply = importItems(['1', '2']).then(() => {
       throw new Error('The connection closed before the reply.')
