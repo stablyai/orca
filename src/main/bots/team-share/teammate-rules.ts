@@ -229,17 +229,6 @@ export function botHomeTabPerson(botId: string, of: BotHomeOf): TabPerson {
   return of === 'owner' ? 'owner' : teammateTabListKey({ botId, accountId: of.accountId })
 }
 
-/** A create whose creator names no person: the host's own in a workspace with one list, no one's in
- *  an agent's Home, where every list is someone's. */
-export function unnamedCreatorTabPerson(
-  worktreeId: string,
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
-): NewChatTabPerson {
-  return bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId)
-    ? 'no-one'
-    : HOST_STATE_PERSON
-}
-
 /** The list a person's write lands in: their own in their agent's Home, the host's (the owner's,
  *  or a worker workspace's one shared list) everywhere else. */
 export function homeTabListOf(

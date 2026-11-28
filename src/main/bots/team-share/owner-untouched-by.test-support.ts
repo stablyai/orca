@@ -12,11 +12,25 @@ const HOST_WIDE = new Set(['sleepingMailChanged', 'botsChanged'])
 export async function ownerUntouchedBy(
   r: Rig,
   act: () => Promise<unknown>,
-  /** The act ends a chat by design (a delete, a Home Chat replaced). */
-  { ends = false }: { ends?: boolean } = {}
+  {
+    ends = false,
+    dispatches = false,
+    home = r.workspace
+  }: {
+    /** The act ends a chat by design (a delete, a Home Chat replaced). */
+    ends?: boolean
+    /** The act starts workers: their Dispatches tell every window the starting chat's workers
+     *  changed, as orchestration does for any chat; no tab moves with it. */
+    dispatches?: boolean
+    /** The Home watched, when it is not the rig's workspace. */
+    home?: string
+  } = {}
 ): Promise<void> {
   const view = await r.ownerView()
-  const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace)
+  const probe = ownerWindowProbe(r.runtime, r.profile, home)
+  const ignored = dispatches
+    ? new Set([...HOST_WIDE, 'orchestrationSessionWorkersChanged'])
+    : HOST_WIDE
   const stops = vi.spyOn(r.host, 'close')
   try {
     const owner = await probe.ownerState()
@@ -24,7 +38,7 @@ export async function ownerUntouchedBy(
     await chatTabCommandsSettled()
     // The held-mail set is host-wide, so a newly attached window (the probe's) is sent it whole,
     // and the agents list is too (a share's Home Chat pointer).
-    expect(probe.relays.filter((relay) => !HOST_WIDE.has(relay.name))).toEqual([])
+    expect(probe.relays.filter((relay) => !ignored.has(relay.name))).toEqual([])
     expect(await probe.ownerState()).toBe(owner)
     if (!ends) {
       expect(stops).not.toHaveBeenCalled()

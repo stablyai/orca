@@ -2,6 +2,7 @@
 // its person (`TabPerson`): a user action the caller's, a system write the chat's stamp
 // (`chatTabPerson`). A teammate person's chat tab lands in their own workspace (`PersonChatTabs`);
 // an owner person's goes to the host's list.
+import { chatTabPersonOf } from '../../../bots/team-share/chat-tab-person'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
@@ -9,16 +10,14 @@ import type {
 import {
   homeTabListOf,
   isTeammateTabList,
-  botHomeTabPerson,
+  HOST_STATE_PERSON,
+  type NewChatTabPerson,
   type TabListRef,
   type TabPerson,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { botHomeOfChat } from '../../../bots/bot-conversation-acts-for'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveChatTabActivation } from '../chat/agent-session-tab-identity'
 import type {
   StructuredSessionRawPublicationInput,
@@ -164,24 +163,18 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return shown
   }
 
-  /** The chat's stamp: whom it was created for. A chat in an agent's Home that acts for one of its
-   *  teammates alone is theirs (their Home Chat, a New chat they started); every other chat is the
-   *  owner's. Read from the acts-for record, written once when the chat starts. */
+  /** Whom a chat's tab is for, where a person must be named (a close, a status): a worker no one
+   *  started has no tab, so it is the host's, which holds nothing of it. */
   chatTabPerson(sessionId: string): TabPerson {
-    return this.existingChatTabPerson(sessionId) ?? 'owner'
+    const person = this.chatTabPersonOf(sessionId)
+    return person === 'no-one' ? HOST_STATE_PERSON : person
   }
 
-  /** An existing chat's person, as a creator it starts reads it; null when there is no such chat. */
-  existingChatTabPerson(sessionId: string): TabPerson | null {
-    const workspaceId =
-      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
-    const bot = this.store
-      ?.getBots?.()
-      .find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
-    if (workspaceId === undefined || !bot) {
-      return workspaceId === undefined ? null : 'owner'
-    }
-    return botHomeTabPerson(bot.id, botHomeOfChat(this, bot, sessionId))
+  /** Whom a chat's tab is for. A worker's is its Run's (`workerTabPerson`). Any other chat's is its
+   *  stamp, whom it was created for: one in an agent's Home that acts for one of its teammates alone
+   *  is theirs (their Home Chat, a New chat they started); every other chat is the owner's. */
+  chatTabPersonOf(sessionId: string): NewChatTabPerson {
+    return chatTabPersonOf(this, this.store?.getBots?.() ?? [], sessionId)
   }
 
   /** The list a person's write lands in, in this workspace. */

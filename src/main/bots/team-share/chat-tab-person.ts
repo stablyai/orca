@@ -1,0 +1,109 @@
+// Whose tab a chat is, read from what was recorded when it, or the work it does, was started. A
+// worker does the work of the chat that started its Run and acts for whom that chat acts (as its
+// mail does, `creatorSession`), so its tab is that chat's person, read from the Run's recorded
+// creators. Only a shared agent's Home has more than one list; everywhere else a worker's tab is the
+// host's, as it always was.
+import type { Bot } from '../../../shared/bot-types'
+import { botShareUsable } from '../../../shared/bots/bot-team-shares'
+import {
+  botHomeOfSession,
+  botHomeOpenable,
+  botHomePlaceholderAccount
+} from '../../../shared/bots/bot-home-of'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  botHomeOfChat,
+  readBotConversationActsFor,
+  type BotConversationActsForSources
+} from '../bot-conversation-acts-for'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  actsForTabPerson,
+  botHomeTabPerson,
+  HOST_STATE_PERSON,
+  type NewChatTabPerson
+} from './teammate-rules'
+
+const MAX_CREATOR_HOPS = 8
+
+/** The Home of a shared agent (one with a teammate's usable share) a workspace is, if any. */
+export function sharedHomeAgent(worktreeId: string, bots: readonly Bot[]): Bot | undefined {
+  return bots.find(
+    (bot) =>
+      folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId &&
+      bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
+  )
+}
+
+/** A worker's tab in `worktreeId`, for the Run its Dispatch belongs to: the starting chat's person;
+ *  a terminal's Run is the owner's own orchestration; a Run no one started is no one's. */
+export function workerTabPerson(
+  sources: BotConversationActsForSources,
+  bots: readonly Bot[],
+  dispatch: DispatchContextRow | undefined,
+  worktreeId: string
+): NewChatTabPerson {
+  const agent = sharedHomeAgent(worktreeId, bots)
+  const db = sources.getOrchestrationDb()
+  if (!agent) {
+    return HOST_STATE_PERSON
+  }
+  let root = dispatch
+  for (let hop = 0; root?.creator_dispatch_id && hop < MAX_CREATOR_HOPS; hop += 1) {
+    const creator = db.getDispatchContextById(root.creator_dispatch_id)
+    if (!creator) {
+      break
+    }
+    root = creator
+  }
+  if (!root) {
+    return 'no-one'
+  }
+  if (root.creator_orca_session_id === null) {
+    return root.creator_handle !== null ? HOST_STATE_PERSON : 'no-one'
+  }
+  return startingChatTabPerson(sources, agent, root.creator_orca_session_id)
+}
+
+/** A chat's person as the starter of work in a shared agent's Home: whose Home Chat it is, else
+ *  whom its record says it acts for (a teammate alone, else the owner, as that chat's own tab is).
+ *  A chat with no record cannot say, so its work is no one's. */
+export function startingChatTabPerson(
+  sources: BotConversationActsForSources,
+  agent: Bot,
+  sessionId: string
+): NewChatTabPerson {
+  const rootOf = createChatOrcaSessionIdResolver()
+  const root = rootOf(sessionId)
+  const placeholder = botHomePlaceholderAccount(root)
+  const home =
+    placeholder !== null ? { accountId: placeholder } : botHomeOfSession(agent, root, rootOf)
+  if (home !== null) {
+    return botHomeOpenable(agent, home) ? botHomeTabPerson(agent.id, home) : HOST_STATE_PERSON
+  }
+  const recorded = readBotConversationActsFor(sources, root)
+  return recorded ? actsForTabPerson(agent, recorded.actsFor) : 'no-one'
+}
+
+/** Whom a chat's tab is for. A worker's is its Run's (`workerTabPerson`). Any other chat's is its
+ *  stamp, whom it was created for: one in an agent's Home that acts for one of its teammates alone
+ *  is theirs (their Home Chat, a New chat they started); every other chat is the owner's. */
+export function chatTabPersonOf(
+  sources: BotConversationActsForSources,
+  bots: readonly Bot[],
+  sessionId: string
+): NewChatTabPerson {
+  const db = sources.getOrchestrationDb()
+  const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+  if (worker) {
+    const run = db.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    return workerTabPerson(sources, bots, run, worker.worktreeId)
+  }
+  const workspaceId =
+    getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
+  const bot = bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
+  return bot ? botHomeTabPerson(bot.id, botHomeOfChat(sources, bot, sessionId)) : HOST_STATE_PERSON
+}
