@@ -109,8 +109,9 @@ export async function createBrowserClientPage(
     workspaceId: worktree.id,
     signal: caller.signal,
     committed: (placement) => {
+      let filedUnder = worktree.id
       try {
-        pages.publishClientPage(
+        filedUnder = pages.publishClientPage(
           {
             browserPageId,
             workspaceId: worktree.id,
@@ -123,7 +124,7 @@ export async function createBrowserClientPage(
             active: focus.startsActive
           },
           picker
-        )
+        ).workspaceId
         publication = publishCreatedBrowserSessionTab(host, {
           placementKind: 'client',
           browserPageId,
@@ -134,7 +135,7 @@ export async function createBrowserClientPage(
         })
       } catch (error) {
         if (pages.retirePage(browserPageId, placement)) {
-          host.retireRuntimeOwnedBrowserSessionTab?.(worktree.id, browserPageId)
+          host.retireRuntimeOwnedBrowserSessionTab?.(filedUnder, browserPageId)
         }
         throw error
       }
@@ -229,10 +230,7 @@ export function hasPairedPageHost(
 
 /** A desktop that could host on request counts too, though it holds no lease yet. */
 export function canPlacePairedPage(
-  host: Pick<
-    BrowserClientPageOpeningHost,
-    'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry'
-  >
+  host: Pick<PairedPageHostSource, 'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry'>
 ): boolean {
   return hasPairedPageHost(host) || host.getBrowserHostRequestRegistry().hasVolunteer()
 }

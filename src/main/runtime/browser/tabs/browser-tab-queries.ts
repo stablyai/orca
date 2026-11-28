@@ -62,10 +62,7 @@ export class RuntimeBrowserTabQueries {
       : undefined
     const pages = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? pages.getPage(params.page) : undefined
-    return this.catalog.listLogicalBrowserTabs(
-      workspaceId,
-      pages.pagesOf(named?.workspaceId ?? workspaceId)
-    )
+    return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }
 
   async browserProceedCertificate(

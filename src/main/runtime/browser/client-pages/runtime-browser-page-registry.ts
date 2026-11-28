@@ -1,4 +1,8 @@
-import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import {
+  tabListOfPty,
+  toWireWorkspaceId,
+  windowOwns
+} from '../../session-tabs/person/person-workspace-target'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
@@ -53,6 +57,11 @@ export class RuntimeBrowserPageRegistry {
     return this.holderOf(browserPageId)
   }
 
+  /** Where page `id` published in workspace `workspaceId` is filed: its teammate's own one there. */
+  workspaceOfPage(id: string, workspaceId: string): string {
+    return tabListOfPty({ worktreeId: workspaceId, holder: this.holderOf(id) ?? undefined })
+  }
+
   /** Omitting the picker publishes as asked, as restores and adoptions do. */
   publishClientPage(
     input: RuntimeBrowserClientPageInput,
@@ -68,11 +77,7 @@ export class RuntimeBrowserPageRegistry {
     if (this.pages.size >= this.maxPages) {
       throw new Error('browser_runtime_page_capacity')
     }
-    // A teammate's page is filed under their own workspace, whatever its host device names.
-    const workspaceId = tabListOfPty({
-      worktreeId: input.workspaceId,
-      holder: this.holderOf(input.browserPageId) ?? undefined
-    })
+    const workspaceId = this.workspaceOfPage(input.browserPageId, input.workspaceId)
     // A page no window shows never takes a selection, so pageless commands keep the host's page.
     const selectable = windowOwns(workspaceId)
     const held =
@@ -255,6 +260,13 @@ export class RuntimeBrowserPageRegistry {
   pagesOf(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
     const pages = this.everyPage(workspaceId)
     return workspaceId === undefined ? pages.filter((page) => windowOwns(page.workspaceId)) : pages
+  }
+
+  /** The list a command naming `named` in `workspaceId` reads: its teammate's own, if in that Home. */
+  pagesNamed(named: RuntimeBrowserClientPage | undefined, workspaceId: string | undefined) {
+    const own = named && !windowOwns(named.workspaceId) ? named.workspaceId : undefined
+    const home = own && toWireWorkspaceId(own)
+    return this.pagesOf(own && (workspaceId ?? home) === home ? own : workspaceId)
   }
 
   /** Every page record, whoever's list holds it: only for keeping the records themselves

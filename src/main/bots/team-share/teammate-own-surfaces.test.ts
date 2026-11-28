@@ -19,6 +19,7 @@ import {
   setRuntimeBrowserCommandsFactory
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { orcadClientPageCommand } from '../../orcad/browser-providers/orcad-client-page-commands'
+import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspaces/removal/worktree-browser-client-page-close'
 import {
   releaseRuntimeBrowserClientPageRecord,
   retainRuntimeBrowserClientPageRecord
@@ -606,4 +607,167 @@ it('names a teammate’s page to the computer hosting it by the Home, never thei
     recreated().map(() => r.workspace)
   )
   expect(pages.getPage(matesPage)?.workspaceId).toBe(K)
+})
+
+/** The teammate's computer returns still showing `page`, as `placedBy` (a host before a restart, or
+ *  this one) placed it. */
+function returnWithPage(
+  r: Rig,
+  page: { browserPageId: string; browserProfileId: string },
+  state: 'active' | 'outcomeUnknown',
+  placedBy = 'host-before-restart'
+) {
+  return r.stream('mate-desk', 'browser.clientHost.attach', {
+    authorityRuntimeId: r.runtime.getRuntimeId(),
+    browserHostClientId: 'mate-desk-host',
+    hostCapabilities: [
+      BROWSER_HOST_WEBVIEW_CAPABILITY,
+      BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY
+    ],
+    pageCommandProtocolVersion: 1,
+    pageInventoryProtocolVersion: 1,
+    pageReconciliationProtocolVersion: 1,
+    pageInventory: [
+      {
+        authorityRuntimeId: placedBy,
+        authorityEpoch: 'epoch-before',
+        browserHostClientId: 'mate-desk-host',
+        browserHostGeneration: 1,
+        browserPageId: page.browserPageId,
+        pageHostGeneration: 1,
+        browserProfileId: page.browserProfileId,
+        executionHostKey: 'execution-before',
+        state,
+        currentUrl: 'https://example.com/',
+        workspaceId: r.workspace
+      }
+    ]
+  })
+}
+
+const HostCommand = z.object({
+  result: z.looseObject({
+    type: z.literal('command'),
+    commandId: z.string(),
+    command: z.looseObject({})
+  })
+})
+const answered = new Set<string>()
+/** The returning computer does each page command the host sends it. */
+async function answerEveryCommand(r: Rig, replies: readonly unknown[]): Promise<void> {
+  for (const reply of replies) {
+    const parsed = HostCommand.safeParse(reply)
+    if (!parsed.success || answered.has(parsed.data.result.commandId)) {
+      continue
+    }
+    answered.add(parsed.data.result.commandId)
+    const { type: _type, command: _command, ...authority } = parsed.data.result
+    const { url } = z.object({ url: z.string().optional() }).parse(parsed.data.result.command)
+    await r.call('mate-desk', 'browser.clientHost.commandResult', {
+      ...authority,
+      // A navigate answers with the URL it reached.
+      result: { status: 'completed', ...(url ? { value: url } : {}) }
+    })
+  }
+}
+
+// A page restored at startup is adopted even when its computer never confirmed the create, as
+// the owner's are; one known only to their saved list needs the computer to show it.
+it.each([
+  ['restored at startup', true, 'outcomeUnknown'],
+  ['still only in their saved list', false, 'active']
+] as const)(
+  'adopts a teammate’s page their returning computer still shows, %s, into their own workspace alone',
+  async (_case, rehydrated, state) => {
+    servePagesHeadless()
+    const r = await rig()
+    hostPagesOnTheCallersComputer(r)
+    const ownersPage = await openPage(r, 'owner-desk')
+    const matesPage = await openPage(r, 'mate-desk')
+    const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
+    retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+    await chatTabCommandsSettled()
+    const fresh = await rig({ opened: await physicalReload(r) })
+    if (rehydrated) {
+      fresh.runtime.rehydrateClientHostedBrowserPages()
+    }
+    const K = personWorkspaceKey({
+      folderWorkspaceId: fresh.workspace.slice('folder:'.length),
+      ...TEAMMATE
+    })
+    const pages = getRuntimeBrowserPageRegistry(fresh.runtime)
+    // Every read of a Home whose restored pages are unreconciled re-stores the host's list at a new
+    // version, so versions are left out; the rest is byte for byte.
+    const owners = async () => (await ownersSide(fresh)).replace(/\\*"snapshotVersion\\*":\d+/g, '')
+    const before = await owners()
+
+    const replies = returnWithPage(fresh, page, state)
+    await vi.waitFor(async () => {
+      await answerEveryCommand(fresh, replies)
+      expect(pages.getPage(matesPage)?.placement).toMatchObject({
+        kind: 'client',
+        browserHostClientId: 'mate-desk-host'
+      })
+    })
+    await chatTabCommandsSettled()
+    expect(pages.getPage(matesPage)?.workspaceId).toBe(K)
+    expect(pages.getPage(matesPage)?.url).toBe('https://example.com/')
+    expect(await owners()).toBe(before)
+    expect(pages.pagesOf(fresh.workspace).map((p) => p.browserPageId)).toEqual(
+      rehydrated ? [ownersPage] : []
+    )
+    expect(tabIds(await fresh.list('mate-phone'))).toEqual([matesPage])
+  }
+)
+
+it('recreates a teammate’s page their computer never confirmed, above the generation it reported, in their own workspace', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  hostPagesOnTheCallersComputer(r)
+  const ownersPage = await openPage(r, 'owner-desk')
+  const matesPage = await openPage(r, 'mate-desk')
+  const pages = getRuntimeBrowserPageRegistry(r.runtime)
+  const page = pages.getPage(matesPage)!
+  const K = personWorkspaceKey({
+    folderWorkspaceId: r.workspace.slice('folder:'.length),
+    ...TEAMMATE
+  })
+  await chatTabCommandsSettled()
+  const before = await ownersSide(r)
+  vi.restoreAllMocks()
+
+  const replies = returnWithPage(r, page, 'outcomeUnknown', r.runtime.getRuntimeId())
+  await vi.waitFor(async () => {
+    await answerEveryCommand(r, replies)
+    expect(pages.getPage(matesPage)?.url).toBe('https://example.com/')
+  })
+  await chatTabCommandsSettled()
+  expect(pages.getPage(matesPage)).toMatchObject({
+    workspaceId: K,
+    placement: { browserHostClientId: 'mate-desk-host', pageHostGeneration: 2 }
+  })
+  expect(await ownersSide(r)).toBe(before)
+  expect(pages.pagesOf(r.workspace).map((p) => p.browserPageId)).toEqual([ownersPage])
+  expect(tabIds(await r.list('mate-phone'))).toEqual([matesPage])
+})
+
+it('closes a teammate’s pages with the Home they were opened in when it is removed', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  hostPagesOnTheCallersComputer(r)
+  const K = personWorkspaceKey({
+    folderWorkspaceId: r.workspace.slice('folder:'.length),
+    ...TEAMMATE
+  })
+  const pages = getRuntimeBrowserPageRegistry(r.runtime)
+  await openPage(r, 'owner-desk')
+  await openPage(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  expect(pages.pagesOf(K)).toHaveLength(1)
+
+  closeClientHostedBrowserPagesForWorktree(r.runtime, r.workspace)
+  await chatTabCommandsSettled()
+  // Nothing is left for a reused path to bring back, in either list.
+  expect(pages.everyPage()).toEqual([])
+  expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs ?? []).toEqual([])
 })

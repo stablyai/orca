@@ -57,7 +57,7 @@ export class BrowserClientPageQueries {
       : undefined
     const registry = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? registry.getPage(params.page) : undefined
-    const pages = registry.pagesOf(named?.workspaceId ?? workspaceId)
+    const pages = registry.pagesNamed(named, workspaceId)
     const clientPageActive = pages.some((page) => page.active)
     const engineTabs = this.engine
       ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({

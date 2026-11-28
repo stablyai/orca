@@ -2,6 +2,7 @@ import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
 } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { projectClientHostedBrowserRows } from './client-hosted-browser-row-projection'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 
@@ -23,9 +24,10 @@ export class ClientHostedBrowserRowPublisher {
 
   constructor(private readonly host: ClientHostedBrowserRowPublicationHost) {}
 
+  /** A teammate's own workspace has no host rows: no window shows it. */
   publish(worktreeId: string): void {
     const emit = this.host.getEmitter()
-    if (!emit) {
+    if (!emit || !windowOwns(worktreeId)) {
       return
     }
     this.publishPages(worktreeId, this.host.listClientPages(worktreeId), emit)

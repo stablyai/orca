@@ -249,11 +249,8 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       this.notifyMobileSessionTabSnapshots()
       return
     }
-    // Derive host rows from the page registry's single announcement for every mutation, including
-    // quit/recovery; a teammate's own workspace has no host rows (no window shows it).
-    if (windowOwns(worktreeId)) {
-      this.clientHostedBrowserRows.publish(worktreeId)
-    }
+    // Derive host rows from the page registry's single announcement for every mutation, including quit/recovery.
+    this.clientHostedBrowserRows.publish(worktreeId)
     this.persistClientHostedBrowserPagesForWorktree(worktreeId)
     const hasClientBrowserPages = getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length > 0
     if (this.offscreenBrowserBackend || hasClientBrowserPages) {

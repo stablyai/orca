@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeBrowserClientPage } from '../client-pages/runtime-browser-page-registry'
 import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
@@ -47,7 +48,8 @@ export class RuntimeBrowserTabCatalog {
         active: page.active,
         loadError: null,
         certificateFailure: null,
-        worktreeId: page.workspaceId,
+        // A teammate's page is in their own workspace, which callers know as the Home.
+        worktreeId: toWireWorkspaceId(page.workspaceId),
         profileId: profile.id,
         profileLabel: profile.label
       }
@@ -76,7 +78,7 @@ export class RuntimeBrowserTabCatalog {
       return
     }
     const workspace = await this.host.resolveBrowserWorkspace(selector)
-    if (workspace.id !== page.workspaceId) {
+    if (workspace.id !== toWireWorkspaceId(page.workspaceId)) {
       throw new BrowserError(
         'browser_tab_not_found',
         `Browser page ${page.browserPageId} was not found in this worktree`
