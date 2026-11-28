@@ -30,7 +30,7 @@ function setUp() {
   const owners: { devices: Set<string> | null } = { devices: null }
   const emitted: ClientHostedBrowserRowsEvent[] = []
   const rows = new ClientHostedBrowserRowPublisher({
-    listClientPages: (worktreeId) => pages.pagesOf('host', worktreeId),
+    listClientPages: (worktreeId) => pages.pagesOf(worktreeId),
     getClientPage: (browserPageId) => pages.getPage(browserPageId),
     hasLivePlacement: () => true,
     resolveDeviceName: (pairedDeviceId) => pairedDeviceId,

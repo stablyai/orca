@@ -167,7 +167,10 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       },
       (_worktree, surface) =>
         surface.kind === 'browser'
-          ? this.clientBrowserPageRow(worktreeId, surface.browserPageId)
+          ? this.clientBrowserPageRow(
+              tabListOfPty({ worktreeId, holder: person }),
+              surface.browserPageId
+            )
           : personSurfaceRow(worktreeId, surface, (ptyId) => this.ptysById.get(ptyId))
     )
     const result = this.titledSessionTabsResult(snapshot, undefined, {

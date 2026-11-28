@@ -297,7 +297,7 @@ function chooseAmongHosts(
   const showingWorkspace = new Set(
     host
       .getRuntimeBrowserPageRegistry()
-      .pagesOf('host')
+      .pagesOf()
       .filter((page) => page.workspaceId === workspaceId)
       .map((page) => page.placement.browserHostClientId)
   )

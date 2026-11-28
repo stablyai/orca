@@ -1,4 +1,3 @@
-import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS,
   CLIENT_HOSTED_BROWSER_PAGE_REFRESH_MS,
@@ -129,7 +128,7 @@ export function rehydrateClientHostedBrowserPages(
       }
       for (const row of rows) {
         if (
-          row.workspaceId !== toWireWorkspaceId(worktreeId) ||
+          row.workspaceId !== worktreeId ||
           now - row.savedAt > CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS ||
           registry.getPage(row.browserPageId) !== undefined
         ) {

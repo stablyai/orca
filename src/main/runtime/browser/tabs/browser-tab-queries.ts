@@ -21,7 +21,6 @@ import type {
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
-import { pageListOf } from '../client-pages/runtime-browser-page-registry'
 
 export class RuntimeBrowserTabQueries {
   constructor(
@@ -63,8 +62,10 @@ export class RuntimeBrowserTabQueries {
       : undefined
     const pages = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? pages.getPage(params.page) : undefined
-    const list = named ? pageListOf(named) : 'host'
-    return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesOf(list, workspaceId))
+    return this.catalog.listLogicalBrowserTabs(
+      workspaceId,
+      pages.pagesOf(named?.workspaceId ?? workspaceId)
+    )
   }
 
   async browserProceedCertificate(

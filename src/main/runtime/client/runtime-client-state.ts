@@ -1,6 +1,6 @@
 import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { holderOfTabList, tabListOfPty } from '../session-tabs/person/person-workspace-target'
+import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
 import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import {
   persistClientHostedBrowserPages,
@@ -92,9 +92,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
         }
       })
       for (const page of registry.everyPage()) {
-        this.persistedClientHostedBrowserWorktreeIds.add(
-          tabListOfPty({ worktreeId: page.workspaceId, holder: page.holder })
-        )
+        this.persistedClientHostedBrowserWorktreeIds.add(page.workspaceId)
       }
     } catch (error) {
       console.warn('[browser-host-lease] client page rehydration failed:', error)
@@ -108,16 +106,14 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     const lists = new Set([worktreeId])
     for (const id of [
       ...this.persistedClientHostedBrowserWorktreeIds,
-      ...registry
-        .everyPage(worktreeId)
-        .map((page) => tabListOfPty({ worktreeId: page.workspaceId, holder: page.holder }))
+      ...registry.everyPage().map((page) => page.workspaceId)
     ]) {
-      if (holderOfTabList(id).home === worktreeId) {
+      if (toWireWorkspaceId(id) === worktreeId) {
         lists.add(id)
       }
     }
     for (const list of lists) {
-      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOfList(list))
+      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOf(list))
     }
   }
 

@@ -1,4 +1,4 @@
-import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
@@ -20,13 +20,6 @@ const DEFAULT_MAX_RUNTIME_BROWSER_PAGES = 256
 const MAX_IDENTITY_LENGTH = 256
 
 export type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
-
-/** Whose tab list a page is in: the host's, or the teammate's own list that opened it. */
-export type PageList = 'host' | TeammateTabListKey
-
-export function pageListOf(page: Pick<RuntimeBrowserClientPage, 'holder'>): PageList {
-  return page.holder ?? 'host'
-}
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
@@ -50,7 +43,7 @@ export class RuntimeBrowserPageRegistry {
     this.onRetired = listener
   }
 
-  /** Who holds a page as it is published: a teammate's own list that opened it, or none. */
+  /** Whose a page is as it is published: the teammate whose own workspace opened it, or none. */
   setHolderLookup(holderOf: (browserPageId: string) => TeammateTabListKey | null): void {
     this.holderOf = holderOf
   }
@@ -75,19 +68,25 @@ export class RuntimeBrowserPageRegistry {
     if (this.pages.size >= this.maxPages) {
       throw new Error('browser_runtime_page_capacity')
     }
-    const holder = this.holderOf(input.browserPageId)
+    // A teammate's page is filed under their own workspace, whatever its host device names.
+    const workspaceId = tabListOfPty({
+      worktreeId: input.workspaceId,
+      holder: this.holderOf(input.browserPageId) ?? undefined
+    })
+    // A page no window shows never takes a selection, so pageless commands keep the host's page.
+    const selectable = windowOwns(workspaceId)
     const held =
       input.active &&
-      !holder &&
+      selectable &&
       picker === 'person' &&
-      this.personPickWaitsIn(input.workspaceId, input.browserPageId)
-    const active = input.active && !held && !holder
+      this.personPickWaitsIn(workspaceId, input.browserPageId)
+    const active = input.active && !held && selectable
     if (active) {
-      this.deactivateWorkspace(input.workspaceId)
+      this.deactivateWorkspace(workspaceId)
     }
     const page = freezePage({
       ...input,
-      holder: holder ?? undefined,
+      workspaceId,
       active,
       placement: Object.freeze({ ...input.placement }),
       title: input.title ?? 'Browser',
@@ -149,7 +148,7 @@ export class RuntimeBrowserPageRegistry {
     picker: BrowserPagePicker
   ): RuntimeBrowserClientPage {
     const current = this.requireExactPage(browserPageId, placement)
-    if (current.holder) {
+    if (!windowOwns(current.workspaceId)) {
       return current
     }
     if (picker === 'person' && this.personPickWaitsIn(current.workspaceId, browserPageId)) {
@@ -250,16 +249,12 @@ export class RuntimeBrowserPageRegistry {
     return this.pages.get(browserPageId)
   }
 
-  /** The pages one list holds: the host's are those no teammate's own list holds. The only way to
-   *  list pages for a caller or act on them by index. */
-  pagesOf(list: PageList, workspaceId?: string): readonly RuntimeBrowserClientPage[] {
-    return this.everyPage(workspaceId).filter((page) => pageListOf(page) === list)
-  }
-
-  /** The pages a tab list shows: a teammate's own workspace's are their pages in the Home. */
-  pagesOfList(list: string): readonly RuntimeBrowserClientPage[] {
-    const { home, holder } = holderOfTabList(list)
-    return this.pagesOf(holder ?? 'host', home)
+  /** The pages one workspace's tab list holds (a teammate's own workspace's are theirs), or with
+   *  none named, every page a window may show. The only way to list pages for a caller or act on
+   *  them by index. */
+  pagesOf(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
+    const pages = this.everyPage(workspaceId)
+    return workspaceId === undefined ? pages.filter((page) => windowOwns(page.workspaceId)) : pages
   }
 
   /** Every page record, whoever's list holds it: only for keeping the records themselves

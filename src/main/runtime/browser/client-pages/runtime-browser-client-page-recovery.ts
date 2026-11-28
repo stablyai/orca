@@ -1,4 +1,5 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import type { ClientPageList } from './runtime-browser-client-page'
 import { batchBrowserPageInitializationNotifications } from './browser-page-initialization-notifications'
 import {
   isRecoverableByLease,
@@ -68,7 +69,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
   pages: RuntimeBrowserPageRegistry
   /** Placements as of the attach inventory. Omitting it recovers against unfenced live state. */
   pagePlacementsAtAttach?: ReadonlyMap<string, RuntimeBrowserClientPage['placement']>
-  notifyPageList(page: TabListRef): void
+  notifyPageList(page: ClientPageList): void
   /** Drops a page whose placement recovery destroyed without replacing it. */
   releaseUnrecoverablePage?: (page: RuntimeBrowserClientPage) => void
   /** Skip newly adopted pages: inventory still names predecessor authority and would wrongly trigger their teardown. */
@@ -161,7 +162,7 @@ async function resolveRecoveryExecutionHostKey(
   if (!isRestoredClientHostedBrowserPlacement(page.placement)) {
     return page.executionHostKey
   }
-  const resolved = await options.resolveExecutionHostKey?.(page.workspaceId)
+  const resolved = await options.resolveExecutionHostKey?.(toWireWorkspaceId(page.workspaceId))
   if (resolved?.status === 'resolved') {
     return resolved.executionHostKey
   }

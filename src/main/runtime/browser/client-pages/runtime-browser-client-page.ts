@@ -1,9 +1,10 @@
 // A page a paired computer hosts for this runtime, as its registry records it.
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 
 export type RuntimeBrowserClientPage = Readonly<{
   browserPageId: string
+  /** The tab list it is in: its workspace, or for a teammate's page in a shared agent's Home their
+   *  own workspace there. Its folder, host and devices know it as the Home (`toWireWorkspaceId`). */
   workspaceId: string
   browserProfileId: string
   executionHostKey: string
@@ -19,11 +20,6 @@ export type RuntimeBrowserClientPage = Readonly<{
   faviconUrl?: string | null
   active: boolean
   metadataRevision: number
-  /** The teammate whose own list in a shared agent's Home holds this page (teammate-rules.ts, rule 4).
-   *  Stamped once, when it is published; it never takes or clears the workspace's selection, so
-   *  pageless commands and the host's lists keep the host's page. Required, so a page's list can only
-   *  be read from its record (`TabListRef`). */
-  holder: TeammateTabListKey | undefined
 }>
 
 export type RuntimeBrowserClientPageInput = Pick<
@@ -52,3 +48,6 @@ export type RuntimeBrowserPageMetadata = Pick<
   RuntimeBrowserClientPage,
   'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'faviconUrl' | 'metadataRevision'
 >
+
+/** The one tab list a page is in, read from its record: its workspace (`workspaceId`). */
+export type ClientPageList = Pick<RuntimeBrowserClientPage, 'workspaceId'>

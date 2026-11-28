@@ -1,4 +1,5 @@
 import { OrcaRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
@@ -268,9 +269,9 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         ? getRuntimeBrowserPageRegistry(this).getPage(tab.browserPageId)
         : undefined
       if (clientPage) {
-        // The workspace the page runs in: a teammate's page is in the Home their own list shows.
+        // The workspace the page runs in: a teammate's page runs in the Home.
         await this.browserTabClose({
-          worktree: `id:${clientPage.workspaceId}`,
+          worktree: `id:${toWireWorkspaceId(clientPage.workspaceId)}`,
           page: clientPage.browserPageId
         })
       } else if (this.isOffscreenMobileSessionBrowserTab(snapshot, tab)) {

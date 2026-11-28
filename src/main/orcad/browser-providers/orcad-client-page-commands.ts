@@ -197,7 +197,7 @@ function createTab(
     if (
       hasEngine &&
       browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().pagesOf('host').length > 0
+      host.getRuntimeBrowserPageRegistry().pagesOf().length > 0
     ) {
       await yieldClientPageSelection(host, params?.worktree)
     }
