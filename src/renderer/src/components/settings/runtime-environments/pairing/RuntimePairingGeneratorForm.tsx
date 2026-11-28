@@ -208,7 +208,7 @@ export function RuntimePairingGeneratorForm({
               <AddressPicker
                 id="runtime-pairing-address"
                 // Bound short labels without stretching the card; let longer values grow before truncating.
-                className="min-w-[240px] max-w-full"
+                className="min-w-[240px] max-w-full group-data-[compact]/settings-shell:min-w-[min(240px,100%)]"
                 triggerAriaLabel={t(
                   'auto.components.settings.RuntimePairingUrlGenerator.de77eb1b65',
                   'Connection address'
