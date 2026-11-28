@@ -16,8 +16,8 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 const WT = 'repo-1::/work/one'
 const PAGE = { worktreeId: WT, pageId: 'page-1', url: 'https://example.test/', title: '' }
 
-/** A windowless server whose partition main's real layout commands write; `hold` parks the next apply. */
-function windowlessServer() {
+/** A server (windowless unless told) whose partition main's real layout commands write; `hold` parks the next apply. */
+function windowlessServer(windowless = true) {
   let session: WorkspaceSessionState = {
     activeRepoId: null,
     activeWorktreeId: null,
@@ -36,6 +36,7 @@ function windowlessServer() {
       setTabProfile: async () => {},
       ownsTab: () => true
     }),
+    windowless: () => windowless,
     livePageIds: () => new Set(),
     savedWorktreeIds: () => [WT],
     session: () => session,
@@ -141,6 +142,29 @@ describe('a served page while it starts', () => {
     release()
     await expect(opening).rejects.toMatchObject({ code: 'browser_tab_not_found' })
     expect(start).not.toHaveBeenCalled()
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual([])
+  })
+})
+
+describe('a desktop-hosted page on a server with its window open', () => {
+  it('stops when its tab closes while it starts, though main is still closing the tab', async () => {
+    const server = windowlessServer(false)
+    const stop = vi.fn(async () => {})
+    let release = () => {}
+    const opening = server.serveBrowserTabs.openThenStart(
+      { ...PAGE, clientHost: { browserHostClientId: 'host-a', savedAt: 1 } },
+      async () => {
+        // Main's close is parked, so its record still lists the page when the start ends.
+        release = server.hold()
+        server.serveBrowserTabs.closed(WT, PAGE.pageId)
+        return { browserPageId: PAGE.pageId }
+      },
+      stop
+    )
+    await expect(opening).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+    expect(stop).toHaveBeenCalledWith(PAGE.pageId)
+    release()
     await server.serveBrowserTabs.closesSettled()
     expect(server.savedTabIds()).toEqual([])
   })
