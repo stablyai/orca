@@ -1,0 +1,153 @@
+import { randomUUID } from 'node:crypto'
+import { describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
+import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { ServeBrowserTabs } from './serve-browser-tabs'
+
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
+
+const WT = 'repo-1::/work/one'
+const PAGE = { worktreeId: WT, pageId: 'page-1', url: 'https://example.test/', title: '' }
+
+/** A windowless server whose partition main's real layout commands write; `hold` parks the next apply. */
+function windowlessServer() {
+  let session: WorkspaceSessionState = {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    activeTabId: null,
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {}
+  }
+  let held: Promise<void> | null = null
+  const closedPages: string[] = []
+  const serveBrowserTabs = new ServeBrowserTabs({
+    backend: () => ({
+      createTab: async ({ browserPageId }) => ({ browserPageId: browserPageId ?? '' }),
+      closeTab: async (pageId) => {
+        closedPages.push(pageId)
+      },
+      setTabProfile: async () => {},
+      ownsTab: () => true
+    }),
+    windowless: () => true,
+    livePageIds: () => new Set(),
+    savedWorktreeIds: () => [WT],
+    session: () => session,
+    hostId: () => LOCAL_EXECUTION_HOST_ID,
+    save: (_worktreeId, next) => {
+      session = next
+    },
+    applyLayout: async (command: LayoutCommand) => {
+      await held
+      const loaded = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
+      const outcome = applyLayoutCommand(loaded.layout, command, {
+        mintId: randomUUID,
+        mintLeafId: randomUUID,
+        now: Date.now
+      })
+      if (!outcome.ok) {
+        return outcome
+      }
+      session = saveWorkspaceLayout({ ...loaded, layout: outcome.model })
+      return { ok: true as const, result: outcome.result }
+    }
+  })
+  const hold = () => {
+    let release = () => {}
+    held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return () => {
+      held = null
+      release()
+    }
+  }
+  const savedTabIds = () => (session.browserTabsByWorktree?.[WT] ?? []).map((tab) => tab.id)
+  return { serveBrowserTabs, hold, savedTabIds, closedPages }
+}
+
+/** A page start the test settles by hand. */
+function manualStart() {
+  let settle: (error?: Error) => void = () => {}
+  const start = vi.fn(
+    () =>
+      new Promise<{ browserPageId: string }>((resolve, reject) => {
+        settle = (error) => (error ? reject(error) : resolve({ browserPageId: PAGE.pageId }))
+      })
+  )
+  return { start, settle: (error?: Error) => settle(error) }
+}
+
+describe('a served page while it starts', () => {
+  it('starts once for every caller, who all see it run', async () => {
+    const server = windowlessServer()
+    const { start, settle } = manualStart()
+    const first = server.serveBrowserTabs.openThenStart(PAGE, start)
+    const second = server.serveBrowserTabs.openThenStart(PAGE, start)
+    const third = server.serveBrowserTabs.start(WT, PAGE.pageId)
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+    expect(server.serveBrowserTabs.isStarting(PAGE.pageId)).toBe(true)
+    settle()
+    await expect(first).resolves.toEqual({ browserPageId: PAGE.pageId })
+    await expect(second).resolves.toEqual({ browserPageId: PAGE.pageId })
+    await expect(third).resolves.toBe(true)
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(server.savedTabIds()).toEqual([PAGE.pageId])
+  })
+
+  it('fails for every caller when the start fails, and leaves no tab', async () => {
+    const server = windowlessServer()
+    const { start, settle } = manualStart()
+    const first = server.serveBrowserTabs.openThenStart(PAGE, start)
+    const second = server.serveBrowserTabs.openThenStart(PAGE, start)
+    const third = server.serveBrowserTabs.start(WT, PAGE.pageId)
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+    settle(new Error('page crashed'))
+    await expect(first).rejects.toThrow('page crashed')
+    await expect(second).rejects.toThrow('page crashed')
+    await expect(third).resolves.toBe(false)
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual([])
+  })
+
+  it('cancels for every caller when its tab closes first, and the page stops', async () => {
+    const server = windowlessServer()
+    const { start, settle } = manualStart()
+    const first = server.serveBrowserTabs.openThenStart(PAGE, start)
+    const second = server.serveBrowserTabs.openThenStart(PAGE, start)
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+    expect(server.serveBrowserTabs.closed(WT, PAGE.pageId)).toBe(true)
+    settle()
+    await expect(first).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+    await expect(second).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+    expect(server.closedPages).toEqual([PAGE.pageId])
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual([])
+  })
+})
+
+describe('closing a served tab', () => {
+  it("settles only once main's layout holds the close", async () => {
+    const server = windowlessServer()
+    await server.serveBrowserTabs.openThenStart(PAGE, async () => ({ browserPageId: PAGE.pageId }))
+    const release = server.hold()
+    server.serveBrowserTabs.closed(WT, PAGE.pageId)
+    let settled = false
+    const closing = server.serveBrowserTabs.closesSettled().then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settled).toBe(false)
+    expect(server.savedTabIds()).toEqual([PAGE.pageId])
+    release()
+    await closing
+    expect(server.savedTabIds()).toEqual([])
+  })
+})

@@ -42,6 +42,13 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     permission: 'workspace',
     params: TabClose,
     handler: async (params, { runtime }) =>
-      withLayoutFrameSeq(runtime, runtime.browserTabClose(params))
+      withLayoutFrameSeq(
+        runtime,
+        // The close is in main's layout before the reply names its frame.
+        runtime.browserTabClose(params).then(async (closed) => {
+          await runtime.serveBrowserTabs.closesSettled()
+          return closed
+        })
+      )
   })
 ]
