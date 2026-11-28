@@ -5354,9 +5354,8 @@
             "84c3b15dca": "Agent の使用量制限",
             "d663430cf9": "使用状況の追跡を設定",
             "remoteLabel": "{{host}} の使用量はありません",
-            "remoteTitle": "{{host}} の使用量",
-            "remoteBody": "このワークスペースは {{host}} で実行されているため、バーにはそのホストの使用量が表示されます。そのホストで Agent にサインインするか、ローカルのワークスペースにフォーカスすると、このコンピュータの使用量が表示されます。",
-            "remoteOpenAccounts": "{{host}} のアカウントを開く"
+            "remoteNoUsageYet": "まだ使用量はありません。そのホストでサインインしてください。",
+            "remoteAccounts": "アカウント"
           },
           "UpdateStatusSegment": {
             "5cd13105a3": "アップデートに失敗しました。クリックして展開します。",
@@ -14932,7 +14931,10 @@
             "operationResolve": "解決",
             "operationResolveLabel": "AI で競合を解決する",
             "operationMoreActions": "その他の操作",
-            "operationAbortConfirm": "もう一度選択すると中止します"
+            "operationAbortConfirm": "もう一度選択すると中止します",
+            "operationRunChangedTitle": "何も中止されていません",
+            "operationRunChangedDescription": "中止を選んだ後に操作が変わりました。現在の状態を確認して、もう一度お試しください。",
+            "operationRunUnknown": "どの実行が一時停止中か判別できないため、ここでは中止できません。ソース管理を更新するか、ターミナルで中止してください。"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "選択した Agent を開始できませんでした。",
@@ -16040,14 +16042,18 @@
           "resetDone": "アイコンと色をリセットしました",
           "undo": "元に戻す",
           "styleLetters": "文字",
-          "stylePicture": "画像",
-          "resetAppearance": "アイコンと色をリセット",
+          "styleImage": "画像",
           "faviconPlaceholder": "ファビコンを取得するウェブサイト",
           "lettersInput": "2 文字まで",
           "lettersPlaceholder": "1〜2 文字",
           "useLetters": "「{{value0}}」を使用",
-          "usingGitHubAvatar": "GitHub のアバターを使用中",
-          "openSettings": "設定を開く"
+          "openSettings": "設定を開く",
+          "noIconFound": "アイコンが見つかりません",
+          "githubAvatar": "GitHub アバター",
+          "websiteIcon": "Web サイトのアイコン",
+          "fetchIcon": "取得",
+          "uploadTooLarge": "256 KB を超えています",
+          "options": "オプション"
         }
       },
       "pet": {
@@ -19014,7 +19020,7 @@
           "runStatusDispatchFailed": "失敗"
         },
         "runContent": {
-          "noOutput": "出力内容はありません。"
+          "noOutput": "出力はありません。"
         },
         "runViewState": {
           "viewRun": "実行を表示",
@@ -22069,10 +22075,7 @@
         "refused": "Google がこのチャットの認証情報を拒否しました。",
         "usageLimit": "このサインインは使用量の上限に達しました。",
         "signInGoogle": "Google でサインイン",
-        "yourAgy": "お使いの agy",
         "yourAgyVersion": "お使いの agy · v{{version}}",
-        "orcasAgy": "Orca の agy",
-        "orcasAgyVersion": "Orca の agy · v{{version}}",
         "runsOn": "実行元: {{program}}",
         "keepsOwnLogin": "このチャットは agy 独自の Google ログインを使い続けます。新規チャットでは {{method}} を使用します。",
         "apiKeyEnvironment": "環境から取得",
@@ -22933,6 +22936,9 @@
           "always": "常に",
           "never": "しない"
         }
+      },
+      "advanced": {
+        "localOnlyNotice": "トラブルシューティングのための低レベルの互換性設定。これらの設定は {{host}} ではなく、このコンピュータに保存されます。"
       },
       "repositoryHooks": {
         "availableEnvVars": "利用可能な環境変数"
@@ -24372,6 +24378,26 @@
       "statusAriaLabel": "Git blame: {{summary}}",
       "openCommitHint": "クリックしてコミットを開く",
       "statusBarItem": "Git Blame"
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "ディスクから再読み込み · 自動再読み込みは一時停止中",
+      "ariaLabelPaused": "ディスクから再読み込み、自動再読み込みは一時停止中",
+      "noChanges": "ディスク上に変更はありません",
+      "readFailed": "{{value0}} を読み込めませんでした",
+      "retry": "再試行",
+      "fileDeleted": "ファイルはディスクから削除されました",
+      "cannotCheckDirty": "未保存の編集があるため、ディスクと比較できません",
+      "changedOnDisk": "ディスク上で変更されました",
+      "editsKept": "{{value0}} の未保存の編集は保持されます",
+      "openTab": "タブを開く",
+      "paletteTitle": "ファイルをディスクから再読み込み",
+      "paletteDescription": "アクティブなファイルをディスクから読み込み、変更があれば再読み込みします。",
+      "verbs": {
+        "reloadFile": "ファイルを再読み込み",
+        "reloadFromDisk": "ディスクから再読み込み",
+        "refreshFile": "ファイルを更新",
+        "revertFile": "ファイルを元に戻す"
+      }
     }
   },
   "featureTips": {
@@ -25176,7 +25202,6 @@
       "noEmailNotSaved": "agy からメールアドレスが返されませんでした · 未保存",
       "saveShort": "保存",
       "active": "アクティブ",
-      "runtime": "ランタイム",
       "chatTitle": "Antigravity チャット",
       "terminalTitle": "ターミナルの agy",
       "terminalDescription": "agy 自身に保存されたアカウントを使用します。切り替えは新規 agy セッションに適用されます。",
@@ -28631,10 +28656,10 @@
         "replyTo": "{{name}} に返信…"
       },
       "empty": {
-        "allClear": "対応が必要なものはありません",
+        "allClear": "対応が必要な項目はありません",
         "body": "{{bot}} があなたのために何かを引き受けると、ここに表示されます。ボットが何をしているか、あなたに何をしてほしいかがわかります。",
         "filtered": "一致する項目はありません。",
-        "needsYou": "対応が必要なものはありません。",
+        "needsYou": "対応が必要な項目はありません。",
         "title": "項目はまだありません",
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。"
       },
@@ -28671,8 +28696,6 @@
         "automationEnded": "終了"
       },
       "menu": {
-        "cancel": "キャンセル",
-        "done": "完了",
         "waiting": "待機中…"
       },
       "pill": {
@@ -28681,6 +28704,7 @@
         "moveTo": "移動先"
       },
       "row": {
+        "cancel": "キャンセル",
         "done": "完了",
         "more": "その他の操作",
         "select": "{{title}} を選択"

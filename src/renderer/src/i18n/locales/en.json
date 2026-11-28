@@ -190,6 +190,8 @@
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
+        "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
+        "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "installLockWait_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minute.",
         "installLockWait_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minutes.",
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
@@ -746,6 +748,26 @@
       "statusAriaLabel": "Git blame: {{summary}}",
       "openCommitHint": "Click to open the commit",
       "statusBarItem": "Git Blame"
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "Reload from Disk · auto-reload paused",
+      "ariaLabelPaused": "Reload from Disk, auto-reload paused",
+      "noChanges": "No changes on disk",
+      "readFailed": "Couldn't read {{value0}}",
+      "retry": "Retry",
+      "fileDeleted": "File deleted on disk",
+      "cannotCheckDirty": "Can't compare with disk while edits are unsaved",
+      "changedOnDisk": "Changed on disk",
+      "editsKept": "Unsaved edits in {{value0}} are kept",
+      "openTab": "Open Tab",
+      "paletteTitle": "Reload File from Disk",
+      "paletteDescription": "Read the active file from disk and reload it if it changed.",
+      "verbs": {
+        "reloadFile": "reload file",
+        "reloadFromDisk": "reload from disk",
+        "refreshFile": "refresh file",
+        "revertFile": "revert file"
+      }
     }
   },
   "githubChecks": {
@@ -778,7 +800,12 @@
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "saveFailed": "Could not save chat name settings.",
         "searchAgent": "agent",
-        "searchTemplate": "command template"
+        "searchTemplate": "command template",
+        "antigravity": "Generate chat titles with Antigravity",
+        "antigravityEnterprise": "Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.",
+        "antigravityApiKey": "Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.",
+        "antigravityAgentPlatform": "Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.",
+        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account."
       },
       "providers": {
         "title": "Providers",
@@ -1725,7 +1752,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost means this bot’s computer.",
           "headers": "Headers",
-          "authHint": "If the server needs browser sign-in, Connect appears after its native check.",
+          "authHint": "If the server needs browser sign-in, Sign in appears after its native check.",
           "executable": "Executable",
           "commandPlaceholder": "npx",
           "args": "Arguments",
@@ -5789,7 +5816,8 @@
             "startChat": "Start a chat with {{value0}}",
             "cliTag": "(CLI)",
             "agentsLoading": "Loading agents",
-            "chatNotOnWindows": "No chat on Windows yet"
+            "chatNotOnWindows": "No chat on Windows yet",
+            "chatUpdateRequired": "Update CLI for chat"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Switch Tab",
@@ -6135,9 +6163,8 @@
             "84c3b15dca": "Agent usage limits",
             "d663430cf9": "Configure usage tracking",
             "remoteLabel": "No usage on {{host}}",
-            "remoteTitle": "Usage on {{host}}",
-            "remoteBody": "This workspace runs on {{host}}, so the bar shows that host's usage. Sign in to an agent there, or focus a local workspace to see this computer's usage.",
-            "remoteOpenAccounts": "Open {{host}} accounts"
+            "remoteNoUsageYet": "No usage yet. Sign in there.",
+            "remoteAccounts": "Accounts"
           },
           "SkillUpdateStatusSegment": {
             "runningLabel": "Updating skills",
@@ -6424,7 +6451,9 @@
                   "sessionsGroupedByWorkspace": "Terminal sessions are grouped by workspace.",
                   "noTerminalSessions": "No terminal sessions yet.",
                   "ariaLabel": "Resource Manager, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}"
+                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}",
+                  "appMemory": "Orca app memory: {{memory}}",
+                  "appMemoryAndSessions": "Orca app memory {{memory}} (Orca’s own processes, not terminals or agent CLIs), {{sessions}}"
                 }
               }
             }
@@ -8810,8 +8839,9 @@
         },
         "wslHostRemoval": {
           "keptForOthers": "Removed from this Orca. The host keeps running for {{value0}}.",
+          "forgotten": "Removed the host from Orca without stopping its server, which may still be running in the distro: {{value0}}",
           "partial": "The host was removed, but something in the distro is still running: {{value0}}",
-          "pending": "Orca didn’t remove the host yet: {{value0}} Remove it again to retry, or connect it to keep it.",
+          "pending": "Orca didn’t remove the host yet: {{value0}} Remove it again to retry; if Orca still can’t stop its server, it removes the host anyway. Or connect it to keep it.",
           "unavailable": "WSL hosts are not available on this computer."
         },
         "addRepoWslHostFolderPicker": {
@@ -11503,7 +11533,11 @@
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
-            "aff6e6afdf": "IDE font"
+            "aff6e6afdf": "IDE font",
+            "statusBarMemory": {
+              "title": "Show memory in status bar",
+              "description": "Show Orca’s app memory next to the Resource Manager icon. Updates every 30 seconds while the window is focused."
+            }
           }
         },
         "auto": {
@@ -15826,7 +15860,10 @@
             "operationAbortConfirm": "Select again to abort",
             "operationResolve": "Resolve",
             "operationMoreActions": "More actions",
-            "operationResolveLabel": "Resolve conflicts with AI"
+            "operationResolveLabel": "Resolve conflicts with AI",
+            "operationRunChangedTitle": "Nothing was aborted",
+            "operationRunChangedDescription": "The operation changed after Abort was chosen. Check its current state and try again.",
+            "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -16957,14 +16994,18 @@
           "resetDone": "Icon and color reset",
           "undo": "Undo",
           "styleLetters": "Letters",
-          "stylePicture": "Picture",
-          "resetAppearance": "Reset icon & color",
+          "styleImage": "Image",
           "faviconPlaceholder": "Website for favicon",
           "lettersInput": "Up to 2 letters",
           "lettersPlaceholder": "1–2 letters",
           "useLetters": "Use “{{value0}}”",
-          "usingGitHubAvatar": "Using the GitHub avatar",
-          "openSettings": "Open Settings"
+          "openSettings": "Open Settings",
+          "noIconFound": "No icon found",
+          "githubAvatar": "GitHub avatar",
+          "websiteIcon": "Website icon",
+          "fetchIcon": "Fetch",
+          "uploadTooLarge": "Over 256 KB",
+          "options": "Options"
         }
       },
       "pet": {
@@ -21620,6 +21661,8 @@
         "autoReviewApproveFailed": "Couldn't record your approval. Try again.",
         "autoReviewApproveHint": "{{agent}} may retry this exact action once. Its review still checks the retry.",
         "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
+        "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat"
@@ -22646,6 +22689,10 @@
         "continuesAt": "Continues at {{time}}",
         "autoContinuesAt": "Auto-continues at {{time}}",
         "srSummary": "{{sentence}} {{status}}",
+        "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
+        "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
+        "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
+        "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
         "canContinueAt": "Can continue at {{time}}",
         "titleWeeklyReached": "{{agent}} weekly limit reached",
         "titleExtraUsageReached": "{{agent}} extra usage limit reached",
@@ -23116,10 +23163,7 @@
         "refused": "Google refused this chat's credentials.",
         "usageLimit": "This sign-in reached its usage limit.",
         "signInGoogle": "Sign in with Google",
-        "yourAgy": "Your agy",
         "yourAgyVersion": "Your agy · v{{version}}",
-        "orcasAgy": "Orca's agy",
-        "orcasAgyVersion": "Orca's agy · v{{version}}",
         "runsOn": "Runs on: {{program}}",
         "keepsOwnLogin": "This chat keeps agy's own Google login. New chats use {{method}}.",
         "apiKeyEnvironment": "From your environment",
@@ -23974,6 +24018,9 @@
         },
         "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own."
       },
+      "advanced": {
+        "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
       },
@@ -24257,7 +24304,9 @@
           "updateFailed": "Couldn't update notifications on {{host}}.",
           "unsupported": "Update Orca on {{host}} to change its notifications here.",
           "enabledDescription": "Alerts {{host}} sends for its agents and terminals, including pushes to your phones.",
-          "sectionDescription": "Alerts {{host}} sends for its agents and terminals."
+          "sectionDescription": "Alerts {{host}} sends for its agents and terminals.",
+          "loadFailed": "Couldn't load notifications from {{host}}.",
+          "retry": "Try again"
         }
       },
       "orcaAccount": {
@@ -25682,6 +25731,9 @@
         "accounts": "accounts"
       },
       "windowsChanged": "The host default account changed. Select a saved account to apply it again.",
+      "switched": "Switched to {{account}}",
+      "switchedDescription": "New chats use it now. Chats running a turn switch at their next message.",
+      "switchFailedToast": "Antigravity account update failed.",
       "authMethod": "Sign in with",
       "personal": "Google account",
       "enterprise": "Gemini Enterprise",
@@ -25722,7 +25774,6 @@
       "noEmailNotSaved": "agy didn't report an email · not saved",
       "saveShort": "Save",
       "active": "Active",
-      "runtime": "Runtime",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy in the terminal",
       "terminalDescription": "Uses agy's own saved accounts. Switching applies to new agy sessions.",
@@ -25744,7 +25795,34 @@
       "loginNow": "agy's login right now",
       "signedInUnread": "agy is signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
-      "showAccount": "Show account"
+      "showAccount": "Show account",
+      "agyCli": "agy CLI",
+      "agyUpdateAvailable": "v{{installed}} · v{{latest}} available",
+      "agyNotInstalled": "Not installed on this host.",
+      "agyInstallLink": "Install it with Google's installer",
+      "switchSessions": {
+        "bodyFresh": "1 Antigravity session is still running on {{previous}}. Orca doesn't know its conversation, so restarting starts a new one on {{next}}. A busy session stops its current work and restarts now.",
+        "body_one": "{{count}} Antigravity session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "body_other": "{{count}} Antigravity sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Orca doesn't know which one it was in.",
+        "bodyFreshCount_other": "{{count}} of them start new conversations, because Orca doesn't know which ones they were in.",
+        "reviewBody_one": "{{count}} Antigravity session wasn't moved to {{next}}.",
+        "reviewBody_other": "{{count}} Antigravity sessions weren't moved to {{next}}.",
+        "listLabel": "Antigravity sessions to restart",
+        "session": "Antigravity session",
+        "reasonNewConversation": "Starts a new conversation",
+        "restartingOne": "Restarting 1 Antigravity session on {{account}}",
+        "restartingOther": "Restarting {{count}} Antigravity sessions on {{account}}",
+        "hostAskOne": "1 Antigravity session is still on {{previous}}.",
+        "hostAskOther": "{{count}} Antigravity sessions are still on {{previous}}.",
+        "strandedOne": "1 Antigravity session may still be on {{previous}}. Restart it manually to switch.",
+        "strandedOther": "{{count}} Antigravity sessions may still be on {{previous}}. Restart them manually to switch.",
+        "settingTitle": "When you switch accounts while agy is running in terminals",
+        "settingDescription": "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work.",
+        "unsavedLogin": "agy's earlier login",
+        "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
+        "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
+      }
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -27118,6 +27196,7 @@
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
       "selfPairingCode": "This pairing code is for this Orca itself. Generate the code on the other computer instead.",
       "managedDeployment": "Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
+      "wslHostDeployment": "Orca runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Orca, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro.",
       "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
       "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
       "alreadyPairedCloudWorkspace": "This server is already paired as \"{{name}}\". It belongs to a cloud workspace, which pairs it again when it resumes.",
@@ -30753,8 +30832,6 @@
         "automationEnded": "Ended"
       },
       "menu": {
-        "cancel": "Cancel",
-        "done": "Done",
         "waiting": "Waiting…"
       },
       "pill": {
@@ -30764,6 +30841,7 @@
         "moveTo": "Move to"
       },
       "row": {
+        "cancel": "Cancel",
         "done": "Done",
         "more": "More",
         "select": "Select {{title}}"
@@ -30863,7 +30941,8 @@
       "showPaused": "Show paused bots",
       "show": "Show",
       "matchCount_one": "{{count}} match",
-      "matchCount_other": "{{count}} matches"
+      "matchCount_other": "{{count}} matches",
+      "announcement": "{{matches}}. {{paused}}"
     },
     "setup": {
       "copyHowToAsk": "Copy {{text}}",
@@ -31387,6 +31466,7 @@
     "qwenCodeProduct": "Qwen Code",
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
+    "antigravityProduct": "Antigravity CLI",
     "commandCopied": "Command copied",
     "commandNotCopied": "Could not copy the command",
     "copyCommand": "Copy",

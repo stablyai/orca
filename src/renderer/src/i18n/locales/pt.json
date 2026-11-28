@@ -429,6 +429,26 @@
       "title": "Arquivo muito grande para comparação",
       "detail": "Uma versão deste arquivo tem mais de 10 MB, então o Orca não o carrega para uma comparação de texto.",
       "connectionDetail": "Este diff é grande demais para abrir por uma conexão remota."
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "Recarregar do disco · recarregamento automático pausado",
+      "ariaLabelPaused": "Recarregar do disco, recarregamento automático pausado",
+      "noChanges": "Nenhuma alteração no disco",
+      "readFailed": "Não foi possível ler {{value0}}",
+      "retry": "Tentar novamente",
+      "fileDeleted": "Arquivo excluído do disco",
+      "cannotCheckDirty": "Não é possível comparar com o disco enquanto houver edições não salvas",
+      "changedOnDisk": "Alterado no disco",
+      "editsKept": "As edições não salvas em {{value0}} são mantidas",
+      "openTab": "Abrir aba",
+      "paletteTitle": "Recarregar arquivo do disco",
+      "paletteDescription": "Lê o arquivo ativo do disco e o recarrega se ele mudou.",
+      "verbs": {
+        "reloadFile": "recarregar arquivo",
+        "reloadFromDisk": "recarregar do disco",
+        "refreshFile": "atualizar arquivo",
+        "revertFile": "reverter arquivo"
+      }
     }
   },
   "notifications": {
@@ -2774,7 +2794,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "HTTP Streamable · localhost significa o computador deste bot.",
           "headers": "Cabeçalhos",
-          "authHint": "Se o servidor precisa de login no navegador, Conectar aparece após sua verificação nativa.",
+          "authHint": "Se o servidor precisa de login no navegador, o botão “Entrar” aparece após sua verificação nativa.",
           "executable": "Executável",
           "commandPlaceholder": "npx",
           "args": "Argumentos",
@@ -4826,9 +4846,8 @@
             "84c3b15dca": "Limites de uso do agente",
             "d663430cf9": "Configurar acompanhamento de uso",
             "remoteLabel": "Sem dados de uso em {{host}}",
-            "remoteTitle": "Uso em {{host}}",
-            "remoteBody": "Este espaço de trabalho é executado em {{host}}, então a barra mostra o uso desse host. Entre em um agente lá ou selecione um espaço de trabalho local para ver o uso deste computador.",
-            "remoteOpenAccounts": "Abrir contas de {{host}}"
+            "remoteNoUsageYet": "Ainda sem uso. Entre lá.",
+            "remoteAccounts": "Contas"
           },
           "SkillUpdateStatusSegment": {
             "runningLabel": "Atualizando skills",
@@ -11874,7 +11893,10 @@
             "operationResolve": "Resolver",
             "operationResolveLabel": "Resolver conflitos com IA",
             "operationMoreActions": "Mais ações",
-            "operationAbortConfirm": "Selecione novamente para abortar"
+            "operationAbortConfirm": "Selecione novamente para abortar",
+            "operationRunChangedTitle": "Nada foi abortado",
+            "operationRunChangedDescription": "A operação mudou depois que Abortar foi escolhido. Verifique o estado atual e tente novamente.",
+            "operationRunUnknown": "Não é possível saber qual execução está pausada, então Abortar está desativado aqui. Atualize o controle de código-fonte ou aborte-a em um terminal."
           },
           "checks": {
             "panel": {
@@ -16747,7 +16769,7 @@
           "runStatusDispatchFailed": "Falhou"
         },
         "runContent": {
-          "noOutput": "Nenhum conteúdo de saída disponível."
+          "noOutput": "Sem saída."
         },
         "runViewState": {
           "viewRun": "Ver execução",
@@ -20861,14 +20883,18 @@
           "resetDone": "Ícone e cor redefinidos",
           "undo": "Desfazer",
           "styleLetters": "Letras",
-          "stylePicture": "Imagem",
-          "resetAppearance": "Redefinir ícone e cor",
+          "styleImage": "Imagem",
           "faviconPlaceholder": "Site para o favicon",
           "lettersInput": "Até 2 letras",
           "lettersPlaceholder": "1–2 letras",
           "useLetters": "Usar “{{value0}}”",
-          "usingGitHubAvatar": "Usando o avatar do GitHub",
-          "openSettings": "Abrir Configurações"
+          "openSettings": "Abrir Configurações",
+          "noIconFound": "Nenhum ícone encontrado",
+          "githubAvatar": "Avatar do GitHub",
+          "websiteIcon": "Ícone do site",
+          "fetchIcon": "Buscar",
+          "uploadTooLarge": "Mais de 256 KB",
+          "options": "Opções"
         }
       },
       "jira": {
@@ -23970,10 +23996,7 @@
         "refused": "O Google recusou as credenciais deste chat.",
         "usageLimit": "Este login atingiu o limite de uso.",
         "signInGoogle": "Entrar com o Google",
-        "yourAgy": "Seu agy",
         "yourAgyVersion": "Seu agy · v{{version}}",
-        "orcasAgy": "agy do Orca",
-        "orcasAgyVersion": "agy do Orca · v{{version}}",
         "runsOn": "Executa em: {{program}}",
         "keepsOwnLogin": "Este chat mantém o login do Google do próprio agy. Os novos chats usam {{method}}.",
         "apiKeyEnvironment": "Do seu ambiente",
@@ -25064,6 +25087,9 @@
           "never": "Nunca"
         }
       },
+      "advanced": {
+        "localOnlyNotice": "Configurações de compatibilidade de baixo nível para solução de problemas. Estas configurações ficam salvas neste computador, não em {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Variáveis de ambiente disponíveis"
       },
@@ -26092,7 +26118,6 @@
       "noEmailNotSaved": "agy não informou um e-mail · não salvo",
       "saveShort": "Salvar",
       "active": "Ativo",
-      "runtime": "Runtime",
       "chatTitle": "Chat do Antigravity",
       "terminalTitle": "agy no terminal",
       "terminalDescription": "Usa as contas salvas do próprio agy. A troca vale para novas sessões do agy.",
@@ -29535,14 +29560,13 @@
         "serverPr": "PR ainda não exibido para trabalho em servidor"
       },
       "menu": {
-        "waiting": "Aguardando…",
-        "cancel": "Cancelar",
-        "done": "Concluído"
+        "waiting": "Aguardando…"
       },
       "loading": "Carregando itens…",
       "row": {
-        "more": "Mais",
+        "cancel": "Cancelar",
         "done": "Concluído",
+        "more": "Mais",
         "select": "Selecionar {{title}}"
       },
       "snooze": {

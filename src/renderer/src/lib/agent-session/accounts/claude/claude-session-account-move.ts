@@ -25,11 +25,6 @@ import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accoun
 
 export type { ClaudeSessionMoveCandidate } from './claude-pane-inventory'
 
-export function isClaudePaneMidTurn(state: AppState, paneKey: string): boolean {
-  const entry = state.agentStatusByPaneKey.get(paneKey)
-  return entry?.agentType === 'claude' && entry.state !== 'done'
-}
-
 export function findQueuedClaudeRestartsOnAccount(args: {
   owner: RuntimeClientTarget
   target: CodexAccountSelectionTarget
