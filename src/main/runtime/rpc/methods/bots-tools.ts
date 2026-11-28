@@ -9,8 +9,7 @@ import {
   BotToolUpdate,
   BotToolFinishSignIn,
   BotToolTarget,
-  BotToolsList,
-  BotToolProblems
+  BotToolsList
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
@@ -28,7 +27,6 @@ import { existsSync } from 'node:fs'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import {
-  botToolProblems,
   hasBotToolsCli,
   listBotTools,
   updateBotTool,
@@ -42,11 +40,6 @@ import {
   forgetBotToolSignIns,
   finishBotToolSignIn
 } from '../../../bots/bot-tools-sign-in'
-import {
-  botToolHealthCheckKey,
-  cancelBotToolHealthChecks,
-  sharedBotToolHealthCheck
-} from '../../../bots/bot-tool-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
@@ -56,7 +49,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
-import { codexChatAppServerArgs, codexCheckAdmission } from '../../../bots/bot-tools-codex-args'
+import { codexChatAppServerArgs } from '../../../bots/bot-tools-codex-args'
 import type { CodexChatArgs } from '../../../bots/bot-tools-codex-args'
 
 const botToolSignInFolder = (botId: string): string =>
@@ -179,40 +172,6 @@ export const BOT_TOOLS_METHODS = [
       const listed = await listBotTools(await botToolsHome(context.runtime, bot))
       const tools = botShareScopedView(context)?.['bots.tools.list'](listed) ?? listed
       return { ...tools, hostMcpServers: bot.hostMcpServers === true }
-    }
-  }),
-  defineMethod({
-    name: 'bots.tools.problems',
-    ...sharedByBot('workspace'),
-    params: BotToolProblems,
-    handler: async (params, context) => {
-      const bot = targetBot(params, context)
-      const remote = params.scope === 'remote'
-      // Admitted under the Arguments in force now: a request after a change never joins a check
-      // that runs with the old ones, and its answer names the ones it ran with.
-      const admitted = codexCheckAdmission(bot.agent, context.runtime.requireStore().getSettings())
-      const problems = await sharedBotToolHealthCheck(
-        bot.id,
-        botToolHealthCheckKey(bot.agent, remote, admitted.checkBasis),
-        async (signal) => {
-          await scrubBotToolSecrets(context.runtime, bot)
-          const home = await botToolsHome(context.runtime, bot, admitted.chatArgs)
-          return botToolProblems(home, { remote, signal })
-        }
-      )
-      return {
-        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems,
-        checkBasis: admitted.checkBasis
-      }
-    }
-  }),
-  defineMethod({
-    name: 'bots.tools.cancelProblems',
-    ...sharedByBot('workspace'),
-    params: BotToolsList,
-    handler: (params, context) => {
-      cancelBotToolHealthChecks(targetBot(params, context).id)
-      return { cancelled: true }
     }
   }),
   defineMethod({

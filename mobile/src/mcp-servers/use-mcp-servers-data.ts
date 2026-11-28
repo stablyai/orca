@@ -2,6 +2,7 @@
 // its installed agents and workspaces, and the CLI's check of servers Orca doesn't sign in to. The
 // list re-reads on the host's notice, on focus and after every change, since a relayed host's
 // notice may not reach the phone.
+import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
@@ -314,8 +315,17 @@ function useMcpServerProblems(
       })
       // Leave succeeded unset so reconnecting (online) retries a failed read.
       .catch(() => {})
+    // The list or its agents' Arguments changed: the check no longer says how they are now.
+    const stopListening = subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'mcpServersChanged' && live) {
+        live = false
+        succeeded.current = null
+        setLoaded({ signature: '', problems: {} })
+      }
+    })
     return () => {
       live = false
+      stopListening()
       void mcpServerProblemsCancel.request(client, {}).catch(() => {})
     }
   }, [client, online, runKey, signature])

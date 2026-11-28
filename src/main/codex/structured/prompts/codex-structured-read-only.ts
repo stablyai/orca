@@ -66,6 +66,22 @@ function layerType(origin: unknown): string | null {
 }
 
 /**
+ * Whether a thread's `mcp_servers.<name>.enabled = false` turns each of `names` off: the name can
+ * be written as a key, and no layer Codex loads over the thread's own config turns it back on.
+ * `origins` is `config/read`'s map of each key to the layer it came from.
+ */
+export function codexThreadCanTurnOff(
+  names: readonly string[],
+  origins: Record<string, unknown>
+): boolean {
+  return names.every(
+    (name) =>
+      SERVER_NAME.test(name) &&
+      !LAYERS_OVER_THREAD.has(layerType(origins[`mcp_servers.${name}.enabled`]) ?? '')
+  )
+}
+
+/**
  * `enabled = false` for every MCP server in the effective config this app-server reads from `cwd`
  * (every layer Codex loads: user, system, managed, every project between cwd and its root, and the
  * launch's `-c` flags): there is no one switch for all of them, and a tool marked read-only would
@@ -96,13 +112,7 @@ export async function codexReadOnlyMcpOff(
     throw new Error(MCP_NOT_OFF)
   }
   const names = Object.keys(servers)
-  if (
-    names.some(
-      (name) =>
-        !SERVER_NAME.test(name) ||
-        LAYERS_OVER_THREAD.has(layerType(origins[`mcp_servers.${name}.enabled`]) ?? '')
-    )
-  ) {
+  if (!codexThreadCanTurnOff(names, origins)) {
     throw new Error(MCP_NOT_OFF)
   }
   return Object.fromEntries(names.map((name) => [`mcp_servers.${name}.enabled`, false as const]))

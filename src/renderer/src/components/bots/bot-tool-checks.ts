@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readHostBots, useBots } from '@/lib/bot-catalog'
 import { botRefKey, callBotRpc, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../shared/bot-tools'
+import type { BotTools } from '../../../../shared/bot-tools'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -15,6 +15,17 @@ import {
 } from '../../../../shared/bots/bot-change-scope'
 import { notifyToolReaders, subscribe, toolsRevision } from './bot-tools-revision'
 import {
+  LOADING,
+  unconfirmed,
+  type BotToolsCheck,
+  type BotToolsView,
+  type Check,
+  type Problems
+} from './bot-tool-checks-view'
+
+export type { BotToolsCheck, BotToolsView }
+import { newMcpProblemsRequestId } from '../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
+import {
   basisDrops,
   droppedOf,
   problemsUnder,
@@ -22,14 +33,9 @@ import {
   StaleCheck
 } from './bot-tool-check-basis'
 
-type Problems = Record<string, BotToolProblem>
-
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
 type CheckScope = 'all' | 'remote'
 const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
-
-/** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
-type Check = { problems: Promise<Problems>; settled: Problems | null; users: number; done: boolean }
 
 type BotToolReads = {
   bot: BotRef
@@ -180,9 +186,12 @@ function stopUnfinishedChecks(read: BotToolReads): void {
     return
   }
   for (const scope of unfinished) {
+    const { requestId } = read.checks[scope] ?? {}
     delete read.checks[scope]
+    void callBotRpc(read.bot, 'bots.tools.cancelProblems', { botId: read.bot.id, requestId }).catch(
+      () => {}
+    )
   }
-  void callBotRpc(read.bot, 'bots.tools.cancelProblems', { botId: read.bot.id }).catch(() => {})
   checksChanged()
 }
 
@@ -190,11 +199,13 @@ function stopUnfinishedChecks(read: BotToolReads): void {
 function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
   let check = read.checks[scope]
   if (!check) {
+    const requestId = newMcpProblemsRequestId()
     const started: Check = {
+      requestId,
       problems: callBotRpc<{ problems: Problems; checkBasis?: string }>(
         read.bot,
         'bots.tools.problems',
-        { botId: read.bot.id, scope }
+        { botId: read.bot.id, scope, requestId }
       )
         // Ran under settings the tools' read didn't (a change in between): read both again.
         .then((answer) => problemsUnder(answer, read, () => invalidate(botRefKey(read.bot), read))),
@@ -236,28 +247,6 @@ function finishedCheck(read: BotToolReads): Problems | null {
   return read.checks.all?.settled ?? read.checks.remote?.settled ?? null
 }
 
-export type BotToolsView =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'ready'; tools: BotTools; problems: Record<string, BotToolProblem> }
-
-const LOADING: BotToolsView = { status: 'loading' }
-
-/**
- * What a reader learns of the tools' state. check: every server, as Tools shows them. apps: the URL
- * servers, only when the bot has one (the Connectors list). finished: a check someone else ran,
- * never starting one (badges, counts). none: the tools alone (Add to <bot>).
- */
-export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
-
-// A tool Orca signs in to or whose key is missing isn't checked: its state is already known, so it is never unconfirmed.
-const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
-  Object.fromEntries(
-    tools
-      .filter((tool) => !tool.signIn && !tool.keyMissing)
-      .map((tool) => [tool.name, { kind: 'unconfirmed' as const, ...(detail ? { detail } : {}) }])
-  )
-
 /**
  * The bot's tools, then what is wrong with them (a check starts the servers, so it comes later),
  * read again when the bot changes agent; null reads nothing.
@@ -289,7 +278,9 @@ export function useBotTools(
     )
     void read.tools.then(
       (tools) => {
-        if (!live) {
+        // A read dropped meanwhile (its tools name other settings) neither shows nor checks:
+        // its readers read again.
+        if (!live || reads.get(botRefKey(ref)) !== read) {
           return
         }
         const own = 'own' in tools ? tools.own : []

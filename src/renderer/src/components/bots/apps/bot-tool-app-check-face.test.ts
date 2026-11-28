@@ -20,3 +20,13 @@ describe('botToolAppCheckFace', () => {
     expect(botToolAppCheckFace({ kind: 'failed' }, true)).toBeNull()
   })
 })
+
+describe('botToolAppCheckFace with a sign-in due', () => {
+  it('lets a due sign-in speak for a failure it may fix, never for a taken name', () => {
+    expect(botToolAppCheckFace({ kind: 'failed', detail: '401' }, false, true)).toBeNull()
+    expect(botToolAppCheckFace({ kind: 'failed', reason: 'nameTaken' }, false, true)).toBe(
+      'nameTaken'
+    )
+    expect(botToolAppCheckFace({ kind: 'failed', detail: '401' }, false, false)).toBe('wontStart')
+  })
+})

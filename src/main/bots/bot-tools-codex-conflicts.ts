@@ -5,6 +5,7 @@ import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-j
 import { isCodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
 import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
 import type { BotToolServer } from '../../shared/bot-tools'
+import { codexThreadCanTurnOff } from '../codex/structured/prompts/codex-structured-read-only'
 
 export type CodexServerKind = 'command' | 'url'
 
@@ -47,7 +48,10 @@ function loadedKind(server: unknown): CodexServerKind | null {
 }
 
 /** Each server Codex's loaded config has, by name, with how it runs (null: neither). */
-export type CodexLoadedServers = ReadonlyMap<string, CodexServerKind | null>
+export type CodexLoadedServers = ReadonlyMap<string, CodexServerKind | null> & {
+  /** A thread can turn every one of them off (see `codexThreadCanTurnOff`). */
+  readonly offable: boolean
+}
 
 /**
  * The servers Codex's loaded config at `cwd` has. It reads every layer Codex loads there (any
@@ -72,7 +76,14 @@ export async function codexLoadedServers(
   if (!isPlainObject(loaded)) {
     return null
   }
-  return new Map(Object.entries(loaded).map(([name, server]) => [name, loadedKind(server)]))
+  const origins = isPlainObject(answer) && isPlainObject(answer.origins) ? answer.origins : null
+  const servers = new Map(
+    Object.entries(loaded).map(([name, server]) => [name, loadedKind(server)] as const)
+  )
+  // Without the layers each key came from, whether a thread can turn a server off isn't known.
+  return Object.assign(servers, {
+    offable: origins !== null && codexThreadCanTurnOff([...servers.keys()], origins)
+  })
 }
 
 /** Of `added`, the servers `loaded` has under the same name as the other kind. */

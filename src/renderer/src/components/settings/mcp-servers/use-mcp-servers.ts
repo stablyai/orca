@@ -212,11 +212,18 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
       return
     }
     void checkProblems()
+    // The list or its agents' Arguments changed: the check no longer says how they are now.
+    const stopListening = onMcpServersChanged(() => {
+      cancelActiveProblemsCheck()
+      setCheckingProblems(false)
+      setState((prev) => (prev.hostId === hostId ? { ...prev, problems: {} } : prev))
+    }, hostId)
     return () => {
+      stopListening()
       cancelActiveProblemsCheck()
       setCheckingProblems(false)
     }
-  }, [cancelActiveProblemsCheck, checkProblems, withChecks])
+  }, [cancelActiveProblemsCheck, checkProblems, hostId, withChecks])
 
   const scoped = state.hostId === hostId ? state : emptyState(hostId)
   return {

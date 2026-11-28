@@ -28,6 +28,8 @@ const session = vi.hoisted(() => {
   const state: {
     /** Codex's loaded servers; null: its config can't be read. */
     loaded: Record<string, unknown> | null
+    /** The layer each loaded key came from (`config/read` origins); null: none given. */
+    origins: Record<string, unknown> | null
     invocations: { args: string[] }[]
     methods: string[]
     /** The config of each thread/start, in order. */
@@ -38,6 +40,7 @@ const session = vi.hoisted(() => {
     deadline: Promise<never> | null
   } = {
     loaded: {},
+    origins: {},
     invocations: [],
     methods: [],
     starts: [],
@@ -71,7 +74,7 @@ vi.mock('../codex/app-server/codex-app-server-session', async (importOriginal) =
             if (!session.loaded) {
               throw new Error('config/read failed')
             }
-            return { config: { mcp_servers: session.loaded } }
+            return { config: { mcp_servers: session.loaded }, origins: session.origins }
           }
           if (method === 'thread/start') {
             return { thread: { id: 'thread-1' } }
@@ -124,6 +127,7 @@ const tempDir = (prefix: string): string => {
 
 beforeEach(() => {
   session.loaded = {}
+  session.origins = {}
   session.invocations.length = 0
   session.methods.length = 0
   session.starts.length = 0
@@ -458,6 +462,67 @@ describe('a Codex bot’s tools check', () => {
 
     expect(await botToolProblems(cli)).toEqual({})
     expect(session.invocations[0].args).toEqual(['app-server'])
+  })
+
+  it('says every tool is unconfirmed, a signed-in one too, when the check can’t start at all', async () => {
+    const cli = codexBot()
+    await addSignedInNotion(cli)
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    // The app-server fails before the check learns anything.
+    session.deadline = Promise.reject(new Error('codex app-server could not start'))
+    session.deadline.catch(() => {})
+
+    expect(await botToolProblems(cli)).toEqual({ notion: notFinished, linear: notFinished })
+  })
+
+  it('publishes nothing for a check cancelled before it learned anything', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    const cancel = new AbortController()
+    session.answer = (method) =>
+      method === 'config/read' ? (cancel.abort(), new Promise(() => {})) : undefined
+
+    await expect(botToolProblems(cli, { signal: cancel.signal })).rejects.toThrow()
+  })
+
+  it('keeps a name refused at an open off in the next, even without the config', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'notion', url: NOTION, transport: 'http' })
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    session.loaded = null
+    session.answer = (method, params) =>
+      method === 'thread/start' && configOf(params)['mcp_servers.notion.url']
+        ? Promise.reject(refusal('notion'))
+        : undefined
+
+    expect(await botToolProblems(cli)).toEqual({ notion: taken('notion') })
+    expect(session.starts).toEqual([
+      expect.objectContaining({ 'mcp_servers.notion.url': NOTION }),
+      { 'mcp_servers.linear.url': LINEAR, 'mcp_servers.notion.enabled': false }
+    ])
+  })
+
+  it('opens nothing for a remote check when a loaded server can’t be turned off', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    // Managed config turns github on over a thread's own config, so the thread can't turn it off.
+    session.loaded = { github: { command: 'gh-mcp' } }
+    session.origins = {
+      'mcp_servers.github.enabled': { name: { type: 'legacyManagedConfigTomlFromFile' } }
+    }
+    expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: notFinished })
+    expect(session.methods).toEqual(['config/read'])
+
+    // A name no thread key can name, or a config read without the layers, likewise.
+    session.methods.length = 0
+    session.origins = {}
+    session.loaded = { 'has space': { command: 'x' } }
+    expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: notFinished })
+    session.methods.length = 0
+    session.loaded = { github: { command: 'gh-mcp' } }
+    session.origins = null
+    expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: notFinished })
+    expect(session.methods).toEqual(['config/read'])
   })
 
   it('opens nothing for a remote check when the config can’t be read', async () => {

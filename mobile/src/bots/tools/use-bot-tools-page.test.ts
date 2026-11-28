@@ -284,3 +284,160 @@ describe('useBotToolsPage Connectors check', () => {
     expect(page!.tools?.own[0]).toMatchObject({ signIn: { state: 'signed-in' } })
   })
 })
+
+describe('useBotToolsPage settings binding', () => {
+  let renderer: ReactTestRenderer | null = null
+  let page: Page | null = null
+  const linear = { name: 'linear', detail: 'https://mcp.linear.app/mcp', remote: true }
+  const signedIn = {
+    name: 'notion',
+    detail: 'https://mcp.notion.com/mcp',
+    remote: false,
+    signIn: { state: 'signed-in' }
+  }
+  const failed = { linear: { kind: 'failed', detail: 'down' } }
+
+  function Harness({ client, reads }: { client: FakeRpcClient; reads: number }) {
+    page = useBotToolsPage(client, 'bot-1', 'all', reads)
+    return null
+  }
+
+  const calls = (client: FakeRpcClient, method: string) =>
+    client.requests.filter((request) => request.method === method)
+  const paramsOf = (request: FakeRpcClient['requests'][number] | undefined) => {
+    const params = request?.args[1]
+    return typeof params === 'object' && params !== null
+      ? Object.fromEntries(Object.entries(params))
+      : undefined
+  }
+
+  async function reply(request: FakeRpcClient['requests'][number] | undefined, result: unknown) {
+    await act(async () => {
+      request?.resolve({ id: 'rpc', ok: true, result, _meta: { runtimeId: 'runtime-1' } })
+    })
+  }
+
+  async function mount(client: FakeRpcClient, reads = 0) {
+    await act(async () => {
+      if (renderer) {
+        renderer.update(createElement(Harness, { client, reads }))
+      } else {
+        renderer = create(createElement(Harness, { client, reads }))
+      }
+    })
+  }
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+    page = null
+  })
+
+  it('names its own request, and cancels only that one', async () => {
+    const client = createFakeRpcClient()
+    await mount(client)
+    await reply(calls(client, 'bots.tools.list')[0], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    const requestId = paramsOf(calls(client, 'bots.tools.problems')[0])?.requestId
+    expect(requestId).toEqual(expect.any(String))
+    act(() => renderer?.unmount())
+    renderer = null
+    expect(paramsOf(calls(client, 'bots.tools.cancelProblems')[0])).toEqual({
+      botId: 'bot-1',
+      requestId
+    })
+  })
+
+  it('drops a held reply across a settings change and shows the check under the new ones', async () => {
+    const client = createFakeRpcClient()
+    await mount(client)
+    await reply(calls(client, 'bots.tools.list')[0], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    const held = calls(client, 'bots.tools.problems')[0]
+    // The route's next read: the tools now name other Arguments.
+    await mount(client, 1)
+    await reply(calls(client, 'bots.tools.list')[1], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'b'
+    })
+    expect(calls(client, 'bots.tools.problems')).toHaveLength(2)
+    await reply(held, { problems: failed, checkBasis: 'a' })
+    expect(page!.problems).toBeNull()
+    await reply(calls(client, 'bots.tools.problems')[1], { problems: {}, checkBasis: 'b' })
+    expect(page!.problems).toEqual({})
+  })
+
+  it('checks again when a settled check’s settings change, and when they change back', async () => {
+    const client = createFakeRpcClient()
+    await mount(client)
+    await reply(calls(client, 'bots.tools.list')[0], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    await reply(calls(client, 'bots.tools.problems')[0], { problems: failed, checkBasis: 'a' })
+    expect(page!.problems).toEqual(failed)
+    await mount(client, 1)
+    await reply(calls(client, 'bots.tools.list')[1], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'b'
+    })
+    expect(calls(client, 'bots.tools.problems')).toHaveLength(2)
+    await reply(calls(client, 'bots.tools.problems')[1], { problems: {}, checkBasis: 'b' })
+    await mount(client, 2)
+    await reply(calls(client, 'bots.tools.list')[2], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    expect(calls(client, 'bots.tools.problems')).toHaveLength(3)
+    // The same settings again keep the settled check.
+    await reply(calls(client, 'bots.tools.problems')[2], { problems: {}, checkBasis: 'a' })
+    await mount(client, 3)
+    await reply(calls(client, 'bots.tools.list')[3], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    expect(calls(client, 'bots.tools.problems')).toHaveLength(3)
+  })
+
+  it('never shows an answer run under other settings than the tools name', async () => {
+    const client = createFakeRpcClient()
+    await mount(client)
+    await reply(calls(client, 'bots.tools.list')[0], {
+      own: [linear],
+      inherited: [],
+      checkBasis: 'b'
+    })
+    await reply(calls(client, 'bots.tools.problems')[0], { problems: failed, checkBasis: 'a' })
+    expect(page!.problems).toBeNull()
+    // It reads the tools again and checks once more.
+    expect(calls(client, 'bots.tools.list')).toHaveLength(2)
+  })
+
+  it('says a signed-in app is unconfirmed too when the check can’t run', async () => {
+    const client = createFakeRpcClient()
+    await mount(client)
+    await reply(calls(client, 'bots.tools.list')[0], {
+      own: [linear, signedIn],
+      inherited: [],
+      checkBasis: 'a'
+    })
+    await act(async () => {
+      calls(client, 'bots.tools.problems')[0]?.reject(new Error('host unreachable'))
+    })
+    expect(page!.problems).toEqual({
+      linear: expect.objectContaining({ kind: 'unconfirmed' }),
+      notion: expect.objectContaining({ kind: 'unconfirmed' })
+    })
+  })
+})

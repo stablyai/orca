@@ -1,6 +1,6 @@
 // A Codex bot's tools checked in one app-server session: Codex's loaded config names the ones it
 // can't add, and a thread with the rest says how each of those is.
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
+import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
@@ -12,14 +12,11 @@ import type { BotToolsCli } from './bot-tools-host'
 
 type Problems = Record<string, BotToolProblem>
 
+const CHECK_FAILED = botFailureEnglish(botFailure('toolCodexCheckFailed'))
+
 /** A tool the check couldn't finish for: not known to work, and not known not to. */
-const notFinished = (names: Iterable<string>): Problems =>
-  Object.fromEntries(
-    [...names].map((name) => [
-      name,
-      { kind: 'unconfirmed', detail: botFailureEnglish(botFailure('toolCodexCheckFailed')) }
-    ])
-  )
+const notFinished = (names: Iterable<string>, detail = CHECK_FAILED): Problems =>
+  Object.fromEntries([...names].map((name) => [name, { kind: 'unconfirmed', detail }]))
 
 const conflicts = (names: Iterable<string>): Problems =>
   Object.fromEntries([...names].map((name) => [name, codexTakenToolProblem(name)]))
@@ -65,13 +62,13 @@ export async function codexBotToolProblems(
         problem ? [[name, problem]] : []
       )
     )
-  /** What is known now, and the rest as not finished. */
-  const sofar = (): Problems => {
+  /** What is known now, and the rest as not finished (`why`, when the check said). */
+  const sofar = (why?: string): Problems => {
     const unsure = (read ? startable : candidates)
       .map(({ name }) => name)
       .filter((name) => !known.has(name) && !seen.has(name))
     return {
-      ...notFinished(unsure),
+      ...notFinished(unsure, why),
       ...withRelayProblems(cli, startable, redactBotToolProblems(statuses(), startable)),
       ...conflicts(known),
       ...taken
@@ -87,7 +84,8 @@ export async function codexBotToolProblems(
       async (rpc) => {
         const added = codexServerKindsOf(candidates)
         const loaded = await codexLoadedServers(rpc, cli.folder)
-        if (!loaded && (remote || startable.length === 0)) {
+        // A remote check starts no command, so it opens only once every other server can be off.
+        if ((remote && !loaded?.offable) || (!loaded && startable.length === 0)) {
           // Without the config, neither a signed-in tool's name nor a command-free thread is known.
           return sofar()
         }
@@ -110,8 +108,9 @@ export async function codexBotToolProblems(
               throw new StopOpening()
             }
           },
-          // The check reads no other server, and a remote one runs no command.
-          ...(loaded ? { onlySent: [...loaded.keys()] } : {})
+          // The check reads no other server, and a remote one runs no command. Even without the
+          // config, a name refused at an open stays off in the next.
+          onlySent: [...(loaded?.keys() ?? [])]
         }).catch((error: unknown) => {
           if (error instanceof StopOpening) {
             return null
@@ -137,13 +136,12 @@ export async function codexBotToolProblems(
       signal
     )
   } catch (error) {
+    // A cancelled check publishes nothing.
     if (signal?.aborted) {
       throw error
     }
-    // Nothing was learned for certain: the check failed as a whole, as before.
-    if (known.size === 0 && seen.size === 0 && Object.keys(taken).length === 0) {
-      throw error
-    }
-    return sofar()
+    // Every tool not known is unconfirmed, a signed-in one too: its grant stays, but whether it
+    // starts isn't known, even when the check couldn't start at all.
+    return sofar(error instanceof BotFailureError ? error.message : undefined)
   }
 }
