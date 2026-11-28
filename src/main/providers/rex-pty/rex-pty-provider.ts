@@ -16,6 +16,7 @@ import type { RexSnapshotDecoder } from './rex-reattach'
 import { RexProcessInspector } from './rex-process-inspection'
 import type { PtyProcessInspectionOptions } from '../pty/process-inspection'
 import { mintRexPtyId, rexLocalPtyId } from './rex-session-record'
+import { withRexDeadline } from './rex-operation-deadline'
 import { listRexProcesses } from './rex-process-inventory'
 import { getRexShellProfiles } from './rex-shell-profiles'
 
@@ -23,6 +24,7 @@ import { getRexShellProfiles } from './rex-shell-profiles'
 export class RexPtyProvider extends RexReclaimingPtyProvider implements IPtyProvider {
   readonly ownsTerminalQueryReplies = true as const
   private readonly inspector: RexProcessInspector
+  private inventoryActive = 0
   private readonly spawning = new Set<string>()
   private readonly queuedWrites = new Map<string, number>()
 
@@ -282,8 +284,18 @@ export class RexPtyProvider extends RexReclaimingPtyProvider implements IPtyProv
   async listProcesses(
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
   ): Promise<PtyProcessInfo[]> {
-    await this.recoverFresh(opts?.ptyIds)
-    return listRexProcesses(this.socketPath, this.store, opts)
+    const deadline = Math.min(opts?.deadlineMs ?? Infinity, Date.now() + 5000)
+    if (this.inventoryActive >= 8) {
+      throw new Error('Rex inventory busy')
+    }
+    return withRexDeadline(deadline, async (signal) => {
+      this.inventoryActive++
+      try {
+        return await listRexProcesses(this.socketPath, this.store, opts, deadline, signal)
+      } finally {
+        this.inventoryActive--
+      }
+    })
   }
 
   async probePtyLiveness(id: string): Promise<boolean | null> {

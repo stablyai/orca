@@ -6,7 +6,7 @@ import { matchesRexServer, rexServerIdentity, type RexSessionRecord } from './re
 import { rexTerminalProcess } from './rex-rpc-schema'
 import { captureRexRetirement, verifyRexRetirement } from './rex-retirement-evidence'
 import type { RexSessionStore } from './rex-session-store'
-import type { RexRetirementJournal } from './rex-retirement-journal'
+import type { RexRetirement, RexRetirementJournal } from './rex-retirement-journal'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const closedBlock = lazyZodSchema(() =>
@@ -45,6 +45,7 @@ async function closeRexBlock(
   socketPath: string,
   record: RexSessionRecord,
   journal: RexRetirementJournal,
+  onReserve: (pending: RexRetirement) => void,
   deadlineMs = Date.now() + 8000
 ): Promise<void> {
   if (record.adopted || record.backend !== 'rex-local') {
@@ -89,7 +90,7 @@ async function closeRexBlock(
     if (Date.now() >= deadline) {
       throw new Error('Rex termination deadline elapsed')
     }
-    await journal.reserve(record, identities)
+    onReserve(await journal.reserve(record, identities))
     // Other clients can add blocks to this session; never destroy the whole session.
     await closeConfirmed(connection, sessionId, blockId, 'Rex block close not confirmed')
     await verifyRexRetirement(identities, deadline)
@@ -119,7 +120,22 @@ export async function retireRexSession(
       control.close()
     }
   }
-  await closeRexBlock(endpoint, record, store.retirements, deadlineMs)
-  await store.remove(record.id, record.incarnationId)
-  await store.retirements.remove(record)
+  let pending: RexRetirement | undefined
+  try {
+    await closeRexBlock(
+      endpoint,
+      record,
+      store.retirements,
+      (value) => {
+        pending = value
+      },
+      deadlineMs
+    )
+    await store.remove(record.id, record.incarnationId)
+    await store.retirements.remove(record)
+  } finally {
+    if (pending) {
+      await store.retirements.releaseAttempt(record, pending)
+    }
+  }
 }

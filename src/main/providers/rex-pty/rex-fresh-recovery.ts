@@ -8,7 +8,8 @@ import type { RexSessionStore } from './rex-session-store'
 async function verifyRecord(
   endpoint: string,
   record: RexSessionRecord,
-  released: boolean
+  released: boolean,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (record.backend !== 'rex-local' || record.adopted || !record.rootIdentity) {
     return false
@@ -22,10 +23,14 @@ async function verifyRecord(
   if (!absent && (!released || !(await rootMatches()))) {
     return false
   }
-  const control = await RexControl.connect(endpoint)
+  signal?.throwIfAborted()
+  const control = await RexControl.connect(endpoint, signal)
+  const abort = () => control.close()
+  signal?.addEventListener('abort', abort, { once: true })
   const timer = setTimeout(() => control.close(), 5000)
   try {
     const entry = await inspectRexRecord(control, record)
+    signal?.throwIfAborted()
     // A confirmed dead record can be settled even if the gate release was not recorded.
     // Keep the record for ordinary inventory/reclamation; never close a native block here.
     return absent
@@ -33,6 +38,7 @@ async function verifyRecord(
       : entry !== null && (await rootMatches())
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
     control.close()
   }
 }
@@ -41,16 +47,19 @@ async function verifyRecord(
 export async function recoverRexFreshIntents(
   endpoint: string,
   store: RexSessionStore,
-  ids?: readonly string[]
+  ids?: readonly string[],
+  signal?: AbortSignal
 ): Promise<void> {
   const deadline = Date.now() + 5000
   const candidates = ids ?? (await store.pendingFreshIds())
   for (const id of new Set(candidates)) {
-    if (Date.now() >= deadline) {
+    if (signal?.aborted || Date.now() >= deadline) {
       return
     }
     await store
-      .recoverFresh(id, (record, _dispatch, released) => verifyRecord(endpoint, record, released))
+      .recoverFresh(id, (record, _dispatch, released) =>
+        verifyRecord(endpoint, record, released, signal)
+      )
       .catch(() => false)
   }
 }

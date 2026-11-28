@@ -223,11 +223,11 @@ export class RexSessionStore {
   }
 
   async serialize(ids: string[]): Promise<string> {
-    const selected = new Set(ids)
     return JSON.stringify(
-      (await this.list())
-        .filter((record) => selected.has(record.id))
-        .map((record) => ({ id: record.id, incarnationId: record.incarnationId }))
+      (await this.list({ ptyIds: ids })).map((record) => ({
+        id: record.id,
+        incarnationId: record.incarnationId
+      }))
     )
   }
 

@@ -1,3 +1,5 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { withRexDeadline } from './rex-operation-deadline'
 import { recoverRexRetirement } from './rex-retirement-recovery'
 import { RexControl } from './rex-control'
 import { RexSnapshotPtyProvider } from './rex-snapshot-pty-provider'
@@ -7,6 +9,7 @@ import { reclaimExitedRexRecord } from './rex-exit-reclamation'
 export class RexReclaimingPtyProvider extends RexSnapshotPtyProvider {
   private readonly reclaims = new Map<string, Promise<boolean>>()
   private reclaimTail: Promise<unknown> = Promise.resolve()
+  private capacityScan?: Promise<void>
 
   protected scheduleExitedSession(id: string): void {
     const session = this.sessions.get(id)
@@ -47,32 +50,48 @@ export class RexReclaimingPtyProvider extends RexSnapshotPtyProvider {
   }
 
   protected async reclaimCapacity(): Promise<void> {
+    const deadline = Date.now() + 8000
+    return withRexDeadline(deadline, async (signal) => {
+      this.capacityScan ??= this.scanCapacity(deadline, signal).finally(() => {
+        this.capacityScan = undefined
+      })
+      await waitForPromiseWithSignal(this.capacityScan, signal)
+    })
+  }
+
+  private async scanCapacity(deadline: number, signal: AbortSignal): Promise<void> {
     if (!(await this.store.atCapacity())) {
       return
     }
+    signal.throwIfAborted()
     await this.reclaimTail
+    signal.throwIfAborted()
     if (!(await this.store.atCapacity())) {
       return
     }
     // Bounded pressure scan, not polling or automatic mutation of any native block.
     const records = await this.store.list()
-    const deadline = Date.now() + 8000
+    signal.throwIfAborted()
     for (const record of records) {
-      if (Date.now() >= deadline || !(await this.store.atCapacity())) {
+      if (signal.aborted || Date.now() >= deadline || !(await this.store.atCapacity())) {
         return
       }
+      signal.throwIfAborted()
       if (this.sessions.has(record.id)) {
         this.scheduleExitedSession(record.id)
         await this.pendingExitReclaim(record.id)
       } else {
         const pending = await this.store.retirements.read(record)
         if (pending) {
-          const control = await RexControl.connect(this.socketPath)
+          const control = await RexControl.connect(this.socketPath, signal)
+          const abort = () => control.close()
+          signal.addEventListener('abort', abort, { once: true })
           const timer = setTimeout(() => control.close(), 5000)
           try {
             await recoverRexRetirement(control, this.store, record, deadline).catch(() => false)
           } finally {
             clearTimeout(timer)
+            signal.removeEventListener('abort', abort)
             control.close()
           }
           continue
@@ -81,7 +100,8 @@ export class RexReclaimingPtyProvider extends RexSnapshotPtyProvider {
           this.socketPath,
           this.store,
           record,
-          () => !this.sessions.has(record.id) && !this.restoring.has(record.id)
+          () => !signal.aborted && !this.sessions.has(record.id) && !this.restoring.has(record.id),
+          signal
         ).catch(() => false)
       }
     }

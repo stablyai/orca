@@ -103,6 +103,31 @@ describe.skipIf(process.platform === 'win32')('Rex session record', () => {
     }
   })
 
+  it('serializes only selected settled identities despite unrelated launch fences', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rex-serialize-scope-'))
+    try {
+      const store = new RexSessionStore(dir)
+      const selected = record()
+      const unrelated = record()
+      await store.save(selected)
+      const pending = await store.reserveFresh(unrelated.id)
+      try {
+        expect(JSON.parse(await store.serialize([selected.id, selected.id]))).toEqual([
+          { id: selected.id, incarnationId: selected.incarnationId }
+        ])
+        expect(await store.serialize([])).toBe('[]')
+        await expect(store.serialize([selected.id, unrelated.id])).rejects.toThrow(
+          'launch outcome unknown'
+        )
+        await expect(store.list()).rejects.toThrow('complete inventory unavailable')
+      } finally {
+        await pending.release()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('refuses capacity overflow before dispatch even across concurrent reservers', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'rex-capacity-test-'))
     try {

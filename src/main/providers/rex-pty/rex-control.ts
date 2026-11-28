@@ -102,8 +102,12 @@ export class RexControl {
     private connection: Connection
   ) {}
 
-  static async connect(path: string): Promise<RexControl> {
-    const control = new RexControl(path, await handshake(path))
+  static async connect(path: string, signal?: AbortSignal): Promise<RexControl> {
+    const control = new RexControl(path, await handshake(path, undefined, signal))
+    if (signal?.aborted) {
+      control.close()
+      signal.throwIfAborted()
+    }
     void control.read()
     return control
   }

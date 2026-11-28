@@ -3,6 +3,7 @@ import { createRexLaunchPlan } from './rex-launch-plan'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import { createRexLaunchPayloadFactory } from './rex-launch-worker'
 
 describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
@@ -136,6 +137,37 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         controller.abort()
         await expect(cancelled).rejects.toThrow('client_disconnected')
         expect((await independent).explicit).toBe('independent')
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    })
+    it('waits for cached planner retirement before dispatching its next request', async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'rex-planner-retiring-'))
+      const entry = join(directory, 'planner.cjs')
+      try {
+        await writeFile(
+          entry,
+          `const {parentPort}=require('node:worker_threads');parentPort.on('message',({id})=>parentPort.postMessage({id,ok:true,payload:Buffer.from('ok')}))`
+        )
+        const factory = createRexLaunchPayloadFactory(entry, directory)
+        ;(await factory({ cols: 80, rows: 24 }, directory)).fill(0)
+        const gate = Promise.withResolvers<void>()
+        const retired = vi
+          .spyOn(WorkerThreadRequestQueue.prototype, 'retired')
+          .mockReturnValueOnce(gate.promise)
+        const dispatch = vi.spyOn(WorkerThreadRequestQueue.prototype, 'dispatch')
+        try {
+          const next = factory({ cols: 80, rows: 24 }, directory)
+          await vi.waitFor(() => expect(retired).toHaveBeenCalled())
+          expect(dispatch).not.toHaveBeenCalled()
+          gate.resolve()
+          expect((await next).toString()).toBe('ok')
+          expect(dispatch).toHaveBeenCalledOnce()
+        } finally {
+          gate.resolve()
+          retired.mockRestore()
+          dispatch.mockRestore()
+        }
       } finally {
         await rm(directory, { recursive: true, force: true })
       }

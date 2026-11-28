@@ -40,6 +40,17 @@ export async function captureRexRetirement(
       if (rows.length !== 1) {
         throw new Error('Rex exited root census unavailable')
       }
+      const after = await readPosixProcessRow(record.rootPid, row.startResolution)
+      if (after === 'unverifiable') {
+        throw new Error('Rex exited root identity unavailable')
+      }
+      if (
+        !after ||
+        after.startedAt !== row.startedAt ||
+        after.startResolution !== row.startResolution
+      ) {
+        return []
+      }
       return [{ pid: rows[0].pid, startedAt: rows[0].startedAt }]
     }
     return []

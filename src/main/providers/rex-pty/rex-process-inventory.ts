@@ -3,26 +3,33 @@ import { RexControl } from './rex-control'
 import type { IPtyProvider } from '../pty/provider-contract'
 import type { RexSessionStore } from './rex-session-store'
 import { inspectRexRecord } from './rex-inspect-record'
+import { recoverRexFreshIntents } from './rex-fresh-recovery'
 import { recoverRexRetirement } from './rex-retirement-recovery'
 
 export async function listRexProcesses(
   endpoint: string,
   store: RexSessionStore,
-  opts?: Parameters<IPtyProvider['listProcesses']>[0]
+  opts: Parameters<IPtyProvider['listProcesses']>[0],
+  deadline: number,
+  signal: AbortSignal
 ): Promise<PtyProcessInfo[]> {
+  await recoverRexFreshIntents(endpoint, store, opts?.ptyIds, signal)
+  signal.throwIfAborted()
   const records = await store.list(opts)
+  signal.throwIfAborted()
   if (!records.length) {
     return []
   }
-  const deadline = Math.min(opts?.deadlineMs ?? Infinity, Date.now() + 5000)
   if (deadline <= Date.now()) {
     throw new Error('Rex inventory deadline elapsed')
   }
-  const ctl = await RexControl.connect(endpoint)
-  const timeout = setTimeout(() => ctl.close(), Math.max(0, deadline - Date.now()))
+  const ctl = await RexControl.connect(endpoint, signal)
+  const abort = () => ctl.close()
+  signal.addEventListener('abort', abort, { once: true })
   try {
     const result: PtyProcessInfo[] = []
     for (const record of records) {
+      signal.throwIfAborted()
       const pending = await store.retirements.read(record)
       if (pending && (await recoverRexRetirement(ctl, store, record, deadline))) {
         continue
@@ -40,9 +47,10 @@ export async function listRexProcesses(
         }
       }
     }
+    signal.throwIfAborted()
     return result
   } finally {
-    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
     ctl.close()
   }
 }

@@ -36,6 +36,53 @@ describe('Rex termination evidence', () => {
     ).toBe(false)
   })
   it.skipIf(process.platform === 'win32')(
+    'permits only the exact released attempt to be reconciled while the owner lives',
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'rex-retire-release-'))
+      try {
+        const record: RexSessionRecord = {
+          version: 1,
+          backend: 'rex-local',
+          id: `rex-${randomUUID()}`,
+          incarnationId: randomUUID(),
+          sessionId: `session:${randomUUID()}`,
+          blockId: `block:${randomUUID()}`,
+          server: { host_id: 'fixture', instance_id: 'fixture' },
+          rootPid: 123,
+          cwd: '/tmp'
+        }
+        const owner = new RexRetirementJournal(directory)
+        const other = new RexRetirementJournal(directory)
+        const pending = await owner.reserve(record, [])
+        const settle = async () => {
+          await other.remove(record)
+          return true
+        }
+        expect(await other.recover(record, settle)).toBe(false)
+        await owner.releaseAttempt(record, { ...pending, attempt: randomUUID() })
+        expect(await other.recover(record, settle)).toBe(false)
+        await owner.releaseAttempt(record, pending)
+        const result = await Promise.all([
+          other.recover(record, settle),
+          owner.recover(record, settle)
+        ])
+        expect(result.filter(Boolean)).toHaveLength(1)
+        expect(await owner.read(record)).toBeNull()
+        expect(
+          await new RexPrivateJournal(join(directory, 'retirement-released')).listNames()
+        ).toEqual([])
+        const fresh = await owner.reserve(record, [])
+        await owner.releaseAttempt(record, pending)
+        expect(await other.recover(record, settle)).toBe(false)
+        await owner.releaseAttempt(record, fresh)
+        expect(await other.recover(record, settle)).toBe(true)
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'recovers an abandoned retirement claim exclusively',
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'rex-retirement-recovery-'))
