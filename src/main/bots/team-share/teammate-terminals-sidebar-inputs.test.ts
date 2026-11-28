@@ -9,7 +9,7 @@ import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { rig, settleTeammateRig } from './teammate-tabs.test-support'
 import {
   bothTerminals,
-  hookStatusStore,
+  agentHooks,
   openTerminal,
   type Rig
 } from './teammate-terminals.test-support'
@@ -27,7 +27,7 @@ it('keeps a teammate’s own terminal off the owner’s terminal use and activit
   const r = await rig()
   const facts = requireSwitchedOn(r.runtime.sidebarFacts)
   const { owners, mates } = await bothTerminals(r)
-  const hooks = hookStatusStore(r)
+  const hooks = await agentHooks(r)
   const activity = () => {
     facts.workspaceActivityFacts.refreshWorkspace(r.workspace)
     return facts.workspaceActivityFacts.snapshot().facts[r.workspace]

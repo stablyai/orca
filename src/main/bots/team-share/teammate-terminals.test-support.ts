@@ -1,10 +1,11 @@
 // The owner's and a teammate's terminals in a shared agent's Home, and the hook rows their agents
 // report, for the teammate-terminal tests.
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentHookStatusRowMutation } from '../../agent-hooks/server/server-types'
-import type { AgentStatusStoreView } from '../../runtime/sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { z } from 'zod'
 import type { rig } from './teammate-tabs.test-support'
 
@@ -48,38 +49,26 @@ async function bothTerminals(r: Rig) {
   return { owners, mates }
 }
 
-export /** The hook server's status rows, as the runtime's transitions read them. */
-function hookStatusStore(r: Rig) {
-  const rows = new Map<string, AgentStatusIpcPayload>()
-  const listeners = new Set<(mutation: AgentHookStatusRowMutation) => void>()
-  let receivedAt = Date.now()
-  const store: AgentStatusStoreView = {
-    getStatusSnapshot: () => [...rows.values()],
-    getStatusSnapshotForPane: (paneKey) => (rows.has(paneKey) ? [rows.get(paneKey)!] : []),
-    subscribeStatusRowMutations: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    subscribeStatusFreshness: () => () => {}
-  }
-  const detach = r.runtime.attachAgentStatusStore(store)
+/** The host's agent hook server, attached as the app attaches it; an agent in a terminal reports as
+ *  a hook script does, naming the folder it runs in (`ORCA_WORKTREE_ID`) and its pane. */
+export async function agentHooks(r: Rig) {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-teammate-hooks-'))
+  const server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath })
+  const detach = r.runtime.attachAgentStatusStore(server)
   return {
-    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'done' }) => {
-      const before = rows.get(row.paneKey) ?? null
-      receivedAt += 1
-      const after: AgentStatusIpcPayload = {
-        ...row,
-        agentType: 'claude',
-        prompt: '',
+    server,
+    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'done' }) =>
+      server.ingestTerminalStatus({
+        paneKey: row.paneKey,
+        worktreeId: row.worktreeId,
         connectionId: null,
-        stateStartedAt: receivedAt,
-        receivedAt
-      }
-      rows.set(row.paneKey, after)
-      for (const listener of listeners) {
-        listener({ before, after })
-      }
-    },
-    detach
+        payload: { state: row.state, prompt: 'task', agentType: 'claude' }
+      }),
+    detach: () => {
+      detach()
+      server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
   }
 }

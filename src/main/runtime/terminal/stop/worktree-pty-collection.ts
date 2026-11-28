@@ -1,5 +1,5 @@
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
+  ptyFiledIn,
   ptyInList,
   type PtyList,
   type RuntimePtyWorktreeRecord
@@ -22,7 +22,7 @@ export function collectWorktreePtyIds(
   const ptyIds = new Set<string>()
   for (const leaf of leaves) {
     if (
-      worktreeIdsEqual(leaf.worktreeId, worktreeId) &&
+      ptyFiledIn(leaf.worktreeId, worktreeId, list) &&
       leaf.ptyId &&
       ptyInList(ptysById.get(leaf.ptyId), list) &&
       worktreePtyBelongsToHost(leaf.ptyId, ptysById.get(leaf.ptyId)?.connectionId, hostFence)
@@ -32,9 +32,8 @@ export function collectWorktreePtyIds(
   }
   for (const pty of ptysById.values()) {
     if (
-      worktreeIdsEqual(pty.worktreeId, worktreeId) &&
+      ptyFiledIn(pty.worktreeId, worktreeId, list) &&
       !pty.worktreeInferredFromCwd &&
-      ptyInList(pty, list) &&
       (includeDisconnected || pty.connected) &&
       worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, hostFence)
     ) {

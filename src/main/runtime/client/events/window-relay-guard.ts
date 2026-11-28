@@ -18,7 +18,7 @@ export type WindowRelayTarget = {
   browserPageId?: string | null
 }
 
-/** How the host tells a terminal or page is a teammate's, from the holder stamped on its record. */
+/** How the host tells a terminal (filed under a person key) or page (stamped holder) is a teammate's. */
 export type WindowRelayLists = {
   heldPty(ptyId: string): boolean
   heldPage(browserPageId: string): boolean

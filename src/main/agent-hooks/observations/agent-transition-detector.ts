@@ -1,3 +1,4 @@
+import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -84,8 +85,6 @@ export class AgentTransitionDetector {
     private readonly deps: {
       resolveTabWorktreeId: (tabId: string) => string | undefined
       subscribeToPtyExit: (ptyId: string, listener: () => void) => () => void
-      /** False for a pane in a teammate's own list in a shared agent's Home. */
-      inHostList: (paneKey: string) => boolean
       now: () => number
     }
   ) {}
@@ -283,9 +282,10 @@ export class AgentTransitionDetector {
   }
 
   private emit(change: AgentPaneChange): void {
-    const inHostList = this.deps.inHostList(change.paneKey)
+    // A teammate's own terminal's rows are filed under their workspace, never the owner's.
+    const hostList = !isPersonWorkspaceKey(change.workspace?.worktreeId)
     for (const [listener, hostListsOnly] of this.listeners) {
-      if (hostListsOnly && !inHostList) {
+      if (hostListsOnly && !hostList) {
         continue
       }
       try {

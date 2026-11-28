@@ -37,7 +37,6 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
-import { hostListPty } from '../session-tabs/person/person-workspace-target'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 
 /**
@@ -76,9 +75,9 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
   readonly terminalUse = new TerminalUseProducer({
     store: () => this.store,
     workspaceOfPty: (ptyId) => {
-      // A paired server's terminal is that server's to record; a teammate's own is not the owner's use.
+      // A paired server's terminal is that server's to record.
       const pty = isRemoteRuntimePtyId(ptyId) ? undefined : this.ptysById.get(ptyId)
-      if (!pty?.worktreeId || !hostListPty(pty)) {
+      if (!pty?.worktreeId) {
         return null
       }
       const hostId = getConnectionExecutionHostId(pty.connectionId)
@@ -149,7 +148,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
             }
           }
           for (const pty of this.ptysById.values()) {
-            if (pty.worktreeId === worktreeId && hostListPty(pty)) {
+            if (pty.worktreeId === worktreeId) {
               ptyIds.add(pty.ptyId)
             }
           }

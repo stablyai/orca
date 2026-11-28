@@ -109,20 +109,12 @@ export function toWireTabList<F extends { worktree: string }>(
     : { frame, list: 'host' }
 }
 
-/** Whether the owner's window shows and sizes a PTY, and hears of its fits: not a teammate's own.
- *  A PTY with no record yet is the window's own spawn in flight. */
+/** Whether the owner's window shows a terminal, and hears of its sizes, drivers and output: not one
+ *  filed under a teammate's own workspace. A terminal with no record yet is the window's own spawn. */
 export function windowShowsPty(
-  pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined
+  pty: Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined
 ): boolean {
-  return pty === undefined || windowOwns(tabListOfPty(pty))
-}
-
-/** Whether a PTY's facts (output, use, liveness) feed the owner's sidebar, notifications and
- *  devices: the host list's alone, and never one whose list is unknown (no record). */
-export function hostListPty(
-  pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined
-): boolean {
-  return pty !== undefined && windowOwns(tabListOfPty(pty))
+  return !isPersonWorkspaceKey(pty?.worktreeId)
 }
 
 /** Whether a caller hears of a tab list's events: the list their calls on its workspace land in. */

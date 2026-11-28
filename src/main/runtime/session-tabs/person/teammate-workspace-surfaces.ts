@@ -30,11 +30,10 @@ export function withOwnSurfacesOnly(
   })
 }
 
-/** The stamp a terminal's record takes when it is made: the teammate whose workspace holds it,
- *  starting (by the id it starts under, so whichever path records its process first stamps it) or
- *  restored (its tab in their workspace's snapshot). */
+/** The teammate a page is published for while it starts, by the id it starts under. A terminal
+ *  needs none: its id names the workspace it is filed under. */
 export class HeldTerminalStamps {
-  /** A page or terminal by the id it starts under, until its list holds it. */
+  /** A page by the id it starts under, until its list holds it. */
   startingHolder(id: string): TeammateTabListKey | undefined {
     return this.starting.get(id)
   }
@@ -62,32 +61,6 @@ export class HeldTerminalStamps {
     this.starting.set(id, holder)
     return () => this.starting.delete(id)
   }
-
-  stampOf(
-    ptyId: string,
-    snapshots: { worktreeIdsForPty(ptyId: string): Iterable<string> },
-    saved: WorkspaceSessionState | undefined
-  ): TeammateTabListKey | undefined {
-    const starting = this.starting.get(ptyId)
-    if (starting) {
-      return starting
-    }
-    const lists = [...snapshots.worktreeIdsForPty(ptyId), ...savedListsBinding(saved, ptyId)]
-    return lists.map((list) => holderOfTabList(list).holder).find(Boolean)
-  }
-}
-
-/** The teammates' workspaces whose saved layout binds this PTY: a terminal the daemon kept across a
- *  host restart, before their workspace is read again. */
-function savedListsBinding(saved: WorkspaceSessionState | undefined, ptyId: string): string[] {
-  const tabIds = Object.entries(saved?.terminalLayoutsByTabId ?? {}).flatMap(([tabId, layout]) =>
-    Object.values(layout.ptyIdsByLeafId ?? {}).includes(ptyId) ? [tabId] : []
-  )
-  return tabIds.length === 0
-    ? []
-    : Object.entries(saved?.tabsByWorktree ?? {}).flatMap(([list, tabs]) =>
-        tabs.some((tab) => tabIds.includes(tab.id)) ? [list] : []
-      )
 }
 
 /** The teammate a saved page belongs to: the one whose own workspace saved it before a restart. */
@@ -117,8 +90,8 @@ export function heldPageOf(
   )
 }
 
-/** A teammate's terminal starts under an id of its own (a local Home's daemon reattaches it by it),
- *  so whichever path records its process first stamps it as theirs. */
+/** A teammate's terminal starts under an id naming their own workspace (`workspace.id`), so a local
+ *  Home's daemon reattaches it there after a restart. */
 export function heldTerminalCreate<O extends { holder?: TeammateTabListKey; sessionId?: string }>(
   workspace: { id: string; connectionId?: string | null },
   opts: O

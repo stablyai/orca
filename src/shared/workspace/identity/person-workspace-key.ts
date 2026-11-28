@@ -35,6 +35,13 @@ export function isPersonWorkspaceKey(
   return typeof value === 'string' && parsePersonWorkspaceKey(value) !== null
 }
 
+/** The workspace whose folder a terminal or tab in `worktreeId` runs in: a person's workspace runs
+ *  in its Home; every other workspace in itself. For folder, git and process reads alone; tabs,
+ *  sessions, status and grouping key by `worktreeId` as it is. */
+export function physicalWorkspaceOf(worktreeId: string): string {
+  return (isPersonWorkspaceKey(worktreeId) && homeOfPersonWorkspace(worktreeId)) || worktreeId
+}
+
 /** The Home whose folder, files and git a person's workspace shows. */
 export function homeOfPersonWorkspace(key: PersonWorkspaceKey): WorkspaceKey | null {
   const ref = parsePersonWorkspaceKey(key)

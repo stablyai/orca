@@ -30,7 +30,7 @@ export abstract class OrcaRuntimeWithDetectedCheckoutsAndLiveContent extends Orc
         leaf.connected && leaf.ptyId !== null && worktreeIdsEqual(leaf.worktreeId, worktreeId)
     )
     return {
-      liveTerminalCount: this.getLivePtyIdsForWorktree(worktreeId, 'every').size,
+      liveTerminalCount: this.getLivePtyIdsForWorktree(worktreeId, 'host').size,
       hasAttachedPty
     }
   }

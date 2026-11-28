@@ -54,7 +54,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
   }
 
   /** `worktreeId` is the tab list it joins: a teammate's own workspace (`person:`) runs the terminal
-   *  in their agent's Home, stamped as theirs (`holder`). */
+   *  in their agent's Home, filed under their workspace. */
   protected async createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
     activate: boolean,
@@ -70,7 +70,10 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals still call pty.spawn.
     const stableSessionId =
       opts.identity?.sessionId ??
-      (workspace.connectionId ? undefined : mintServePtySessionId(workspace.id, randomUUID()))
+      (workspace.connectionId
+        ? undefined
+        : // A teammate's id names their own workspace, so a reattach files it there.
+          mintServePtySessionId(holder ? worktreeId : workspace.id, randomUUID()))
     const isNewSession = stableSessionId !== undefined && opts.identity?.sessionId === undefined
     const mutationHandle = opts.createMutation
       ? deriveRemoteRuntimeTerminalCreateHandle(

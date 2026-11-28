@@ -5,12 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
 import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
 import {
   bothTerminals,
-  hookStatusStore,
+  agentHooks,
   openTerminal,
   type Rig
 } from './teammate-terminals.test-support'
@@ -196,7 +197,7 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
   await r.call('mate-desk', 'terminal.closeAll', { worktree })
   const team = r.profile.getWorkspaceSession(TEAM)
   expect(team.sleepingAgentSessionsByPaneKey?.[matesPane]).toBe(undefined)
-  expect(team.tabsByWorktree[K]).toBe(undefined)
+  expect(team.tabsByWorktree[K] ?? []).toEqual([])
   expect((await r.list('mate-desk')).tabs).toEqual([])
 
   // The owner's sleep takes the host list's alone, as before; only their devices hear it, and an
@@ -262,25 +263,33 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
   expect([...new Set(hostListener)]).toEqual([owners.ptyId])
 })
 
-it('lists a teammate’s own terminals alone in their Home, and every one of them to the owner', async () => {
+it('lists each person’s own terminals alone in the Home', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
 
   expect(await listed(r, 'mate-desk')).toEqual([mates.ptyId])
   expect(await listed(r, 'other-desk')).toEqual([])
-  expect((await listed(r, 'owner-desk')).sort()).toEqual([owners.ptyId, mates.ptyId].sort())
+  expect(await listed(r, 'owner-desk')).toEqual([owners.ptyId])
 })
 
 it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar and notification feeds', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
-  const hooks = hookStatusStore(r)
+  const hooks = await agentHooks(r)
   // The owner's sort stamps and pushes follow the host lists' feed; orchestration follows every pane.
   const ownersFeed: string[] = []
   const everyPane: string[] = []
+  const pluginsFeed: string[] = []
   const stops = [
     r.runtime.agentTransitions.subscribeHostLists((change) => ownersFeed.push(change.paneKey)),
-    r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey))
+    r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey)),
+    // What the plugin host forwards of each accepted row.
+    hooks.server.subscribeEnrichedStatus((row) => {
+      const event = projectPluginAgentStatusChangedPayload(row, null)
+      if (event) {
+        pluginsFeed.push(event.paneKey)
+      }
+    })
   ]
   const probe = ownerWindowProbe(r.runtime, r.profile, r.home, { ownerPtyIds: [owners.ptyId] })
   // An agent in the terminal reports as a hook script does (its pane and workspace), works, then
@@ -298,16 +307,18 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)
     expect(ownersFeed).toEqual([])
+    expect(pluginsFeed).toEqual([])
     expect(probe.relays.filter((relay) => relay.via !== 'window')).toEqual([])
     expect(await probe.ownerState()).toBe(before)
 
-    // A pane no list places (its terminal gone, say) is no one's news.
+    // A pane no terminal here places (its terminal gone, say) may be a teammate's: no one's news.
     const strayPane = makePaneKey(randomUUID(), randomUUID())
     hooks.report({ paneKey: strayPane, worktreeId: r.workspace, state: 'working' })
-    expect(everyPane).toContain(strayPane)
+    expect(everyPane).not.toContain(strayPane)
     expect(ownersFeed).toEqual([])
     const ownersPane = runAgent(owners.id)
     expect(ownersFeed).toContain(ownersPane)
+    expect(pluginsFeed).toEqual([ownersPane, ownersPane])
   } finally {
     probe.close()
     for (const stop of stops) {

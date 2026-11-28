@@ -18,6 +18,13 @@ import {
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
 import { AgentHookServerLifecycle } from './server-lifecycle'
+import type { EnrichedAgentHookEventPayload } from './server-types'
+
+export type HookRowWorkspace = (row: {
+  paneKey: string
+  worktreeId?: string
+  connectionId?: string | null
+}) => string | undefined | null
 
 export class AgentHookServer extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
@@ -29,6 +36,25 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
   >()
   private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
+
+  private hookRowWorkspace: HookRowWorkspace | null = null
+
+  /** Files each row under its terminal's workspace (a teammate's own, in a shared agent's Home); a
+   *  null answer drops the row. Without one, rows keep the workspace they report. */
+  setHookRowWorkspace(resolve: HookRowWorkspace | null): void {
+    this.hookRowWorkspace = resolve
+  }
+
+  protected override applyNormalizedStatus(
+    ...[incoming, ...rest]: Parameters<AgentHookServerLifecycle['applyNormalizedStatus']>
+  ): EnrichedAgentHookEventPayload | undefined {
+    const filed = this.hookRowWorkspace ? this.hookRowWorkspace(incoming) : incoming.worktreeId
+    if (filed === null) {
+      return undefined
+    }
+    const row = filed === incoming.worktreeId ? incoming : { ...incoming, worktreeId: filed }
+    return super.applyNormalizedStatus(row, ...rest)
+  }
 
   /** The runtime that answers workers' Claude PermissionRequests; null passes them all. */
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {

@@ -1,11 +1,13 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
 } from './terminal-identity-read-context'
 import { OrcaRuntimeWithMailboxTerminalIdentity } from '../../orchestration/mailbox/routing/mailbox-terminal-identity'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
+import {
+  type RuntimeLeafRecord,
+  type RuntimePtyWorktreeRecord,
+  teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -60,7 +62,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     pty: RuntimePtyWorktreeRecord,
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary {
-    const worktree = worktreesById.get(pty.worktreeId)
+    const worktree = worktreesById.get(physicalWorkspaceOf(pty.worktreeId))
 
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
@@ -74,7 +76,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     // A live process awaiting its pane binding is not evidence of an orphan.
     if (
       orphaned &&
-      !pty.holder &&
+      !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
         this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
     ) {
@@ -85,11 +87,11 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       ptyId: pty.ptyId,
       incarnationId: pty.incarnationId,
       orphaned,
-      ...(pty.holder ? { heldByTeammate: true as const } : {}),
       ...(orphaned && pane && pane.tabId === recorded.tabId && recorded.paneKey
         ? { recordedPaneKey: recorded.paneKey }
         : {}),
-      worktreeId: pty.worktreeId,
+      // A teammate's own terminal is named by the Home it runs in, as their devices address it.
+      worktreeId: physicalWorkspaceOf(pty.worktreeId),
       worktreePath: worktree?.path ?? '',
       branch: worktree?.branch ?? '',
       tabId: orphaned ? `pty:${pty.ptyId}` : recorded.tabId!,
@@ -102,7 +104,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       lastOutputAt: pty.lastOutputAt,
       preview: pty.preview,
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
-      ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
+      ...this.terminalExecutionHostField(pty.ptyId, physicalWorkspaceOf(pty.worktreeId)),
       ...this.resolvePaneAgentIdentityField(
         pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,

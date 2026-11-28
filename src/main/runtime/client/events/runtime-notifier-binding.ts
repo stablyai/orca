@@ -4,11 +4,11 @@ import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runt
 import { guardDesktopSurface, guardWindowRelays, type WindowRelayLists } from './window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { tabListOfPty, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns, windowShowsPty } from '../../session-tabs/person/person-workspace-target'
 import { teammateListHoldsPane } from '../../session-tabs/restoration/status-pane-placement'
 
 /** A workspace, or a terminal whose tabs' workspace is its holder's list. */
-export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId' | 'holder'>
+export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
   setNotifier(notifier: RuntimeNotifier | null): void {
@@ -27,13 +27,13 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     return windowOwns(this.tabWorkspaceOf(of)) ? this.notifier : null
   }
 
-  /** The workspace whose tabs a target is: itself, or a terminal's holder's list (`tabListOfPty`). */
+  /** The workspace whose tabs a target is: itself, or the one a terminal is filed under. */
   protected tabWorkspaceOf(of: WindowTarget): string {
-    return typeof of === 'string' ? of : tabListOfPty(of)
+    return typeof of === 'string' ? of : of.worktreeId
   }
 
-  /** A live terminal's record, for the classifiers that place its facts (`hostListPty`). */
-  ptyRecordOf(ptyId: string): Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined {
+  /** A live terminal's record, for where its facts go (`windowShowsPty`). */
+  ptyRecordOf(ptyId: string): Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined {
     return this.ptysById.get(ptyId)
   }
 
@@ -49,10 +49,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
   /** What the window guard reads to tell a teammate's own workspace's PTYs, pages and tabs. */
   protected windowRelayLists(): WindowRelayLists {
     return {
-      heldPty: (ptyId) => {
-        const pty = this.ptysById.get(ptyId)
-        return pty !== undefined && !windowOwns(tabListOfPty(pty))
-      },
+      heldPty: (ptyId) => !windowShowsPty(this.ptysById.get(ptyId)),
       heldPage: (browserPageId) =>
         getRuntimeBrowserPageRegistry(this).heldBy(browserPageId) !== null
     }

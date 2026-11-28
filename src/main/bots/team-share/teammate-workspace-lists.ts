@@ -6,7 +6,6 @@
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import { isStreamingMethod } from '../../runtime/rpc/core'
 import { teammateWorkspaceLists, type TeammateWorkspaceLists } from './teammate-workspace-view'
-import { callerListIn } from '../../runtime/session-tabs/person/person-workspace-target'
 
 type Row = Record<string, unknown>
 type ListScope = {
@@ -88,17 +87,8 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
       keepRows(result, 'folderWorkspaces', (row) => has(`folder:${text(row.id)}`))
   },
   'projectGroup.list': { after: (result, { set }) => groupsAbove(result, set.groupIds) },
-  // In their own Home, a teammate's own list's terminals alone: the owner's are the host list's.
   'terminal.list': {
-    after: (result, { has }, context) =>
-      keepRows(result, 'terminals', (row) => {
-        const worktreeId = text(row.worktreeId)
-        if (!worktreeId || !has(worktreeId)) {
-          return false
-        }
-        const list = callerListIn(context.runtime.bots.list(), worktreeId, context.callerScope)
-        return list === 'host' || context.runtime.isPtyInList(text(row.ptyId), list)
-      }),
+    after: (result, { has }) => keepRows(result, 'terminals', (row) => has(text(row.worktreeId))),
     limited: 'terminals'
   },
   'browser.tabList': byWorktreeId('tabs'),

@@ -10,12 +10,23 @@ import {
   type PtyListedSession,
   type PtySessionListScope
 } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  isPersonWorkspaceKey,
+  physicalWorkspaceOf
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import { ptyOwnership } from '../provider/ownership-state'
 import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+
+// A teammate's terminal (filed under their person key) is listed under the Home it runs in.
+function listedWorkspaceOf(session: { id: string; worktreeId?: string }): string | undefined {
+  const filed = session.worktreeId ?? parsePtySessionId(session.id).worktreeId
+  return filed && isPersonWorkspaceKey(filed) ? physicalWorkspaceOf(filed) : session.worktreeId
+}
 
 export function installPtySessionListingIpcHandler(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
@@ -101,7 +112,9 @@ export function installPtySessionListingIpcHandler(deps: {
                 !duplicated.has(session.id) &&
                 hostId === LOCAL_EXECUTION_HOST_ID &&
                 provider.supportsFencedTermination?.(session.id) === true,
-              ...(session.worktreeId !== undefined ? { worktreeId: session.worktreeId } : {}),
+              ...(listedWorkspaceOf(session) !== undefined
+                ? { worktreeId: listedWorkspaceOf(session) }
+                : {}),
               ...(session.paneKey !== undefined ? { paneKey: session.paneKey } : {}),
               ...(session.exiting === true ? { exiting: true as const } : {}),
               // During restore, claims provide liveness evidence; only listing-capable providers can prove ownership absent (#8459).

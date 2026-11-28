@@ -7,6 +7,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { getLocalDaemonPid } from './local-daemon-pid'
@@ -219,7 +220,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       memory: clampMemoryMetric(sessionMemory),
       ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
     }
-    const bucket = pty.worktreeId ? bucketFor(pty.worktreeId) : orphan
+    const bucket = pty.worktreeId ? bucketFor(physicalWorkspaceOf(pty.worktreeId)) : orphan
     if (restoredPaneKey) {
       const restored = restoredSessionIds.get(bucket.worktreeId) ?? new Set<string>()
       restored.add(session.sessionId)

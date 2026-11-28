@@ -42,7 +42,6 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
-import { inHostListPane } from '../terminal/output/terminal-tab-list-classification'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import {
   TerminalAgentPhonePush,
@@ -54,7 +53,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   readonly agentTransitions = new AgentTransitionDetector({
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
-    inHostList: (paneKey) => inHostListPane(paneKey, (identity) => this.getStatusTabList(identity)),
     now: Date.now
   })
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
@@ -288,6 +286,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
+    // Before any row is read: each is filed under its terminal's workspace as it arrives.
+    store.setHookRowWorkspace?.((row) => this.hookRowWorkspace(row))
     const detachTransitions = this.agentTransitions.attach(store)
     // A row names its pane: a crew that shows neither pane reads nothing for it.
     const detachCrew = store.subscribeStatusRowMutations((mutation) =>
@@ -305,6 +305,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this.crewChanges.notify(new Set(['status', 'names']))
       detachTitles()
       detachTransitions()
+      store.setHookRowWorkspace?.(null)
     }
   }
 

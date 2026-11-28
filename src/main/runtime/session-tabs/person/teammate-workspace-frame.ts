@@ -1,4 +1,10 @@
 // A teammate's own workspace in a shared agent's Home, read by their devices as the Home itself.
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  physicalWorkspaceOf,
+  isPersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
@@ -16,6 +22,26 @@ import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
 import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-paths'
 
 export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
+  /** The workspace a terminal's hook row is filed under: its terminal's, which is a teammate's own
+   *  for theirs. A row from a terminal not known here in a shared agent's Home is dropped: it may be a
+   *  teammate's, and the owner's is never told on a guess. */
+  hookRowWorkspace(row: {
+    paneKey: string
+    worktreeId?: string
+    connectionId?: string | null
+  }): string | undefined | null {
+    const pty = this.getPtyRecordForPaneKey(row.paneKey)
+    if (pty) {
+      return isPersonWorkspaceKey(pty.worktreeId) ? pty.worktreeId : row.worktreeId
+    }
+    const home = row.worktreeId ? parseWorkspaceKey(row.worktreeId) : null
+    const agentsHome =
+      !row.connectionId &&
+      home?.type === 'folder' &&
+      this.bots.list().some((bot) => bot.folderWorkspaceId === home.folderWorkspaceId)
+    return agentsHome ? null : row.worktreeId
+  }
+
   /** A teammate's own workspace as their devices read it: their Home (`toWireTabList`). */
   protected override teammateWorkspaceFrame(
     list: string,
@@ -71,10 +97,10 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     return list === worktreeId ? worktreeSelector : `id:${list}`
   }
 
-  /** The teammate list a terminal's PTY is stamped with (`holder`), by its handle. */
+  /** The teammate whose own workspace a terminal's PTY is filed under, by its handle. */
   terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined {
     const ptyId = this.getTerminalPtyIdForHandle(handle)
-    return ptyId ? this.ptysById.get(ptyId)?.holder : undefined
+    return ptyId ? teammateOfPty(this.ptysById.get(ptyId)) : undefined
   }
 
   /** A worker started in `worktreeId` from a teammate's terminal there joins their own workspace. */
@@ -87,7 +113,9 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
       return undefined
     }
     const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-    return pty?.worktreeId === worktreeId ? pty.holder : undefined
+    return pty && physicalWorkspaceOf(pty.worktreeId) === worktreeId
+      ? teammateOfPty(pty)
+      : undefined
   }
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the

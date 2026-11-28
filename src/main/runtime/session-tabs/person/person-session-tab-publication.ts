@@ -34,7 +34,6 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import { PersonSessionTabLists } from './person-session-tab-lists'
 import { readerOfTabList, tabListOfPty, windowOwns } from './person-workspace-target'
 import { HeldTerminalStamps, heldPageOf } from './teammate-workspace-surfaces'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PersonSurface } from './person-tab-list-snapshot'
 import { personSurfaceRow } from './person-surface-rows'
 import {
@@ -174,14 +173,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       accountId: tabListTeammate(person).accountId
     })
     return includeAgentSenders ? this.withMobileSessionTabSenders(result) : result
-  }
-
-  /** The stamp a terminal's record takes when it is made: the teammate whose list holds its PTY (bound
-   *  as it registers, or saved before a restart). */
-  protected terminalHolderStamp(ptyId: string): { holder?: TeammateTabListKey } {
-    const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
-    const holder = this.heldTerminals.stampOf(ptyId, this.mobileSessionTabsByWorktree, saved)
-    return holder ? { holder } : {}
   }
 
   protected readonly heldTerminals = new HeldTerminalStamps()

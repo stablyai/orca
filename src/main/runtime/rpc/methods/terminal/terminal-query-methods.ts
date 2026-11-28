@@ -1,3 +1,4 @@
+import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
@@ -27,7 +28,7 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalListParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope }) => {
       // Switch point: main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
@@ -36,7 +37,9 @@ export const TERMINAL_QUERY_METHODS = [
       const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
-        includeVisualLayouts: params.includeVisualLayouts
+        includeVisualLayouts: params.includeVisualLayouts,
+        // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
+        takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope)
       })
       if (params.includePreview !== false && !params.includeAttention) {
         return result

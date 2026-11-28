@@ -1,6 +1,7 @@
 /** Share minted-session parsing across main/renderer hydration and memory attribution; divergent copies caused REMOTE mislabels. */
 
 import { parseWorkspaceKey } from '../../../workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../workspace/identity/person-workspace-key'
 
 export const PTY_SESSION_ID_SEPARATOR = '@@'
 export const WORKTREE_ID_SEPARATOR = '::'
@@ -19,7 +20,8 @@ export function parsePtySessionId(sessionId: string): { worktreeId: string | nul
     return { worktreeId: null }
   }
   const candidate = sessionId.slice(0, idx)
-  if (parseWorkspaceKey(candidate)?.type === 'folder') {
+  // A teammate's own workspace in a shared agent's Home names its terminals as a folder does.
+  if (parseWorkspaceKey(candidate)?.type === 'folder' || isPersonWorkspaceKey(candidate)) {
     return { worktreeId: candidate }
   }
   // Empty halves around :: must not invent owners for memory attribution.
