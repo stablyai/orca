@@ -80,7 +80,7 @@ describe('a record commit during a walk', () => {
     expect(h.walksOfBot()).toHaveLength(1)
   })
 
-  it('that moves a record out of the home leaves the kept base to rebuild', async () => {
+  it('that moves a record out of the home walks again before the read gets its base', async () => {
     const h = walkHarness()
     h.commit(chatRecord(SIDE_CHAT, 'Draft'))
     h.hold()
@@ -88,12 +88,28 @@ describe('a record commit during a walk', () => {
     await h.walkArrived(1)
     h.commit(chatRecord(SIDE_CHAT, 'Draft', folderWorkspaceKey('elsewhere')))
     h.release()
-    await reading
-    expect(h.walksOfBot()).toHaveLength(1)
 
-    const rebuilt = await h.index.base(h.bot)
+    expect((await reading).chats.has(SIDE_CHAT)).toBe(false)
     expect(h.walksOfBot()).toHaveLength(2)
-    expect(rebuilt.chats.has(SIDE_CHAT)).toBe(false)
+    // What it kept is good: the next read walks nothing.
+    expect((await h.index.base(h.bot)).chats.has(SIDE_CHAT)).toBe(false)
+    expect(h.walksOfBot()).toHaveLength(2)
+  })
+
+  it('that adds a chat to the home reaches the read that waited on that walk', async () => {
+    const h = walkHarness()
+    h.hold()
+    const reading = h.index.base(h.bot)
+    await h.walkArrived(1)
+    h.commit(chatRecord(SIDE_CHAT, 'New chat'))
+    // The notice's read joins the walk in flight.
+    const noticed = h.index.base(h.bot)
+    h.release()
+
+    const [first, second] = await Promise.all([reading, noticed])
+    expect(first.chats.get(SIDE_CHAT)?.title).toBe('New chat')
+    expect(second).toBe(first)
+    expect(h.walksOfBot()).toHaveLength(2)
   })
 })
 

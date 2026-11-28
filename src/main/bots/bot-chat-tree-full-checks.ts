@@ -26,6 +26,8 @@ export class BotChatTreeFullChecks {
   private lastChangeAt = 0
   private checking = false
   private disposed = false
+  /** Bumped by `dueAll`, so a check that was running then does not push back the check now due. */
+  private dueRevision = 0
 
   constructor(private readonly deps: BotChatTreeFullCheckDeps) {}
 
@@ -49,6 +51,7 @@ export class BotChatTreeFullChecks {
 
   /** A store or database swap: every bot is due once the host is quiet. */
   dueAll(): void {
+    this.dueRevision += 1
     for (const entry of this.schedule.values()) {
       entry.checkedAt = 0
     }
@@ -124,6 +127,7 @@ export class BotChatTreeFullChecks {
       return
     }
     const botId = due[0]
+    const revision = this.dueRevision
     this.checking = true
     this.deps
       .verify(botId)
@@ -134,7 +138,10 @@ export class BotChatTreeFullChecks {
       })
       .then((ms) => {
         this.checking = false
-        this.checked(botId, ms)
+        // Made due again meanwhile (a store or database swap): that check stands, due now.
+        if (this.dueRevision === revision) {
+          this.checked(botId, ms)
+        }
         this.arm()
       })
       .catch(() => {})

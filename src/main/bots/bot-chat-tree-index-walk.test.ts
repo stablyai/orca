@@ -165,6 +165,9 @@ describe('BotChatTreeIndex: the Dispatch walk runs off the main thread', () => {
     expect(h.walks.map((walk) => walk.path)).toEqual([h.walks[0]!.path, next.path])
     expect(build.placement.has(fresh)).toBe(true)
     expect(build.placement.has(old)).toBe(false)
+    // The base walked from the new database was kept as good: no third walk.
+    expect(await h.index.base(h.bot)).toBe(build)
+    expect(h.walks).toHaveLength(2)
   })
 
   it('ignores walks that land after dispose, and a closed reader rejects only its own reads', async () => {
@@ -179,6 +182,10 @@ describe('BotChatTreeIndex: the Dispatch walk runs off the main thread', () => {
     expect((await landing).placement.has(dispatch)).toBe(true)
     expect(h.index.botOfDispatch(dispatch)).toBeNull()
     expect(h.notices).toHaveLength(told)
+    // A read after dispose refuses before any walk starts.
+    const walked = h.walks.length
+    await expect(h.index.base(h.bot)).rejects.toThrow('disposed')
+    expect(h.walks).toHaveLength(walked)
 
     // A reader closed (at quit) under a walk in flight: the read rejects, and nothing goes unhandled.
     const fresh = harness()

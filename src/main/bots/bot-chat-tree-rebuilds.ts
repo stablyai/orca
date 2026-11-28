@@ -37,6 +37,8 @@ export async function walkedBotChatBase(
 /** After a walk fails, its bot's last base stands this long before one is tried again, doubling. */
 const WALK_RETRY_MIN_MS = 1000
 const WALK_RETRY_MAX_MS = 60_000
+/** A walk invalidated while it ran is walked again at most this many times before it is kept as is. */
+const INVALIDATED_REWALKS = 2
 
 type PendingRebuild = {
   db: OrchestrationDb
@@ -49,8 +51,11 @@ type PendingRebuild = {
   promise: Promise<BotChatTreeEntry>
   /** The one rebuild queued behind it, shared by every read that needs newer inputs. */
   queued: Promise<BotChatTreeEntry> | null
-  /** The newest inputs a queued read asked for; the queued rebuild builds from them. */
+  /** The newest inputs asked for since a rebuild was queued; null once a reset walked the bot's
+   *  current inputs instead. The queued rebuild builds from them unless the kept base already has. */
   queuedInputs: BotChatInputs | null
+  /** How many times this walk follows ones invalidated while they ran. */
+  attempt: number
 }
 
 export type BotChatTreeRebuildDeps = {
@@ -88,6 +93,9 @@ export class BotChatTreeRebuilds {
     reader: AgentSessionRecordReader | null
   ): Promise<BotChatBaseBuild> {
     try {
+      if (this.disposed) {
+        throw new Error('the chat-tree index is disposed')
+      }
       if (!this.pending.has(bot.id)) {
         this.assertNotBackingOff(bot.id)
       }
@@ -148,45 +156,67 @@ export class BotChatTreeRebuilds {
   private rebuild(
     bot: Bot,
     inputs: BotChatInputs,
-    reader: AgentSessionRecordReader | null
+    reader: AgentSessionRecordReader | null,
+    attempt = 0
   ): Promise<BotChatTreeEntry> {
     const running = this.pending.get(bot.id)
     if (!running) {
-      return this.start(bot, inputs, reader)
+      return this.start(bot, inputs, reader, attempt)
     }
-    if (running.removed || running.entry.build.inputsKey === botChatInputsKey(inputs)) {
+    const ahead = running.removed || running.entry.build.inputsKey === botChatInputsKey(inputs)
+    if (ahead && !running.queued) {
       return running.promise
     }
-    // The newest asker's inputs win; behind a walk that failed, the queued one waits out the backoff.
+    // The newest ask wins, even one the walk ahead already answers (A, then B, then A again).
     running.queuedInputs = inputs
     running.queued ??= running.promise.then(
-      () => this.again(bot.id, running.queuedInputs),
-      () => this.again(bot.id, running.queuedInputs, true)
+      () => this.runQueued(bot.id, running, false),
+      // Behind a walk that failed, the queued one waits out the backoff.
+      () => this.runQueued(bot.id, running, true)
     )
-    return running.queued
+    return ahead ? running.promise : running.queued
   }
 
-  /** A fresh rebuild of the bot, from `inputs` or the bot's inputs as they are now. */
-  private async again(
-    botId: string,
-    inputs: BotChatInputs | null = null,
-    afterFailure = false
-  ): Promise<BotChatTreeEntry> {
+  private liveBot(botId: string): Bot {
     const bot = this.disposed ? undefined : this.deps.bots().find((entry) => entry.id === botId)
     if (!bot) {
       this.failures.delete(botId)
       throw new Error(`the chats of ${botId} are no longer kept`)
     }
+    return bot
+  }
+
+  /** A fresh rebuild of the bot from its inputs as they are now. */
+  private async again(botId: string, attempt = 0): Promise<BotChatTreeEntry> {
+    const bot = this.liveBot(botId)
+    return this.rebuild(bot, this.deps.inputs(bot), this.deps.records(), attempt)
+  }
+
+  /** The rebuild queued behind `ahead`, for the newest inputs asked for. */
+  private async runQueued(
+    botId: string,
+    ahead: PendingRebuild,
+    afterFailure: boolean
+  ): Promise<BotChatTreeEntry> {
+    const bot = this.liveBot(botId)
     if (afterFailure) {
       this.assertNotBackingOff(botId)
     }
-    return this.rebuild(bot, inputs ?? this.deps.inputs(bot), this.deps.records())
+    const inputs = ahead.queuedInputs ?? this.deps.inputs(bot)
+    // The kept base was already built from them (the walk ahead was asked for again, or a reset walked
+    // the bot's current inputs): no second walk, and no older ask replacing a newer base.
+    const kept = this.deps.kept.get(botId)
+    if (kept && !kept.full && kept.build.inputsKey === botChatInputsKey(inputs)) {
+      return kept
+    }
+    return this.rebuild(bot, inputs, this.deps.records())
   }
 
   private start(
     bot: Bot,
     inputs: BotChatInputs,
-    reader: AgentSessionRecordReader | null
+    reader: AgentSessionRecordReader | null,
+    attempt: number
   ): Promise<BotChatTreeEntry> {
     const db = this.deps.db()
     const entry = this.deps.build(bot, inputs, reader)
@@ -205,6 +235,7 @@ export class BotChatTreeRebuilds {
       removed: false,
       queued: null,
       queuedInputs: null,
+      attempt,
       promise: walk.then(
         (levels) => this.landed(bot.id, rebuild, levels),
         (error: unknown) => this.failed(bot.id, rebuild, error)
@@ -227,9 +258,14 @@ export class BotChatTreeRebuilds {
       this.failures.delete(botId)
       return entry
     }
-    // A reset removed rows the walk may hold, or the database swapped: walk again.
-    if (rebuild.removed || this.deps.db() !== db) {
-      return this.again(botId)
+    // Walk again from the records and inputs as they are now when a reset removed rows the walk may
+    // hold, the database swapped, or the base was invalidated meanwhile (a chat joined or left the home,
+    // the record store reopened): its readers must not get a base that already misses that.
+    const invalidated = entry.full && rebuild.attempt < INVALIDATED_REWALKS
+    if (rebuild.removed || this.deps.db() !== db || invalidated) {
+      // That walk takes the bot's current inputs, newer than any ask queued behind this one.
+      rebuild.queuedInputs = null
+      return this.again(botId, invalidated ? rebuild.attempt + 1 : 0)
     }
     // The changes the walk's snapshot may have missed, by id and in the order they changed.
     if (rebuild.changed.size > 0) {

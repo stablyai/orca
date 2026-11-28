@@ -89,7 +89,8 @@ export class BotChatTreeIndex {
 
   /** The bot's base, brought up to date; built from its home's records only. */
   async base(bot: Bot, inputs = this.deps.inputs(bot)): Promise<BotChatBaseBuild> {
-    const kept = this.keptBase(bot, inputs, this.deps.records())
+    // Disposed: no kept base, and the read refuses before any walk starts.
+    const kept = !this.disposed && this.keptBase(bot, inputs, this.deps.records())
     if (kept) {
       return kept
     }
@@ -111,14 +112,7 @@ export class BotChatTreeIndex {
       // No commit is ever heard from such a reader: each read builds from it whole, as before the index.
       this.markAllFull()
     }
-    const db = this.deps.db()
-    if (this.db !== db) {
-      if (this.db) {
-        this.swapped()
-      }
-      this.db = db
-      this.markAllFull()
-    }
+    this.syncDb()
     this.prune()
     const entry = this.entries.get(bot.id)
     if (!entry || entry.full || entry.build.inputsKey !== botChatInputsKey(inputs)) {
@@ -142,8 +136,19 @@ export class BotChatTreeIndex {
     return entry.build
   }
 
+  /** What a base is built from. A database swapped since last seen is taken first (every base rebuilds,
+   *  every bot is due a full check), so a base built for the new one is never marked for the old. */
   private context() {
-    return { db: this.deps.db(), backgroundRuns: this.deps.backgroundRuns }
+    return { db: this.syncDb(), backgroundRuns: this.deps.backgroundRuns }
+  }
+
+  private syncDb(): OrchestrationDb {
+    const db = this.deps.db()
+    if (this.db !== db) {
+      this.swapped()
+      this.db = db
+    }
+    return db
   }
 
   /** O(the bot's chats): no commit went unheard by the store's own counts, and each home record is the
