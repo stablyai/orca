@@ -169,7 +169,7 @@ describe('unpairing a desktop', () => {
 describe('the startup sweep', () => {
   it('drops pages no desktop runs and own tabs not re-adopted in time, and the drop is saved', async () => {
     const { directory, store, runtime } = await openServer()
-    const now = Date.now()
+    const now = 1_800_000_000_000
     await openOwnTab(store, 'own-fresh', {
       browserHostClientId: 'host-a',
       pairedDeviceId: 'a',
