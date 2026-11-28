@@ -44,6 +44,10 @@ const ARTIFACTS: readonly ArtifactListItem[] = [
   artifact('a6', 'Test agenda outline', 'text/markdown', 1_024, 40 * DAY_MS, -DAY_MS)
 ]
 
+const NO_SLUGS: ReadonlySet<string> = new Set()
+/** The rows a running fixture delete is working through. */
+const BUSY_SLUGS: ReadonlySet<string> = new Set(['a2', 'a3', 'a4'])
+
 function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Element {
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -54,6 +58,7 @@ function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Elem
         <ArtifactCollection
           artifacts={ARTIFACTS}
           deleteBusy={deleteBusy}
+          deletingSlugs={deleteBusy ? BUSY_SLUGS : NO_SLUGS}
           filterButtonRef={filterButtonRef}
           selectedSlug={null}
           selectArtifact={() => {}}

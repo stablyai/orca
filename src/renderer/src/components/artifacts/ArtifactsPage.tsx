@@ -170,6 +170,7 @@ export default function ArtifactsPage(): React.JSX.Element {
         <ArtifactCollection
           artifacts={artifacts}
           deleteBusy={deleteBusy}
+          deletingSlugs={deletingSlugs}
           filterButtonRef={filterButtonRef}
           selectedSlug={selectedSlug}
           selectArtifact={setSelectedSlug}

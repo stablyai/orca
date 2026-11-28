@@ -29,6 +29,7 @@ import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 export function ArtifactCollection({
   artifacts,
   deleteBusy,
+  deletingSlugs,
   filterButtonRef,
   selectedSlug,
   selectArtifact,
@@ -42,6 +43,8 @@ export function ArtifactCollection({
   artifacts: readonly ArtifactListItem[]
   /** A delete is running: Delete is disabled everywhere until it settles, one operation at a time. */
   deleteBusy: boolean
+  /** Rows the running delete has not finished yet. */
+  deletingSlugs: ReadonlySet<string>
   /** The page returns focus here when a pressed control (pill ×, Clear, Delete, a row) is removed. */
   filterButtonRef: React.RefObject<HTMLButtonElement | null>
   selectedSlug: string | null
@@ -178,6 +181,7 @@ export function ArtifactCollection({
           {matches.length > 0 ? (
             <ArtifactListRows
               artifacts={matches}
+              deletingSlugs={deletingSlugs}
               deleteDisabled={deleteBusy}
               selectedSlug={selectedSlug}
               checkedSlugs={selection.checkedSlugs}

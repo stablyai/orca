@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -35,7 +35,12 @@ export function ArtifactListSelectionBar({
           }
         }}
       >
-        <Trash2 className="size-3.5" />
+        {/* A spinner, not only the dimming, so a running delete never reads as Delete being unavailable. */}
+        {deleteDisabled ? (
+          <Loader2 className="size-3.5 animate-spin" />
+        ) : (
+          <Trash2 className="size-3.5" />
+        )}
         {t('auto.components.artifacts.ArtifactListSelectionBar.delete', 'Delete')}
       </Button>
       <Button type="button" variant="ghost-muted" size="toolbar" onClick={onClear}>

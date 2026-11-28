@@ -5,6 +5,7 @@ import {
   File,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MoreHorizontal,
   Trash2
 } from 'lucide-react'
@@ -92,6 +93,7 @@ function artifactRowActions(
 
 export function ArtifactListRow({
   item,
+  deleting,
   deleteDisabled,
   isSelected,
   checked,
@@ -102,6 +104,8 @@ export function ArtifactListRow({
   deleteArtifact
 }: {
   item: ArtifactListItem
+  /** This row is being deleted: its actions button shows a spinner until the row is removed. */
+  deleting: boolean
   deleteDisabled: boolean
   isSelected: boolean
   /** Checked for a bulk action; separate from `isSelected`, the row open in the drawer. */
@@ -266,7 +270,11 @@ export function ArtifactListRow({
                 aria-label={t('auto.components.artifacts.actions', 'Artifact actions')}
                 onClick={(event) => event.stopPropagation()}
               >
-                <MoreHorizontal className="size-4" />
+                {deleting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="size-4" />
+                )}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
