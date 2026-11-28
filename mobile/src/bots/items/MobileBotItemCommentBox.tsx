@@ -46,9 +46,9 @@ import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import {
   MobileBotItemCommentBoxRow,
-  MobileBotItemCommentBoxSlot,
-  useCommentBoxRowExpansion
+  MobileBotItemCommentBoxSlot
 } from './MobileBotItemCommentBoxRow'
+import { isCommentBoxExpanded } from './bot-item-comment-box-expansion'
 import { useBotDraftImages } from '../use-bot-draft-images'
 import {
   botItemCommentDraftKey,
@@ -196,14 +196,10 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
-  const { open, onTextHeight } = useCommentBoxRowExpansion(
-    key,
-    text,
-    photos.images.length > 0 ||
-      micActive ||
-      mic?.micStarting === true ||
-      mic?.micProcessing === true
-  )
+  const [compactTextHeight, setCompactTextHeight] = useState(0)
+  const forceOpen =
+    photos.images.length > 0 || micActive || Boolean(mic?.micStarting || mic?.micProcessing)
+  const open = isCommentBoxExpanded({ forceOpen, text, compactTextHeight })
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
     online &&
@@ -293,6 +289,9 @@ export function MobileBotItemCommentBox({
       ) : null}
       <MobileBotItemCommentBoxRow
         open={open}
+        inputRef={input}
+        text={text}
+        onCompactTextHeight={setCompactTextHeight}
         field={
           <MobileNativeChatComposerField
             ref={input}
@@ -300,7 +299,6 @@ export function MobileBotItemCommentBox({
             skillToken={menu.skillToken}
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
-            onTextHeight={onTextHeight}
             onChangeText={menu.onFieldChange}
             onFocus={() => focusMobileNativeChatTextDestination(scope)}
             // Controlled only transiently right after an autocomplete insert.

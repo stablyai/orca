@@ -52,7 +52,6 @@ export function MobileNativeChatComposerField({
   onKeyPress,
   onWebPaste,
   maxHeight,
-  onTextHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const colors = useMobileColors()
@@ -76,16 +75,8 @@ export function MobileNativeChatComposerField({
   }, [input])
   const shown = dictationPreview
     ? `${dictationPreview.before}${dictationPreview.text}${dictationPreview.after}`
-    : value
+    : value || placeholder || ''
   const contentHeight = useTextInputContentHeight(input, shown)
-  const reportTextHeight = useEffectEvent((height: number) => onTextHeight?.(height))
-  useEffect(() => {
-    if (value === '' && !dictationPreview) {
-      reportTextHeight(0)
-    } else if (contentHeight !== undefined) {
-      reportTextHeight(contentHeight)
-    }
-  }, [value, dictationPreview, contentHeight])
   // Reserve the placeholder's lines so the first keystroke cannot shrink the box and drop the transcript.
   const placeholderHeight = useTextInputContentHeight(input, placeholder ?? '')
   const windowHeight = useWindowDimensions().height

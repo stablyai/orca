@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
+import { StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   mobileNativeChatComposerSkillStylesSheet,
   type MobileNativeChatComposerFieldProps
@@ -20,8 +20,6 @@ export function MobileNativeChatComposerField({
   onKeyboardSubmit: _onKeyboardSubmit,
   onWebPaste: _onWebPaste,
   maxHeight,
-  onTextHeight,
-  onContentSizeChange,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
@@ -29,12 +27,6 @@ export function MobileNativeChatComposerField({
   // As on the web, a cap only lowers the field's own.
   const cap =
     maxHeight === undefined ? null : { maxHeight: Math.min(maxHeight, MESSAGE_MAX_HEIGHT) }
-  const handleContentSizeChange: TextInputProps['onContentSizeChange'] = onTextHeight
-    ? (event) => {
-        onContentSizeChange?.(event)
-        onTextHeight(value === '' ? 0 : event.nativeEvent.contentSize.height)
-      }
-    : onContentSizeChange
   const [fieldHeight, setFieldHeight] = useState(0)
   // Keep one tree so a skill or dictation coming and going cannot remount the field and drop focus.
   return (
@@ -47,7 +39,6 @@ export function MobileNativeChatComposerField({
           ref={ref}
           style={[composerInputStyles.messageText, cap]}
           placeholder={placeholder}
-          onContentSizeChange={handleContentSizeChange}
           {...props}
         >
           <Text style={styles.token}>{skillToken}</Text>
@@ -60,7 +51,6 @@ export function MobileNativeChatComposerField({
           value={value}
           style={[composerInputStyles.messageText, cap, dictationPreview && frameStyles.hiddenText]}
           placeholder={dictationPreview ? undefined : placeholder}
-          onContentSizeChange={handleContentSizeChange}
           {...props}
         />
       )}

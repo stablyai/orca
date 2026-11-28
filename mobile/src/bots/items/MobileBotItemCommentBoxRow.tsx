@@ -1,97 +1,31 @@
 // The comment box's field and controls, as chat's composer lays them out: idle, one line between + and
 // Send; in use, the field takes the box's full width above them, so a quote reads at full width. One tree
 // either way, so focus and a held mic survive the change.
-import { useCallback, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { View, type TextInputInstance } from 'react-native'
 import {
   COMPOSER_COMPACT_CONTROL_SIZE,
   MESSAGE_MIN_HEIGHT
 } from '../../components/composer-input/composer-input-styles'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-
-// One line is MESSAGE_MIN_HEIGHT (30 pt), two lines is 48 pt; cross to two rows past one line.
-const WRAP_HEIGHT_THRESHOLD = MESSAGE_MIN_HEIGHT + 4
-// Collapse back to one row once text shrinks safely below the wrap length, avoiding width-toggle flicker.
-const COLLAPSE_LENGTH_RATIO = 0.7
-
-function collapseLengthFor(wrappedAt: number): number {
-  return Math.max(0, Math.floor(wrappedAt * COLLAPSE_LENGTH_RATIO) - 1)
-}
-
-/** Tracks when the comment box should switch between its one-row pill and its two-row card. */
-export function useCommentBoxRowExpansion(
-  key: string,
-  text: string,
-  forceOpen: boolean
-): {
-  open: boolean
-  onTextHeight: (textHeight: number) => void
-} {
-  const [wrappedAtLength, setWrappedAtLength] = useState<number | null>(null)
-  const [tallWhileOpen, setTallWhileOpen] = useState(false)
-  const [prevKey, setPrevKey] = useState(key)
-  const [prevText, setPrevText] = useState(text)
-  const hasNewline = text.includes('\n')
-
-  if (prevKey !== key) {
-    setPrevKey(key)
-    setWrappedAtLength(null)
-    setTallWhileOpen(false)
-  }
-  if (prevText !== text) {
-    setPrevText(text)
-    if (text === '') {
-      setWrappedAtLength(null)
-      setTallWhileOpen(false)
-    } else if (
-      wrappedAtLength !== null &&
-      !hasNewline &&
-      !tallWhileOpen &&
-      text.length <= collapseLengthFor(wrappedAtLength)
-    ) {
-      setWrappedAtLength(null)
-    }
-  }
-
-  const open = wrappedAtLength !== null || hasNewline || forceOpen
-
-  const onTextHeight = useCallback(
-    (textHeight: number) => {
-      const tall = textHeight > WRAP_HEIGHT_THRESHOLD
-      if (!open) {
-        if (tallWhileOpen) {
-          setTallWhileOpen(false)
-        }
-        if (text !== '' && tall) {
-          setWrappedAtLength(text.length)
-        }
-        return
-      }
-      if (tall !== tallWhileOpen) {
-        setTallWhileOpen(tall)
-      }
-      if (wrappedAtLength === null || hasNewline || tall) {
-        return
-      }
-      if (text.length <= collapseLengthFor(wrappedAtLength)) {
-        setWrappedAtLength(null)
-      }
-    },
-    [open, text, wrappedAtLength, hasNewline, tallWhileOpen]
-  )
-
-  return { open, onTextHeight }
-}
+import { MobileBotItemCompactTextMeasure } from './MobileBotItemCompactTextMeasure'
 
 export function MobileBotItemCommentBoxRow({
   open,
+  inputRef,
+  text,
+  onCompactTextHeight,
   field,
   lead,
   trail
 }: {
   /** Multi-line text, photos, or dictation: field takes full width above the controls. */
   open: boolean
+  inputRef: RefObject<TextInputInstance | null>
+  text: string
+  /** Reports entered text height measured at the compact (one-row) field width. */
+  onCompactTextHeight: (height: number) => void
   field: ReactNode
   /** The attach button, if the comment takes photos. */
   lead: ReactNode | null
@@ -102,11 +36,30 @@ export function MobileBotItemCommentBoxRow({
   // The controls' widths either side of the one-line field.
   const [leadWidth, setLeadWidth] = useState(0)
   const [trailWidth, setTrailWidth] = useState(0)
+  const [compactWidth, setCompactWidth] = useState(0)
+  const widthsRef = useRef({ row: 0, lead: 0, trail: 0 })
+  const updateCompactWidth = () => {
+    const { row, lead: leadW, trail: trailW } = widthsRef.current
+    if (row > 0) {
+      setCompactWidth(Math.max(0, row - leadW - trailW))
+    }
+  }
   // The idle field floats over the row, so the row reserves its height: a placeholder that wraps
   // (a long translation, large text) grows the box instead of spilling below it.
   const [idleFieldHeight, setIdleFieldHeight] = useState(0)
   return (
-    <View>
+    <View
+      onLayout={(event) => {
+        widthsRef.current.row = event.nativeEvent.layout.width
+        updateCompactWidth()
+      }}
+    >
+      <MobileBotItemCompactTextMeasure
+        inputRef={inputRef}
+        text={text}
+        width={compactWidth}
+        onHeight={onCompactTextHeight}
+      />
       <View
         style={
           open
@@ -128,13 +81,23 @@ export function MobileBotItemCommentBoxRow({
       >
         <View
           style={lead ? styles.lead : null}
-          onLayout={(event) => setLeadWidth(event.nativeEvent.layout.width)}
+          onLayout={(event) => {
+            const width = event.nativeEvent.layout.width
+            widthsRef.current.lead = width
+            setLeadWidth(width)
+            updateCompactWidth()
+          }}
         >
           {lead}
         </View>
         <View
           style={styles.trail}
-          onLayout={(event) => setTrailWidth(event.nativeEvent.layout.width)}
+          onLayout={(event) => {
+            const width = event.nativeEvent.layout.width
+            widthsRef.current.trail = width
+            setTrailWidth(width)
+            updateCompactWidth()
+          }}
         >
           {trail}
         </View>
