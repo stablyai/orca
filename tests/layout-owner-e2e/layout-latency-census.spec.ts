@@ -44,6 +44,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
   let launchMs = 0
   let worktreeCount = 0
   let seedMs = 0
+  let seededAfterRelaunch = 0
   let loop: unknown = null
   const errors = new Set<string>()
   const loadStart = loadavg()
@@ -113,6 +114,22 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
           { timeout: 600_000 }
         )
         .toBeGreaterThanOrEqual(SEEDED_TAB_WORKSPACES)
+      // Main has committed every seeded create once a later command round-trips (it applies them in order).
+      await page.evaluate(async () => {
+        const s = window.__store!.getState()
+        await window.api.runtime.call({
+          method: 'layout.apply',
+          params: {
+            command: {
+              type: 'renameTab',
+              workspace: s.activeWorktreeId,
+              tabId: s.activeTabId,
+              kind: 'custom',
+              title: null
+            }
+          }
+        })
+      })
       seedMs = Date.now() - seed0
       await page.waitForTimeout(5_000)
       // Measure a profile loaded from disk, as a long-used one is (not one built live this run).
@@ -122,6 +139,12 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       await waitForSessionReady(page)
       await page.evaluate((id) => window.__store!.getState().setActiveWorktree(id), worktreeId)
       await waitForActiveTerminalManager(page, 60_000)
+      seededAfterRelaunch = await page.evaluate(
+        () =>
+          Object.values(window.__store!.getState().tabsByWorktree).filter(
+            (tabs) => (tabs?.length ?? 0) > 0
+          ).length
+      )
     }
     worktreeCount = worktrees.length
     const other = worktrees.find((id) => id !== worktreeId)!
@@ -163,6 +186,34 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
         ;(samples[name] ??= []).push(+ms.toFixed(2))
       }
     }
+    // Optional CPU profile of main over the timed actions (ORCA_LAYOUT_LATENCY_PROFILE: output path).
+    if (env.ORCA_LAYOUT_LATENCY_PROFILE) {
+      await launched.app.evaluate(async () => {
+        const inspector = process.getBuiltinModule('node:inspector')
+        const session = new inspector.Session()
+        session.connect()
+        const post = (method: string, params: object = {}) =>
+          new Promise<unknown>((resolve, reject) =>
+            session.post(method, params, (error, result) =>
+              error ? reject(error) : resolve(result)
+            )
+          )
+        await post('Profiler.enable')
+        await post('Profiler.start')
+        const stop = async (): Promise<string> => {
+          const stopped = await post('Profiler.stop')
+          const profile =
+            stopped && typeof stopped === 'object' && 'profile' in stopped ? stopped.profile : null
+          return JSON.stringify(profile)
+        }
+        Object.assign(globalThis, { __layoutLatencyProfileStop: stop })
+      })
+    }
+    const rendererProfiler = env.ORCA_LAYOUT_LATENCY_RENDERER_PROFILE
+      ? await page.context().newCDPSession(page)
+      : null
+    await rendererProfiler?.send('Profiler.enable')
+    await rendererProfiler?.send('Profiler.start')
     // Main's event-loop delay over the timed actions, from the app's own e2e probe.
     const loopFrom = Date.now()
     for (let i = 0; i < SAMPLES; i++) {
@@ -226,6 +277,20 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       await page.waitForTimeout(150)
     }
     const loopTo = Date.now()
+    if (env.ORCA_LAYOUT_LATENCY_PROFILE) {
+      const profile = await launched.app.evaluate(async () => {
+        const stop: unknown = Reflect.get(globalThis, '__layoutLatencyProfileStop')
+        if (typeof stop !== 'function') {
+          throw new Error('main profiler was not started')
+        }
+        return String(await stop())
+      })
+      writeFileSync(env.ORCA_LAYOUT_LATENCY_PROFILE, profile)
+    }
+    if (rendererProfiler) {
+      const { profile } = await rendererProfiler.send('Profiler.stop')
+      writeFileSync(env.ORCA_LAYOUT_LATENCY_RENDERER_PROFILE!, JSON.stringify(profile))
+    }
     await waitForEventLoopDelayWindow(session.userDataDir, loopTo)
     loop = summarizeEventLoopDelay(session.userDataDir, 'main', loopFrom, loopTo)
     // Relaunch: time from launch to a drawn restored terminal; the first relaunch is a warm-up.
@@ -270,6 +335,7 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
           nodeEnv: NODE_ENV,
           launchMs,
           seedMs,
+          seededAfterRelaunch,
           loop,
           loadStart,
           loadEnd: loadavg(),
