@@ -10,8 +10,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   private paneGrids: PaneGridRecorder | null = null
 
-  /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
-  protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
+  /** Layout-owner build: remembers a terminal's started or resized grid on the pane showing it. */
+  notePaneGrid(ptyId: string, cols: number, rows: number): void {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return
     }

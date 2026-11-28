@@ -71,12 +71,19 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     }
   }
   // Admission must precede reflow: a replaced spawn cannot resize its successor's model.
-  commitAttachedPtySize({
+  const committedSize = commitAttachedPtySize({
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  if (!result.isReattach) {
+    // A terminal that never resizes must still restart at its first grid; a cold restore starts at its history's.
+    const restored = result.coldRestore
+    const started =
+      restored?.cols && restored.rows ? { cols: restored.cols, rows: restored.rows } : committedSize
+    runtime?.notePaneGrid?.(result.id, started.cols, started.rows)
+  }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
   }
