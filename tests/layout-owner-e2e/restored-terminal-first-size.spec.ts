@@ -141,6 +141,21 @@ test('a restored terminal starts at its last known size before a window attaches
     )
     await expect.poll(() => readSizes(programLog).length, { timeout: 30_000 }).toBeGreaterThan(3)
     const programPane = readSizes(programLog).at(-1)!.paneKey
+    const started = readSizes(programLog).at(-1)!.size
+    // Main saves a pane's grid when its terminal resizes; resize once so both panes have one.
+    await first.app.evaluate(({ BrowserWindow }) => {
+      const [win] = BrowserWindow.getAllWindows()
+      const [width, height] = win!.getSize()
+      win!.setSize(width! - 80, height! - 80)
+    })
+    await expect
+      .poll(() => readSizes(programLog).at(-1)!.size, { timeout: 30_000 })
+      .not.toBe(started)
+    // Let the resize burst settle before taking the size the pane keeps.
+    const settledFrom = readSizes(programLog).length
+    await expect
+      .poll(() => readSizes(programLog).length, { timeout: 30_000 })
+      .toBeGreaterThan(settledFrom + 10)
     const shown = readSizes(programLog).at(-1)!.size
     await session.close(app)
     app = undefined
