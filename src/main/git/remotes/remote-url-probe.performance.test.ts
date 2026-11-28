@@ -1,0 +1,125 @@
+// Perf contract: repeated `readRemoteUrl`, `getRemoteUrl`, and `resolveOriginWithStandIn` polls
+// previously spawned uncached `git remote get-url` and `git remote -v` processes on every call even
+// when `.git/config` was unchanged.
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as gitRunner from '../command-runner/git-exec-file'
+import { resolveOriginWithStandIn } from './origin-stand-in-remote'
+import { readRemoteUrl } from './remote-url-probe'
+import { getRemoteUrl } from './repo-remote-queries'
+
+const roots: string[] = []
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe']
+  }).trim()
+}
+
+async function createRepo(): Promise<string> {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-remote-url-probe-perf-')))
+  roots.push(root)
+  const repoPath = join(root, 'repo')
+  execFileSync('git', ['init', '--quiet', repoPath])
+  return repoPath
+}
+
+function spyRemoteSpawns(): {
+  getUrlCount: () => number
+  remoteVerboseCount: () => number
+} {
+  const original = gitRunner.gitExecFileAsync
+  let getUrlCount = 0
+  let remoteVerboseCount = 0
+  vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+    if (args[0] === 'remote' && args[1] === 'get-url') {
+      getUrlCount += 1
+    }
+    if (args[0] === 'remote' && args[1] === '-v') {
+      remoteVerboseCount += 1
+    }
+    return original(args, options)
+  })
+  return {
+    getUrlCount: () => getUrlCount,
+    remoteVerboseCount: () => remoteVerboseCount
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+describe('signed remote URL and stand-in probe caching', () => {
+  it('reuses signed remote URL across repeated and concurrent reads and invalidates on config edit', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+
+    const spawns = spyRemoteSpawns()
+
+    const [a, b, c] = await Promise.all([
+      readRemoteUrl({ repoPath }, 'origin'),
+      readRemoteUrl({ repoPath }, 'origin'),
+      getRemoteUrl(repoPath)
+    ])
+    expect(a?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(b?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(c).toBe('https://github.com/stablyai/orca.git')
+
+    const d = await readRemoteUrl({ repoPath }, 'origin')
+    expect(d?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(spawns.getUrlCount()).toBe(1)
+
+    git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-next.git'])
+    const updated = await getRemoteUrl(repoPath)
+    expect(updated).toBe('https://github.com/stablyai/orca-next.git')
+    expect(spawns.getUrlCount()).toBe(2)
+  })
+
+  it('caches signed missing remotes and invalidates as soon as the remote is added', async () => {
+    const repoPath = await createRepo()
+    const spawns = spyRemoteSpawns()
+
+    await expect(readRemoteUrl({ repoPath }, 'missing-remote')).rejects.toThrow(
+      /No such remote 'missing-remote'/
+    )
+    await expect(readRemoteUrl({ repoPath }, 'missing-remote')).rejects.toThrow(
+      /No such remote 'missing-remote'/
+    )
+    expect(spawns.getUrlCount()).toBe(1)
+
+    git(repoPath, ['remote', 'add', 'missing-remote', 'https://github.com/stablyai/orca.git'])
+    const added = await readRemoteUrl({ repoPath }, 'missing-remote')
+    expect(added?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(spawns.getUrlCount()).toBe(2)
+  })
+
+  it('caches signed origin stand-in verbose remote probes and invalidates on remote edits', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
+
+    const spawns = spyRemoteSpawns()
+
+    const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
+    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:github')
+    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:github')
+    expect(spawns.remoteVerboseCount()).toBe(1)
+
+    git(repoPath, ['remote', 'rename', 'github', 'primary'])
+    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:primary')
+    expect(spawns.remoteVerboseCount()).toBe(2)
+  })
+})
