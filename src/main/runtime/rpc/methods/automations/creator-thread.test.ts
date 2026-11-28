@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({
-  link: null as { key: { source: string; externalId: string }; place?: string } | null,
+const state = vi.hoisted<{
+  link: { key: { source: string; externalId: string }; place?: string } | null
+  chatReads: number
+}>(() => ({
+  link: null,
   chatReads: 0
 }))
 vi.mock('../../../../bots/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'b1' }) }))

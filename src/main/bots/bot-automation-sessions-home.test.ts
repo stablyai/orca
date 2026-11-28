@@ -12,7 +12,7 @@ describe("a run whose chat is gone, sent to the bot's Chat", () => {
   it('takes the text written for that Chat', async () => {
     const sendToChat = vi.fn<BotAutomationSessionDependencies['chats']['sendToChat']>(async () => ({
       sessionId: 'home',
-      outcome: { kind: 'sent', clientMessageId: 'm1' },
+      outcome: { kind: 'sent', clientMessageId: 'm1', submission: undefined },
       fingerprint: 'f'
     }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only these dependencies
