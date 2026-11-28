@@ -95,14 +95,16 @@ afterEach(() => {
   }
 })
 
-const englishT: Translate = (_key, fallback, options) => {
+function interpolate(template: string, options: object | undefined): string {
   if (!options) {
-    return fallback
+    return template
   }
-  return fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    String((options as Record<string, unknown>)[name] ?? '')
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(Reflect.get(options, name) ?? '')
   )
 }
+
+const englishT: Translate = (_key, fallback, options) => interpolate(fallback, options)
 
 const germanMap: Record<string, string> = {
   'bots.items.link.serverPr': 'PR für Serverarbeit noch nicht angezeigt',
@@ -117,15 +119,8 @@ const germanMap: Record<string, string> = {
   'bots.chats.statusUnknown': 'Status unbekannt'
 }
 
-const germanT: Translate = (key, fallback, options) => {
-  const template = germanMap[key] ?? fallback
-  if (!options) {
-    return template
-  }
-  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    String((options as Record<string, unknown>)[name] ?? '')
-  )
-}
+const germanT: Translate = (key, fallback, options) =>
+  interpolate(germanMap[key] ?? fallback, options)
 
 const workerLink = (id: string, title: string): BotItemLinkView => ({
   kind: 'dispatch',
@@ -259,9 +254,12 @@ describe('MobileBotWorkerRow accessibility labels', () => {
       (n) => typeof n.type === 'string' && typeof n.props.accessibilityLabel === 'string'
     )
     return {
-      label: node.props.accessibilityLabel as string,
-      accessible: node.props.accessible as boolean | undefined,
-      disabled: node.props.accessibilityState?.disabled as boolean | undefined
+      label: typeof node.props.accessibilityLabel === 'string' ? node.props.accessibilityLabel : '',
+      accessible: typeof node.props.accessible === 'boolean' ? node.props.accessible : undefined,
+      disabled:
+        typeof node.props.accessibilityState?.disabled === 'boolean'
+          ? node.props.accessibilityState.disabled
+          : undefined
     }
   }
 
@@ -329,13 +327,17 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
     })
     const tabs = tree!.root.findAll((node) => node.props.accessibilityRole === 'tab')
     const minWidths = tabs.map((tab) => {
-      const styles = tab.props.style({ pressed: false }) as Array<
-        Record<string, unknown> | false | undefined
-      >
-      return styles.reduce<number | undefined>(
-        (acc, entry) => (entry && typeof entry.minWidth === 'number' ? entry.minWidth : acc),
-        undefined
-      )
+      const resolved: unknown = tab.props.style({ pressed: false })
+      const styles: unknown[] = Array.isArray(resolved) ? resolved : []
+      return styles.reduce<number | undefined>((acc, entry) => {
+        if (typeof entry === 'object' && entry !== null) {
+          const widthValue: unknown = Reflect.get(entry, 'minWidth')
+          if (typeof widthValue === 'number') {
+            return widthValue
+          }
+        }
+        return acc
+      }, undefined)
     })
     return minWidths
   }
