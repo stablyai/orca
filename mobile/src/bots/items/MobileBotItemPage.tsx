@@ -35,10 +35,13 @@ import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
-import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
+import {
+  MobileBotItemAskStrip,
+  botItemOpenAsk,
+  useMobileBotItemAskSlot
+} from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
-import { MobileNativeChatPromptStrip } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { MobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
@@ -335,7 +338,7 @@ export function MobileBotItemPage({
             onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
           >
             <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
-            <MobileNativeChatPromptStrip prompt={ask.strip} />
+            <MobileBotItemAskStrip prompt={ask.strip} />
             {/* Kept mounted under the card, so its draft and photos stay put. */}
             <View style={askShown ? styles.hidden : undefined}>
               <MobileBotItemCommentBox

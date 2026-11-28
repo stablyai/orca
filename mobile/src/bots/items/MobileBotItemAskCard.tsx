@@ -3,7 +3,8 @@
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, StyleSheet } from 'react-native'
+import { Keyboard, Pressable, Text } from 'react-native'
+import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
@@ -14,7 +15,9 @@ import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-item
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
@@ -26,20 +29,60 @@ import {
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
-// The message text pads itself 6 across (composer-input-styles' messageText).
-const TEXT_INSET = 6
-// The card is the answer box's frame: no fill or inset of its own, its words on the question's edge. It
-// opens two lines tall, not chat's three, and grows to the usual seven.
-const styles = StyleSheet.create({
-  answerField: {
-    backgroundColor: 'transparent',
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    marginHorizontal: -TEXT_INSET,
-    marginBottom: spacing.xs
+// The answer box opens two lines tall under the question, not chat's three, and grows to the usual seven.
+const ANSWER_LINES = { min: 2, max: 7 }
+
+/** The collapsed question as an inset card matching the comment box below it. */
+export function MobileBotItemAskStrip({
+  prompt
+}: {
+  prompt: MobileNativeChatCollapsedPrompt | null
+}): React.JSX.Element | null {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stripStylesSheet)
+  const t = useMobileTranslation()
+  if (!prompt) {
+    return null
   }
-})
-const ANSWER_FIELD = { lines: { min: 2, max: 7 }, style: styles.answerField }
+  return (
+    <Pressable
+      testID="bot-item-prompt-strip"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
+      accessibilityState={{ expanded: false }}
+      onPress={prompt.expand}
+      style={({ pressed }) => [styles.stripCard, pressed && pressedStyle]}
+    >
+      <Text style={styles.stripTitle} numberOfLines={2} ellipsizeMode="tail">
+        {prompt.title}
+      </Text>
+      <ChevronUp size={16} color={colors.textMuted} />
+    </Pressable>
+  )
+}
+
+const stripStylesSheet = themedStyleSheet((colors) => ({
+  stripCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup
+  },
+  stripTitle: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
+    fontWeight: '600'
+  }
+}))
 
 /** The waiting ask's lines no comment answered yet; the item's own copy of its question stands in until
  *  its event is read. */
@@ -210,7 +253,7 @@ export function useMobileBotItemAskSlot({
         }}
         cancelLabel={t('bots.items.ask.notNow', 'Not now')}
         onCollapse={fold}
-        answerField={ANSWER_FIELD}
+        answerLines={ANSWER_LINES}
       />
     )
   }

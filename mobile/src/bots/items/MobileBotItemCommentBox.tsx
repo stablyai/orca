@@ -411,7 +411,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill
   },
   card: {
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
     borderRadius: radii.surface
   },
