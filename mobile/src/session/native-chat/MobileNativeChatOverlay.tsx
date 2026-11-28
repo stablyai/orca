@@ -67,7 +67,7 @@ type Props = {
   onOpenAccounts?: () => void
   /** Signs the chat's managed account in again on its host; absent where the phone can't. */
   accountSignIn?: ChatAccountSignIn
-  onToast?: (message: string) => void
+  onToast?: (message: string, durationMs?: number) => void
   /** Opens tapped links in Orca's browser; absent where the host can't open a browser tab. */
   onOpenUrlInOrca?: (url: string) => void
   linkOpenMode: MobileLinkOpenMode
