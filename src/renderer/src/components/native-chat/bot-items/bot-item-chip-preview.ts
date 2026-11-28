@@ -1,7 +1,8 @@
-// A chat chip's live status, read fresh each time its preview opens (one item read); the open Items
-// tab's last read shows until it lands. No subscription, no timer.
+// A chat chip's live status: one read by uid, then re-read on the bot's item notices while mounted.
+// The open Items tab's last read shows until it lands. No timer.
 import { useEffect, useState } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botItemLastRead, showBotItem } from '@/components/bots/items/use-bot-items'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 
@@ -14,23 +15,31 @@ function readItem(bot: BotRef, uid: string): Promise<BotItem | null> {
     })
 }
 
+type Fetched = { key: string; item: BotItem | null }
+
 export function useBotItemChipPreview(bot: BotRef | null, uid: string): BotItem | null {
-  const [fetched, setFetched] = useState<BotItem | null>(null)
+  const [fetched, setFetched] = useState<Fetched | null>(null)
   const known = bot ? botItemLastRead(bot, uid) : null
   const { hostId, id } = bot ?? { hostId: null, id: null }
+  const key = id ? `${hostId}:${id}:${uid}` : ''
   useEffect(() => {
-    if (!id) {
+    if (!id || !hostId) {
       return
     }
     let live = true
-    void readItem({ hostId, id }, uid).then((item) => {
-      if (live) {
-        setFetched(item)
-      }
-    })
+    const reread = (): void => {
+      void readItem({ hostId, id }, uid).then((item) => {
+        if (live) {
+          setFetched({ key, item })
+        }
+      })
+    }
+    reread()
+    const stop = onBotsChanged(reread, hostId, { botId: id, kinds: ['items', 'workers'] })
     return () => {
       live = false
+      stop()
     }
-  }, [hostId, id, uid])
-  return fetched ?? known
+  }, [hostId, id, uid, key])
+  return fetched?.key === key ? (fetched.item ?? known) : known
 }
