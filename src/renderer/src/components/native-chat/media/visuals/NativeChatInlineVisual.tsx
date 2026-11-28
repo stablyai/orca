@@ -16,7 +16,8 @@ import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './NativeChatVisualFrame'
+import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT } from './NativeChatVisualFrame'
+import { NativeChatInteractiveVisual } from './NativeChatInteractiveVisual'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { readNativeChatVisual } from './native-chat-visual-read-client'
@@ -149,7 +150,10 @@ export function NativeChatInlineVisual({
               onOpenChange={setShareOpen}
             />
           </div>
-          <NativeChatVisualFrame
+          <NativeChatInteractiveVisual
+            key={`${owner.sessionId}:${state.document.revision}`}
+            owner={owner}
+            file={file}
             document={state.document}
             title={label}
             themeScope={boxRef}

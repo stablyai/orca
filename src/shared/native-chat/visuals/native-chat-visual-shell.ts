@@ -1,4 +1,10 @@
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
+import { nativeChatVisualActionBootstrap } from './native-chat-visual-action-bootstrap'
+import {
+  NATIVE_CHAT_VISUAL_ACTION_TYPE,
+  readNativeChatVisualAction,
+  type NativeChatVisualAction
+} from './native-chat-visual-action'
 
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it.
  * Allow pinned-CDN scripts/styles/fonts/images only; block fetch/sockets/frames/forms. Allowed-CDN requests can still carry data: disclosed accepted risk, not a no-egress guarantee. */
@@ -113,7 +119,7 @@ export function nativeChatVisualGuestTheme(
   }
 }
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, actionsEnabled: boolean): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
@@ -154,6 +160,7 @@ document.addEventListener('click', function (event) {
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
+${nativeChatVisualActionBootstrap(actionsEnabled)}
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
 window.addEventListener('message', function (event) {
@@ -224,6 +231,7 @@ export function buildNativeChatVisualDocument(args: {
   html: string
   channel: string
   theme: NativeChatVisualTheme
+  actionsEnabled?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
   return `<!doctype html>
@@ -235,7 +243,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${BASE_CSS}</style>
-<script>${bootstrapScript(args.channel)}</script>
+<script>${bootstrapScript(args.channel, args.actionsEnabled === true)}</script>
 </head>
 ${args.html}`
 }
@@ -243,6 +251,7 @@ ${args.html}`
 export type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | { kind: 'action'; request: NativeChatVisualAction }
   /** Uncancelled input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -257,6 +266,10 @@ export function readNativeChatVisualFrameMessage(
   }
   if (!('channel' in data) || data.channel !== channel || !('type' in data)) {
     return null
+  }
+  if (data.type === NATIVE_CHAT_VISUAL_ACTION_TYPE) {
+    const request = 'request' in data ? readNativeChatVisualAction(data.request) : null
+    return request ? { kind: 'action', request } : null
   }
   if (data.type === NATIVE_CHAT_VISUAL_SIZE_TYPE) {
     const height = 'height' in data ? data.height : undefined
