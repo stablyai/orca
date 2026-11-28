@@ -20,6 +20,7 @@ import {
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
@@ -144,6 +145,22 @@ export async function startInAdmittedPane<T>(
   }
 }
 
+/** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
+function rememberStartGrid(store: RuntimeStore | null | undefined, args: AdmittedSpawnArgs): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
+  const hostId = hostIdOf(args)
+  const { worktreeId: workspace, tabId, leafId, cols, rows } = args
+  // A refusal means the pane went away meanwhile: nothing to remember.
+  void store
+    ?.applyLayoutCommand?.(
+      { type: 'setPaneGrid', workspace, tabId, leafId, grid: { cols, rows } },
+      hostId ? [hostId] : []
+    )
+    .catch(() => {})
+}
+
 /** Publish pane/tab/group before spawn and mark starting early so views cannot race their own spawn.
  * Withdraw new panes on failure or attachment elsewhere, unless failure retention applies. */
 export async function spawnInAdmittedPane(
@@ -233,6 +250,9 @@ export async function spawnInAdmittedPane(
   const elsewhere = started && (started.tabId !== args.tabId || started.leafId !== args.leafId)
   if (outcome === 'admitted' && elsewhere) {
     await withdrawRuntimePane(store, args)
+  }
+  if (!elsewhere && !result.isReattach) {
+    rememberStartGrid(store, args)
   }
   if (elsewhere) {
     resumeOutcomes?.clear(paneKey)
