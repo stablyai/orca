@@ -194,38 +194,39 @@ export function HostFolderBrowserPage(props: {
               ) : null
             }
           />
-          {folders.length === 0 ? (
-            <View style={styles.page}>
+          {/* Fills the sheet so the button stays at its foot however few folders there are. */}
+          <View style={styles.list}>
+            {folders.length === 0 ? (
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
-            </View>
-          ) : (
-            <FlatList
-              data={folders}
-              keyExtractor={(entry) => entry.name}
-              style={styles.group}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              ItemSeparatorComponent={RowSeparator}
-              renderItem={({ item: entry }) => {
-                const path = hostChildPath(current, entry.name)
-                const Icon = entry.isGitRepo ? FolderGit2 : Folder
-                return (
-                  <ListRow
-                    leading={<Icon size={18} color={colors.textSecondary} />}
-                    title={entry.name}
-                    navigates={opening !== path}
-                    accessory={
-                      opening === path ? (
-                        <ActivityIndicator size="small" color={colors.textSecondary} />
-                      ) : undefined
-                    }
-                    busy={busy}
-                    onPress={() => void open(path, path)}
-                  />
-                )
-              }}
-            />
-          )}
+            ) : (
+              <FlatList
+                data={folders}
+                keyExtractor={(entry) => entry.name}
+                style={styles.group}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                ItemSeparatorComponent={RowSeparator}
+                renderItem={({ item: entry }) => {
+                  const path = hostChildPath(current, entry.name)
+                  const Icon = entry.isGitRepo ? FolderGit2 : Folder
+                  return (
+                    <ListRow
+                      leading={<Icon size={18} color={colors.textSecondary} />}
+                      title={entry.name}
+                      navigates={opening !== path}
+                      accessory={
+                        opening === path ? (
+                          <ActivityIndicator size="small" color={colors.textSecondary} />
+                        ) : undefined
+                      }
+                      busy={busy}
+                      onPress={() => void open(path, path)}
+                    />
+                  )
+                }}
+              />
+            )}
+          </View>
           {props.pickError ? <Text style={styles.error}>{props.pickError}</Text> : null}
           <View style={styles.foot}>
             <SheetPrimaryButton
@@ -255,6 +256,7 @@ function RowSeparator() {
 const stylesSheet = themedStyleSheet((colors) => ({
   // The sheet's own surface: a fill pager page otherwise paints the screen colour inside the sheet.
   page: { flex: 1, backgroundColor: colors.sheetSurface },
+  list: { flex: 1 },
   group: {
     flexGrow: 0,
     flexShrink: 1,
