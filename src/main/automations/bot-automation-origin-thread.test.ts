@@ -46,3 +46,35 @@ describe('the note on a thread automation', () => {
     )
   })
 })
+
+describe('the note never claims an override that did not happen', () => {
+  it.each([
+    ['a Linear issue', { linearIssue: 'ENG-1' }],
+    ['another channel', { channel: 'C9', ref: 'slack:T1:C9' }]
+  ] as const)('for %s saved as asked', (_label, resultsTo) => {
+    // A wait moved into the thread chat, results sent elsewhere: saved as asked.
+    const saved: AutomationBotTarget = {
+      botId: 'b1',
+      runsIn: 'chat',
+      chat: { sessionId: 's1', homeIfGone: true },
+      resultsTo,
+      originThread: ORIGIN
+    }
+    expect(
+      originThreadNote({ ...saved, runsIn: 'new', chat: undefined }, saved, {
+        runsIn: false,
+        resultsTo: true
+      })
+    ).toBeNull()
+  })
+
+  it('for an event target kept on its events', () => {
+    const saved: AutomationBotTarget = {
+      botId: 'b1',
+      runsIn: 'new',
+      resultsTo: 'thread',
+      originThread: ORIGIN
+    }
+    expect(originThreadNote(saved, saved, { runsIn: true, resultsTo: true })).toBeNull()
+  })
+})

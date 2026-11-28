@@ -33,7 +33,7 @@ export async function creatorThreadOf(
   // A Slack channel's thread only: a DM, or another connector's conversation, behaves as on main.
   const slack =
     conversation?.key.source === 'slack' ? slackPlaceOf(conversation.key.externalId) : null
-  return conversation && slack?.threadTs && !slack.channelId.startsWith('D')
+  return conversation && slack?.threadTs && /^[CG]/.test(slack.channelId)
     ? {
         ...conversation.key,
         ...(conversation.place ? { place: conversation.place } : {}),

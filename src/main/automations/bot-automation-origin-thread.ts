@@ -23,19 +23,14 @@ export function namesThreadChannel(
   return teamId === origin.teamId && channelId === origin.channelId
 }
 
-/** Results the caller sent somewhere else by name: they go there, not to the thread. A channel
- *  counts as the thread's own only by a ref this host resolved or saved (trustedRef). */
-function sentElsewhere(
-  target: AutomationBotTarget,
-  thread: AutomationOriginThread,
-  trustedRef: boolean
-): boolean {
+/** A channel counts as the thread's own only by a ref this host resolved or saved. */
+function sentElsewhere(target: AutomationBotTarget, thread: AutomationOriginThread): boolean {
   const { resultsTo } = target
   if (resultsTo === 'none') {
     return true
   }
   if (typeof resultsTo === 'object') {
-    return 'linearIssue' in resultsTo || !trustedRef || !namesThreadChannel(resultsTo, thread)
+    return 'linearIssue' in resultsTo || !namesThreadChannel(resultsTo, thread)
   }
   return resultsTo === 'chat' && otherChat(target, thread)
 }
@@ -71,8 +66,6 @@ export type OriginRouteOptions = {
   hasEvents: boolean
   /** A wait; with events it keeps the thread answer main gives a wait made in a thread. */
   once: boolean
-  /** Its channel ref is one this host resolved or saved, not one the caller supplied. */
-  trustedRef: boolean
 }
 
 /**
@@ -84,7 +77,7 @@ export type OriginRouteOptions = {
  */
 export function routeToOriginThread(
   target: AutomationBotTarget,
-  { hasEvents, once, trustedRef }: OriginRouteOptions
+  { hasEvents, once }: OriginRouteOptions
 ): AutomationBotTarget {
   const thread = target.originThread
   if (!thread) {
@@ -93,7 +86,7 @@ export function routeToOriginThread(
   if (hasEvents) {
     return once ? target : withoutThreadAnswer(target)
   }
-  if (sentElsewhere(target, thread, trustedRef)) {
+  if (sentElsewhere(target, thread)) {
     return answersInThreadChat(target, thread) ? withoutThreadAnswer(target) : target
   }
   if (target.agentSetup || otherChat(target, thread)) {
@@ -143,9 +136,10 @@ export function originThreadNote(
   const runsInChanged =
     asked.runsIn !== saved.runsIn || asked.chat?.sessionId !== saved.chat?.sessionId
   const namedChannel = placeOverridden && typeof asked.resultsTo === 'object'
+  const redirectedChat = given.resultsTo && asked.resultsTo === 'chat' && runsInChanged
   const flags = [
     ...(given.runsIn && runsInChanged ? ['--runs-in'] : []),
-    ...(namedChannel ? ['--results-to'] : [])
+    ...(namedChannel || redirectedChat ? ['--results-to'] : [])
   ]
   if (flags.length === 0) {
     return null

@@ -179,7 +179,6 @@ export function createBotAutomationDispatcher(
             Boolean(automation.on?.length)
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
-    // Its last line says where its final message goes, so the bot writes it for there.
     // Its last line says where its final message goes, so the bot writes it for there; a chat that
     // is gone when the run starts sends it to the bot's Chat, whose line says so instead.
     const resultsLine = (target: NonNullable<Automation['bot']>) =>

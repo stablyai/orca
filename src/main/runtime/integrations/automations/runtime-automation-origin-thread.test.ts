@@ -17,7 +17,14 @@ const ORIGIN = {
   sessionId: 'thread-chat'
 } as const
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture; routing reads only id, agent and folder
-const bot = { id: 'b1', name: 'Ranger', agent: 'claude', folderWorkspaceId: 'w1' } as unknown as Bot
+const bot = {
+  id: 'b1',
+  name: 'Ranger',
+  agent: 'claude',
+  folderWorkspaceId: 'w1',
+  // Its Slack connection, so a Slack event rule is one it hears.
+  slack: { teamId: 'T1' }
+} as unknown as Bot
 
 // The cloud resolves a #name, id or link to the channel's ref in its workspace. The partner
 // workspace T2 has a channel with the same id as the thread's.
@@ -28,11 +35,19 @@ const resolve: ConnectorRefResolver = async (_bot, _source, _role, value) =>
       ? { ref: 'slack:T1:C08NLB8LXCP', label: '#ui-ux-design', key: 'C08NLB8LXCP' }
       : { ref: `slack:T1:${value}`, label: '#news', key: value }
 
+const chatLookups: string[] = []
+
 function lookups(
   refs: ConnectorRefResolver | null = resolve
 ): Parameters<typeof botAutomationCreateRules>[0] {
-  const chat: BotChatLookup = async (_bot, id) =>
-    id === 'thread-chat' ? { title: 'Onboarding review' } : id === 'other' ? { title: null } : null
+  const chat: BotChatLookup = async (_bot, id) => {
+    chatLookups.push(id)
+    return id === 'thread-chat'
+      ? { title: 'Onboarding review' }
+      : id === 'other'
+        ? { title: null }
+        : null
+  }
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: create reads only hearing()
     webhooks: { hearing: (b: Bot) => b } as never,
@@ -151,5 +166,132 @@ describe('editing where it answers', () => {
     }
     await patchBotAutomationUpdate(lookups(), store, current, { ...patch }, patch)
     expect(patch.bot).toEqual({ botId: 'b1', originThread: ORIGIN, ...IN_THREAD_CHAT })
+  })
+})
+
+// A wait made with no --runs-in: the host already moved it into the chat that made it.
+const MOVED_WAIT = {
+  runsIn: 'chat',
+  chat: { sessionId: 'thread-chat', homeIfGone: true, toConversation: true }
+} as const
+
+async function edited(
+  saved: Partial<Automation> & { bot: AutomationBotTarget },
+  patch: { bot?: AutomationBotTarget; on?: Automation['on'] },
+  enrichingPlaces = false
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an edit reads only the saved target, rules and wait
+  const current = { id: 'a1', ...saved } as Automation & { bot: AutomationBotTarget }
+  const next = { ...patch }
+  await patchBotAutomationUpdate(lookups(), store, current, { ...patch }, next, enrichingPlaces)
+  return next.bot
+}
+
+describe('results named elsewhere go only there', () => {
+  it('keeps the existing wait route when no origin thread was recorded', async () => {
+    const saved = await created({ ...MOVED_WAIT, originThread: undefined, resultsTo: 'none' })
+    expect(saved?.chat?.toConversation).toBe(true)
+  })
+
+  it.each([
+    ['none', 'none'],
+    ['a Linear issue', { linearIssue: 'ENG-1' }],
+    ['another channel', { channel: '#news' }]
+  ] as const)(
+    'a wait sent to %s runs in the thread chat without answering the thread',
+    async (_l, resultsTo) => {
+      const saved = await created({ ...MOVED_WAIT, resultsTo })
+      expect(saved?.chat).toEqual({
+        sessionId: 'thread-chat',
+        title: 'Onboarding review',
+        homeIfGone: true
+      })
+    }
+  )
+
+  it('an edit to none stops the thread answer', async () => {
+    const after = await edited(
+      { bot: { botId: 'b1', ...IN_THREAD_CHAT, originThread: ORIGIN } },
+      // What a client sends back: its chat by id only (the schema strips the rest).
+      {
+        bot: { botId: 'b1', runsIn: 'chat', chat: { sessionId: 'thread-chat' }, resultsTo: 'none' }
+      }
+    )
+    expect(after).toMatchObject({ resultsTo: 'none', chat: { sessionId: 'thread-chat' } })
+    expect(after?.chat?.toConversation).toBeUndefined()
+  })
+})
+
+describe('an edit that adds events', () => {
+  const on = [{ id: 'e1', source: 'slack', event: 'message' }] as const
+
+  it('stops a schedule answering the thread, as main would make it', async () => {
+    const after = await edited(
+      { bot: { botId: 'b1', ...IN_THREAD_CHAT, originThread: ORIGIN } },
+      { on: [...on] }
+    )
+    expect(after?.chat?.toConversation).toBeUndefined()
+  })
+
+  it('keeps the thread answer main gives a wait', async () => {
+    const after = await edited(
+      { once: { by: 2 }, bot: { botId: 'b1', ...IN_THREAD_CHAT, originThread: ORIGIN } },
+      { on: [...on] }
+    )
+    expect(after).toBeUndefined()
+  })
+})
+
+describe('what an edit leaves alone', () => {
+  it("doesn't reroute when the host fills in a ref for the saved place", async () => {
+    // Saved before its channel could be looked up: a top-level post by bare id.
+    const saved = {
+      botId: 'b1',
+      runsIn: 'new',
+      resultsTo: { channel: 'C08NLB8LXCP' },
+      originThread: ORIGIN
+    } as const
+    const after = await edited(
+      { bot: saved },
+      { bot: { ...saved, resultsTo: { channel: 'C08NLB8LXCP', ref: 'slack:T1:C08NLB8LXCP' } } },
+      true
+    )
+    expect(after).toMatchObject({
+      runsIn: 'new',
+      resultsTo: { channel: 'C08NLB8LXCP', ref: 'slack:T1:C08NLB8LXCP' }
+    })
+  })
+
+  it("never takes a ref the caller supplied for the thread's own channel", async () => {
+    const saved = {
+      botId: 'b1',
+      runsIn: 'new',
+      resultsTo: { channel: 'C08NLB8LXCP' },
+      originThread: ORIGIN
+    } as const
+    const after = await edited(
+      { bot: saved },
+      {
+        bot: {
+          botId: 'b1',
+          runsIn: 'chat',
+          resultsTo: { channel: 'C08NLB8LXCP', ref: 'slack:T1:C08NLB8LXCP' }
+        }
+      }
+    )
+    expect(after?.chat).toBeUndefined()
+    expect(after?.resultsTo).toEqual({ channel: 'C08NLB8LXCP' })
+
+    const later = await edited(
+      { bot: { ...saved, ...after } },
+      { bot: { ...saved, runsIn: 'new' } }
+    )
+    expect(later).toMatchObject({ runsIn: 'new', resultsTo: { channel: 'C08NLB8LXCP' } })
+  })
+
+  it('looks the thread chat up only when the automation runs there', async () => {
+    chatLookups.length = 0
+    await created({ resultsTo: { channel: '#news' } })
+    expect(chatLookups).toEqual([])
   })
 })

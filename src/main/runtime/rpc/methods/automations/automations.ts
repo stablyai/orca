@@ -132,7 +132,7 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       const runsInDefaulted = Boolean(runsInDefault || (waitInCallerChat && params.once))
-      const inCaller =
+      const inCaller: Automation['bot'] =
         params.bot && runsInDefaulted
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot

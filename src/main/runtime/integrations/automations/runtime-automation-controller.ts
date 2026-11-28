@@ -225,7 +225,14 @@ export class RuntimeAutomationController {
       current
     )
     if (current.bot) {
-      await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
+      await patchBotAutomationUpdate(
+        this,
+        store,
+        { ...current, bot: current.bot },
+        updates,
+        patch,
+        options?.unchangedSince !== undefined
+      )
     }
     let resolvedRepo: Repo | undefined
     if (targetChanged) {

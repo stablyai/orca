@@ -48,15 +48,15 @@ export async function botAutomationCreateRules(
     input.on
   )
   const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
-  const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
+  const requested = input.bot?.originThread ? withoutClientResultRef(input.bot) : input.bot
+  const inChat = await withCheckedBotChat(requested, bot, lookups.botChat)
   const placed = bot
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
     : {}
   const on = placed.on ?? rules
   const routed = await inOriginThread(lookups, bot, placed.bot ?? inChat, {
     hasEvents: Boolean(on?.length),
-    once: Boolean(input.once),
-    trustedRef: !suppliedRef(input.bot?.resultsTo)
+    once: Boolean(input.once)
   })
   return { on, bot: routed }
 }
@@ -81,9 +81,15 @@ async function inOriginThread(
   return found?.title ? { ...routed, chat: { ...chat, title: found.title } } : routed
 }
 
-/** A channel ref the caller sent with its place: the host never takes it for the thread's own. */
-function suppliedRef(resultsTo: AutomationBotTarget['resultsTo'] | undefined): string | undefined {
-  return typeof resultsTo === 'object' ? resultsTo.ref : undefined
+/** Let place resolution recover a saved ref or resolve a new one. */
+function withoutClientResultRef(
+  target: AutomationBotTarget | undefined
+): AutomationBotTarget | undefined {
+  const place = target?.resultsTo
+  if (!target || !place || typeof place !== 'object' || !('channel' in place)) {
+    return target
+  }
+  return { ...target, resultsTo: { channel: place.channel } }
 }
 
 /** Whether an edit's target asks for what was saved: the same runs-in, chat and place by its value
@@ -98,8 +104,7 @@ function sameChoice(next: AutomationBotTarget, saved: AutomationBotTarget): bool
   return (
     next.runsIn === saved.runsIn &&
     next.chat?.sessionId === saved.chat?.sessionId &&
-    place(next) === place(saved) &&
-    Boolean(next.agentSetup) === Boolean(saved.agentSetup)
+    place(next) === place(saved)
   )
 }
 
@@ -108,7 +113,8 @@ export async function patchBotAutomationUpdate(
   store: RuntimeStore,
   current: Automation & { bot: AutomationBotTarget },
   updates: RuntimeAutomationUpdateInput,
-  patch: AutomationUpdateInput
+  patch: AutomationUpdateInput,
+  enrichingPlaces = false
 ): Promise<void> {
   // A deleted bot still lets its automation be paused or renamed.
   const bot = updates.bot
@@ -122,9 +128,11 @@ export async function patchBotAutomationUpdate(
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
   assertNoBotOwnedSettings(updates, agent)
-  const askedRef = suppliedRef(patch.bot?.resultsTo)
+  const routeChanged = patch.bot && !sameChoice(patch.bot, current.bot)
+  const requested =
+    current.bot.originThread && !enrichingPlaces ? withoutClientResultRef(patch.bot) : patch.bot
   patch.bot &&= withOriginThread(
-    await withCheckedBotChat(patch.bot, bot, lookups.botChat, current.bot),
+    await withCheckedBotChat(requested, bot, lookups.botChat, current.bot),
     current.bot
   )
   if (bot) {
@@ -136,6 +144,10 @@ export async function patchBotAutomationUpdate(
       patch.on = await withTriggerPeople(lookups.triggerPeople(bot), patch.on, current.on)
     }
   }
+  // The migration has already resolved these places and fenced the write against the saved target.
+  if (enrichingPlaces) {
+    return
+  }
   Object.assign(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
@@ -146,15 +158,12 @@ export async function patchBotAutomationUpdate(
   const eventsChanged = patch.on !== undefined && hasEvents !== Boolean(current.on?.length)
   const options = {
     hasEvents,
-    once: Boolean(patch.once ?? current.once),
-    // A ref the caller sent counts only when it is the one this host saved.
-    trustedRef: askedRef === undefined || askedRef === suppliedRef(current.bot.resultsTo)
+    once: Boolean(patch.once ?? current.once)
   }
-  const edited = patch.bot && !sameChoice(patch.bot, current.bot) ? patch.bot : undefined
-  const target = edited ?? (eventsChanged ? (patch.bot ?? current.bot) : undefined)
+  const target = routeChanged || eventsChanged ? (patch.bot ?? current.bot) : undefined
   if (target) {
     const routed = await inOriginThread(lookups, bot, target, options)
-    if (patch.bot || JSON.stringify(routed) !== JSON.stringify(current.bot)) {
+    if (patch.bot || routed !== current.bot) {
       patch.bot = routed
     }
   }
