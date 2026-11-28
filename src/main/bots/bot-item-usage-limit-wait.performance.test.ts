@@ -1,4 +1,4 @@
-// Fleet-scale stall fix: BotItemUsageLimitWaits previously scanned every tracked session summary on
+// Fleet-scale stall fix (#51982): BotItemUsageLimitWaits previously scanned every tracked session summary on
 // each status event, loaded every historical dispatch-linked item, and issued per-item usageLimitWait
 // worker RPCs even for no-op items. Guards O(1) status updates and zero no-op store writes.
 import { afterEach, describe, expect, it, vi } from 'vitest'
