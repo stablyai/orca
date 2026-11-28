@@ -229,7 +229,10 @@ function confirmCardAnswer(
         const text = await compose(current)
         if (text !== null) {
           line = { text, selection, googleAction, ...(sessionId ? { sessionId } : {}) }
-          await saveCardTurn(runtime, botId, selection.cardId, { operationId, ...line })
+          // A turn for the bot's Chat is saved once that Chat is chosen, still before it is told.
+          if (sessionId) {
+            await saveCardTurn(runtime, botId, selection.cardId, { operationId, ...line })
+          }
         }
       } catch (error) {
         operations.delete(key)
