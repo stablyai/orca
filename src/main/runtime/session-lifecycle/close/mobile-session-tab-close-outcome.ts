@@ -7,6 +7,7 @@ import type { ClientSessionTabSelectionStore } from '../../client/navigation/cli
 
 export type MobileSessionTabCloseOptions = {
   reason?: RuntimeSessionTabCloseReason
+  // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
   expectedTerminalHandle?: string
   clientNavigationId?: string

@@ -40,6 +40,12 @@ jobs:
           bun-version-file: config/.bun-version
           no-cache: true
 
+      # The last shipped release must read today's recorded layout frames and layout.apply requests.
+      - name: Release reads today's wire samples
+        run: |
+          git fetch --no-tags --depth=1 origin tag v1.4.280
+          node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs v1.4.280
+
       # Every test whose imports reach a switch-reading file, plus the restored layout invariants.
       - name: Run switch-on units
         run: |
