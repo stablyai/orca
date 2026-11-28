@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { useAppStore } from '@/store/index'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { usePerforceCopySync } from './use-perforce-copy-sync'
 
 const PerforceCopyDeleteModal = lazyWithRetry(() => import('./PerforceCopyDeleteModal'))
 const PerforceCopyUpModal = lazyWithRetry(() => import('./PerforceCopyUpModal'))
@@ -8,8 +10,17 @@ const PerforceOpenForEditDialog = lazyWithRetry(
   () => import('../right-sidebar/perforce/PerforceOpenForEditDialog')
 )
 
-/** The sidebar's Perforce modals; render inside the sidebar's modal Suspense boundary. */
-export function PerforceSidebarModals(): React.JSX.Element | null {
+/** Mounted beside the workspace sidebar: keeps Perforce copies in sync and shows their modals. */
+export function PerforceSidebarModals(): React.JSX.Element {
+  usePerforceCopySync()
+  return (
+    <Suspense fallback={null}>
+      <PerforceSidebarModal />
+    </Suspense>
+  )
+}
+
+function PerforceSidebarModal(): React.JSX.Element | null {
   const activeModal = useAppStore((s) => s.activeModal)
   switch (activeModal) {
     case 'delete-perforce-copy':
