@@ -221,11 +221,7 @@ describe('reply strip', () => {
       const from = screen.getByTestId('input')
       const row = screen.getByText('m-7')
       const jump = () =>
-        requestNativeChatMessageReveal(
-          from,
-          { messageId: 'm-7', author: 'agent', excerpt: '' },
-          { probe: false }
-        )
+        requestNativeChatMessageReveal(from, { messageId: 'm-7' }, { probe: false })
       jump()
       vi.advanceTimersByTime(1000)
       jump()
@@ -246,7 +242,7 @@ describe('reply strip', () => {
     })
     const view = render(<Chat messages={['m-b']} undrawn={['m-a']} />)
     const from = screen.getByTestId('input')
-    const message = (messageId: string) => ({ messageId, author: 'agent' as const, excerpt: '' })
+    const message = (messageId: string) => ({ messageId })
     requestNativeChatMessageReveal(from, message('m-a'), { probe: false, focus: true })
     requestNativeChatMessageReveal(from, message('m-b'), { probe: false, focus: true })
     expect(document.activeElement).toBe(screen.getByText('m-b'))
