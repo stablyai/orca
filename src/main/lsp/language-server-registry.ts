@@ -7,6 +7,11 @@ const execFileAsync = promisify(execFile)
 export type LanguageServerCommand = {
   command: string
   args: string[]
+  /** Flag that receives a per-workspace index directory owned by Orca, outside the repository. */
+  workspaceDataFlag?: string
+  /** Servers that import a build before answering need longer than the default request timeout. */
+  requestTimeoutMs?: number
+  initializationOptions?: Record<string, unknown>
 }
 
 type LanguageServerDiscoveryResult =
@@ -25,6 +30,27 @@ const FAILED_COMMAND_DISCOVERY_TTL_MS = 1_000
 
 const LANGUAGE_SERVER_CANDIDATES: Record<string, LanguageServerCandidate[]> = {
   kotlin: [{ command: 'kotlin-lsp', args: ['--stdio'], probeArgs: ['--version'] }],
+  // jdtls --version starts the server; --help only prints the launcher usage.
+  java: [
+    {
+      command: 'jdtls',
+      // Read at startup, so it must be a JVM property rather than a workspace setting.
+      args: ['--jvm-arg=-Djava.import.generatesMetadataFilesAtProjectRoot=false'],
+      probeArgs: ['--help'],
+      requiredHelpText: '-data',
+      workspaceDataFlag: '-data',
+      requestTimeoutMs: 60_000,
+      // Keep .project/.classpath/.settings in the -data index and skip builds into target/: navigation needs neither.
+      initializationOptions: {
+        settings: {
+          java: {
+            import: { generatesMetadataFilesAtProjectRoot: false },
+            autobuild: { enabled: false }
+          }
+        }
+      }
+    }
+  ],
   rust: [{ command: 'rust-analyzer', args: [], probeArgs: ['--version'] }],
   c: [{ command: 'clangd', args: [], probeArgs: ['--version'] }],
   cpp: [{ command: 'clangd', args: [], probeArgs: ['--version'] }],
@@ -136,7 +162,13 @@ async function discoverLanguageServerCommand(
         `${candidate.command} is installed but failed capability probing`
       continue
     }
-    const command = { command: commandPath, args: candidate.args }
+    const command: LanguageServerCommand = {
+      command: commandPath,
+      args: candidate.args,
+      workspaceDataFlag: candidate.workspaceDataFlag,
+      requestTimeoutMs: candidate.requestTimeoutMs,
+      initializationOptions: candidate.initializationOptions
+    }
     discoveryCache.set(cacheKey, { expiresAt: Date.now() + COMMAND_DISCOVERY_TTL_MS, command })
     return { ok: true, command }
   }

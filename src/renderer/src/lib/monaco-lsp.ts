@@ -44,7 +44,7 @@ const CHANGE_DEBOUNCE_MS = 250
 const OPEN_RETRY_DELAY_MS = 2_000
 // Why: Monaco already wires its TypeScript worker for JS/TS. Registering a
 // second external provider there duplicates completions and definitions.
-const SUPPORTED_LSP_LANGUAGES = ['rust', 'c', 'cpp', 'go', 'python', 'kotlin']
+const SUPPORTED_LSP_LANGUAGES = ['rust', 'c', 'cpp', 'go', 'python', 'kotlin', 'java']
 
 const entriesByModelUri = new Map<string, LspModelEntry>()
 let providersRegistered = false

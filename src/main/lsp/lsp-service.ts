@@ -11,7 +11,13 @@ import type {
   LspRequestContext,
   LspServerStatus
 } from '../../shared/lsp-types'
-import { resolveLanguageServerCommand } from './language-server-registry'
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import {
+  resolveLanguageServerCommand,
+  type LanguageServerCommand
+} from './language-server-registry'
 import { LspProcessSession, type LspProcessStats } from './lsp-process-session'
 
 type SessionKey = string
@@ -68,6 +74,18 @@ function assertLocalHost(args: { runtimeEnvironmentId?: string; connectionId?: s
   if (reason) {
     throw new Error(reason)
   }
+}
+
+// One index per worktree and language under Orca's data, so a server never writes into the repository.
+function workspaceDataDirFor(
+  server: LanguageServerCommand,
+  args: { worktreePath: string; languageId: string }
+): string | undefined {
+  if (!server.workspaceDataFlag) {
+    return undefined
+  }
+  const rootHash = createHash('sha256').update(args.worktreePath).digest('hex').slice(0, 16)
+  return join(getCanonicalUserDataPath(), 'language-servers', args.languageId, rootHash)
 }
 
 function documentReferenceId(args: { filePath: string; documentId?: string }): string {
@@ -388,6 +406,7 @@ export class LspService {
         rootPath: args.worktreePath,
         languageId: args.languageId,
         server: resolved.command,
+        workspaceDataDir: workspaceDataDirFor(resolved.command, args),
         connectionId: args.connectionId,
         onDiagnostics: (event) => {
           publishDiagnostics({
