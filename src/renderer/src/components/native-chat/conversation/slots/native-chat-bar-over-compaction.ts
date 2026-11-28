@@ -7,9 +7,12 @@ import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 /** How far the compaction row is pulled up toward the bar above it, as NativeChatWorkingStatus's `-mb-2` draws it. */
 export const NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX = 8
 
-function drawsCompaction(slot: NativeChatTranscriptSlot | undefined): boolean {
+/** Whether the slot draws a compaction row first: a slot that opens with its own bar draws that
+ *  bar above the row, unless `ownBar` asks about the slot whose bar that is. */
+function opensOnCompaction(slot: NativeChatTranscriptSlot | undefined, ownBar: boolean): boolean {
   return (
     slot?.kind === 'message' &&
+    (ownBar || slot.status === undefined || slot.statusAbove !== true) &&
     slot.drawsMessage &&
     slot.receipt === undefined &&
     slot.leaving !== 'row' &&
@@ -25,17 +28,18 @@ export function markNativeChatBarsOverCompaction(
   typography?: NativeChatRowTypography
 ): void {
   for (const [index, slot] of slots.entries()) {
-    if (slot.kind !== 'message' || slot.status === undefined) {
+    // A fading bar's wrapper clips its overhang, so it keeps its rule and gap.
+    if (slot.kind !== 'message' || slot.status === undefined || slot.leaving !== undefined) {
       continue
     }
     // Under its row, the bar is followed by the turn's diff and pull request card when it has them.
-    const below =
+    const meets =
       slot.statusAbove === true
-        ? slot
-        : slot.turnDiff === undefined && slot.openedPullRequests === undefined
-          ? slots[index + 1]
-          : undefined
-    if (drawsCompaction(below)) {
+        ? opensOnCompaction(slot, true)
+        : slot.turnDiff === undefined &&
+          slot.openedPullRequests === undefined &&
+          opensOnCompaction(slots[index + 1], false)
+    if (meets) {
       slot.barMeetsCompaction = true
       slot.estimatedHeight -=
         NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX * (typography?.spacingScale ?? 1)

@@ -1,7 +1,8 @@
 import { Minimize2 } from 'lucide-react'
 
 /** A compaction marks where the agent's history was summarized: a centered label between two
- *  short fading rules, so it reads as a quiet break without a line across the transcript. */
+ *  short fading rules, so it reads as a quiet break without a line across the transcript. Each
+ *  rule fades in toward the label, from whichever side the reading direction puts it on. */
 export function NativeChatCompactionRow({ label }: { label: string }): React.JSX.Element {
   return (
     <div
@@ -11,7 +12,7 @@ export function NativeChatCompactionRow({ label }: { label: string }): React.JSX
     >
       <span
         aria-hidden
-        className="h-px w-7 shrink-0 bg-linear-to-r from-transparent to-foreground/25 dark:to-foreground/15"
+        className="h-px w-7 shrink-0 bg-linear-to-r from-transparent to-foreground/25 rtl:bg-linear-to-l dark:to-foreground/15"
       />
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <Minimize2 aria-hidden className="size-3 shrink-0" />
@@ -19,7 +20,7 @@ export function NativeChatCompactionRow({ label }: { label: string }): React.JSX
       </span>
       <span
         aria-hidden
-        className="h-px w-7 shrink-0 bg-linear-to-l from-transparent to-foreground/25 dark:to-foreground/15"
+        className="h-px w-7 shrink-0 bg-linear-to-l from-transparent to-foreground/25 rtl:bg-linear-to-r dark:to-foreground/15"
       />
     </div>
   )
