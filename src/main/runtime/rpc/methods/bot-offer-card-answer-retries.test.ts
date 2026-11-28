@@ -79,8 +79,8 @@ const { host, sends, chat } = vi.hoisted(() => {
   return { host, sends, chat }
 })
 
-vi.mock('../../../google/google-connect', () => ({
-  getGoogleConnect: () => ({
+vi.mock('../../../google/google-connect-slot', () => ({
+  resolveGoogleConnect: async () => ({
     accounts: async () => [
       { email: 'a@example.com' },
       { email: 'b@example.com' },
