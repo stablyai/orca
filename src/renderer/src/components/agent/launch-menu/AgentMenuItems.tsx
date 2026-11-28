@@ -138,9 +138,11 @@ export function ProjectedAgentMenuItems({
   } = model
   const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
   const zeroReady = isAgentMenuZeroReady(model)
+  // Custom rows render below the empty-state message, so the message must not contradict them.
+  const hasCustomRows = !!customLaunchTarget && !!model.customAgents?.length
   return (
     <>
-      {detectionError || (!zeroReady && rows.length === 0) ? (
+      {detectionError || (!zeroReady && rows.length === 0 && !hasCustomRows) ? (
         <DropdownMenuItem variant="launch" disabled>
           <span className="font-normal text-muted-foreground">
             {needsServerUpdate
