@@ -7,7 +7,10 @@ import {
   workspaceKeys
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  CommandOf,
+  LayoutCommand
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type * as Crypto from 'node:crypto'
 import type * as SliceLoad from './pane-admission-slice-load'
@@ -18,7 +21,6 @@ import {
   withdrawPaneFromSession,
   type TerminalPaneAdmission
 } from './terminal-pane-admission'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { addTerminal, fleet, key, leaf } from './pane-admission-slice.test-fixture'
 
 const mode = vi.hoisted(
