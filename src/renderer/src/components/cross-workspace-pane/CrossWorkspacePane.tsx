@@ -48,7 +48,27 @@ export function CrossWorkspacePane({
       : ''
   })
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
-  const [focused, setFocused] = useState(false)
+  const [focusedTarget, setFocusedTarget] = useState<HTMLDivElement | null>(null)
+  const focused = target !== null && focusedTarget === target
+
+  useEffect(() => {
+    if (!target) {
+      return
+    }
+    // Why: the terminal is portaled in from the workbench tree, so React focus handlers here never see it.
+    const onFocusIn = (): void => setFocusedTarget(target)
+    const onFocusOut = (event: FocusEvent): void => {
+      if (!(event.relatedTarget instanceof Node) || !target.contains(event.relatedTarget)) {
+        setFocusedTarget(null)
+      }
+    }
+    target.addEventListener('focusin', onFocusIn)
+    target.addEventListener('focusout', onFocusOut)
+    return () => {
+      target.removeEventListener('focusin', onFocusIn)
+      target.removeEventListener('focusout', onFocusOut)
+    }
+  }, [target])
 
   useLayoutEffect(() => {
     if (!worktreeId || !terminalTabId || !target) {
@@ -131,12 +151,6 @@ export function CrossWorkspacePane({
         )}
         className="flex min-h-0 min-w-0 flex-col bg-background"
         style={{ flex: `${pane.fraction} 1 0%` }}
-        onFocusCapture={() => setFocused(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            setFocused(false)
-          }
-        }}
       >
         <div className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar" />
         <div
