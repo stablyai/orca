@@ -4,7 +4,8 @@ import {
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
   SENSE_VOICE_DICTATION_LANGUAGES,
-  WHISPER_LANGUAGES
+  WHISPER_LANGUAGES,
+  WHISPER_LARGE_V3_LANGUAGES
 } from '../../shared/speech/models/dictation-language'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
@@ -144,7 +145,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     language: 'multilingual',
     ...getGgufSpeechModelDownload('whisper-tiny'),
     ...legacy('whisper-tiny'),
-    dictationLanguages: DICTATION_LANGUAGES,
+    dictationLanguages: WHISPER_LANGUAGES,
     languages: WHISPER_LANGUAGES,
     ...getSpeechModelErrorRates('whisper-tiny'),
     licence: 'Apache-2.0',
@@ -158,8 +159,8 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     provider: 'local',
     language: 'multilingual',
     ...getGgufSpeechModelDownload('whisper-large-v3-turbo'),
-    dictationLanguages: DICTATION_LANGUAGES,
-    languages: [...WHISPER_LANGUAGES, 'yue'],
+    dictationLanguages: WHISPER_LARGE_V3_LANGUAGES,
+    languages: WHISPER_LARGE_V3_LANGUAGES,
     ...getSpeechModelErrorRates('whisper-large-v3-turbo'),
     licence: 'MIT',
     sampleRate: 16000,
