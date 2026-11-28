@@ -1,4 +1,4 @@
-/** Handles expose transport, agent and conversation ID; adapters alone read resumeCursor (encoding lives separately). Resumes extend a chain; forks change its root. Supersede unsaved creations in place; replace lost saved conversations with a following creation so forgotten history remains attributable. */
+/** Handles expose transport, agent and conversation ID; adapters alone read resumeCursor (encoding lives separately). Resumes prove continuity; forks change the root. Supersede unsaved creations in place; replace lost saved conversations with a following creation so forgotten history remains attributable. */
 
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import {
@@ -165,7 +165,45 @@ export function appendAgentSessionProviderHandleLink(
   chain: AgentSessionProviderHandleChain,
   link: AgentSessionProviderHandleLink
 ): AgentSessionProviderHandleLink[] {
-  return appendLink(chain, link, false)
+  const next = compactResumedProviderHandleLinks(appendLink(chain, link, false))
+  if (next.length > MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
+    throw new Error('agent_session_provider_handle_chain_overflow')
+  }
+  return next
+}
+
+/** Keep the endpoints of each run of equivalent resume proofs, including the current lease proof. */
+function compactResumedProviderHandleLinks(
+  chain: AgentSessionProviderHandleLink[]
+): AgentSessionProviderHandleLink[] {
+  return chain.filter((link, index) => {
+    const previous = chain[index - 1]
+    const next = chain[index + 1]
+    return !(
+      isPlainResumeProof(previous) &&
+      isPlainResumeProof(link) &&
+      isPlainResumeProof(next) &&
+      agentSessionProviderHandlesEqual(previous.handle, link.handle) &&
+      agentSessionProviderHandlesEqual(link.handle, next.handle)
+    )
+  })
+}
+
+function isPlainResumeProof(
+  link: AgentSessionProviderHandleLink | undefined
+): link is AgentSessionProviderHandleLink {
+  return (
+    link?.origin === 'resumed' &&
+    // Preserve links carrying data from a newer build.
+    Object.keys(link).every(
+      (key) =>
+        key === 'origin' ||
+        key === 'handle' ||
+        key === 'linkId' ||
+        key === 'mintedAtFence' ||
+        key === 'observedAt'
+    )
+  )
 }
 
 /** `supersededHead`: the replacement already took the place of a creation no longer in `chain`. */
@@ -239,10 +277,6 @@ function appendNewLink(
   if (findAgentSessionProviderHandleLink(chain, link.linkId)) {
     // Why: the lease names its exact proof by link id; reuse would make that reference ambiguous.
     throw new Error('agent_session_provider_handle_invalid')
-  }
-  if (chain.length >= MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
-    // Refuse at the cap and let the caller roll the journal epoch; dropping links would erase fork provenance.
-    throw new Error('agent_session_provider_handle_chain_overflow')
   }
   return [...chain, link]
 }

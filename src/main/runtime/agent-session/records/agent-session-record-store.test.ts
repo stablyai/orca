@@ -9,6 +9,10 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
   closeTestAgentSessionRecordStores,
@@ -18,6 +22,7 @@ import {
 } from './agent-session-record-store-test-harness'
 import {
   readPersistedTestAgentSessionStore,
+  seedTestAgentSessionRecordStore,
   withTestAgentSessionDatabase
 } from './agent-session-record-store-persistence.test-fixture'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
@@ -193,6 +198,93 @@ describe('acquisition path', () => {
         now: NOW
       })
     ).rejects.toThrow('agent_session_provider_handle_stale_fence')
+  })
+
+  it('persists new Codex resume proofs when a legacy record is full', async () => {
+    const sessionId = 'session-alpha'
+    const accountHome = { variable: 'CODEX_HOME', path: '/home/dev/.codex' } as const
+    const original = codexProviderHandle('thread-original')
+    const fork = codexProviderHandle('thread-fork')
+    const providerHandleChain = Array.from({ length: 256 }, (_, index) => {
+      const fence = index + 1
+      return handleLink({
+        linkId: `proof-${fence}`,
+        handle: fence < 5 ? original : fork,
+        origin: fence === 1 ? 'created' : fence === 5 ? 'forked' : 'resumed',
+        mintedAtFence: fence,
+        observedAt: NOW + fence,
+        ...(fence === 5 ? { forkedFromKey: 'codex:"thread-original"' } : {})
+      })
+    })
+    await seedTestAgentSessionRecordStore(directory, {
+      records: [
+        {
+          ...agentSessionRecordFixture(
+            agentSessionLeaseFixture({
+              sessionId,
+              runtimeFence: 256,
+              provenHandleLinkId: 'proof-256'
+            })
+          ),
+          provider: 'codex',
+          accountHome,
+          providerHandleChain
+        }
+      ]
+    })
+    const store = await open()
+    expect(store.getRecord(sessionId)?.providerHandleChain).toEqual(providerHandleChain)
+    await store.reconcileOnRestart({
+      probe: async () => ({ outcome: 'pid-absent' }),
+      now: NOW + 300
+    })
+
+    for (const fence of [258, 259]) {
+      const now = NOW + 500 + fence * 10
+      await store.reserveOwner(
+        reserveRequest({
+          provider: 'codex',
+          accountHome,
+          expectedFence: fence - 1,
+          probe: { outcome: 'pid-absent' },
+          now
+        })
+      )
+      await store.commitProcessIdentity({ sessionId, fence, process: processIdentity(), now })
+      await store.proveOwner({ sessionId, fence, now })
+      await store.updateRecord(sessionId, {
+        kind: 'provider-handle',
+        args: {
+          fence,
+          link: handleLink({
+            linkId: `proof-${fence}`,
+            handle: fork,
+            origin: 'resumed',
+            mintedAtFence: fence,
+            observedAt: now
+          }),
+          now
+        },
+        launched: null
+      })
+    }
+
+    await closeTestAgentSessionDatabase(directory)
+    const recovered = (await open()).getRecord(sessionId)
+    expect(recovered?.providerHandleChain.slice(0, -1)).toEqual([
+      providerHandleChain[0],
+      providerHandleChain[1],
+      providerHandleChain[3],
+      providerHandleChain[4],
+      providerHandleChain[5]
+    ])
+    expect(recovered?.providerHandleChain.at(-1)).toMatchObject({
+      linkId: 'proof-259',
+      handle: fork,
+      origin: 'resumed',
+      mintedAtFence: 259
+    })
+    expect(recovered?.lease).toMatchObject({ runtimeFence: 259, provenHandleLinkId: 'proof-259' })
   })
 
   it.each([
