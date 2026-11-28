@@ -38,6 +38,7 @@ import {
 import { acpChildKeptLaunchOutgrown, acpChildRelayOpenWork } from './acp-child-relay-open-work'
 import * as childState from './children/acp-structured-child'
 import { AcpStructuredChildren } from './children/acp-structured-child-lifecycle'
+import { acpConfirmIdle } from './acp-confirm-idle'
 import { AcpConversationCopies } from '../conversation-copy/acp-conversation-copies'
 import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
@@ -286,13 +287,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
-  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
-    // OMP cannot prove that a finished parent has no background work or pending results.
-    return session?.spec.agent === 'omp' && !session.connection.exited
-      ? Promise.resolve('unknown')
-      : undefined
-  }
+  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
+    acpConfirmIdle(this.children, sessionId)
 
   relayOpenWork = (id: string) => acpChildRelayOpenWork(this.children.sessions.get(id))
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
