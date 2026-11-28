@@ -18,7 +18,8 @@ const supported = new Set([
   'historyIsolationEnabled',
   'startupIngress',
   'shellOverride',
-  'spawnIntent'
+  'spawnIntent',
+  'commandDelivery'
 ])
 
 export function validateRexFreshLaunch(opts: PtySpawnOptions): void {
@@ -33,6 +34,9 @@ export function validateRexFreshLaunch(opts: PtySpawnOptions): void {
     (opts.spawnIntent && opts.spawnIntent !== 'interactive')
   ) {
     throw new Error('Rex launch requires unsupported launcher attributes or restore semantics')
+  }
+  if (opts.commandDelivery !== undefined && opts.commandDelivery !== 'provider') {
+    throw new Error('Unsupported Rex command delivery')
   }
   if (opts.isNewSession === false) {
     throw new Error('Rex fresh spawn requires a new interactive shell')

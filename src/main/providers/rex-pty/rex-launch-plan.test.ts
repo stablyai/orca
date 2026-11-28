@@ -15,6 +15,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       vi.stubEnv('OSC7577_TOKEN', 'old-capability')
       vi.stubEnv('REX_TEST_CAPABILITY', 'old-server')
       vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('UID', '123')
       vi.stubEnv('ORCA_HISTFILE', '/old-history')
       vi.stubEnv('REX_TEST_DELETE', undefined)
       vi.stubEnv('TEST_DELETE', 'inherited')
@@ -41,6 +42,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         'ORCA_TAB_ID',
         'OSC7577_TOKEN',
         'REX_TEST_CAPABILITY',
+        'UID',
         'NODE_ENV',
         'ORCA_HISTFILE',
         'TEST_DELETE'

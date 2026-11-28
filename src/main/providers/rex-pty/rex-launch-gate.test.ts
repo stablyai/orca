@@ -9,6 +9,10 @@ describe('Rex private launch gate', () => {
   it('rejects shell injection via environment names, protected capabilities and NULs', () => {
     expect(() => encodeRexLaunch(['/bin/sh'], { 'BAD;NAME': 'x' })).toThrow()
     expect(() => encodeRexLaunch(['/bin/sh'], { OSC7577_TOKEN: 'x' })).toThrow()
+    for (const key of ['UID', 'EUID', 'PPID', 'BASH_VERSINFO']) {
+      expect(() => encodeRexLaunch(['/bin/sh'], { [key]: '123' })).toThrow()
+      expect(() => encodeRexLaunch(['/bin/sh'], {}, [key])).toThrow()
+    }
     expect(() => encodeRexLaunch(['/bin/sh'], {}, ['REX_BLOCK'])).toThrow()
     expect(() => encodeRexLaunch(['/bin/sh', 'a\0b'])).toThrow()
     expect(() => encodeRexLaunch(['/bin/sh'], { TEST: 'x'.repeat(300000) })).toThrow()
@@ -83,8 +87,8 @@ describe('Rex private launch gate', () => {
           child.once('error', reject)
           child.once('close', resolve)
         })
-        await gate.release()
-        expect(await exited).toBe(0)
+        const [, code] = await Promise.all([gate.release(), exited])
+        expect(code).toBe(0)
         expect(Buffer.concat(chunks).toString()).toBe(`${value}\0${value}\0\0\0capability-fixture`)
         expect(payload.every((byte) => byte === 0)).toBe(true)
         await expect(lstat(gate.directory)).rejects.toThrow()

@@ -70,6 +70,13 @@ async function handshake(path: string, token?: string, signal?: AbortSignal): Pr
   )
 }
 
+/** This guard failed before handing any bytes to the wire. */
+export class RexRpcGuardRefusal extends Error {
+  constructor() {
+    super('Rex RPC refused before handoff')
+  }
+}
+
 export class RexControl {
   private id = 0
   private requests = new Map<
@@ -165,12 +172,18 @@ export class RexControl {
     }
   }
 
-  call<T>(method: string, payload: unknown, decode: (value: unknown) => T): Promise<T>
+  call<T>(
+    method: string,
+    payload: unknown,
+    decode: (value: unknown) => T,
+    current?: () => boolean
+  ): Promise<T>
   call(method: string, payload: unknown): Promise<unknown>
   async call(
     method: string,
     payload: unknown,
-    decode?: (value: unknown) => unknown
+    decode?: (value: unknown) => unknown,
+    current?: () => boolean
   ): Promise<unknown> {
     if (this.recovery) {
       await this.recovery
@@ -198,6 +211,9 @@ export class RexControl {
       }, TIMEOUT)
       this.requests.set(id, { method, resolve, reject, timer, release })
       try {
+        if (current && !current()) {
+          throw new RexRpcGuardRefusal()
+        }
         this.connection.wire.send(message)
       } catch (error) {
         clearTimeout(timer)

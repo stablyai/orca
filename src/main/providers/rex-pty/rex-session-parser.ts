@@ -33,11 +33,15 @@ export function createRexSessionParser(
       ) {
         session.exitCode = event.exit_code
         for (const callback of exitCallbacks) {
-          callback({
-            id: session.id,
-            code: event.exit_code,
-            incarnationId: session.record.incarnationId
-          })
+          try {
+            callback({
+              id: session.id,
+              code: event.exit_code,
+              incarnationId: session.record.incarnationId
+            })
+          } catch {
+            console.warn('[rex] Exit subscriber failed')
+          }
         }
         onNaturalExit()
       }

@@ -35,7 +35,12 @@ export abstract class RexAttachmentState {
   }
   protected notifyWriteUnavailable(id: string): void {
     for (const callback of this.unavailableCallbacks) {
-      callback({ id })
+      try {
+        callback({ id })
+      } catch {
+        // A subscriber cannot prevent other consumers from seeing loss.
+        console.warn('[rex] Write-unavailable subscriber failed')
+      }
     }
   }
 
@@ -50,7 +55,9 @@ export abstract class RexAttachmentState {
     this.pendingRestore.delete(id)
     session.data.close()
     try {
-      await session.control.call('session.detach', { session_id: session.sessionId })
+      if (!session.control.isClosed) {
+        await session.control.call('session.detach', { session_id: session.sessionId })
+      }
     } finally {
       session.control.close()
       this.sessions.delete(id)
@@ -63,7 +70,12 @@ export abstract class RexAttachmentState {
       return
     }
     checkRexSize(cols, rows)
-    void rexTerm(session, 'resize', { columns: cols, rows }).catch(() => this.markLost(session))
+    const stream = session.data
+    void rexTerm(session, 'resize', { columns: cols, rows }).catch(() => {
+      if (session.data === stream && !this.restoring.has(id)) {
+        this.markLost(session)
+      }
+    })
   }
 
   protected canInteract(session: RexFreshSession | undefined): session is RexFreshSession {

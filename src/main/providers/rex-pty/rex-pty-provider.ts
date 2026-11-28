@@ -159,15 +159,26 @@ export class RexPtyProvider extends RexReclaimingPtyProvider implements IPtyProv
     ) {
       return false
     }
+    const stream = session.data
+    const sameAttachment = () =>
+      this.sessions.get(id) === session && session.data === stream && !this.restoring.has(id)
     this.queuedWrites.set(id, queued + size)
     void this.writeWithSettlement(id, data)
       .then(
         (result) => {
-          if (result.outcome !== 'accepted') {
-            this.markLost(session)
+          if (sameAttachment() && result.outcome !== 'accepted') {
+            if (result.outcome === 'unverifiable' && result.bytesHandedToTransport) {
+              this.markLost(session)
+            } else if (!session.lost && !session.closing) {
+              this.notifyWriteUnavailable(id)
+            }
           }
         },
-        () => this.markLost(session)
+        () => {
+          if (sameAttachment()) {
+            this.markLost(session)
+          }
+        }
       )
       .finally(() => {
         const remaining = (this.queuedWrites.get(id) ?? size) - size

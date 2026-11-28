@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
-import { RexControl } from './rex-control'
+import { RexControl, RexRpcGuardRefusal } from './rex-control'
 import {
   rexControlReceiveBudget,
   rexControlWireBudget,
@@ -75,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
     }
   })
 
-  it.each(['valid', 'wrong-client', 'not-resumed', 'close'] as const)(
+  it.each(['valid', 'wrong-client', 'not-resumed', 'close', 'guard'] as const)(
     'reconciles control identity without replaying pending RPCs: %s',
     async (mode) => {
       const dir = await mkdtemp(join(tmpdir(), 'rex-control-resume-'))
@@ -102,7 +102,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
             } else {
               expect(message.reconnect_token).toBe('fixture-token')
               resumePeer = socket
-              if (mode !== 'close') {
+              if (mode !== 'close' && mode !== 'guard') {
                 socket.send(
                   welcome(
                     mode === 'wrong-client' ? 'different-client' : 'fixture-client',
@@ -144,6 +144,19 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
             { timeout: 1000 }
           )
           await checked
+        } else if (mode === 'guard') {
+          let current = true
+          const pending = control.call(
+            'stale-write',
+            {},
+            (v) => v,
+            () => current
+          )
+          const checked = expect(pending).rejects.toBeInstanceOf(RexRpcGuardRefusal)
+          current = false
+          resumePeer!.send(welcome('fixture-client', true))
+          await checked
+          await expect(control.call('after', {})).resolves.toBe('ok')
         } else if (mode === 'valid') {
           await expect(control.call('after', {})).resolves.toBe('ok')
         } else {
@@ -151,7 +164,9 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
           await expect(control.call('after', {})).rejects.toThrow('Rex control closed')
         }
         expect(connections).toBe(2)
-        expect(requests).toEqual(mode === 'valid' ? ['lost', 'after'] : ['lost'])
+        expect(requests).toEqual(
+          mode === 'valid' || mode === 'guard' ? ['lost', 'after'] : ['lost']
+        )
       } finally {
         control?.close()
         for (const socket of wss.clients) {

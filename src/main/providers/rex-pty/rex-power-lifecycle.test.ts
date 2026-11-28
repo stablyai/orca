@@ -92,6 +92,28 @@ describe('Rex OS power lifecycle', () => {
     await pending
     expect(lost).not.toHaveBeenCalled()
   })
+  it('continues wake batches despite a throwing loss subscriber', async () => {
+    const power = new RexPowerLifecycle()
+    const keys = Array.from({ length: 9 }, (_, i) => ({ id: String(i) }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      keys.forEach((key, i) =>
+        power.register(
+          key,
+          async () => (i === 0 ? 'control-lost' : 'healthy'),
+          () => {
+            throw new Error('fixture')
+          }
+        )
+      )
+      power.suspend()
+      await power.resume()
+      expect(keys.every((key) => !power.isHeld(key))).toBe(true)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
   it('limits concurrent checks to eight', async () => {
     const power = new RexPowerLifecycle()
     let active = 0

@@ -48,18 +48,22 @@ export function rexTerm<T>(
   session: RexFreshSession,
   method: string,
   args: unknown,
-  decode: (value: unknown) => T
+  decode: (value: unknown) => T,
+  current?: () => boolean
 ): Promise<T>
 export function rexTerm(session: RexFreshSession, method: string, args?: unknown): Promise<unknown>
 export function rexTerm(
   session: RexFreshSession,
   method: string,
   args: unknown = {},
-  decode?: (value: unknown) => unknown
+  decode?: (value: unknown) => unknown,
+  current?: () => boolean
 ): Promise<unknown> {
   const payload = { session_id: session.sessionId, block_id: session.blockId, args }
   const name = `com.superlogical.terminal.${method}`
-  return decode ? session.control.call(name, payload, decode) : session.control.call(name, payload)
+  return decode
+    ? session.control.call(name, payload, decode, current)
+    : session.control.call(name, payload)
 }
 
 export async function prepareRexFreshSession(

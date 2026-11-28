@@ -68,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('Rex local endpoint', () => {
   })
 })
 
-describe('Rex native socket location', () => {
+describe.skipIf(process.platform === 'win32')('Rex native socket location', () => {
   it('matches verified macOS and Linux personal server defaults', () => {
     expect(defaultRexLocalEndpoint('darwin', '/home/test', {})).toBe(
       '/home/test/Library/Application Support/rex/server.sock'

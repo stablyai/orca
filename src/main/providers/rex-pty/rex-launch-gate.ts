@@ -25,7 +25,9 @@ export function isRexLaunchEnvName(name: string): boolean {
   // Do not replace server-issued capabilities or the shell's tracing controls.
   return (
     ENV_NAME.test(name) &&
-    !/^(?:REX_|OSC7577_TOKEN$|BASHOPTS$|SHELLOPTS$|BASH_XTRACEFD$|PS4$)/.test(name)
+    !/^(?:REX_|OSC7577_TOKEN$|BASHOPTS$|SHELLOPTS$|BASH_XTRACEFD$|PS4$|UID$|EUID$|PPID$|BASH_VERSINFO$)/.test(
+      name
+    )
   )
 }
 

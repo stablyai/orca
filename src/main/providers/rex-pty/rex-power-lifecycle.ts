@@ -73,7 +73,11 @@ export class RexPowerLifecycle {
             }
             entry.held = false
             if (verdict !== 'healthy') {
-              entry.lost(verdict === 'data-lost')
+              try {
+                entry.lost(verdict === 'data-lost')
+              } catch {
+                console.warn('[rex] Wake loss subscriber failed')
+              }
             }
           })
         )

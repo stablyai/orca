@@ -6,6 +6,7 @@ import {
 } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { rexTerm, type RexFreshSession } from './rex-fresh-session'
 import { rexTerminalSize, rexWriteResult } from './rex-rpc-schema'
+import { RexRpcGuardRefusal } from './rex-control'
 import { RexMemoryBudget } from './rex-memory-budget'
 
 type WriteOwner = { id: string }
@@ -89,13 +90,16 @@ export async function dispatchRexWrite(
     if (!current()) {
       return writeRefused('transport_rejected_before_handoff')
     }
-    const reply = await rexTerm(session, 'write', { data }, rexWriteResult.parse)
+    const reply = await rexTerm(session, 'write', { data }, rexWriteResult.parse, current)
     if (reply.bytes_written !== Buffer.byteLength(data)) {
       lost()
       return writeUnverifiable('partial_write', true)
     }
     return WRITE_ACCEPTED
-  } catch {
+  } catch (error) {
+    if (error instanceof RexRpcGuardRefusal) {
+      return writeRefused('transport_rejected_before_handoff')
+    }
     lost()
     return writeUnverifiable('transport_settlement_lost', true)
   }

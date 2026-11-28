@@ -219,7 +219,16 @@ export class RexFreshPtyProvider extends RexAttachmentState {
       this.canInteract(session) &&
       session.exitCode === undefined
     return this.writes.submit(session, bytes, current, () =>
-      dispatchRexWrite(session, data, () => this.markLost(session), current)
+      dispatchRexWrite(
+        session,
+        data,
+        () => {
+          if (session.data === stream && !this.restoring.has(id)) {
+            this.markLost(session)
+          }
+        },
+        current
+      )
     )
   }
 

@@ -28,7 +28,7 @@ describe('Rex verified decoder', () => {
         await symlink(path, alias)
         await expect(
           createRexSnapshotDecoder(alias, join(dir, 'worker.js')).validateArtifact!()
-        ).rejects.toThrow()
+        ).rejects.toMatchObject({ code: 'ELOOP' })
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
