@@ -18,4 +18,3 @@ src/shared/workspace-layout/persistence/workspace-layout-legacy-persistence.test
 src/shared/workspace-layout/terminal-topology/terminal-owner-invariants.test.ts
 src/shared/workspace-layout/workspace-layout-command-model.test.ts
 src/shared/workspace-layout/workspace-layout-round-trip.test.ts
-||||||| 66222add9f8
