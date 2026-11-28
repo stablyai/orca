@@ -19,6 +19,7 @@ import {
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
+import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
@@ -144,6 +145,17 @@ export async function startInAdmittedPane<T>(
   }
 }
 
+/** A tab main recorded closed; a split whose parent pane left; a create into a held tab naming a pane it lacks. */
+function admissionRefusal(code: LayoutRefusalCode, split: boolean): string {
+  if (code === 'tab_closed') {
+    return 'tab_not_found'
+  }
+  if (split) {
+    return 'terminal_split_source_not_found'
+  }
+  return code === 'pane_not_found' || code === 'pane_in_other_tab' ? TERMINAL_PANE_CLOSED : code
+}
+
 /** Publish pane/tab/group before spawn and mark starting early so views cannot race their own spawn.
  * Withdraw new panes on failure or attachment elsewhere, unless failure retention applies. */
 export async function spawnInAdmittedPane(
@@ -179,10 +191,7 @@ export async function spawnInAdmittedPane(
     admitted: TerminalPaneAdmissionOutcome | undefined
   ): Promise<Awaited<ReturnType<Spawn>>> => {
     if (admitted !== undefined && admitted !== 'admitted' && admitted !== 'exists') {
-      // A tab main recorded closed, or a split whose parent pane left the layout.
-      throw new Error(
-        admitted === 'tab_closed' ? 'tab_not_found' : 'terminal_split_source_not_found'
-      )
+      throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
     }
     admittedAs = admitted
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
