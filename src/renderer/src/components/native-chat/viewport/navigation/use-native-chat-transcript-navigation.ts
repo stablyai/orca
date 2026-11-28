@@ -6,7 +6,7 @@ import {
 } from '@/lib/agent-session/open/bot-link-item-target'
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -19,24 +19,24 @@ import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
-import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatSlotIndexOf,
+  nativeChatSlotKeyAt
+} from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
-import {
-  useNativeChatMessageRevealAnswer,
-  type NativeChatRevealMessage
-} from '../../composer/reply/native-chat-reply-context'
-import { nativeChatReplyRevealId } from '../../composer/reply/native-chat-reply-original'
+import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
+import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
 
 type NavigationRequest =
   | { kind: 'diff'; target: NativeChatDiffReveal }
-  | { kind: 'rail'; messageId: string; requestId: number; fromLink?: true }
+  | { kind: 'rail'; messageId: string; requestId: number; fromLink?: true; offset?: number }
 
 export type NativeChatNavigationRequest = {
   revealedDiff: NativeChatDiffReveal | null
-  railJump: { messageId: string; requestId: number; fromLink?: true } | null
+  railJump: { messageId: string; requestId: number; fromLink?: true; offset?: number } | null
   /** The one slot the window keeps mounted until the request lands. */
   revealIndex: number
   issue: (request: NavigationRequest | null) => void
@@ -44,6 +44,20 @@ export type NativeChatNavigationRequest = {
 }
 
 /** Read before the window mounts rows, so the request's slot stays drawn. */
+/** A waiting message's drawn row: those rows sit after the window, unindexed. */
+function waitingRowOf(
+  container: HTMLElement | null,
+  waitingSlots: readonly NativeChatTranscriptSlot[],
+  messageId: string
+): HTMLElement | null {
+  const index = waitingSlots.findIndex(
+    (_, at) => nativeChatSlotKeyAt(waitingSlots, at) === messageId
+  )
+  return index === -1
+    ? null
+    : (container?.querySelector<HTMLElement>(`[data-native-chat-waiting-index="${index}"]`) ?? null)
+}
+
 export function useNativeChatNavigationRequest(
   slots: readonly NativeChatTranscriptSlot[]
 ): NativeChatNavigationRequest {
@@ -69,12 +83,14 @@ export function useNativeChatNavigation({
   request,
   rail,
   slots,
+  waitingSlots,
   conversation,
   subagentRows,
   roster,
   journalItems,
   subagentId,
   sessionKey,
+  transcriptKey,
   sessionId,
   ready = true,
   isVisible,
@@ -84,11 +100,14 @@ export function useNativeChatNavigation({
   scrollRef,
   scrollMessageToTop,
   readerLeavesEnd,
+  readerAtEnd,
   scrollToBottom
 }: {
   request: NativeChatNavigationRequest
   rail: { items: readonly NativeChatRailItem[]; onActivate: (id: string) => void }
   slots: readonly NativeChatTranscriptSlot[]
+  /** Rows held behind the running turn, drawn after the window. */
+  waitingSlots: readonly NativeChatTranscriptSlot[]
   conversation: readonly NativeChatMessage[]
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
   roster: StructuredAgentSubagentRoster | undefined
@@ -96,6 +115,8 @@ export function useNativeChatNavigation({
   /** A subagent's view, which pages older history until the agent's spawn is loaded. */
   subagentId: string | null
   sessionKey: string
+  /** This transcript within its chat tab: session, subagent and conversation. */
+  transcriptKey: string
   sessionId?: string | null
   ready?: boolean
   isVisible: boolean
@@ -104,8 +125,9 @@ export function useNativeChatNavigation({
   holdHistory: () => void
   releaseHistory: () => void
   scrollRef: React.RefObject<HTMLDivElement | null>
-  scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge) => void
+  scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   readerLeavesEnd: () => void
+  readerAtEnd: () => boolean
   scrollToBottom: () => void
 }) {
   const { issue, nextRequestId } = request
@@ -126,11 +148,34 @@ export function useNativeChatNavigation({
           return 'landed'
         }
         const index = nativeChatSlotIndexOf(slots, target.id)
+        const waiting =
+          index < 0 && target.offset !== undefined
+            ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
+            : null
+        if (waiting) {
+          readerLeavesEnd()
+          scrollMessageToTop(waiting, 'start', target.offset)
+          return 'landed'
+        }
+        // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
+        if (
+          index < 0 &&
+          target.offset !== undefined &&
+          conversation.some((message) => message.id === target.id)
+        ) {
+          return 'stop'
+        }
         if (index < 0) {
           holdHistory()
           return 'page'
         }
-        issue({ kind: 'rail', messageId: target.id, requestId: nextRequestId(), fromLink: true })
+        issue({
+          kind: 'rail',
+          messageId: target.id,
+          requestId: nextRequestId(),
+          fromLink: true,
+          offset: target.offset
+        })
         return 'landed'
       }
       if (target.kind === 'rail') {
@@ -175,11 +220,38 @@ export function useNativeChatNavigation({
     },
     [beginNavigation, issue, nextRequestId, readerLeavesEnd]
   )
+  const restoring = useNativeChatReadingPosition({
+    positionKey: transcriptKey,
+    isVisible,
+    ready,
+    scrollRef,
+    readerAtEnd,
+    messageIdAt: (index) => nativeChatSlotKeyAt(slots, index),
+    waitingMessageIdAt: (index) => nativeChatSlotKeyAt(waitingSlots, index),
+    jumpTo: ({ messageId, offset }, settled, budget) =>
+      startHistoryJump({ kind: 'item', id: messageId, offset, budget }, (result) => {
+        if (result === 'missing' || result === 'failed') {
+          releaseHistory()
+          if (subagentId === null) {
+            scrollToBottom()
+          } else {
+            startHistoryJump({ kind: 'subagent', agentId: subagentId })
+          }
+        }
+        settled(result)
+      }),
+    onGiveUp: () => {
+      if (subagentId !== null) {
+        startHistoryJump({ kind: 'subagent', agentId: subagentId })
+      }
+    }
+  })
   useEffect(() => {
-    if (subagentId !== null && isVisible) {
+    // A returning reader's own row lies past the subagent's spawn, so its restore pages far enough.
+    if (subagentId !== null && isVisible && !restoring()) {
       startHistoryJump({ kind: 'subagent', agentId: subagentId })
     }
-  }, [isVisible, startHistoryJump, subagentId])
+  }, [isVisible, restoring, startHistoryJump, subagentId])
   const linkTarget = useBotLinkItemTarget((state) => state.target)
   useEffect(() => {
     if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
@@ -195,7 +267,7 @@ export function useNativeChatNavigation({
           return
         }
         consumeBotLinkItem(linkTarget)
-        if (result === 'missing') {
+        if (result === 'missing' || result === 'failed') {
           releaseHistory()
           scrollToBottom()
           toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
@@ -216,33 +288,15 @@ export function useNativeChatNavigation({
     beginNavigation()
     scrollToBottom()
   }, [beginNavigation, scrollToBottom])
-  // Any loaded message, not only a rail prompt: the window keeps its slot drawn until the jump lands.
-  // A known id that isn't loaded is unavailable; only a reply restored from sent text matches by words.
-  const revealMessage = useCallback(
-    (message: NativeChatRevealMessage, probe: boolean): string | null => {
-      const found = nativeChatReplyRevealId(
-        message,
-        (messageId) => nativeChatSlotIndexOf(slots, messageId) >= 0,
-        () => slots.flatMap((slot) => (slot.kind === 'message' ? [slot.message] : []))
-      )
-      if (!found) {
-        return null
-      }
-      if (!probe) {
-        beginNavigation()
-        readerLeavesEnd()
-        issue({ kind: 'rail', messageId: found, requestId: nextRequestId() })
-      }
-      return found
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      beginNavigation()
+      readerLeavesEnd()
+      issue({ kind: 'rail', messageId, requestId: nextRequestId() })
     },
-    [beginNavigation, issue, nextRequestId, readerLeavesEnd, slots]
+    [beginNavigation, issue, nextRequestId, readerLeavesEnd]
   )
-  // Answers a composer's "show the original"; a subagent's view holds no conversation messages.
-  useNativeChatMessageRevealAnswer(scrollRef, subagentId === null ? revealMessage : null)
-  // Marks a subagent's view, whose rows offer no Reply; every render, as the scroller can mount late.
-  useLayoutEffect(() => {
-    scrollRef.current?.toggleAttribute('data-native-chat-subagent-view', subagentId !== null)
-  })
+  useNativeChatMessageReveal({ slots, scrollRef, subagentId, jumpToMessage })
   useNativeChatRailJumpLanding({
     railJump: request.railJump,
     slots,
@@ -257,7 +311,6 @@ export function useNativeChatNavigation({
     selectRailItem,
     revealDiff,
     jumpToLatest,
-    revealMessage,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null
   }
 }

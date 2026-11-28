@@ -18,7 +18,7 @@ export function QueuedMessageFullText({
   quote: NativeChatReplyQuote | null
 }): React.JSX.Element {
   return (
-    <div id={id} className="scrollbar-sleek mt-1 max-h-60 overflow-y-auto pl-5.5">
+    <div id={id} className="scrollbar-sleek mt-1 max-h-60 overflow-y-auto">
       {text ? (
         <p
           className="whitespace-pre-wrap break-words text-sm text-foreground"
