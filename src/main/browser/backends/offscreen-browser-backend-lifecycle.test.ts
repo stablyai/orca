@@ -48,6 +48,9 @@ class MockWebContents extends EventEmitter {
 
   stopPainting(): void {}
   setFrameRate(): void {}
+  getFrameRate(): number {
+    return 60
+  }
   isDestroyed(): boolean {
     return this.destroyed
   }
