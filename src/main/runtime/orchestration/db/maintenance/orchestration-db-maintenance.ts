@@ -28,7 +28,10 @@ export class OrchestrationDbMaintenance {
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly compaction?: OrchestrationDbCompaction
+    private readonly compaction?: Pick<
+      OrchestrationDbCompaction,
+      'defersPrune' | 'hasCopy' | 'stop' | 'tick'
+    >
   ) {}
 
   start(): void {
