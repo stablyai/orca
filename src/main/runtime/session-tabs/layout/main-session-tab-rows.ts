@@ -1,3 +1,4 @@
+// COMPAT(layout-owner): merges window rows over main's session.tabs rows; remove after the window-owned path is deleted.
 import {
   normalizeMobileSessionTabSelection,
   resolveMobileSessionActiveTab
