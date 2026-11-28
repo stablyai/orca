@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Consenti a Orca di usare la fotocamera per leggere i codici QR.",
+    "NSLocalNetworkUsageDescription": "Orca si collega all'app desktop tramite la tua rete locale.",
+    "NSMicrophoneUsageDescription": "Consenti a Orca di usare il microfono per la dettatura vocale, trascritta su questo telefono o sul computer associato.",
+    "NSPhotoLibraryAddUsageDescription": "Consenti a Orca di salvare in Foto le immagini delle tue sessioni.",
+    "NSPhotoLibraryUsageDescription": "Consenti a Orca di allegare foto della tua libreria a una sessione di terminale sul desktop associato."
+  }
+}
