@@ -1,4 +1,5 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -18,7 +19,7 @@ import type {
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 
 /** The page an initialization is for, by identity alone: which list hears is read from the
- *  registry's record (`TabListRef`), which an adoption has not published yet. */
+ *  registry's record (`ClientPageList`), which an adoption has not published yet. */
 export type InitializingPage = Pick<
   RuntimeBrowserClientPage,
   'browserPageId' | 'workspaceId' | 'browserProfileId' | 'placement'
@@ -37,7 +38,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
   closeTimeoutMs?: number
   claim?(): void
   resolveExecutionHostKey(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyPageList(page: TabListRef): void
+  notifyPageList(page: ClientPageList): void
   releaseUnrecoverablePage?(page: InitializingPage): void
   settled?(outcome: InitializationOutcome): void
   signal?: AbortSignal
@@ -79,7 +80,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
     creationTimeoutMs: input.creationTimeoutMs,
     isCurrent,
     resolveExecutionHostKey: async () => {
-      const resolved = await input.resolveExecutionHostKey(page.workspaceId)
+      const resolved = await input.resolveExecutionHostKey(toWireWorkspaceId(page.workspaceId))
       if (resolved.status === 'resolved') {
         return resolved.executionHostKey
       }

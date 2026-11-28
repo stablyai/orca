@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
     if (
       options.onlyRuntimeOwnedTerminals === true &&
       !this.offscreenBrowserBackend &&
-      getRuntimeBrowserPageRegistry(this).pagesOfList(worktreeId ?? '').length === 0 &&
+      (worktreeId ? getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length : 0) === 0 &&
       options.runtimeOwnedTerminalCandidateKnown !== true &&
       !(worktreeId
         ? this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(

@@ -90,7 +90,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
       }
     })
     const publishedClientTabs = buildRuntimeClientBrowserTabs(
-      getRuntimeBrowserPageRegistry(this).pagesOfList(worktreeId),
+      getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId),
       getBrowserHostLeaseRegistry(this)
     )
     return [...publishedServerTabs, ...publishedClientTabs]

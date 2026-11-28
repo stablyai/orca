@@ -92,6 +92,8 @@ export type HostWindowCaller = {
    *  is stamped with (`holder`). */
   teammate?: TabTeammate
   terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
+  /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
+  inOwnList?: boolean
 }
 
 // Each field on its own: a method whose key of the same name has another shape (agent.launch's
@@ -104,6 +106,7 @@ const HostWindowParams = lazyZodSchema(() =>
     focus: z.boolean().optional().catch(undefined),
     page: z.string().optional().catch(undefined),
     terminal: z.string().optional().catch(undefined),
+    worktree: z.string().optional().catch(undefined),
     placement: z.looseObject({ kind: z.string() }).optional().catch(undefined)
   })
 )
@@ -128,8 +131,11 @@ export const HOST_WINDOW_CONDITIONS: Record<
   callerNavigation: (params) => params.navigation === 'caller',
   clientPlacement: (params) => params.placement?.kind === 'client',
   ownClientPage,
-  unfocusedOwnClientPage: (params, caller) =>
-    params.focus !== true && ownClientPage(params, caller),
+  // Their own list's selection, which no window shows (pages and indices both read that list).
+  unfocusedInOwnList: (params, caller) =>
+    params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
+  inOwnListOrOwnClientPage: (params, caller) =>
+    caller.inOwnList === true || ownClientPage(params, caller),
   // A terminal of the caller's own workspace has no window: its split stays there. Anyone else's
   // (a worker workspace's, the owner's) is in the host's window.
   ownWorkspaceTerminal: (params, caller) =>
@@ -146,6 +152,12 @@ const CONDITION_OF = new Map(
     isCondition(condition) ? methods.map((method) => [method, condition] as const) : []
   )
 )
+
+/** The workspace a browser call names, whose list `inOwnList` is (`browserTabListOf`). */
+export function browserTarget(rawParams: unknown): { worktree?: string } {
+  const { worktree } = HostWindowParams.safeParse(rawParams).data ?? {}
+  return worktree ? { worktree } : {}
+}
 
 export function reachesHostWindow(
   methodName: string,

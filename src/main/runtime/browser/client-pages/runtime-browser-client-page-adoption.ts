@@ -1,4 +1,5 @@
-import type { TabListRef } from '../../../bots/team-share/teammate-rules'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import type { ClientPageList } from './runtime-browser-client-page'
 import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { admitModernAdoptions } from './runtime-browser-client-page-modern-adoption'
@@ -34,7 +35,7 @@ export type RuntimeBrowserClientPageAdoptionOptions = {
   lease: BrowserHostLease
   authority: AdoptionAuthority
   pages: RuntimeBrowserPageRegistry
-  notifyPageList: (page: TabListRef) => void
+  notifyPageList: (page: ClientPageList) => void
   /** The execution-host key that workspace's pages would be created under now. */
   resolveExecutionHostKey: (workspaceId: string) => Promise<BrowserExecutionHostKeyResolution>
   signal?: AbortSignal
@@ -91,7 +92,7 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
       return Boolean(
         page &&
         page.pairedDeviceId === options.lease.pairedDeviceId &&
-        page.workspaceId === inventory.workspaceId &&
+        toWireWorkspaceId(page.workspaceId) === inventory.workspaceId &&
         page.browserProfileId === inventory.browserProfileId &&
         (isRestoredClientHostedBrowserPlacement(page.placement) ||
           (pending(inventory) &&
@@ -111,7 +112,7 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
           observed &&
           pending(observed) &&
           page.pairedDeviceId === options.lease.pairedDeviceId &&
-          page.workspaceId === observed.workspaceId &&
+          toWireWorkspaceId(page.workspaceId) === observed.workspaceId &&
           page.browserProfileId === observed.browserProfileId &&
           page.placement.pageHostGeneration === observed.pageHostGeneration &&
           page.placement.browserHostClientId === observed.browserHostClientId &&
@@ -177,7 +178,7 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
     )
   )
   const byPageId = new Map(adoptable.map((page) => [page.browserPageId, page]))
-  const publishedLists = new Map<string, TabListRef>()
+  const publishedLists = new Map<string, ClientPageList>()
   const publishedPageIds: string[] = []
   for (const browserPageId of adoptedPageIds) {
     const page = byPageId.get(browserPageId)
@@ -224,7 +225,7 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
         // Leave focus to client activation reports; adopting active would deactivate a visible sibling.
         active: false
       })
-      publishedLists.set(`${adopted.holder ?? 'host'}\0${adopted.workspaceId}`, adopted)
+      publishedLists.set(adopted.workspaceId, adopted)
       publishedPageIds.push(browserPageId)
     } catch (error) {
       console.warn('[browser-host-lease] client page adoption publish failed:', {

@@ -56,6 +56,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserScreencast',
   'browserEval',
   'browserTabList',
+  'browserOwnListTabs',
   'browserProceedCertificate',
   'browserTabShow',
   'browserTabCurrent',

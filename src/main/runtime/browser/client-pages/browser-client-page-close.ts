@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   sameRuntimeBrowserPlacement,
@@ -80,7 +81,8 @@ export async function resolveClientPageToClose(
     if (
       page &&
       params.worktree &&
-      (await host.resolveBrowserWorkspace(params.worktree)).id !== page.workspaceId
+      (await host.resolveBrowserWorkspace(params.worktree)).id !==
+        toWireWorkspaceId(page.workspaceId)
     ) {
       throw new BrowserError(
         'browser_tab_not_found',
@@ -92,7 +94,7 @@ export async function resolveClientPageToClose(
   const workspaceId = params.worktree
     ? (await host.resolveBrowserWorkspace(params.worktree)).id
     : undefined
-  if (pages.pagesOf('host', workspaceId).length === 0) {
+  if (pages.pagesOf(workspaceId).length === 0) {
     return undefined
   }
   const tab =
@@ -114,7 +116,8 @@ export async function closeRegisteredBrowserClientPage(
   }
   if (
     params.worktree &&
-    (await host.resolveBrowserWorkspace(params.worktree)).id !== clientPage.workspaceId
+    (await host.resolveBrowserWorkspace(params.worktree)).id !==
+      toWireWorkspaceId(clientPage.workspaceId)
   ) {
     throw new BrowserError(
       'browser_tab_not_found',

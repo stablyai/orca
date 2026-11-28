@@ -1,4 +1,4 @@
-import { tabListOfPty, toWireTabList, windowOwns } from '../person/person-workspace-target'
+import { toWireTabList, windowOwns } from '../person/person-workspace-target'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
 import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
 import type {
@@ -251,21 +251,17 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
         ...this.persistedClientHostedBrowserWorktreeIds,
         ...getRuntimeBrowserPageRegistry(this)
           .everyPage()
-          .map((page) => tabListOfPty({ worktreeId: page.workspaceId, holder: page.holder }))
+          .map((page) => page.workspaceId)
       ])) {
         this.persistClientHostedBrowserPagesForWorktree(id)
       }
       this.notifyMobileSessionTabSnapshots()
       return
     }
-    // Derive host rows from the page registry's single announcement for every mutation, including
-    // quit/recovery; a teammate's own workspace has no host rows (no window shows it).
-    if (windowOwns(worktreeId)) {
-      this.clientHostedBrowserRows.publish(worktreeId)
-    }
+    // Derive host rows from the page registry's single announcement for every mutation, including quit/recovery.
+    this.clientHostedBrowserRows.publish(worktreeId)
     this.persistClientHostedBrowserPagesForWorktree(worktreeId)
-    const hasClientBrowserPages =
-      getRuntimeBrowserPageRegistry(this).pagesOfList(worktreeId).length > 0
+    const hasClientBrowserPages = getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length > 0
     if (this.offscreenBrowserBackend || hasClientBrowserPages) {
       const reconciled = this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
         worktreeId,

@@ -31,7 +31,8 @@ export function admitModernAdoptions(
       const existing = options.pages.getPage(inventory.browserPageId)
       const page = existing ?? {
         browserPageId: inventory.browserPageId,
-        workspaceId: inventory.workspaceId,
+        // As its claim publishes it, so the initialization reads the same page throughout.
+        workspaceId: options.pages.workspaceOfPage(inventory.browserPageId, inventory.workspaceId),
         browserProfileId: inventory.browserProfileId,
         pairedDeviceId: options.lease.pairedDeviceId,
         placement: RESTORED_CLIENT_HOSTED_BROWSER_PLACEMENT,

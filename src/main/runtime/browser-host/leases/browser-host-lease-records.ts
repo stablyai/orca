@@ -107,3 +107,10 @@ export function requireBrowserHostCommandResultLedger(
   }
   return state.commandLedger
 }
+
+/** A lease asked for by host id, required capabilities, and the device it must be (`ofDevice`). */
+export type LeaseSelection = [
+  browserHostClientId?: string,
+  requiredCapabilities?: readonly string[],
+  options?: { ofDevice?: string }
+]

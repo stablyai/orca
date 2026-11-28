@@ -15,9 +15,7 @@ type Stamped = Parameters<typeof tabListOfPty>[0]
 export function withOwnSurfacesOnly(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   ptyOf: (ptyId: string) => Stamped | undefined,
-  pageOf: (
-    browserPageId: string
-  ) => { workspaceId: string; holder?: TeammateTabListKey } | undefined
+  pageOf: (browserPageId: string) => { workspaceId: string } | undefined
 ): RuntimeMobileSessionTabsSnapshot {
   const elsewhere = (record: Stamped | undefined) =>
     record !== undefined && tabListOfPty(record) !== snapshot.worktree
@@ -26,7 +24,7 @@ export function withOwnSurfacesOnly(
       return Boolean(tab.ptyId && elsewhere(ptyOf(tab.ptyId)))
     }
     const page = tab.type === 'browser' && tab.browserPageId ? pageOf(tab.browserPageId) : undefined
-    return Boolean(page && elsewhere({ worktreeId: page.workspaceId, holder: page.holder }))
+    return Boolean(page && page.workspaceId !== snapshot.worktree)
   })
 }
 

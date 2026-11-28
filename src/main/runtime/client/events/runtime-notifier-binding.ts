@@ -53,8 +53,12 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
         const pty = this.ptysById.get(ptyId)
         return pty !== undefined && !windowOwns(tabListOfPty(pty))
       },
-      heldPage: (browserPageId) =>
-        getRuntimeBrowserPageRegistry(this).heldBy(browserPageId) !== null
+      heldPage: (browserPageId) => {
+        const registry = getRuntimeBrowserPageRegistry(this)
+        const page = registry.getPage(browserPageId)
+        // Filed under a teammate's own workspace, or theirs while it starts.
+        return page ? !windowOwns(page.workspaceId) : registry.heldBy(browserPageId) !== null
+      }
     }
   }
 }

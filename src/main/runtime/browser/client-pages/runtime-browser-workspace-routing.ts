@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   actOnRuntimeBrowserInitialization,
   captureRuntimeBrowserInitializationAction
@@ -54,7 +55,7 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     )
     const workspace = await this.resolveBrowserWorkspace(params.worktree)
     const page = current()
-    if (page.workspaceId !== workspace.id) {
+    if (toWireWorkspaceId(page.workspaceId) !== workspace.id) {
       throw new Error('browser_page_workspace_mismatch')
     }
     const completion = actOnRuntimeBrowserInitialization({
