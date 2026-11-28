@@ -4,6 +4,8 @@ import samples from '../../../../shared/workspace-layout/wire-samples/old-client
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MoveTab } from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import {
@@ -33,7 +35,7 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 
 type Sample = keyof typeof samples
 const leaf = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
-type Client = { kind: 'mobile' | 'runtime'; capabilities: string[] }
+type Client = { kind: 'mobile' | 'runtime'; capabilities: RuntimeCapability[] }
 const PHONE_PAGE: Client = {
   kind: 'mobile',
   capabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
@@ -106,18 +108,20 @@ function heldRows(model: WorkspaceLayoutModel, unheld: boolean): RuntimeMobileSe
     },
     false
   )
-  const tabs = rows.tabs.map((row) =>
-    row.id === 'tab-shared' && row.type === 'browser'
-      ? {
-          ...row,
-          placement: {
-            kind: 'client' as const,
-            browserHostClientId: 'desktop-2',
-            browserHostGeneration: 1,
-            pageHostGeneration: 1
+  const tabs = rows.tabs.map((row): RuntimeMobileSessionClientTab =>
+    row.type === 'terminal'
+      ? { ...row, status: 'pending-handle', terminal: null }
+      : row.id === 'tab-shared' && row.type === 'browser'
+        ? {
+            ...row,
+            placement: {
+              kind: 'client' as const,
+              browserHostClientId: 'desktop-2',
+              browserHostGeneration: 1,
+              pageHostGeneration: 1
+            }
           }
-        }
-      : row
+        : row
   )
   const group = rows.tabGroups![0]!
   const early = { ...tabs.find((row) => row.id === 'tab-docs')!, id: 'tab-early' }
@@ -125,12 +129,13 @@ function heldRows(model: WorkspaceLayoutModel, unheld: boolean): RuntimeMobileSe
   if (unheld) {
     tabOrder.splice(tabOrder.indexOf('tab-shared') + 1, 0, 'tab-early')
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move path reads tabs and groups only.
   return {
     ...rows,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
     tabs: unheld ? [...tabs, early] : tabs,
     tabGroups: [{ ...group, tabOrder }]
-  } as RuntimeMobileSessionTabsResult
+  }
 }
 
 /** session.tabs.move as main runs it: the client's projection, then main's translation and commands. */
@@ -143,12 +148,7 @@ function move(
   const raw = heldRows(model, unheld)
   const hosts = { describeClientHostedBrowserPage: () => undefined }
   try {
-    const projected = projectSessionTabsForClient(
-      raw,
-      client.kind,
-      client.capabilities as never,
-      hosts
-    )
+    const projected = projectSessionTabsForClient(raw, client.kind, client.capabilities, hosts)
     const params = translateProjectedSessionTabMove(
       raw,
       projected,
@@ -168,7 +168,7 @@ function move(
     }
     return { order: order(next) }
   } catch (error) {
-    return { refused: (error as Error).message }
+    return { refused: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -213,18 +213,19 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
     )
     return { closesTab: result?.closesTab, model: next }
   } catch (error) {
-    return { refused: (error as Error).message, model: next }
+    return { refused: error instanceof Error ? error.message : String(error), model: next }
   }
 }
 
 /** terminal.create as main admits it: the sent ids when valid, then the pane admission. */
 function create(model: WorkspaceLayoutModel, name: Sample) {
   const { tabId, leafId } = allocateTerminalPaneIdentity(samples[name].params)
-  const change = admitPaneToSession(
-    LOCAL_EXECUTION_HOST_ID,
-    saveWorkspaceLayout(asLoaded(model) as never),
-    { type: 'createTerminalTab', workspace: WS, tabId, leafId }
-  )
+  const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, saveWorkspaceLayout(asLoaded(model)), {
+    type: 'createTerminalTab',
+    workspace: WS,
+    tabId,
+    leafId
+  })
   const after = change.session
     ? loadWorkspaceLayoutWithoutReport(
         LOCAL_EXECUTION_HOST_ID,
