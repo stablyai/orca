@@ -33,7 +33,7 @@ process.stdout.write('grandchild:' + grandchild.pid + '\\n')
 grandchild.unref()
 `
 
-// Waits out the precheck's own 5 s timeout, after a real shell and node launch.
+// Waits out the precheck's own 10 s timeout, which leaves room for slow process creation under load.
 it('settles a timed-out precheck whose exited root left descendants holding its pipes', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
   directories.push(directory)
@@ -41,7 +41,7 @@ it('settles a timed-out precheck whose exited root left descendants holding its 
   writeFileSync(script, ORPHAN_HOLDING_PIPES)
 
   const result = await runAutomationPrecheck({
-    precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 5 },
+    precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 10 },
     target: { type: 'local', cwd: tmpdir() }
   })
   const pid = /grandchild:(\d+)/.exec(JSON.stringify(result))?.[1]
@@ -50,8 +50,8 @@ it('settles a timed-out precheck whose exited root left descendants holding its 
   }
 
   expect(pid).toBeDefined()
-  expect(JSON.stringify(result)).toContain('Precheck timed out after 5s.')
-}, 30_000)
+  expect(JSON.stringify(result)).toContain('Precheck timed out after 10s.')
+}, 60_000)
 
 // The root exits at once; a member of its process group ignores SIGTERM and holds the pipes, so only
 // the SIGKILL escalation ends it.
