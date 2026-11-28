@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { createSharedChunkLoad } from '@/app-shell/startup/shared-chunk-load'
 import {
   closePluginUpdateReviewDialog,
   usePluginUpdateReviewDialogStore
@@ -8,15 +9,20 @@ import {
 import {
   pluginUpdateReviewNoticesKey,
   resolvePluginUpdateReviews,
+  settlePluginUpdateReviews,
   usePluginUpdateReviewNoticesStore
 } from '@/store/plugins/updates/plugin-update-review-toast'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { useOrcaVersion } from '../state/use-plugin-page-navigation'
 
-const PluginUpdateReviewToast = lazy(() =>
-  import('../review/PluginUpdateReviewToast').then((module) => ({
-    default: module.PluginUpdateReviewToast
-  }))
+// Why load before issuing: the toaster sizes a toast from its first render, and a Suspense fallback
+// measures 0px, which drops the hovered card below its anchor and makes it jump.
+const requestPluginUpdateReviewToast = createSharedChunkLoad(
+  () =>
+    import('../review/PluginUpdateReviewToast').then((module) => ({
+      default: module.PluginUpdateReviewToast
+    })),
+  'plugin-update-review-toast'
 )
 const PluginUpdateAllDialog = lazy(() =>
   import('./PluginUpdateAllDialog').then((module) => ({
@@ -46,37 +52,66 @@ function useHeldUpdateToast(): void {
       return
     }
     let current = true
-    // Why shown again on resize: sonner measures a toast only when it is shown, and a stale height
-    // drops the hovered card under the window edge and overlaps the toasts stacked behind it.
-    // Why current: a resize from an older render must not bring back the notices it showed.
-    const show = (): void => {
-      if (!current) {
-        return
-      }
-      toast.custom(
-        () => (
-          <Suspense fallback={null}>
-            <PluginUpdateReviewToast
-              key={pluginUpdateReviewNoticesKey(notices)}
-              notices={notices}
-              onResolved={resolvePluginUpdateReviews}
-              onResize={show}
-            />
-          </Suspense>
-        ),
-        {
-          id: TOAST_ID,
-          duration: Infinity,
-          closeButton: false,
-          unstyled: true,
-          // Why: a swipe or Escape dismisses it too, and those notices are then handled.
-          onDismiss: () => resolvePluginUpdateReviews(notices)
+    const request = requestPluginUpdateReviewToast()
+    void request.loaded
+      .then(({ default: PluginUpdateReviewToast }) => {
+        let presented = false
+        const confirmPresentation = (): void => {
+          if (current && !presented) {
+            presented = true
+            settlePluginUpdateReviews(notices, true)
+          }
         }
-      )
-    }
-    show()
+        // Why shown again on resize: sonner measures a toast only when it is shown, and a stale height
+        // drops the hovered card under the window edge and overlaps the toasts stacked behind it.
+        // Why current: a resize from an older render must not bring back the notices it showed.
+        const show = (): void => {
+          if (!current) {
+            return
+          }
+          toast.custom(
+            () => (
+              <PluginUpdateReviewToast
+                key={pluginUpdateReviewNoticesKey(notices)}
+                notices={notices}
+                onPresented={confirmPresentation}
+                onResolved={(handled) => {
+                  confirmPresentation()
+                  resolvePluginUpdateReviews(handled)
+                }}
+                onResize={show}
+              />
+            ),
+            {
+              id: TOAST_ID,
+              duration: Infinity,
+              closeButton: false,
+              unstyled: true,
+              // Why: a swipe or Escape dismisses it too, and those notices are then handled.
+              onDismiss: () => {
+                if (presented) {
+                  resolvePluginUpdateReviews(notices)
+                } else if (current) {
+                  settlePluginUpdateReviews(notices, false)
+                }
+              }
+            }
+          )
+        }
+        show()
+      })
+      .finally(request.release)
+      .catch((error: unknown) => {
+        console.warn('[plugins] update review toast failed to load:', error)
+        // Why only the current render: a newer one holds these notices too and settles them itself.
+        if (current) {
+          settlePluginUpdateReviews(notices, false)
+        }
+      })
     return () => {
       current = false
+      // Why: once nobody waits for the toast, a failing load may not reload the window.
+      request.release()
     }
   }, [notices])
   // Why: the toast's tree must not outlive this host.

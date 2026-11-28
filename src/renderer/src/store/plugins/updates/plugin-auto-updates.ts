@@ -30,14 +30,14 @@ export function announcePluginAutoUpdates(updated: PluginAutoUpdateEvent['update
 
 let watching = false
 
-/** Shows held updates main has not told yet; main marks them told, so each version shows once. */
-async function announceUntoldUpdateReviews(): Promise<void> {
+/** Shows held updates main has not told; main records a version told once its toast shows. */
+async function announceUntoldUpdateReviews(recovery = false): Promise<void> {
   const plugins = window.api?.plugins
   if (!plugins?.takeUpdateReviewNotices) {
     return
   }
   // Why ignored: an older host has no review notices to report.
-  const notices = await plugins.takeUpdateReviewNotices().catch(() => [])
+  const notices = await plugins.takeUpdateReviewNotices(recovery).catch(() => [])
   announcePluginUpdateReviews(notices)
 }
 
@@ -48,6 +48,7 @@ export function ensurePluginAutoUpdatesWatched(): void {
     return
   }
   watching = true
+  plugins.onUpdateReviewNoticesReleased?.(() => void announceUntoldUpdateReviews(true))
   plugins.onAutoUpdateChanged((event) => {
     usePluginAutoUpdatesStore.setState(event.state)
     announcePluginAutoUpdates(event.updated)
@@ -59,5 +60,5 @@ export function ensurePluginAutoUpdatesWatched(): void {
     // Why ignored: an older host has no automatic updates to report.
     .catch(() => undefined)
     // Why on start too: a pass may have finished while no window was open.
-    .then(announceUntoldUpdateReviews)
+    .then(() => announceUntoldUpdateReviews())
 }

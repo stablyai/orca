@@ -4,7 +4,8 @@ import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plug
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type {
   PluginAutoUpdateState,
-  PluginUpdateReviewNotice
+  PluginUpdateReviewNotice,
+  PluginUpdateReviewSettlement
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import type {
   PluginIconThemeMetadata,
@@ -265,8 +266,11 @@ export type PluginsApi = {
   answerViewRequest?: (reply: PluginViewReply) => void
   /** What automatic updates last did. Older hosts reject the call; treat that as nothing. */
   getAutoUpdateState: () => Promise<PluginAutoUpdateState>
-  /** Held updates not yet told to the user, each returned once per version; never approves. */
-  takeUpdateReviewNotices: () => Promise<PluginUpdateReviewNotice[]>
+  /** Held updates not yet told to the user; never approves. Each is told once settled as shown. */
+  takeUpdateReviewNotices: (recovery?: boolean) => Promise<PluginUpdateReviewNotice[]>
+  onUpdateReviewNoticesReleased?: (callback: () => void) => () => void
+  /** Reports whether taken notices reached the screen; ones not shown are offered again later. */
+  settleUpdateReviewNotices: (settled: PluginUpdateReviewSettlement) => Promise<void>
   /** Public install counts by plugin key, display only; empty when unknown. Older hosts reject. */
   getInstallCounts: () => Promise<Record<string, number>>
   onInstallCountsChanged: (callback: () => void) => () => void

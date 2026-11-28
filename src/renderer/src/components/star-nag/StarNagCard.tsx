@@ -16,6 +16,7 @@ export function StarNagCard(): React.JSX.Element | null {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<StarNagMode>('gh')
+  const [promptId, setPromptId] = useState<number>()
 
   useEffect(() => {
     const unsubscribeShow = window.api.starNag.onShow((payload) => {
@@ -25,6 +26,7 @@ export function StarNagCard(): React.JSX.Element | null {
         return
       }
       setMode(payload?.mode === 'web' ? 'web' : 'gh')
+      setPromptId(payload?.promptId)
       setVisible(true)
     })
     const unsubscribeHide = window.api.starNag.onHide(() => {
@@ -45,6 +47,7 @@ export function StarNagCard(): React.JSX.Element | null {
     <Suspense fallback={null}>
       <LazyStarNagCardBody
         mode={mode}
+        promptId={promptId}
         busy={busy}
         onSetMode={setMode}
         onSetBusy={setBusy}

@@ -10,6 +10,7 @@ export type StarNagMode = 'gh' | 'web'
 
 export function StarNagCardBody({
   mode,
+  promptId,
   busy,
   onSetMode,
   onSetBusy,
@@ -17,6 +18,7 @@ export function StarNagCardBody({
   openRepoUrl
 }: {
   mode: StarNagMode
+  promptId?: number
   busy: boolean
   onSetMode: (mode: StarNagMode) => void
   onSetBusy: (busy: boolean) => void
@@ -25,6 +27,12 @@ export function StarNagCardBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
+
+  useEffect(() => {
+    if (promptId !== undefined) {
+      void window.api.starNag.presented?.(promptId).catch(() => undefined)
+    }
+  }, [promptId])
 
   const handleClose = useCallback((): void => {
     if (busy) {

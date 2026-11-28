@@ -6,6 +6,7 @@ import {
 } from '../../shared/telemetry/star-nag-telemetry'
 import type { Store } from '../persistence/loading-store/store'
 import type { StatsCollector } from '../stats/collector'
+import { track } from '../telemetry/client'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import type { StarNagPromptContext } from './prompt-session-telemetry'
 
@@ -29,4 +30,15 @@ export function createStarNagPromptContext(
     agents_since_baseline_bucket: bucketStarNagAgentsSinceBaseline(agentsSinceBaseline),
     ...getCohortAtEmit()
   }
+}
+
+export function trackStarNagAlreadyStarredSuppressed(
+  store: Store,
+  stats: StatsCollector,
+  source: StarNagPromptSource
+): void {
+  track('star_nag_outcome', {
+    ...createStarNagPromptContext(store, stats, source, 'gh'),
+    outcome: 'already_starred_suppressed'
+  })
 }

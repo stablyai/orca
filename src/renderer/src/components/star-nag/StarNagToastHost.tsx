@@ -33,11 +33,19 @@ export function StarNagToastHost(): null {
         return
       }
       dismissActiveToast()
+      // Main counted this prompt as up when it sent it; one that never reaches the screen is handed
+      // back so a later trigger can ask again. Main ignores it unless it is still the prompt it sent.
+      const handBack = (): void => {
+        if (typeof payload.promptId === 'number') {
+          void window.api.starNag.releaseUnshown(payload.promptId).catch(() => undefined)
+        }
+      }
       const request = requestStarNagToast()
       pendingRequest = request
       void request.loaded
         .then(({ default: StarNagToast }) => {
           if (pendingRequest !== request) {
+            handBack()
             return
           }
           pendingRequest = null
@@ -86,6 +94,10 @@ export function StarNagToastHost(): null {
         })
         .catch((error: unknown) => {
           console.warn('[star-nag] onboarding toast failed to load:', error)
+          if (pendingRequest === request) {
+            pendingRequest = null
+          }
+          handBack()
         })
         .finally(request.release)
     })

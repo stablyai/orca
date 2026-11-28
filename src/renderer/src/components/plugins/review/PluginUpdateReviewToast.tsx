@@ -149,13 +149,15 @@ function ToastPlugin({
 export function PluginUpdateReviewToast({
   notices,
   onResolved,
-  onResize
+  onResize,
+  onPresented
 }: {
   notices: readonly PluginUpdateReviewNotice[]
   /** These notices are handled: installed, dismissed, or handed to the dialog. */
   onResolved: (notices: readonly PluginUpdateReviewNotice[]) => void
   /** The card's height changed: content loaded, a failure line, a rewrap or a locale switch. */
   onResize: () => void
+  onPresented?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const orcaVersion = useOrcaVersion()
@@ -165,6 +167,43 @@ export function PluginUpdateReviewToast({
   // Why kept: a retry after a partial failure must not reinstall the ones that landed.
   const [landed, setLanded] = useState<ReadonlySet<string>>(() => new Set())
   const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const card = cardRef.current
+    const toast = card?.closest('[data-sonner-toast]')
+    if (!card || !toast || !onPresented) {
+      return
+    }
+    // Sonner keeps queued and exiting cards in the DOM. Allow a paint of the admitted card.
+    const presented = (): boolean =>
+      card.isConnected &&
+      toast.matches('[data-mounted="true"][data-visible="true"][data-removed="false"]')
+    let frame: number | undefined
+    const check = (): void => {
+      if (frame === undefined && presented()) {
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            frame = undefined
+            if (presented()) {
+              observer.disconnect()
+              onPresented()
+            }
+          })
+        })
+      }
+    }
+    const observer = new MutationObserver(check)
+    observer.observe(toast, {
+      attributes: true,
+      attributeFilter: ['data-mounted', 'data-visible', 'data-removed']
+    })
+    check()
+    return () => {
+      observer.disconnect()
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+      }
+    }
+  }, [onPresented])
   useEffect(() => {
     const card = cardRef.current
     if (!card) {

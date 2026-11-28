@@ -69,7 +69,7 @@ export class DesktopCore {
       }>)
     | null = null
   pluginAutoUpdater: Pick<PluginAutoUpdater, 'getState' | 'dispose'> | null = null
-  pluginUpdateReviewNotices: Pick<PluginUpdateReviewNotices, 'take'> | null = null
+  pluginUpdateReviewNotices: Pick<PluginUpdateReviewNotices, 'take' | 'settle'> | null = null
   keybindings: KeybindingService | null = null
   emulatorBridge: EmulatorBridge | null = null
   skillTransactionRecovery: Promise<unknown> = Promise.resolve()

@@ -1,4 +1,9 @@
+import { useEffect } from 'react'
 import { XIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
+import { usePluginUpdateReviewNoticesStore } from '@/store/plugins/updates/plugin-update-review-toast'
+import { PluginUpdateReviewHost } from '../dialogs/PluginUpdateReviewHost'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginUpdateAccessGrowth } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
 import {
@@ -239,6 +244,7 @@ export const grouped = defineFixture({
 })
 
 const notice = (installed: PluginHostListEntry, version: string): PluginUpdateReviewNotice => ({
+  offerId: installed.pluginKey === installedExcalidraw.pluginKey ? 1 : 2,
   pluginKey: installed.pluginKey,
   name: installed.name,
   publisher: installed.publisher ?? '',
@@ -298,4 +304,50 @@ export const communityHover = defineFixture({
     frame.querySelector<HTMLElement>('[data-plugin-not-official]')?.focus()
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
+})
+
+/** The real host over a status bar, as the toast appears in the app's corner. */
+function HoverCorner({ stacked = false }: { stacked?: boolean }): React.JSX.Element {
+  // Issued before the toast's chunk resolves, so the update toast lands in front of it.
+  useEffect(() => {
+    if (!stacked) {
+      return
+    }
+    const id = 'fixture-plugin-hover-other'
+    toast('Copied demo-branch to the clipboard', { id, duration: Infinity })
+    return () => {
+      toast.dismiss(id)
+    }
+  }, [stacked])
+  // transform pins the app's fixed-position toaster to this frame instead of the viewport.
+  return (
+    <div
+      className="relative h-[26rem] overflow-hidden bg-background"
+      style={{ transform: 'translateZ(0)' }}
+    >
+      <div className="absolute inset-x-0 bottom-0 h-10 border-t border-border bg-sidebar" />
+      <Toaster />
+      <PluginUpdateReviewHost />
+    </div>
+  )
+}
+
+function hoverSetup(): void {
+  toastSetup()
+  usePluginUpdateReviewNoticesStore.setState({ notices: [notice(installedExcalidraw, '2.3.1')] })
+}
+
+// Scenes for tests/component-fixtures/toast-hover.spec.ts, hovered with a real pointer at a 600px
+// viewport (the narrowest main window, where the toaster switches to its narrow layout).
+export const toastHover = defineFixture({
+  width: 600,
+  setup: hoverSetup,
+  render: () => <HoverCorner />
+})
+
+/** Another toast was already up when the update toast arrived, so it sits in front of it. */
+export const toastHoverStacked = defineFixture({
+  width: 600,
+  setup: hoverSetup,
+  render: () => <HoverCorner stacked />
 })

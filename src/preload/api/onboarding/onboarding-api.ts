@@ -13,10 +13,15 @@ export type OnboardingApi = {
   getChatUiLaunchTipVariant: () => Promise<ChatUiLaunchTipVariant>
 }
 
+export type StarNagShowPayload = {
+  mode?: 'gh' | 'web'
+  surface?: 'card' | 'toast'
+  /** Names this prompt for releaseUnshown. */
+  promptId?: number
+}
+
 export type StarNagApi = {
-  onShow: (
-    callback: (payload?: { mode?: 'gh' | 'web'; surface?: 'card' | 'toast' }) => void
-  ) => () => void
+  onShow: (callback: (payload?: StarNagShowPayload) => void) => () => void
   onHide: (callback: () => void) => () => void
   dismiss: () => Promise<void>
   later: () => Promise<void>
@@ -28,4 +33,7 @@ export type StarNagApi = {
   agentValueMoment: () => Promise<{ status: 'ready'; mode: 'gh' | 'web' } | { status: 'skipped' }>
   showAgentValueMoment: () => Promise<void>
   onboardingCompleted: () => Promise<void>
+  /** The toast for this prompt never reached the screen; main forgets it without a cooldown. */
+  releaseUnshown: (promptId: number) => Promise<void>
+  presented: (promptId: number) => Promise<void>
 }

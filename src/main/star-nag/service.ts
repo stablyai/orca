@@ -1,82 +1,104 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
 import type { StatsCollector } from '../stats/collector'
-import { track } from '../telemetry/client'
 import type {
   StarNagOutcome,
   StarNagPromptMode,
   StarNagPromptSource
 } from '../../shared/telemetry/star-nag-telemetry'
 import { type StarNagPromptSession, trackStarNagSessionOutcome } from './prompt-session-telemetry'
-import { createStarNagPromptContext } from './prompt-context'
+import { createStarNagPromptContext, trackStarNagAlreadyStarredSuppressed } from './prompt-context'
+import {
+  broadcastStarNagHide,
+  sendStarNagPrompt,
+  type StarNagPromptDelivery,
+  type StarNagSurface
+} from './prompt-delivery'
 import { logStarNagConsoleEvent } from './console-events'
-import { StarNagAgentValueMoment, type AgentValueMomentPreparation } from './agent-value-moment'
+import { StarNagAgentValueMoment } from './agent-value-moment'
 import { deferAfterStarNagWebHandoff } from './web-handoff'
 import { runStarNagDirectStarAttempt } from './direct-star-attempt'
 import { handleStarNagOnboardingCompleted } from './onboarding-completed'
-import { ensureStarNagBaseline, shouldShowStarNagThresholdPrompt } from './threshold-trigger'
+import {
+  ensureStarNagBaseline,
+  isStarNagCooldownActive,
+  shouldShowStarNagThresholdPrompt
+} from './threshold-trigger'
 
 const STAR_NAG_COOLDOWN_DAYS = 3
 const STAR_NAG_COOLDOWN_MS = STAR_NAG_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
-type StarNagSurface = 'card' | 'toast'
 
 export class StarNagService {
-  private store: Store
-  private stats: StatsCollector
   private disposeStatsListener: (() => void) | null = null
-  // After broadcast, renderer owns dismissal/star; suppress repeated gh probes on every above-threshold agent spawn.
-  private promptVisible = false
+  private delivery: StarNagPromptDelivery | null = null
   // Serialize evaluation across rapid spawns while the first gh check is pending.
   private evaluating = false
   private pendingForceShow = false
   private pendingOnboardingCompleted = false
   // Dismissal backoff/telemetry must use delivered prompt context, not later thresholds or sources.
   private promptSession: StarNagPromptSession | null = null
+  // Names each broadcast prompt, so a window that could not put one on screen hands back only that one.
+  private lastPromptId = 0
   private agentValueMoment: StarNagAgentValueMoment
 
-  constructor(store: Store, stats: StatsCollector) {
-    this.store = store
-    this.stats = stats
+  constructor(
+    private readonly store: Store,
+    private readonly stats: StatsCollector
+  ) {
     this.agentValueMoment = new StarNagAgentValueMoment({
       store,
       isEvaluating: () => this.evaluating,
       setEvaluating: (value) => {
         this.setEvaluating(value)
       },
-      isPromptVisible: () => this.promptVisible,
-      isCooldownActive: (deferredUntil) => this.isCooldownActive(deferredUntil),
+      isPromptVisible: () => this.promptSession !== null,
+      isCooldownActive: isStarNagCooldownActive,
       markCompleted: () => this.markCompleted(),
-      trackAlreadyStarredSuppressed: () => this.trackAlreadyStarredSuppressed('agent_value_moment'),
-      broadcastShow: (mode) => this.broadcastShow('agent_value_moment', mode)
+      trackAlreadyStarredSuppressed: () =>
+        trackStarNagAlreadyStarredSuppressed(this.store, this.stats, 'agent_value_moment')
     })
   }
 
   start(): void {
     ensureStarNagBaseline(this.store, this.stats)
-    this.disposeStatsListener = this.stats.onAgentStarted((total) => {
-      this.handleAgentSpawned(total)
-    })
+    this.disposeStatsListener = this.stats.onAgentStarted((total) => this.handleAgentSpawned(total))
   }
 
   stop(): void {
     this.disposeStatsListener?.()
     this.disposeStatsListener = null
+    this.clearPrompt()
   }
 
   registerIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-    ipc.handle('star-nag:dismiss', () => this.dismiss())
+    ipc.handle('star-nag:dismiss', () => this.defer('dismissed'))
     ipc.handle('star-nag:later', () => this.defer('later'))
     ipc.handle('star-nag:complete', () => this.markCompleted())
     ipc.handle('star-nag:disable', () => this.disable())
     ipc.handle('star-nag:openWeb', () => this.openWeb())
     ipc.handle('star-nag:starOrca', () => this.starOrcaFromNag())
     ipc.handle('star-nag:forceShow', () => this.forceShow())
-    ipc.handle('star-nag:agentValueMoment', () => this.prepareAgentValueMoment())
-    ipc.handle('star-nag:showAgentValueMoment', () => this.showPreparedAgentValueMoment())
+    ipc.handle('star-nag:agentValueMoment', () => this.agentValueMoment.prepare())
+    ipc.handle('star-nag:showAgentValueMoment', ({ sender }) =>
+      this.agentValueMoment.showPrepared((mode) =>
+        this.broadcastShow('agent_value_moment', mode, 'card', sender)
+      )
+    )
     ipc.handle('star-nag:onboardingCompleted', () => this.onboardingCompleted())
+    ipc.handle('star-nag:releaseUnshown', ({ sender }, promptId: unknown) =>
+      this.retirePrompt(sender, promptId)
+    )
+    ipc.handle('star-nag:presented', ({ sender }, promptId: unknown) => {
+      if (
+        this.ownsPrompt(sender, promptId) &&
+        this.promptSession?.source === 'agent_value_moment'
+      ) {
+        this.agentValueMoment.presented()
+      }
+    })
   }
 
   private handleAgentSpawned(total: number): void {
@@ -85,9 +107,9 @@ export class StarNagService {
         store: this.store,
         stats: this.stats,
         total,
-        promptVisible: this.promptVisible,
+        promptVisible: this.promptSession !== null,
         evaluating: this.evaluating,
-        isCooldownActive: (deferredUntil) => this.isCooldownActive(deferredUntil)
+        isCooldownActive: isStarNagCooldownActive
       })
     ) {
       return
@@ -99,7 +121,7 @@ export class StarNagService {
     source: StarNagPromptSource,
     surface: StarNagSurface = 'card'
   ): Promise<boolean> {
-    if (this.promptVisible || this.evaluating) {
+    if (this.promptSession || this.evaluating) {
       return false
     }
     this.setEvaluating(true)
@@ -114,12 +136,12 @@ export class StarNagService {
         return this.broadcastShow(source, 'web', surface)
       }
       if (starred) {
-        this.trackAlreadyStarredSuppressed(source)
+        trackStarNagAlreadyStarredSuppressed(this.store, this.stats, source)
         // Persist permanent suppression for externally verified stars.
         this.markCompleted()
         return false
       }
-      if (this.promptVisible) {
+      if (this.promptSession) {
         return false
       }
       return this.broadcastShow(source, 'gh', surface)
@@ -137,14 +159,10 @@ export class StarNagService {
   }
 
   private flushPendingForceShow(): void {
-    if (!this.pendingForceShow || this.evaluating) {
-      return
+    if (this.pendingForceShow && !this.evaluating) {
+      this.pendingForceShow = false
+      this.forceShow()
     }
-    this.pendingForceShow = false
-    if (this.promptVisible) {
-      return
-    }
-    this.broadcastShow('force_show', 'gh')
   }
 
   private flushPendingOnboardingCompleted(): void {
@@ -158,67 +176,32 @@ export class StarNagService {
   private broadcastShow(
     source: StarNagPromptSource,
     mode: StarNagPromptMode,
-    surface: StarNagSurface = 'card'
+    surface: StarNagSurface = 'card',
+    target?: WebContents
   ): boolean {
-    const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-    if (!win) {
-      this.promptVisible = false
-      this.promptSession = null
+    const promptId = ++this.lastPromptId
+    const delivery = sendStarNagPrompt({ mode, surface, promptId }, target, (owner) =>
+      this.retirePrompt(owner, promptId)
+    )
+    if (!delivery) {
       return false
     }
-    const context = createStarNagPromptContext(this.store, this.stats, source, mode)
-    win.webContents.send('star-nag:show', { mode, surface })
-    this.promptVisible = true
-    this.promptSession = context
-    this.trackOutcome('shown')
+    this.delivery = delivery
+    this.promptSession = createStarNagPromptContext(this.store, this.stats, source, mode)
+    trackStarNagSessionOutcome(this.promptSession, 'shown')
     logStarNagConsoleEvent(this.store, this.stats, 'star_nag_shown', source)
     return true
-  }
-
-  private broadcastHide(): void {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.send('star-nag:hide')
-      }
-    }
-  }
-
-  private trackOutcome(
-    outcome: StarNagOutcome,
-    options: { mode?: StarNagPromptMode; nextThreshold?: number; cooldownDays?: number } = {}
-  ): void {
-    const session = this.promptSession
-    if (!session) {
-      return
-    }
-    trackStarNagSessionOutcome(session, outcome, options)
-  }
-
-  private trackAlreadyStarredSuppressed(source: StarNagPromptSource): void {
-    track('star_nag_outcome', {
-      ...createStarNagPromptContext(this.store, this.stats, source, 'gh'),
-      outcome: 'already_starred_suppressed'
-    })
-  }
-
-  private async prepareAgentValueMoment(): Promise<AgentValueMomentPreparation> {
-    return this.agentValueMoment.prepare()
-  }
-
-  private showPreparedAgentValueMoment(): void {
-    // Renderer rechecks idle/not-typing after the slow gh probe before showing.
-    this.agentValueMoment.showPrepared()
   }
 
   private async onboardingCompleted(): Promise<void> {
     await handleStarNagOnboardingCompleted({
       store: this.store,
-      isCooldownActive: (deferredUntil) => this.isCooldownActive(deferredUntil),
+      isCooldownActive: isStarNagCooldownActive,
       isEvaluating: () => this.evaluating,
       queueAfterEvaluation: () => {
         this.pendingOnboardingCompleted = true
       },
-      isPromptVisible: () => this.promptVisible,
+      isPromptVisible: () => this.promptSession !== null,
       clearVisiblePrompt: () => this.clearVisiblePromptForOnboarding(),
       showToast: () => this.maybeShow('onboarding_completed', 'toast')
     })
@@ -226,27 +209,44 @@ export class StarNagService {
 
   private clearVisiblePromptForOnboarding(): void {
     // Onboarding completion outranks a threshold prompt potentially hidden behind the wizard.
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
     this.agentValueMoment.clear()
-    this.broadcastHide()
+    broadcastStarNagHide()
+  }
+
+  /** A lost owner or failed load lets a later trigger ask again without applying a cooldown. */
+  private retirePrompt(owner: WebContents, promptId: unknown): void {
+    if (this.ownsPrompt(owner, promptId)) {
+      this.clearPrompt()
+    }
+  }
+
+  private ownsPrompt(owner: WebContents, promptId: unknown): boolean {
+    return this.delivery?.owner === owner && promptId === this.lastPromptId
+  }
+
+  private clearPrompt(): void {
+    this.delivery?.unwatch()
+    this.delivery = null
+    if (this.promptSession?.source === 'agent_value_moment') {
+      this.agentValueMoment.clear()
+    }
+    this.promptSession = null
   }
 
   /** Keep legacy threshold fields coherent for old builds/dashboards while applying cross-version dismissal cooldown. */
-  private dismiss(): void {
-    this.defer('dismissed')
-  }
-
   private defer(outcome: Extract<StarNagOutcome, 'dismissed' | 'later'>): void {
     const session = this.promptSession
     if (!session) {
-      this.promptVisible = false
       return
     }
     const ui = this.store.getUI()
     const threshold = ui.starNagNextThreshold ?? STAR_NAG_INITIAL_THRESHOLD
     const nextThreshold = threshold * 2
-    this.trackOutcome(outcome, { nextThreshold, cooldownDays: STAR_NAG_COOLDOWN_DAYS })
+    trackStarNagSessionOutcome(session, outcome, {
+      nextThreshold,
+      cooldownDays: STAR_NAG_COOLDOWN_DAYS
+    })
     logStarNagConsoleEvent(
       this.store,
       this.stats,
@@ -259,12 +259,13 @@ export class StarNagService {
       starNagBaselineAgents: this.stats.getTotalAgentsSpawned(),
       starNagDeferredUntil: Date.now() + STAR_NAG_COOLDOWN_MS
     })
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
   }
 
   private disable(): void {
-    this.trackOutcome('disabled')
+    if (this.promptSession) {
+      trackStarNagSessionOutcome(this.promptSession, 'disabled')
+    }
     this.markCompleted()
   }
 
@@ -277,8 +278,7 @@ export class StarNagService {
     trackStarNagSessionOutcome(session, 'opened_repo', { mode: 'web' })
     // Browser handoff is not verified success; apply cooldown without marking completed.
     deferAfterStarNagWebHandoff(this.store, this.stats, STAR_NAG_COOLDOWN_MS)
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
   }
 
   private async starOrcaFromNag(): Promise<boolean> {
@@ -310,19 +310,14 @@ export class StarNagService {
 
   private markCompleted(): void {
     this.store.updateUI({ starNagCompleted: true, starNagDeferredUntil: null })
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
     this.pendingForceShow = false
     this.pendingOnboardingCompleted = false
     this.agentValueMoment.clear()
   }
 
-  private isCooldownActive(deferredUntil: number | null | undefined): boolean {
-    return typeof deferredUntil === 'number' && deferredUntil > Date.now()
-  }
-
   private forceShow(): void {
-    if (this.promptVisible) {
+    if (this.promptSession) {
       return
     }
     if (this.evaluating) {

@@ -155,7 +155,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     getPluginBlock
   })
   core.pluginAutoUpdater = pluginAutoUpdater
-  core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
+  core.pluginUpdateReviewNotices = {
+    take: (...args) => pluginAutoUpdater.takeReviewNotices(...args),
+    settle: (...args) => pluginAutoUpdater.settleReviewNotices(...args)
+  }
   // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
   const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
   const syncPluginAutoUpdate = (runNow: boolean): void => {
