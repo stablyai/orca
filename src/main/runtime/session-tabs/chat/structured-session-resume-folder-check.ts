@@ -1,3 +1,5 @@
+import { openCodeExternalServerUrl } from '../../../opencode/external/opencode-server-http'
+import { externalOpenCodeAdoption } from '../../../opencode/external/opencode-server-history'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -18,6 +20,15 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     agent: StructuredAgentId,
     providerSessionId: string
   ): Promise<void> {
+    const endpoint = openCodeExternalServerUrl(
+      agent,
+      this.requireStore().getSettings().openCodeExternalServerUrl
+    )
+    if (endpoint) {
+      const workspace = (await this.resolveRuntimeFileTarget(worktreeSelector)).worktree.path
+      await externalOpenCodeAdoption(endpoint, providerSessionId, workspace, agent)
+      return
+    }
     if (!adoptionChecksFolder(agent)) {
       return
     }

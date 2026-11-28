@@ -70,6 +70,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   env: Record<string, string>
   envToDelete: string[]
   fullAccess: boolean
+  externalServerUrl?: string
   /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
   toolFree?: { cwd: string }
   /** See `AcpInstructionsLaunch`. */
@@ -253,11 +254,9 @@ export function acpStructuredLaunchPart(
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
+    const linkedProjectsNotLoaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(
-      linkedSkillsSection(
-        linked.projects,
-        linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-      )
+      linkedSkillsSection(linked.projects, linkedProjectsNotLoaded)
     )
     const delivered = await acpInstructionsWithVisuals(
       spec,

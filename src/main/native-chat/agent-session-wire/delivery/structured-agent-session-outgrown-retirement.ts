@@ -40,6 +40,8 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   return async (sessionId, continuingId, next, committed) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
     const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
+    const usesProviderAccount = () =>
+      deps.store.getRecord(sessionId)?.lease.ownerProcess?.transport === 'external'
     await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
       requiresModelTransitionRestart: (submission) =>
@@ -67,10 +69,15 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       launchAccountHome: async () => {
+        // A shared server owns its account, so the local picker cannot outgrow its connection.
+        if (usesProviderAccount()) {
+          return null
+        }
         const record = deps.store.getRecord(sessionId)
         return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
       },
-      launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+      launchAccountKey: () =>
+        usesProviderAccount() ? null : (deps.adapter.launchAccountKey?.(sessionId) ?? null),
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

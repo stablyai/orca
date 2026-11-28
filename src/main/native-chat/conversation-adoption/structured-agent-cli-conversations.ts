@@ -10,6 +10,7 @@ import { TUI_AGENT_CONFIG } from '../../../shared/agent-launch/catalog/tui-agent
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
 export type StructuredAgentTranscriptImportSettings = {
+  openCodeExternalServerUrl?: string | null
   codexManagedAccounts?: readonly { managedHomePath: string }[]
 }
 

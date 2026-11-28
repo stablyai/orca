@@ -14,7 +14,7 @@ import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
 type PermissionHost = {
-  connection: Pick<CodexSession['connection'], 'request'>
+  connection: Pick<CodexSession['connection'], 'request' | 'external'>
   permissions?: CodexSession['permissions']
 }
 
@@ -98,6 +98,7 @@ export async function admitCodexTurnPermission(
     }
     if (
       mode === 'own' &&
+      !session.connection.external &&
       session.permissions &&
       (session.permissions.appliedMode ?? session.permissions.acquiredMode) !== 'own'
     ) {
@@ -140,7 +141,12 @@ export function codexNativeResumeRequirement(
   const running = codexRunningPermissionMode(sessions)
   return (sessionId, mode) => {
     const current = running(sessionId)
-    return mode === 'own' && current !== undefined && current !== 'own'
+    return (
+      !sessions.get(sessionId)?.connection.external &&
+      mode === 'own' &&
+      current !== undefined &&
+      current !== 'own'
+    )
   }
 }
 
@@ -161,6 +167,10 @@ export function createCodexPermissionTransition(
       codexStopTarget(session) === null
     ) {
       return true
+    }
+    if (session.connection.external) {
+      // A policy transition must not interrupt a turn another client may own.
+      return false
     }
     const stoppedAt = Date.now()
     const result = await waitForPromiseWithSignal(

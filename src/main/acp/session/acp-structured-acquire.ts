@@ -8,7 +8,6 @@ import type {
   StructuredAgentSessionAcquireInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
-import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { acpClientInfo } from '../launch/acp-client-info'
 import * as childState from './children/acp-structured-child'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
@@ -23,7 +22,8 @@ import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import {
   acpLaunchConnect,
   currentAcpLaunchAccount,
-  prepareAcpStructuredLaunch
+  prepareAcpStructuredLaunch,
+  publishAcpConnectionIdentity
 } from '../launch/acp-structured-launch-preparation'
 import { acpProcessEnvironment } from '../launch/acp-structured-launch-resolution'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -103,7 +103,9 @@ export async function acquireAcpStructuredSession(input: {
   let sharedTools: SharedToolProcessSession | null = null
   const { command, args, cwd } = launch
   const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
-  const relayed = await launchRelayedAcpAgent(input, launch, processLaunch)
+  const relayed = launch.externalServerUrl
+    ? null
+    : await launchRelayedAcpAgent(input, launch, processLaunch)
   const launchPermission = await keptAcpLaunchPermission(spec, relayed, launch, run)
   // Cancellation owns no connection yet: the relayed agent goes as a tracked one would.
   if (relayed && input.abandoned()) {
@@ -112,41 +114,45 @@ export async function acquireAcpStructuredSession(input: {
   const fullAccess = launchPermission.permission === 'full-access'
   // The last wait before the synchronous spawn.
   const spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
-  const connection = connect(processLaunch, {
-    ...(relayed ? { relayed } : {}),
-    clientInfo: acpClientInfo(spec),
-    // Only a chat can show a URL request's card, so other connections never advertise it.
-    clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-    retryBusyPrompts: spec.agent === 'omp',
-    ...(spec.signIn ? { signIn: spec.signIn } : {}),
-    ...acpRunRequests(launch, () => session, prompts),
-    onExtensionNotification: (method, params) =>
-      whenLane(() => {
-        relayed?.turns.observeSessionUpdate(params)
-        if (slot.reattaching) {
-          slot.history?.keep(method, params)
-        }
-        const sent = slot.reattaching ? asReattachHistory(params) : params
-        slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-      }),
-    onDiagnostic: (message) =>
-      deps.logger?.warn('ACP agent protocol diagnostic', {
-        scope: 'acp-diagnostic',
-        sessionId,
-        message
-      }),
-    // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-    onClose: (error) => {
-      session?.historyCatchUp?.abort()
-      input.onConnectionLost(session, error)
+  const connection = connect(
+    processLaunch,
+    {
+      ...(relayed ? { relayed } : {}),
+      clientInfo: acpClientInfo(spec),
+      // Only a chat can show a URL request's card, so other connections never advertise it.
+      clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+      retryBusyPrompts: spec.agent === 'omp',
+      ...(spec.signIn ? { signIn: spec.signIn } : {}),
+      ...acpRunRequests(launch, () => session, prompts),
+      onExtensionNotification: (method, params) =>
+        whenLane(() => {
+          relayed?.turns.observeSessionUpdate(params)
+          if (slot.reattaching) {
+            slot.history?.keep(method, params)
+          }
+          const sent = slot.reattaching ? asReattachHistory(params) : params
+          slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+        }),
+      onDiagnostic: (message) =>
+        deps.logger?.warn('ACP agent protocol diagnostic', {
+          scope: 'acp-diagnostic',
+          sessionId,
+          message
+        }),
+      // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
+      onClose: (error) => {
+        session?.historyCatchUp?.abort()
+        input.onConnectionLost(session, error)
+      },
+      // Read final diagnostics at process exit, which may follow stdout EOF.
+      onExit: () => {
+        sharedTools?.end()
+        session?.historyCatchUp?.abort()
+        input.onExit(session)
+      }
     },
-    // Read final diagnostics at process exit, which may follow stdout EOF.
-    onExit: () => {
-      sharedTools?.end()
-      session?.historyCatchUp?.abort()
-      input.onExit(session)
-    }
-  })
+    launch.externalServerUrl
+  )
   // Until the process exits, only its session's tools can name the chat.
   sharedTools = SharedToolProcessSession.forLaunch(spec, launch.env, launch.version)
   if (!spec.permissionModeConfig) {
@@ -187,11 +193,6 @@ export async function acquireAcpStructuredSession(input: {
         })
       }
     })
-  )
-  const identity = providerSpawnedProcessIdentity(
-    acquire,
-    `${spec.agent} ACP agent`,
-    keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
@@ -243,15 +244,12 @@ export async function acquireAcpStructuredSession(input: {
     }
     return lane
   }
-  await connection.spawned
-  const pid = connection.pid
-  if (pid === undefined) {
-    throw new AgentSessionPreSpawnError(
-      new Error(connection.stderrTail() || `${launch.command} could not be started`)
-    )
-  }
-  await identity.onSpawned(pid)
-  const process = await identity.read(pid)
+  const process = await publishAcpConnectionIdentity(
+    connection,
+    launch,
+    acquire,
+    keptAcpStartTime(relayed, deps.readProcessStartTime)
+  )
   const child: childState.AcpStructuredChild = {
     events,
     sessionId,

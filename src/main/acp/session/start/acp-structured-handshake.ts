@@ -155,6 +155,9 @@ export async function initializeAcpStructuredSession(
         lane: liveLane
       } = await reopenIn(listedIn ?? launch.cwd))
     } catch (refused) {
+      if (connection.transport === 'external') {
+        throw refused
+      }
       let error: unknown = refused
       try {
         const movedTo = await retryAcpRequest(
@@ -304,6 +307,7 @@ export async function initializeAcpStructuredSession(
     sessionLost: input.onSessionLost,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
+  connection.beginLiveUpdates?.()
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

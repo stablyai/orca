@@ -18,6 +18,8 @@ export type CodexAppServerConnectionHandlers = {
 
 export type CodexAppServerConnection = {
   readonly pid: number | undefined
+  /** Client transport to a daemon whose process and lifetime belong to another service. */
+  readonly external?: true
   /** The launcher's watcher process, when the launch reported one. */
   readonly watcherPid?: number
   readonly closed: boolean

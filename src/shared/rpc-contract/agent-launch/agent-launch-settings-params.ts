@@ -3,6 +3,10 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import {
+  isCodexExternalAppServerSocket,
+  isOpenCodeExternalServerUrl
+} from '../../agent-launch/choices/external-agent-server-settings'
 
 const Agent = lazyZodSchema(() =>
   z.custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
@@ -44,6 +48,12 @@ const Name = lazyZodSchema(() =>
     .min(1)
     .max(256)
     .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid variable name')
+)
+const CodexAppServerSocket = lazyZodSchema(() =>
+  Value.refine(isCodexExternalAppServerSocket, 'Invalid Codex app-server Unix socket')
+)
+const OpenCodeServerUrl = lazyZodSchema(() =>
+  Value.refine(isOpenCodeExternalServerUrl, 'Invalid OpenCode server URL')
 )
 
 export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
@@ -99,6 +109,32 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
     z
       .object({ type: z.literal('environment-set'), agent: Agent, name: Name, value: Value })
       .strict(),
-    z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict()
+    z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict(),
+    z
+      .object({
+        type: z.literal('codex-external-app-server'),
+        value: CodexAppServerSocket.nullable()
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal('opencode-external-server'),
+        value: OpenCodeServerUrl.nullable()
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal('seed-external-agent-servers'),
+        codexExternalAppServerSocket: CodexAppServerSocket.optional(),
+        openCodeExternalServerUrl: OpenCodeServerUrl.optional(),
+        previousOpenCodeExternalServerUrl: OpenCodeServerUrl.optional()
+      })
+      .strict()
+      .refine(
+        (value) =>
+          value.openCodeExternalServerUrl !== undefined ||
+          (value.codexExternalAppServerSocket !== undefined &&
+            value.previousOpenCodeExternalServerUrl === undefined)
+      )
   ])
 )

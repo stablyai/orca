@@ -70,7 +70,7 @@ function shellEnvironmentSetConfig(
 }
 
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'external'>,
   launch: {
     cwd: string
     resumeThreadId: string | null
@@ -118,7 +118,7 @@ export async function openCodexThread(
     // Omitting model preserves the resumed thread's model, provider and effort.
     const resumeParams = {
       threadId: resumeThreadId,
-      ...threadSettings
+      ...(connection.external ? {} : threadSettings)
     }
     const resume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
@@ -170,7 +170,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved || archived) {
+      if (connection.external || !launch.supersedeIfUnsaved || archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),

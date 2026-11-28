@@ -71,8 +71,9 @@ export type AgentSessionProcessIdentity = {
   pid: number
   processStartTimeMs: number | null
   spawnToken: string
-  /** The Orca runtime that started this process and holds its transport, stamped when the owner is
-   *  recorded; absent on owners older builds recorded. */
+  /** The PID identifies Orca's connection holder, never a daemon Orca may signal. */
+  transport?: 'external'
+  /** Orca runtime holding the transport, absent on older records. */
   runtime?: string
 }
 
@@ -211,10 +212,10 @@ export function isAgentSessionProcessIdentity(
   return (
     isBoundedString(identity.hostId, MAX_ID_LENGTH) &&
     Number.isSafeInteger(identity.pid) &&
-    (identity.pid as number) > 0 &&
+    (identity.pid ?? 0) > 0 &&
     (identity.processStartTimeMs === null ||
       (Number.isSafeInteger(identity.processStartTimeMs) &&
-        (identity.processStartTimeMs as number) >= 0)) &&
+        (identity.processStartTimeMs ?? -1) >= 0)) &&
     isBoundedString(identity.spawnToken, MAX_ID_LENGTH) &&
     (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH))
   )

@@ -75,9 +75,20 @@ export function acpSessionUpdate(
           ]
         : [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
     }
-    case 'user_message_chunk':
-      // The original send already owns a journal row.
-      return []
+    case 'user_message_chunk': {
+      // An input written by another OpenCode client has no Orca submission row.
+      const externalTurn = update._meta?.['opencode/external-turn']
+      return typeof externalTurn === 'string' && update.messageId && update.content.type === 'text'
+        ? [
+            {
+              type: 'item.update',
+              item: `user:${update.messageId}`,
+              body: { kind: 'message', role: 'user', blocks: [update.content] },
+              join: { ...join.join, turn: externalTurn }
+            }
+          ]
+        : []
+    }
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context

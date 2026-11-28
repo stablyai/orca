@@ -4,6 +4,7 @@ import type { CodexJournalTranslationAdmission } from '../journal/codex-structur
 import * as codexRewind from '../threads/codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 
 type EmitCodexEvent = (
   session: CodexSession,
@@ -45,6 +46,19 @@ export function deliverCodexNotification(
   if (!session) {
     return { accepted: true }
   }
+  if (session.connection.external && method === 'serverRequest/resolved') {
+    const threadId = readCodexThreadId(params)
+    const { requestId } = readRecord(params)
+    if (threadId && (typeof requestId === 'number' || typeof requestId === 'string')) {
+      for (const [itemId, prompt] of session.prompts.boundPrompts) {
+        if (prompt.threadId === threadId && prompt.requestId === requestId) {
+          session.translator?.resolvePrompt(itemId)
+          session.prompts.forget(prompt)
+        }
+      }
+    }
+    return { accepted: true }
+  }
   const threadId = readCodexThreadId(params) ?? session.threadId
   // Settle echoes in the translator, where replay-stable ordinals are assigned.
   return emit(session, {
@@ -67,12 +81,15 @@ export function deliverCodexServerRequest(
   if (!session) {
     return { accepted: true }
   }
-  const disposition = disposeCodexServerRequest(
-    session.prompts,
-    session.connection,
-    request,
-    session.readOnly ?? null
-  )
+  const external = session.connection.external === true
+  const disposition = external
+    ? { kind: 'prompt' as const, prompt: session.prompts.register(request) }
+    : disposeCodexServerRequest(
+        session.prompts,
+        session.connection,
+        request,
+        session.readOnly ?? null
+      )
   const threadId = readCodexThreadId(request.params) ?? session.threadId
   if (disposition.kind === 'responded') {
     const admission = emit(session, {
@@ -92,6 +109,9 @@ export function deliverCodexServerRequest(
     return admission
   }
   const prompt = disposition.prompt
+  if (!prompt) {
+    return { accepted: true }
+  }
   const admission = emit(session, {
     type: 'prompt',
     sessionId,
@@ -103,11 +123,13 @@ export function deliverCodexServerRequest(
   })
   if (!admission.accepted) {
     session.prompts.forget(prompt)
-    session.connection.respondWithError(
-      request.id,
-      -32001,
-      `Orca could not durably record ${request.method} prompt (${admission.reason})`
-    )
+    if (!external) {
+      session.connection.respondWithError(
+        request.id,
+        -32001,
+        `Orca could not durably record ${request.method} prompt (${admission.reason})`
+      )
+    }
   }
   return admission
 }

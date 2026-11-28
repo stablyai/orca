@@ -1,3 +1,5 @@
+import { openCodeExternalServerUrl } from '../../../opencode/external/opencode-server-http'
+import { externalOpenCodeAdoption } from '../../../opencode/external/opencode-server-history'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
@@ -114,9 +116,37 @@ export function requireUnownedStructuredAgentSessionAdoption(input: {
 }
 
 export async function resolveStructuredAgentSessionAdoptionForCreate(
-  input: StructuredAgentSessionAdoptionInput
-) {
+  input: StructuredAgentSessionAdoptionInput & {
+    definition: Parameters<typeof structuredAgentSessionAdoptAttach>[0]['definition']
+  }
+): Promise<{
+  accountHome: StructuredAgentSessionAdoptionInput['selectedAccountHome']
+  attach: NonNullable<AgentSessionAttachParams['adopt']>
+  folder: string
+}> {
   try {
+    const url = openCodeExternalServerUrl(input.agent, input.settings.openCodeExternalServerUrl)
+    if (url) {
+      const session = await externalOpenCodeAdoption(
+        url,
+        input.providerSessionId,
+        input.workspaceCwd,
+        input.agent
+      )
+      return {
+        accountHome: input.selectedAccountHome,
+        folder: session.folder,
+        attach: {
+          providerHandle: {
+            transport: input.definition.handleTransport,
+            agent: input.definition.agent,
+            nativeId: input.providerSessionId
+          },
+          readHistory: session.readHistory,
+          conversationName: session.title
+        }
+      }
+    }
     const { adoption, candidates } = await findStructuredAgentSessionAdoptionTranscript(input)
     // Title from where History found the transcript: Codex preparation may copy it to another home.
     const [prepared, conversationName, folder] = await Promise.all([
@@ -141,7 +171,27 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
         source: { providerSessionId: input.providerSessionId, workspaceCwd: input.workspaceCwd }
       })
     ])
-    return { ...prepared, conversationName, folder }
+    return {
+      accountHome: prepared.accountHome,
+      folder,
+      attach: structuredAgentSessionAdoptAttach({
+        definition: input.definition,
+        handleNamesTranscript: input.transcriptImport.handleNamesTranscript,
+        ...(input.agent === 'codex'
+          ? {
+              conversationStore:
+                input.transcriptImport.conversationStore({
+                  accountHome: prepared.accountHome,
+                  launchEnv: input.launchEnv
+                }) ?? undefined
+            }
+          : {}),
+        transcriptPath: prepared.transcriptPath,
+        providerSessionId: input.providerSessionId,
+        workspaceCwd: folder,
+        conversationName
+      })
+    }
   } catch (error) {
     if (isAgentSessionRefusalError(error)) {
       throw error
@@ -180,7 +230,7 @@ async function resolveAdoptedConversationName(input: {
 }
 
 /** Only adopt seeds the handle chain; ensure already passes providerHandle without adopting. */
-export function structuredAgentSessionAdoptAttach(input: {
+function structuredAgentSessionAdoptAttach(input: {
   definition: {
     handleTransport: AgentSessionProviderHandle['transport']
     agent: AgentSessionProviderHandle['agent']

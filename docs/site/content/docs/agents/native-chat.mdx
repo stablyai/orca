@@ -34,6 +34,15 @@ These continuation actions also work for conversations on a paired **Remote Orca
 
 If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
 
+## Use an existing agent server
+
+In **Settings → Agents**, expand Codex or OpenCode and configure its Chat server on the host that runs the agent. For a paired Orca Server, select that host in the Agents settings. Empty fields keep the usual Orca-managed launch.
+
+- **Codex Chat app-server socket** accepts `unix://` for the default socket or `unix:///absolute/path` for a custom socket. The socket must be reachable from the Orca host. Ordinary native chats use the configured daemon, which controls its account and lifetime. Read-only and app-bound chats use their usual launch path.
+- **OpenCode Chat server URL** accepts the HTTP or HTTPS URL of an existing OpenCode 2 server. On loopback, Orca can read credentials from the host environment. Set `ORCA_OPENCODE_PASSWORD_FILE` and `ORCA_OPENCODE_PASSWORD_FILE_URL` to scope a password file to the configured origin. The URL field accepts no embedded credentials.
+
+An attached chat resumes the conversation on that server with the original provider ID. Closing the chat disconnects its client. It leaves the server running. If Orca detects an existing terminal writer, the usual ownership check still applies, since the terminal may be using another server.
+
 ## Switch an existing terminal-backed chat
 
 Structured chat tabs have no in-place terminal view; use **Continue in terminal** above instead.

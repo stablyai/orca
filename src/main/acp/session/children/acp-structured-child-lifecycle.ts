@@ -168,7 +168,9 @@ export class AcpStructuredChildren {
       // Allow the running turn to settle before closing the process.
       session.historyCatchUp?.abort()
       session.closeRequested = true
-      await windDownAcpTurn(session, this.stopGraceMs())
+      if (session.connection.transport !== 'external') {
+        await windDownAcpTurn(session, this.stopGraceMs())
+      }
       if (session.ended) {
         return true
       }

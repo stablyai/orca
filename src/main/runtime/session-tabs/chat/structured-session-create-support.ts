@@ -12,7 +12,6 @@ import {
   resolveCommittedStructuredAgentSessionAdoptionIntent,
   requireUnownedStructuredAgentSessionAdoption,
   resolveStructuredAgentSessionAdoptionForCreate,
-  structuredAgentSessionAdoptAttach,
   type StructuredAgentSessionCreateIntentInput
 } from '../../agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
@@ -217,6 +216,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const adoption =
       resumeFrom && transcriptImport
         ? await resolveStructuredAgentSessionAdoptionForCreate({
+            definition,
             settings,
             agent: input.agent,
             transcriptImport,
@@ -246,27 +246,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(options ? { options } : {}),
-      ...(input.resumeFrom && adoption
-        ? {
-            adopt: structuredAgentSessionAdoptAttach({
-              definition,
-              handleNamesTranscript: transcriptImport!.handleNamesTranscript,
-              ...(input.agent === 'codex'
-                ? {
-                    conversationStore:
-                      transcriptImport!.conversationStore({
-                        accountHome: adoption.accountHome,
-                        launchEnv
-                      }) ?? undefined
-                  }
-                : {}),
-              transcriptPath: adoption.transcriptPath,
-              providerSessionId: input.resumeFrom.providerSessionId,
-              workspaceCwd: adoption.folder,
-              conversationName: adoption.conversationName
-            })
-          }
-        : {}),
+      ...(adoption ? { adopt: adoption.attach } : {}),
       ...(adoption && adoption.folder !== workspaceCwd
         ? { hostLaunchDirectory: adoption.folder }
         : {}),

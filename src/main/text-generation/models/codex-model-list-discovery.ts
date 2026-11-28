@@ -34,7 +34,6 @@ function listedDefaultEffort(model: AgentSessionModelOption): string {
 
 /** `model/list` over an app-server child the caller spawned, owns and stops. */
 export function startCodexModelListDiscovery(stdin: Writable): CodexModelListDiscovery {
-  let nextRequestId = 1
   let failure: Error | null = null
   const write = (payload: Record<string, unknown>): void => {
     stdin.write(`${JSON.stringify(payload)}\n`)
@@ -70,17 +69,7 @@ export function startCodexModelListDiscovery(stdin: Writable): CodexModelListDis
   const request = (method: string, params?: Record<string, unknown>): Promise<unknown> =>
     failure
       ? Promise.reject(failure)
-      : new Promise((resolve, reject) => {
-          const id = nextRequestId++
-          // The caller's process deadline bounds every request.
-          dispatcher.addPending(id, { method, resolve, reject, timer: undefined })
-          try {
-            write(params === undefined ? { method, id } : { method, id, params })
-          } catch (error) {
-            dispatcher.deletePending(id)
-            reject(error instanceof Error ? error : new Error(String(error)))
-          }
-        })
+      : dispatcher.request(method, params, { timeoutMs: null }, write)
 
   const models = (async (): Promise<CommitMessageModel[] | null> => {
     await request('initialize', {

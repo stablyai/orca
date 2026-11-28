@@ -43,6 +43,7 @@ export type CodexDispatchEchoes = {
   echoedVia: ReturnType<typeof createCodexDispatchReceiptCorrelation>['echoedVia']
   /** True once, for a send this session armed and has not yet settled. */
   settle: (clientMessageId: string) => boolean
+  ownsEcho: (clientMessageId: string) => boolean
   /** Drops an armed send whose write never reached the provider. */
   disarm: (clientMessageId: string) => void
   /** Return an already-recorded turn end and settle the send if that end requires it. */
@@ -188,6 +189,8 @@ export function createCodexDispatchEchoes(
     sentVia: receiptCorrelation.sentVia,
     echoedVia: receiptCorrelation.echoedVia,
     settle: (clientMessageId) => reporting(() => armed.delete(clientMessageId)),
+    ownsEcho: (clientMessageId) =>
+      armed.has(clientMessageId) || receiptCorrelation.recognizes(clientMessageId),
     disarm: (clientMessageId) => reporting(() => void armed.delete(clientMessageId)),
     bindTurn: (clientMessageId, threadId, turnId, via, answeredAt) =>
       reporting(() => {
@@ -305,21 +308,4 @@ export function createCodexDispatchEchoes(
       return armed.size
     }
   }
-}
-
-export function readCodexDispatchEcho(
-  item: { type: string; id: string } & Record<string, unknown>,
-  identity: AgentJournalItemIdentity,
-  echoes?: CodexDispatchEchoes
-): { clientMessageId: string; providerIdentity: AgentJournalItemIdentity } | null {
-  if (item.type !== 'userMessage' || identity.provider !== 'codex') {
-    return null
-  }
-  const clientMessageId =
-    typeof item.clientId === 'string' && item.clientId.length > 0
-      ? item.clientId
-      : echoes?.receipt(identity, item.content)
-  return typeof clientMessageId === 'string' && clientMessageId.length > 0
-    ? { clientMessageId, providerIdentity: identity }
-    : null
 }

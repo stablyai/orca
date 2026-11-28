@@ -50,6 +50,7 @@ export type AcpAtRestCommandDeps = AcpLaunchInvocationDeps & {
   resolveVisualsSkill?: typeof resolveNativeChatVisualsSkillLocation
   logger?: StructuredAgentSessionLogger
   isWindowsProcessStartTimeAvailable?: () => boolean
+  available?: () => boolean
 }
 
 export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
@@ -69,6 +70,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
       missingWorkspaceIsFailure: true,
       resolveWorkspacePath: deps.resolveWorkspacePath,
       accepts: (record) =>
+        deps.available?.() !== false &&
         record.provider === spec.agent &&
         supportsAcpStructuredLocation(
           spec,

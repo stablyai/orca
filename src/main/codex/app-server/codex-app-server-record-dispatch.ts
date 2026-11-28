@@ -5,7 +5,11 @@ import {
   oversizedLineError
 } from './codex-app-server-frame-size-error'
 import { isProviderRecord } from '../../provider-process/provider-json-record'
-import { CodexAppServerRequestError } from './codex-app-server-request-error'
+import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
+import {
+  CodexAppServerRequestError,
+  CodexAppServerTimeoutError
+} from './codex-app-server-request-error'
 import {
   CodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
@@ -17,6 +21,7 @@ import {
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
+export const DEFAULT_CODEX_REQUEST_TIMEOUT_MS = 30_000
 
 export type CodexPendingRequest = {
   method: string
@@ -34,9 +39,12 @@ export function createCodexAppServerRecordDispatcher(input: {
   /** Replies through this id answer a previous app's requests (a reattach's replay): not ours. */
   previousAppRequestsThrough?: number
 }): {
-  addPending: (id: number, waiter: CodexPendingRequest) => void
-  deletePending: (id: number) => void
-  timeOutPending: (id: number) => void
+  request: (
+    method: string,
+    params: Record<string, unknown> | undefined,
+    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void },
+    write: (payload: Record<string, unknown>) => void
+  ) => Promise<unknown>
   failPending: (error: Error) => void
   dispatch: (message: Record<string, unknown>) => void
   rejectOversized: (rejected: NdjsonRejectedRecord & { kind: 'line-too-long' }) => void
@@ -44,6 +52,8 @@ export function createCodexAppServerRecordDispatcher(input: {
   const pending = new Map<number, CodexPendingRequest>()
   const timedOutMethods = new Map<number, string>()
   let highestIssued = -1
+  // A reattached agent already saw the last app's requests.
+  let nextRequestId = (input.previousAppRequestsThrough ?? 0) + 1
 
   const timeOutPending = (id: number): void => {
     const waiter = pending.get(id)
@@ -191,12 +201,37 @@ export function createCodexAppServerRecordDispatcher(input: {
   }
 
   return {
-    addPending: (id, waiter) => {
-      highestIssued = Math.max(highestIssued, id)
-      pending.set(id, waiter)
+    request: (method, params, options, write) => {
+      const id = nextRequestId++
+      highestIssued = id
+      const timeoutMs =
+        options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
+      return new Promise<unknown>((resolve, reject) => {
+        // Null requests are bounded by their caller.
+        const timer =
+          timeoutMs === null
+            ? undefined
+            : setTimeout(() => {
+                timeOutPending(id)
+                reject(
+                  withProviderRequestTimeout(
+                    new CodexAppServerTimeoutError(
+                      `codex app-server ${method} exceeded ${timeoutMs}ms`
+                    ),
+                    { method, timeoutMs }
+                  )
+                )
+              }, timeoutMs)
+        pending.set(id, { method, resolve, reject, timer, onReply: options.onReply })
+        try {
+          write(params === undefined ? { method, id } : { method, id, params })
+        } catch (error) {
+          pending.delete(id)
+          clearTimeout(timer)
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      })
     },
-    deletePending: (id) => pending.delete(id),
-    timeOutPending,
     failPending,
     dispatch,
     rejectOversized

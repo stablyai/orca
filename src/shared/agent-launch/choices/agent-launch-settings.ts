@@ -26,6 +26,12 @@ import {
 import { seedPermissionUpdates, type AgentPermissionSeed } from './agent-launch-permission-seed'
 import { liftAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import {
+  externalAgentServerSettingsUpdates,
+  projectExternalAgentServerSettings,
+  type ExternalAgentServerSettings,
+  type ExternalAgentServerSettingsMutation
+} from './external-agent-server-settings'
+import {
   legacyArgumentsUpdates,
   legacyPermissionsUpdates,
   permissionUpdates
@@ -41,24 +47,25 @@ import {
   type AgentPermissionMode
 } from '../permissions/tui-agent-permissions'
 
-export type AgentLaunchSettingsSource = Partial<
-  Pick<
-    GlobalSettings,
-    | 'defaultTuiAgent'
-    | 'newWorkspaceSetupOnly'
-    | 'disabledTuiAgents'
-    | 'agentCmdOverrides'
-    | 'agentLaunchChoices'
-    | 'agentDefaultArgs'
-    | 'agentDefaultEnv'
-    | 'agentPermissionDefault'
-    | 'agentPermissionOverrides'
-    | 'nativeChatPermissionMode'
-    | 'terminalWindowsShell'
+export type AgentLaunchSettingsSource = ExternalAgentServerSettings &
+  Partial<
+    Pick<
+      GlobalSettings,
+      | 'defaultTuiAgent'
+      | 'newWorkspaceSetupOnly'
+      | 'disabledTuiAgents'
+      | 'agentCmdOverrides'
+      | 'agentLaunchChoices'
+      | 'agentDefaultArgs'
+      | 'agentDefaultEnv'
+      | 'agentPermissionDefault'
+      | 'agentPermissionOverrides'
+      | 'nativeChatPermissionMode'
+      | 'terminalWindowsShell'
+    >
   >
->
 
-export type AgentLaunchSettings = {
+export type AgentLaunchSettings = ExternalAgentServerSettings & {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   newWorkspaceSetupOnly?: boolean
   disabledTuiAgents: TuiAgent[]
@@ -107,6 +114,7 @@ export type AgentLaunchSettingsMutation =
   | { type: 'launch-choices'; agent: TuiAgent; patch?: AgentChoicePatch; userArgs?: string }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
+  | ExternalAgentServerSettingsMutation
 
 export function projectAgentLaunchSettings(
   settings: AgentLaunchSettingsSource,
@@ -129,6 +137,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(composed.agentDefaultArgs),
+    ...projectExternalAgentServerSettings(settings),
     environmentNames: Object.fromEntries(
       Object.entries(composed.agentDefaultEnv).map(([agent, env]) => [
         agent,
@@ -236,6 +245,10 @@ export function agentLaunchSettingsMutationUpdates(
     }
     case 'seed-permission':
       return seedPermissionUpdates(settings, mutation)
+    case 'seed-external-agent-servers':
+    case 'codex-external-app-server':
+    case 'opencode-external-server':
+      return externalAgentServerSettingsUpdates(settings, mutation)
     case 'command': {
       const commands = { ...settings.agentCmdOverrides }
       if (mutation.value.trim()) {

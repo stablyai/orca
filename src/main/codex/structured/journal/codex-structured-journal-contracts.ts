@@ -34,6 +34,7 @@ export type CodexJournalTranslatorDeps = {
   sessionId?: string
   /** Catch-up imports use turn-qualified identities without changing live/resume keys. */
   historyImport?: true
+  externalUserMessages?: () => boolean
   now?: () => number
   bindPromptItemId?: (
     journalItemId: string,

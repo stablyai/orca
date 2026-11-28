@@ -23,13 +23,15 @@ export const AI_VAULT_IPC_CHANNELS = [
 export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
+  openCodeExternalServerUrl?: () => string | null | undefined
   prepareSessionResume?: AiVaultSessionResumePreparation
 }
 
 export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions): void {
   // Configure sources and remote-delete Trash immediately so headless/paired-client RPC works before first desktop IPC.
   configureAiVaultSessionSources({
-    getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths
+    getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
+    openCodeExternalServerUrl: options.openCodeExternalServerUrl
   })
   configureRemoteAiVaultSessionDelete({
     removePath: (removal) => shell.trashItem(removal.path)
@@ -81,6 +83,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
         getUserDataPath: () => app.getPath('userData'),
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
+        openCodeExternalServerUrl: options.openCodeExternalServerUrl,
         prepareSessionResume: options.prepareSessionResume,
         getActiveRuntimeAiVaultHostInfos: async () =>
           await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),

@@ -64,6 +64,7 @@ export type AgentCatalogRowProps = {
   onSaveArgs: (value: string) => void | Promise<void>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
+  externalChatServer?: React.ReactNode
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
@@ -108,6 +109,7 @@ export function AgentCatalogRow({
   onSaveArgs,
   onSaveEnv,
   sessionSourceHome,
+  externalChatServer,
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
@@ -295,6 +297,7 @@ export function AgentCatalogRow({
       {cmdOpen && (
         <div id={panelId} ref={panelRef} className="mt-3 space-y-3 pl-10">
           {chatRuntime}
+          {externalChatServer}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>
               <AgentPermissionMenu agentId={agentId} label={label} permission={permissionChoice} />

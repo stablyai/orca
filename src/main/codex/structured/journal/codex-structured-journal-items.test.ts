@@ -4,6 +4,50 @@ import type { AgentJournalStatusItem } from '../../../../shared/agent-session/jo
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
+import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+
+it('shows a message sent by a second client without duplicating an Orca send', () => {
+  const rows = new Map<string, unknown>()
+  const echoes = createCodexDispatchEchoes()
+  const translator = createCodexJournalTranslator({
+    externalUserMessages: () => true,
+    dispatchEchoes: echoes,
+    onUserMessageEcho: (id, identity) => {
+      if (identity.provider === 'codex') {
+        echoes.echoedVia(id, identity.threadId, identity.turnId)
+      }
+      echoes.settle(id)
+    },
+    sink: {
+      appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), body),
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  echoes.arm('from-orca', 1)
+  const content = (text: string) => [{ type: 'text', text }]
+  echoes.expect('from-orca', 't', 'start', content('local'))
+  for (const [id, text] of [
+    ['from-orca', 'local'],
+    ['from-codex', 'other client']
+  ]) {
+    for (const method of ['item/started', 'item/completed']) {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: {
+          turnId: 'turn',
+          item: { type: 'userMessage', id, clientId: id, content: content(text) }
+        }
+      })
+    }
+  }
+  translator.flush()
+  expect(rows.size).toBe(1)
+  expect(JSON.stringify([...rows.values()])).toContain('other client')
+})
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()

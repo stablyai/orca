@@ -2,6 +2,8 @@ import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
+import { openExternalCodexAppServerConnection } from '../../app-server/codex-app-server-external-connection'
+import { openWindowsCodexSocket } from '../../app-server/codex-app-server-windows-socket'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
@@ -28,7 +30,12 @@ export function codexConnectionOpener(
   sessionId: string,
   launch: Pick<
     CodexStructuredLaunch,
-    'visuals' | 'linkedSkillsRoot' | 'codexVersion' | 'customCommand' | 'appBoundGrants'
+    | 'visuals'
+    | 'linkedSkillsRoot'
+    | 'codexVersion'
+    | 'customCommand'
+    | 'appBoundGrants'
+    | 'externalSocketPath'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -37,6 +44,15 @@ export function codexConnectionOpener(
 ): CodexConnectionOpen {
   if (deps.openConnection) {
     return deps.openConnection
+  }
+  if (launch.externalSocketPath) {
+    const socketPath = launch.externalSocketPath
+    return (connectionLaunch, handlers) =>
+      openExternalCodexAppServerConnection(
+        socketPath,
+        handlers,
+        platform === 'win32' ? (path) => openWindowsCodexSocket(path, connectionLaunch) : undefined
+      )
   }
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
   // Windows launches its own as always, and so does a bot's chat: its grants end with this app.

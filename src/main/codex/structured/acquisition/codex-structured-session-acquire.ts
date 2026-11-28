@@ -11,7 +11,6 @@ import type {
 import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   closeFailedCodexAcquisition,
-  codexAcquisitionExitFailure,
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -19,10 +18,7 @@ import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-ec
 import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
 import { codexConnectionOpener, opensSharedCodexServer } from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
-import {
-  closeCodexPublishedSession,
-  handleCodexSessionExit
-} from '../session-lifecycle/codex-structured-session-close'
+import { closeCodexPublishedSession } from '../session-lifecycle/codex-structured-session-close'
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
 import {
   assertCodexConnectionOpen,
@@ -36,7 +32,11 @@ import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
-import { codexStartFailure } from '../../app-server/codex-startup-outcome'
+import {
+  codexAcquisitionProcessExit,
+  codexAcquisitionTransportClose
+} from './codex-structured-acquisition-exit'
+import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
 export async function acquireCodexStructuredSession(input: {
@@ -83,6 +83,7 @@ export async function acquireCodexStructuredSession(input: {
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
   // Codex ending on its own before acquire returns; acquire fails with it, not a generic error.
   let exitedOnItsOwn: Error | undefined
+  let external = false
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
@@ -93,6 +94,7 @@ export async function acquireCodexStructuredSession(input: {
     acquisitionId: acquisitionGeneration,
     deps,
     primaryThreadId: () => primaryThreadId,
+    externalUserMessages: () => external,
     dispatchEchoes,
     subagentExecutions,
     prompts: acquisition.prompts
@@ -139,6 +141,23 @@ export async function acquireCodexStructuredSession(input: {
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
+    external = launch.externalSocketPath !== undefined
+    const isExternalThread = (params: unknown): boolean => {
+      const threadId = readCodexThreadId(params)
+      return (
+        threadId !== null &&
+        (threadId === primaryThreadId || subagentExecutions.find(threadId)?.registered === true)
+      )
+    }
+    const onNotification = codexAcquisitionNotificationHandler({
+      acquisition,
+      sessionId,
+      dispatchEchoes,
+      primaryThreadId: () => primaryThreadId,
+      notificationRetries,
+      deliver: input.deliver,
+      now: deps.now ?? Date.now
+    })
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)
     const connection = await open(
@@ -150,22 +169,22 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
-        onNotification: codexAcquisitionNotificationHandler({
-          acquisition,
-          sessionId,
-          dispatchEchoes,
-          primaryThreadId: () => primaryThreadId,
-          notificationRetries,
-          deliver: input.deliver,
-          now: deps.now ?? Date.now
-        }),
-        onServerRequest: (request) =>
+        onNotification: (method, params) => {
+          if (!external || isExternalThread(params)) {
+            onNotification(method, params)
+          }
+        },
+        onServerRequest: (request) => {
+          if (external && !isExternalThread(request.params)) {
+            return
+          }
           input.deliver(
             acquisition,
             sessionId,
             () => input.handleServerRequest(sessionId, request),
             Buffer.byteLength(JSON.stringify(request), 'utf8')
-          ),
+          )
+        },
         onUnhandledFrame: (kind, payload) =>
           input.deliver(
             acquisition,
@@ -174,60 +193,29 @@ export async function acquireCodexStructuredSession(input: {
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
-        onClose: (error) => attempt.historyCatchUp?.abort(error),
-        onExit: (error, exit) => {
-          attempt.historyCatchUp?.abort()
-          acquisition.appliedSettings.end()
-          try {
-            // Orca's own close or cancel ends no start; Codex ending on its own does, from the
-            // moment its process is seen, before spawn bookkeeping finishes.
-            if (!exit?.expected && !attempt.cancelled) {
-              exitedOnItsOwn ??= error
-              acquireInput.events?.observeRootExit?.()
-              acquisitions.endings.record(
-                sessionId,
-                acquisitionGeneration,
-                codexStartFailure(error)
-              )
-            }
-            if (attempt.acquisitionGeneration && !sessions.has(sessionId)) {
-              attempt.exitProven = true
-              attempt.exitError = error
-              attempt.dispose?.()
-              acquisitions.deleteIfCurrent(sessionId, attempt)
-              deps.onEvent?.({
-                type: 'ended',
-                sessionId,
-                fence: acquireInput.fence,
-                acquisitionGeneration,
-                reason: error.message,
-                cause:
-                  attempt.cancelled && attempt.requestedClose !== false
-                    ? 'requested-close'
-                    : 'unexpected-exit',
-                failure: codexAcquisitionExitFailure(error, attempt.cancelled),
-                observedAt: deps.now?.() ?? Date.now()
-              })
-            }
-            if (sessions.get(sessionId)?.connection === acquisition.connection) {
-              attempt.exitProven = true
-              attempt.exitError = error
-            }
-            handleCodexSessionExit({
-              sessions,
-              sessionId,
-              connection: acquisition.connection,
-              error,
-              // A previously unproven Orca close still owns this exit.
-              ...(exit?.expected ? { closedByOrca: true as const } : {}),
-              ...(deps.logger ? { logger: deps.logger } : {}),
-              prompts: acquisition.prompts,
-              ...(deps.onEvent ? { onEvent: deps.onEvent } : {})
-            })
-          } finally {
-            notificationRetries.clear(sessionId, acquisition.connection)
+        onClose: codexAcquisitionTransportClose({
+          attempt,
+          sessions,
+          sessionId,
+          deps,
+          notificationRetries,
+          external: () => external,
+          onExternalClose: (error) => {
+            exitedOnItsOwn = error
           }
-        }
+        }),
+        onExit: codexAcquisitionProcessExit({
+          acquireInput,
+          acquisitionGeneration,
+          attempt,
+          acquisitions,
+          sessions,
+          deps,
+          notificationRetries,
+          onUnexpectedExit: (error) => {
+            exitedOnItsOwn ??= error
+          }
+        })
       }
     )
     acquisition.connection = connection
@@ -241,7 +229,15 @@ export async function acquireCodexStructuredSession(input: {
       })
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    const process = await spawnIdentity.read(connection.pid)
+    const ownerProcess = external
+      ? {
+          hostId: acquireInput.identity.hostId,
+          pid: process.pid,
+          processStartTimeMs: null,
+          spawnToken: acquireInput.spawnToken,
+          transport: 'external' as const
+        }
+      : await spawnIdentity.read(connection.pid)
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed && exitedOnItsOwn) {
       throw exitedOnItsOwn
@@ -282,7 +278,7 @@ export async function acquireCodexStructuredSession(input: {
         },
         openInput
       )
-    return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
+    return { process: ownerProcess, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
   } catch (error) {
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {

@@ -13,6 +13,8 @@ import type {
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
+import { observeExternalCodexThread } from '../threads/codex-external-thread-state'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   CodexBackgroundTaskTracker,
@@ -102,17 +104,19 @@ export async function openCodexStructuredSession(
     ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
     : null
   current()
-  const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
-    ),
-    openInput.signal
-  )
+  const threadLaunch = connection.external
+    ? launch
+    : await waitForPromiseWithSignal(
+        withCodexSkillRootsThreadConfig(
+          connection,
+          mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
+          {
+            sessionId,
+            ...(deps.logger ? { logger: deps.logger } : {})
+          }
+        ),
+        openInput.signal
+      )
   current()
   const commandEnv = {
     ...launch.commandEnv,
@@ -121,7 +125,7 @@ export async function openCodexStructuredSession(
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
-      { ...threadLaunch, commandEnv },
+      connection.external ? threadLaunch : { ...threadLaunch, commandEnv },
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
       openInput.signal
@@ -130,6 +134,9 @@ export async function openCodexStructuredSession(
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
+  const externalActiveTurn = connection.external
+    ? await observeExternalCodexThread(connection, opened, launch.cwd, openInput.signal)
+    : null
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   // A kept app-server's output since the last ack is replayed in order instead of history catch-up.
@@ -213,17 +220,21 @@ export async function openCodexStructuredSession(
     historyMode: opened.historyMode,
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',
+      ...(connection.external && isAgentChatPermissionChoice(opened.reportedPermissionMode)
+        ? { appliedMode: opened.reportedPermissionMode }
+        : {}),
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,
       ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
-    activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
+    activeTurnIds: new Set([
+      ...(externalActiveTurn ? [externalActiveTurn] : []),
+      ...keptTurns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
-    ),
+    ]),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: restoredCodexSessionOptions(input.options),

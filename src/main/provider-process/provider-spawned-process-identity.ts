@@ -1,3 +1,4 @@
+import { pid as runtimePid } from 'node:process'
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -27,6 +28,20 @@ export function providerSpawnedProcessIdentity(
     },
     read: (pid) => spawned ?? providerProcessIdentity({ ...input, pid }, label, readStartTime)
   }
+}
+
+export async function externalProviderProcessIdentity(
+  input: SpawnedIdentityInput
+): Promise<AgentSessionProcessIdentity> {
+  const identity: AgentSessionProcessIdentity = {
+    hostId: input.identity.hostId,
+    pid: runtimePid,
+    processStartTimeMs: null,
+    spawnToken: input.spawnToken,
+    transport: 'external'
+  }
+  await input.onSpawned?.(identity)
+  return identity
 }
 
 export async function providerProcessIdentity(

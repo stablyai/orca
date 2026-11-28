@@ -21,6 +21,7 @@ export function createCodexSessionJournalTranslator(input: {
   acquisitionId: string
   deps: CodexStructuredSessionAdapterDeps
   primaryThreadId: () => string | null
+  externalUserMessages?: () => boolean
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
   prompts: CodexAcquisitionAttempt['window']['prompts']
@@ -35,6 +36,7 @@ export function createCodexSessionJournalTranslator(input: {
         acquisitionId,
         ...(deps.now ? { now: deps.now } : {}),
         primaryThreadId: input.primaryThreadId,
+        ...(input.externalUserMessages ? { externalUserMessages: input.externalUserMessages } : {}),
         dispatchEchoes,
         dispatchRequestOrigin: (clientMessageId) => dispatchEchoes.requestOrigin(clientMessageId),
         dispatchTurnOpener: (threadId, turnId) => dispatchEchoes.turnOpener(threadId, turnId),

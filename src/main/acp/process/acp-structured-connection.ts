@@ -30,6 +30,9 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  readonly transport?: 'external'
+  beginLiveUpdates?: () => void
+  cancelOwnedQueue?: () => Promise<boolean>
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpAgentConnection['kept']
@@ -39,7 +42,8 @@ export type AcpStructuredConnection = Pick<
 
 export type ConnectAcpAgent<Connection = AcpStructuredConnection> = (
   launch: ProviderProcessLaunch,
-  options: AcpAgentConnectionOptions
+  options: AcpAgentConnectionOptions,
+  externalServerUrl?: string
 ) => Connection
 
 /** Waits for process exit, abort or timeout. */

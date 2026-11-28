@@ -30,8 +30,9 @@ import {
 } from './codex-structured-journal-limits'
 import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
+import { routeCodexLiveUserMessage } from '../turns/codex-dispatch-echo-reading'
 import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
@@ -59,6 +60,7 @@ export class CodexJournalItems {
       | 'now'
       | 'historyImport'
       | 'dispatchEchoes'
+      | 'externalUserMessages'
     > & { attributionFor: CodexRowAttribution },
     private readonly activeTurn: (threadId: string) => string | null,
     private readonly suppress: (threadId: string, turnId: string) => void,
@@ -87,23 +89,17 @@ export class CodexJournalItems {
     event: { threadId: string; method: string; params: unknown; observedAt?: number },
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
-    const params =
-      typeof event.params === 'object' && event.params !== null
-        ? (event.params as Record<string, unknown>)
-        : {}
+    const params = readRecord(event.params)
     const item = readCodexThreadItem(params.item)
     if (!item) {
       return { handled: false }
     }
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     const identity = this.identityFor(event.threadId, turnId, item)
-    // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
-      return {
-        handled: true,
-        admission: CODEX_JOURNAL_ADMITTED,
-        ...(echo ? { dispatchEcho: echo } : {})
+      const routed = routeCodexLiveUserMessage(item, identity, this.deps, event.method)
+      if (routed) {
+        return routed
       }
     }
     if (item.type === 'contextCompaction' && event.method === 'item/started') {

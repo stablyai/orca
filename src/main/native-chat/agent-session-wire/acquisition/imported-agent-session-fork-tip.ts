@@ -17,11 +17,13 @@ export async function importedAgentSessionForkTipSettled(input: {
   if (
     identity?.provider !== 'legacy' ||
     identity.sessionId !== input.providerSessionId ||
-    !metadata?.transcriptImport
+    !metadata?.transcriptImport ||
+    !metadata.definition
   ) {
     return false
   }
   const source = await resolveStructuredAgentSessionAdoptionForCreate({
+    definition: metadata.definition,
     settings: {},
     agent: input.record.provider,
     transcriptImport: {
@@ -36,7 +38,7 @@ export async function importedAgentSessionForkTipSettled(input: {
   const imported = await prepareLegacyTranscriptImport({
     agent: input.record.provider,
     sessionId: input.providerSessionId,
-    options: { filePath: source.transcriptPath }
+    options: { filePath: source.attach.transcriptPath }
   })
   return imported.ok && Boolean(imported.forkTipItemIds?.includes(input.selectedItemId))
 }
