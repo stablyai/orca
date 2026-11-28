@@ -106,6 +106,11 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return hostId ? { executionHostId: hostId } : {}
   }
 
+  protected terminalSizeField(ptyId: string | null): { cols?: number; rows?: number } {
+    const size = ptyId ? this.getTerminalSize(ptyId) : null
+    return size ? { cols: size.cols, rows: size.rows } : {}
+  }
+
   protected resolvePaneAgentIdentityField(
     launchAgent: TuiAgent | null | undefined,
     foregroundAgent: TerminalAgent | null | undefined,
@@ -188,6 +193,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
           : readTerminalTailPreview(leaf),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
+      ...this.terminalSizeField(slept ? null : leaf.ptyId),
       ...this.resolvePaneAgentIdentityField(
         pty?.launchAgent ?? pty?.launchCommandAgent,
         pty?.foregroundAgent,
