@@ -7,7 +7,10 @@ import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/qui
 import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
-import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
+import {
+  windowPatchScope,
+  windowWrittenWorkspaces
+} from '../persistence/window-session-written-workspaces'
 import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
 import { windowSaveKeepingMainSleepRecords } from '../persistence/window-save-sleep-records'
 import {
@@ -71,8 +74,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ) => {
     const stored = store.getWorkspaceSession(hostId)
     reportWindowSaveDrift(stored, { ...stored, ...args }, hostId, 'session:patch')
-    const { patch, touched } = windowViewPatchForMain(stored, args, hostId, (session, partition) =>
-      runtime.shutdownReconnectFactsFor(session, partition)
+    const { patch, touched } = windowViewPatchForMain(
+      stored,
+      args,
+      hostId,
+      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+      windowPatchScope(stored, args, entries)
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
