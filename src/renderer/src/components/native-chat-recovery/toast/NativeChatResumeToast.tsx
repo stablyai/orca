@@ -322,7 +322,8 @@ export function NativeChatResumeToast({
                   key={row.candidate.sessionId}
                   row={row}
                   name={rowName(row)}
-                  bot={botFor?.(row.candidate)}
+                  // Looked up once the list is open, so a report that leaves unopened loads no avatars.
+                  bot={expanded ? botFor?.(row.candidate) : undefined}
                   age={formatShortTimeAgo(row.candidate.recordedAt, listedAt)}
                   busy={busy}
                   remote={machineName !== undefined}
