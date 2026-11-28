@@ -85,7 +85,8 @@
 12 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-host-mirroring.ts
 1 src/renderer/src/store/slices/tabs/tabs-hydration.ts
-8 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
+6 src/renderer/src/store/slices/tabs/tab-pin-actions.ts # moved from tabs-label-actions.ts
+2 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
 10 src/renderer/src/store/slices/tabs/tabs-move-actions.ts
 4 src/renderer/src/store/slices/tabs/tabs-reconciliation-batch.ts # split from tabs-reconciliation.ts (9 -> 2 + 4)
 2 src/renderer/src/store/slices/tabs/tabs-reconciliation.ts
