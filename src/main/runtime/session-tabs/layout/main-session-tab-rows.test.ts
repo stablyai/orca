@@ -53,13 +53,13 @@ describe('main session tab rows', () => {
       windowView: null,
       held,
       keepsRuntimePage: () => true,
-      livePage: () => ({ ...NO_PAGE, agentDriving: true })
+      livePage: () => ({ ...NO_PAGE, audioMuted: true })
     })
     expect(rows.tabs[0]).toEqual({
       ...savedRow,
       faviconUrl: 'https://new.example.com/saved.ico',
       certificateFailure: null,
-      agentDriving: true
+      audioMuted: true
     })
   })
 

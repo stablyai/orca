@@ -9,7 +9,7 @@ import type { BrowserManager } from './browser-manager'
 type Row = RuntimeMobileSessionBrowserTab
 
 export type BrowserTabLiveRowFields = Required<Pick<Row, 'faviconUrl' | 'certificateFailure'>> &
-  Pick<Row, 'audible' | 'audioMuted' | 'agentDriving'> &
+  Pick<Row, 'audible' | 'audioMuted'> &
   Partial<Pick<Row, 'url' | 'title' | 'loadError' | 'loading' | 'canGoBack' | 'canGoForward'>>
 
 type Reads = Pick<
@@ -20,11 +20,10 @@ type Reads = Pick<
   | 'getBrowserPageRemoteTabFaviconUrl'
   | 'getBrowserPageCertificateFailure'
   | 'getBrowserPageAudioRowFields'
-  | 'isAgentUsingPage'
 >
 
-/** The shown page's address, title, navigation, icon and certificate error; sound and the agent mark
- *  when any of the tab's pages has them, as its tab strip shows. */
+/** The shown page's address, title, navigation, icon and certificate error; sound when any of the
+ *  tab's pages has it, as its tab strip shows. No agent mark: a window page's row never carried one. */
 export function readBrowserTabLiveRowFields(
   reads: Reads,
   browserTabId: string,
@@ -39,10 +38,7 @@ export function readBrowserTabLiveRowFields(
     faviconUrl: shownPageId ? reads.getBrowserPageRemoteTabFaviconUrl(shownPageId) : null,
     certificateFailure: shownPageId ? reads.getBrowserPageCertificateFailure(shownPageId) : null,
     ...(audio.some((fields) => fields.audible) ? { audible: true as const } : {}),
-    ...(audio.some((fields) => fields.audioMuted) ? { audioMuted: true as const } : {}),
-    ...(pages.some((pageId) => reads.isAgentUsingPage(pageId))
-      ? { agentDriving: true as const }
-      : {})
+    ...(audio.some((fields) => fields.audioMuted) ? { audioMuted: true as const } : {})
   }
 }
 
