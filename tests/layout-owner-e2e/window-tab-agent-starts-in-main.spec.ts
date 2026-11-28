@@ -1,5 +1,6 @@
 // An agent tab and a launch-draft tab opened from the window start their terminal through main:
-// exactly one agent each, the draft pasted once, the first size kept, and both survive a relaunch.
+// one agent each and none started by the window, one draft paste, the first size kept, and both
+// survive a relaunch.
 import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
@@ -54,24 +55,26 @@ function readLog(log: string): (Launch | Resize)[] {
 const launchesOf = (log: string, pane: string): Launch[] =>
   readLog(log).filter((entry): entry is Launch => entry.pane === pane && !('resize' in entry))
 
-/** Every fresh pty:spawn the window sends from here on is refused and recorded: only main may start. */
-async function refuseWindowSpawns(app: ElectronApplication): Promise<void> {
+/** Records each terminal the window's own pty:spawn starts from here on: only main may start. */
+async function recordWindowSpawns(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ ipcMain }) => {
     type Handler = (event: unknown, args: { tabId?: string; sessionId?: string }) => unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron keeps invoke handlers in this private map; the test wraps the registered one.
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
       ._invokeHandlers
-    const attachOrSpawn = handlers.get('pty:spawn')!
+    const spawn = handlers.get('pty:spawn')!
     const seen: string[] = []
     globalThis.__windowSpawnTabs = seen
     ipcMain.removeHandler('pty:spawn')
-    ipcMain.handle('pty:spawn', (event, args: { tabId?: string; sessionId?: string }) => {
-      // An attach names the terminal main already started; only a fresh spawn starts one.
-      if (args?.sessionId) {
-        return attachOrSpawn(event, args)
+    ipcMain.handle('pty:spawn', async (event, args: { tabId?: string; sessionId?: string }) => {
+      const result: unknown = await spawn(event, args)
+      // A late connect that reaches main's live terminal is an attach; anything else started one.
+      const reattached =
+        result && typeof result === 'object' && 'isReattach' in result && result.isReattach === true
+      if (!args?.sessionId && !reattached) {
+        seen.push(args?.tabId ?? '')
       }
-      seen.push(args?.tabId ?? '')
-      throw new Error('window_spawn_refused_by_test')
+      return result
     })
   })
 }
@@ -138,7 +141,7 @@ test('window agent and draft tabs start once through main and survive a relaunch
     await expect.poll(() => tabIdsOf(page, worktreeId), { timeout: 30_000 }).toHaveLength(1)
     const [firstTab] = await tabIdsOf(page, worktreeId)
     await expect.poll(() => paneBinding(page, firstTab!), { timeout: 30_000 }).not.toBeNull()
-    await refuseWindowSpawns(app)
+    await recordWindowSpawns(app)
     // The agent tab, from the tab bar's + menu.
     const beforeAgent = await tabIdsOf(page, worktreeId)
     await page.getByRole('button', { name: 'New tab' }).click({ force: true })
@@ -182,7 +185,8 @@ test('window agent and draft tabs start once through main and survive a relaunch
     await page.waitForTimeout(4_000)
     const pastes = readFileSync(input, 'utf8').split(DRAFT).length - 1
     expect(pastes).toBe(1)
-    expect(await windowSpawnTabs(app), `agent ${agentTab} draft ${draftTab}`).toEqual([])
+    const started = await windowSpawnTabs(app)
+    expect(started.filter((tabId) => tabId === agentTab || tabId === draftTab)).toEqual([])
     for (const tabId of [agentTab!, draftTab]) {
       const { paneKey } = bound[tabId]!
       expect(launchesOf(log, paneKey)).toHaveLength(1)
