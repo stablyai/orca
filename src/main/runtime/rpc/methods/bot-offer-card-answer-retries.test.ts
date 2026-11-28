@@ -259,6 +259,14 @@ function persistedCard(cardId: string): unknown {
   return persistedBot()?.offerAnswers?.find((entry) => entry.cardId === cardId)
 }
 
+/** Fails the profile write after the turn's own write, which comes first: the answer's save. */
+function failAnswerSave(fail: ReturnType<typeof createStore>['flushPendingOrThrowAsync']): void {
+  const flush = store.flushPendingOrThrowAsync.bind(store)
+  vi.spyOn(store, 'flushPendingOrThrowAsync')
+    .mockImplementationOnce(flush)
+    .mockImplementationOnce(fail)
+}
+
 const heardAccounts = () =>
   sends.map((send) => send.body.blocks[0]?.text.match(/account (\S+)/)?.[1])
 
@@ -266,7 +274,8 @@ describe('host-confirmed offer answers', () => {
   it('replays the admitted turn when the send fails after the host took it', async () => {
     chat.failAfterAdmit = true
     await expect(importItems(['1', '2'])).rejects.toThrow('failed after the host took it')
-    expect(bots.list()[0]?.offerAnswers).toBeUndefined()
+    expect(bots.list()[0]?.offerAnswers?.[0]).not.toHaveProperty('sent')
+    expect(persistedCard('plan')).toMatchObject({ turn: { text: 'Import 1,2' } })
     await expect(importItems(['1', '2'])).resolves.toMatchObject({
       sent: true,
       answer: { sent: { chosen: ['1', '2'] } }
@@ -508,19 +517,24 @@ describe('host-confirmed offer answers', () => {
     'saves an admitted answer without resending after a save failure (committed: %s)',
     async (committed) => {
       const flush = store.flushPendingOrThrowAsync.bind(store)
-      vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementationOnce(async (options) => {
+      failAnswerSave(async (options) => {
         if (committed) {
           await flush(options)
         }
         throw new Error('Profile write unconfirmed')
       })
       await expect(importItems(['1', '2'])).rejects.toThrow('Profile write unconfirmed')
-      expect(bots.list()[0]?.offerAnswers).toBeUndefined()
-      expect(persistedCard('plan')).toEqual(
-        committed ? { cardId: 'plan', sent: { chosen: ['1', '2'] } } : undefined
-      )
+      expect(bots.list()[0]?.offerAnswers?.[0]).not.toHaveProperty('sent')
+      if (committed) {
+        expect(persistedCard('plan')).toEqual({ cardId: 'plan', sent: { chosen: ['1', '2'] } })
+      } else {
+        expect(persistedCard('plan')).not.toHaveProperty('sent')
+      }
       const edited = await bots.update('b1', { offerAnswer: { cardId: 'other', dismissed: true } })
-      expect(edited.offerAnswers).toEqual([{ cardId: 'other', dismissed: true }])
+      expect(edited.offerAnswers).toContainEqual({ cardId: 'other', dismissed: true })
+      expect(edited.offerAnswers?.find((entry) => entry.cardId === 'plan')).not.toHaveProperty(
+        'sent'
+      )
       await expect(importItems(['2'])).resolves.toMatchObject({
         answer: { sent: { chosen: ['1', '2'] } }
       })
@@ -529,10 +543,21 @@ describe('host-confirmed offer answers', () => {
     }
   )
 
-  it('discards an admitted answer awaiting a save when the bot is deleted', async () => {
+  it('never tells a turn whose own save failed', async () => {
     vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
       new Error('Profile unavailable')
     )
+    await expect(importItems(['1'])).rejects.toThrow('Profile unavailable')
+    expect(sends).toEqual([])
+    expect(bots.offerAnswerWrites.answering(JSON.stringify(['b1', 'plan']))).toBe(false)
+    await expect(importItems(['1'])).resolves.toMatchObject({ sent: true })
+    expect(sends).toHaveLength(1)
+  })
+
+  it('discards an admitted answer awaiting a save when the bot is deleted', async () => {
+    failAnswerSave(async () => {
+      throw new Error('Profile unavailable')
+    })
     await expect(importItems(['1'])).rejects.toThrow('Profile unavailable')
     expect(bots.offerAnswerWrites.pending.size).toBe(1)
     await bots.delete({ botId: 'b1', deleteFolder: false })
@@ -665,9 +690,9 @@ describe('host-confirmed offer answers', () => {
         }
       })
       if (retrySave) {
-        vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
-          new Error('Profile unavailable')
-        )
+        failAnswerSave(async () => {
+          throw new Error('Profile unavailable')
+        })
       }
 
       const admitted = Promise.withResolvers<void>()
