@@ -9,7 +9,12 @@ export type NativeChatVisualAction = {
   fields: NativeChatVisualActionFields
 }
 
-export type NativeChatVisualActionResult = 'recorded' | 'dismissed' | 'busy' | 'unconfirmed'
+export type NativeChatVisualActionResult =
+  | 'recorded'
+  | 'dismissed'
+  | 'busy'
+  | 'unconfirmed'
+  | 'invalid'
 
 export const NATIVE_CHAT_VISUAL_ACTION_TYPE = 'orca-visual-action'
 export const NATIVE_CHAT_VISUAL_ACTION_RESULT_TYPE = 'orca-visual-action-result'
@@ -30,6 +35,12 @@ function validString(item: unknown): item is string {
   return typeof item === 'string' && item.length <= 2048
 }
 
+export function readNativeChatVisualActionRequestId(value: unknown): string | null {
+  return isRecord(value) && typeof value.requestId === 'string' && REQUEST_ID.test(value.requestId)
+    ? value.requestId
+    : null
+}
+
 /** Only bounded flat form values cross the sandbox; never prompts, paths or session targets. */
 export function readNativeChatVisualAction(value: unknown): NativeChatVisualAction | null {
   if (!isRecord(value)) {
@@ -38,7 +49,8 @@ export function readNativeChatVisualAction(value: unknown): NativeChatVisualActi
   if (Object.keys(value).some((key) => !['requestId', 'action', 'fields'].includes(key))) {
     return null
   }
-  if (typeof value.requestId !== 'string' || !REQUEST_ID.test(value.requestId)) {
+  const requestId = readNativeChatVisualActionRequestId(value)
+  if (!requestId) {
     return null
   }
   if (typeof value.action !== 'string' || !NAME.test(value.action) || !isRecord(value.fields)) {
@@ -54,10 +66,14 @@ export function readNativeChatVisualAction(value: unknown): NativeChatVisualActi
       return null
     }
     if (Array.isArray(item)) {
-      if (item.length > 64 || !item.every(validString)) {
+      if (item.length > 64) {
         return null
       }
-      fields[key] = item.slice()
+      const values = Array.from(item)
+      if (!values.every(validString)) {
+        return null
+      }
+      fields[key] = values
     } else if (typeof item === 'number') {
       if (!Number.isFinite(item)) {
         return null
@@ -69,7 +85,7 @@ export function readNativeChatVisualAction(value: unknown): NativeChatVisualActi
       return null
     }
   }
-  const result = { requestId: value.requestId, action: value.action, fields }
+  const result = { requestId, action: value.action, fields }
   return JSON.stringify(result).length <= MAX_PAYLOAD ? result : null
 }
 

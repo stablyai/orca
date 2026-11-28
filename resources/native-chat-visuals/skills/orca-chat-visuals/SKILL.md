@@ -61,7 +61,8 @@ const result = await window.orcaVisual.submitAction('review_todos', {
   up to 64 characters. Fields are flat strings, finite numbers, booleans, nulls or string arrays.
   At most 64 fields; strings at most 2,048 characters; arrays at most 64 strings; total request
   at most 8,192 characters. No prompts, paths or session targets are accepted in the envelope.
-- Results are `recorded`, `dismissed`, `busy` or `unconfirmed`. `recorded` means the values were
+- Results are `recorded`, `dismissed`, `busy`, `invalid` or `unconfirmed`. `invalid` means the
+  request failed validation; revise the values rather than retrying them unchanged. `recorded` means the values were
   added to the conversation, not that the agent acted on them. Never retry automatically after
   `unconfirmed`. One recorded response completes that mounted visual.
 - End your chat reply after showing the component. The confirmed response starts or queues a

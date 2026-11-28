@@ -72,9 +72,16 @@ export function NativeChatVisualFrame({
   const [height, setHeight] = useState(NATIVE_CHAT_VISUAL_RESERVED_HEIGHT)
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
-  const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const unansweredRef = useRef<{
+    id: number
+    channel: string
+    timer: ReturnType<typeof setTimeout>
+  } | null>(null)
 
-  const actionsEnabled = onAction !== undefined
+  const actionsEnabled =
+    onAction !== undefined &&
+    typeof navigator !== 'undefined' &&
+    navigator.userActivation !== undefined
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
@@ -125,6 +132,18 @@ export function NativeChatVisualFrame({
         if (!message) {
           return
         }
+        if (message.kind === 'invalid-action') {
+          frame.contentWindow?.postMessage(
+            {
+              type: NATIVE_CHAT_VISUAL_ACTION_RESULT_TYPE,
+              channel: built.channel,
+              requestId: message.requestId,
+              status: 'invalid'
+            },
+            '*'
+          )
+          return
+        }
         if (message.kind === 'size') {
           latestReported = message.height
           if (!deferred) {
@@ -140,7 +159,7 @@ export function NativeChatVisualFrame({
           )
           return
         }
-        // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+        // Recent input admits a request, not authority; action values still need host confirmation.
         const now = performance.now()
         if (
           window.document.activeElement !== frame ||
@@ -181,7 +200,7 @@ export function NativeChatVisualFrame({
   useNativeChatPaneLifetimeEffect(
     useCallback(
       () => () => {
-        if (unansweredRef.current) {
+        if (unansweredRef.current?.channel === built.channel) {
           clearTimeout(unansweredRef.current.timer)
           unansweredRef.current = null
         }
@@ -225,6 +244,7 @@ export function NativeChatVisualFrame({
             }
             unansweredRef.current = {
               id: loadsRef.current,
+              channel: built.channel,
               timer: setTimeout(onRetired, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS)
             }
             frameWindow?.postMessage(

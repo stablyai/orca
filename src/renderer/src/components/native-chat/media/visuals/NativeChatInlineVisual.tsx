@@ -20,7 +20,7 @@ import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT } from './NativeChatVisualFrame'
 import { NativeChatInteractiveVisual } from './NativeChatInteractiveVisual'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
-import { readNativeChatVisual } from './native-chat-visual-read-client'
+import { readNativeChatVisual, nativeChatVisualKey } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from './native-chat-visual-owner'
@@ -151,7 +151,7 @@ export function NativeChatInlineVisual({
             />
           </div>
           <NativeChatInteractiveVisual
-            key={`${owner.sessionId}:${state.document.revision}`}
+            key={`${nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })}:${state.document.revision}`}
             owner={owner}
             file={file}
             document={state.document}

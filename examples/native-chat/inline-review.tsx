@@ -26,7 +26,30 @@ const processor = new MessageProcessor([basicCatalog], async (action) => {
     note: String(action.context['note'] ?? '')
   }
   const bridge = 'orcaVisual' in window && hasBridge(window.orcaVisual) ? window.orcaVisual : null
-  const status = bridge ? await bridge.submitAction('review_todos', fields) : 'unsupported'
+  let status = 'unsupported'
+  if (bridge) {
+    processor.processMessages([
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId: 'review',
+          path: '/status',
+          value: 'Review the values in Orca’s confirmation below this card.'
+        }
+      }
+    ])
+    if (root) {
+      root.inert = true
+    }
+    try {
+      status = await bridge.submitAction('review_todos', fields)
+    } catch {
+      status = 'unconfirmed'
+    }
+    if (root) {
+      root.inert = status === 'recorded' || status === 'unconfirmed'
+    }
+  }
   processor.processMessages([
     {
       version: '1.0',
@@ -40,9 +63,11 @@ const processor = new MessageProcessor([basicCatalog], async (action) => {
               ? 'Not sent. Change your choices or try again.'
               : status === 'unconfirmed'
                 ? 'Delivery is not confirmed. Check the conversation.'
-                : status === 'unsupported'
-                  ? 'This Orca build can display the card, but does not support sending its choices yet.'
-                  : 'Another response is pending. Check the confirmation below this card.'
+                : status === 'invalid'
+                  ? 'Unsupported form values. Shorten the note and check the field limits.'
+                  : status === 'unsupported'
+                    ? 'This Orca build can display the card, but does not support sending its choices yet.'
+                    : 'Another response is pending. Check the confirmation below this card.'
       }
     }
   ])

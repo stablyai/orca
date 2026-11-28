@@ -22,7 +22,7 @@ window.addEventListener('message', function (event) {
   var data = event.data
   if (event.source !== host || !data || data.channel !== C.channel) return
   if (data.type === actionResultType && pendingAction && data.requestId === pendingAction.requestId &&
-      ['recorded', 'dismissed', 'busy', 'unconfirmed'].indexOf(data.status) !== -1) {
+      ['recorded', 'dismissed', 'busy', 'unconfirmed', 'invalid'].indexOf(data.status) !== -1) {
     var resolve = pendingAction.resolve
     pendingAction = null
     resolve(data.status)

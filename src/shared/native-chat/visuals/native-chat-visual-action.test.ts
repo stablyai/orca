@@ -54,6 +54,7 @@ describe('visual action sandbox boundary', () => {
     expect(
       readNativeChatVisualAction({ ...request, fields: { selected: Array(65).fill('x') } })
     ).toBeNull()
+    expect(readNativeChatVisualAction({ ...request, fields: { selected: Array(1) } })).toBeNull()
     expect(readNativeChatVisualAction({ ...request, fields: { count: Infinity } })).toBeNull()
     expect(readNativeChatVisualAction({ ...request, fields: { note: BigInt(1) } })).toBeNull()
     expect(
@@ -63,6 +64,28 @@ describe('visual action sandbox boundary', () => {
           Array.from({ length: 64 }, (_, index) => [`field${index}`, 'x'.repeat(200)])
         )
       })
+    ).toBeNull()
+  })
+  it('returns a correlated validation failure without admitting an action', () => {
+    expect(
+      readNativeChatVisualFrameMessage(
+        {
+          type: 'orca-visual-action',
+          channel: 'current',
+          request: { ...request, fields: { note: 'x'.repeat(2049) } }
+        },
+        'current'
+      )
+    ).toEqual({ kind: 'invalid-action', requestId: 'request-1' })
+    expect(
+      readNativeChatVisualFrameMessage(
+        {
+          type: 'orca-visual-action',
+          channel: 'current',
+          request: { ...request, requestId: 'x'.repeat(129) }
+        },
+        'current'
+      )
     ).toBeNull()
   })
   it('copies the admitted values so later mutation cannot change the confirmation', () => {
