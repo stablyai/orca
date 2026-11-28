@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -104,8 +105,8 @@ describe('main surfaces when only the whole projection is exact', () => {
   it('drop the shares kept per workspace, so none outlives its workspace', () => {
     const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, fleet(), nameBasedLoadContext()).loaded
     const server = toRuntimeExecutionHostId('env-1')
-    const hostIds = [LOCAL_EXECUTION_HOST_ID, server]
-    const routes = new Map(
+    const hostIds: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, server]
+    const routes = new Map<string, ExecutionHostId | null>(
       Object.keys(load.layout.workspaces).map((key) => [key, LOCAL_EXECUTION_HOST_ID])
     )
     const cache = new WorkspaceSurfaceCache()
