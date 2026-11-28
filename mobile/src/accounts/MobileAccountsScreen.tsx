@@ -262,6 +262,7 @@ export function MobileAccountsScreen() {
               <ListRow
                 key={account.id}
                 title={title}
+                titleEllipsis="email"
                 subtitle={
                   [title === account.email ? null : account.email, detail, signedOutRow.note]
                     .filter(Boolean)
