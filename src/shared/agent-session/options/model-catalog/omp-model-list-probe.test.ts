@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseExtraAgentArgs } from '../../../agent-launch/startup/automation-extra-agent-args'
 import { OMP_SESSION_OPTION_CATALOG } from '../catalog-providers/agent-session-option-catalog-omp'
+import { OMP_THINKING_LEVELS } from '../reconciliation/structured-agent-session-effective-effort'
 import { parseOmpModelList } from './omp-model-list-probe'
 
 const listing = (models: unknown[]): string => JSON.stringify({ models })
@@ -102,6 +103,22 @@ describe('omp session option catalog', () => {
   })
 })
 
+describe('omp thinking level vocabulary', () => {
+  // The set `omp --help` documents for --thinking, in the order it lists them.
+  it('matches the levels OMP itself documents', () => {
+    expect(OMP_THINKING_LEVELS).toEqual([
+      'off',
+      'minimal',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+      'auto'
+    ])
+  })
+})
+
 describe('omp extra agent args', () => {
   it('accepts a --thinking level OMP lists', () => {
     expect(parseExtraAgentArgs({ agent: 'omp', extraAgentArgs: '--thinking high' })).toEqual({
@@ -115,5 +132,19 @@ describe('omp extra agent args', () => {
     const parsed = parseExtraAgentArgs({ agent: 'omp', extraAgentArgs: '--thinking bogus' })
     expect(parsed.ok).toBe(false)
     expect(parsed.ok === false && parsed.errorCode).toBe('invalid')
+  })
+
+  // OMP reads `--flag value`, so the equals spelling must split for both of its flags.
+  it('splits the equals spelling of --model the way it splits --thinking', () => {
+    expect(parseExtraAgentArgs({ agent: 'omp', extraAgentArgs: '--model=acme/x' })).toEqual({
+      ok: true,
+      tokens: ['--model', 'acme/x'],
+      kinds: new Set(['model'])
+    })
+    expect(parseExtraAgentArgs({ agent: 'omp', extraAgentArgs: '--thinking=high' })).toEqual({
+      ok: true,
+      tokens: ['--thinking', 'high'],
+      kinds: new Set(['effort'])
+    })
   })
 })

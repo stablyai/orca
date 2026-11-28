@@ -55,7 +55,8 @@ const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOp
   cursor: [MODEL_OR_M_OPTION],
   grok: [MODEL_OR_M_OPTION, { kind: 'effort', aliases: ['--effort', '--reasoning-effort'] }],
   omp: [
-    MODEL_OPTION,
+    // Same CLI family as Pi: it reads `--flag value`, so `--flag=value` is split for both flags.
+    { ...MODEL_OPTION, separateValue: true },
     { kind: 'effort', aliases: ['--thinking'], values: OMP_THINKING_LEVELS, separateValue: true }
   ],
   pi: [
