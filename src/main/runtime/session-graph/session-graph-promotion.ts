@@ -60,7 +60,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   protected readonly viewReports = new WorkspaceViewReports()
 
   /** A report changed what main-owned rows show (session-tabs-inventory.ts). */
-  protected abstract mainOwnedViewReported(): void
+  protected abstract mainOwnedViewReported(workspaces: Iterable<string>): void
 
   /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
   protected abstract mainWritesSessionRows(worktreeId: string): boolean
@@ -89,14 +89,13 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ) {
       this.registerSubscriptionCleanup(
         `layout-view:${connectionId}`,
-        () => {
-          this.viewReports.dropClient(connectionId)
-          this.mainOwnedViewReported()
-        },
+        () => this.mainOwnedViewReported(this.viewReports.dropClient(connectionId)),
         connectionId
       )
     }
-    this.mainOwnedViewReported()
+    this.mainOwnedViewReported(
+      new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
+    )
   }
 
   protected editorOpenGroupFor(worktreeId: string): string | undefined {

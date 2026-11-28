@@ -8,6 +8,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { BoundTerminal } from './terminal-surface-index'
 import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 export type MainTerminalSurfacesHost = {
   store: () => Pick<
@@ -33,7 +34,13 @@ export type MainTerminalSurfacesHost = {
   fenceRows: (rows: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsSnapshot
   /** The client view a workspace's rows follow (view-facts/workspace-view-reports.ts). */
   viewOf: (worktreeId: string) => WorkspaceViewReport | null
-  /** The publication epoch of rows main starts for a workspace that holds none. */
-  newPublicationEpoch: () => string
+  /** The epoch main's rows go out under: the host window's generation, else a headless epoch
+   *  (headless activation reads that prefix), kept while the publisher stays the same. */
+  publicationEpoch: (previous: string | undefined) => string
   worktreeInstanceId: (worktreeId: string) => string | undefined
+  /** Whether a held browser row is a page the runtime runs that main's layout does not list. */
+  keepsRuntimePage: (
+    held: RuntimeMobileSessionTabsSnapshot,
+    row: RuntimeMobileSessionBrowserTab
+  ) => boolean
 }

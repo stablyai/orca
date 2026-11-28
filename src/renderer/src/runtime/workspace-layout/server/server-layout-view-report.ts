@@ -6,8 +6,10 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
 import {
   workspaceSelectionView,
+  type SelectionIds,
   type SelectionState
 } from '../../sync-runtime-graph/window-workspace-views'
+import { serverTabIdOf } from './server-layout-frame-ids'
 import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
@@ -38,7 +40,18 @@ function partition<Value>(
   ]
 }
 
-export function createServerViewReport(environmentId: string): ServerViewReport {
+/** A desktop tab id under the server's id; null when the server's frames do not list it. */
+export type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
+
+export function createServerViewReport(
+  environmentId: string,
+  serverTabId: ServerTabIdOf
+): ServerViewReport {
+  // The view names tabs as the frames drew them; the server knows them by its own ids.
+  const serverIds = (key: string): SelectionIds => ({
+    tab: (tabId) => serverTabId(key, tabId) ?? serverTabIdOf(tabId),
+    terminal: serverTabIdOf
+  })
   let sent: Record<string, string> = {}
   /** Each drawn workspace's view as last sent, as JSON. */
   let sentViews = new Map<string, string>()
@@ -99,7 +112,7 @@ export function createServerViewReport(environmentId: string): ServerViewReport 
       const views: Record<string, ReportedWorkspaceView> = {}
       const nextViews = new Map<string, string>()
       for (const key of drawn) {
-        const view = workspaceSelectionView(state, key)
+        const view = workspaceSelectionView(state, key, serverIds(key))
         const json = JSON.stringify(view)
         nextViews.set(key, json)
         if (sentViews.get(key) !== json) {

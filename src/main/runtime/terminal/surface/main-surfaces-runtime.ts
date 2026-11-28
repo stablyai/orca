@@ -10,10 +10,13 @@ import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeMobileSessionTabsSnapshot,
   type RuntimeRendererSyncWindowGraph,
   type RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PaneStartStatuses } from './pane-start-statuses'
+import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
+import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
 
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
@@ -28,9 +31,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     const composed = this.mainSurfaces().withMainSurfaces(windowId, graph)
     if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       const generation = 'rendererGeneration' in graph ? graph.rendererGeneration : null
-      this.viewReports.recordWindow(generation ?? this.rendererGeneration, graph.viewByWorkspace)
+      const { reset } = this.viewReports.recordWindow(
+        generation ?? this.rendererGeneration,
+        graph.viewByWorkspace
+      )
       // Main writes the rows of what it owns; a window report changes them now, not at its next save.
-      this.refreshMainOwnedRows(Object.keys(graph.viewByWorkspace ?? {}))
+      // A new window generation drops the last one's views, so every workspace may fall back.
+      this.refreshMainOwnedRows(reset ? undefined : Object.keys(graph.viewByWorkspace ?? {}))
     }
     return composed
   }
@@ -57,7 +64,17 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     this.mainSurfaces().refreshOwnedRows(only)
   }
 
-  protected mainOwnedViewReported = (): void => this.refreshMainOwnedRows()
+  protected mainOwnedViewReported = (workspaces: Iterable<string>): void =>
+    this.refreshMainOwnedRows(workspaces)
+
+  /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout never lists. */
+  protected refreshRuntimeBrowserPages(worktreeId: string): boolean {
+    const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (stored) {
+      this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, stored)
+    }
+    return stored !== undefined
+  }
 
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
     return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
@@ -86,8 +103,19 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         )
       },
       viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
-      newPublicationEpoch: () => this.rendererGeneration ?? `main:${this.runtimeId}`,
-      worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId
+      publicationEpoch: (previous) => {
+        const generation = this.hasHostWindow()
+          ? (this.viewReports.reportingWindowGeneration ?? this.rendererGeneration)
+          : null
+        if (generation) {
+          return generation
+        }
+        return previous && isHeadlessBuiltPublication(previous)
+          ? previous
+          : `headless:${Date.now().toString(36)}`
+      },
+      worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
+      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row)
     })
     return mainTerminalSurfaces(this, host)
   }
@@ -97,4 +125,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']
     >
   ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']>
+
+  protected abstract shouldPreserveHeadlessMobileSessionTab(
+    ...args: Parameters<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
+  ): ReturnType<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
+
+  protected abstract reconcileHeadlessMobileSessionBrowserTabs(
+    worktreeId: string,
+    existing: RuntimeMobileSessionTabsSnapshot
+  ): void
 }

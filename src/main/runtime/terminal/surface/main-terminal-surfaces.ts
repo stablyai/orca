@@ -58,7 +58,9 @@ class MainSurfacePublisher {
 
   /** Rows a writer stores, ordered and grouped as main's last projection has them: no read. */
   withMainOrder(written: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsSnapshot {
-    const projected = this.index.lastSessionTabsOf(written.worktree)
+    // Under the same client view main's own rows follow, or its recent tabs would undo theirs.
+    const report = this.host.viewOf(written.worktree)
+    const projected = this.index.lastSessionTabsOf(written.worktree, report?.view)
     return projected ? withMainTabOrder(written, projected) : written
   }
 
@@ -83,14 +85,16 @@ class MainSurfacePublisher {
         continue
       }
       const rows = withMainRowFacts(projected, {
-        windowView: report?.fromWindow ? report.view : null
+        windowView: report?.fromWindow ? report.view : null,
+        held: previous,
+        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row)
       })
       const instanceId = this.host.worktreeInstanceId(worktreeId)
       const next = this.host.fenceRows({
         ...rows,
         worktree: worktreeId,
         ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
-        publicationEpoch: previous?.publicationEpoch ?? this.host.newPublicationEpoch(),
+        publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
         snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
         ...(previous?.retiredTerminalSurfaces
           ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
@@ -221,10 +225,11 @@ class MainSurfacePublisher {
       this.scheduled = false
       this.forceNext = false
       this.refreshNext = false
-      this.republish({ force })
+      // Rows first: the republished graph's status members and title authority read them.
       if (refresh) {
         this.refreshOwnedRows()
       }
+      this.republish({ force })
     })
   }
 }

@@ -129,7 +129,9 @@ function openServerFrames(
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createServerViewReport(environmentId)
+  const viewReport = createServerViewReport(environmentId, (key, desktopTabId) =>
+    translator.serverTabId(key, desktopTabId)
+  )
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {

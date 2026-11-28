@@ -15,15 +15,32 @@ import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import { getMobileSessionWorktreeIds, graphState } from './graph-state'
 import type { MobileSessionPublicationInputs } from './types'
 
-export type SelectionState = Pick<
-  AppState,
-  'activeGroupIdByWorktree' | 'groupsByWorktree' | 'tabsByWorktree' | 'terminalLayoutsByTabId'
->
+/** The store fields a selection view reads. */
+export type SelectionState = {
+  activeGroupIdByWorktree: Readonly<Record<string, string>>
+  groupsByWorktree: Readonly<
+    Record<string, readonly { id: string; activeTabId: string | null; recentTabIds?: string[] }[]>
+  >
+  tabsByWorktree: Readonly<Record<string, readonly { id: string }[]>>
+  terminalLayoutsByTabId: Readonly<
+    Record<string, { activeLeafId?: string | null; expandedLeafId?: string | null } | undefined>
+  >
+}
 
 /** What a client shows of a workspace: its group, each group's tab, each terminal's panes. */
+export type SelectionIds = {
+  /** A group's shown or recent tab under the id the reported-to main knows it by. */
+  tab: (tabId: string) => string
+  /** A terminal tab's id as that main keys its panes (the tab's entity id). */
+  terminal: (terminalTabId: string) => string
+}
+
+const SAME_IDS: SelectionIds = { tab: (id) => id, terminal: (id) => id }
+
 export function workspaceSelectionView(
   state: SelectionState,
-  worktreeId: string
+  worktreeId: string,
+  ids: SelectionIds = SAME_IDS
 ): ReportedWorkspaceView {
   const view: Required<
     Pick<
@@ -37,14 +54,15 @@ export function workspaceSelectionView(
     expandedLeafByTab: {}
   }
   for (const group of state.groupsByWorktree[worktreeId] ?? []) {
-    view.activeTabByGroup[group.id] = group.activeTabId
-    view.recentTabsByGroup[group.id] = group.recentTabIds ?? []
+    view.activeTabByGroup[group.id] = group.activeTabId === null ? null : ids.tab(group.activeTabId)
+    view.recentTabsByGroup[group.id] = (group.recentTabIds ?? []).map(ids.tab)
   }
   for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
     const layout = state.terminalLayoutsByTabId[tab.id]
     if (layout) {
-      view.focusedLeafByTab[tab.id] = layout.activeLeafId ?? null
-      view.expandedLeafByTab[tab.id] = layout.expandedLeafId ?? null
+      const terminalId = ids.terminal(tab.id)
+      view.focusedLeafByTab[terminalId] = layout.activeLeafId ?? null
+      view.expandedLeafByTab[terminalId] = layout.expandedLeafId ?? null
     }
   }
   return { activeGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null, ...view }

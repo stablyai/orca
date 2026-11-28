@@ -27,14 +27,16 @@ export class WorkspaceViewReports {
   recordWindow(
     generation: string | null,
     views: Readonly<Record<string, WindowWorkspaceView>> | undefined
-  ): void {
-    if (generation !== this.windowGeneration) {
+  ): { reset: boolean } {
+    const reset = generation !== this.windowGeneration
+    if (reset) {
       this.windowGeneration = generation
       this.fromWindow = new Map()
     }
     for (const [workspace, view] of Object.entries(views ?? {})) {
       this.fromWindow.set(workspace, view)
     }
+    return { reset }
   }
 
   /** A paired desktop's report; true when it is the connection's first. A group-only report keeps
@@ -71,8 +73,16 @@ export class WorkspaceViewReports {
     return known === undefined
   }
 
-  dropClient(connectionId: string): void {
+  /** The window generation whose reports are held; null before a window reported. */
+  get reportingWindowGeneration(): string | null {
+    return this.windowGeneration
+  }
+
+  /** Forgets a closed connection's reports; returns the workspaces it had reported. */
+  dropClient(connectionId: string): string[] {
+    const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
     this.fromClients.delete(connectionId)
+    return reported
   }
 
   /** The report the workspace's rows follow; null when no client reported it. */
