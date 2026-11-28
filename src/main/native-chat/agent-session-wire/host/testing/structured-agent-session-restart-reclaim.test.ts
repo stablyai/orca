@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { continueStructuredAgentSessionsAtLaunch } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { RESTART_CONTINUATION_START_CEILING_MS } from '../../recovery/structured-agent-session-restart-continue-one'
 import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -76,4 +78,57 @@ it('still takes it when the first reclaim on the launch path fails', async () =>
 
 it('continues a readable pending cut when reclaim fails throughout the launch', async () => {
   await abandonedLaunch('always')
+})
+
+it('ends an unanswered launch without cancelling the real host journal delivery', async () => {
+  const current = (rig = await createQueuedMessageTestRig({
+    recoveryCapsule: true,
+    restartable: true
+  }))
+  await current.workingSend()
+  await current.quitRestartHostProcess()
+  const [offer] = await current.host.restartResume.list()
+  expect(offer).toBeDefined()
+  const deadline = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const clock = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation((delay) =>
+      delay === RESTART_CONTINUATION_START_CEILING_MS ? deadline.signal : timeout(delay)
+    )
+  try {
+    const sessionId = offer!.sessionId
+    const answer = current.host.restartResume.continueAfterRestart(
+      [sessionId],
+      'launch',
+      undefined,
+      { automatic: true }
+    )
+    const handedOver = await vi.waitFor(async () => {
+      const journal = current.host.collaboratorsForTests().sessions.get(sessionId)?.journal
+      const pending = await journal?.reads.pendingSubmissions()
+      const handedOver = pending?.find(
+        (row) => row.origin === 'host' && row.handedOverAt !== undefined
+      )
+      expect(handedOver).toBeDefined()
+      return handedOver!
+    })
+    deadline.abort()
+    expect((await answer).continued).toMatchObject([{ sessionId, outcome: 'unknown' }])
+    const capsule = new AgentSessionRecoveryCapsule(current.root)
+    expect(await capsule.listFailed(HOST_TEST_NOW)).toMatchObject([{ outcome: 'unconfirmed' }])
+    await current.settleAccepted(handedOver.clientMessageId, 'late')
+    expect(await current.host.restartResume.listFailures()).toEqual([])
+    await vi.waitFor(async () => {
+      const read = await current.host.history({ sessionId, direction: 'tail' })
+      if (!read.ok) {
+        throw new Error('Reading the real host history failed')
+      }
+      expect(read.page.items.map(({ body }) => body)).toContainEqual(
+        expect.objectContaining({ kind: 'status', text: AGENT_SESSION_RESTART_CONTINUATION_NOTE })
+      )
+    })
+  } finally {
+    clock.mockRestore()
+  }
 })
