@@ -24,6 +24,10 @@ import type {
 const WORKER_ENTRY_FILENAME = 'orchestration-reader-entry.js'
 // A read's budget from dispatch: a cold open plus main's own 5 s lock wait.
 const READ_TIMEOUT_MS = 10_000
+/** Reads with their own budget. A timeout retires the shared thread, so a read that can be long by
+ *  nature (a whole bot history, cold cache, loaded host) gets room rather than failing every other read. */
+export type OrchestrationReadTimeouts = Partial<Record<OrchestrationReadName, number>>
+const READ_TIMEOUTS: OrchestrationReadTimeouts = { dispatchLinkWalk: 60_000 }
 // Outlives the connector's 10 s poll, so a polling runtime keeps one warm thread.
 const IDLE_TEARDOWN_MS = 60_000
 const MAX_QUEUED_READS = 100
@@ -64,7 +68,8 @@ export class OrchestrationReaderClient {
 
   constructor(
     factory: WorkerThreadFactory = spawnOrchestrationReader,
-    private readonly timeoutMs = READ_TIMEOUT_MS
+    private readonly timeoutMs = READ_TIMEOUT_MS,
+    private readonly readTimeouts: OrchestrationReadTimeouts = READ_TIMEOUTS
   ) {
     this.queue = new WorkerThreadRequestQueue({
       factory,
@@ -101,7 +106,7 @@ export class OrchestrationReaderClient {
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,
-      this.timeoutMs
+      this.readTimeouts[read] ?? this.timeoutMs
     )
     if (!response.ok) {
       throw new Error(response.error)
@@ -122,9 +127,14 @@ export class OrchestrationReaderClient {
 }
 
 let shared: OrchestrationReaderClient | null = null
+let closedForQuit = false
 
-/** The process's one orchestration reader. */
+/** The process's one orchestration reader. Throws once closed for quit: a late read (a retried bot
+ *  walk, a connector poll) must not start a thread that holds the file the quit swap replaces. */
 export function orchestrationReader(): OrchestrationReaderClient {
+  if (closedForQuit) {
+    throw new Error('orchestration read refused: the reader closed for quit')
+  }
   shared ??= new OrchestrationReaderClient()
   return shared
 }
@@ -133,6 +143,7 @@ export function orchestrationReader(): OrchestrationReaderClient {
 export async function closeOrchestrationReader(): Promise<void> {
   const client = shared
   shared = null
+  closedForQuit = true
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
   await client?.close().catch(() => {})
 }

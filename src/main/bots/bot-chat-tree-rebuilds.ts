@@ -49,6 +49,8 @@ type PendingRebuild = {
   promise: Promise<BotChatTreeEntry>
   /** The one rebuild queued behind it, shared by every read that needs newer inputs. */
   queued: Promise<BotChatTreeEntry> | null
+  /** The newest inputs a queued read asked for; the queued rebuild builds from them. */
+  queuedInputs: BotChatInputs | null
 }
 
 export type BotChatTreeRebuildDeps = {
@@ -65,13 +67,11 @@ export type BotChatTreeRebuildDeps = {
     inputs: BotChatInputs,
     reader: AgentSessionRecordReader | null
   ) => BotChatTreeEntry
-  /** The bot's kept entry, if any. */
-  kept: (botId: string) => BotChatTreeEntry | undefined
-  /** A walked entry becomes the bot's. */
-  keep: (botId: string, entry: BotChatTreeEntry) => void
+  /** Each bot's kept entry; a walked entry becomes the bot's here. */
+  kept: Map<string, BotChatTreeEntry>
+  /** A bot whose entry is kept now, for its full checks. */
+  track: (botId: string) => void
 }
-
-const ignore = (): void => {}
 
 export class BotChatTreeRebuilds {
   private readonly pending = new Map<string, PendingRebuild>()
@@ -87,14 +87,13 @@ export class BotChatTreeRebuilds {
     inputs: BotChatInputs,
     reader: AgentSessionRecordReader | null
   ): Promise<BotChatBaseBuild> {
-    const failure = this.failures.get(bot.id)
     try {
-      if (failure && this.now() < failure.retryAt && !this.pending.has(bot.id)) {
-        throw new Error(`the Dispatches of ${bot.id} could not be walked; retrying later`)
+      if (!this.pending.has(bot.id)) {
+        this.assertNotBackingOff(bot.id)
       }
       return (await this.rebuild(bot, inputs, reader)).build
     } catch (error) {
-      const last = this.disposed ? undefined : this.deps.kept(bot.id)
+      const last = this.disposed ? undefined : this.deps.kept.get(bot.id)
       if (last) {
         last.full = true
         return last.build
@@ -134,6 +133,15 @@ export class BotChatTreeRebuilds {
   dispose(): void {
     this.disposed = true
     this.pending.clear()
+    this.failures.clear()
+  }
+
+  /** A walk failed lately: none is asked for until its backoff passes. */
+  private assertNotBackingOff(botId: string): void {
+    const failure = this.failures.get(botId)
+    if (failure && this.now() < failure.retryAt) {
+      throw new Error(`the Dispatches of ${botId} could not be walked; retrying later`)
+    }
   }
 
   /** The bot's walk in flight, else a new one; a read needing newer inputs queues one more behind it. */
@@ -149,17 +157,30 @@ export class BotChatTreeRebuilds {
     if (running.removed || running.entry.build.inputsKey === botChatInputsKey(inputs)) {
       return running.promise
     }
-    running.queued ??= running.promise.then(ignore, ignore).then(() => this.again(bot.id))
+    // The newest asker's inputs win; behind a walk that failed, the queued one waits out the backoff.
+    running.queuedInputs = inputs
+    running.queued ??= running.promise.then(
+      () => this.again(bot.id, running.queuedInputs),
+      () => this.again(bot.id, running.queuedInputs, true)
+    )
     return running.queued
   }
 
-  /** A fresh rebuild of the bot as it is now. */
-  private again(botId: string): Promise<BotChatTreeEntry> {
+  /** A fresh rebuild of the bot, from `inputs` or the bot's inputs as they are now. */
+  private async again(
+    botId: string,
+    inputs: BotChatInputs | null = null,
+    afterFailure = false
+  ): Promise<BotChatTreeEntry> {
     const bot = this.disposed ? undefined : this.deps.bots().find((entry) => entry.id === botId)
     if (!bot) {
-      return Promise.reject(new Error(`the chats of ${botId} are no longer kept`))
+      this.failures.delete(botId)
+      throw new Error(`the chats of ${botId} are no longer kept`)
     }
-    return this.rebuild(bot, this.deps.inputs(bot), this.deps.records())
+    if (afterFailure) {
+      this.assertNotBackingOff(botId)
+    }
+    return this.rebuild(bot, inputs ?? this.deps.inputs(bot), this.deps.records())
   }
 
   private start(
@@ -183,6 +204,7 @@ export class BotChatTreeRebuilds {
       changed: new Set(),
       removed: false,
       queued: null,
+      queuedInputs: null,
       promise: walk.then(
         (levels) => this.landed(bot.id, rebuild, levels),
         (error: unknown) => this.failed(bot.id, rebuild, error)
@@ -202,6 +224,7 @@ export class BotChatTreeRebuilds {
     entry.build.placement.placeLevels(levels)
     // Disposed, or the bot removed meanwhile: its waiting read gets it, and nothing is kept.
     if (this.disposed || !this.deps.bots().some((bot) => bot.id === botId)) {
+      this.failures.delete(botId)
       return entry
     }
     // A reset removed rows the walk may hold, or the database swapped: walk again.
@@ -226,7 +249,8 @@ export class BotChatTreeRebuilds {
     }
     indexBotChatTreeCreators(entry)
     this.failures.delete(botId)
-    this.deps.keep(botId, entry)
+    this.deps.kept.set(botId, entry)
+    this.deps.track(botId)
     return entry
   }
 
@@ -238,6 +262,13 @@ export class BotChatTreeRebuilds {
         WALK_RETRY_MAX_MS
       )
       this.failures.set(botId, { retryAt: this.now() + backoffMs, backoffMs })
+      // Bots removed since their walks failed are forgotten here, the only place entries are added.
+      const present = new Set(this.deps.bots().map((bot) => bot.id))
+      for (const id of this.failures.keys()) {
+        if (!present.has(id)) {
+          this.failures.delete(id)
+        }
+      }
       // One line per failed walk, spaced by the backoff, and no notice: one would send every window to
       // read again, into the same failure.
       console.warn(

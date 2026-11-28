@@ -210,11 +210,11 @@ export function botChatTreeRecordsTouched(
     kept: ReadonlyMap<string, BotChatTreeEntry>
     walking: ReadonlyMap<string, BotChatTreeEntry>
     botOfHome: ReadonlyMap<string, string>
-  },
-  reader: AgentSessionRecordReader | null,
-  home: Pick<BotHomeRecords, 'stampOf'>
+    reader: AgentSessionRecordReader | null
+    home: Pick<BotHomeRecords, 'stampOf'>
+  }
 ): Set<string> {
-  const { kept, walking, botOfHome } = bases
+  const { kept, walking, botOfHome, reader, home } = bases
   // A tab commit names no session: only the bots whose kept chats' tabs closed or reopened hear it.
   const touched = new Set(
     tabsChanged

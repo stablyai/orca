@@ -77,11 +77,8 @@ export class BotChatTreeIndex {
       ...deps,
       build: (bot, inputs, reader) =>
         buildBotChatTreeEntry(this.context(), bot, inputs, reader, this.records),
-      kept: (botId) => this.entries.get(botId),
-      keep: (botId, entry) => {
-        this.entries.set(botId, entry)
-        this.fullChecks.track(botId)
-      }
+      kept: this.entries,
+      track: (botId) => this.fullChecks.track(botId)
     })
   }
 
@@ -197,18 +194,13 @@ export class BotChatTreeIndex {
 
   /** The store committed these records: each bot whose home they were or are in hears of it. */
   private recordsChanged(changes: readonly RecordWorkspaceChange[], tabsChanged: boolean): void {
-    const bases = {
+    const touched = botChatTreeRecordsTouched(changes, tabsChanged, {
       kept: this.entries,
       walking: this.rebuilds.entries(),
-      botOfHome: this.botOfHomeMap()
-    }
-    const touched = botChatTreeRecordsTouched(
-      changes,
-      tabsChanged,
-      bases,
-      this.deps.records(),
-      this.records
-    )
+      botOfHome: this.botOfHomeMap(),
+      reader: this.deps.records(),
+      home: this.records
+    })
     if (touched.size > 0) {
       this.tell({ botIds: [...touched], kinds: ['chats'] })
     }
@@ -314,6 +306,10 @@ export class BotChatTreeIndex {
     }
     const inputs = this.deps.inputs(bot)
     const kept = await this.base(bot, inputs)
+    // The whole-host build waits for a quiet host: the await may have outlasted the quiet it began in.
+    if (this.disposed || this.deps.idle?.() === false) {
+      return { drift: false, ms: 0 }
+    }
     let started = performance.now()
     const before = comparableBotChatBase(kept)
     const db = this.deps.db()
