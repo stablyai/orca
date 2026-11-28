@@ -48,7 +48,7 @@ export function ExternalAutomationUncheckedHostsLine({
 
   return (
     <div
-      className="flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground"
+      className="mb-1 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground"
       data-external-managers="unchecked"
     >
       <span className="min-w-0 truncate" title={uncheckedHostsTitle(summary)}>
