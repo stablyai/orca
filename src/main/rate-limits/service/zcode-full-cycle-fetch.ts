@@ -1,6 +1,6 @@
-import type { ZcodePlanCredential } from '../zcode-usage-fetcher'
-import { fetchZcodeRateLimits } from '../zcode-usage-fetcher'
-import type { ProviderRateLimits } from './service-types'
+import type { ZcodePlanCredential } from '../providers/zcode/zcode-usage-credentials'
+import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export async function fetchZcodeFullCycle(input: {
   signal: AbortSignal

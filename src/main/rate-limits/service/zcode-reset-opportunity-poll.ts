@@ -4,7 +4,7 @@ import {
   requestZcodeResetOpportunity,
   ZcodeResetOpportunityThrottledError
 } from '../../zcode/zcode-reset-credits'
-import { zcodeCredentialStorePath } from '../zcode-usage-credentials'
+import { zcodeCredentialStorePath } from '../providers/zcode/zcode-usage-credentials'
 
 export type ZcodeResetOpportunityPollState = {
   accountId: string | null
@@ -16,17 +16,18 @@ export type ZcodeResetOpportunityPollState = {
 const MIN_DENIED_COOLDOWN_MS = 5 * 60_000
 const DEFAULT_COOLDOWN_MS = 10 * 60_000
 
-export function pollZcodeResetOpportunity(
+export async function pollZcodeResetOpportunity(
   state: ZcodeResetOpportunityPollState,
   signal?: AbortSignal,
-  readAccountId: () => string | null = () => readZcodeResetAccountId(zcodeCredentialStorePath())
+  readAccountId: () => string | null | Promise<string | null> = () =>
+    readZcodeResetAccountId(zcodeCredentialStorePath())
 ): Promise<boolean> {
-  const accountId = readAccountId()
+  const accountId = await readAccountId()
   if (!accountId) {
     state.accountId = null
     state.nextCheckAt = 0
     state.retryIdempotencyKey = null
-    return Promise.resolve(false)
+    return false
   }
   const accountChanged = state.accountId !== accountId
   if (accountChanged) {
@@ -36,7 +37,7 @@ export function pollZcodeResetOpportunity(
   }
   const now = Date.now()
   if (now < state.nextCheckAt) {
-    return Promise.resolve(false)
+    return false
   }
   if (state.inFlight) {
     const active = state.inFlight
@@ -54,16 +55,16 @@ export function pollZcodeResetOpportunity(
         ...(signal ? { signal } : {})
       })
     )
-    .then((opportunity) => {
-      if (state.accountId === accountId && readAccountId() === accountId) {
+    .then(async (opportunity) => {
+      if (state.accountId === accountId && (await readAccountId()) === accountId) {
         state.nextCheckAt = nextZcodeResetOpportunityCheckAt(opportunity, now)
         state.retryIdempotencyKey = null
         return opportunity.granted
       }
       return false
     })
-    .catch((error: unknown) => {
-      if (state.accountId === accountId && readAccountId() === accountId) {
+    .catch(async (error: unknown) => {
+      if (state.accountId === accountId && (await readAccountId()) === accountId) {
         const throttled = error instanceof ZcodeResetOpportunityThrottledError
         state.nextCheckAt = signal?.aborted ? 0 : now + (throttled ? 10 * 60_000 : 5 * 60_000)
         state.retryIdempotencyKey = idempotencyKey
