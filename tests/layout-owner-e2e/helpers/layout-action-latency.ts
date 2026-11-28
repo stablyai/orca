@@ -39,10 +39,13 @@ export async function timeLayoutAction(
       const S = window.__store!
       const st = () => S.getState()
       const wt = st().activeWorktreeId ?? ''
+      // One channel per action: a task-sized poll that hidden-window timer throttling does not slow.
+      const channel = new MessageChannel()
+      let ticked: (() => void) | null = null
+      channel.port1.onmessage = () => ticked?.()
       const tick = () =>
         new Promise<void>((r) => {
-          const channel = new MessageChannel()
-          channel.port1.onmessage = () => r()
+          ticked = r
           channel.port2.postMessage(null)
         })
       const frame = drawn ? () => new Promise<void>((r) => requestAnimationFrame(() => r())) : tick
@@ -193,7 +196,10 @@ export async function timeLayoutAction(
           break
         }
       }
-      return performance.now() - t0
+      const elapsed = performance.now() - t0
+      channel.port1.close()
+      channel.port2.close()
+      return elapsed
     },
     {
       name,

@@ -237,9 +237,16 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
       await expect
         .poll(
           () =>
-            launched.page.evaluate(() =>
-              [...(window.__paneManagers?.values() ?? [])].some((m) => m.getPanes().length > 0)
-            ),
+            // The active terminal on screen, then one more frame so it is drawn.
+            launched.page.evaluate(async () => {
+              const s = window.__store?.getState()
+              const pane = window.__paneManagers?.get(s?.activeTabId ?? '')?.getPanes()[0]
+              if (!pane || pane.container.offsetParent === null) {
+                return false
+              }
+              await new Promise((resolve) => requestAnimationFrame(resolve))
+              return true
+            }),
           { timeout: 60_000, intervals: [16] }
         )
         .toBe(true)
