@@ -16,6 +16,7 @@ import {
   type PluginMarketplaceHandlerServicesSource
 } from './lazy-plugin-marketplaces-ipc'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerPluginGitUpdateReview } from './plugin-git-update-review-ipc'
 
 const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
   'plugins:readPanelEntry',
@@ -179,14 +180,16 @@ export function registerPluginHandlers(
     const { registerPluginManagementHandlers } = await import('./plugin-management-ipc')
     registerPluginManagementHandlers(store, pluginService, ipc)
   })
+  registerPluginGitUpdateReview(store, pluginService, ipcMain)
 
   // Renderer forwards frame host calls; main enforces capabilities and surfaces.
   ipcMain.handle(
     'plugins:panelAction',
     async (event, args: unknown): Promise<PluginHostCallOutcome> => {
       await pluginService.whenReady()
+      const desktop = event.senderFrame === event.sender.mainFrame
       return pluginService.panels.execute(rendererPanelOwner(event.sender.id), args, {
-        desktop: true,
+        desktop,
         callerWebContentsId: event.sender.id
       })
     }

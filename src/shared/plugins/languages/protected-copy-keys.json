@@ -1621,6 +1621,7 @@
     "plugins.frameOpenExternal.cancel",
     "plugins.frameOpenExternal.message",
     "plugins.frameOpenExternal.open",
+    "plugins.gitUpdateReview.changed",
     "profileState.copyChoice.archiveNote",
     "profileState.copyChoice.cause",
     "profileState.copyChoice.jsonOption",
