@@ -30,6 +30,8 @@ export type PaneStartArgs = {
     keepOnFailure: boolean
     resumeOutcomes?: Pick<PaneResumeOutcomes, 'set' | 'clear'>
     resumesSleepingRecord?: boolean
+    /** What a failed start shows; null shows nothing. */
+    failureShown?: (error: unknown) => unknown
   }
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
@@ -209,15 +211,17 @@ export async function spawnInAdmittedPane(
     ) {
       args.paneSpawnOperation.acquisition.surfaceWithdrawn = true
     }
+    const shown = startStatus?.failureShown ? startStatus.failureShown(error) : error
     // Retained panes show failure; user-closed panes stay gone and contended panes attach to the winner.
     if (
       startStatus &&
       admittedAs &&
+      shown !== null &&
       !(error instanceof PaneOwnerContentionError) &&
       (startStatus.keepOnFailure || admittedAs === 'exists') &&
       paneStillWritten(store, args)
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(error))
+      startStatus.sink.set(paneKey, paneStartFailure(shown))
     } else {
       startStatus?.sink.clear(paneKey)
     }

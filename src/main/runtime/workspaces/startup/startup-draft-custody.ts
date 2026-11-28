@@ -1,7 +1,9 @@
 import {
   AGENT_DRAFT_PASTE_MAX_BYTES,
-  iterateAgentDraftPasteContentChunks
+  iterateAgentDraftPasteContentChunks,
+  measureSanitizedUtf8ByteLength
 } from '../../../../shared/terminal/input/agent-draft-paste-chunks'
+import { normalizeTerminalPasteLineEndings } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { holdTerminalInputCustody } from '../../terminal/wait/terminal-input-custody'
@@ -27,7 +29,11 @@ export function pasteStartupDraftInCustody(
   /** Hears when the draft never landed, so the user learns it was not sent. */
   onNotPasted?: () => void
 ): void {
-  if (draft.content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
+  if (
+    measureSanitizedUtf8ByteLength(normalizeTerminalPasteLineEndings(draft.content), {
+      stopAfterBytes: AGENT_DRAFT_PASTE_MAX_BYTES
+    }).exceededLimit
+  ) {
     onNotPasted?.()
     return
   }

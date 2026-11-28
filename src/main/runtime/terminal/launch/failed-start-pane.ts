@@ -152,6 +152,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           startStatus: {
             sink,
             keepOnFailure: opts.keepPaneOnStartFailure === true,
+            ...(opts.startFailureShown ? { failureShown: opts.startFailureShown } : {}),
             resumeOutcomes: this.paneResumeOutcomes ?? undefined,
             resumesSleepingRecord: opts.resumesSleepingRecord === true
           }
@@ -205,9 +206,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         store: this.store,
         pasteDraft: (handle, draft) =>
           this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
-        draftNotPasted,
-        showPaneStartFailure: (error) =>
-          this.showRestoredPaneStart(`${pane.tabId}:${pane.leafId}`, { failed: error })
+        draftNotPasted
       },
       { worktreeId, ...pane },
       opts,
@@ -234,12 +233,13 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   private async keepFailedStartPane(
     worktreeSelector: string,
     pane: FailedStartPane,
-    { title, wslUserAct }: TerminalCreateOptions,
+    { title, wslUserAct, startFailureShown }: TerminalCreateOptions,
     error: unknown,
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<void> {
-    if (error instanceof PaneOwnerContentionError) {
-      // Another owner's terminal runs in the pane; the window attaches to it.
+    const shown = startFailureShown ? startFailureShown(error) : error
+    // Contention: another owner's terminal runs in the pane and the window attaches to it.
+    if (error instanceof PaneOwnerContentionError || shown === null) {
       return
     }
     // The failed start retains both its captured owner and the same user's act.
@@ -254,7 +254,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     const reply = await this.applyLayoutCommand(title ? { ...create, title } : create)
     // `tab_exists`: the start wrote this pane before failing and kept it.
     if (reply.ok || reply.code === 'tab_exists') {
-      this.paneStartStatuses?.set(`${pane.tabId}:${pane.leafId}`, paneStartFailure(error))
+      this.paneStartStatuses?.set(`${pane.tabId}:${pane.leafId}`, paneStartFailure(shown))
     }
   }
 }

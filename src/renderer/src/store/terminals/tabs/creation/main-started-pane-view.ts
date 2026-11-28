@@ -28,6 +28,15 @@ export function forgetMainStartedPane(paneKey: string): void {
   viewsByPaneKey.delete(paneKey)
 }
 
+/** The tab closed: none of its panes will attach. */
+export function forgetMainStartedPanesForTab(tabId: string): void {
+  for (const paneKey of viewsByPaneKey.keys()) {
+    if (paneKey.startsWith(`${tabId}:`)) {
+      viewsByPaneKey.delete(paneKey)
+    }
+  }
+}
+
 export function peekMainStartedPaneView(paneKey: string): MainStartedPaneView | undefined {
   return viewsByPaneKey.get(paneKey)
 }

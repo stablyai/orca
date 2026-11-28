@@ -11,6 +11,9 @@ import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 const STUB_DIR = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-stub-agent')
 const DRAFT = 'DRAFT_FROM_WINDOW_TAB'
+// An embedded frame end and newlines: pasted inert, with CR endings, the frame left whole.
+const DRAFT_TAIL = '\nSECOND_LINE\x1b[201~AFTER_FRAME_END'
+const PASTED_DRAFT_TAIL = '\rSECOND_LINE\u241b[201~AFTER_FRAME_END'
 
 declare global {
   // Main-process records read back by the test: terminals the window's own spawn started, and
@@ -187,7 +190,7 @@ test('window agent and draft tabs start once through main and survive a relaunch
         window.__store!.getState().setActiveTab(tab.id)
         return tab.id
       },
-      { id: worktreeId, command: agent, draft: DRAFT }
+      { id: worktreeId, command: agent, draft: DRAFT + DRAFT_TAIL }
     )
 
     const bound: Record<string, { paneKey: string; ptyId: string }> = {}
@@ -203,6 +206,8 @@ test('window agent and draft tabs start once through main and survive a relaunch
     const typed = readFileSync(input, 'utf8')
     expect(typed.indexOf('\x1b[200~')).toBeLessThan(typed.indexOf(DRAFT))
     expect(typed.indexOf('\x1b[201~')).toBeGreaterThan(typed.indexOf(DRAFT))
+    expect(typed).toContain(DRAFT + PASTED_DRAFT_TAIL)
+    expect(typed).not.toContain('\x1b[201~AFTER_FRAME_END')
     // Long enough for a second start, a second paste or a resize to show.
     await page.waitForTimeout(4_000)
     const pastes = readFileSync(input, 'utf8').split(DRAFT).length - 1

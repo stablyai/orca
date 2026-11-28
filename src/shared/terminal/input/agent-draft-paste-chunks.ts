@@ -51,3 +51,36 @@ export function* iterateAgentDraftPasteContentChunks(
   }
   yield BRACKETED_PASTE_END
 }
+
+type SanitizedDraftPasteByteMeasurement = {
+  byteLength: number
+  exceededLimit: boolean
+}
+
+/** UTF-8 bytes of the draft as pasted, ESC replaced by its inert sign. */
+export function measureSanitizedUtf8ByteLength(
+  content: string,
+  options: { stopAfterBytes?: number } = {}
+): SanitizedDraftPasteByteMeasurement {
+  let byteLength = 0
+  const stopAfterBytes = options.stopAfterBytes
+  for (let index = 0; index < content.length; index += 1) {
+    const codePoint = readUtf8CodePointAt(content, index)
+    byteLength += getSanitizedUtf8ByteLengthForCodePoint(codePoint)
+    if (Number.isFinite(stopAfterBytes) && byteLength > (stopAfterBytes ?? 0)) {
+      return { byteLength, exceededLimit: true }
+    }
+    if (codePoint > 0xffff) {
+      index += 1
+    }
+  }
+  return { byteLength, exceededLimit: false }
+}
+
+export function getSanitizedUtf8ByteLengthForCodePoint(codePoint: number): number {
+  return getUtf8ByteLengthForCodePoint(
+    codePoint === AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT
+      ? AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT
+      : codePoint
+  )
+}

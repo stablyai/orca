@@ -6,7 +6,11 @@ import {
 } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import {
+  readTerminalStartFailure,
+  terminalStartError
+} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { agentLaunchFailureCode } from '../../rpc/methods/agent-launch/agent-launch-failure-code'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -71,8 +75,6 @@ export type WindowTabStartHost = {
   runtime: OrcaRuntimeService
   store: { getWorkspaceSession?: Store['getWorkspaceSession'] } | null | undefined
   pasteDraft: (handle: string, draft: { agent: TuiAgent; content: string }) => void
-  /** Replaces the failure the pane shows with the launch's typed refusal. */
-  showPaneStartFailure: (error: Error) => void
   /** Main will not paste this draft, and the window armed no paste of its own. */
   draftNotPasted: (draft: { agent: TuiAgent }) => void
 }
@@ -127,79 +129,98 @@ async function startPaneAgentLaunch(
     env,
     ...paneOpts
   } = opts
-  const began: { launch: PaneAgentLaunch | null } = { launch: null }
+  let launch: PaneAgentLaunch | null = null
+  let failed: LaunchFailure | undefined
+  // Ends the launch once, at the first failure seen, so the pane shows one typed outcome.
+  const failure = (error: unknown): LaunchFailure =>
+    (failed ??= launch ? endFailedLaunch(launch, error) : refusedUntracked(host, pane, error))
   let planned: WindowTabCreateOptions
   try {
-    const { launch, worktree, options, sessionOptions } = await beginPaneAgentLaunch({
+    const began = await beginPaneAgentLaunch({
       runtime: host.runtime,
       store: host.store ?? undefined,
       worktreeId: pane.worktreeId,
       paneKey: makePaneKey(pane.tabId, pane.leafId),
       request: launchRequest,
       onTracked: (tracked) => {
-        began.launch = tracked
+        launch = tracked
       }
     })
     // It starts in the pane's own workspace, never one its request names instead.
-    if (worktree !== pane.worktreeId) {
+    if (began.worktree !== pane.worktreeId) {
       throw new Error('agent_launch_request_invalid')
     }
     const plan = await host.runtime.planAgentPaneLaunch(
       pane.worktreeId,
-      { ...paneOpts, ...options, cwd: options.cwd ?? paneOpts.cwd },
-      sessionOptions
+      { ...paneOpts, ...began.options, cwd: began.options.cwd ?? paneOpts.cwd },
+      began.sessionOptions
     )
-    launch.launchRuntime = plan.launchRuntime
+    began.launch.launchRuntime = plan.launchRuntime
     const { startupAgent: _startupAgent, ...planOpts } = plan
     // The pane's env stays under the plan's, as in its own spawn.
-    planned = { ...planOpts, ...(env || plan.env ? { env: { ...env, ...plan.env } } : {}) }
-  } catch (error) {
-    let refused: Error | null
-    if (began.launch) {
-      refused = endPaneAgentLaunch(began.launch, { error })
-    } else {
-      // Refused before it was tracked: the window still hears, as the pane's own spawn tells it.
-      host.runtime.reportAgentLaunchPaneVerdict(
-        { worktreeId: pane.worktreeId, tabId: pane.tabId, leafId: pane.leafId },
-        { kind: 'not-started', code: agentLaunchFailureCode(error) }
-      )
-      refused = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
-    }
-    // The pane stays with the launch's typed refusal, so the window shows its launch notice.
-    return create({ ...paneOpts, startFailure: refused ?? toError(error) })
-  }
-  const launch = began.launch
-  try {
-    const terminal = await create({
-      ...planned,
+    planned = {
+      ...planOpts,
+      ...(env || plan.env ? { env: { ...env, ...plan.env } } : {}),
       onBeforeProviderSpawn: () => {
         // As the pane's own spawn: a pane the user closed meanwhile starts nothing, and only past
         // this point can a failure no longer prove nothing ran.
-        launch?.refuseIfClosed()
-        if (launch) {
-          launch.dispatched = true
-        }
+        began.launch.refuseIfClosed()
+        began.launch.dispatched = true
       }
+    }
+  } catch (error) {
+    // The pane stays with the launch's typed refusal, so the window shows its launch notice.
+    planned = { ...paneOpts, startFailure: toError(error) }
+  }
+  try {
+    const terminal = await create({
+      ...planned,
+      startFailureShown: (error) => failure(error).shown
     })
     endPaneAgentLaunch(launch, { started: true })
     return terminal
   } catch (error) {
-    const startFailure = readTerminalStartFailure(error)
-    const refused = endPaneAgentLaunch(
-      launch,
-      toError(error).message === 'agent_session_exited_during_start'
-        ? {
-            exitedDuringStart: true,
-            ...(startFailure ? { terminalStartFailure: startFailure } : {})
-          }
-        : { error }
-    )
-    if (refused) {
-      // The window shows the launch's own notice for a refused launch, as for its own spawn.
-      host.showPaneStartFailure(refused)
-    }
-    throw refused ?? error
+    throw failure(error).thrown
   }
+}
+
+/** What a failed launch throws, and what its pane shows: null for a pane the user closed. */
+type LaunchFailure = { thrown: unknown; shown: unknown }
+
+function endFailedLaunch(launch: PaneAgentLaunch, error: unknown): LaunchFailure {
+  const closed = launch.running.closedByUser() || error instanceof AgentLaunchTabClosedError
+  if (toError(error).message === 'agent_session_exited_during_start') {
+    const startFailure = readTerminalStartFailure(error)
+    endPaneAgentLaunch(launch, {
+      exitedDuringStart: true,
+      ...(startFailure ? { terminalStartFailure: startFailure } : {})
+    })
+    // As the pane's own spawn: the window hears the launch's refusal, not the raw exit.
+    const thrown = launch.returnLaunchFailure
+      ? error
+      : terminalStartError(
+          AGENT_LAUNCH_PANE_REFUSED_CODE,
+          startFailure?.cause,
+          startFailure?.incarnationId
+        )
+    return { thrown, shown: thrown }
+  }
+  const thrown = endPaneAgentLaunch(launch, { error }) ?? error
+  return { thrown, shown: closed ? null : thrown }
+}
+
+// Refused before it was tracked: the window still hears, as the pane's own spawn tells it.
+function refusedUntracked(
+  host: WindowTabStartHost,
+  pane: { worktreeId: string; tabId: string; leafId: string },
+  error: unknown
+): LaunchFailure {
+  host.runtime.reportAgentLaunchPaneVerdict(pane, {
+    kind: 'not-started',
+    code: agentLaunchFailureCode(error)
+  })
+  const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
+  return { thrown, shown: thrown }
 }
 
 function toError(error: unknown): Error {

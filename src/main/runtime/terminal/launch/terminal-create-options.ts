@@ -81,6 +81,8 @@ export type TerminalCreateOptions = {
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error
+  /** With `keepPaneOnStartFailure`: what a failed start's pane shows; null shows nothing. */
+  startFailureShown?: (error: unknown) => unknown
   /** Main-owned sleep wake publishes resume outcomes instead of relying on window restore. */
   resumesSleepingRecord?: true
   /** May start an existing pane again rather than new work in the workspace: a saved pane's

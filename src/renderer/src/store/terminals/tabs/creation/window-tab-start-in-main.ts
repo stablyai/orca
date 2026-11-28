@@ -127,6 +127,7 @@ export function startWindowTabInMain(
         return
       }
       // Never return startup after main may have run it: duplicate execution is worse. Keep main’s failure until its frame arrives.
+      forgetMainStartedPane(paneKey)
       const starts = store.getState().terminalPaneStartsByPaneKey
       if (starts[paneKey] === mark) {
         store.setState({
