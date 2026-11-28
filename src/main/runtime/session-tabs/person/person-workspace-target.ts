@@ -135,17 +135,6 @@ export function tabOwnerOfDevice(
   return teammate ? tabOwnerOf(worktreeId, teammate, bots) : 'shared'
 }
 
-/** The tab list a PTY is in: its holder's own workspace, else the workspace it runs in. */
-export function tabListOfPty(pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'>): string {
-  const home = parseWorkspaceKey(pty.worktreeId)
-  return pty.holder && home?.type === 'folder'
-    ? personWorkspaceKey({
-        folderWorkspaceId: home.folderWorkspaceId,
-        ...tabListTeammate(pty.holder)
-      })
-    : pty.worktreeId
-}
-
 /** Whether the owner's window shows and sizes a PTY, and hears of its fits: not a teammate's own.
  *  A PTY with no record yet is the window's own spawn in flight. */
 export function windowShowsPty(
@@ -160,11 +149,6 @@ export function hostListPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'holder' | 'worktreeId'> | undefined
 ): boolean {
   return pty !== undefined && windowOwns(tabListOfPty(pty))
-}
-
-/** The workspace a client names for a tab list: a teammate's own is their agent's Home. */
-export function toWireWorkspaceId(worktreeId: string): string {
-  return (isPersonWorkspaceKey(worktreeId) && homeOfPersonWorkspace(worktreeId)) || worktreeId
 }
 
 /** Whether a caller hears of a tab list's events: the list their calls on its workspace land in. */

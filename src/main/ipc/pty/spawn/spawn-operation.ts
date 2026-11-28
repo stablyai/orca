@@ -19,6 +19,7 @@ import {
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { holderOfTabList } from '../../../runtime/session-tabs/person/person-workspace-target'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import {
   admitColdRestoreReattach,
@@ -110,6 +111,8 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.releaseWorktreeSpawn = acquire
       ? await acquire.call(runtime, spawnWorktreeTarget(args.worktreeId, args.connectionId), {
           refuseSleptWorktree: args.refuseSleptWorktree,
+          // A teammate's own terminal wakes only their list's sleep.
+          list: holderOfTabList(args.paneWorkspaceId ?? '').holder ?? 'host',
           reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
           requireAttachOnly: () => {
             ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
