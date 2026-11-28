@@ -33,8 +33,8 @@ const { host, sends, chat, googleConnect } = vi.hoisted(() => {
   const sends: Send[] = []
   /** Every operation id the chat was asked to admit, refused ones included. */
   const attempts: string[] = []
-  const googleConnect = {
-    connected: [] as string[],
+  const googleConnect: { connected: string[]; defaultAccount: string } = {
+    connected: [],
     defaultAccount: 'default@example.com'
   }
   // The host journal: an operation id it already admitted replays that turn.
@@ -281,12 +281,10 @@ describe('host-confirmed offer answers', () => {
   it("refuses an older client's claim while a newer answer on the card is being told", async () => {
     const claims: string[] = []
     const claim = (chosen: string, cardId = 'plan') =>
-      bots
-        .update('b1', { offerAnswer: { cardId, sent: { chosen: [chosen] }, claim: true } })
-        .then(
-          () => 'claimed',
-          (error: Error) => error.message
-        )
+      bots.update('b1', { offerAnswer: { cardId, sent: { chosen: [chosen] }, claim: true } }).then(
+        () => 'claimed',
+        (error: Error) => error.message
+      )
     chat.beforeNext = async () => {
       claims.push(await claim('old'))
       return true

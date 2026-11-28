@@ -15,7 +15,8 @@ export type PendingBotOfferAnswer = {
 export const LEGACY_OFFER_CLAIM_SEND_MS = 15_000
 
 /** Refuses a press while another press on the same card may still reach the bot. */
-export const OFFER_CARD_STILL_ANSWERING = 'This card is still being answered. Try again in a moment.'
+export const OFFER_CARD_STILL_ANSWERING =
+  'This card is still being answered. Try again in a moment.'
 
 /** The turn a card's answer is told under. `text` and `selection` are what it told, once composed, so a
  *  retry replays that turn and saves what the bot heard, not what the retry would say now. */
