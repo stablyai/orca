@@ -41,8 +41,8 @@ export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
-  const { line, limit, now } = useBotRowLine(bot, home)
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  const { line, limit, now, attention } = useBotRowLine(bot, home)
+  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now, attention }
 }
 
 export function BotHoverDetails({
