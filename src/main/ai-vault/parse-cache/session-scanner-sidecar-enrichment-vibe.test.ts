@@ -45,7 +45,10 @@ const fold = (overrides: Partial<AiVaultSession> = {}): AiVaultSession => ({
   createdAt: null,
   updatedAt: null,
   totalTokens: 0,
+  queuedMessageCount: 0,
+  subagentTranscriptCount: 0,
   resumeCommand: 'vibe --resume full-1',
+  subagent: null,
   ...overrides
 })
 
