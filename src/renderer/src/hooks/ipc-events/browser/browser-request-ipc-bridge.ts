@@ -88,11 +88,8 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           : undefined
         if (data.browserTabId && !joinedTab) {
-          window.api.ui.replyTabCreate({
-            requestId: data.requestId,
-            error: 'browser_tab_not_found'
-          })
-          return
+          // Refused before any page starts; the catch answers with the code.
+          throw new Error('browser_tab_not_found')
         }
         const joinedPage = joinedTab
           ? store.createBrowserPage(joinedTab.id, data.url, {
