@@ -1,4 +1,4 @@
-// Perf contract: repeated `readRemoteUrl`, `getRemoteUrl`, and `resolveOriginWithStandIn` polls
+// Perf contract (#52025): repeated `readRemoteUrl`, `getRemoteUrl`, and `resolveOriginWithStandIn` polls
 // previously spawned uncached `git remote get-url` and `git remote -v` processes on every call even
 // when `.git/config` was unchanged.
 import { execFileSync } from 'node:child_process'
@@ -121,5 +121,38 @@ describe('signed remote URL and stand-in probe caching', () => {
     git(repoPath, ['remote', 'rename', 'github', 'primary'])
     expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:primary')
     expect(spawns.remoteVerboseCount()).toBe(2)
+  })
+
+  it('does not join an in-flight remote URL probe started under an older config signature', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca-old.git'])
+
+    const original = gitRunner.gitExecFileAsync
+    const firstStarted = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    let calls = 0
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+      if (args[0] === 'remote' && args[1] === 'get-url') {
+        calls += 1
+        if (calls === 1) {
+          const result = await original(args, options)
+          firstStarted.resolve()
+          await releaseFirst.promise
+          return result
+        }
+      }
+      return original(args, options)
+    })
+
+    const firstRead = readRemoteUrl({ repoPath }, 'origin')
+    await firstStarted.promise
+    git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-new.git'])
+    const secondRead = readRemoteUrl({ repoPath }, 'origin')
+    releaseFirst.resolve()
+
+    const [firstUrl, secondUrl] = await Promise.all([firstRead, secondRead])
+    expect(firstUrl?.trim()).toBe('https://github.com/stablyai/orca-old.git')
+    expect(secondUrl?.trim()).toBe('https://github.com/stablyai/orca-new.git')
+    expect(calls).toBe(2)
   })
 })

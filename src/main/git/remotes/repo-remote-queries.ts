@@ -9,7 +9,7 @@ import {
   type LocalGitExecOptions
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { readRemoteUrl } from './remote-url-probe'
+import { readRemoteUrl } from './remote-url-read-cache'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {

@@ -1,9 +1,11 @@
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { deriveOriginStandInRemoteName } from '../../../shared/git/remotes/git-remote-identity'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
-import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
+import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 
 const SIGNED_STAND_IN_CACHE_TTL_MS = 5 * 60_000
 const STAND_IN_CACHE_MAX_ENTRIES = 512
@@ -17,11 +19,8 @@ type CachedOriginStandIn = {
 const originStandInCache = new Map<string, CachedOriginStandIn>()
 const originStandInInFlight: CoalescedProbes<string | null> = new Map()
 
-function standInCacheKey(
-  repoPath: string,
-  localGitOptions: RemoteNameListingGitOptions = {}
-): string {
-  return `local:${localGitOptions.wslDistro ?? 'host'}\0${repoPath}`
+function standInCacheKey(repoPath: string, effectiveWslDistro?: string): string {
+  return `local:${effectiveWslDistro ?? 'host'}\0${repoPath}`
 }
 
 function pruneStandInCache(now: number): void {
@@ -51,30 +50,35 @@ async function readOriginStandInRemoteName(
   if (!names?.some((name) => name !== 'origin' && name !== 'upstream')) {
     return null
   }
+  const routed = routeLocalGitOptions({ cwd: repoPath, wslDistro: localGitOptions.wslDistro })
+  const effectiveWslDistro = routed.wslDistro ?? wslDistroForCommand(repoPath) ?? undefined
   const configContext = {
     repoPath,
     connectionId: null,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+    ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {})
   }
-  const cacheKey = standInCacheKey(repoPath, localGitOptions)
+  const cacheKey = standInCacheKey(repoPath, effectiveWslDistro)
   const now = Date.now()
   pruneStandInCache(now)
+  const configSignatureBefore = effectiveWslDistro
+    ? undefined
+    : await readLocalGitConfigSignature(configContext)
   const cached = originStandInCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
-    const currentSignature = await readLocalGitConfigSignature(configContext)
-    if (currentSignature !== undefined && currentSignature === cached.configSignature) {
+    if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {
       return cached.standIn
     }
     originStandInCache.delete(cacheKey)
   }
 
-  return runCoalescedProbe(originStandInInFlight, cacheKey, async (ownsKey) => {
-    const configSignatureBefore = await readLocalGitConfigSignature(configContext)
+  // Key in-flight coalescing by observed signature so callers seeing newer config never join an older probe.
+  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}`
+  return runCoalescedProbe(originStandInInFlight, inFlightKey, async (ownsKey) => {
     try {
       const { stdout } = await gitExecFileAsync(['remote', '-v'], {
         cwd: repoPath,
         timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-        ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
+        ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
         ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
       })
       const standIn = deriveOriginStandInRemoteName(stdout)
