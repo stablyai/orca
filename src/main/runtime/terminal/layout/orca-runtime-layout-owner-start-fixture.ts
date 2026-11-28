@@ -10,6 +10,7 @@ import {
   withRuntimePaneAdmission
 } from '../../construction/test-context/runtime-durable-store-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -62,10 +63,25 @@ export function setupLayoutOwnerRuntime() {
         return () => written.delete(listener)
       },
       setWorkspaceSession: write,
-      applyLayoutCommand: async (command: LayoutCommand, hostIds: readonly string[] = []) => {
-        const change = applyCommandToSession(resolveHostId(hostIds[0]), session, command)
+      applyLayoutCommand: async (
+        command: LayoutCommand,
+        hostIds: readonly string[] = [],
+        run: LayoutCommandRunOptions = {}
+      ) => {
+        const live = { ...run.live, visibility: run.visibility }
+        const change = applyCommandToSession(
+          resolveHostId(hostIds[0]),
+          session,
+          command,
+          undefined,
+          live
+        )
         if (change.session) {
           write(change.session)
+        }
+        // As the store does: a start, wake or restart's effects run after the write.
+        if (change.value.ok && change.effects) {
+          run.onEffects?.(change.effects)
         }
         return change.value
       },
@@ -114,5 +130,5 @@ export function setupLayoutOwnerRuntime() {
     terminalFitOverrideChanged: vi.fn(),
     terminalDriverChanged: vi.fn()
   })
-  return { runtime, spawn, renameTerminal, session: () => session }
+  return { runtime, store, spawn, renameTerminal, session: () => session }
 }
