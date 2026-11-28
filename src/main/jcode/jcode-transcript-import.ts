@@ -9,7 +9,7 @@ const canonical = (path: string) => realpath(path).catch(() => resolve(path))
 export const JCODE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [selectedAccountHomePath],
-  findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
+  findTranscript: async ({ providerSessionId, store, workspaceCwd, strictErrors }) => {
     if (providerSessionId.includes('/') || providerSessionId.includes('\\')) {
       return null
     }
@@ -30,7 +30,19 @@ export const JCODE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
         return file
       }
       return (await canonical(workingDir)) === (await canonical(workspaceCwd)) ? file : null
-    } catch {
+    } catch (error) {
+      // A missing snapshot is a normal miss. A malformed or unreadable one must reach the
+      // adoption caller when it asked for strict errors, not turn into "no conversation".
+      if (
+        strictErrors &&
+        !(
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+        )
+      ) {
+        throw error
+      }
       return null
     }
   }

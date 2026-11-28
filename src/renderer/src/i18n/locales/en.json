@@ -4014,7 +4014,8 @@
         "sourceChanged": "The source chat changed before preparation.",
         "hostUnavailable": "The conversation host is unavailable.",
         "preparationTimedOut": "Conversation preparation timed out.",
-        "noSavedConversation": "This chat has no saved conversation to copy."
+        "noSavedConversation": "This chat has no saved conversation to copy.",
+        "terminalDidNotStart": "The terminal did not start. The chat is still open."
       },
       "projectHostSetupOptions": {
         "locationNotSet": "Project location not set",

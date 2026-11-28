@@ -16,7 +16,10 @@ import {
   captureAiVaultCliForkOwner,
   readAiVaultCliForkLaunchSettings
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
-import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+import {
+  launchAiVaultSessionAndReveal,
+  waitForAiVaultTerminalStartup
+} from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
 import { describeAiVaultCliForkFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork'
 import { matchesWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
@@ -139,6 +142,11 @@ export async function runNativeChatCliFork(args: {
       return false
     }
     const state = useAppStore.getState()
+    // The chat's turn may have started while preparation was running; closing it now would drop
+    // reasoning that only the live turn holds, so every later checkpoint must see it idle again.
+    if (agentTabIsWorking(state.agentStatusByPaneKey.values(), tab.id)) {
+      return false
+    }
     const source = state.unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)
     const current =
       source?.contentType === 'agent-session' && source.entityId === subject.sessionId
@@ -229,22 +237,43 @@ export async function runNativeChatCliFork(args: {
       return
     }
     stop()
-    const terminalTabId = await launchAiVaultSessionAndReveal(
+    const launched = await launchAiVaultSessionAndReveal(
       { agent: target.agent, worktreeId: subject.workspaceId, ...startup },
       describeAiVaultCliForkFailure
     )
-    if (terminalTabId) {
-      rememberForkOrigin(terminalTabId, {
+    if (launched.kind === 'failed') {
+      return
+    }
+    if (launched.tabId) {
+      rememberForkOrigin(launched.tabId, {
         sessionId: subject.sessionId,
         workspaceId: subject.workspaceId
       })
-      // The terminal now owns a fork of this conversation; keeping the source chat open would
-      // leave two live surfaces whose messages silently diverge.
-      const state = useAppStore.getState()
-      const source = state.unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)
-      if (source?.contentType === 'agent-session' && source.entityId === subject.sessionId) {
-        state.closeUnifiedTab(tab.id)
+    }
+    if (launched.kind === 'local') {
+      // The tab exists before its pane owns a PTY. Closing the chat now would lose it when the
+      // terminal never starts; keep the source until the startup command has actually been spent.
+      if (!(await waitForAiVaultTerminalStartup(launched.tabId))) {
+        toast.error(
+          translate(
+            'auto.lib.nativeChatCliFork.terminalDidNotStart',
+            'The terminal did not start. The chat is still open.'
+          )
+        )
+        return
       }
+    }
+    // A remote creation can also take long enough for a new turn to start here; never close
+    // the source after that turn began, whichever surface received the copy.
+    if (!isCurrent()) {
+      return
+    }
+    // The terminal now owns a fork of this conversation; keeping the source chat open would
+    // leave two live surfaces whose messages silently diverge.
+    const state = useAppStore.getState()
+    const source = state.unifiedTabsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.id)
+    if (source?.contentType === 'agent-session' && source.entityId === subject.sessionId) {
+      state.closeUnifiedTab(tab.id)
     }
   } catch (error) {
     if (pending.get(key) === controller) {

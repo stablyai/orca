@@ -2,7 +2,11 @@ import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { JCODE_IMPORT_TOO_LARGE, mergeJcodeJournalMessages } from './journal-jcode-replay'
+import {
+  JCODE_IMPORT_TOO_LARGE,
+  JCODE_JOURNAL_CORRUPT,
+  mergeJcodeJournalMessages
+} from './journal-jcode-replay'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 
@@ -65,6 +69,22 @@ describe('jcode journal replay', () => {
       return
     }
     expect(merged.messages).toEqual([{ id: 'kept', role: 'user' }])
+  })
+
+  it('refuses a malformed complete record instead of importing past it', async () => {
+    await writeFile(
+      journalPath(),
+      [
+        JSON.stringify({ append_messages: [{ id: 'first', role: 'user' }] }),
+        'not json',
+        JSON.stringify({ append_messages: [{ id: 'third', role: 'assistant' }] })
+      ].join('\n')
+    )
+
+    await expect(merge([])).resolves.toEqual({
+      ok: false,
+      error: JCODE_JOURNAL_CORRUPT
+    })
   })
 
   it('refuses a journal larger than the retained-history budget', async () => {

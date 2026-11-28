@@ -127,6 +127,15 @@ describe('jcode transcript import', () => {
     expect(imported).toMatchObject({ ok: true, items: [], sourceEmpty: true })
   })
 
+  it('refuses a snapshot whose message history is not an array', async () => {
+    await writeSnapshot({ id, working_dir: dir, messages: 'corrupt' })
+    const imported = await prepare(join(dir, `${id}.json`))
+    expect(imported).toMatchObject({
+      ok: false,
+      error: 'The saved conversation has invalid message history.'
+    })
+  })
+
   it('applies journal appends the snapshot does not contain yet', async () => {
     await writeSnapshot({
       id,
@@ -170,6 +179,38 @@ describe('jcode transcript import', () => {
     ])
   })
 
+  it('refuses history that exceeds the combined retention budget', async () => {
+    const text = 'x'.repeat(600)
+    await writeSnapshot({
+      id,
+      working_dir: dir,
+      messages: [
+        { id: 'prompt-1', role: 'user', content: text },
+        { id: 'answer-1', role: 'assistant', content: text }
+      ]
+    })
+    await writeFile(
+      join(dir, `${id}.journal.jsonl`),
+      JSON.stringify({
+        append_messages: [
+          { id: 'prompt-2', role: 'user', content: text },
+          { id: 'answer-2', role: 'assistant', content: text }
+        ]
+      })
+    )
+
+    const imported = await prepareJcodeImport(
+      id,
+      { filePath: join(dir, `${id}.json`) },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      2_000
+    )
+    expect(imported).toMatchObject({
+      ok: false,
+      error: 'The saved conversation is too large to import.'
+    })
+  })
+
   it('parses JSON-string tool input and keeps an error result', async () => {
     await writeSnapshot({
       id,
@@ -206,6 +247,39 @@ describe('jcode transcript import', () => {
       }
     ])
     expect(imported.forkTipItemIds).toBeUndefined()
+  })
+
+  it('keeps base64 image data out of an image-only tool result', async () => {
+    await writeSnapshot({
+      id,
+      working_dir: dir,
+      messages: [
+        {
+          id: 'result',
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'tool-1',
+              content: [{ type: 'image', media_type: 'image/png', data: 'QUJDREVGRw==' }]
+            }
+          ]
+        }
+      ]
+    })
+    const imported = await prepare(join(dir, `${id}.json`))
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) {
+      return
+    }
+    expect(imported.items.map((item) => item.body)).toEqual([
+      {
+        kind: 'message',
+        role: 'tool',
+        blocks: [{ type: 'tool-result', output: '[image omitted]', callId: 'tool-1' }]
+      }
+    ])
+    expect(JSON.stringify(imported.items)).not.toContain('QUJDREVGRw')
   })
 
   it('skips system reminders and accepts a snapshot without a cwd', async () => {
