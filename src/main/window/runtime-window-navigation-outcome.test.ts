@@ -41,7 +41,8 @@ function navigationRuntime(): OrcaRuntimeService {
 
 /** A window whose renderer frame accepts sends until `gone` is set. */
 function openWindow(runtime: OrcaRuntimeService) {
-  const state = { gone: false, sent: [] as string[] }
+  const sent: string[] = []
+  const state = { gone: false, sent }
   const webContents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     send: (channel: string) => {

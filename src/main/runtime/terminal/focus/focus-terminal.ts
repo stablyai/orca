@@ -157,9 +157,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
-        // A window that refused the send was not focused, so the CLI must not say it was.
+        // Only a send the window took counts; a refused one, or a notifier that reports nothing,
+        // is not a navigation, as with activateWorktree.
         const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
-        if (sent === false || !ctx.isCurrent() || this.notifier !== notifier) {
+        if (sent !== true || !ctx.isCurrent() || this.notifier !== notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,

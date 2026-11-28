@@ -32,7 +32,10 @@ it('tells agents in the bundled CLI guide not to use terminal switch to take som
   expect(guide).not.toContain('moves the desktop app on this machine')
 })
 
-it('reports a focus as requested, never as done', () => {
+it('reports a focus as requested, never as done, and a refused one without guessing why', () => {
   const focus = { handle: 'term_scan', tabId: 'tab', worktreeId: 'repo::/scan', navigated: true }
   expect(formatTerminalFocus({ focus })).toBe('Requested focus for terminal term_scan (tab tab).')
+  expect(formatTerminalFocus({ focus: { ...focus, navigated: false } })).toBe(
+    'Focus request for terminal term_scan (tab tab) did not go through: no Orca window was open, the request could not be submitted, or a newer request replaced it.'
+  )
 })
