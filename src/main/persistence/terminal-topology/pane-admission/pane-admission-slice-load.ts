@@ -62,7 +62,7 @@ const refsMemo = new WeakMap<object, RefsMemo>()
 
 function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
   const rows = session.tabsByWorktree?.[key]
-  const inputs = [
+  const inputs: readonly unknown[] = [
     key,
     rows,
     session.unifiedTabs?.[key],
