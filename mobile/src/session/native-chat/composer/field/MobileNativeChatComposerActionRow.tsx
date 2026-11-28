@@ -61,7 +61,7 @@ export function MobileNativeChatComposerActionRow({
         collapsed && styles.pillActionRow,
         modelOnOwnRow && styles.wrappedActionRow
       ]}
-      onLayout={hasPicker ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       testID="native-chat-composer-actions"
     >
       <MobileNativeChatDictationLeading {...dictation} unwrapped>
@@ -73,9 +73,7 @@ export function MobileNativeChatComposerActionRow({
       </MobileNativeChatDictationLeading>
       <View
         style={styles.actionRowTrailing}
-        onLayout={
-          hasPicker ? (event) => setTrailingWidth(event.nativeEvent.layout.width) : undefined
-        }
+        onLayout={(event) => setTrailingWidth(event.nativeEvent.layout.width)}
       >
         {children}
       </View>
