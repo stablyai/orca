@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { JCODE_SESSION_HISTORY } from './jcode-session-history'
 import { JCODE_TRANSCRIPT_IMPORT } from './jcode-transcript-import'
 import { JCODE_LAUNCH_SPEC } from './jcode-acp-launch-spec'
@@ -84,6 +85,15 @@ describe('jcode chat transcript import', () => {
     expect(
       await find({ providerSessionId: id, store: dir, workspaceCwd: dir, launchEnv: {} })
     ).toBeNull()
+  })
+
+  it('does not read an oversized snapshot just to check its workspace', async () => {
+    const file = join(dir, `${id}.json`)
+    await writeFile(file, 'not json')
+    await truncate(file, MAX_LEGACY_IMPORT_RETAINED_BYTES + 1)
+    expect(
+      await find({ providerSessionId: id, store: dir, workspaceCwd: dir, launchEnv: {} })
+    ).toBe(file)
   })
 })
 

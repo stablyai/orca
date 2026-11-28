@@ -1,6 +1,7 @@
-import { readFile, realpath } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 
 const canonical = (path: string) => realpath(path).catch(() => resolve(path))
 
@@ -14,6 +15,11 @@ export const JCODE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     }
     const file = join(store, `${providerSessionId}.json`)
     try {
+      // The importer refuses a snapshot above this budget, so do not read one just to inspect
+      // its cwd. Returning the path lets the importer report the size error instead.
+      if ((await stat(file)).size > MAX_LEGACY_IMPORT_RETAINED_BYTES) {
+        return file
+      }
       const snapshot: unknown = JSON.parse(await readFile(file, 'utf8'))
       if (snapshot === null || typeof snapshot !== 'object' || !('working_dir' in snapshot)) {
         return file
