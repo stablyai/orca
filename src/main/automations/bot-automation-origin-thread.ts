@@ -97,7 +97,7 @@ export function originThreadNote(
       (asked.resultsTo === 'thread' ||
         (typeof asked.resultsTo === 'object' && saved.resultsTo === 'chat'))
     return askedThread
-      ? `Made while answering ${where}, but it ${saved.agentSetup ? 'runs on its own agent' : 'runs in another chat'}, so its results stay in Orca instead of posting beside that thread. To answer there, leave out ${saved.agentSetup ? '--agent' : '--runs-in'}.`
+      ? `Made while answering ${where}, but it ${saved.agentSetup ? 'runs on another agent' : 'runs in another chat'}, so its results stay in Orca instead of replying in that thread. To answer there, leave out ${saved.agentSetup ? '--agent' : '--runs-in'}.`
       : null
   }
   const runsInChanged =

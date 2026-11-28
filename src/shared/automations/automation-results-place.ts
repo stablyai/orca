@@ -8,8 +8,10 @@ import {
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 
 type AutomationResultsPlace =
-  /** A reply under a thread: the one the automation was made in, or each event's. */
+  /** A reply under the thread the automation was made in, or the chat continues. */
   | { kind: 'thread'; where: string }
+  /** Each event's own thread or Linear issue. */
+  | { kind: 'event' }
   /** A new top-level post in a channel. */
   | { kind: 'post'; where: string }
   | { kind: 'comment'; where: string }
@@ -46,7 +48,7 @@ function automationResultsPlaces(target: ResultsTarget): AutomationResultsPlace[
     return thread
   }
   if (resultsTo === 'thread') {
-    return [{ kind: 'thread', where: "the event's thread or issue" }]
+    return [{ kind: 'event' }]
   }
   if (resultsTo === 'none') {
     return [{ kind: 'none' }]
@@ -72,6 +74,8 @@ export function formatAutomationResultsTo(target: ResultsTarget): string {
           : "the bot's Chat (stays in Orca)"
       case 'none':
         return "nowhere (it stays in the run's conversation in Orca)"
+      case 'event':
+        return "the event's thread or issue (a reply or comment)"
       case 'thread':
       case 'post':
       case 'comment':
@@ -95,6 +99,8 @@ export function automationResultsSentence(
     switch (place.kind) {
       case 'thread':
         return `posts as a reply in ${place.where}`
+      case 'event':
+        return "posts in the event's thread or issue"
       case 'post':
         return `posts as a new top-level post in ${place.where}`
       case 'comment':

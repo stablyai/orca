@@ -42,7 +42,7 @@ describe('the note on a thread automation', () => {
     }
     const asked = { ...saved, resultsTo: { channel: 'C1' } }
     expect(originThreadNote(asked, saved, { runsIn: false, resultsTo: true })).toBe(
-      'Made while answering the Slack thread in #design, but it runs on its own agent, so its results stay in Orca instead of posting beside that thread. To answer there, leave out --agent.'
+      'Made while answering the Slack thread in #design, but it runs on another agent, so its results stay in Orca instead of replying in that thread. To answer there, leave out --agent.'
     )
   })
 })

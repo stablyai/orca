@@ -11,7 +11,7 @@ describe('results to a thread on a wait no event starts', () => {
       bot: { botId: 'b1', runsIn: 'new', resultsTo: 'thread' }
     } as Automation
     expect(() => assertAutomationEventTriggers(wait)).toThrow(
-      "make it from that thread's chat and leave out --runs-in and --results-to"
+      "make it from that thread's chat and leave out --agent, --runs-in and --results-to"
     )
   })
 })

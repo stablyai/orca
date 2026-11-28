@@ -36,7 +36,7 @@ describe('where a bot automation says its results go', () => {
   it("names an event's thread, and keeps a run by hand in Orca", () => {
     const events: AutomationBotTarget = { ...base, resultsTo: 'thread' }
     expect(automationResultsSentence(events, 'event')).toBe(
-      "Your final message posts as a reply in the event's thread or issue."
+      "Your final message posts in the event's thread or issue."
     )
     expect(automationResultsSentence(events, 'manual')).toBe(
       'Your final message stays in Orca, in this conversation: nothing posts it anywhere.'
