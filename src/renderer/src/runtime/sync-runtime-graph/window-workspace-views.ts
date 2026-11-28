@@ -2,7 +2,7 @@
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS } from './mobile-session-dirty-workspaces'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -151,8 +151,8 @@ export function changedWindowWorkspaceViews(
     state.browserAudiblePageIds,
     state.browserAudioMutedTabIds,
     state.nativeChatLaunchDraftByTabId,
-    state.repos,
-    selectWorktreesByRepo(state)
+    // What decides whether main lists a workspace's terminals (mainListsWorkspaceTerminals).
+    ...[...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS].map((field) => state[field])
   ]
   const last = graphState.windowViewSources
   // Store slices are replaced, never edited: unchanged slices have no view to send.

@@ -75,7 +75,7 @@ export function withMainRowFacts(
   facts: MainRowFacts
 ): MainSessionTabRows {
   const windowPages = new Map(
-    // TEMPORARY: the window's live page state until main reads its own pages.
+    // COMPAT(layout-owner): the window's live page state until main reads its own pages.
     (facts.windowView?.browserRows ?? []).map((row) => [row.browserWorkspaceId, row])
   )
   const heldPages = new Map(
@@ -109,7 +109,7 @@ export function withMainRowFacts(
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
 }
 
-/** Runtime pages after the row they followed in the held rows, in the group they stood in (else the active one). */
+/** Runtime pages after the row they followed in the held rows (first when none), as placeInMainGroups places them, in the group they stood in (else the active one). */
 function withRuntimePages(
   rows: MainSessionTabRows,
   held: RuntimeMobileSessionTabsSnapshot,
@@ -125,7 +125,7 @@ function withRuntimePages(
       .slice(0, index)
       .toReversed()
       .find((previous) => tabs.some((entry) => entry.id === previous.id))
-    tabs.splice(after ? tabs.findIndex((entry) => entry.id === after.id) + 1 : tabs.length, 0, {
+    tabs.splice(after ? tabs.findIndex((entry) => entry.id === after.id) + 1 : 0, 0, {
       ...row,
       isActive: false
     })

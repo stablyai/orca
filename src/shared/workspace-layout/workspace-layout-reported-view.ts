@@ -21,9 +21,9 @@ export type ReportedWorkspaceView = {
 
 /** The local window's report: the shared view plus facts only it holds today. */
 export type WindowWorkspaceView = ReportedWorkspaceView & {
-  /** TEMPORARY window field: pane key → a launch prompt not yet sent. Removed when main records launch drafts. */
+  /** COMPAT(layout-owner) temporary window field: pane key → a launch prompt not yet sent. Removed when main records launch drafts. */
   launchDrafts?: Record<string, { text: string; createdAt: number }>
-  /** TEMPORARY window field: browser rows whole, with live page state main does not read yet. */
+  /** COMPAT(layout-owner) temporary window field: browser rows whole, with live page state main does not read yet. */
   browserRows?: RuntimeMobileSessionBrowserTab[]
   browserPageInventory?: BrowserPageInventoryEntry[]
 }

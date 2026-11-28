@@ -69,13 +69,36 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   protected mainOwnedViewReported = (workspaces: Iterable<string>): void =>
     this.refreshMainOwnedRows(workspaces)
 
-  /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout never lists. */
+  /** A main-written workspace's live browser pages (client-hosted, offscreen), which its layout
+   *  never lists. A workspace main holds no rows for starts from none, so its only pages still show. */
   protected refreshRuntimeBrowserPages(worktreeId: string): boolean {
-    const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
-    if (stored) {
-      this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, stored)
+    const instanceId = this.store?.getWorktreeMeta?.(worktreeId)?.instanceId
+    const stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? {
+      worktree: worktreeId,
+      ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
+      publicationEpoch: this.mainRowsEpoch(undefined),
+      snapshotVersion: 0,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: []
     }
-    return stored !== undefined
+    this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, stored)
+    return true
+  }
+
+  /** The epoch main's rows go out under: the host window's generation, else a headless epoch
+   *  (headless activation reads that prefix), kept while the publisher stays the same. */
+  private mainRowsEpoch(previous: string | undefined): string {
+    const generation = this.hasHostWindow()
+      ? (this.viewReports.reportingWindowGeneration ?? this.rendererGeneration)
+      : null
+    if (generation) {
+      return generation
+    }
+    return previous && isHeadlessBuiltPublication(previous)
+      ? previous
+      : `headless:${Date.now().toString(36)}`
   }
 
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
@@ -95,8 +118,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       publish: (publisher, next) => void this.syncWindowGraph(publisher, next, MAIN_REPUBLISH),
       heldRows: () => this.mobileSessionTabsByWorktree,
       replaceHeldRows: (worktreeId, next) => {
-        this.storeMobileSessionSnapshot(worktreeId, next)
-        this.scheduleMobileSessionTabsChanged(worktreeId)
+        const before = this.mobileSessionTabsByWorktree.get(worktreeId)
+        // A store that keeps the rows it holds has nothing new for clients.
+        if (this.storeMobileSessionSnapshot(worktreeId, next) !== before) {
+          this.scheduleMobileSessionTabsChanged(worktreeId)
+        }
       },
       fenceRows: (rows) => {
         this.nativeChatDraftResolutions.reconcile(rows)
@@ -105,17 +131,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         )
       },
       viewOf: (worktreeId) => this.viewReports.viewOf(worktreeId, this.hasHostWindow()),
-      publicationEpoch: (previous) => {
-        const generation = this.hasHostWindow()
-          ? (this.viewReports.reportingWindowGeneration ?? this.rendererGeneration)
-          : null
-        if (generation) {
-          return generation
-        }
-        return previous && isHeadlessBuiltPublication(previous)
-          ? previous
-          : `headless:${Date.now().toString(36)}`
-      },
+      publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row)
     })

@@ -11,7 +11,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
-import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
+import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 
@@ -105,7 +105,8 @@ class MainSurfacePublisher {
           ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
           : {})
       })
-      if (!previous || !headlessMobileSnapshotContentUnchanged(previous, next)) {
+      // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
+      if (!previous || !mobileSnapshotUnchanged(previous, next)) {
         this.host.replaceHeldRows(worktreeId, next)
       }
     }

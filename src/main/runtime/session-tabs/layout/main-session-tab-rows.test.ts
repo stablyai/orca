@@ -89,4 +89,22 @@ describe('main session tab rows', () => {
     })
     expect(dropped.tabs.map((row) => row.id)).toEqual(['tab-1'])
   })
+
+  it('places a kept page with no listed row before it first, in rows and group alike', () => {
+    const clientPage = browser({ id: 'client-page', browserWorkspaceId: 'client-browser' })
+    const held: RuntimeMobileSessionTabsSnapshot = {
+      ...projected,
+      publicationEpoch: 'headless:1',
+      snapshotVersion: 3,
+      tabGroups: [{ id: 'group-1', activeTabId: 'tab-1', tabOrder: ['client-page', 'tab-1'] }],
+      tabs: [clientPage, projected.tabs[0]!]
+    }
+    const rows = withMainRowFacts(projected, {
+      windowView: null,
+      held,
+      keepsRuntimePage: (row) => row.id === 'client-page'
+    })
+    expect(rows.tabs.map((row) => row.id)).toEqual(['client-page', 'tab-1'])
+    expect(rows.tabGroups?.[0]?.tabOrder).toEqual(['client-page', 'tab-1'])
+  })
 })
