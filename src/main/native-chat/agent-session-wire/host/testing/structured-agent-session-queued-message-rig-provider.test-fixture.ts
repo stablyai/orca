@@ -72,6 +72,9 @@ export function createQueuedRigProvider(
   const setPermissionDispatchRevoked: Mock<
     NonNullable<StructuredAgentSessionAdapter['setPermissionDispatchRevoked']>
   > = vi.fn()
+  const releaseOpeningNotice: Mock<
+    NonNullable<StructuredAgentSessionAdapter['releaseOpeningNotice']>
+  > = vi.fn()
   let events: StructuredAgentSessionEventSink | undefined
   let proveOpen: (() => void) | null = null
 
@@ -145,6 +148,7 @@ export function createQueuedRigProvider(
     closeSession,
     releaseAcquisition,
     setPermissionDispatchRevoked,
+    releaseOpeningNotice,
     compact,
     cancelTurn,
     answerPrompt: vi.fn(async ({ commit }) => commit()),
