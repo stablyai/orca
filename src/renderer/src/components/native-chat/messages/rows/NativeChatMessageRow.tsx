@@ -41,6 +41,7 @@ export type NativeChatDeliveryNotice =
       onSend?: never
       detail?: never
       failureKind?: never
+      failedCommand?: never
       signIn?: never
     }
   | {
@@ -48,6 +49,8 @@ export type NativeChatDeliveryNotice =
       text: string
       detail?: string
       failureKind?: string
+      /** The custom Command a stopped-Command rejection records, for its reset. */
+      failedCommand?: string
       /** A not-signed-in rejection, for the line's Sign in. */
       signIn?: { agentName: string; account?: AgentSessionAccountKind }
       onDismiss?: () => void

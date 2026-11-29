@@ -6,8 +6,8 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 
 const mocks = vi.hoisted(() => ({
   write: vi.fn(async (_updates: unknown) => {}),
-  rpc: vi.fn(async () => ({ settings: {} })),
-  capability: vi.fn(async () => true),
+  rpc: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ settings: {} })),
+  capability: vi.fn(async (_environmentId?: unknown, _capability?: unknown) => true),
   success: vi.fn(),
   error: vi.fn()
 }))
@@ -29,6 +29,7 @@ vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error }
 afterEach(() => {
   replaceRuntimeEnvironmentRevisions([])
   vi.clearAllMocks()
+  mocks.capability.mockImplementation(async () => true)
 })
 
 describe('resetting the chat host Command', () => {
@@ -116,5 +117,62 @@ describe('resetting the chat host Command', () => {
     act(() => result.current?.run())
     await waitFor(() => expect(mocks.error).toHaveBeenCalled())
     expect(mocks.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('never resets a pairing that loaded and was replaced before the chat showed it', async () => {
+    const { result } = renderHook(() =>
+      useNativeChatCommandReset({
+        agent: 'claude',
+        target: { kind: 'environment', environmentId: 'host' }
+      })
+    )
+    // The failure came from pairing 1; pairing 2 is another machine under the same id.
+    replaceRuntimeEnvironmentRevisions([{ id: 'host', createdAt: 1, pairingRevision: 1 }])
+    replaceRuntimeEnvironmentRevisions([{ id: 'host', createdAt: 1, pairingRevision: 2 }])
+    act(() => result.current?.run('failure-1', 'cc'))
+    await waitFor(() => expect(mocks.error).toHaveBeenCalled())
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('resetting only the Command that failed', () => {
+  it('leaves a newer local Command alone', async () => {
+    expect(await resetAgentCommand({ kind: 'local' }, 'claude', undefined, 'old-cc')).toBe(
+      'changed'
+    )
+    expect(mocks.write).not.toHaveBeenCalled()
+    expect(await resetAgentCommand({ kind: 'local' }, 'claude', undefined, 'cc')).toBe('reset')
+    expect(mocks.write).toHaveBeenCalledWith({ agentCmdOverrides: { codex: 'custom-codex' } })
+  })
+
+  it('asks a paired host to clear it only while it is still the failed one', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'host', createdAt: 1, pairingRevision: 1 }])
+    mocks.rpc.mockResolvedValueOnce({ settings: { agentCmdOverrides: { claude: 'newer' } } })
+    const target = { kind: 'environment' as const, environmentId: 'host' }
+    expect(await resetAgentCommand(target, 'claude', 1, 'cc')).toBe('changed')
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      target,
+      'settings.mutateAgentLaunch',
+      { type: 'command', agent: 'claude', value: '', expected: 'cc' },
+      expect.anything()
+    )
+  })
+
+  it('compares first on a host that cannot compare, and writes nothing when it changed', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'host', createdAt: 1, pairingRevision: 1 }])
+    mocks.capability.mockImplementation(
+      async (_environmentId?: unknown, capability?: unknown) =>
+        capability !== 'settings.agent-launch.command-compare.v1'
+    )
+    mocks.rpc.mockResolvedValueOnce({ settings: { agentCmdOverrides: { claude: 'newer' } } })
+    const target = { kind: 'environment' as const, environmentId: 'host' }
+    expect(await resetAgentCommand(target, 'claude', 1, 'cc')).toBe('changed')
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      target,
+      'settings.getAgentLaunch',
+      undefined,
+      expect.anything()
+    )
   })
 })

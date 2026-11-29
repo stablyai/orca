@@ -1,3 +1,4 @@
+import { readAgentCommand } from '../../agent-session/failures/agent-session-failure-details'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 import { resolveStartupShell } from '../startup/tui-agent-startup-shell'
 import { agentPermissionHostPlatform } from '../permissions/agent-permission-env'
@@ -99,7 +100,9 @@ export type AgentLaunchSettingsMutation =
     }
   /** Hosts with the seed capability: applies only while no permission was ever chosen there. */
   | ({ type: 'seed-permission' } & AgentPermissionSeed)
-  | { type: 'command'; agent: TuiAgent; value: string }
+  /** `expected`: hosts with the compare capability change it only while the saved Command, read
+   *  as a failure records it (trimmed, bounded), still matches; otherwise nothing changes. */
+  | { type: 'command'; agent: TuiAgent; value: string; expected?: string }
   /** The whole terminal text, flag included, as older clients see it. */
   | { type: 'arguments'; agent: TuiAgent; value: string }
   /** Only the user's own text; a permission flag Orca recognizes in it becomes the choice. */
@@ -237,6 +240,12 @@ export function agentLaunchSettingsMutationUpdates(
     case 'seed-permission':
       return seedPermissionUpdates(settings, mutation)
     case 'command': {
+      if (
+        mutation.expected !== undefined &&
+        readAgentCommand(settings.agentCmdOverrides?.[mutation.agent]) !== mutation.expected
+      ) {
+        return {}
+      }
       const commands = { ...settings.agentCmdOverrides }
       if (mutation.value.trim()) {
         commands[mutation.agent] = mutation.value.trim()

@@ -86,6 +86,7 @@ export function BotSetupStepFix({
         failureKind={step.failureKind}
         rowId={undefined}
         failure={step.failureId}
+        failedCommand={step.failure?.agentCommand}
       />
       {step.failureKind === 'agentCommandExited' ? (
         <p className="text-xs text-muted-foreground">

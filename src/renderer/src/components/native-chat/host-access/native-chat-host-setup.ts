@@ -102,7 +102,9 @@ export function nativeChatSetupAction(
   kind: string | undefined,
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate,
-  failure?: unknown
+  failure?: unknown,
+  /** The Command `failure` records, so its reset leaves a newer one alone. */
+  failedCommand?: string
 ): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
   const signIn = setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
@@ -116,7 +118,7 @@ export function nativeChatSetupAction(
     }
   }
   if (kind === 'agentCommandExited' && setup?.resetCommand) {
-    return commandResetAction(setup.resetCommand, t, failure) ?? undefined
+    return commandResetAction(setup.resetCommand, t, failure, failedCommand) ?? undefined
   }
   const install = setup?.install
   if (install && kind === 'cliMissing') {
@@ -325,14 +327,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   )
   const unresolvedFailureRows = useMemo(() => new Set(unresolvedKey.split('\n')), [unresolvedKey])
   return useMemo(
-    () => ({
-      signIn,
-      install,
-      update,
-      resetCommand,
-      host: target,
-      unresolvedFailureRows
-    }),
+    () => ({ signIn, install, update, resetCommand, host: target, unresolvedFailureRows }),
     [signIn, install, update, resetCommand, target, unresolvedFailureRows]
   )
 }

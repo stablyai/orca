@@ -13,7 +13,8 @@ import {
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_PERMISSION_CHOICE_CAPABILITY,
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
-  AGENT_LAUNCH_CHOICES_CAPABILITY
+  AGENT_LAUNCH_CHOICES_CAPABILITY,
+  AGENT_LAUNCH_COMMAND_COMPARE_CAPABILITY
 } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -186,6 +187,16 @@ export async function mutateHostAgentLaunchSettings(
     ))
   ) {
     throw new Error('agent_launch_permission_choice_unsupported')
+  }
+  if (
+    mutation.type === 'command' &&
+    mutation.expected !== undefined &&
+    !(await runtimeEnvironmentSupportsCapability(
+      owner.environmentId,
+      AGENT_LAUNCH_COMMAND_COMPARE_CAPABILITY
+    ))
+  ) {
+    throw new Error('agent_launch_command_compare_unsupported')
   }
   if (
     mutation.type === 'launch-choices' &&

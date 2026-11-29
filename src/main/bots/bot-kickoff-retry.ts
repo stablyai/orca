@@ -15,7 +15,8 @@ export function botKickoffFingerprint(sessionId: string, kickoff = BOT_CREATED_K
 }
 
 /** True when the Chat holds only Orca's kickoff, its turn has ended (or it was refused), and the bot said nothing. On
- *  its own Orca resends it once; the owner's Try again (`asked`) resends it whenever that holds. */
+ *  its own Orca resends it once, unless a custom Command stopped it; the owner's Try again (`asked`) resends it
+ *  whenever that holds. */
 export function kickoffNeedsRetry(
   sessionId: string,
   { items, submissions }: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
@@ -39,7 +40,12 @@ export function kickoffNeedsRetry(
     (submission) => submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'
   )
   // Refused before a turn opened (its agent failed to start) ends it too.
-  const refused = submissions.at(-1)?.dispatchState === 'rejected'
+  const last = submissions.at(-1)
+  const refused = last?.dispatchState === 'rejected'
+  // A stopped custom Command fails the same way again until its owner resets it and asks.
+  if (!asked && refused && last.rejection?.kind === 'agentCommandExited') {
+    return false
+  }
   const turnsEnded =
     turns.length > 0 &&
     turns.length >= accepted.length &&

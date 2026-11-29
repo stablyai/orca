@@ -89,6 +89,21 @@ describe('a new bot whose kickoff ended silent', () => {
     expect(kickoffNeedsRetry(CHAT, refused, true)).toBe(true)
   })
 
+  it('waits for its owner when a custom Command stopped the kickoff before the agent started', () => {
+    const refused = {
+      submissions: [
+        {
+          ...submission(kickoff.payloadFingerprint, 'rejected'),
+          rejection: { kind: 'agentCommandExited', agentCommand: 'cc' }
+        }
+      ],
+      items: []
+    }
+    // Reopening the page would run the same Command again, or resend before the owner chose Try again.
+    expect(kickoffNeedsRetry(CHAT, refused)).toBe(false)
+    expect(kickoffNeedsRetry(CHAT, refused, true)).toBe(true)
+  })
+
   it('refuses Try again while the last kickoff is still on its way', () => {
     const first = [turn('interrupted')]
     // Sent but not taken yet, or taken with its turn not open yet.

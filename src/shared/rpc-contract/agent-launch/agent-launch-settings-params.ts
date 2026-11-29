@@ -79,7 +79,9 @@ export const AgentLaunchSettingsMutation = z.discriminatedUnion('type', [
     })
     .strict()
     .refine((value) => value.patch !== undefined || value.userArgs !== undefined),
-  z.object({ type: z.literal('command'), agent: Agent, value: Value }).strict(),
+  z
+    .object({ type: z.literal('command'), agent: Agent, value: Value, expected: Value.optional() })
+    .strict(),
   z.object({ type: z.literal('arguments'), agent: Agent, value: Value }).strict(),
   z.object({ type: z.literal('user-arguments'), agent: Agent, value: Value }).strict(),
   z.object({ type: z.literal('environment-set'), agent: Agent, name: Name, value: Value }).strict(),
