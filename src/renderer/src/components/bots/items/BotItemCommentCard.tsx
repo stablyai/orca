@@ -1,8 +1,8 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// While the item waits on a one-question ask, its context is cut to 2 lines over the bold question and its
-// reply rows, a Needs you tag by its time. Answered, a one-question ask folds to
+// Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
+// its reply rows, a Needs you tag by its time. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
@@ -25,7 +25,6 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { BotOwnerAvatar } from '../bot-connector-people'
-import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -100,11 +99,6 @@ export function BotItemCommentCard({
   const t = useTranslate()
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
-  // Waited on while shown: whole until this view unmounts (Show less still folds it).
-  const [askedHere, setAskedHere] = useState(waiting)
-  if (waiting && !askedHere) {
-    setAskedHere(true)
-  }
   const [unfolded, setUnfolded] = useState(false)
   const images = botItemCommentImages(event.data)
   const shape = botItemQuestionShape(event.data)
@@ -149,7 +143,7 @@ export function BotItemCommentCard({
     }
     wasFolded.current = folded
   }, [folded])
-  // The open ask with reply rows: its context cut short over them.
+  // The open ask with reply rows: its context reads muted over them.
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
@@ -247,28 +241,17 @@ export function BotItemCommentCard({
         ) : null}
         {/* An open ask's rows, and its folded line, start on the avatar's edge, as wide as the card allows. */}
         <div ref={body} className={cn(rows ? undefined : 'pl-7', folded && 'hidden')}>
-          {!words.trim() ? null : rows ? (
-            // Cut to 2 lines: the question and its rows stay in view; Show more opens the rest.
-            <BotItemClampedText
+          {words.trim() ? (
+            <BotItemMarkdown
               text={words}
-              clampClassName="line-clamp-2"
-              quietToggle
               // On the card's edge: list markers stay inside it.
-              className="mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
+              className={
+                rows
+                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  : undefined
+              }
             />
-          ) : waiting ? (
-            // Whole while the item waits on its question: its choices read against all of it.
-            <BotItemMarkdown text={words} />
-          ) : (
-            // 8 lines of 19 px; a question's footer follows, so its Show more reads as the body's.
-            <BotItemClampedText
-              text={words}
-              clampClassName="max-h-[152px]"
-              fade
-              quietToggle={shape.decisions.length > 0}
-              startOpen={askedHere}
-            />
-          )}
+          ) : null}
           <BotItemCommentImages images={images} />
           <BotItemCommentFiles paths={files} />
           {shape.decisions.length > 0 ? (
