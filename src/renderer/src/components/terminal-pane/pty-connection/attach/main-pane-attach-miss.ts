@@ -4,7 +4,8 @@ import { useAppStore } from '@/store/index'
 import {
   paneStartFailure,
   paneStartOwner,
-  settlePaneStartOwner
+  settlePaneStartOwner,
+  takePaneStartAtFirstConnect
 } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
@@ -100,7 +101,8 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       }
     }
   }
-  if (session.deps.isVisibleRef.current) {
+  // A tab this window created in a workspace it was not showing starts when its pane mounts, as before.
+  if (takePaneStartAtFirstConnect(session.cacheKey) || session.deps.isVisibleRef.current) {
     start()
   } else {
     session.mainPaneStartOnReveal = start

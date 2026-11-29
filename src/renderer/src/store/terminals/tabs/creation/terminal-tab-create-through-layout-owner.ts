@@ -26,12 +26,14 @@ import {
   createWindowTabInMain,
   tabStartRunsInMain,
   windowStartsWindowTab,
+  windowTabStartsAtFirstConnect,
   windowTabStartsInMain
 } from './window-tab-start-in-main'
 import {
   askMainToStartPane,
   forgetPaneStartOwnersForTab,
-  settlePaneStartOwner
+  settlePaneStartOwner,
+  startPaneAtFirstConnect
 } from './pane-start-owner'
 
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
@@ -119,6 +121,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
     windowTabStartsInMain(state, start.tab)
   // Before the pane mounts: its connect waits for main's answer, so it never starts this itself.
   const startup = startsInMain ? state.pendingStartupByTabId[command.tabId] : undefined
+  const atFirstConnect = startsInMain && windowTabStartsAtFirstConnect(state, start.tab)
   if (startsInMain) {
     askMainToStartWindowTab(workspace, command.tabId, command.leafId, startup)
   }
@@ -128,8 +131,8 @@ export function recordCreatedTerminalTabInLayoutOwner(
     }
   }
   const sent = sendLayoutApply(state, workspace, rest, {
-    // Main settled who starts it in the same call that wrote the tab.
-    apply: () => {},
+    // Main settled who starts it in the same call that wrote the tab, or wrote it unstarted.
+    apply: () => atFirstConnect && startPaneAtFirstConnect(`${command.tabId}:${command.leafId}`),
     // Main's frame shows the tab: release its holds then, not after main's disk write.
     framed: {
       shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
@@ -140,7 +143,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
     refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
     drawn: true,
-    ...(start && startsInMain
+    ...(start && startsInMain && !atFirstConnect
       ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }
       : {})
   })

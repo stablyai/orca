@@ -31,6 +31,19 @@ export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolea
   return !tab.ptyId && tabStartRunsInMain(state, tab, state.pendingStartupByTabId[tab.id])
 }
 
+/**
+ * A plain tab in a workspace this window is not showing starts at its pane's first mount, as with
+ * the switch off, so main only writes it. A startup or window-only cwd rides the one create call.
+ */
+export function windowTabStartsAtFirstConnect(state: AppState, tab: TerminalTab): boolean {
+  return (
+    tab.worktreeId !== state.activeWorktreeId &&
+    state.pendingStartupByTabId[tab.id] === undefined &&
+    !state.pendingInitialCwdByTabId[tab.id] &&
+    !tab.shellOverride
+  )
+}
+
 /** From the tab's own facts, so a reload or relaunch decides as the tab's creator did. */
 export function tabStartRunsInMain(
   state: AppState,
