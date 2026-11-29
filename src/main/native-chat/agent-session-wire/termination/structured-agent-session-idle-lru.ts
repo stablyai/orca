@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
@@ -42,23 +43,26 @@ export function resolveIdleChildCap(
 function isEligibleIdleCandidateSync(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
-  viewed?: (sessionId: string) => boolean
+  viewed?: (sessionId: string) => boolean,
+  syncBusy?: (sessionId: string) => boolean
 ): boolean {
   return (
     session.child !== null &&
     session.child.phase !== 'starting' &&
     session.child.close === undefined &&
-    viewed?.(sessionId) !== true
+    viewed?.(sessionId) !== true &&
+    syncBusy?.(sessionId) !== true
   )
 }
 
 export function countReadyUnviewedChildren(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-  viewed?: (sessionId: string) => boolean
+  viewed?: (sessionId: string) => boolean,
+  syncBusy?: (sessionId: string) => boolean
 ): number {
   let count = 0
   for (const [sessionId, session] of sessions) {
-    if (isEligibleIdleCandidateSync(sessionId, session, viewed)) {
+    if (isEligibleIdleCandidateSync(sessionId, session, viewed, syncBusy)) {
       count += 1
     }
   }
@@ -69,7 +73,8 @@ export function countReadyUnviewedChildren(
 export async function collectIdleChildLruOverflow(
   deps: Pick<IdleChildLruDeps, 'sessions' | 'now' | 'viewed'>,
   cap: number,
-  owesWork: OwesWorkFn
+  owesWork: OwesWorkFn,
+  syncBusy?: (sessionId: string) => boolean
 ): Promise<string[]> {
   const preFiltered: {
     sessionId: string
@@ -78,7 +83,7 @@ export async function collectIdleChildLruOverflow(
   }[] = []
   let order = 0
   for (const [sessionId, session] of deps.sessions) {
-    if (isEligibleIdleCandidateSync(sessionId, session, deps.viewed)) {
+    if (isEligibleIdleCandidateSync(sessionId, session, deps.viewed, syncBusy)) {
       preFiltered.push({ sessionId, session, order: order++ })
     }
   }
@@ -160,4 +165,37 @@ export async function evictIdleChildLruCandidate(
     await deps.stopAgent(sessionId)
     await deps.closeConversation(sessionId)
   })
+}
+
+export async function enforceIdleChildLruCap(
+  deps: IdleChildLruDeps & {
+    isDisposed: () => boolean
+    maxIdleChildren?: IdleChildLruCapOption
+    logger: StructuredAgentSessionLogger
+  },
+  idleWindow: () => number | null,
+  owesWork: OwesWorkFn,
+  syncBusy: (sessionId: string) => boolean
+): Promise<void> {
+  const canEvict = (): boolean =>
+    !deps.isDisposed() && resolveIdleChildCap(deps.maxIdleChildren, idleWindow()) !== null
+  const cap = resolveIdleChildCap(deps.maxIdleChildren, idleWindow())
+  if (cap === null || deps.isDisposed()) {
+    return
+  }
+  const overflow = await collectIdleChildLruOverflow(deps, cap, owesWork, syncBusy)
+  if (overflow.length === 0) {
+    return
+  }
+  await Promise.allSettled(
+    overflow.map((sessionId) =>
+      evictIdleChildLruCandidate(deps, sessionId, canEvict, owesWork).catch((error: unknown) =>
+        deps.logger.warn('an idle LRU eviction step failed', {
+          scope: 'idle-sweep',
+          sessionId,
+          error
+        })
+      )
+    )
+  )
 }

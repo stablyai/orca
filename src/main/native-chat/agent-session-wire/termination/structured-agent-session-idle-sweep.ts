@@ -13,9 +13,8 @@ import type { StructuredAgentSessionCurrentWorkHost } from '../observations/stru
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
 import {
-  collectIdleChildLruOverflow,
   countReadyUnviewedChildren,
-  evictIdleChildLruCandidate,
+  enforceIdleChildLruCap,
   resolveIdleChildCap,
   type IdleChildLruCapOption
 } from './structured-agent-session-idle-lru'
@@ -161,6 +160,15 @@ export class StructuredAgentSessionIdleSweep {
     return this.deps.intervalMs === undefined ? DEFAULT_IDLE_CAP_CHECK_DEBOUNCE_MS : null
   }
 
+  private hasSyncWork(sessionId: string): boolean {
+    return (
+      this.deps.deliveryActive(sessionId) ||
+      this.deps.childWorkOpen(sessionId) ||
+      this.deps.hasOpenDispatch(sessionId) ||
+      this.deps.providerHoldsDispatch(sessionId)
+    )
+  }
+
   private scheduleCapCheck(): void {
     if (this.deps.isDisposed() || !this.timer || this.capTimer) {
       return
@@ -170,45 +178,42 @@ export class StructuredAgentSessionIdleSweep {
       return
     }
     const cap = resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow())
-    if (cap === null || this.deps.sessions.size <= cap) {
-      return
-    }
-    if (countReadyUnviewedChildren(this.deps.sessions, this.deps.viewed) <= cap) {
+    if (
+      cap === null ||
+      this.deps.sessions.size <= cap ||
+      countReadyUnviewedChildren(this.deps.sessions, this.deps.viewed, (id) =>
+        this.hasSyncWork(id)
+      ) <= cap
+    ) {
       return
     }
     this.capTimer = setTimeout(() => {
       this.capTimer = null
-      void this.tick()
+      void this.runCapOnlyCheck()
     }, debounceMs)
     this.capTimer.unref?.()
   }
 
-  private async enforceIdleChildCap(): Promise<void> {
-    const canEvict = (): boolean =>
-      !this.deps.isDisposed() &&
-      resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow()) !== null
-    const cap = resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow())
-    if (cap === null || this.deps.isDisposed()) {
+  private async runCapOnlyCheck(): Promise<void> {
+    if (this.running || this.deps.isDisposed()) {
       return
     }
-    const overflow = await collectIdleChildLruOverflow(this.deps, cap, (id, session) =>
-      this.owesWork(id, session)
-    )
-    if (overflow.length === 0) {
-      return
+    this.running = true
+    try {
+      await this.enforceIdleChildCap()
+    } catch (error) {
+      this.deps.logger.warn('enforcing idle child cap failed', { scope: 'idle-sweep', error })
+    } finally {
+      this.running = false
     }
-    await Promise.allSettled(
-      overflow.map((sessionId) =>
-        evictIdleChildLruCandidate(this.deps, sessionId, canEvict, (id, session) =>
-          this.owesWork(id, session)
-        ).catch((error: unknown) =>
-          this.deps.logger.warn('an idle LRU eviction step failed', {
-            scope: 'idle-sweep',
-            sessionId,
-            error
-          })
-        )
-      )
+  }
+
+  private enforceIdleChildCap(): Promise<void> {
+    return enforceIdleChildLruCap(
+      this.deps,
+      () => this.idleWindow(),
+      (id, session) => this.owesWork(id, session),
+      (id) => this.hasSyncWork(id)
     )
   }
 

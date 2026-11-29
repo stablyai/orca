@@ -490,4 +490,69 @@ describe('StructuredAgentSessionIdleSweep LRU cap', () => {
     expect(sessions.has('bg-2')).toBe(true)
     expect(sessions.has('bg-3')).toBe(true)
   })
+
+  it('skips cap timers and full sweeps when excess unviewed children have active sync work', async () => {
+    vi.useFakeTimers()
+    const now = HOST_TEST_NOW
+    let journalWorkReads = 0
+    const sessions = new StructuredAgentSessionConversations({
+      deliver: () => {},
+      logger: createStructuredAgentSessionLogger(),
+      now: () => now
+    })
+    for (let i = 1; i <= 4; i += 1) {
+      sessions.set(
+        `busy-${i}`,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double counts journal work reads only.
+        {
+          journal: {
+            observeCommits: () => () => {},
+            epochReplacements: { observe: () => () => {} },
+            stopMarks: { observeSettleEdges: () => () => {} },
+            cursor: () => ({ epoch: 'e', sequence: 0 }),
+            readWork: async () => {
+              journalWorkReads += 1
+              return { activeTurn: false, actionablePrompt: false }
+            },
+            reads: { input: async () => ({ submissions: [] }), pendingSubmissions: async () => [] },
+            close: async () => {}
+          },
+          params: {},
+          child: { generation: `gen-${i}`, fence: 1, phase: 'ready' }
+        } as unknown as Parameters<typeof sessions.set>[1]
+      )
+    }
+
+    sweep = new StructuredAgentSessionIdleSweep({
+      sessions,
+      serialize: (_id, task) => task(),
+      now: () => now,
+      isDisposed: () => false,
+      deliveryActive: () => false,
+      childWorkOpen: () => true,
+      hasOpenDispatch: () => false,
+      providerHoldsDispatch: () => false,
+      confirmIdle: () => undefined,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: store stub provides only idle-sweep read methods.
+      store: {
+        getConversation: () => null,
+        replacedRuntime: () => false
+      } as unknown as StructuredAgentSessionHostDeps['store'] & {
+        replacedRuntime: (id: string) => boolean
+      },
+      stopAgent: async () => {},
+      stopStartingAgent: async () => {},
+      startTimed: () => false,
+      closeConversation: async () => true,
+      logger: createStructuredAgentSessionLogger(),
+      maxIdleChildren: 2
+    })
+    sweep.start()
+
+    sessions.touch('busy-1')
+    sessions.touch('busy-2')
+    await vi.advanceTimersByTimeAsync(DEFAULT_IDLE_CAP_CHECK_DEBOUNCE_MS * 2)
+
+    expect(journalWorkReads).toBe(0)
+  })
 })
