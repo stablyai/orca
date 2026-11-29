@@ -15,6 +15,8 @@ import {
   type ClosedTabReopenHost
 } from './closed-tab-reopen'
 
+type ReopenCaller = { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime' }
+
 export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
   abstract override applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
@@ -45,13 +47,18 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   }
 
   /** Reopens the newest user-closed tab main recorded for the workspace. */
-  async reopenClosedSessionTab(worktree: string): Promise<RuntimeSessionTabsReopenClosedResult> {
+  async reopenClosedSessionTab(
+    worktree: string,
+    caller: ReopenCaller = {}
+  ): Promise<RuntimeSessionTabsReopenClosedResult> {
     return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? reopenClosedTab(this.closedTabReopenHost(), worktree)
+      ? reopenClosedTab(this.closedTabReopenHost(caller), worktree)
       : { reopened: false }
   }
 
-  private closedTabReopenHost(): ClosedTabReopenHost {
+  /** `caller`: the client that asked; only its screen follows the reopened tab. */
+  private closedTabReopenHost(caller: ReopenCaller = {}): ClosedTabReopenHost {
+    const navigation = caller.clientKind ? ('caller' as const) : undefined
     const unifiedTabs = (worktreeId: string) =>
       this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId] ?? []
     return {
@@ -82,18 +89,24 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
           ...(terminal.shellOverride ? { shellOverride: terminal.shellOverride } : {}),
           ...(terminal.groupId ? { targetGroupId: terminal.groupId } : {}),
-          activate: true
+          activate: true,
+          ...(navigation ? { navigation } : {}),
+          ...(caller.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {})
         })
         return created.tab.parentTabId
       },
       createBrowser: async (worktreeId, page) => {
-        const { browserPageId } = await this.browserTabCreate({
-          url: page.url,
-          worktree: `id:${worktreeId}`,
-          ...(page.profileId ? { profileId: page.profileId } : {}),
-          ...(page.groupId ? { targetGroupId: page.groupId } : {}),
-          activate: true
-        })
+        const { browserPageId } = await this.browserTabCreate(
+          {
+            url: page.url,
+            worktree: `id:${worktreeId}`,
+            ...(page.profileId ? { profileId: page.profileId } : {}),
+            ...(page.groupId ? { targetGroupId: page.groupId } : {}),
+            activate: true,
+            ...(navigation ? { navigation } : {})
+          },
+          caller
+        )
         const session = this.getWorkspaceSessionForWorktree(worktreeId)
         return (
           (session && findSavedBrowserPage(session, worktreeId, browserPageId)?.tabId) ??

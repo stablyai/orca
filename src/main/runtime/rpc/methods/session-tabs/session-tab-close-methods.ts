@@ -163,6 +163,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.reopenClosed',
     permission: 'workspace',
     params: WorktreeTabSelector,
-    handler: async (params, { runtime }) => runtime.reopenClosedSessionTab(params.worktree)
+    handler: async (params, { runtime, pairedDeviceId, clientKind }) =>
+      runtime.reopenClosedSessionTab(params.worktree, { pairedDeviceId, clientKind })
   })
 ]

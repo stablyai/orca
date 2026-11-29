@@ -72,7 +72,12 @@ export async function recordingLayoutClose(
   const reply = await apply()
   if (reply.ok && !reply.result.alreadyClosed) {
     for (const record of records) {
-      if (record && reply.result.closed?.includes(record.closedTabId)) {
+      // Overlapping closes of one tab both read it before either ran; keep one record.
+      if (
+        record &&
+        reply.result.closed?.includes(record.closedTabId) &&
+        !host.stack.newestIs(command.workspace, record.closedTabId)
+      ) {
         host.stack.push(command.workspace, record)
       }
     }
@@ -124,7 +129,14 @@ export async function reopenClosedTab(
     record.place && workspace?.groups.some((group) => group.id === record.place?.groupId)
       ? record.place
       : undefined
-  const tabId = await createFor(host, worktreeId, record, place)
+  let tabId: string | null
+  try {
+    tabId = await createFor(host, worktreeId, record, place)
+  } catch (error) {
+    // Nothing reopened: keep the record for the next try.
+    host.stack.restore(worktreeId, record)
+    throw error
+  }
   if (!tabId) {
     return { reopened: false }
   }

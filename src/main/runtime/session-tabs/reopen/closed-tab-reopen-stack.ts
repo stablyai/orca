@@ -125,6 +125,11 @@ export class ClosedTabReopenStack {
     this.byWorkspace.set(workspaceId, kept.slice(0, MAX_PER_WORKSPACE))
   }
 
+  /** Puts back a record whose reopen failed, as newest. */
+  restore(workspaceId: string, record: ClosedTabRecord): void {
+    this.byWorkspace.set(workspaceId, [record, ...(this.byWorkspace.get(workspaceId) ?? [])])
+  }
+
   /** Whether the newest record is of this tab. */
   newestIs(workspaceId: string, tabId: string): boolean {
     return this.byWorkspace.get(workspaceId)?.[0]?.closedTabId === tabId
