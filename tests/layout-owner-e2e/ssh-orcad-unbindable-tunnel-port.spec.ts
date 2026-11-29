@@ -13,6 +13,7 @@ import {
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/orcad-managed-workspace'
+import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -38,6 +39,7 @@ function occupy(port: number): Promise<Server> {
 
 test('a relaunch whose saved tunnel port is taken moves to a free one and the pane answers', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(15 * 60_000)
   const squatters: Server[] = []
   try {

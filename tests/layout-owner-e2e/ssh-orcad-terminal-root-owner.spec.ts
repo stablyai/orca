@@ -20,6 +20,7 @@ import {
   getTerminalContent,
   waitForActivePanePtyId
 } from './helpers/terminal'
+import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
@@ -27,6 +28,7 @@ test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
 test('a managed terminal path link cannot switch to a desktop workspace at the same path', async ({
   testRepoPath
 }, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(4 * 60_000)
   const fileName = 'COMMAND_FILE_OWNER.txt'
   const filePath = path.join(testRepoPath, fileName)

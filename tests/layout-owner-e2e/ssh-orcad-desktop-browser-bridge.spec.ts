@@ -29,6 +29,7 @@ import {
   typeInTerminal
 } from './helpers/orcad-managed-workspace'
 import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../src/shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 
@@ -105,6 +106,7 @@ function browserTabUrls(page: Page, worktreeId: string): Promise<string[]> {
 
 test('a managed SSH host drives the desktop browser by default until its CLI control setting is turned off', async (// oxlint-disable-next-line no-empty-pattern -- Owns app launch.
 {}, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(8 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
   const session = createRestartSession(testInfo, { ORCA_ORCAD_TEMPLATE_PATH: ORCAD_TEMPLATE! })

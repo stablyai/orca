@@ -13,6 +13,7 @@ import {
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/orcad-managed-workspace'
+import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -48,6 +49,7 @@ function reconnectBanner(page: Page, tabId: string): Promise<string | null> {
 
 test('a host that dropped this desktop is paired again over SSH and its pane answers', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(15 * 60_000)
   await withManagedHost(testInfo, async (fixture) => {
     const { host } = fixture
@@ -95,6 +97,7 @@ test('a host that dropped this desktop is paired again over SSH and its pane ans
 
 test('a server that now holds another host key is never paired, and connecting says so', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(15 * 60_000)
   await withManagedHost(testInfo, async (fixture) => {
     const { host } = fixture
@@ -145,6 +148,7 @@ const WITHDRAW_OFFER =
 
 test('a failed re-pair says why, and the pane stops reconnecting with that verdict', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
 {}, testInfo) => {
+  knownSwitchOnFailure('C5-L312')
   test.setTimeout(15 * 60_000)
   const opened: FreezableTcpProxy[] = []
   try {

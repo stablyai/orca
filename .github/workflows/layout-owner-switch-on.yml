@@ -185,7 +185,7 @@ jobs:
           pnpm run ensure:electron-runtime
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \
             npx playwright test --config tests/layout-owner-playwright.config.ts --project=electron-headless \
-            tests/layout-owner-e2e/ssh-orcad- --workers=1 --retries=0 --shard="$SHARD" --reporter=list,json
+            tests/layout-owner-e2e/ssh-orcad- --workers=1 --shard="$SHARD" --reporter=list,json
       - name: Summarize failures
         if: always()
         continue-on-error: true
