@@ -26,9 +26,14 @@ it('finds the held window from a bounded run of its index, never sorting every w
   const db = new Database(join(directory, 'journal.sqlite'))
   try {
     migrateJournalDomainSchema(db)
-    const plan = db
+    const plan: PlanRow[] = db
       .prepare(`EXPLAIN QUERY PLAN ${CONTEXT_WINDOW_FALLBACK_SQL}`)
-      .all('chat', 'epoch', -1) as PlanRow[]
+      .all('chat', 'epoch', -1)
+      .map((row) => ({
+        id: Number(row.id),
+        parent: Number(row.parent),
+        detail: String(row.detail)
+      }))
     const search = plan.find((row) => row.detail.includes('journal_items_context_window'))
     expect(search?.detail).toMatch(/^SEARCH /)
     // The index search runs inside the LIMITed subquery, in index order: any sort is of that
