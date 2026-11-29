@@ -12,16 +12,9 @@
     box-shadow var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
 }
 
-/* The chip's text keeps its place as the shape changes: its insets and border ease with it. */
+/* The open header's divider fades with the shape. */
 [data-worker-dock-header] {
   transition: border-color var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
-}
-
-/* Opening only: folding, the fold's end width is measured at once and must see the folded insets. */
-[data-worker-dock-morph='open'] [data-worker-dock-pill] {
-  transition:
-    padding var(--worker-dock-morph-ms) var(--worker-dock-morph-ease),
-    gap var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
 }
 
 [data-worker-dock-morph='open'] {
@@ -97,8 +90,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-worker-dock-morph],
   [data-worker-dock-clip],
-  [data-worker-dock-header],
-  [data-worker-dock-morph] [data-worker-dock-pill] {
+  [data-worker-dock-header] {
     transition: none;
   }
 

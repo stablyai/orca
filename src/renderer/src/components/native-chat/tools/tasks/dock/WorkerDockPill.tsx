@@ -142,13 +142,14 @@ export function WorkerDockPill({
           'flex min-w-0 items-center self-stretch rounded-[inherit] text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           // Open, the list's 4px inset plus a row's 8px puts the dot over the rows' marks.
           // Open, it takes its text's width and gives way first, down to room for its label's lead
-          // ("12 needs you"); only then do the actions beside it wrap. Start-aligned folded too
-          // (the same at rest, the shape fits it): centred, the text would leap across the
-          // still-wide shape as it folds.
+          // ("12 needs you"); only then do the actions beside it wrap. Folded, the same start
+          // alignment, left inset and gap (the shape fits its text at rest), so the text never
+          // shifts inside the shape as it opens or folds.
+          'justify-start gap-2 pl-3',
           expanded
             ? // Beside the actions, its right corners are square; only the card's top-left is its own.
-              'min-w-[7.5rem] shrink-[10000] grow justify-start gap-2 pr-2 pl-3 group-has-[[data-worker-dock-actions]]/dock-header:rounded-r-none'
-            : 'flex-1 justify-start gap-1.5 px-2.5'
+              'min-w-[7.5rem] shrink-[10000] grow pr-2 group-has-[[data-worker-dock-actions]]/dock-header:rounded-r-none'
+            : 'flex-1 pr-3'
         )}
         onClick={onToggle}
         onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {

@@ -87,8 +87,8 @@ export function useWorkerDockMorph({
     if (!shown || mounted || !element || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => {
-      width.current = element.getBoundingClientRect().width
+    const observer = new ResizeObserver(([entry]) => {
+      width.current = entry.borderBoxSize[0]?.inlineSize ?? element.getBoundingClientRect().width
     })
     observer.observe(element)
     return () => observer.disconnect()
