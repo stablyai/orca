@@ -14,7 +14,7 @@
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 2 src/main/agent-hooks/installation/configuration/hooks-json-read.ts
 7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
-2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
+3 src/main/agent-hooks/installation/local-agent-cli-presence.ts # startup/manual hook-status check reuses install-dir resolution
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -417,13 +417,13 @@
 8 src/main/daemon/launch/daemon-launched-child.ts
 19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 5 src/main/daemon/launch/daemon-protocol-cleanup.ts
-13 src/main/daemon/launch/daemon-replacement-preflight.ts
+13 src/main/daemon/launch/daemon-replacement-preflight.ts # startup preflight verifies daemon ownership before legacy scope migration
 6 src/main/daemon/launch/daemon-spawner.ts
 8 src/main/daemon/launch/daemon-stale-kill.ts
 4 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
-11 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
+7 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/process-scopes/daemon-rttime-limit.ts
 3 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts

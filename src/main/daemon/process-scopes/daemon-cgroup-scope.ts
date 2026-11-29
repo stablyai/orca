@@ -8,14 +8,16 @@ import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromi
 import { cgroupPathFromProcLine, userManagerOutlivesCaller } from './daemon-user-manager-lifetime'
 
 const SYSTEMD_RUN_BINARY = 'systemd-run'
-const UNIT_NAME_PREFIX = 'orca-daemon-'
+// Kairo-owned namespace: an independently installed Orca also names its scopes `orca-daemon-*`.
+const UNIT_NAME_PREFIX = 'kairo-daemon-'
+const HISTORICAL_DAEMON_SCOPE_PREFIX = 'orca-daemon-'
 const SYSTEMD_BOOT_PATH = '/run/systemd/system'
 const SYSTEMD_RUN_PROBE_TIMEOUT_MS = 2_000
-const SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS = 5_000
+// Upstream Orca named its app-owned scopes this way before the per-daemon scope migration.
 const LEGACY_SCOPE_PREFIX = 'app-orca-'
 
 // Resolve the per-UID runtime directory independently of service-hardened environment overrides.
-const CANONICAL_USER_RUNTIME_DIR =
+export const CANONICAL_USER_RUNTIME_DIR =
   typeof process.getuid === 'function' ? `/run/user/${process.getuid()}` : null
 
 // Restrict unit names even when the caller supplies a non-UUID nonce.
@@ -33,7 +35,10 @@ function hasReachableBus(runtimeDir: string): boolean {
 }
 
 // Prefer the real per-UID bus: service hardening may redirect XDG_RUNTIME_DIR to private scratch.
-function resolveUserRuntimeDir(env: NodeJS.ProcessEnv, canonicalDir: string | null): string | null {
+export function resolveUserRuntimeDir(
+  env: NodeJS.ProcessEnv,
+  canonicalDir: string | null
+): string | null {
   if (canonicalDir && hasReachableBus(canonicalDir)) {
     return canonicalDir
   }
@@ -48,11 +53,6 @@ type SystemdRunVersionProbe = (
   timeoutMs: number
 ) => Pick<ProcessResult, 'code' | 'timedOut'>
 
-type SystemdScopeMigrationRunner = (
-  command: DurableDaemonScopeCommand,
-  timeoutMs: number
-) => Pick<ProcessResult, 'code' | 'timedOut'>
-
 function runSystemdRunVersionProbe(
   binary: string,
   timeoutMs: number
@@ -60,7 +60,7 @@ function runSystemdRunVersionProbe(
   return runProcessSync({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
 }
 
-type ScopeProbeDeps = {
+export type ScopeProbeDeps = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   canonicalRuntimeDir?: string | null
@@ -70,7 +70,7 @@ type ScopeProbeDeps = {
 }
 
 // Explicit null disables the canonical directory; undefined uses the host default.
-function resolveCanonicalRuntimeDir(deps: ScopeProbeDeps): string | null {
+export function resolveCanonicalRuntimeDir(deps: ScopeProbeDeps): string | null {
   return deps.canonicalRuntimeDir !== undefined
     ? deps.canonicalRuntimeDir
     : CANONICAL_USER_RUNTIME_DIR
@@ -124,10 +124,20 @@ export type DurableDaemonScopeCommand = {
 }
 
 export function isLegacyDaemonScopeUnit(unit: string | null): boolean {
+  // `orca-daemon-*` is deliberately excluded: another Orca owns that name on the same user bus.
   return unit?.startsWith(LEGACY_SCOPE_PREFIX) === true && unit.endsWith('.scope')
 }
 
-function cgroupPathFromProc(contents: string): string | null {
+/** Scopes a Kairo daemon may legitimately report from, including names older Kairo builds used. */
+export function isDaemonScopeUnit(unit: string | null): boolean {
+  return (
+    unit?.startsWith(UNIT_NAME_PREFIX) === true ||
+    unit?.startsWith(HISTORICAL_DAEMON_SCOPE_PREFIX) === true ||
+    isLegacyDaemonScopeUnit(unit)
+  )
+}
+
+export function cgroupPathFromProc(contents: string): string | null {
   const paths: { path: string; priority: number }[] = []
   for (const line of contents.split('\n')) {
     const fields = line.split(':')
@@ -141,119 +151,9 @@ function cgroupPathFromProc(contents: string): string | null {
   return paths.sort((left, right) => left.priority - right.priority)[0]?.path ?? null
 }
 
-function scopeUnitFromCgroupPath(path: string): string | null {
+export function scopeUnitFromCgroupPath(path: string): string | null {
   const unit = path.split('/').at(-1)?.trim()
   return unit?.endsWith('.scope') ? unit : null
-}
-
-export type LegacyDaemonScopeProcesses = {
-  unit: string
-  pids: number[]
-}
-
-export function readLegacyDaemonScopeProcesses(
-  pid: number,
-  procRoot = '/proc',
-  cgroupRoot = '/sys/fs/cgroup'
-): LegacyDaemonScopeProcesses | null {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return null
-  }
-  try {
-    const cgroup = readFileSync(join(procRoot, String(pid), 'cgroup'), 'utf8')
-    const path = cgroupPathFromProc(cgroup)
-    const unit = path ? scopeUnitFromCgroupPath(path) : null
-    if (unit === null || !isLegacyDaemonScopeUnit(unit) || !path) {
-      return null
-    }
-    const legacyUnit = unit
-    const pids = readFileSync(join(cgroupRoot, path.replace(/^\/+/, ''), 'cgroup.procs'), 'utf8')
-      .split(/\s+/)
-      .map(Number)
-      .filter((value) => Number.isSafeInteger(value) && value > 0)
-    return pids.length > 0 ? { unit: legacyUnit, pids } : null
-  } catch {
-    return null
-  }
-}
-
-export function buildLegacyScopeMigrationCommand(
-  launchNonce: string,
-  pids: readonly number[],
-  env: NodeJS.ProcessEnv,
-  canonicalRuntimeDir: string | null = CANONICAL_USER_RUNTIME_DIR
-): DurableDaemonScopeCommand {
-  const runtimeDir = resolveUserRuntimeDir(env, canonicalRuntimeDir)
-  const migrationEnv: NodeJS.ProcessEnv = runtimeDir
-    ? { ...env, XDG_RUNTIME_DIR: runtimeDir }
-    : { ...env }
-  // busctl prefers DBUS_SESSION_BUS_ADDRESS; service hardening may set it to disabled:.
-  delete migrationEnv.DBUS_SESSION_BUS_ADDRESS
-  return {
-    command: 'busctl',
-    args: [
-      '--user',
-      'call',
-      'org.freedesktop.systemd1',
-      '/org/freedesktop/systemd1',
-      'org.freedesktop.systemd1.Manager',
-      'StartTransientUnit',
-      'ssa(sv)a(sa(sv))',
-      daemonScopeUnitName(launchNonce),
-      'fail',
-      '1',
-      'PIDs',
-      'au',
-      String(pids.length),
-      ...pids.map(String),
-      '0'
-    ],
-    env: migrationEnv
-  }
-}
-
-export function migrateLegacyDaemonScope(
-  pid: number,
-  launchNonce: string,
-  deps: ScopeProbeDeps & {
-    readProcesses?: typeof readLegacyDaemonScopeProcesses
-    runMigration?: SystemdScopeMigrationRunner
-  } = {}
-): boolean {
-  const {
-    env = process.env,
-    platform = process.platform,
-    readProcesses = readLegacyDaemonScopeProcesses,
-    runMigration = (command, timeoutMs) =>
-      runProcessSync({
-        program: command.command,
-        args: command.args,
-        env: command.env,
-        timeoutMs,
-        stdio: 'ignore'
-      })
-  } = deps
-  if (platform !== 'linux' || !isDurableDaemonScopeSupported(deps)) {
-    return false
-  }
-  const legacy = readProcesses(pid)
-  if (!legacy) {
-    return false
-  }
-  try {
-    const result = runMigration(
-      buildLegacyScopeMigrationCommand(
-        launchNonce,
-        legacy.pids,
-        env,
-        resolveCanonicalRuntimeDir(deps)
-      ),
-      SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS
-    )
-    return result.code === 0 && !result.timedOut
-  } catch {
-    return false
-  }
 }
 
 /** Place the daemon in a sibling user scope so unit-scoped parent shutdown cannot kill it. */
@@ -317,7 +217,7 @@ export function detectOwnCgroupScopeUnit(
   for (const line of contents.split('\n')) {
     // Handle both v2 unified and v1 systemd-controller paths.
     const last = line.split('/').at(-1)?.trim()
-    if (last && (last.startsWith(UNIT_NAME_PREFIX) || isLegacyDaemonScopeUnit(last))) {
+    if (last && isDaemonScopeUnit(last)) {
       return last
     }
   }

@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
+import { migrateVerifiedLegacyDaemonScope } from '../process-scopes/daemon-legacy-scope-migration'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
@@ -10,7 +10,10 @@ import {
   probeDaemonSocket as probeSocket
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
-import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
+import {
+  getDaemonLaunchIdentity,
+  readVerifiedDaemonPid
+} from '../endpoint/identity/daemon-pid-identity'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
@@ -61,9 +64,11 @@ export async function prepareDaemonReplacement(
   const health = await checkDaemonHealth(socketPath, tokenPath)
   if (health === 'healthy') {
     const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
-    if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
+    // Only migrate a daemon this profile has verified, never a scope-name coincidence.
+    const verifiedPid = await readVerifiedDaemonPid(runtimeDir, socketPath, tokenPath)
+    if (verifiedPid && (await migrateVerifiedLegacyDaemonScope(verifiedPid.pid, launchNonce))) {
       console.warn(
-        `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+        `[daemon] Migrated adopted daemon PID ${verifiedPid.pid} out of a legacy app scope into a durable Kairo scope`
       )
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
