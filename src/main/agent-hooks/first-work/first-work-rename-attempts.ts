@@ -4,14 +4,10 @@ import type {
 } from '../../../shared/worktree/branch-auto-rename-attempt'
 import {
   clearFirstWorkGenerationFailures,
+  pauseFirstWorkAutomaticAttempts,
   recordFirstWorkGenerationFailure,
   resetFirstWorkGenerationBackoff
 } from './first-work-generation-backoff'
-import {
-  armFirstWorkDetachedHeadCooldown,
-  clearFirstWorkDetachedHeadCooldown,
-  resetFirstWorkDetachedHeadCooldowns
-} from './first-work-detached-head-cooldown'
 
 export type FirstWorkRenameVerdict = {
   outcome: BranchAutoRenameOutcome
@@ -19,8 +15,8 @@ export type FirstWorkRenameVerdict = {
   settles: boolean
   /** Counts toward the automatic backoff. */
   generationFailed?: true
-  /** Git confirmed a detached HEAD; pauses automatic attempts. */
-  detachedHead?: true
+  /** No checked-out branch: pauses automatic attempts without counting as a failure. */
+  noBranch?: true
 }
 
 export type FirstWorkAttemptResult = {
@@ -57,8 +53,6 @@ type AttemptEntry = {
   incarnation: string
   attemptId: number
   lookupExpired: boolean
-  /** False once a manual Retry joined: the click must not leave a pause behind. */
-  armsCooldown: boolean
   promise: Promise<FirstWorkAttemptResult>
 }
 
@@ -78,7 +72,6 @@ export function resetFirstWorkBranchRenameState(): void {
   inFlight.clear()
   settled.clear()
   resetFirstWorkGenerationBackoff()
-  resetFirstWorkDetachedHeadCooldowns()
 }
 
 export function isFirstWorkRenameSettled(worktreeId: string, incarnation: string): boolean {
@@ -103,20 +96,6 @@ export function runningFirstWorkAttempt(
 ): { attemptId: number; promise: Promise<FirstWorkAttemptResult> } | null {
   const entry = inFlight.get(worktreeId)
   return entry && entry.incarnation === incarnation && !entry.lookupExpired ? entry : null
-}
-
-/** Manual Retry: clears the detached-HEAD pause before joining, so a joined attempt cannot re-arm it. */
-export function joinFirstWorkAttemptForRetry(
-  worktreeId: string,
-  incarnation: string
-): { attemptId: number; promise: Promise<FirstWorkAttemptResult> } | null {
-  clearFirstWorkDetachedHeadCooldown(worktreeId)
-  const entry = inFlight.get(worktreeId)
-  if (!entry || entry.incarnation !== incarnation || entry.lookupExpired) {
-    return null
-  }
-  entry.armsCooldown = false
-  return entry
 }
 
 /** Attempt `attemptId`'s result once it settles; null when it is not the one running (already finished). */
@@ -154,7 +133,6 @@ export function startFirstWorkAttempt(
     incarnation,
     attemptId,
     lookupExpired: false,
-    armsCooldown: true,
     promise: Promise.resolve({ attemptId, outcome: { kind: 'failed' }, finishedAt: 0 })
   }
   const attempt: FirstWorkAttempt = {
@@ -198,7 +176,7 @@ async function settleAttempt(
       settles: false
     }
   }
-  // One synchronous check: a replaced or superseded attempt must not gate, pause or back off its successor.
+  // A replaced or superseded attempt's verdict must not gate, pause or back off its successor.
   const isEntry = inFlight.get(worktreeId) === entry
   if (isEntry && incarnationCurrent()) {
     if (verdict.settles) {
@@ -206,11 +184,9 @@ async function settleAttempt(
       rememberSettled(worktreeId, entry.incarnation)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
-    }
-    if (verdict.detachedHead && entry.armsCooldown) {
-      armFirstWorkDetachedHeadCooldown(worktreeId, entry.incarnation)
-    } else {
-      clearFirstWorkDetachedHeadCooldown(worktreeId)
+    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+      // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
+      pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }
   }
   if (isEntry) {
