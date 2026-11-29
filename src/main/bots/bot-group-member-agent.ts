@@ -27,32 +27,12 @@ export async function rebuildGroupMembersForAgent(
   if (previousAgent === bot.agent) {
     return
   }
-  const rooms = roomsNeedingAgent(groups, bot.id)
-  if (rooms.length === 0) {
-    return
-  }
-  const started: { room: Room; member: BotGroupMember }[] = []
-  try {
-    for (const room of rooms) {
-      await runKeyedSerializedOperation(groups.queues, room.groupId, async () => {
-        started.push({
-          room,
-          member: {
-            botId: bot.id,
-            sessionId: await startBotSession(groups.runtime, bot, {
-              sessionId: `bot-group-member-${randomUUID()}`,
-              background: true
-            })
-          }
-        })
-      })
-    }
-    for (const { room, member } of started) {
-      await swapBotGroupMember(groups, room.groupId, room.threadId, member)
-    }
-  } catch (error) {
-    await Promise.allSettled(started.map(({ member }) => closeMemberChat(groups.runtime, member)))
-    throw error
+  const isCurrentAgent = (): boolean =>
+    groups.runtime.bots.list().find(({ id }) => id === bot.id)?.agent === bot.agent
+  for (const { groupId, threadId } of roomsNeedingAgent(groups, bot.id)) {
+    await runKeyedSerializedOperation(groups.queues, groupId, () =>
+      replaceRoomMember(groups, groupId, threadId, bot, isCurrentAgent)
+    )
   }
 }
 
@@ -104,20 +84,33 @@ export function withSwappedBotGroupMember(
 /** Replaces a bot's member in one room with the chat it now runs on, as a membership change does:
  *  the old chat's turns are frozen as they stood, its pending send goes, and the room remembers the
  *  session so its history rows still open. Other members and the room's other records are untouched. */
-export async function swapBotGroupMember(
+async function replaceRoomMember(
   groups: BotGroupRuntime,
   groupId: string,
   threadId: string | undefined,
-  member: BotGroupMember
+  bot: Bot,
+  isCurrentAgent: () => boolean
 ): Promise<void> {
-  await runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const previous = groups.store.get(groupId)
-    const replaced = botGroupRoom(previous, threadId).members.find(
-      (entry) => entry.botId === member.botId
-    )
-    if (!replaced || replaced.sessionId === member.sessionId) {
-      return
-    }
+  if (!isCurrentAgent()) {
+    return
+  }
+  const previous = groups.store.get(groupId)
+  const room =
+    threadId === undefined ? previous : previous.threads?.find((thread) => thread.id === threadId)
+  const replaced = room?.members.find((entry) => entry.botId === bot.id)
+  if (!replaced) {
+    return
+  }
+  const member = {
+    botId: bot.id,
+    sessionId: `bot-group-member-${randomUUID()}`
+  }
+  let installed = false
+  try {
+    await startBotSession(groups.runtime, bot, {
+      sessionId: member.sessionId,
+      background: true
+    })
     const next = withSwappedBotGroupMember(previous, threadId, member.botId, member)
     const leaving = replaced.sessionId
     const host = await requireStructuredHost(groups.runtime)
@@ -127,6 +120,9 @@ export async function swapBotGroupMember(
     )
     const { snapshot } = await (await host.journalReads(leaving)).operationWindow({ operationIds })
     const frozen = indexBotGroupJournal(snapshot)
+    if (!isCurrentAgent()) {
+      return
+    }
     groups.store.transaction(() => {
       groups.store.put(next)
       for (const message of groups.store.messages(groupId, Number.MAX_SAFE_INTEGER)) {
@@ -150,7 +146,12 @@ export async function swapBotGroupMember(
         })
       }
     })
-    await Promise.allSettled([closeMemberChat(groups.runtime, replaced)])
+    installed = true
+    await closeMemberChat(groups.runtime, replaced).catch(() => undefined)
     groups.changed(groupId)
-  })
+  } finally {
+    if (!installed) {
+      await closeMemberChat(groups.runtime, member).catch(() => undefined)
+    }
+  }
 }

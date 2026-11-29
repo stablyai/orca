@@ -1,9 +1,48 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { roomsNeedingAgent, withSwappedBotGroupMember } from './bot-group-member-agent'
+import {
+  rebuildGroupMembersForAgent,
+  roomsNeedingAgent,
+  withSwappedBotGroupMember
+} from './bot-group-member-agent'
 import { BotGroupStore } from './bot-group-store'
+
+const { closeChat, readJournal } = vi.hoisted(() => ({
+  closeChat: vi.fn(),
+  readJournal: vi.fn()
+}))
+
+vi.mock('./bot-mail-chat', () => ({ closeMemberChat: closeChat }))
+vi.mock('./bot-chat-session', () => ({
+  startBotSession: async (_runtime: unknown, _bot: unknown, options: { sessionId: string }) =>
+    options.sessionId,
+  requireStructuredHost: async () => ({
+    journalReads: async (sessionId: string) => ({ operationWindow: () => readJournal(sessionId) })
+  })
+}))
+
+const UPDATED_BOT: Bot = {
+  id: 'bot-0',
+  name: 'Reviewer',
+  hostId: 'local',
+  folder: 'reviewer',
+  folderWorkspaceId: 'fw-1',
+  agent: 'codex',
+  avatar: null,
+  paused: false,
+  permissionMode: 'ask',
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  chatSessionId: null,
+  linear: null,
+  github: null,
+  createdAt: 1,
+  updatedAt: 1
+}
 
 const GROUP: BotGroup = {
   id: 'room-1',
@@ -30,11 +69,12 @@ const GROUP: BotGroup = {
   replyMode: { kind: 'all' }
 }
 
-const rooms = () => {
+const rooms = (agent: () => Bot['agent'] = () => 'codex') => {
   const store = new BotGroupStore(new SyncDatabase(':memory:'))
   store.put(GROUP)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room selection reads only the group store.
-  return { store } as unknown as BotGroupRuntime
+  const runtime = { bots: { list: () => [{ ...UPDATED_BOT, agent: agent() }] } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fields are the ones read by the replacement path.
+  return { store, runtime, queues: new Map(), changed() {} } as unknown as BotGroupRuntime
 }
 
 describe("moving a bot's agent through its rooms", () => {
@@ -82,5 +122,40 @@ describe("moving a bot's agent through its rooms", () => {
       { groupId: 'room-1', threadId: 'thread-1' }
     ])
     expect(roomsNeedingAgent(rooms(), 'bot-absent')).toEqual([])
+  })
+
+  it('retains a committed room session after another room journal fails', async () => {
+    closeChat.mockReset().mockResolvedValue(undefined)
+    readJournal.mockReset().mockImplementation(async (sessionId: string) => {
+      if (sessionId === 'bot-group-member-old-thread') {
+        throw new Error('Journal unavailable')
+      }
+      return { snapshot: { items: [], submissions: [] } }
+    })
+    const groups = rooms()
+    await expect(rebuildGroupMembersForAgent(groups, UPDATED_BOT, 'claude')).rejects.toThrow(
+      'Journal unavailable'
+    )
+    const current = groups.store.get(GROUP.id)
+    expect(current.members[0].sessionId).not.toBe('bot-group-member-old')
+    expect(current.threads?.[0].members[0].sessionId).toBe('bot-group-member-old-thread')
+    const closed = closeChat.mock.calls.map(([, member]) => member.sessionId)
+    expect(closed).toHaveLength(2)
+    expect(closed).toContain('bot-group-member-old')
+    expect(closed).not.toContain(current.members[0].sessionId)
+  })
+
+  it('discards a candidate if the saved agent changes while its journal is read', async () => {
+    let currentAgent: Bot['agent'] = 'codex'
+    closeChat.mockReset().mockResolvedValue(undefined)
+    readJournal.mockReset().mockImplementation(async () => {
+      currentAgent = 'claude'
+      return { snapshot: { items: [], submissions: [] } }
+    })
+    const groups = rooms(() => currentAgent)
+    await rebuildGroupMembersForAgent(groups, UPDATED_BOT, 'claude')
+    expect(groups.store.get(GROUP.id)).toEqual(GROUP)
+    expect(closeChat).toHaveBeenCalledOnce()
+    expect(closeChat.mock.calls[0][1].sessionId).not.toBe('bot-group-member-old')
   })
 })
