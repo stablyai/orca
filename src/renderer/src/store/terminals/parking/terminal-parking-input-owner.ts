@@ -243,7 +243,10 @@ export function acceptTerminalParkingInputs(
       }
     }
   }
-  if (previous && previous.terminalSshViewParking !== state.settings?.terminalSshViewParking) {
+  if (
+    previous &&
+    previous.settings?.terminalSshViewParking !== state.settings?.terminalSshViewParking
+  ) {
     for (const worktreeId of resyncTerminalParkingWorkspaceIds(state.tabsByWorktree)) {
       dirty.add(worktreeId)
     }

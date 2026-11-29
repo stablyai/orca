@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AppState } from '../../types'
 
 export const SEAM_PARKING_TAB_FIELDS = [
@@ -22,7 +23,7 @@ export type TerminalParkingInputs = Pick<
   | (typeof SEAM_PARKING_TAB_FIELDS)[number]
   | (typeof SEAM_PARKING_WORKSPACE_FIELDS)[number]
 > & {
-  terminalSshViewParking: boolean | undefined
+  settings: Pick<GlobalSettings, 'terminalSshViewParking'> | null
 }
 
 export function captureTerminalParkingInputs(state: AppState): TerminalParkingInputs {
@@ -38,7 +39,8 @@ export function captureTerminalParkingInputs(state: AppState): TerminalParkingIn
     runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     pendingStartupByTabId: state.pendingStartupByTabId,
     sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
-    terminalSshViewParking: state.settings?.terminalSshViewParking
+    // Narrow copy so the accepted snapshot never pins a replaced settings object.
+    settings: state.settings && { terminalSshViewParking: state.settings.terminalSshViewParking }
   }
 }
 
@@ -58,6 +60,6 @@ export function sameTerminalParkingInputs(
     previous.runtimePaneTitlesByTabId === state.runtimePaneTitlesByTabId &&
     previous.pendingStartupByTabId === state.pendingStartupByTabId &&
     previous.sleepingAgentSessionsByPaneKey === state.sleepingAgentSessionsByPaneKey &&
-    previous.terminalSshViewParking === state.settings?.terminalSshViewParking
+    previous.settings?.terminalSshViewParking === state.settings?.terminalSshViewParking
   )
 }

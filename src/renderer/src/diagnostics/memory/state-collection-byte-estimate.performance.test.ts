@@ -23,6 +23,7 @@ describe('estimateStateCollectionKB root back-reference contract', () => {
     expect(report.projectedSlice ?? 0).toBeLessThan(10)
   })
 
+  // #52153: cross-slice references are skipped without dropping a shared root from either slice.
   it('does not double-count sibling top-level slices referenced from another slice while keeping shared roots counted', () => {
     const heavyPayload = 'x'.repeat(20_000)
     const heavySlice = Object.fromEntries(

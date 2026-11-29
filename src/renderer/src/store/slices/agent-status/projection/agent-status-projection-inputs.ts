@@ -1,4 +1,9 @@
 import type { AppState } from '../../../types'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
 
 /**
  * Exact subset of `AppState` fields read when diffing against the prior projection commit.
@@ -44,9 +49,9 @@ export function captureAgentStatusProjectionInputs(state: AppState): AgentStatus
     agentSenderPublicationsByHost: state.agentSenderPublicationsByHost,
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
     repos: state.repos,
-    worktreesByRepo: state.worktreesByRepo,
-    detectedWorktreesByRepo: state.detectedWorktreesByRepo,
-    folderWorkspaces: state.folderWorkspaces,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
     projectGroups: state.projectGroups,
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
