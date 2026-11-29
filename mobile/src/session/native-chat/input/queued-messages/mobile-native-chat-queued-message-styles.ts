@@ -228,7 +228,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500'
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   // The head card the composer's Steer queued would send; translucent so its Steer pill still shows.
   lit: {

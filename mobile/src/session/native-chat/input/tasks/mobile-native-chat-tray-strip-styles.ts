@@ -34,6 +34,6 @@ export const trayStripStylesSheet = themedStyleSheet((colors) => ({
     transform: [{ rotate: '180deg' }]
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))
