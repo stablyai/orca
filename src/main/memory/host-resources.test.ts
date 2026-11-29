@@ -379,6 +379,36 @@ describe('collectHostResources', () => {
       { role: 'home', usedBytes: 60, freeBytes: 40, totalBytes: 100, usedPercent: 60 }
     ])
   })
+
+  it('does not start another read while a stalled path is still in flight', async () => {
+    const { readHostVolumes } = await import('./host-volume-usage')
+    let statCalls = 0
+    let release = (): void => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const readers = {
+      stat: () => {
+        statCalls += 1
+        return gate.then(() => ({ dev: 3 }))
+      },
+      statfs: () => gate.then(() => ({ blocks: 10, bsize: 10, bavail: 4, bfree: 4 }))
+    }
+    const pathEntry = [{ role: 'workspace' as const, path: '/slow-share' }]
+    const first = await readHostVolumes(pathEntry, readers, 20)
+    const second = await readHostVolumes(pathEntry, readers, 20)
+    expect(first).toEqual([])
+    expect(second).toEqual([])
+    expect(statCalls).toBe(1)
+    release()
+    await gate
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const third = await readHostVolumes(pathEntry, readers, 50)
+    expect(statCalls).toBe(2)
+    expect(third).toEqual([
+      { role: 'workspace', usedBytes: 60, freeBytes: 40, totalBytes: 100, usedPercent: 60 }
+    ])
+  })
 })
 
 function measurement(

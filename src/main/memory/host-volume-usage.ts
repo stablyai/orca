@@ -76,6 +76,17 @@ export function dedupeHostVolumes(
 /** A stalled network mount must not hold up CPU and memory on the same snapshot. */
 const VOLUME_READ_BUDGET_MS = 1_500
 
+type VolumeSample = {
+  dev: number
+  root: string
+  usedBytes: number
+  freeBytes: number
+  totalBytes: number
+}
+
+// The deadline stops waiting. The syscall does not, so a later poll joins that read instead of starting another.
+const volumeReadsInFlight = new Map<string, Promise<VolumeSample | null>>()
+
 export async function readHostVolumes(
   volumePaths: readonly HostResourceVolumePath[],
   readers: HostVolumeReaders,
@@ -103,16 +114,36 @@ function withDeadline<T>(work: Promise<T>, budgetMs: number): Promise<T> {
   })
 }
 
-async function measureVolume(
+function measureVolume(
   entry: HostResourceVolumePath,
   readers: HostVolumeReaders,
   budgetMs: number
 ): Promise<HostVolumeMeasurement | null> {
+  const current = volumeReadsInFlight.get(entry.path)
+  const work = current ?? readVolume(entry.path, readers)
+  if (!current) {
+    volumeReadsInFlight.set(entry.path, work)
+    void work.finally(() => {
+      if (volumeReadsInFlight.get(entry.path) === work) {
+        volumeReadsInFlight.delete(entry.path)
+      }
+    })
+  }
+  return settleWithin(work, budgetMs).then((sample) =>
+    sample === null ? null : { role: entry.role, ...sample }
+  )
+}
+
+function settleWithin(
+  work: Promise<VolumeSample | null>,
+  budgetMs: number
+): Promise<VolumeSample | null> {
+  return withDeadline(work, budgetMs).catch(() => null)
+}
+
+async function readVolume(file: string, readers: HostVolumeReaders): Promise<VolumeSample | null> {
   try {
-    const [fileStat, space] = await withDeadline(
-      Promise.all([readers.stat(entry.path), readers.statfs(entry.path)]),
-      budgetMs
-    )
+    const [fileStat, space] = await Promise.all([readers.stat(file), readers.statfs(file)])
     const totalBytes = scaleBytes(space.blocks, space.bsize)
     // bavail is what an unprivileged caller can use. Reserved blocks count as used.
     const freeBytes = scaleBytes(space.bavail, space.bsize)
@@ -121,9 +152,8 @@ async function measureVolume(
       return null
     }
     return {
-      role: entry.role,
       dev,
-      root: path.parse(entry.path).root,
+      root: path.parse(file).root,
       usedBytes: Math.max(0, totalBytes - freeBytes),
       freeBytes,
       totalBytes
