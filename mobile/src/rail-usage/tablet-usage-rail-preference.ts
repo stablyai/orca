@@ -8,11 +8,18 @@ const store = createComposerUsageChoiceStore<'expanded' | 'collapsed'>(
   'Tablet usage rail'
 )
 
-export function setTabletUsageRailExpanded(expanded: boolean): void {
-  store.set(expanded ? 'expanded' : 'collapsed')
+const compactStore = createComposerUsageChoiceStore<'expanded' | 'collapsed'>(
+  'orca:compactUsageRail',
+  (raw) => (raw === 'collapsed' ? 'collapsed' : 'expanded'),
+  'Compact usage rail'
+)
+
+export function setTabletUsageRailExpanded(expanded: boolean, compact: boolean): void {
+  const preference = compact ? compactStore : store
+  preference.set(expanded ? 'expanded' : 'collapsed')
 }
 
-/** Whether the tablet's right-hand usage rail shows its rings or only its toggle. */
-export function useTabletUsageRailExpanded(): boolean {
-  return store.use() === 'expanded'
+export function useTabletUsageRailExpanded(compact: boolean): boolean {
+  const preference = compact ? compactStore : store
+  return preference.use() === 'expanded'
 }

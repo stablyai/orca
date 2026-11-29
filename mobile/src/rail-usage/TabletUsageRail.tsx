@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Pressable, View, type LayoutChangeEvent, type ViewStyle } from 'react-native'
+import { Platform, Pressable, View, type LayoutChangeEvent, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react-native'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
@@ -24,10 +24,13 @@ import {
 // Room for a ring and the percent label that overhangs its sides.
 const EXPANDED_WIDTH = STANDALONE_RING_DIAMETER + spacing.md * 2
 const COLLAPSED_WIDTH = 44
+const COMPACT_EXPANDED_WIDTH = 56
+const COMPACT_TOGGLE_SIZE = 48
 
 export type TabletUsageRailState = {
   hostId: string
   snapshot: AccountsSnapshot | null
+  compact: boolean
   expanded: boolean
   /** 0 while the rail is hidden. */
   width: number
@@ -39,21 +42,21 @@ export type TabletUsageRailState = {
 }
 
 /**
- * The rail beside a shell page on a wide window with no Duo status column, like an iPad's: hidden on
- * phones, narrow splits and the Duo, and while the host reports no usage.
+ * A rail beside the shell page on wide windows and Android cover-sized windows.
  */
 export function useTabletUsageRail(
   hostId: string,
   onShellLayout: (event: LayoutChangeEvent) => void,
   allowed: boolean
 ): TabletUsageRailState {
-  const { isWideLayout } = useResponsiveLayout()
+  const { isLandscape, isTabletLayout, isWideLayout } = useResponsiveLayout()
   const strip = useSideRailStrip()
   const { hasFoldDivision } = useReservedRegions()
-  const room = allowed && isWideLayout && strip === null && hasFoldDivision !== true
+  const compact = Platform.OS === 'android' && !isLandscape && !isTabletLayout
+  const room = allowed && (isWideLayout || compact) && strip === null && hasFoldDivision !== true
   const { client } = useHostClient(hostId)
-  const snapshot = useAccountsSnapshot(room ? client : null)
-  const expanded = useTabletUsageRailExpanded()
+  const expanded = useTabletUsageRailExpanded(compact)
+  const snapshot = useAccountsSnapshot(room && (!compact || expanded) ? client : null)
   const [top, setTop] = useState(0)
   const onPageLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -62,11 +65,16 @@ export function useTabletUsageRail(
     },
     [onShellLayout]
   )
-  const width =
-    room && listRailUsage(snapshot).length > 0 ? (expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH) : 0
+  let width = 0
+  if (room && compact) {
+    width = expanded ? COMPACT_EXPANDED_WIDTH : COMPACT_TOGGLE_SIZE + 1
+  } else if (room && listRailUsage(snapshot).length > 0) {
+    width = expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH
+  }
   return {
     hostId,
     snapshot,
+    compact,
     expanded,
     width,
     top,
@@ -113,16 +121,23 @@ export function TabletUsageRail({
         }
         accessibilityState={{ expanded: rail.expanded }}
         hitSlop={6}
-        onPress={() => setTabletUsageRailExpanded(!rail.expanded)}
+        onPress={() => setTabletUsageRailExpanded(!rail.expanded, rail.compact)}
         style={({ pressed }) => [
           composerInputStyles.ghostButton,
+          rail.compact && styles.compactToggle,
           pressed && composerInputStyles.pressed
         ]}
         testID="tablet-usage-rail-toggle"
       >
         <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
       </Pressable>
-      {rail.expanded ? <RailUsageStack snapshot={rail.snapshot} bots={bots} standalone /> : null}
+      {rail.expanded ? (
+        <RailUsageStack
+          snapshot={rail.snapshot}
+          bots={bots}
+          layout={rail.compact ? 'compact' : 'tablet'}
+        />
+      ) : null}
     </View>
   )
 }
@@ -136,5 +151,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderLeftWidth: 1,
     borderLeftColor: colors.borderSubtle,
     backgroundColor: colors.bgBase
+  },
+  compactToggle: {
+    width: COMPACT_TOGGLE_SIZE,
+    height: COMPACT_TOGGLE_SIZE
   }
 }))

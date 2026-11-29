@@ -49,6 +49,8 @@ const FOCUS_ROW_MARGIN = 13
 
 /** The rings in a rail of their own (a tablet's), sized for its larger screen. */
 export const STANDALONE_RING_DIAMETER = 60
+const COMPACT_RING_DIAMETER = 40
+const COMPACT_ITEMS_SIZE = 40
 
 type RailOverlayState = {
   itemsOpen: boolean
@@ -229,15 +231,13 @@ function useStatusColumnLift(atStripTop: boolean): number {
 export function RailUsageStack({
   snapshot,
   bots = null,
-  standalone = false,
+  layout = 'duo',
   overlay = null
 }: {
   snapshot: AccountsSnapshot | null
   /** Bots reachable from the Items button above the rings; omit to show rings only. */
   bots?: RailBotsSource | null
-  /** Centred in its own column rather than on the Duo status glyph's axis. */
-  standalone?: boolean
-  /** When set, sheets render on the owner of this store so hiding the column does not close them. */
+  layout?: 'duo' | 'tablet' | 'compact'
   overlay?: RailOverlayStore | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
@@ -261,9 +261,11 @@ export function RailUsageStack({
   const center = useRailRingCenter(strip)
   // The band the rail gives the stack; a chat's composer can leave less than the whole column.
   const [room, setRoom] = useState<number | null>(null)
-  const atStripTop = useContext(RailBandAtStripTopContext)
-  // A tablet's own rail has the room it needs; only the Duo's column rises and fits.
-  const lift = useStatusColumnLift(atStripTop && !standalone)
+  const standalone = layout !== 'duo'
+  const compact = layout === 'compact'
+  // App-owned rails have no status column to rise into.
+  const atStripTop = useContext(RailBandAtStripTopContext) && !standalone
+  const lift = useStatusColumnLift(atStripTop)
   const hasItems = bots !== null
   const fit = railRingStackFit({
     count: standalone ? 0 : usages.length,
@@ -280,8 +282,12 @@ export function RailUsageStack({
     leadingHeight: !standalone && hasItems ? DUO_STATUS_RING_DIAMETER + LEADING_VISUAL_SLACK : 0,
     minRing: DUO_STATUS_RING_DIAMETER * 0.75
   })
-  const diameter = fit.diameter ?? DUO_STATUS_RING_DIAMETER
-  if (usages.length === 0 || (strip === null && !standalone)) {
+  const diameter = standalone
+    ? compact
+      ? COMPACT_RING_DIAMETER
+      : STANDALONE_RING_DIAMETER
+    : (fit.diameter ?? DUO_STATUS_RING_DIAMETER)
+  if ((usages.length === 0 && !(compact && hasItems)) || (strip === null && !standalone)) {
     return null
   }
   const sheetUsage = usages.find((usage) => usage.provider === shown) ?? usages[0]
@@ -313,7 +319,13 @@ export function RailUsageStack({
             ]}
           >
             <RailItemsButton
-              size={standalone ? DUO_RAIL_CONTROL_SIZE : DUO_STATUS_RING_DIAMETER}
+              size={
+                compact
+                  ? COMPACT_ITEMS_SIZE
+                  : standalone
+                    ? DUO_RAIL_CONTROL_SIZE
+                    : DUO_STATUS_RING_DIAMETER
+              }
               needsYou={bots.needsYou}
               active={itemsOpen}
               onPress={() => setItemsOpen(true)}
@@ -346,7 +358,7 @@ export function RailUsageStack({
                 key={usage.provider}
                 usage={usage}
                 now={now}
-                diameter={standalone ? STANDALONE_RING_DIAMETER : fit.diameter}
+                diameter={diameter}
                 onPress={() => open(usage.provider)}
               />
             ))}
@@ -358,17 +370,17 @@ export function RailUsageStack({
           )}
         </View>
       </View>
-      {overlay ? null : (
+      {!overlay && sheetUsage ? (
         <BottomDrawerModalHost>
           <ComposerUsageSheet
             visible={selected !== null}
             onClose={() => setSelected(null)}
             usage={sheetUsage}
             snapshot={snapshot}
-            spanSideStrip
+            spanSideStrip={!standalone}
           />
         </BottomDrawerModalHost>
-      )}
+      ) : null}
       {overlay || !bots ? null : (
         <RailBotItemsSheet visible={itemsOpen} onClose={() => setItemsOpen(false)} bots={bots} />
       )}
