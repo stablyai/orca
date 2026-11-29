@@ -118,6 +118,57 @@ it('leaves an application write that is still owed a scroll event alone', async 
   expect(scroller.element.scrollTop).toBe(0)
 })
 
+it('restores the retained target once a clamped landing can reach it', async () => {
+  // The pane's content is too short for the offset the virtualizer holds.
+  const scroller = createScroller(0, 1000)
+  const virtualOffset = { current: 4000 }
+  const { result } = renderResync({ scroller, virtualOffset })
+
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+
+  // The restore lands at the scroll maximum, and the virtualizer adopts that landing.
+  expect(scroller.element.scrollTop).toBe(500)
+  virtualOffset.current = 500
+
+  // The content grows and the scroller can reach the reader's offset now.
+  scroller.setScrollHeight(5000)
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+
+  expect(scroller.element.scrollTop).toBe(4000)
+})
+
+it('drops a retained target the reader has scrolled past', async () => {
+  const scroller = createScroller(0, 1000)
+  const virtualOffset = { current: 4000 }
+  const { result } = renderResync({ scroller, virtualOffset })
+
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+  expect(scroller.element.scrollTop).toBe(500)
+  virtualOffset.current = 500
+
+  // The content grows and the reader scrolls on from the clamped landing.
+  scroller.setScrollHeight(5000)
+  act(() => {
+    scroller.moveTo(800)
+  })
+  virtualOffset.current = 800
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+
+  expect(scroller.element.scrollTop).toBe(800)
+})
+
 it('retries a restore that could not move the scroller once the scroll range grows', async () => {
   // A pane with no content yet has no scroll range to move within.
   const scroller = createScroller(0, 500)
