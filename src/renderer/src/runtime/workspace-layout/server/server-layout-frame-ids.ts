@@ -14,9 +14,15 @@ import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  desktopEditorEntityId,
+  desktopEditorFile,
+  desktopEditorViewFile,
+  serverEditorEntityId,
+  serverEditorViewFile
+} from './server-layout-editor-ids'
 import type {
-  PublishedEditorFile,
   PublishedPane,
   PublishedTab,
   PublishedWorkspaceLayout
@@ -60,25 +66,6 @@ function tabIdRule(kind: string): 'terminal' | 'kept' {
   return rule
 }
 
-/** A server editor tab names its file by path or by owned id; the desktop always uses the owned id. */
-function desktopEditorEntityId(
-  entityId: string,
-  layout: PublishedWorkspaceLayout,
-  environmentId: string
-): string {
-  const filePath =
-    layout.editorFiles.find(
-      (candidate) =>
-        ownedEditorFileId(candidate.filePath, layout.worktreeId, candidate.runtimeEnvironmentId) ===
-        entityId
-    )?.filePath ??
-    // Why only the path: every desktop record of a server file is owned by that server, whichever server record a bare path names.
-    (layout.editorFiles.some((candidate) => candidate.filePath === entityId) ? entityId : null)
-  return filePath === null
-    ? entityId
-    : ownedEditorFileId(filePath, layout.worktreeId, environmentId)
-}
-
 /** The handle session.tabs gives a server terminal tab's pane; null while it has none. */
 export type ServerTerminalHandleOf = (hostTabId: string, leafId: string) => string | null
 
@@ -116,8 +103,18 @@ function desktopTab(
       ? toWebTerminalSurfaceTabId(tab.entityId)
       : tab.kind === 'editor'
         ? desktopEditorEntityId(tab.entityId, layout, environmentId)
-        : tab.entityId,
+        : tab.kind === 'diff'
+          ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, environmentId)
+          : tab.entityId,
     executionHostId: host,
+    ...(tab.editorView
+      ? {
+          editorView: {
+            ...tab.editorView,
+            file: desktopEditorViewFile(tab.editorView.file, environmentId)
+          }
+        }
+      : {}),
     ...(tab.terminal
       ? {
           terminal: {
@@ -129,12 +126,6 @@ function desktopTab(
         }
       : {})
   }
-}
-
-function desktopEditorFile(file: PublishedEditorFile, environmentId: string): PublishedEditorFile {
-  // The server's SSH target names a host of the server's, never one of this desktop's.
-  const { externalSshTargetId: _serverTarget, ...rest } = file
-  return { ...rest, runtimeEnvironmentId: environmentId }
 }
 
 /** One workspace of a server's frames under this desktop's ids. */
@@ -167,24 +158,6 @@ export function serverTabIdOf(desktopTabId: string): string {
   return isWebTerminalSurfaceTabId(desktopTabId) ? toHostSessionTabId(desktopTabId) : desktopTabId
 }
 
-/** A desktop editor file id as the server knows it: its own file, owned by no environment; unchanged
- *  when no record names it (`desktopEditorEntityId` then hands it back unchanged too). */
-export function serverEditorFileId(
-  fileId: string,
-  worktreeId: string,
-  files: readonly Pick<PublishedEditorFile, 'filePath' | 'runtimeEnvironmentId'>[]
-): string {
-  const file = files.find(
-    (candidate) =>
-      ownedEditorFileId(candidate.filePath, worktreeId, candidate.runtimeEnvironmentId) === fileId
-  )
-  return file ? ownedEditorFileId(file.filePath, worktreeId, undefined) : fileId
-}
-
-function serverEditorEntityId(entityId: string, layout: PublishedWorkspaceLayout): string {
-  return serverEditorFileId(entityId, layout.worktreeId, layout.editorFiles)
-}
-
 /** Inverse desktop-to-server layout mapping; path-named editors return as server-owned file IDs. Clear pane handles: desktop binds them, server never accepts them. */
 export function desktopLayoutForServer(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
   return {
@@ -198,7 +171,12 @@ export function desktopLayoutForServer(layout: PublishedWorkspaceLayout): Publis
         entityId:
           tab.kind === 'editor'
             ? serverEditorEntityId(tab.entityId, layout)
-            : serverTabIdOf(tab.entityId),
+            : tab.kind === 'diff'
+              ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, undefined)
+              : serverTabIdOf(tab.entityId),
+        ...(tab.editorView
+          ? { editorView: { ...tab.editorView, file: serverEditorViewFile(tab.editorView.file) } }
+          : {}),
         executionHostId: LOCAL_EXECUTION_HOST_ID,
         ...(tab.terminal
           ? {

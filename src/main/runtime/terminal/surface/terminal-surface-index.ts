@@ -154,11 +154,9 @@ export class TerminalSurfaceIndex {
     }
     this.assembledFrom = null
     const next = this.project(hostIds, loaded)
-    const json = JSON.stringify({
-      tabs: next.tabs,
-      leaves: next.leaves,
-      paneFacts: [...next.paneFacts]
-    })
+    // The workspaces count too: one that holds no terminal is still main's.
+    const key = [[...next.worktreeIds], next.tabs, next.leaves, [...next.paneFacts]]
+    const json = JSON.stringify(key)
     // The same object when nothing changed, so a write that moves no pane installs nothing.
     if (!this.current || json !== this.currentJson) {
       this.current = next
