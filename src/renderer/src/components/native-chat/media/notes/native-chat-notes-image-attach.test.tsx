@@ -10,18 +10,12 @@ import {
 } from '../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
-import {
-  NativeChatGeneratedImageRefusedError,
-  useNativeChatGeneratedImageAttach
-} from '../../paste/use-native-chat-generated-image-attach'
+import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { NativeChatAttachmentOwner } from '../../attachments/uploads/native-chat-attachment-owner'
 import { translate } from '@/i18n/i18n'
 import { nativeChatImageOnlyPendingCountForTests } from '../../attachments/chips/use-native-chat-image-only-pending'
 import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
-import {
-  nativeChatNotesCloseErrorText,
-  nativeChatNotesHandOffErrorText
-} from './native-chat-notes-handoff-errors'
+import { nativeChatNotesCloseErrorText } from './native-chat-notes-handoff-errors'
 
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
@@ -135,7 +129,7 @@ it('a marked image whose message box goes away while it saves is dropped, not ke
   expect(notify).not.toHaveBeenCalled()
 })
 
-it('a chat that can’t take the marked image tells the viewer why, and posts nothing of its own', async () => {
+it('a chat that can’t take the marked image refuses it, and posts nothing of its own', async () => {
   const scope = 'agent-session:notes-attach-refused'
   const setNotice = vi.fn()
   const composer = mountComposer(scope, { kind: 'not-ready' }, setNotice)
@@ -144,11 +138,8 @@ it('a chat that can’t take the marked image tells the viewer why, and posts no
   await act(async () => {
     error = await composer.result.current(image()).catch((reason: unknown) => reason)
   })
-  expect(error).toBeInstanceOf(NativeChatGeneratedImageRefusedError)
-  // Said once, in the viewer: Send gives the reason, Close's short line says it wasn't added.
-  expect(nativeChatNotesHandOffErrorText(translate, error)).toBe(
-    'Worktree not ready — try again in a moment.'
-  )
+  expect(error).toBeInstanceOf(Error)
+  // Said once, in the viewer: Close's short line says it wasn't added.
   expect(nativeChatNotesCloseErrorText(translate, error)).toBe('Couldn’t add the marked image.')
   expect(setNotice).not.toHaveBeenCalled()
   expect(saveClipboardImageAsTempFile).not.toHaveBeenCalled()

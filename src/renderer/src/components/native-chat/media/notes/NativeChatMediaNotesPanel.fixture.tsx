@@ -1,7 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { translate } from '@/i18n/i18n'
-import { Button } from '@/components/ui/button'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
@@ -35,11 +34,6 @@ function ClosedWithReason({ reason }: { reason: string }): React.JSX.Element {
         onHide={noop}
         onConfirmed={noop}
         onEditorClosed={noop}
-        sendSlot={
-          <Button type="button" variant="media-note" size="sm" aria-disabled>
-            {translate('components.native-chat.notes.send', 'Send')}
-          </Button>
-        }
       />
     </div>
   )

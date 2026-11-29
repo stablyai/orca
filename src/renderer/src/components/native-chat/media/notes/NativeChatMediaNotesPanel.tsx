@@ -26,8 +26,7 @@ export function NativeChatMediaNotesPanel({
   narrow,
   onHide,
   onConfirmed,
-  onEditorClosed,
-  sendSlot
+  onEditorClosed
 }: {
   editor: NativeChatNotesEditor
   /** Notes on two frames in the same second show tenths. */
@@ -38,8 +37,6 @@ export function NativeChatMediaNotesPanel({
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
   /** Focus goes back to the media once the editor closes. */
   onEditorClosed: () => void
-  /** The Send button, shown at the bottom of the sheet when narrow. */
-  sendSlot?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, editing, confirm, status } = editor
@@ -55,7 +52,7 @@ export function NativeChatMediaNotesPanel({
       className={cn(
         // A white card on dark media in both themes, as the media viewer always is.
         'flex flex-col bg-media-paper text-media-paper-foreground shadow-xl',
-        // The sheet shrinks within its capped holder, so a long list scrolls above Send.
+        // The sheet shrinks within its capped holder, so a long list scrolls within it.
         narrow ? 'min-h-0 rounded-t-xl' : 'max-h-[calc(100%-7rem)] w-80 rounded-xl'
       )}
     >
@@ -160,11 +157,6 @@ export function NativeChatMediaNotesPanel({
         >
           {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
         </p>
-      ) : null}
-      {narrow && sendSlot ? (
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-media-paper-border px-2.5 py-2">
-          {sendSlot}
-        </div>
       ) : null}
     </section>
   )
@@ -286,7 +278,7 @@ function NoteEditor({
         ref={ref}
         rows={2}
         value={editor.draftText}
-        // While Send makes the marked image from the notes, they can't change; the note says so.
+        // While Close makes the marked image from the notes, they can't change; the note says so.
         readOnly={editor.locked}
         aria-label={heading}
         placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
@@ -321,7 +313,7 @@ function NoteEditor({
           variant="media-note"
           size="xs"
           disabled={!canCommit}
-          // Locked while Send makes the marked image: still focusable, so focus isn't dropped.
+          // Locked while Close makes the marked image: still focusable, so focus isn't dropped.
           aria-disabled={editor.locked || undefined}
           onClick={() => editor.commit() && onClosed()}
         >

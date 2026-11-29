@@ -65,9 +65,7 @@ export const viewing = defineFixture({
   )
 })
 
-const composerFor = (
-  blocked: ReturnType<NonNullable<NativeChatComposerHandle['notesBlocked']>>
-): NativeChatComposerHandle => ({
+const composer: NativeChatComposerHandle = {
   insertAgentReferences: () => false,
   focus: () => true,
   insertTypedText: () => false,
@@ -76,28 +74,18 @@ const composerFor = (
   handlePasteEvent: () => {},
   pasteFromClipboard: () => {},
   contains: () => false,
-  notesBlocked: () => blocked
-})
+  notesBlocked: () => null
+}
 
-/** A chat with an empty message box, so Send is offered as it is in a real chat; `blocked` is what
- *  the box is doing instead of taking notes. */
-function InChat({
-  blocked = null
-}: {
-  blocked?: ReturnType<NonNullable<NativeChatComposerHandle['notesBlocked']>>
-}): React.JSX.Element {
+/** A chat with an empty message box, as in a real chat, for Close to put the notes in. */
+function InChat(): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(
     () =>
       box.current
-        ? registerNativeChatComposerDestination(
-            box.current,
-            { current: composerFor(blocked) },
-            true,
-            'fixture'
-          )
+        ? registerNativeChatComposerDestination(box.current, { current: composer }, true, 'fixture')
         : undefined,
-    [blocked]
+    []
   )
   return (
     <div data-native-chat-root="true">
@@ -120,12 +108,6 @@ export const annotating = defineFixture({
   render: () => <InChat />
 })
 
-/** The message box is setting a goal: Send says why the notes wait. */
-export const goalHeld = defineFixture({
-  width: 1280,
-  render: () => <InChat blocked="goal" />
-})
-
 /** Over 33 megapixels: viewable, with Annotate off and its reason on hover. */
 export const tooLargeToAnnotate = defineFixture({
   width: 1280,
@@ -141,20 +123,8 @@ export const tooLargeToAnnotate = defineFixture({
   )
 })
 
-/** A queued message is being edited in the message box. */
-export const editingHeld = defineFixture({
-  width: 1280,
-  render: () => <InChat blocked="editing" />
-})
-
-/** The message box holds a command. */
-export const commandHeld = defineFixture({
-  width: 1280,
-  render: () => <InChat blocked="command" />
-})
-
-/** A narrow window: the notes panel is a bottom sheet and Send's reason sits in it. */
-export const goalHeldNarrow = defineFixture({
+/** A narrow window: the notes panel is a bottom sheet. */
+export const annotatingNarrow = defineFixture({
   width: 360,
-  render: () => <InChat blocked="goal" />
+  render: () => <InChat />
 })

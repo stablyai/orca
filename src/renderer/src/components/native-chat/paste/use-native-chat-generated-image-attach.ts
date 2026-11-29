@@ -9,10 +9,6 @@ import {
   nativeChatWorktreeNotReadyNotice
 } from '../attachments/intake/native-chat-attachment-notices'
 
-/** The chat can't take an image now; `message` says why. Shown by the notes viewer, the one place
- *  that reports a marked image that wasn't added. */
-export class NativeChatGeneratedImageRefusedError extends Error {}
-
 type PasteParts = Pick<
   ReturnType<typeof useNativeChatComposerPaste>,
   'startImageChip' | 'saveClipboardImage' | 'canPaste'
@@ -31,7 +27,8 @@ export function useNativeChatGeneratedImageAttach(
     async (image: Blob): Promise<string | null> => {
       const owner = resolveAttachmentOwner()
       if (!ownerAcceptsClipboardImage(owner)) {
-        throw new NativeChatGeneratedImageRefusedError(
+        // The viewer that asked says the image wasn't added; this says why, in its log.
+        throw new Error(
           owner.kind === 'not-ready'
             ? (owner.notice ?? nativeChatWorktreeNotReadyNotice())
             : nativeChatLocalAttachmentUnsupportedNotice()

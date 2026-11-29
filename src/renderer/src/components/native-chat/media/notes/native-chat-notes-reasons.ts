@@ -34,40 +34,6 @@ export type NativeChatNotesBlocked =
   | 'command'
   | null
 
-/** Why Send is off for a blocked message box. */
-export function nativeChatNotesBlockedReason(
-  t: Translate,
-  blocked: Exclude<NativeChatNotesBlocked, null>
-): string {
-  switch (blocked) {
-    case 'unavailable':
-      return t(
-        'components.native-chat.notes.noMessageBox',
-        'This chat’s message box isn’t available right now.'
-      )
-    case 'images':
-      return t(
-        'components.native-chat.notes.imagesUnsupported',
-        'This chat doesn’t take images, so notes can’t be added to it.'
-      )
-    case 'editing':
-      return t(
-        'components.native-chat.notes.editingQueued',
-        'Finish editing the queued message first.'
-      )
-    case 'goal':
-      return t(
-        'components.native-chat.notes.goalHeld',
-        'Your message box is setting a goal, which can’t include images. Finish or leave it first.'
-      )
-    case 'command':
-      return t(
-        'components.native-chat.notes.commandHeld',
-        'Your message box holds a command. Send or clear it first.'
-      )
-  }
-}
-
 /** Why Close can't add the notes now: short, as it sits beside Discard on a narrow window too. */
 export function nativeChatNotesCloseBlockedText(
   t: Translate,

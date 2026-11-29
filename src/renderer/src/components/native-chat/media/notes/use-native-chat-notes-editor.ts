@@ -38,7 +38,7 @@ export function useNativeChatNotesEditor(initial: {
   // Every change to the notes can be undone and redone, as in Orca's other annotation tools.
   const [past, setPast] = useState<NativeChatMediaNote[][]>([])
   const [future, setFuture] = useState<NativeChatMediaNote[][]>([])
-  // While Send prepares the marked image, the notes it draws can't change under it.
+  // While Close prepares the marked image, the notes it draws can't change under it.
   const lockedRef = useRef(false)
   const [locked, setLockedState] = useState(false)
   const setLocked = useCallback((next: boolean) => {
@@ -232,7 +232,7 @@ export function useNativeChatNotesEditor(initial: {
     [notes, record]
   )
 
-  // Typing waits too: words typed after Send captured the note would be lost when it closes.
+  // Typing waits too: words typed after Close captured the note would be lost when it closes.
   const typeDraftText = useCallback((text: string) => {
     if (!lockedRef.current) {
       setDraftText(text)

@@ -10,8 +10,7 @@ import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
 import {
   NativeChatMediaImageLoader,
   NativeChatMediaViewerChrome,
-  NativeChatMediaViewerZoom,
-  NativeChatNotesSendButton as SendButton
+  NativeChatMediaViewerZoom
 } from './NativeChatMediaViewerChrome'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import {
@@ -61,7 +60,8 @@ export type NativeChatMediaViewerProps = {
   onNext?: (() => void) | null
 }
 
-/** Full-window image viewer with notes: Annotate, numbered pins and boxes, a Notes panel and Send. */
+/** Full-window image viewer with notes: Annotate, numbered pins and boxes, and a Notes panel;
+ *  Close puts the notes in the message box. */
 export function NativeChatMediaViewer(props: NativeChatMediaViewerProps): React.JSX.Element {
   const focusSession = useNativeChatMediaViewerFocusSession()
   return (
@@ -129,7 +129,7 @@ function ViewerBody({
   const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia)
   const resumeAnnotating = useCallback(() => setAnnotating(true), [])
   const showPanel = useCallback(() => setPanelHidden(false), [])
-  const { busy, canSend, sendReason, close, send } = useNativeChatNotesDelivery({
+  const { close } = useNativeChatNotesDelivery({
     opener,
     loaded,
     editor,
@@ -150,14 +150,14 @@ function ViewerBody({
             ? null
             : t(
                 'components.native-chat.notes.stepBlocked',
-                'Send or close notes to move between images'
+                'Close or clear notes to move between images'
               )
         }
       : null
 
   useEffect(() => {
     const action = afterPrompt.current
-    // While Send holds the notes, an answered Clear waits for them to be released.
+    // While Close holds the notes, an answered Clear waits for them to be released.
     if (action && !editor.hasUnadded && !editor.confirm && !editor.locked) {
       afterPrompt.current = null
       if (action === 'close') {
@@ -222,10 +222,7 @@ function ViewerBody({
       onKeyDown={(event) => {
         const typing =
           event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-        if (event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)) {
-          event.preventDefault()
-          void send()
-        } else if (
+        if (
           !typing &&
           event.key.toLowerCase() === 'z' &&
           (isMacPlatform() ? event.metaKey : event.ctrlKey)
@@ -394,29 +391,6 @@ function ViewerBody({
               }
             }}
             onEditorClosed={focusMedia}
-            sendSlot={
-              notes.length > 0 ? (
-                <SendButton
-                  canSend={canSend}
-                  busy={busy}
-                  reason={sendReason}
-                  count={notes.length}
-                  onSend={send}
-                  inSheet
-                />
-              ) : null
-            }
-          />
-        </div>
-      ) : null}
-      {notes.length > 0 && !(narrow && annotating && !panelHidden) ? (
-        <div className="absolute right-3 bottom-3 z-10 flex max-w-[min(28rem,calc(100%-1.5rem))] flex-col items-end gap-1.5">
-          <SendButton
-            canSend={canSend}
-            busy={busy}
-            reason={sendReason}
-            count={notes.length}
-            onSend={send}
           />
         </div>
       ) : null}

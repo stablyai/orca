@@ -1,15 +1,12 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
 import { nativeChatNotesImageName } from './native-chat-media-notes'
 import {
-  NATIVE_CHAT_NOTES_UNDO_MS,
-  resetNativeChatNotesNoticesForTests,
-  showNativeChatNotesNotice,
-  useNativeChatNotesNotice
-} from './native-chat-notes-notice'
-import { nativeChatAnnotateReason, nativeChatNotesBlockedReason } from './native-chat-notes-reasons'
+  nativeChatAnnotateReason,
+  nativeChatNotesCloseBlockedText
+} from './native-chat-notes-reasons'
 import { handleNativeChatMediaViewportKey } from './native-chat-media-viewport-keys'
 import {
   useNativeChatMediaViewerFocus,
@@ -17,13 +14,9 @@ import {
 } from './use-native-chat-media-viewer-focus'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 
-const SCOPE = 'agent-session:review'
-
 beforeEach(() => {
-  resetNativeChatNotesNoticesForTests()
   clearNativeChatComposerDraftsForTests()
 })
-afterEach(() => vi.useRealTimers())
 
 it('names a copy of a marked copy by generation, never -notes-notes', () => {
   expect(nativeChatNotesImageName('dashboard.png', undefined)).toBe('dashboard-notes.png')
@@ -32,27 +25,12 @@ it('names a copy of a marked copy by generation, never -notes-notes', () => {
   expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-1_50s-notes.png')
 })
 
-it('an Undo line lasts eight seconds, and an expired or replaced line undoes nothing', () => {
-  vi.useFakeTimers()
-  const undo = vi.fn()
-  showNativeChatNotesNotice(SCOPE, { text: '2 notes added to your message', undo })
-  const { result, rerender } = renderHook(() => useNativeChatNotesNotice(SCOPE))
-  const stale = result.current?.action?.onClick
-  expect(stale).toBeDefined()
-  vi.advanceTimersByTime(NATIVE_CHAT_NOTES_UNDO_MS)
-  rerender()
-  expect(result.current).toBeNull()
-  // A captured click from the expired line does nothing.
-  stale?.()
-  expect(undo).not.toHaveBeenCalled()
-})
-
 it('says why notes wait, by what the message box is doing', () => {
-  const reasons = (['unavailable', 'editing', 'goal', 'command'] as const).map((blocked) =>
-    nativeChatNotesBlockedReason(translate, blocked)
+  const reasons = (['unavailable', 'images', 'editing', 'goal', 'command'] as const).map(
+    (blocked) => nativeChatNotesCloseBlockedText(translate, blocked)
   )
-  expect(new Set(reasons).size).toBe(4)
-  expect(reasons[2]).toContain('goal')
+  expect(new Set(reasons).size).toBe(5)
+  expect(reasons[3]).toContain('Goals')
 })
 
 it('makes images over 33 megapixels view-only, with a reason', () => {
