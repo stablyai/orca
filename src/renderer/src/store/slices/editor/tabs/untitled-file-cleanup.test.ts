@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '../../../index'
+import * as layoutOwner from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import * as layoutCommands from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { LOCAL_LAYOUT_APPLY_ORIGIN } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { makeTabGroup, makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
@@ -58,83 +61,120 @@ describe('closing a file-backed untitled note', () => {
     )
   })
 
-  it('keeps interleaved editor, terminal and browser close history and original editor positions', () => {
-    const workspace = 'mixed-untitled-close'
-    const types = ['editor', 'terminal', 'browser', 'editor'] as const
-    const ids = ['note-a', 'terminal-t', 'browser-c', 'note-b']
-    const tabs = ids.map((id, i) =>
-      makeUnifiedTab({ id, worktreeId: workspace, groupId: 'group', contentType: types[i] })
-    )
-    const before = useAppStore.getState()
-    vi.stubGlobal('window', {})
-    try {
-      useAppStore.setState({
-        openFiles: [ids[0], ids[3]].map((id) => ({
-          ...note,
-          id,
-          filePath: `/repo/${id}`,
-          worktreeId: workspace
-        })),
-        unifiedTabsByWorktree: { [workspace]: tabs },
-        groupsByWorktree: {
-          [workspace]: [makeTabGroup({ id: 'group', worktreeId: workspace, tabOrder: ids })]
-        },
-        tabsByWorktree: {
-          [workspace]: [
-            {
-              id: ids[1],
-              worktreeId: workspace,
-              ptyId: null,
-              title: 'Terminal',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 0
-            }
-          ]
-        },
-        browserTabsByWorktree: {
-          [workspace]: [
-            {
-              id: ids[2],
-              worktreeId: workspace,
-              title: 'Browser',
-              url: 'about:blank',
-              loading: false,
-              loadError: null,
-              canGoBack: false,
-              canGoForward: false,
-              createdAt: 0,
-              faviconUrl: null
-            }
-          ]
-        }
-      })
-      useAppStore.getState().closeUnifiedTabs(ids)
-      const closed = useAppStore.getState()
-      expect(closed.recentlyClosedTabKindsByWorktree[workspace]).toEqual([
-        'editor',
-        'browser',
-        'terminal',
-        'editor'
-      ])
-      expect(closed.recentlyClosedEditorTabsByWorktree[workspace]).toMatchObject([
-        { reopenId: 'note-b', position: { groupIndex: 3 } },
-        { reopenId: 'note-a', position: { groupIndex: 0 } }
-      ])
-    } finally {
-      useAppStore.setState(
-        {
-          ...before,
-          remoteBrowserPageHandlesByPageId: useAppStore.getState().remoteBrowserPageHandlesByPageId
-        },
-        true
+  it.each(['window', 'main'])(
+    'keeps mixed history and original editor positions when %s closes the browser',
+    async (owner) => {
+      const workspace = 'mixed-untitled-close'
+      const types = ['editor', 'terminal', 'browser', 'editor'] as const
+      const ids = ['note-a', 'terminal-t', 'browser-c', 'note-b']
+      const tabs = ids.map((id, i) =>
+        makeUnifiedTab({ id, worktreeId: workspace, groupId: 'group', contentType: types[i] })
       )
-      vi.unstubAllGlobals()
+      const before = useAppStore.getState()
+      let applyBrowserFrame: (() => void) | undefined
+      vi.stubGlobal('window', {})
+      try {
+        useAppStore.setState({
+          openFiles: [ids[0], ids[3]].map((id) => ({
+            ...note,
+            id,
+            filePath: `/repo/${id}`,
+            worktreeId: workspace
+          })),
+          unifiedTabsByWorktree: { [workspace]: tabs },
+          groupsByWorktree: {
+            [workspace]: [makeTabGroup({ id: 'group', worktreeId: workspace, tabOrder: ids })]
+          },
+          tabsByWorktree: {
+            [workspace]: [
+              {
+                id: ids[1],
+                worktreeId: workspace,
+                ptyId: null,
+                title: 'Terminal',
+                customTitle: null,
+                color: null,
+                sortOrder: 0,
+                createdAt: 0
+              }
+            ]
+          },
+          browserTabsByWorktree: {
+            [workspace]: [
+              {
+                id: ids[2],
+                worktreeId: workspace,
+                title: 'Browser',
+                url: 'about:blank',
+                loading: false,
+                loadError: null,
+                canGoBack: false,
+                canGoForward: false,
+                createdAt: 0,
+                faviconUrl: null
+              }
+            ]
+          }
+        })
+        if (owner === 'main') {
+          vi.spyOn(layoutOwner, 'ORCA_LAYOUT_OWNER_IS_MAIN', 'get').mockReturnValue(true)
+          vi.spyOn(layoutCommands, 'sendLayoutApply').mockImplementation(
+            (_state, _workspace, command, handlers) => {
+              if (command.type !== 'closeTabs' || command.tabIds[0] !== ids[2]) {
+                return false
+              }
+              applyBrowserFrame = () => {
+                useAppStore.setState((state) => ({
+                  unifiedTabsByWorktree: {
+                    [workspace]: state.unifiedTabsByWorktree[workspace].filter(
+                      (tab) => tab.id !== ids[2]
+                    )
+                  },
+                  browserTabsByWorktree: { [workspace]: [] }
+                }))
+                handlers.apply({ closed: [ids[2]] }, LOCAL_LAYOUT_APPLY_ORIGIN)
+              }
+              return true
+            }
+          )
+        }
+        useAppStore.getState().closeUnifiedTabs(ids)
+        if (owner === 'main') {
+          expect(useAppStore.getState().recentlyClosedTabKindsByWorktree[workspace]).toEqual([
+            'terminal',
+            'editor'
+          ])
+          expect(applyBrowserFrame).toBeDefined()
+          applyBrowserFrame?.()
+          await Promise.resolve()
+        }
+        const closed = useAppStore.getState()
+        expect(closed.recentlyClosedTabKindsByWorktree[workspace]).toEqual([
+          'editor',
+          'browser',
+          'terminal',
+          'editor'
+        ])
+        expect(closed.recentlyClosedEditorTabsByWorktree[workspace]).toMatchObject([
+          { reopenId: 'note-b', position: { groupIndex: 3 } },
+          { reopenId: 'note-a', position: { groupIndex: 0 } }
+        ])
+      } finally {
+        useAppStore.setState(
+          {
+            ...before,
+            remoteBrowserPageHandlesByPageId:
+              useAppStore.getState().remoteBrowserPageHandlesByPageId
+          },
+          true
+        )
+        vi.restoreAllMocks()
+        vi.unstubAllGlobals()
+      }
     }
-  })
+  )
 
-  it('waits for an owner refusal before advancing and leaves the rejected editor out of history', () => {
+  it('waits for an owner refusal before advancing and leaves the rejected editor out of history', async () => {
     const store = storeWithNote()
     const { closeUnifiedTab } = store.getState()
     let refuse: (() => void) | undefined
@@ -158,6 +198,7 @@ describe('closing a file-backed untitled note', () => {
     expect(passed).toBe(false)
     expect(refuse).toBeDefined()
     refuse?.()
+    await Promise.resolve()
     expect(passed).toBe(true)
     expect(store.getState().openFiles).toEqual([note])
     expect(store.getState().recentlyClosedEditorTabsByWorktree).toEqual({})

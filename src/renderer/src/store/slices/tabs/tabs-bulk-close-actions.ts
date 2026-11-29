@@ -17,9 +17,12 @@ function waitForCloseAnswers(ids: readonly string[], resume: () => void): boolea
     return false
   }
   afterPendingTabs(pending, () => {
-    if (!waitForCloseAnswers(ids, resume)) {
-      resume()
-    }
+    // Main signals the pending tab before its close handler records browser history and selection.
+    queueMicrotask(() => {
+      if (!waitForCloseAnswers(ids, resume)) {
+        resume()
+      }
+    })
   })
   return true
 }
