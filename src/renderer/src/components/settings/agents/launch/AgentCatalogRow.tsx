@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ExternalLink, MoreHorizontal } from 'lucide-react'
+import { ExternalLink, MoreHorizontal, Terminal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
@@ -57,8 +57,8 @@ export type AgentCatalogRowProps = {
   cmdOverride: string | undefined
   argsOverride: string
   envOverride: Record<string, string>
-  /** True saves this agent as the default; false goes back to Auto. */
-  onSetDefault: (isDefault: boolean) => void
+  /** Select an agent, a blank terminal, or Auto for new tabs. */
+  onSetDefault: (agent: TuiAgent | 'blank' | null) => void
   onSetEnabled: (enabled: boolean) => void
   onSaveOverride: (value: string) => void | Promise<void>
   onSaveArgs: (value: string) => void | Promise<void>
@@ -260,9 +260,14 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuItem onSelect={() => onSetDefault('blank')}>
+                <Terminal className="size-3.5" />
+                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!isSavedDefault && !(isDetected && isEnabled)}
-                onSelect={() => onSetDefault(!isSavedDefault)}
+                onSelect={() => onSetDefault(isSavedDefault ? null : agentId)}
               >
                 {isSavedDefault
                   ? t('settings.agents.clearDefault', 'Clear default agent')

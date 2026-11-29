@@ -283,7 +283,7 @@ export function AgentLaunchSettingsCatalog({
             />
           )
         : undefined,
-    onSetDefault: (isDefault) => save({ type: 'default', agent: isDefault ? agent.id : null }),
+    onSetDefault: (defaultAgent) => save({ type: 'default', agent: defaultAgent }),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
     onSaveOverride: async (value) => {
       const changed = value !== (settings.agentCmdOverrides[agent.id] ?? '')
