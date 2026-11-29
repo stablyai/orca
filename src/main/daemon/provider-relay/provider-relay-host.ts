@@ -69,9 +69,9 @@ export class ProviderRelayHost {
     }
   }
 
-  /** The front's calls and kept grants are daemon work too; ask last, once otherwise idle. */
-  frontBusy(): boolean {
-    return this.toolRelayFront?.busy() === true
+  /** No live agent, and no call or kept grant at the front; asked last, once otherwise idle. */
+  idle(): boolean {
+    return this.liveCount === 0 && this.toolRelayFront?.busy() !== true
   }
 
   get daemonInstance(): string | null {
