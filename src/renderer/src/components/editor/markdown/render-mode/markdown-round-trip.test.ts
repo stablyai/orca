@@ -106,6 +106,13 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n[guide](./first.md):./broken(')
   })
 
+  it('preserves raw HTML after an escaped label and retains real angle destinations', () => {
+    const source = ['\\[x](<span>)', '[x](<./a b.md>)', '[code `]`](<span>)'].join('\n\n')
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe(['\\[x\\](<span>)', '[x](<./a b.md>)', '[code `]`](span)'].join('\n\n'))
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it.each([
     [
       'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',

@@ -9,6 +9,7 @@ import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-s
 import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+const BLANK_LINE = /\n[ \t\r]*\n/y
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -42,12 +43,12 @@ function matchBlockHtml(content: string, start: number): string | null {
   return isLineOnlyHtml(line) ? line : null
 }
 
-function markdownDestinationMarker(content: string, start: number): string | undefined {
+function markdownDestinationMarker(content: string, start: number): number {
   let marker = start - 1
   while (content[marker] === ' ' || content[marker] === '\t') {
     marker -= 1
   }
-  return content[marker - 1] === ']' ? content[marker] : undefined
+  return content[marker - 1] === ']' && !isEscaped(content, marker - 1) ? marker : -1
 }
 
 export function encodeRawMarkdownHtmlForRichEditor(
@@ -62,10 +63,25 @@ export function encodeRawMarkdownHtmlForRichEditor(
   let referenceDestinations: Set<string> | undefined
   const isAngleDestination = (raw: string, start: number): boolean => {
     const marker = markdownDestinationMarker(normalizedContent, start)
-    if (marker === '(') {
-      return /^[ \t]*(?:[()"']|\r?\n)/.test(normalizedContent.slice(start + raw.length))
+    if (normalizedContent[marker] === '(') {
+      const { tokenizer } = new codec.marked.Lexer().options
+      for (let label = marker - 2; label >= 0; label -= 1) {
+        if (normalizedContent[label] === '\n') {
+          BLANK_LINE.lastIndex = label
+          if (BLANK_LINE.test(normalizedContent)) {
+            break
+          }
+        }
+        if (normalizedContent[label] === '[' && !isEscaped(normalizedContent, label)) {
+          const token = tokenizer?.link(normalizedContent.slice(label))
+          if (token && label + token.raw.length >= start + raw.length) {
+            return true
+          }
+        }
+      }
+      return false
     }
-    if (marker === ':') {
+    if (normalizedContent[marker] === ':') {
       referenceDestinations ??= new Set(
         Object.values(codec.marked.lexer(content).links).map(({ href }) => href)
       )
