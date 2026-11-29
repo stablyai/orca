@@ -33,6 +33,21 @@ on:
         required: false
         type: string
         default: ''
+      build_orcad:
+        description: Also build out/orcad so specs can run the Node server
+        required: false
+        type: boolean
+        default: false
+      old_release:
+        description: Released version (no leading v) whose Linux .deb the specs run as an old client
+        required: false
+        type: string
+        default: ''
+      old_release_sha512:
+        description: Base64 SHA-512 of that release's amd64 .deb
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       ref:
@@ -66,7 +81,7 @@ jobs:
   build:
     name: build e2e app
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.build_orcad && 25 || 15 }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
 
@@ -146,6 +161,15 @@ jobs:
         run: pnpm run build:web-from-renderer
 
       - wait: e2e-cli
+
+      # After the Electron build: it clears out/, and the CLI shares out/main. Specs serve no phone page, so a placeholder fills it.
+      - name: Build orcad
+        if: inputs.build_orcad
+        run: |
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm run build:orcad
+          # Artifacts drop file modes; the test job restores these (orcad's Node and helpers).
+          find out/orcad out/runtimes -type f -perm -u+x > out/orcad-executables.txt
 
       - name: Check shared native runtime action
         id: native-runtime-action
@@ -262,6 +286,18 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+
+      - name: Restore orcad executable modes
+        if: inputs.build_orcad
+        run: xargs -r chmod +x < out/orcad-executables.txt
+
+      - name: Download old release
+        if: inputs.old_release != ''
+        uses: ./.github/actions/download-pinned-orca-release
+        with:
+          version: ${{ inputs.old_release }}
+          sha512: ${{ inputs.old_release_sha512 }}
+          github-token: ${{ github.token }}
 
       - name: Run changed E2E specs
         env:
