@@ -22756,7 +22756,7 @@
         "clearFailedWorkers": "清除失敗的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}，{{commands}}",
-        "elsewhereChip_other": "其他聊天中 {{count}} 個在執行",
+        "elsewhereChip_other": "其他聊天中 {{count}} 個工作者在執行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
         "elsewhereMoreSpoken_other": "其他聊天中還有 {{count}} 個正在執行",
         "elsewhereRow_other": "{{chat}}，{{count}} 個執行中，開啟聊天",
