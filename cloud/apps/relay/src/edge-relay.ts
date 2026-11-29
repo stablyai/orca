@@ -54,11 +54,11 @@ export const EDGE_DISPLACED_CHECK_WINDOW_MS = 5 * 60_000
 // window), so it can never become a burst on the pool. An ask over the budget is answered as today
 // and is checked at a later re-ask; a stuck desktop re-asks within seconds.
 export const EDGE_DISPLACED_CHECKS_PER_SECOND = 10
-// Another account that asked this recently may be live on the same machine too: a running desktop
-// re-asks at least hourly (its region refresh), so within this window taking the object back would
-// only have it take it back at its next ask, each wiping the other's devices. Answer as today; an
-// account that really switched away stops asking, and the switch back is repaired once it is idle.
-export const EDGE_DISPLACER_LIVE_MS = 75 * 60_000
+// Another account that asked this recently: the machine has only just switched (relayHostId derives
+// from the install's keypair and the desktop holds a single-instance lock, so two accounts are not
+// live on one host id at once). Waiting this long avoids reclaiming in the instant of a switch, and
+// any rare overlap can at worst swap the object once per this window. Answer as today meanwhile.
+export const EDGE_DISPLACER_LIVE_MS = 2 * 60_000
 
 export type EdgeRelayConfig = {
   cellUrl: string

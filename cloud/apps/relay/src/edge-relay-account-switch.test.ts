@@ -410,12 +410,6 @@ describe('edge account switch guards', () => {
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
     expect(relay.pushes).toEqual([])
     expect(relay.assignment?.userId).toBe(SECOND.userId)
-    // An hour later the first account is still refused while the second may be live.
-    advance(60 * 60_000)
-    await edge.moveToEdge(FIRST, 0, 'us-central1')
-    advance(5_000)
-    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
-    expect(relay.pushes).toEqual([])
     advance(EDGE_DISPLACER_LIVE_MS)
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
