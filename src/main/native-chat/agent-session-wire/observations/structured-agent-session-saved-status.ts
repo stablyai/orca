@@ -45,6 +45,7 @@ export function savedStructuredAgentSessionStatus(
     agent: record.provider,
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
+    ...(turn?.promptOrigin ? { latestPromptOrigin: turn.promptOrigin } : {}),
     runtimePermission: null,
     ...(turn?.reply ? { lastAssistantMessage: turn.reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
@@ -94,6 +95,7 @@ export class StructuredAgentSessionSavedStatus {
             at,
             ...(outcome ? { outcome } : {}),
             prompt: summary.latestPrompt.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS),
+            ...(summary.latestPromptOrigin ? { promptOrigin: summary.latestPromptOrigin } : {}),
             ...(summary.lastAssistantMessage
               ? { reply: summary.lastAssistantMessage.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS) }
               : {})

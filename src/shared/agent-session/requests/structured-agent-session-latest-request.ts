@@ -203,6 +203,15 @@ export function latestStructuredAgentSessionPrompt(
     : (tookOverPrompt(body) ?? messageProse(connectorMessageShownBlocks(body)))
 }
 
+/** Whether the latest root user prompt is Orca's kickoff to a new bot, which status shows by its
+ *  label: a person can type the label too, so only this says the prompt was the kickoff. */
+export function latestStructuredAgentSessionPromptIsBotKickoff(
+  items: readonly AgentJournalRenderItem[]
+): boolean {
+  const body = latestStructuredAgentSessionUserItem(items)?.body
+  return body?.kind === 'message' && body.origin === 'bot-created'
+}
+
 export function latestStructuredAgentSessionUserItem(
   items: readonly AgentJournalRenderItem[]
 ): AgentJournalRenderItem | null {

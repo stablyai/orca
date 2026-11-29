@@ -9,9 +9,3 @@ export const BOT_CREATED_STATUS_LABEL = 'Getting set up'
 export function isBotCreatedKickoff(prompt: string): boolean {
   return prompt.trim().startsWith(BOT_CREATED_KICKOFF)
 }
-
-/** A chat's last ask as status shows it: the kickoff's label, or the kickoff itself from a record
- *  written before the label. */
-export function isBotCreatedKickoffPreview(prompt: string): boolean {
-  return prompt.trim() === BOT_CREATED_STATUS_LABEL || isBotCreatedKickoff(prompt)
-}

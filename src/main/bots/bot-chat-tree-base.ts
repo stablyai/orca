@@ -175,7 +175,10 @@ function botChatBaseChatOfRow(
   }
   const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
   const origin = row.home ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
-  const preview = botChatRowPreview(row)
+  const preview = botChatRowPreview({
+    ...row,
+    lastAskedKickoff: record.lastTurn?.promptOrigin === 'bot-created'
+  })
   return {
     chatId: row.id,
     home: row.home,

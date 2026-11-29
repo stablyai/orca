@@ -2,6 +2,7 @@ import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionAssistantMessage,
   latestStructuredAgentSessionPrompt,
+  latestStructuredAgentSessionPromptIsBotKickoff,
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
 } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
@@ -26,6 +27,7 @@ import { compareJournalStatusPositions, type JournalStatusItem } from './journal
 export type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
+  latestPromptOrigin?: 'bot-created'
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
@@ -139,6 +141,9 @@ export function readJournalSqlRequestStatus(
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
+    ...(prompt && latestStructuredAgentSessionPromptIsBotKickoff([prompt])
+      ? { latestPromptOrigin: 'bot-created' as const }
+      : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(quietAnswer ? { quietAnswer: true as const } : {})
