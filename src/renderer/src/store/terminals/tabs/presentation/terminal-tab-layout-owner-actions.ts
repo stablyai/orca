@@ -6,7 +6,7 @@ import {
   sendRenamableTabChangeToLayoutOwner,
   type TabChange
 } from './tab-change-through-layout-owner'
-import { drawTabColorInStore, drawTabCustomTitleInStore } from './terminal-tab-appearance'
+import { drawTabAppearanceInStore } from './terminal-tab-appearance'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
@@ -72,7 +72,11 @@ export function routeTerminalTabChangesThroughLayoutOwner(
           (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title }),
           () => actions.setTabCustomTitle(tabId, title, opts),
           opts?.recordInteraction === false ? undefined : recordTabsInteraction,
-          () => drawTabCustomTitleInStore(set, tabId, title)
+          () =>
+            drawTabAppearanceInStore(set, tabId, {
+              terminal: { customTitle: title },
+              unified: { customLabel: title }
+            })
         )
       // A chat's name lives on its host, not in the layout; only a host too old to save it keeps
       // the name on the tab.
@@ -94,7 +98,11 @@ export function routeTerminalTabChangesThroughLayoutOwner(
         (id) => ({ type: 'setTabProps', tabId: id, color }),
         () => actions.setTabColor(tabId, color, opts),
         opts?.recordInteraction === false ? undefined : recordTabsInteraction,
-        () => drawTabColorInStore(set, tabId, color)
+        () =>
+          drawTabAppearanceInStore(set, tabId, {
+            terminal: { color },
+            unified: { color }
+          })
       ),
     setAiVaultTabTitle: (tabId, title) => {
       const current = terminalTab(get(), tabId)?.aiVaultTitle ?? null
