@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ListGroup } from '../../components/list/ListGroup'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { hostUpdateRefusal } from '../../host-update-notice/host-update-refusals'
 import { ActivityIndicator, Animated, Easing, ScrollView, Text, View } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -170,6 +173,16 @@ export function MobileSourceControlContent({
             failure={commitFailureRecovery}
             action={commitFailureRecoveryAction}
           />
+        ) : hostUpdateRefusal(actionError) === 'stage-all' ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'sourceControl.content.stageAllNeedsNewerOrca',
+                'Staging all changes needs a newer version. Nothing was staged.'
+              )}
+            />
+          </ListGroup>
         ) : actionError ? (
           // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>

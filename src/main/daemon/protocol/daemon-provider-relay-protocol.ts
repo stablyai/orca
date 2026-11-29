@@ -1,4 +1,5 @@
-// Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
+// Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
+// downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 
 export type ProviderRelayCapability = 'providerRelay' | 'providerRelayKeep' | 'providerRelayAcks'
@@ -288,6 +289,18 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set()
+
+export function providerRelayRequirementsMet(info: Pick<ProviderRelayInfo, 'requires'>): boolean {
+  return (info.requires ?? []).every((entry) => SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry))
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */

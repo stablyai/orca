@@ -1,27 +1,28 @@
-import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
-import { sessionWorkerState } from './session-worker-state'
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
-  ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX,
   ORCHESTRATION_SESSION_WORKERS_LIMIT,
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker,
-  type OrchestrationSessionWorkerActivity,
   type OrchestrationSessionWorkersResult
 } from '../../../../../../shared/orchestration-session-workers'
-import { workerTaskTitle } from '../../../../orchestration/workers/identity/worker-identity'
 import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
-import type { SessionPartyReader } from '../../../../orchestration/addressing/session-party-reader'
-import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
+import {
+  batchReadDispatchWorkerRows,
+  type BatchedDispatchWorkerRows
+} from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
+import {
+  readSessionParties,
+  type SessionPartyReader
+} from '../../../../orchestration/addressing/session-party-reader'
+import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { resolveStructuredWorkerForDispatch } from '../structured-workers/orchestration-structured-worker-lifecycle'
 import {
   ensureSessionWorkerRecords,
   inspectSessionWorker
@@ -34,15 +35,20 @@ import {
   applyFederatedFleetObservations,
   type FederatedFleetRuntime
 } from '../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
-import { structuredWorkerSession } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { structuredAgentSessionStatusPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/agent-status/live-agent-status-rows'
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,
   type TerminalPresenceReads
 } from './session-worker-terminal-presence'
-import type { AgentStatusIpcPayload } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  hasPendingQuestion,
+  projectSessionWorker,
+  sessionWorkerActivity,
+  workerResultSummary
+} from './session-worker-projection'
+
+export { hasPendingQuestion, sessionWorkerActivity, workerResultSummary }
 
 export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
   defineOrchestrationMethod({
@@ -69,7 +75,10 @@ export type SessionWorkersRuntime = Pick<
 
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
  *  `stopped`, as one that exited without reporting does. Its Dispatch stays open, so a coordinator's read leaves this off. */
-export type DispatchWorkersReadOptions = { lostTerminalsEnded?: boolean }
+export type DispatchWorkersReadOptions = {
+  lostTerminalsEnded?: boolean
+  prefetched?: BatchedDispatchWorkerRows
+}
 
 /** The workers a chat started, newest first, as its execution host sees them; with `connectorOnly`,
  *  only those a turn its connector conversation woke started. */
@@ -102,22 +111,47 @@ export async function readDispatchWorkers(
     return []
   }
   const now = Date.now()
+  const rowIds = rows.map((row) => row.dispatchId)
+  const chatSessionIds = rows.flatMap((row) => chatAssigneeSessionId(row.agentTerminalHandle) ?? [])
+  const parties = chatSessionIds.length > 0 ? readSessionParties(db, chatSessionIds) : undefined
   const { fleet, chatStatusRows } = await projectDispatchFleet(
     runtime,
     rows,
-    db.getWorkerAttentionFactsForDispatches(
-      rows.map((row) => row.dispatchId),
-      now
-    ),
-    now
+    db.getWorkerAttentionFactsForDispatches(rowIds, now),
+    now,
+    {
+      ...(options.prefetched
+        ? { federatedRows: [...options.prefetched.federatedDispatches.values()] }
+        : {}),
+      ...(parties ? { parties } : {})
+    }
   )
+  // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
+  // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
+  const batch = options.prefetched ?? batchReadDispatchWorkerRows(db, rowIds)
+  const uncachedHandles = rows.flatMap((row) => {
+    const h =
+      batch.workerDispatches.get(row.dispatchId)?.agent_terminal_handle ??
+      batch.dispatches.get(row.dispatchId)?.assignee_handle
+    return h &&
+      isStructuredWorkerHandle(h) &&
+      !structuredWorkerIdentities.get(h) &&
+      !batch.resourcesByHandle.has(h)
+      ? [h]
+      : []
+  })
+  const resourcesByHandle =
+    uncachedHandles.length > 0
+      ? batchReadDispatchWorkerRows(db, [], { structuredHandlesToFetch: uncachedHandles })
+          .resourcesByHandle
+      : batch.resourcesByHandle
   const reads: { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[] = []
   for (const worker of fleet.workers) {
     const durable = fleet.durable.get(worker.dispatchId)
     if (durable) {
       const observed = await withStructuredLiveness(runtime, db, worker, durable)
       reads.push({
-        read: sessionWorker(db, observed, durable, chatStatusRows),
+        read: projectSessionWorker(batch, resourcesByHandle, observed, durable, chatStatusRows),
         candidate: { worker: observed, durable }
       })
     }
@@ -185,13 +219,6 @@ export function readDispatchFleetEvidence(runtime: SessionWorkersRuntime): Dispa
   }
 }
 
-/** The worker asked its coordinator, or awaits its decision. */
-export function hasPendingQuestion(worker: OrchestrationFleetWorker): boolean {
-  return worker.attention.categories.some(
-    (category) => category === 'input' || category === 'approval'
-  )
-}
-
 function isOpenDispatch(status: string): boolean {
   return status === 'pending' || status === 'dispatched'
 }
@@ -218,104 +245,4 @@ export async function withStructuredLiveness(
     return { ...worker, liveness: { verdict: 'exited', source: 'execution_host' } }
   }
   return worker
-}
-
-/** The agent the start asked for; a failed or restored start never published a provider. */
-function requestedAgent(db: OrchestrationDb, dispatchId: string): string | null {
-  const options = db.getWorkerDispatch(dispatchId)?.start_options
-  try {
-    const parsed: unknown = options ? JSON.parse(options) : null
-    return typeof parsed === 'object' &&
-      parsed !== null &&
-      'agent' in parsed &&
-      typeof parsed.agent === 'string'
-      ? parsed.agent
-      : null
-  } catch {
-    return null
-  }
-}
-
-function sessionWorker(
-  db: OrchestrationDb,
-  worker: OrchestrationFleetWorker,
-  durable: FleetDurableWorker,
-  chatStatusRows: ReadonlyMap<string, AgentStatusIpcPayload>
-): OrchestrationSessionWorker {
-  const dispatch = db.getDispatchContextById(worker.dispatchId)
-  const task = db.getTask(worker.taskId, worker.runId)
-  const structured = resolveStructuredWorkerForDispatch(db, worker.dispatchId)
-  const running = structured ? structuredWorkerSession(structured) : null
-  const provider = running?.kind === 'here' ? running.record.provider : structured?.agent
-  const state = sessionWorkerState(worker, durable)
-  const settledAt =
-    state === 'working' || state === 'unverifiable'
-      ? null
-      : (epochMs(dispatch?.completed_at ?? null) ?? null)
-  const chatSessionId = structured?.sessionId ?? chatAssigneeSessionId(durable.agentTerminalHandle)
-  return {
-    dispatchId: worker.dispatchId,
-    taskId: worker.taskId,
-    runId: worker.runId,
-    title: workerTaskTitle(task) ?? worker.taskId,
-    agent: worker.provider?.id ?? provider ?? requestedAgent(db, worker.dispatchId),
-    state,
-    activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
-    ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows),
-    pendingQuestion: hasPendingQuestion(worker),
-    liveness: worker.liveness.verdict,
-    host: worker.host.kind,
-    ...(worker.host.kind === 'remote' ? { hostEnvironmentId: worker.host.id } : {}),
-    worktreeId: durable.worktreeId ?? structured?.worktreeId ?? null,
-    address: durable.agentTerminalHandle ?? null,
-    paneKey: structured ? null : durable.paneKey,
-    chatSessionId,
-    summary: task?.result ? workerResultSummary(task.result) : null,
-    ...(dispatch?.progress_note
-      ? {
-          progressNote: dispatch.progress_note,
-          progressUpdatedAt: epochMs(dispatch.progress_updated_at)
-        }
-      : {}),
-    startedAt: epochMs(dispatch?.dispatched_at ?? dispatch?.created_at ?? null) ?? Date.now(),
-    settledAt
-  }
-}
-
-/** A terminal worker's state comes with its fleet evidence; a chat worker binds no terminal, so its chat's row speaks. */
-export function sessionWorkerActivity(
-  worker: Pick<OrchestrationFleetWorker, 'stage' | 'liveness'>,
-  chatSessionId: string | null,
-  chatStatusRows: ReadonlyMap<string, Pick<AgentStatusIpcPayload, 'state'>>
-): OrchestrationSessionWorkerActivity {
-  if (worker.liveness.verdict !== 'live') {
-    return 'unknown'
-  }
-  if (worker.stage.activity !== 'unknown' || !chatSessionId) {
-    return worker.stage.activity
-  }
-  return chatStatusRows.get(structuredAgentSessionStatusPaneKey(chatSessionId))?.state ?? 'unknown'
-}
-
-/** A worker report is stored as JSON; its body (else its short subject) is the readable result. */
-export function workerResultSummary(result: string): string | null {
-  let text = result
-  try {
-    const parsed: unknown = JSON.parse(result)
-    if (parsed && typeof parsed === 'object') {
-      const subject = 'subject' in parsed ? parsed.subject : null
-      const body = 'body' in parsed ? parsed.body : null
-      text =
-        typeof body === 'string' && body.trim() ? body : typeof subject === 'string' ? subject : ''
-    }
-  } catch {
-    // A plain-text result is its own summary.
-  }
-  const clipped = text.trim().slice(0, ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
-  return clipped || null
-}
-
-function epochMs(timestamp: string | null): number | null {
-  const parsed = timestamp ? Date.parse(exposeUtcTimestamp(timestamp) ?? timestamp) : Number.NaN
-  return Number.isFinite(parsed) ? parsed : null
 }
