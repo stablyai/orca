@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -11,6 +11,15 @@ import { botItemEventId } from '../../../../shared/bots/bot-items'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemsStore } from '../../../bots/bot-items-store'
+import { botItemsStoreFile } from '../../../bots/bot-items-input'
+import { BotItemsHost, type BotItemsHostDeps } from '../../../bots/bot-items-runtime'
+import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+import { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
+import {
+  closeBotsDbStores,
+  handleBotsDbRequest
+} from '../../../bots/db-worker/bots-db-worker-entry'
+import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
@@ -25,6 +34,13 @@ import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
+import { withdrawItemAsk } from './bots-items-withdraw-ask'
+
+// The production drain's store lives in the profile directory: the rig's own temp directory.
+const profile = vi.hoisted(() => ({ directory: '' }))
+vi.mock('../../../orca-profiles/profile-storage-paths', () => ({
+  getProfileUserDataPath: () => profile.directory
+}))
 
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const SIBLING = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
@@ -44,8 +60,12 @@ const OTHER_BOT_ACTOR = { kind: 'bot', botId: OTHER_BOT_ID, chatId: OTHER_BOT_CH
 const OWNER_ACTOR = { kind: 'owner' } as const
 
 let cleanup: (() => Promise<void>) | null = null
+const workers: (() => void)[] = []
 
 afterEach(async () => {
+  for (const dispose of workers.splice(0)) {
+    dispose()
+  }
   const fn = cleanup
   cleanup = null
   setStructuredAgentSessionHost(null)
@@ -101,6 +121,8 @@ async function createRig() {
     )
 
   let rotateContextOnNextEpochRead = false
+  // Chats whose tab a person closed: their record stays, and they take no mail.
+  const closedTabs = new Set<string>()
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -152,7 +174,7 @@ async function createRig() {
         getConversation: (id: string) => records.get(id)?.view ?? null,
         listConversations: () => [...records.values()].map((entry) => entry.view),
         replacedRuntime: () => null,
-        isSessionTabRetired: () => false
+        isSessionTabRetired: (id: string) => closedTabs.has(id)
       }
     } as unknown as StructuredAgentSessionHostDeps
 
@@ -262,6 +284,10 @@ async function createRig() {
   }
 
   return {
+    dir,
+    closeTab: (sessionId: string) => {
+      closedTabs.add(sessionId)
+    },
     get items() {
       return items
     },
@@ -542,63 +568,188 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
   })
 })
 
-describe('sendBotItemMail for a withdrawn question', () => {
-  it("wakes the item's own chat, and nothing when its mail lands in the chat that withdrew it", async () => {
-    const rig = await createRig()
-    const askOn = (chatId: string, by: typeof THREAD_ACTOR | typeof GONE_ACTOR) => {
-      const { uid } = rig.items.add(
-        {
-          ownerBotId: BOT_ID,
-          chatId,
-          source: { kind: 'thread', title: 'Support Thread' },
-          title: 'Review PR #51618',
-          status: 'working',
-          links: []
-        },
-        by
-      )
-      rig.items.set(
-        uid,
-        {
-          status: 'needs_you',
-          comment: 'agy printed "Please sign in", so the review is held.',
-          ask: { questions: [{ prompt: 'Can you sign in to Antigravity?', options: [] }] }
-        },
-        by
-      )
-      return uid
+type Rig = Awaited<ReturnType<typeof createRig>>
+
+/** The production drain: the items host's owed-mail pass, on the rig's profile through the bots DB
+ *  worker's real client and handler. `beforeRoute` runs once each owed record has committed, as
+ *  its mail starts routing. */
+function drainOn(rig: Rig, beforeRoute: () => void = () => {}) {
+  profile.directory = rig.dir
+  const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
+  workers.push(() => {
+    client.dispose()
+    closeBotsDbStores()
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owed-mail pass reads only the store, the bots and sendMail.
+  const host = new BotItemsHost({
+    workRuntime: { getOrchestrationDb: () => rig.mail },
+    db: client,
+    bots: () => rig.runtime.bots.list(),
+    githubCache: () => ({ pr: {}, issue: {} }),
+    automations: () => [],
+    chatTitle: () => null,
+    chatExists: () => true,
+    chatRoot: (id: string) => id,
+    threadChats: () => [],
+    automationRunChats: () => [],
+    notify: () => {},
+    sendMail: async (mail: BotItemMail) => {
+      beforeRoute()
+      return sendBotItemMail(rig.runtime, mail)
     }
-    const withdrawFromHome = (uid: string) =>
-      rig.items.withdrawAsk(
-        uid,
-        rig.items.get(uid)!.questionEvent!,
-        'Antigravity is signed in again.',
-        HOME_ACTOR
-      )
+  } as unknown as BotItemsHostDeps)
+  return { host, store: host.store(false) }
+}
+
+const REASON = 'Antigravity is signed in again.'
+
+/** An item made in `chatId`, whose chat asks its owner to sign in. */
+async function askIn(
+  store: BotItemsRemote,
+  by: typeof THREAD_ACTOR | typeof GONE_ACTOR | typeof HOME_ACTOR
+): Promise<string> {
+  const { uid } = await store.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: by.chatId,
+      source: { kind: 'thread', title: 'Support Thread' },
+      title: 'Review PR #51618',
+      status: 'working',
+      links: []
+    },
+    by
+  )
+  await store.set(
+    uid,
+    {
+      status: 'needs_you',
+      comment: 'agy printed "Please sign in", so the review is held.',
+      ask: { questions: [{ prompt: 'Can you sign in to Antigravity?', options: [] }] }
+    },
+    by
+  )
+  return uid
+}
+
+/** Withdraws the item's open question as the RPC does, from `by`'s chat. */
+async function withdraw(
+  rig: Rig,
+  store: BotItemsRemote,
+  uid: string,
+  by: typeof HOME_ACTOR | typeof THREAD_ACTOR
+): Promise<void> {
+  const item = (await store.get(uid))!
+  const bot = rig.runtime.bots.list().find((entry) => entry.id === BOT_ID)!
+  await withdrawItemAsk(rig.runtime, store, item, item.questionEvent!, REASON, {
+    bot,
+    actor: by
+  })
+}
+
+/** The mail database's item mail and the items store's owed mail, read back from disk. */
+async function persisted(rig: Rig, id: number) {
+  for (const dispose of workers.splice(0)) {
+    dispose()
+  }
+  const items = BotItemsStore.open(botItemsStoreFile(rig.dir))
+  try {
+    return {
+      owed: items.owedMail(0).mails.length,
+      mail: rig.mail.getMessageById(botItemMailId(id)) ?? null
+    }
+  } finally {
+    items.dispose()
+  }
+}
+
+describe('sendBotItemMail for a withdrawn question', () => {
+  it("wakes the item's own chat, and nothing when its chat was gone when it was withdrawn", async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig)
 
     // Its chat is alive: the thread chat wakes to pick the held work back up.
-    const live = askOn(THREAD, THREAD_ACTOR)
-    withdrawFromHome(live)
-    const [toThread] = rig.items.owedMail(0).mails
-    expect(await sendBotItemMail(rig.runtime, toThread!)).toBe(true)
-    rig.items.markMailSent(toThread!.changes.map(({ event }) => event.id))
+    const live = await askIn(store, THREAD_ACTOR)
+    await withdraw(rig, store, live, HOME_ACTOR)
+    const [toThread] = (await store.owedMail(0)).mails
+    await host.sendOwedMail()
     expect(rig.mail.getMessageById(botItemMailId(toThread!.id))?.to_handle).toBe(
       `orca_session_id:${THREAD}`
     )
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
 
-    // Its chat is gone, so its mail falls back to Home Chat, the chat that withdrew it: no wake,
-    // replayed after a restart as on the first send.
-    const orphan = askOn(GONE, GONE_ACTOR)
-    withdrawFromHome(orphan)
-    const [toHome] = rig.items.owedMail(0).mails
+    // Its chat was already gone when Home Chat withdrew it, so its mail falls back to Home Chat,
+    // the chat that withdrew it: no wake, on the first send and on a replay.
+    const orphan = await askIn(store, GONE_ACTOR)
+    await withdraw(rig, store, orphan, HOME_ACTOR)
+    const [toHome] = (await store.owedMail(0)).mails
     expect(await sendBotItemMail(rig.runtime, toHome!)).toBe(true)
-    expect(rig.mail.getMessageById(botItemMailId(toHome!.id))).toBeUndefined()
-    await rig.restart()
-    const [replayed] = rig.items.owedMail(0).mails
-    expect(replayed?.id).toBe(toHome!.id)
-    expect(await sendBotItemMail(rig.runtime, replayed!)).toBe(true)
-    expect(rig.mail.getMessageById(botItemMailId(replayed!.id))).toBeUndefined()
+    expect(await sendBotItemMail(rig.runtime, toHome!)).toBe(true)
+    await host.sendOwedMail()
+    expect(await persisted(rig, toHome!.id)).toEqual({ owed: 0, mail: null })
     expect(rig.wakes).toHaveLength(1)
+  })
+
+  it("wakes Home Chat when the item's chat closes after the withdrawal, before its mail routes", async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig, () => rig.closeTab(THREAD))
+    const uid = await askIn(store, THREAD_ACTOR)
+    await withdraw(rig, store, uid, HOME_ACTOR)
+    const [owed] = (await store.owedMail(0)).mails
+    expect(owed?.chatId).toBe(THREAD)
+
+    await host.sendOwedMail()
+
+    // The work the closed chat held falls to Home Chat, which the mail wakes.
+    expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+    const { owed: left, mail } = await persisted(rig, owed!.id)
+    expect(left).toBe(0)
+    expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(mail?.body).toContain('withdrew the question, so it is In progress again')
+    expect(mail?.body).toContain(
+      "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
+    )
+  })
+
+  it("wakes Home Chat when the item's chat closes before a retry", async () => {
+    const rig = await createRig()
+    let failed = false
+    const { host, store } = drainOn(rig, () => {
+      if (!failed) {
+        failed = true
+        throw new Error('items host not ready')
+      }
+    })
+    const uid = await askIn(store, THREAD_ACTOR)
+    await withdraw(rig, store, uid, HOME_ACTOR)
+    const [owed] = (await store.owedMail(0)).mails
+
+    // The first pass fails before routing and leaves it owed; the chat closes before the retry.
+    await host.sendOwedMail()
+    expect((await store.owedMail(0)).mails.map((mail) => mail.id)).toEqual([owed!.id])
+    expect(rig.wakes).toEqual([])
+    rig.closeTab(THREAD)
+    await host.sendOwedMail()
+
+    expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+    const { owed: left, mail } = await persisted(rig, owed!.id)
+    expect(left).toBe(0)
+    expect(mail?.to_handle).toBe(`orca_session_id:${HOME}`)
+  })
+
+  it('stays silent when a live chat withdraws its own question', async () => {
+    const rig = await createRig()
+    const { host, store } = drainOn(rig)
+    const uid = await askIn(store, THREAD_ACTOR)
+    await withdraw(rig, store, uid, THREAD_ACTOR)
+
+    await host.sendOwedMail()
+
+    const item = await store.get(uid)
+    expect(item?.status).toBe('working')
+    expect(rig.wakes).toEqual([])
+    const events = await store.events(uid, 0, 50)
+    const withdrawal = events.at(-1)!
+    expect(withdrawal.data).toMatchObject({ cause: 'withdrawn' })
+    expect(await persisted(rig, withdrawal.id)).toEqual({ owed: 0, mail: null })
   })
 })
