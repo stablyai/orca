@@ -15,6 +15,7 @@ import type {
 } from '../../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
+import { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -238,13 +239,20 @@ export type BotItemShow = {
   earlierCursor?: string
 }
 
+// A remote call's 15 s limit starts only once it leaves the queue; a read stuck before must still end in Retry.
+const ITEM_READ_DEADLINE_MS = 30_000
+
 /** Events after `after`, or with `newest` the newest page (before `before`). */
 export function showBotItem(
   bot: BotRef,
   uid: string,
   page: { after: string } | { newest: true; before?: string }
 ): Promise<BotItemShow> {
-  return callBotRpc(bot, 'bots.items.owner.show', { item: uid, ...page })
+  const read = callBotRpc<BotItemShow>(bot, 'bots.items.owner.show', { item: uid, ...page })
+  return new PromiseSettlementWaiters(read).wait({
+    timeoutMs: ITEM_READ_DEADLINE_MS,
+    createTimeoutError: () => new Error('bot_item_read_timeout')
+  })
 }
 
 /** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:
