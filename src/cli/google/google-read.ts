@@ -1,13 +1,15 @@
 // `orca gmail search|read`, `orca calendar list|get`, `orca contacts find`: Google reads the host runs
 // as a connected account; this prints them.
-import type {
-  CalendarEventView,
-  CalendarListView,
-  CalendarsView,
-  ContactsFindView,
-  GmailAttachment,
-  GmailReadView,
-  GmailSearchView
+import {
+  GMAIL_BODY_FORMATS,
+  type CalendarEventView,
+  type CalendarListView,
+  type CalendarsView,
+  type ContactsFindView,
+  type GmailAttachment,
+  type GmailBodyFormat,
+  type GmailReadView,
+  type GmailSearchView
 } from '../../shared/google/google-read-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -17,6 +19,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { callGoogle, googleCallParams } from './google-call'
 import {
   formatCalendarEvent,
@@ -65,11 +68,20 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     }
     const ref = getRequiredStringFlag(flags, 'ref')
     const offset = getOptionalNonNegativeIntegerFlag(flags, 'offset')
+    const format = gmailBodyFormatFlag(flags)
     const result = await callGoogle<GmailReadView>(client, 'google.gmail.read', {
       ...googleCallParams(flags),
       ref,
-      ...(offset !== undefined ? { offset } : {})
+      ...(offset !== undefined ? { offset } : {}),
+      ...(format !== 'plain' ? { format } : {})
     })
+    // Older hosts drop the unknown param and send their default text; never show that as HTML.
+    if (format !== 'plain' && result.result.format !== format) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        `This Orca host does not support --format ${format}, so it answered with its default text instead. Update Orca on the host, or drop --format to read the default text deliberately.`
+      )
+    }
     printResult(result, json, (view) => formatGmailRead(view, ref))
   },
   'calendar list': async ({ flags, client, json }) => {
@@ -112,4 +124,13 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, formatContacts)
   }
+}
+
+function gmailBodyFormatFlag(flags: Map<string, string | boolean>): GmailBodyFormat {
+  const value = getOptionalStringFlag(flags, 'format') ?? 'plain'
+  const format = GMAIL_BODY_FORMATS.find((entry) => entry === value)
+  if (!format) {
+    throw new RuntimeClientError('invalid_argument', '--format must be plain, html-text, or html')
+  }
+  return format
 }

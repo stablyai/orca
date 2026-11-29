@@ -1,7 +1,7 @@
 // The Gmail message shape Orca reads, and what it takes from one: headers, text and attachments.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { GmailAttachment } from '../../shared/google/google-read-types'
+import type { GmailAttachment, GmailBodyFormat } from '../../shared/google/google-read-types'
 import { htmlToText } from './google-html-text'
 
 export type Part = {
@@ -64,8 +64,11 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** The message's text: its plain part, else its HTML as text. */
-export function bodyText(part: Part | undefined): string {
+/**
+ * The message's text: by default its plain part, else its HTML as text. `html-text` and `html`
+ * prefer the HTML part (as text, or raw), since some senders put only a stub in the plain part.
+ */
+export function bodyText(part: Part | undefined, format: GmailBodyFormat = 'plain'): string {
   const plain: string[] = []
   const html: string[] = []
   const walk = (node: Part): void => {
@@ -81,6 +84,13 @@ export function bodyText(part: Part | undefined): string {
   }
   if (part) {
     walk(part)
+  }
+  if (format !== 'plain') {
+    const fromHtml = (format === 'html' ? html : html.map(htmlToText)).join('\n').trim()
+    // An image-only or missing HTML part has no text, so the plain part is still worth showing.
+    if (fromHtml) {
+      return fromHtml
+    }
   }
   return (plain.length > 0 ? plain.join('\n') : html.map(htmlToText).join('\n')).trim()
 }

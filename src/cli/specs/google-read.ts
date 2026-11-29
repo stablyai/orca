@@ -28,18 +28,20 @@ export const GOOGLE_READ_COMMAND_SPECS: CommandSpec[] = [
     path: ['gmail', 'read'],
     summary: 'Read a mail thread or message as text, or save an attachment',
     usage:
-      'orca gmail read <gmail:thread:…|gmail:msg:…|Gmail link> [--offset <n>] [--account <email>] [--json]  |  orca gmail read --download <gmail:att:…> [--out <path>]',
-    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'offset', 'download', 'out', 'account'],
+      'orca gmail read <gmail:thread:…|gmail:msg:…|Gmail link> [--format <plain|html-text|html>] [--offset <n>] [--account <email>] [--json]  |  orca gmail read --download <gmail:att:…> [--out <path>]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'format', 'offset', 'download', 'out', 'account'],
     positionalArgs: ['ref'],
     notes: [
       AS_OWNER,
       "A Gmail link with /u/N/ (the browser's account slot) needs --account when more than one Google account is connected.",
-      'A long thread comes in pages of about 16,000 characters; the last line gives the --offset for the next.',
+      'Shows each message\'s plain-text part, or its HTML as text when it has none. When the plain part is a stub ("see the HTML version"), --format html-text reads the HTML part as text; --format html reads it raw (links and markup, often much longer). A message with no HTML part, or (with html-text) no text in it, still shows its plain part.',
+      'A long thread comes in pages of about 16,000 characters; the last line gives the --offset for the next, with the same --format.',
       'Each message lists its attachments as gmail:att:… refs; --download saves one (up to 2.9 MB) to --out, or under its own name here (numbered when taken); open the path it prints.',
       CONTENT
     ],
     examples: [
       'orca gmail read gmail:thread:18c2f0a1b2c3d4e5',
+      'orca gmail read gmail:msg:18c2f0a1b2c3d4e5 --format html-text',
       'orca gmail read --download gmail:att:18c2f0a1b2c3d4e5:2'
     ]
   },

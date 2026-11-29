@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   GmailAttachment,
+  GmailBodyFormat,
   GmailMessageView,
   GmailReadView,
   GmailSearchView
@@ -108,7 +109,7 @@ function clipHeader(value: string | undefined): string {
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
 export async function readGmail(
   api: GoogleApi,
-  args: { ref: string; offset?: number }
+  args: { ref: string; offset?: number; format?: GmailBodyFormat }
 ): Promise<GmailReadView> {
   const target = parseGmailRef(args.ref)
   const messages =
@@ -134,7 +135,7 @@ export async function readGmail(
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
   for (const message of messages) {
-    const body = bodyText(message.payload)
+    const body = bodyText(message.payload, args.format)
     const before = seen
     seen += body.length
     // Bodies an earlier page already showed are skipped; an empty one belongs to the first page past it.
@@ -183,6 +184,7 @@ export async function readGmail(
     account: api.email,
     ref: first ? `gmail:thread:${first.threadId}` : `gmail:${target.kind}:${target.id}`,
     subject: first ? (header(first, 'Subject') ?? '') : '',
+    ...(args.format && args.format !== 'plain' ? { format: args.format } : {}),
     messages: views,
     ...(nextOffset !== undefined ? { nextOffset } : {})
   }
