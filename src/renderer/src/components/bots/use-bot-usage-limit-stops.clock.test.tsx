@@ -31,7 +31,6 @@ function cutEnding(resetsAt: number): AgentSessionStatusSummary {
     status: null,
     latestPrompt: '',
     updatedAt: NOW,
-    message: '',
     usageLimitContinue: { turnItemId: 't', resetsAt, state: 'off' }
   }
 }
