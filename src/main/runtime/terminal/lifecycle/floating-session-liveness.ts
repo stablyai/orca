@@ -1,4 +1,6 @@
 import { reconsiderCreatorRest } from '../../orchestration/workers/turn-stops/worker-presence-report'
+import { wakeUntakenBotRequestSweep } from '../../rpc/methods/orchestration/messaging/bot-request-untaken-wake'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from './pty-controller-inventory-refresh'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { indexFloatingSnapshotPtyBindings } from './floating-snapshot-pty-bindings'
@@ -253,6 +255,12 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (roomGroupId !== null) {
       this.botGroupRoomMailArrived(roomGroupId)
       return
+    }
+    if (
+      (messageType === 'question' || messageType === 'handoff') &&
+      handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+    ) {
+      wakeUntakenBotRequestSweep(this)
     }
     if (!handle.startsWith('dispatch:')) {
       this.mailPointerRepointScheduler.schedule(handle)

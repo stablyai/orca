@@ -15,11 +15,16 @@ import {
 import { pausedBotChatHoldsMail } from '../../../../../bots/bot-paused-mail'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSenderPending } from './bot-request-sender-notice'
+import {
+  BOT_REQUEST_UNTAKEN_AFTER_MS,
+  registerUntakenBotRequestSweep
+} from './bot-request-untaken-wake'
 
-/** How often the sweep looks: a stuck request is noticed within this after it turns untaken. */
-export const BOT_REQUEST_UNTAKEN_SWEEP_MS = 5 * 60_000
 /** At most this many requests are looked at per pass; the rest wait for the next. */
 const SWEEP_LIMIT = 50
+/** A request still open while its chat works is looked at again after this, doubling to the cap. */
+const RECHECK_FIRST_MS = 5 * 60_000
+const RECHECK_MAX_MS = 60 * 60_000
 
 /** Unread questions and handoffs to a chat, untaken 15 minutes to a day, since the sweep began.
  *  Only mail the chat's lane still owes (a live send) or never offered counts: a pointer handover
@@ -38,6 +43,25 @@ const UNTAKEN_SQL = `SELECT m.id FROM messages m
          OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id))
   ORDER BY m.sequence
   LIMIT ${SWEEP_LIMIT}`
+
+/** Milliseconds until the next open request turns untaken; null when none is waiting to. */
+const NEXT_DUE_SQL = `SELECT CAST(
+    (julianday(MIN(r.created_at)) - julianday('now')) * 86400000 AS INTEGER
+  ) + ${BOT_REQUEST_UNTAKEN_AFTER_MS} AS due_in
+  FROM messages m
+  JOIN bot_requests r ON r.message_id = m.id
+  WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
+    AND r.purpose IN ('question', 'handoff')
+    AND json_extract(r.record, '$.group') IS NULL
+    AND r.created_at > datetime('now', '-15 minutes')
+    AND r.created_at >= datetime(?)
+    AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)
+    AND NOT EXISTS (SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = m.id)`
+
+export function nextUntakenDueInMs(db: OrchestrationDb, since: string): number | null {
+  const dueIn = db.db.prepare(NEXT_DUE_SQL).get(since)?.due_in
+  return typeof dueIn === 'number' ? Math.max(0, dueIn) : null
+}
 
 export function selectUntakenBotRequests(db: OrchestrationDb, since: string): string[] {
   return db.db
@@ -64,13 +88,15 @@ function holdWords(bot: string, admit: ChatMailAdmitFacts): string | undefined {
   return words.startsWith(QUEUED_PREFIX) ? words.slice(QUEUED_PREFIX.length) : words
 }
 
-/** One pass: each untaken request whose chat runs nothing for it gets its one pending word. */
+/** One pass: each untaken request whose chat runs nothing for it gets its one pending word. Returns
+ *  how many are still open for a later look: their chat works, or their sender isn't verified yet. */
 export async function sweepUntakenBotRequests(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   since: string,
   reads: UntakenSweepReads
-): Promise<void> {
+): Promise<number> {
+  let waiting = 0
   for (const id of selectUntakenBotRequests(db, since)) {
     const message = db.getMessageById(id)
     const record = botRequestRecord(db, id)
@@ -87,15 +113,31 @@ export async function sweepUntakenBotRequests(
     const facts = await reads.facts(sessionId)
     // Busy with a turn, or starting one: the request waits its turn, as any queued mail does.
     if (facts?.working) {
+      waiting += 1
       continue
     }
     await ensureSenderRecords(runtime, [message])
     const hold = facts ? holdWords(record.toBotName, facts.admit) : undefined
-    tellSenderPending(runtime, db, message, { kind: 'untaken', ...(hold ? { hold } : {}) })
+    const told = tellSenderPending(runtime, db, message, {
+      kind: 'untaken',
+      ...(hold ? { hold } : {})
+    })
+    if (told === 'unverified') {
+      waiting += 1
+    }
   }
+  return waiting
 }
 
-/** Sweeps every few minutes while `db` is the runtime's; the timer never keeps the process alive. */
+function sqliteNow(db: OrchestrationDb): string {
+  const now = db.db.prepare("SELECT datetime('now') AS now").get()?.now
+  return typeof now === 'string' ? now : new Date().toISOString()
+}
+
+/** Looks only when a request could have turned untaken: a send wakes it for then, each pass sets
+ *  the next look from the requests still waiting to turn, and a request whose chat works is looked
+ *  at again with a doubling wait. With nothing open, nothing is scheduled. Never keeps the process
+ *  alive, and stops once `db` is no longer the runtime's. */
 export function startBotRequestUntakenSweep(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -103,27 +145,73 @@ export function startBotRequestUntakenSweep(
   reads: UntakenSweepReads = {
     paused: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
     facts: readStructuredMailStallFacts
-  }
+  },
+  // In SQLite's own time format, so the window compares like for like; a test may start earlier.
+  since: string = sqliteNow(db)
 ): () => void {
-  // In SQLite's own time format, so the window compares like for like.
-  const now = db.db.prepare("SELECT datetime('now') AS now").get()?.now
-  const since = typeof now === 'string' ? now : new Date().toISOString()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let dueAt = Number.POSITIVE_INFINITY
   let running = false
-  const timer = setInterval(() => {
+  let recheckMs = RECHECK_FIRST_MS
+  const stop = (): void => {
+    if (timer) {
+      clearTimeout(timer)
+    }
+    timer = null
+    registerUntakenBotRequestSweep(runtime, null)
+  }
+  const wake = (inMs: number): void => {
     if (!isCurrent()) {
-      clearInterval(timer)
+      stop()
+      return
+    }
+    const at = Date.now() + inMs
+    // An earlier look already covers this one.
+    if (timer && dueAt <= at) {
+      return
+    }
+    if (timer) {
+      clearTimeout(timer)
+    }
+    dueAt = at
+    timer = setTimeout(() => void look(), inMs)
+    timer.unref?.()
+  }
+  const look = async (): Promise<void> => {
+    timer = null
+    dueAt = Number.POSITIVE_INFINITY
+    if (!isCurrent()) {
+      stop()
       return
     }
     if (running) {
+      wake(RECHECK_FIRST_MS)
       return
     }
     running = true
-    void sweepUntakenBotRequests(runtime, db, since, reads)
-      .catch((error: unknown) => console.warn('[bots] could not check untaken requests', error))
-      .finally(() => {
-        running = false
-      })
-  }, BOT_REQUEST_UNTAKEN_SWEEP_MS)
-  timer.unref?.()
-  return () => clearInterval(timer)
+    let waiting = 0
+    try {
+      waiting = await sweepUntakenBotRequests(runtime, db, since, reads)
+    } catch (error) {
+      console.warn('[bots] could not check untaken requests', error)
+    } finally {
+      running = false
+    }
+    if (waiting > 0) {
+      wake(recheckMs)
+      recheckMs = Math.min(recheckMs * 2, RECHECK_MAX_MS)
+    } else {
+      recheckMs = RECHECK_FIRST_MS
+    }
+    try {
+      const next = nextUntakenDueInMs(db, since)
+      if (next !== null) {
+        wake(next + 1_000)
+      }
+    } catch {
+      // A database closing under shutdown has nothing left to look at.
+    }
+  }
+  registerUntakenBotRequestSweep(runtime, wake)
+  return stop
 }

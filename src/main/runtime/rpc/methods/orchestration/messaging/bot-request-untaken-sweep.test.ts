@@ -1,14 +1,19 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { ChatMailAdmitFacts } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { PeerMailRelayPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { settlePeerQuestionsOut } from '../../../../orchestration/federation/peer-mail/peer-questions-out'
-import { selectUntakenBotRequests, sweepUntakenBotRequests } from './bot-request-untaken-sweep'
+import {
+  selectUntakenBotRequests,
+  startBotRequestUntakenSweep,
+  sweepUntakenBotRequests
+} from './bot-request-untaken-sweep'
+import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
 import { tellSenderPending } from './bot-request-sender-notice'
 
 // A bot request delivered to a chat that never takes it (the M4 stall seen from the mailbox) tells
@@ -57,7 +62,8 @@ function request(
     group = false
   }: { purpose?: 'question' | 'handoff' | 'status'; minutesAgo?: number; group?: boolean } = {}
 ): string {
-  const record: BotRequestRecord & { group?: unknown } = {
+  // A room's request carries its room scope; only its presence matters here.
+  const record: Omit<BotRequestRecord, 'group'> & { group?: { groupId: string } } = {
     fromBotId: 'asker',
     fromBotName: 'Asker',
     toBotId: 'helper',
@@ -142,7 +148,7 @@ it('words the chat hold: a prompt waiting on a person, or a usage limit', async 
     sqliteTime('-1 hour'),
     reads({
       ...IDLE,
-      failedTurn: { usageLimit: { state: 'off', resetsAt: Date.now(), off: 'setting' } }
+      failedTurn: { usageLimit: { state: 'off', resetsAt: 1_800_000_000_000, off: 'setting' } }
     })
   )
   expect(askerMail().map((mail) => mail.body)).toEqual([
@@ -187,9 +193,10 @@ it('counts only requests sent since the sweep began, whatever form its start tim
   const r1 = request('since')
   expect(selectUntakenBotRequests(db, sqliteTime('now'))).toEqual([])
   // An ISO start time on the same UTC day compares as a time, not as text.
-  expect(selectUntakenBotRequests(db, new Date(Date.now() - 60 * 60_000).toISOString())).toEqual([
-    r1
-  ])
+  const iso = String(
+    db.db.prepare(`SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour') AS t`).get()?.t
+  )
+  expect(selectUntakenBotRequests(db, iso)).toEqual([r1])
 })
 
 it("claims nothing for a sender Orca can't verify yet, so a later pass still tells it", () => {
@@ -245,4 +252,51 @@ it('tells a paired sender over its conversation in mail nothing there reads as t
   expect(tellSenderPending(runtime(), db, db.getMessageById(r1)!, { kind: 'untaken' })).toBe(
     'skipped'
   )
+})
+
+it('schedules nothing while idle, looks once a sent request could be untaken, then goes idle', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const live = runtime()
+    const stop = startBotRequestUntakenSweep(live, db, () => true, reads(), sqliteTime('-1 hour'))
+    expect(vi.getTimerCount()).toBe(0)
+    const r1 = request('review this', { minutesAgo: 0 })
+    wakeUntakenBotRequestSweep(live)
+    expect(vi.getTimerCount()).toBe(1)
+    // By the time the look runs, the request is past its fifteen minutes.
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET created_at = datetime('now', '-16 minutes') WHERE message_id = ?`
+      )
+      .run(r1)
+    await vi.advanceTimersByTimeAsync(16 * 60_000)
+    expect(askerMail()).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+    stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('looks again, with a growing wait, while the chat works on', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const live = runtime()
+    const stop = startBotRequestUntakenSweep(
+      live,
+      db,
+      () => true,
+      reads(IDLE, { working: true }),
+      sqliteTime('-1 hour')
+    )
+    request('busy')
+    wakeUntakenBotRequestSweep(live)
+    await vi.advanceTimersByTimeAsync(16 * 60_000)
+    expect(askerMail()).toEqual([])
+    expect(vi.getTimerCount()).toBe(1)
+    stop()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })

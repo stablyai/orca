@@ -63,74 +63,15 @@ export function tellSender(
     settled()
     return true
   }
-  const body = botRequestUnansweredText(record, why, reason)
-  if (tellPeerSender(runtime, db, request, outcome, body, settled)) {
-    return true
-  }
-  const sender = reachableSender(runtime, db, request)
-  if (sender === 'unverified') {
-    return false
-  }
-  // The outcome and its notice commit together, so a crash can't record one without the other.
-  const told = runLifecycleWriteTransaction(db.db, 'bot_request_notice', () => {
-    settled()
-    if (!db.recordBotRequestOutcome(request.id, outcome) || sender === 'gone') {
-      return null
-    }
-    return db.insertMessage({
-      from: request.to_handle,
-      to: sender.to,
-      subject: replySubject(request.subject),
-      body,
-      threadId: request.thread_id ?? request.id,
-      runId: sender.runId
-    })
-  })
-  if (told) {
-    // After any write this runs inside commits: the nudge routes mail in a transaction of its own.
-    queueMicrotask(() => runtime.notifyMessageArrived(told.to_handle, told.type))
-  }
-  return true
-}
-
-/** A request from a paired computer is told over the conversation it came on, from the bot's own address. */
-function tellPeerSender(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  request: MessageRow,
-  outcome: BotRequestOutcome,
-  body: string,
-  settled: () => void
-): boolean {
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
-  if (conversation?.role !== 'peer') {
-    return false
-  }
-  const senderLabel = peerMailSenderLabel(runtime, request.to_handle)
-  const sender = peerMailSender(runtime, request.to_handle)
-  // The outcome and its queued notice commit together.
-  const queued = runLifecycleWriteTransaction(db.db, 'bot_request_peer_notice', () => {
-    settled()
-    if (!db.recordBotRequestOutcome(request.id, outcome)) {
-      return false
-    }
-    queuePeerMailReply(db, conversation.conversation_id, generateId('msg'), {
-      senderLabel,
-      fromAddress: request.to_handle,
-      subject: replySubject(request.subject),
-      body,
-      threadId: request.thread_id ?? request.id,
-      replyTo: request.id,
-      sender,
-      notice: { requestId: request.id }
-    })
-    return true
-  })
-  if (queued) {
-    queueMicrotask(() => notifyPeerMailQueued(db.db))
-  }
-  return true
+  return (
+    deliverNotice(runtime, db, request, {
+      body: botRequestUnansweredText(record, why, reason),
+      settled,
+      // The outcome and its notice commit together, so a crash can't record one without the other.
+      claim: () => db.recordBotRequestOutcome(request.id, outcome),
+      ends: true
+    }) !== 'unverified'
+  )
 }
 
 /** Tells a request's sender, once, that its request is still open but stuck: its chat couldn't
@@ -152,21 +93,60 @@ export function tellSenderPending(
   ) {
     return 'skipped'
   }
-  const body = botRequestPendingText(record, request, why)
+  return deliverNotice(runtime, db, request, {
+    body: botRequestPendingText(record, request, why),
+    settled: () => {},
+    claim: () => claimBotRequestPendingNotice(db, request.id, why.kind),
+    ends: false
+  })
+}
+
+type Notice = {
+  body: string
+  settled: () => void
+  /** Claims the notice inside its write; false when it was already given. */
+  claim: () => boolean
+  /** The request's end, which names it and its thread; otherwise a word that names neither. */
+  ends: boolean
+}
+
+/** Sends a notice by the route the request came on: over its paired conversation, from the bot's
+ *  own address, or to its local sender once Orca can verify it. The claim and the mail commit
+ *  together. */
+function deliverNotice(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  request: MessageRow,
+  notice: Notice
+): 'told' | 'skipped' | 'unverified' {
+  const subject = replySubject(request.subject)
+  const threadId = request.thread_id ?? request.id
   const route = db.getPeerMailMessage(request.id)
   const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
   if (conversation?.role === 'peer') {
-    const queued = runLifecycleWriteTransaction(db.db, 'bot_request_peer_pending_notice', () => {
-      if (!claimBotRequestPendingNotice(db, request.id, why.kind)) {
+    const reply = {
+      senderLabel: peerMailSenderLabel(runtime, request.to_handle),
+      fromAddress: request.to_handle,
+      subject,
+      body: notice.body,
+      sender: peerMailSender(runtime, request.to_handle)
+    }
+    const queued = runLifecycleWriteTransaction(db.db, 'bot_request_peer_notice', () => {
+      notice.settled()
+      if (!notice.claim()) {
         return false
       }
-      queuePeerMailNotice(db, conversation.conversation_id, generateId('msg'), {
-        senderLabel: peerMailSenderLabel(runtime, request.to_handle),
-        fromAddress: request.to_handle,
-        subject: replySubject(request.subject),
-        body,
-        sender: peerMailSender(runtime, request.to_handle)
-      })
+      const id = generateId('msg')
+      if (notice.ends) {
+        queuePeerMailReply(db, conversation.conversation_id, id, {
+          ...reply,
+          threadId,
+          replyTo: request.id,
+          notice: { requestId: request.id }
+        })
+      } else {
+        queuePeerMailNotice(db, conversation.conversation_id, id, reply)
+      }
       return true
     })
     if (queued) {
@@ -178,20 +158,23 @@ export function tellSenderPending(
   if (sender === 'unverified') {
     return 'unverified'
   }
-  const told = runLifecycleWriteTransaction(db.db, 'bot_request_pending_notice', () => {
-    if (!claimBotRequestPendingNotice(db, request.id, why.kind) || sender === 'gone') {
+  const told = runLifecycleWriteTransaction(db.db, 'bot_request_notice', () => {
+    notice.settled()
+    if (!notice.claim() || sender === 'gone') {
       return null
     }
-    // No thread: a reader keyed on the request's thread must not take this for its answer.
     return db.insertMessage({
       from: request.to_handle,
       to: sender.to,
-      subject: replySubject(request.subject),
-      body,
+      subject,
+      body: notice.body,
+      // A word that is not the request's end names no thread, so nothing keyed on it reads it.
+      ...(notice.ends ? { threadId } : {}),
       runId: sender.runId
     })
   })
   if (told) {
+    // After any write this runs inside commits: the nudge routes mail in a transaction of its own.
     queueMicrotask(() => runtime.notifyMessageArrived(told.to_handle, told.type))
   }
   return told ? 'told' : 'skipped'
