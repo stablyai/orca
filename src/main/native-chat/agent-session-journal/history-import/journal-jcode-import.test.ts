@@ -315,6 +315,42 @@ describe('jcode transcript import', () => {
     ])
   })
 
+  it('preserves string tool output exactly, including whitespace and empty strings', async () => {
+    await writeSnapshot({
+      id,
+      working_dir: dir,
+      messages: [
+        {
+          id: 'spaced',
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: '  keep\n' }]
+        },
+        {
+          id: 'empty',
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'tool-2', content: '' }]
+        }
+      ]
+    })
+    const imported = await prepare(join(dir, `${id}.json`))
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) {
+      return
+    }
+    expect(imported.items.map((item) => item.body)).toEqual([
+      {
+        kind: 'message',
+        role: 'tool',
+        blocks: [{ type: 'tool-result', output: '  keep\n', callId: 'tool-1' }]
+      },
+      {
+        kind: 'message',
+        role: 'tool',
+        blocks: [{ type: 'tool-result', output: '', callId: 'tool-2' }]
+      }
+    ])
+  })
+
   it('skips system reminders and accepts a snapshot without a cwd', async () => {
     await writeSnapshot({
       id,
