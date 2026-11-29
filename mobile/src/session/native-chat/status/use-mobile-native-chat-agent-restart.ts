@@ -95,9 +95,9 @@ export function useMobileNativeChatAgentRestart(args: {
         report(failed('pane_unavailable'))
         return
       }
-      // Replacing a running agent: wait for the chat to show the resumed conversation.
+      // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       report(
-        (!exited || retried) && mode === 'resume' && target
+        mode === 'resume' && target
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
@@ -118,7 +118,7 @@ export function useMobileNativeChatAgentRestart(args: {
         })
         .catch(() => report(failed('failed')))
     },
-    [client, terminal, agent, sessionId, exited, phase]
+    [client, terminal, agent, sessionId, phase]
   )
   useEffect(() => {
     if (phase.kind !== 'restarting') {

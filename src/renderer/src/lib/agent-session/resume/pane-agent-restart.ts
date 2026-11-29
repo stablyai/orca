@@ -28,6 +28,8 @@ type PaneAgentRestartSource = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata | null
   launchConfig?: SleepingAgentLaunchConfig
+  /** The recipe of the pane's last sessionless row, for a fresh start once that row is gone. */
+  sessionlessLaunchConfig?: SleepingAgentLaunchConfig
 }
 
 /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
@@ -59,16 +61,24 @@ export function rememberRunningPaneAgents(
     if (previous.get(paneKey) === entry) {
       continue
     }
-    const providerSession = normalizeAgentProviderSession(entry.providerSession)
-    if (!providerSession || !isTuiAgent(entry.agentType)) {
+    if (!isTuiAgent(entry.agentType)) {
       continue
     }
+    const providerSession = normalizeAgentProviderSession(entry.providerSession)
+    const launchConfig = state.getAgentLaunchConfigForStatusEntry(entry)
+    const known = lastRunningByPaneKey.get(paneKey)
     lastRunningByPaneKey.delete(paneKey)
-    lastRunningByPaneKey.set(paneKey, {
-      agent: entry.agentType,
-      providerSession,
-      launchConfig: state.getAgentLaunchConfigForStatusEntry(entry)
-    })
+    lastRunningByPaneKey.set(
+      paneKey,
+      providerSession
+        ? { agent: entry.agentType, providerSession, launchConfig }
+        : // A sessionless row keeps the last session to resume and adds only its own recipe.
+          {
+            ...(known?.agent === entry.agentType ? known : { providerSession: null }),
+            agent: entry.agentType,
+            sessionlessLaunchConfig: launchConfig
+          }
+    )
   }
   for (const paneKey of lastRunningByPaneKey.keys()) {
     if (lastRunningByPaneKey.size <= REMEMBERED_PANES_MAX) {
@@ -85,7 +95,11 @@ function resolveRestartSource(
   const entry = state.agentStatusByPaneKey.get(request.paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[request.paneKey]
   const remembered = lastRunningByPaneKey.get(request.paneKey)
-  const agent = entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent
+  // A named resume belongs to the requested agent, even if the pane has since started another.
+  const agent =
+    request.mode === 'resume' && request.sessionId
+      ? request.agent
+      : (entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent)
   if (!isTuiAgent(agent)) {
     return null
   }
@@ -124,8 +138,12 @@ function resolveRestartSource(
     candidates.find((candidate) => candidate?.session && candidate.session === providerSession)
       ?.launchConfig ??
     // A fresh start names no session: the agent's own sessionless status row still holds its recipe.
-    (request.mode === 'fresh' && !providerSession && candidates[0] && !candidates[0].session
-      ? candidates[0].launchConfig
+    (request.mode === 'fresh' && !providerSession
+      ? candidates[0] && !candidates[0].session
+        ? candidates[0].launchConfig
+        : remembered?.agent === agent
+          ? remembered.sessionlessLaunchConfig
+          : undefined
       : undefined)
   return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }
 }

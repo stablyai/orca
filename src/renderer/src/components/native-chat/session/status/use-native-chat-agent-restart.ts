@@ -86,14 +86,14 @@ export function useNativeChatAgentRestart(args: {
         })
         return
       }
-      // Replacing a running agent: wait for the chat to show the resumed conversation.
+      // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase(
-        (!exited || retried) && mode === 'resume' && target
+        mode === 'resume' && target
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
     },
-    [paneKey, agent, sessionId, transcriptPath, exited, phase]
+    [paneKey, agent, sessionId, transcriptPath, phase]
   )
   useEffect(() => {
     if (phase.kind !== 'restarting') {
