@@ -159,7 +159,7 @@ export function beginDesktopCoreShutdown(
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
   disposeLoadedWslHookRelays()
   // Language servers are app-owned children; stop them rather than rely on stdin EOF.
-  void lspService.disposeAll()
+  const lspShutdown = lspService.disposeAll()
   // A closed WSL-host channel still in its EOF grace must not outlive the app.
   const wslChannelCleanup =
     process.platform === 'win32'
@@ -256,6 +256,7 @@ export function beginDesktopCoreShutdown(
     ...browserClientHostJoins,
     { name: 'ssh', promise: sshShutdown },
     { name: 'plugin-hosts', promise: pluginHostShutdown },
+    { name: 'lsp', promise: lspShutdown },
     { name: 'skill-uploads', promise: skillUploadShutdown },
     { name: 'grok-hooks', promise: grokHookCleanup },
     { name: 'wsl-channels', promise: wslChannelCleanup },

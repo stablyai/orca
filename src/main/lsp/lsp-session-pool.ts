@@ -170,7 +170,7 @@ export class LspSessionPool {
     this.sessions.clear()
     this.pendingSessions.clear()
     this.documents.clear()
-    await Promise.all(
+    await Promise.allSettled(
       sessions.map(async (entry) => {
         if (entry.idleTimer) {
           clearTimeout(entry.idleTimer)
