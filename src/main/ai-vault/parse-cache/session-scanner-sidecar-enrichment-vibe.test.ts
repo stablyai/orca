@@ -7,7 +7,6 @@ import type { SessionFileCandidate } from '../session-scanner-types'
 import {
   enrichSessionFromSidecar,
   reuseUnchangedSidecarSession,
-  sidecarAppliedByParser,
   sidecarEnrichesWithoutReparse
 } from './session-scanner-sidecar-enrichment'
 import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -107,10 +106,9 @@ it('refuses a corrupt meta.json so the next scan retries', async () => {
   expect(result).toEqual({ session: before, refused: true })
 })
 
-it('vibe sidecar enriches without reparse, and its parser already applied it', () => {
+it('vibe sidecar enriches without reparse', () => {
   const c = candidate(join(dir, 'session_20260101_120000_abcd1234'))
   expect(sidecarEnrichesWithoutReparse(c)).toBe(true)
-  expect(sidecarAppliedByParser(c)).toBe(true)
 })
 
 it('converges a short directory id to the full session id from meta.json, through the cache reuse path', async () => {

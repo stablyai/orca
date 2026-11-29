@@ -1,12 +1,13 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { ACP_SESSION_OPEN_TIMEOUT_MS, type AcpInstructionsDelivery } from './acp-instructions'
+import type { AcpInstructionsDelivery } from './acp-instructions'
+import { ACP_SESSION_OPEN_TIMEOUT_MS } from './acp-session-open'
 import {
   removeFolderContextFileResolved,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
 import { VIBE_AGENT_NAME } from './acp-folder-context-file-vibe'
-import { acquireFolderContextSlotChainResolved, folderChainDirs } from './acp-folder-context-slots'
+import { acquireFolderContextSlotChainForDirs, folderChainDirs } from './acp-folder-context-slots'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 
 // Vibe builds its system prompt from AGENTS.md files at session open (walk-up from the cwd plus
@@ -40,66 +41,73 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
           : null
         const extraDirs = realVibeHome ? [realVibeHome] : []
         const chainDirs = folderChainDirs(realCwd, extraDirs)
-        const release = await acquireFolderContextSlotChainResolved(
-          realCwd,
-          'AGENTS.md',
-          signal,
-          extraDirs
-        )
-        // The in-flight placement, kept so an abort can still finish and undo it before releasing.
-        let pending: Promise<unknown> | null = null
-        try {
-          // Over the same chain the slots were taken on: place the text in the cwd, and
-          // everywhere else clear a stale block, refusing while one is still readable.
-          for (const folder of chainDirs) {
-            if (folder === realCwd && text) {
-              pending = writeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME, text)
-              const wrote = await waitForPromiseWithSignal(pending, signal)
+        const release = await acquireFolderContextSlotChainForDirs(chainDirs, 'AGENTS.md', signal)
+        // Places the text in the cwd, and everywhere else clears a stale block, refusing while
+        // one is still readable. The raw fs calls are kept so an abort can still wait for the
+        // detached ones and undo what they placed before releasing.
+        const rawCalls: Promise<unknown>[] = []
+        const placeOrClear = (folder: string): Promise<void> => {
+          if (folder === realCwd && text) {
+            const placing = writeFolderContextFileResolved(
+              realCwd,
+              'AGENTS.md',
+              VIBE_AGENT_NAME,
+              text
+            )
+            rawCalls.push(placing)
+            return (async () => {
+              const wrote = await waitForPromiseWithSignal(placing, signal)
               // A symlinked or unreadable AGENTS.md stays untouched, and a touchable file that
               // lost every race to a concurrent saver must not open instruction-less.
               if (wrote === 'raced') {
                 throw new Error('a save landed on every pass while placing AGENTS.md')
               }
               if (wrote === 'untouched') {
-                pending = removeFolderContextFileResolved(realCwd, 'AGENTS.md', VIBE_AGENT_NAME)
-                if (!(await waitForPromiseWithSignal(pending, signal))) {
+                const clearing = removeFolderContextFileResolved(
+                  realCwd,
+                  'AGENTS.md',
+                  VIBE_AGENT_NAME
+                )
+                rawCalls.push(clearing)
+                if (!(await waitForPromiseWithSignal(clearing, signal))) {
                   throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
                 }
               }
-            } else {
-              pending = removeFolderContextFileResolved(folder, 'AGENTS.md', VIBE_AGENT_NAME)
-              if (!(await waitForPromiseWithSignal(pending, signal))) {
-                throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
-              }
+            })()
+          }
+          const clearing = removeFolderContextFileResolved(folder, 'AGENTS.md', VIBE_AGENT_NAME)
+          rawCalls.push(clearing)
+          return waitForPromiseWithSignal(clearing, signal).then((removed) => {
+            if (!removed) {
+              throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
             }
-          }
+          })
+        }
+        // Every slot in the chain is already held, so no other open can touch these files and
+        // the per-folder passes are independent — run them together.
+        try {
+          await Promise.all(chainDirs.map((folder) => placeOrClear(folder)))
         } catch (error) {
-          const abandoned = pending
-          if (abandoned === null) {
-            release()
-          } else {
-            // waitForPromiseWithSignal abandons rather than cancels: let the detached call settle,
-            // remove what it placed (only this open's block), and only then release — bounded, so a
-            // hung fs call cannot wedge the shared slot chain forever. A later open taking the
-            // slots meanwhile waits for this cleanup instead of racing it.
-            void waitForPromiseWithSignal(
-              abandoned
-                .catch(() => undefined)
-                .then(() =>
-                  removeFolderContextFileResolved(
-                    realCwd,
-                    'AGENTS.md',
-                    VIBE_AGENT_NAME,
-                    text || undefined
-                  )
+          // waitForPromiseWithSignal abandons rather than cancels: let the detached calls settle,
+          // remove what they placed (only this open's block), and only then release — bounded, so
+          // a hung fs call cannot wedge the shared slot chain forever. A later open taking the
+          // slots meanwhile waits for this cleanup instead of racing it.
+          void waitForPromiseWithSignal(
+            Promise.allSettled(rawCalls)
+              .then(() =>
+                removeFolderContextFileResolved(
+                  realCwd,
+                  'AGENTS.md',
+                  VIBE_AGENT_NAME,
+                  text || undefined
                 )
-                .catch(() => undefined),
-              AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
-            )
-              .finally(release)
-              // The bound firing rejects this chain and nobody awaits it; swallow it here.
-              .catch(() => undefined)
-          }
+              )
+              .catch(() => undefined),
+            AbortSignal.timeout(ACP_SESSION_OPEN_TIMEOUT_MS)
+          )
+            .finally(release)
+            // The bound firing rejects this chain and nobody awaits it; swallow it here.
+            .catch(() => undefined)
           throw error
         }
         return async () => {

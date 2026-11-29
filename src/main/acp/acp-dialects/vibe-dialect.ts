@@ -24,8 +24,6 @@ function promptFailure(
   error: AcpAgentError,
   _at: number
 ): Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure'> | undefined {
-  // A user stop during a pending approval surfaces as a cancel error; report it as a cancelled
-  // turn, not an error.
   if (error.code === CANCELLED_ERROR_CODE) {
     return { stopReason: 'cancelled' }
   }

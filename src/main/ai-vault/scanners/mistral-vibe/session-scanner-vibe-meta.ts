@@ -1,4 +1,5 @@
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { MAX_EPOCH_MS } from '../../../../shared/time/epoch-ms'
 import { asRecord } from '../../parsing/session-record-fields'
 import { timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
@@ -16,9 +17,9 @@ export type VibeMetaFields = {
   endMs: number
 }
 
-// Date's limit: anything finite but beyond it would throw in toISOString.
+// Anything finite but beyond Date's limit would throw in toISOString.
 const validMs = (ms: number): number =>
-  Number.isFinite(ms) && Math.abs(ms) <= 8_640_000_000_000_000 ? ms : Number.NaN
+  Number.isFinite(ms) && Math.abs(ms) <= MAX_EPOCH_MS ? ms : Number.NaN
 
 export function vibeMetaFields(meta: Record<string, unknown>): VibeMetaFields {
   const stats = asRecord(meta.stats)

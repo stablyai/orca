@@ -34,7 +34,6 @@ import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-di
 import {
   enrichSessionFromSidecar,
   reuseUnchangedSidecarSession,
-  sidecarAppliedByParser,
   sidecarEnrichesWithoutReparse,
   type SidecarEnrichment
 } from './session-scanner-sidecar-enrichment'
@@ -203,7 +202,7 @@ async function parseCachedInLane(
     session: AiVaultSession | null
   ): Promise<AiVaultSession | null> => {
     // The vibe parser already merged meta.json into the fold, so a full parse skips the re-read.
-    if (sidecarAppliedByParser(candidate)) {
+    if (candidate.agent === 'mistral-vibe') {
       enriched = { session, refused: false }
       return session
     }

@@ -1,7 +1,8 @@
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { header, markerLines } from './acp-folder-context-markers'
 
 /** The agent name folder-context files use for Mistral Vibe. */
-export const VIBE_AGENT_NAME = 'Mistral Vibe'
+export const VIBE_AGENT_NAME = TUI_AGENT_DISPLAY_NAMES['mistral-vibe']
 
 /** For Mistral Vibe, the range of a file that is exactly Orca's header line, a blank line and
  *  Orca's block pairs — stacked blocks included — plus optional trailing whitespace, nothing

@@ -32,7 +32,9 @@ export async function withAcpSessionOpen<T>(
 ): Promise<T> {
   const { signal, timeoutMs = ACP_SESSION_OPEN_TIMEOUT_MS } = options ?? {}
   const bounded = launch.aroundSessionOpen
-    ? AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(timeoutMs)])
+    ? signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs)
     : signal
   throwIfSignalAborted(bounded)
   // The caller's own cancel always wins, even when the bound fired in the same window: report a
@@ -50,7 +52,6 @@ export async function withAcpSessionOpen<T>(
   try {
     undo = await waitForPromiseWithSignal(around, bounded)
   } catch (error) {
-    // Abandoned while the hook was still placing its file: undo it if the hook finishes anyway.
     void around.then(
       (late) => late?.().catch(() => undefined),
       () => undefined

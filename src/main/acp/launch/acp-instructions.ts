@@ -40,9 +40,6 @@ export type AcpInstructionsLaunch = {
   release?: () => Promise<void>
 }
 
-export { ACP_SESSION_OPEN_TIMEOUT_MS, withAcpSessionOpen } from './acp-session-open'
-export type { AcpSessionOpenOptions } from './acp-session-open'
-
 export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */

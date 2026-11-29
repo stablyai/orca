@@ -3,6 +3,12 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  getKeyedSerializedQueueTail,
+  runKeyedSerializedOperation
+} from '../../../shared/concurrency/keyed-serialized-operations'
+import { splitPathSegments } from '../../../shared/file-access/cross-platform-path'
+import { compareCodeUnits } from '../../../shared/text/code-unit-order'
 
 const folderContextSlots = new Map<string, Promise<void>>()
 
@@ -19,27 +25,18 @@ const slotKey = (target: string): string =>
 /** Holds the slot for one folder-context file until the returned release runs. */
 async function slotForTarget(target: string): Promise<() => void> {
   const key = slotKey(target)
-  const previous = folderContextSlots.get(key) ?? Promise.resolve()
+  const previous = getKeyedSerializedQueueTail(folderContextSlots, key)
   let release!: () => void
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
-  const tail = previous.then(() => gate)
-  folderContextSlots.set(key, tail)
+  // The queue tail settles when the gate does, and the shared helper clears the map entry then.
+  void runKeyedSerializedOperation(folderContextSlots, key, () => gate)
   await previous
-  return () => {
-    release()
-    if (folderContextSlots.get(key) === tail) {
-      folderContextSlots.delete(key)
-    }
-  }
+  return release
 }
 
-const depthOf = (dir: string): number => dir.split(/[\\/]/).filter(Boolean).length
-
-// Byte-wise, not localeCompare: that returns 0 for canonically equivalent but distinct strings
-// (NFC vs NFD), which would leave same-depth slots ordered by insertion order and allow ABBA.
-const comparePaths = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+const depthOf = (dir: string): number => splitPathSegments(dir).length
 
 /** The folders whose `path` file an agent may read at open, deepest first: `realCwd`'s
  *  ancestors up to the filesystem root plus any `extraDirs` (e.g. a resolved $VIBE_HOME).
@@ -65,23 +62,22 @@ export function folderChainDirs(realCwd: string, extraDirs: readonly string[] = 
     }
   }
   return [...byKey.entries()]
-    .sort(([aKey, a], [bKey, b]) => depthOf(b) - depthOf(a) || comparePaths(aKey, bKey))
+    .sort(([aKey, a], [bKey, b]) => depthOf(b) - depthOf(a) || compareCodeUnits(aKey, bKey))
     .map(([, dir]) => dir)
 }
 
-/** Serializes a folder-context file across every folder in `folderChainDirs`: holds the slot
- *  for `path` in each, acquired deepest first so concurrent chains cannot deadlock. The chain
- *  must reach the filesystem root — the agent reads AGENTS.md from any ancestor up to it, so
- *  the root slot is what keeps two opens in unrelated folders from overlapping; that global
- *  serialization is deliberate, and each open is bounded by ACP_SESSION_OPEN_TIMEOUT_MS, so a
- *  hung open delays others by at most that bound. `realCwd` and `extraDirs` must already be
- *  realpath-resolved: ancestors of a resolved path are canonical. Release runs the releases
- *  in reverse. On `signal` abort the slots taken so far are released and the error is thrown. */
-export async function acquireFolderContextSlotChainResolved(
-  realCwd: string,
+/** Serializes a folder-context file across every folder in `dirs` (from `folderChainDirs`, whose
+ *  inputs must already be realpath-resolved: ancestors of a resolved path are canonical): holds
+ *  the slot for `path` in each, acquired deepest first so concurrent chains cannot deadlock.
+ *  The chain must reach the filesystem root — the agent reads AGENTS.md from any ancestor up to
+ *  it, so the root slot is what keeps two opens in unrelated folders from overlapping; that
+ *  global serialization is deliberate, and each open is bounded by ACP_SESSION_OPEN_TIMEOUT_MS,
+ *  so a hung open delays others by at most that bound. Release runs the releases in reverse.
+ *  On `signal` abort the slots taken so far are released and the error is thrown. */
+export async function acquireFolderContextSlotChainForDirs(
+  dirs: readonly string[],
   path: string,
-  signal?: AbortSignal,
-  extraDirs: readonly string[] = []
+  signal?: AbortSignal
 ): Promise<() => void> {
   const releases: (() => void)[] = []
   const releaseAll = (): void => {
@@ -89,7 +85,7 @@ export async function acquireFolderContextSlotChainResolved(
       release()
     }
   }
-  for (const dir of folderChainDirs(realCwd, extraDirs)) {
+  for (const dir of dirs) {
     if (signal?.aborted) {
       releaseAll()
       throwIfSignalAborted(signal)

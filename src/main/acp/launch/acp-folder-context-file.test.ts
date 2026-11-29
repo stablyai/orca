@@ -20,7 +20,7 @@ import {
   writeFolderContextFile,
   writeFolderContextFileResolved
 } from './acp-folder-context-file'
-import { acquireFolderContextSlotChainResolved, folderChainDirs } from './acp-folder-context-slots'
+import { acquireFolderContextSlotChainForDirs, folderChainDirs } from './acp-folder-context-slots'
 
 // Runs once right after the next read of the context file, as a user's editor saving meanwhile.
 let saveAfterNextRead: (() => Promise<void>) | null = null
@@ -420,7 +420,7 @@ it.each([
 
 // The production entry point takes a realpath-resolved cwd; tests resolve theirs the same way.
 const acquireChain = async (cwd: string, path: string, signal?: AbortSignal) =>
-  acquireFolderContextSlotChainResolved(await realpath(cwd), path, signal)
+  acquireFolderContextSlotChainForDirs(folderChainDirs(await realpath(cwd)), path, signal)
 
 describe('folderChainDirs', () => {
   it('walks ancestors to the root, dedupes extras, and orders deepest-first by total order', () => {

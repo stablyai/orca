@@ -3,7 +3,7 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { wslGatedReadFile } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
+import { aiVaultSessionRowId, generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import {
@@ -68,12 +68,6 @@ export function sidecarEnrichesWithoutReparse(candidate: SessionFileCandidate): 
     candidate.agent === 'droid' ||
     candidate.agent === 'mistral-vibe'
   )
-}
-
-/** The parser already applied the sidecar to the fold it built, so re-enriching after a full
- *  parse would only re-read the sidecar for nothing. */
-export function sidecarAppliedByParser(candidate: SessionFileCandidate): boolean {
-  return candidate.agent === 'mistral-vibe'
 }
 
 export async function enrichSessionFromSidecar(
@@ -189,14 +183,21 @@ async function enrichVibeSessionFromMeta(
   const id =
     sessionId === foldSession.sessionId
       ? foldSession.id
-      : `${foldSession.executionHostId}:${foldSession.agent}:${sessionId}:${foldSession.filePath}`
+      : aiVaultSessionRowId(
+          foldSession.executionHostId,
+          foldSession.agent,
+          sessionId,
+          foldSession.filePath
+        )
   // A title generated from the old short id regenerates from the full one.
-  const title =
-    fields.title ??
-    (sessionId !== foldSession.sessionId &&
+  let title = fields.title ?? foldSession.title
+  if (
+    fields.title == null &&
+    sessionId !== foldSession.sessionId &&
     foldSession.title === generatedSessionTitle(foldSession.agent, foldSession.sessionId)
-      ? generatedSessionTitle(foldSession.agent, sessionId)
-      : foldSession.title)
+  ) {
+    title = generatedSessionTitle(foldSession.agent, sessionId)
+  }
   const cwd = fields.cwd ?? foldSession.cwd
   const merged: AiVaultSession = {
     ...foldSession,

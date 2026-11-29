@@ -16,19 +16,17 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { splitPathSegments } from '../../../shared/file-access/cross-platform-path'
+import { normalizeEol } from '../../../shared/text/normalize-eol'
 import { assertFolderPathReal, isFolderPathReal } from '../../filesystem/real-folder-under-root'
 import { BLOCK_END, BLOCK_START, header, markerLines } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
 
-// Markers match CRLF files too, so placed-block comparisons collapse \r\n first; a slice
-// boundary can also split a \r\n pair, leaving one lone trailing \r, which is dropped. Lone \r
-// inside the text is kept, so texts differing by more than line endings never compare equal.
-const normalizeEol = (text: string): string => text.replace(/\r\n/g, '\n').replace(/\r$/, '')
-
-/** The block Orca writes for `rawText`, markers included; markers in the text itself are stripped. */
-function orcaBlockFor(rawText: string): string {
+/** The text with orca markers stripped (the agent would read them as its own), and the block
+ *  Orca writes for it with the markers included. */
+function orcaTextAndBlock(rawText: string): { text: string; block: string } {
   const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
-  return `${BLOCK_START}\n${text}\n${BLOCK_END}`
+  return { text, block: `${BLOCK_START}\n${text}\n${BLOCK_END}` }
 }
 
 /** Whether the file is one Orca wrote for `agentName`. */
@@ -41,19 +39,18 @@ function isOrcaOwned(existing: string, agentName: string): boolean {
 /** Orca's own file is replaced whole — for Mistral Vibe only its owned header+block range is;
  *  a file the user wrote keeps their text and gets Orca's block. */
 function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
-  const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
-  const block = orcaBlockFor(rawText)
-  if (existing !== null && agentName === VIBE_AGENT_NAME) {
+  const { text, block } = orcaTextAndBlock(rawText)
+  if (agentName === VIBE_AGENT_NAME) {
+    if (existing === null) {
+      return `${header(VIBE_AGENT_NAME)}\n\n${block}\n`
+    }
     const owned = vibeOwnedRange(existing)
     if (owned) {
       // Only trailing whitespace can follow the owned range, so this keeps it byte-for-byte.
       return `${header(VIBE_AGENT_NAME)}\n\n${block}${existing.slice(owned.end)}`
     }
-  }
-  if (existing === null || isOrcaOwned(existing, agentName)) {
-    return agentName === VIBE_AGENT_NAME
-      ? `${header(VIBE_AGENT_NAME)}\n\n${block}\n`
-      : `${header(agentName)}\n\n${text}\n`
+  } else if (existing === null || existing.startsWith(header(agentName))) {
+    return `${header(agentName)}\n\n${text}\n`
   }
   const range = orcaBlockRange(existing)
   if (range) {
@@ -76,7 +73,7 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
 
 /** The context path must stay inside the chat folder; callers pass constants. */
 function assertInsideFolder(path: string): void {
-  if (isAbsolute(path) || path.split(/[\\/]/).some((segment) => segment === '..')) {
+  if (isAbsolute(path) || splitPathSegments(path).some((segment) => segment === '..')) {
     throw new Error(`folder context path must stay inside the folder: ${path}`)
   }
 }
@@ -170,7 +167,8 @@ export async function removeFolderContextFileResolved(
 ): Promise<boolean> {
   assertInsideFolder(path)
   // Normalized like the file side, so instruction text carrying its own CRs still matches.
-  const placedBlock = placedText === undefined ? undefined : normalizeEol(orcaBlockFor(placedText))
+  const placedBlock =
+    placedText === undefined ? undefined : normalizeEol(orcaTextAndBlock(placedText).block)
   const target = join(realCwd, path)
   await replaceWhileUnchanged(
     target,
@@ -236,11 +234,11 @@ function withoutOrcaText(
         normalizeEol(existing.slice(0, owned.end)) ===
           `${header(VIBE_AGENT_NAME)}\n\n${placedBlock}`)
     ) {
-      // Remove the header+block; delete the file only when nothing follows it.
+      // Remove the header+block; delete the file when only whitespace follows it.
       const rest = existing.slice(owned.end)
       const newline = /^\r?\n/.exec(rest)?.[0].length ?? 0
       const remainder = rest.slice(newline)
-      return remainder === '' ? null : remainder
+      return remainder.trim() === '' ? null : remainder
     }
   } else if (existing.startsWith(header(agentName))) {
     return placedBlock === undefined ? null : undefined

@@ -95,6 +95,16 @@ export function accumulatorFoldResumeState(
   }
 }
 
+/** The row id of one vault session, built from its parts in one place. */
+export function aiVaultSessionRowId(
+  executionHostId: ExecutionHostId,
+  agent: AiVaultAgent,
+  sessionId: string,
+  filePath: string
+): string {
+  return `${executionHostId}:${agent}:${sessionId}:${filePath}`
+}
+
 export function finalizeSession(
   accumulator: SessionAccumulator,
   platform: NodeJS.Platform,
@@ -117,7 +127,7 @@ export function finalizeSession(
   const executionHostId = options.executionHostId ?? LOCAL_EXECUTION_HOST_ID
 
   return {
-    id: `${executionHostId}:${accumulator.agent}:${sessionId}:${accumulator.filePath}`,
+    id: aiVaultSessionRowId(executionHostId, accumulator.agent, sessionId, accumulator.filePath),
     executionHostId,
     ...(options.executionHostPlatform
       ? { executionHostPlatform: options.executionHostPlatform }

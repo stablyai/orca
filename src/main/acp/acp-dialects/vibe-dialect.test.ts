@@ -3,14 +3,8 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { VIBE_ACP_DIALECT } from './vibe-dialect'
 
 describe('Vibe dialect', () => {
-  it('has expected structure', () => {
-    expect(VIBE_ACP_DIALECT.clientCapabilities).toBeDefined()
-    expect(VIBE_ACP_DIALECT.request).toBeDefined()
-    expect(VIBE_ACP_DIALECT.promptFailure).toBeDefined()
-  })
-
-  it('clientCapabilities includes elicitation.form', () => {
-    expect(VIBE_ACP_DIALECT.clientCapabilities?.elicitation?.form).toBeDefined()
+  it('advertises form elicitation only', () => {
+    expect(VIBE_ACP_DIALECT.clientCapabilities).toEqual({ elicitation: { form: {} } })
   })
 
   it('request returns undefined for non-permission methods', () => {

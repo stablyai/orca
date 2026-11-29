@@ -1,10 +1,9 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { splitPathSegments } from '../../shared/file-access/cross-platform-path'
 
 const folderSegmentsOf = (path: string): string[] =>
-  dirname(path)
-    .split(/[\\/]/)
-    .filter((segment) => segment && segment !== '.')
+  splitPathSegments(dirname(path)).filter((segment) => segment !== '.')
 
 /** Whether the folder itself — including against a swapped ancestor — and every intermediate
  *  folder on the way to `path` are still the real directories they were when `realCwd` was

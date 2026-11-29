@@ -2,6 +2,7 @@
 // cloud/packages/connector-contract's asker (see connector-cloud-contract.ts).
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { MAX_EPOCH_MS } from './time/epoch-ms'
 
 export const CONNECTOR_ASKER_PLACE_KINDS = [
   'direct_message',
@@ -42,8 +43,6 @@ export type ConnectorContextItem = z.infer<typeof ConnectorContextItem>
 const MAX_EARLIER_OWN_MESSAGES = 10
 const MAX_EARLIER_OWN_TEXT = 4000
 const MAX_EARLIER_OWN_FILES = 10
-// The largest time a Date can show.
-const MAX_EPOCH_MS = 8_640_000_000_000_000
 
 /** One of the asker's own messages before a bare mention. Empty text with files or a share is still
  *  theirs; `cut`, `shared` and `filesMore` mark a part Orca doesn't carry. */

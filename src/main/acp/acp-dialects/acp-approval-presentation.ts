@@ -1,12 +1,10 @@
 import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
+import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
 import type { AcpRequestPresentation } from './acp-dialect'
 
 const PRESENTATION_MAX_CHARS = 512
 
-/** Shared skeleton for a dialect's `request` presentation of session/request_permission: parse the
- *  request once, let the dialect extract the description, cap it, and build the presentation. */
 export function approvalRequestPresentation(
   method: string,
   params: unknown,
@@ -16,14 +14,16 @@ export function approvalRequestPresentation(
     return undefined
   }
   const request = readAcpPermissionRequest(params, () => {})
-  const description = request ? extract(request)?.trim() : undefined
+  if (!request) {
+    return undefined
+  }
+  const description = extract(request)?.trim()
   return description
-    ? acpPermissionPresentation(params, description.slice(0, PRESENTATION_MAX_CHARS))
+    ? acpPermissionPresentationFromRequest(request, description.slice(0, PRESENTATION_MAX_CHARS))
     : undefined
 }
 
-/** The first trimmed, non-empty capture of `pattern` in the tool call's text blocks. A /g pattern
- *  is safe: lastIndex is reset per block, so results never depend on call order. */
+// A /g pattern is safe here: lastIndex is reset per block, so results never depend on call order.
 export function approvalNameFromToolCall(
   pattern: RegExp,
   request: RequestPermissionRequest

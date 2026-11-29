@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { header } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
+import { removeFolderContextFile } from './acp-folder-context-file'
 
 const prefix = `${header(VIBE_AGENT_NAME)}\n\n`
 const block = (text: string) => `<!-- orca:begin -->\n${text}\n<!-- orca:end -->`
@@ -51,5 +55,28 @@ describe('vibeOwnedRange', () => {
     ['header alone', `${header(VIBE_AGENT_NAME)}\n`]
   ])('returns null for %s', (_label, content) => {
     expect(vibeOwnedRange(content)).toBeNull()
+  })
+})
+
+describe('vibe removal', () => {
+  let dir = ''
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'vibe-remove-'))
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('deletes a vibe-owned file whole when only whitespace follows the block', async () => {
+    await writeFile(join(dir, 'AGENTS.md'), `${prefix}${block('rules')}\n\n  \n`)
+    expect(await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME)).toBe(true)
+    await expect(lstat(join(dir, 'AGENTS.md'))).rejects.toThrow()
+  })
+
+  it('leaves a vibe-owned file whose block is not the placed one', async () => {
+    const content = `${prefix}${block('other rules')}\n`
+    await writeFile(join(dir, 'AGENTS.md'), content)
+    expect(await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME, 'rules')).toBe(true)
+    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(content)
   })
 })

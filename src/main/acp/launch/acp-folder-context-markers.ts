@@ -12,14 +12,12 @@ export type MarkerLine = { kind: 'begin' | 'end'; index: number; end: number }
  *  by \n (or the string bounds). Lazy, so stacked-marker scans stay single-pass O(n). */
 export function* markerLines(text: string): Generator<MarkerLine> {
   for (const mark of text.matchAll(/<!-- orca:(begin|end) -->\r?/g)) {
-    if (mark[1] !== 'begin' && mark[1] !== 'end') {
-      continue
-    }
+    const kind: MarkerLine['kind'] = mark[1] === 'begin' ? 'begin' : 'end'
     const end = mark.index + mark[0].length
     const before = mark.index === 0 ? 10 : text.charCodeAt(mark.index - 1)
     const after = end >= text.length ? 10 : text.charCodeAt(end)
-    if (before === 10 && (after === 10 || end === text.length)) {
-      yield { kind: mark[1], index: mark.index, end }
+    if (before === 10 && after === 10) {
+      yield { kind, index: mark.index, end }
     }
   }
 }

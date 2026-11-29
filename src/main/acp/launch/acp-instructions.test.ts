@@ -2,9 +2,9 @@ import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { withAcpSessionOpen } from './acp-instructions'
-import { deliverVibeInstructions } from './acp-instructions-vibe'
+import { withAcpSessionOpen } from './acp-session-open'
 import { writeFolderContextFile } from './acp-folder-context-file'
+import { launchVibeFor } from './testing/vibe-instructions-launch-test-fixture'
 
 let dir = ''
 beforeEach(async () => {
@@ -14,21 +14,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const launchFor = async (text: string, env: Record<string, string> = {}) => {
-  const delivered = await deliverVibeInstructions.launch({
-    text,
-    file: async () => '',
-    folder: async () => '',
-    emptyFolder: async () => '',
-    env,
-    cwd: dir,
-    version: null
-  })
-  if (!delivered?.aroundSessionOpen) {
-    throw new Error('vibe delivery must always return aroundSessionOpen')
-  }
-  return delivered
-}
+const launchFor = (text: string, env: Record<string, string> = {}) => launchVibeFor(dir, text, env)
 
 describe('deliverVibeInstructions', () => {
   it('writes the block before the open and removes it on undo', async () => {
@@ -130,6 +116,25 @@ describe('deliverVibeInstructions', () => {
       // chat's instructions: the open must refuse.
       await expect(launch.aroundSessionOpen!(sub)).rejects.toThrow('could not be removed')
       expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+      // The refused open holds its slot chain until its detached cleanup has removed the block
+      // it placed. An open in an unrelated folder shares the ancestor slots (up to the root),
+      // so it can only complete after that release — and the stale ancestor symlink does not
+      // lie on its chain.
+      const other = await mkdtemp(join(tmpdir(), 'acp-instructions-other-'))
+      try {
+        let secondOpened = false
+        const secondPromise = launchFor('second rules').then(async (second) => {
+          const undo = await second.aroundSessionOpen!(other)
+          secondOpened = true
+          return undo
+        })
+        await vi.waitFor(() => expect(secondOpened).toBe(true), { timeout: 2_000 })
+        await (
+          await secondPromise
+        )()
+      } finally {
+        await rm(other, { recursive: true, force: true })
+      }
     }
   )
 
@@ -160,6 +165,24 @@ describe('deliverVibeInstructions', () => {
       const launch = await launchFor('chat rules', { VIBE_HOME: vibeHome })
       await expect(launch.aroundSessionOpen!(chatDir)).rejects.toThrow('could not be removed')
       expect((await lstat(join(vibeHome, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+      // The refused open holds its slot chain until its detached cleanup has removed the block
+      // it placed. An open in an unrelated folder shares the ancestor slots (up to the root),
+      // so it can only complete after that release — and $VIBE_HOME is not on its chain.
+      const other = await mkdtemp(join(tmpdir(), 'acp-instructions-other-'))
+      try {
+        let secondOpened = false
+        const secondPromise = launchFor('second rules').then(async (second) => {
+          const undo = await second.aroundSessionOpen!(other)
+          secondOpened = true
+          return undo
+        })
+        await vi.waitFor(() => expect(secondOpened).toBe(true), { timeout: 2_000 })
+        await (
+          await secondPromise
+        )()
+      } finally {
+        await rm(other, { recursive: true, force: true })
+      }
     }
   )
 
