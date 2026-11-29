@@ -32,10 +32,17 @@ import {
   projectedWorkspacesByWorktree,
   type ProjectedWorkspace
 } from './projected-workspaces-by-worktree'
+import {
+  assembleWorkspaceSurfaces,
+  sameItems,
+  sessionRowInputs,
+  sameRoutes,
+  WorkspaceSurfaceCache,
+  type MainPaneFacts,
+  type WorkspaceSurfaces
+} from './terminal-surface-workspaces'
 
 type LoadedPartition = LoadedWorkspaceLayoutRead
-
-export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
 
 /** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
 export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
@@ -58,13 +65,16 @@ export class TerminalSurfaceIndex {
   private currentJson = ''
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
-  private projectedHomes = ''
+  private projectedHomes: ReadonlyMap<string, ExecutionHostId | null> = new Map()
   private projectedTitles: boolean | null = null
   /** Workspace key → its home partition, as of the last projection. */
   private routes = new Map<string, ExecutionHostId | null>()
   /** Worktree id → the first workspace its home partition holds for it in the last projection. */
   private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
   private routesStale = true
+  private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
+  /** The per-workspace surfaces `current` was assembled from, when it was assembled from them. */
+  private assembledFrom: readonly WorkspaceSurfaces[] | null = null
 
   constructor(
     private readonly deps: {
@@ -123,11 +133,11 @@ export class TerminalSurfaceIndex {
       )
     )
     this.routesStale = false
-    const homes = JSON.stringify([...this.routes])
+    const homes = this.routes
     if (
       this.current &&
       samePartitions &&
-      homes === this.projectedHomes &&
+      sameRoutes(homes, this.projectedHomes) &&
       titles === this.projectedTitles
     ) {
       return this.current
@@ -136,6 +146,11 @@ export class TerminalSurfaceIndex {
     this.projectedFrom = loaded
     this.projectedHomes = homes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
+    const assembled = this.assemble(hostIds, loaded, titles)
+    if (assembled) {
+      return assembled
+    }
+    this.assembledFrom = null
     const next = this.project(hostIds, loaded)
     const json = JSON.stringify({
       tabs: next.tabs,
@@ -147,6 +162,22 @@ export class TerminalSurfaceIndex {
       this.current = next
       this.currentJson = json
     }
+    return this.current
+  }
+
+  /** Main's surfaces from each workspace's cached share; null when only the whole projection is exact. */
+  private assemble(
+    hostIds: readonly ExecutionHostId[],
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+    titles: boolean
+  ): MainTerminalSurfaces | null {
+    const shares = this.workspaceSurfaces.shares(hostIds, loaded, this.routes, titles)
+    if (!shares || (this.current && sameItems(this.assembledFrom, shares))) {
+      return shares && this.current
+    }
+    this.assembledFrom = shares
+    this.current = assembleWorkspaceSurfaces(shares)
+    this.currentJson = ''
     return this.current
   }
 
@@ -260,6 +291,14 @@ export class TerminalSurfaceIndex {
           reported
         )
       : null
+  }
+
+  /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
+  rowInputsOf(worktreeId: string): unknown[] | null {
+    const found = this.current?.worktreeIds.has(worktreeId)
+      ? this.projectedWorkspaces.get(worktreeId)
+      : undefined
+    return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 
   private homeOf(key: string): ExecutionHostId | null {

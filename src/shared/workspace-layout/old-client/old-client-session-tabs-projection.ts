@@ -1,11 +1,11 @@
 // COMPAT(layout-owner): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
+import { browserRow } from './old-client-session-browser-row'
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
 import { resolveTerminalTabTitle } from '../tab-groups/tab-title-resolution'
 import type {
   RuntimeMobileSessionAgentTab,
-  RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
 } from '../../remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -20,11 +20,7 @@ import { diffTabRow, editorTabRow } from './old-client-session-editor-rows'
 import { agentSessionRowId, publishedTabOrderId, terminalRowId } from './old-client-session-row-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { groupsInLayoutOrder } from './old-client-group-order'
-import {
-  BLANK_BROWSER_TAB_STATE,
-  type DesktopLayoutView,
-  type LayoutContentFacts
-} from '../persistence/workspace-layout-beside'
+import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/workspace-layout-beside'
 import type {
   LayoutContentTab,
   LayoutTab,
@@ -71,7 +67,7 @@ export function projectSessionTabs(
   reported?: ReportedWorkspaceView
 ): ProjectedSessionTabs {
   if (reported) {
-    view = withReportedView(view, key, reported)
+    view = withReportedView(view, key, workspace, reported)
   }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const groupViews = view.groups[key] ?? {}
@@ -131,10 +127,12 @@ export function projectSessionTabs(
   }
 }
 
-/** The saved view with each fact the report names in its place. */
+/** The workspace's saved view with each fact the report names in its place. Holds only this workspace's
+ *  entries, which is all a projection reads, so a large partition's maps are not copied per workspace. */
 function withReportedView(
   view: SessionTabsView,
   key: string,
+  workspace: WorkspaceLayout,
   reported: ReportedWorkspaceView
 ): SessionTabsView {
   const groups = { ...view.groups[key] }
@@ -144,20 +142,21 @@ function withReportedView(
   for (const [groupId, recentTabIds] of Object.entries(reported.recentTabsByGroup ?? {})) {
     groups[groupId] = { activeTabId: groups[groupId]?.activeTabId ?? null, recentTabIds }
   }
-  const panes = { ...view.panes }
+  const panes: SessionTabsView['panes'] = {}
+  for (const tab of workspace.tabs) {
+    const pane = view.panes[tab.entityId]
+    if (pane) {
+      panes[tab.entityId] = pane
+    }
+  }
   for (const [tabId, activeLeafId] of Object.entries(reported.focusedLeafByTab ?? {})) {
     panes[tabId] = { expandedLeafId: panes[tabId]?.expandedLeafId ?? null, activeLeafId }
   }
   for (const [tabId, expandedLeafId] of Object.entries(reported.expandedLeafByTab ?? {})) {
     panes[tabId] = { activeLeafId: panes[tabId]?.activeLeafId ?? null, expandedLeafId }
   }
-  const activeGroupIdByWorktree = { ...view.activeGroupIdByWorktree }
-  if (reported.activeGroupId) {
-    activeGroupIdByWorktree[key] = reported.activeGroupId
-  } else {
-    delete activeGroupIdByWorktree[key]
-  }
-  return { ...view, activeGroupIdByWorktree, groups: { ...view.groups, [key]: groups }, panes }
+  const activeGroupIdByWorktree = reported.activeGroupId ? { [key]: reported.activeGroupId } : {}
+  return { ...view, activeGroupIdByWorktree, groups: { [key]: groups }, panes }
 }
 
 /** As a window restores it: the saved group while the workspace has it, else the first group. */
@@ -277,31 +276,6 @@ function recordOf(
     return value ? [[key, value] as const] : []
   })
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
-}
-
-function browserRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSessionBrowserTab | null {
-  const record = scope.workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
-  const live = scope.facts.browserTabs[scope.key]?.[tab.entityId] ?? BLANK_BROWSER_TAB_STATE
-  // Document grants are desktop-specific; older clients would incorrectly treat them as ordinary web pages.
-  // A desktop-hosted page runs in that desktop's webview: its host's rows show it, never a blank one.
-  if (live.docLocation || record?.clientHost) {
-    return null
-  }
-  return {
-    type: 'browser',
-    id: tab.id,
-    title: live.title || live.url || 'Browser',
-    browserWorkspaceId: tab.entityId,
-    browserPageId: live.activePageId ?? record?.pageIds?.[0] ?? null,
-    url: live.url || 'about:blank',
-    loading: live.loading,
-    canGoBack: live.canGoBack,
-    canGoForward: live.canGoForward,
-    loadError: live.loadError,
-    color: tab.color ?? null,
-    isPinned: tab.isPinned === true,
-    isActive: scope.activeTabId === tab.id
-  }
 }
 
 /** The row names its agent; a chat tab whose agent is unknown has nothing to open. */
