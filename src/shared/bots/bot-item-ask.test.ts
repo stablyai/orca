@@ -47,6 +47,17 @@ describe('botItemPickedLabels', () => {
     ])
   })
 
+  it('backs off a label that is another label’s prefix', () => {
+    const odd = [
+      { label: 'Retry', recommended: false },
+      { label: 'Retry, then skip', recommended: false },
+      { label: 'Stop', recommended: false }
+    ]
+    expect([...botItemPickedLabels(odd, 'Retry, then skip')!]).toEqual(['Retry, then skip'])
+    expect([...botItemPickedLabels(odd, 'Retry, Stop')!]).toEqual(['Retry', 'Stop'])
+    expect(botItemPickedLabels(odd, 'Retry, then skip, note')).toBeNull()
+  })
+
   it('is null once the answer carries words of its own', () => {
     expect(botItemPickedLabels(replies, 'A, also rename it')).toBeNull()
   })

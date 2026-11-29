@@ -183,21 +183,34 @@ export function botItemPickedLabels(
   replies: readonly BotItemQuickReply[],
   answer: string
 ): Set<string> | null {
-  const picked = new Set<string>()
-  let rest = answer.trim()
-  while (rest) {
-    const next = replies.find(
-      (reply) =>
-        !picked.has(reply.label) &&
-        (rest === reply.label || rest.startsWith(`${reply.label}, `))
-    )
-    if (!next) {
-      return null
+  // A label that is a prefix of another ("Retry" of "Retry, then skip") must not eat the longer one:
+  // take the first split that names every label, trying the longer label first.
+  const labels = replies
+    .map((reply) => reply.label)
+    .sort((left, right) => right.length - left.length)
+  const pick = (rest: string, picked: ReadonlySet<string>): Set<string> | null => {
+    if (!rest) {
+      return new Set(picked)
     }
-    picked.add(next.label)
-    rest = rest === next.label ? '' : rest.slice(next.label.length + 2)
+    for (const label of labels) {
+      if (picked.has(label)) {
+        continue
+      }
+      if (rest === label) {
+        const done = pick('', new Set([...picked, label]))
+        if (done) {
+          return done
+        }
+      } else if (rest.startsWith(`${label}, `)) {
+        const done = pick(rest.slice(label.length + 2), new Set([...picked, label]))
+        if (done) {
+          return done
+        }
+      }
+    }
+    return null
   }
-  return picked
+  return pick(answer.trim(), new Set())
 }
 
 // Each ask's heads, worked out once: matching runs per line, per option, per question.

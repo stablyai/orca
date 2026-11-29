@@ -178,8 +178,21 @@ export function BotItemQuestionStep({
       return
     }
     holdDraft(true)
-    if (!reply) {
-      setDraft(index, pick.words)
+    // A pick-several answer that is nothing but the labels it picked: show them checked, and keep
+    // the boxes empty, so Enter can't post every label twice. Any words of its own stay in Other….
+    const labels = shape.decisions[index]!.multi
+      ? botItemPickedLabels(shape.decisions[index]!.replies, pick.words)
+      : null
+    if (labels) {
+      setDraft(index, '')
+      setChecks((previous) => ({ ...previous, [index]: labels }))
+    } else {
+      if (!reply) {
+        setDraft(index, pick.words)
+      }
+      if (shape.decisions[index]!.multi) {
+        setChecks((previous) => ({ ...previous, [index]: EMPTY_CHECKS }))
+      }
     }
     steps.reopen(index)
     moveFocus.current = true
@@ -188,7 +201,9 @@ export function BotItemQuestionStep({
   const sendChecks = (): 'posted' | 'held' | 'none' => {
     const answers = shape.decisions.map((decision, index) => {
       const picked = checks[index]
-      if (!decision.multi || !picked?.size) {
+      // A line a newer answer already took is not checked again: its old checks would replace it.
+      const open = steps.lines.includes(index)
+      if (!decision.multi || !picked?.size || !open) {
         return null
       }
       const text = [botItemPicksText(decision.replies, picked), (drafts[index] ?? '').trim()]
@@ -216,8 +231,19 @@ export function BotItemQuestionStep({
     return steps.pickMany(answers)
   }
   const send = (): void => {
-    if (sendChecks() !== 'none') {
-      // Their words posted with them; another line's draft holds as it would after a pick.
+    const posted = sendChecks()
+    // A line with checks written its words with them: the shown line then holds nothing, or the
+    // words holdDraft would read again are the ones it posted.
+    if (posted === 'posted') {
+      return
+    }
+    if (posted === 'held') {
+      // Checks held on a line still waiting for its answer keep it open; the card names what is
+      // left, and the next Send posts them. Another line's draft holds now, as after a pick, but
+      // only when the shown line had no checks of its own to write.
+      if (shown === undefined || checks[shown]?.size) {
+        return
+      }
       if (holdDraft()) {
         setAfterHold(true)
       }
@@ -330,7 +356,13 @@ export function BotItemQuestionStep({
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={!sending && picked === 0 && !draft && !checked}
+          disabled={
+            !sending &&
+            picked === 0 &&
+            !draft &&
+            !checked &&
+            (steps.lines.length === 0 || !answered.some(Boolean))
+          }
           aria-busy={sending || undefined}
           onClick={send}
         >
