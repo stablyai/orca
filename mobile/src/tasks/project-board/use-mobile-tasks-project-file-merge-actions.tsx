@@ -1,4 +1,4 @@
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { requireGitHubTaskTarget, sameGitHubTask } from '../item-detail/github-task-identity'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import type { ProjectReviewCheckActionsModel } from './use-mobile-tasks-project-review-check-actions'
@@ -258,6 +258,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         if (result.ok === false) {
           throw new Error(result.error ?? 'Failed to merge pull request')
         }
+        triggerSuccess()
         setProjectRowItem((current) =>
           current?.id === row.id
             ? { ...current, content: { ...current.content, state: 'MERGED' } }

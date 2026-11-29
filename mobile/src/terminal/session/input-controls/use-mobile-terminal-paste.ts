@@ -54,7 +54,7 @@ type UseMobileTerminalPasteOptions = {
   readonly flushPendingLiveInputBeforeExternalSend: (handle: string) => Promise<boolean>
   readonly getActiveWorktreeConnectionId: () => Promise<string | null>
   readonly onError: () => void
-  /** The paste press, once it owns the terminal's input. */
+  /** The paste press, once the clipboard holds something to send. */
   readonly onStart: () => void
   readonly onSuccess?: () => void
   readonly ptyModesRef: RefObject<Map<string, TerminalModes>>
@@ -97,7 +97,6 @@ export function useMobileTerminalPaste({
       return
     }
     pasteRunningRef.current = true
-    onStart()
     const targetHandle = activeHandle
     try {
       const text = await clipboard.readText()
@@ -107,6 +106,7 @@ export function useMobileTerminalPaste({
         const modes = ptyModesRef.current.get(targetHandle)
         bracketed = modes?.bracketedPasteMode === true
         payload = buildMobileTerminalClipboardTextPayload(text, modes)
+        onStart()
       } else {
         const image = await clipboard.readImage()
         if (!image) {
@@ -122,6 +122,7 @@ export function useMobileTerminalPaste({
           refreshCanPaste()
           return
         }
+        onStart()
         const connectionId = await getActiveWorktreeConnectionId()
         const base64 = await fitMobileAgentImageBase64(image.data)
         const imagePath = await saveMobileClipboardImageAsTempFile(client, base64, {

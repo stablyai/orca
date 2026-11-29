@@ -148,11 +148,12 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
           )
         }
-        await markNotesSent(comments)
       } catch (err) {
         triggerError()
         throw err
       }
+      // Outside the catch: the save buzzes its own failure.
+      await markNotesSent(comments)
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
       if (fromPicker) {
         closeSheet('send')

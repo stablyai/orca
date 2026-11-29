@@ -231,6 +231,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   // Resolves whether the file is now viewed: on GitHub for a PR file, otherwise in the phone's review state.
   const setItemViewed = useCallback(
     async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
+      triggerSelection()
       const remote = remoteViewed(item, viewed)
       if (remote) {
         return remote

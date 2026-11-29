@@ -1,4 +1,4 @@
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from 'react'
@@ -227,6 +227,7 @@ export function useMobileTasksGithubReplyMergeActions<
         if (merged.ok === false) {
           throw new Error(merged.error ?? 'Failed to merge')
         }
+        triggerSuccess()
         refreshList()
         if (!isCurrent()) {
           return
