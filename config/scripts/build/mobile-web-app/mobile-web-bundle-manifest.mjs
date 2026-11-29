@@ -158,7 +158,7 @@ export async function writeMobileWebBundleTree({
 }) {
   const brotliCopies = brotli ? await compressWithBrotli(written) : new Map()
   const assets = written
-    .map(({ path, sha256, byteLength, contentType, kind, deferred }) => {
+    .map(({ path, sha256, byteLength, contentType, kind }) => {
       const copy = brotliCopies.get(path)
       return {
         path,
@@ -166,8 +166,7 @@ export async function writeMobileWebBundleTree({
         byteLength,
         contentType,
         ...(copy === undefined ? {} : { brotliByteLength: copy.byteLength }),
-        ...(kind === undefined ? {} : { kind }),
-        ...(deferred === undefined ? {} : { deferred })
+        ...(kind === undefined ? {} : { kind })
       }
     })
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
@@ -207,6 +206,10 @@ export async function writeMobileWebBundleTree({
     await mkdir(join(outDir, 'catalogs'), { recursive: true })
   }
   for (const file of [...written, ...catalogs]) {
+    // Ship only the .br copy for compressed assets (keep entrypoint raw for direct HTML checks).
+    if (file.path !== MOBILE_WEB_BUNDLE_ENTRYPOINT && brotliCopies.has(file.path)) {
+      continue
+    }
     await writeFile(join(outDir, file.path), file.bytes)
   }
   for (const [path, copy] of brotliCopies) {

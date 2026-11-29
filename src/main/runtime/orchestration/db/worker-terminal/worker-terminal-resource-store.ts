@@ -99,9 +99,12 @@ export function getWorkerTerminalResource(
   this: OrchestrationDb,
   id: string
 ): WorkerTerminalResourceRow | undefined {
-  return this.db.prepare('SELECT * FROM worker_terminal_resources WHERE id = ?').get(id) as
-    | WorkerTerminalResourceRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  return this.db
+    .prepare(
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE id = ?`
+    )
+    .get(id) as WorkerTerminalResourceRow | undefined
 }
 
 export function getWorkerTerminalResourceByOwner(
@@ -121,9 +124,11 @@ export function getWorkerTerminalResourceByHandle(
   this: OrchestrationDb,
   terminalHandle: string
 ): WorkerTerminalResourceRow | undefined {
+  // Explicit projection so SyncDatabase keeps this hot lookup statement compiled; `SELECT *` is never cached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
@@ -158,19 +163,23 @@ export function getWorkerTerminalResourceFormerlyOwnedBy(
   return row as WorkerTerminalResourceRow | undefined
 }
 
-/** Records bounded recovery bookkeeping without changing ownership or release intent. */
+/**
+ * Records bounded recovery bookkeeping without changing ownership or release intent. `owner`, when given,
+ * charges the attempt only to that dispatch's custody: a row transferred meanwhile is left alone.
+ */
 export function recordWorkerTerminalRecoveryAttempt(
   this: OrchestrationDb,
-  resourceId: string
+  resourceId: string,
+  owner?: string
 ): WorkerTerminalResourceRow | undefined {
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
           SET recovery_attempt_count = MIN(recovery_attempt_count + 1, 32),
               last_recovery_at = datetime('now'), updated_at = datetime('now')
-        WHERE id = ?`
+        WHERE id = ? AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(resourceId)
+    .run(resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId)
 }
 
