@@ -166,6 +166,7 @@ function MobileNativeChatOverlayContent({
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
       agentWorking: controller.nativeChatTurnActive,
+      steerInterrupts: controller.nativeChatSteerInterrupts,
       agentMail: queued.agentMail,
       agentMailEditable: queued.agentMailEditable
     },

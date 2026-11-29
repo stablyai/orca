@@ -4,7 +4,12 @@ import {
   type MembershipStore
 } from '../../../../../../src/shared/collections/membership-store'
 import { Pressable, Text, View } from 'react-native'
-import { CornerDownRight, Pencil, Send, Trash2 } from 'lucide-react-native'
+import { Pencil, Trash2 } from 'lucide-react-native'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  MobileQueuedSendNowIcon,
+  mobileQueuedSendNowCopy
+} from '../../input/queued-messages/MobileQueuedMessageSendNow'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -30,6 +35,8 @@ export type MobileWaitingAgentMailActionsValue = {
   send: (messageId: string) => Promise<boolean>
   delete: (messageId: string) => Promise<boolean>
   agentWorking: boolean
+  /** Sending into the running turn cancels it first: Steer reads Interrupt & send. */
+  steerInterrupts: boolean
   /** Stop is ending the turn: nothing steers into it. */
   steerHeld: boolean
 }
@@ -64,18 +71,19 @@ export function MobileWaitingAgentMailActions({
   const busy = actions.actions.busyIds.has(queuedMessageId)
   const run = (action: (messageId: string) => Promise<boolean>) =>
     actions.actions.run(queuedMessageId, action)
-  const steers = actions.agentWorking
+  const sendNow = queuedMessageCardSendNowAction(
+    { hold: 'turn' },
+    actions.agentWorking,
+    actions.steerInterrupts
+  )
+  const sendNowCopy = mobileQueuedSendNowCopy(sendNow, t)
   const sendDisabled = busy || actions.steerHeld
   return (
     <View style={styles.actions}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: sendDisabled }}
-        accessibilityLabel={
-          steers
-            ? t('session.queuedMessageCardRow.steerHint', 'Submit without interrupting the model')
-            : t('session.queuedMessageCardRow.sendHint', 'Send this message')
-        }
+        accessibilityLabel={sendNowCopy.hint}
         hitSlop={ACTION_HIT_SLOP}
         disabled={sendDisabled}
         onPress={() => run(actions.send)}
@@ -86,16 +94,8 @@ export function MobileWaitingAgentMailActions({
           sendDisabled && styles.disabled
         ]}
       >
-        {steers ? (
-          <CornerDownRight size={12} color={colors.textPrimary} strokeWidth={2} />
-        ) : (
-          <Send size={12} color={colors.textPrimary} strokeWidth={2} />
-        )}
-        <Text style={queuedMessageStyles.steerLabel}>
-          {steers
-            ? t('session.queuedMessageCardRow.steer', 'Steer')
-            : t('session.queuedMessageCardRow.send', 'Send')}
-        </Text>
+        <MobileQueuedSendNowIcon action={sendNow} color={colors.textPrimary} />
+        <Text style={queuedMessageStyles.steerLabel}>{sendNowCopy.label}</Text>
       </Pressable>
       {actions.edit && editable ? (
         <Pressable

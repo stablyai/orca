@@ -40,6 +40,8 @@ export type MobileNativeChatSteerHead = {
   run: (alternateSteers: boolean) => boolean
   /** Lights it while the composer previews sending it. */
   light: (lit: boolean) => void
+  /** Sending it now cancels the running turn, as its card's Interrupt & send reads. */
+  interrupts: boolean
 }
 
 export type MobileNativeChatComposerTray = {
@@ -98,6 +100,7 @@ export function useMobileNativeChatComposerTray({
     sessionKey,
     steerHeld,
     agentWorking,
+    steerInterrupts,
     agentMail,
     agentMailEditable
   } = queued
@@ -128,10 +131,21 @@ export function useMobileNativeChatComposerTray({
             edit: hasEdit ? editMail : undefined,
             editable,
             steerHeld: steerHeld === true,
-            agentWorking: agentWorking === true
+            agentWorking: agentWorking === true,
+            steerInterrupts: steerInterrupts === true
           }
         : undefined,
-    [actions, onSend, onDelete, hasEdit, editMail, editable, steerHeld, agentWorking]
+    [
+      actions,
+      onSend,
+      onDelete,
+      hasEdit,
+      editMail,
+      editable,
+      steerHeld,
+      agentWorking,
+      steerInterrupts
+    ]
   )
   const waitingAgentMail = useMemo(
     () =>
@@ -180,6 +194,7 @@ export function useMobileNativeChatComposerTray({
           steerHeld,
           headLight,
           agentWorking,
+          steerInterrupts,
           steerOrder
         })
       ),
@@ -202,7 +217,8 @@ export function useMobileNativeChatComposerTray({
           )
           return head !== null && actions.run(head, onSend)
         },
-        light: headLight.set
+        light: headLight.set,
+        interrupts: agentWorking === true && steerInterrupts === true
       }
     }),
     [
@@ -227,6 +243,7 @@ export function useMobileNativeChatComposerTray({
       headLight,
       actions,
       agentWorking,
+      steerInterrupts,
       waitingAgentMail
     ]
   )

@@ -154,7 +154,8 @@ export function useMobileStructuredOptionState(args: {
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,
-              accountUsage: support.result.accountUsage === true
+              accountUsage: support.result.accountUsage === true,
+              steering: support.result.steering
             },
             imageSupport: {
               sessionId: support.sessionId,

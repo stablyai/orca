@@ -50,7 +50,8 @@ const queue = (count: number): StructuredAgentSessionQueuedMessagesController =>
   editor: undefined,
   edit: async () => {},
   steerHead: undefined,
-  isWorking: true
+  isWorking: true,
+  steerInterrupts: false
 })
 
 const FIXTURE_TASKS = {

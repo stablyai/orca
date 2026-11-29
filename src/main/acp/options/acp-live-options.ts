@@ -15,6 +15,8 @@ export async function readAcpLiveOptions(
       ...options.current,
       reportedPermissionMode: session.options.reportedPermissionMode(permissionModes)
     },
-    acceptsImages
+    acceptsImages,
+    // A person's mid-turn send always cancels the prompt; only orchestration mail is injected (#49345).
+    steering: 'queue' as const
   }
 }

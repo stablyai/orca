@@ -3591,7 +3591,9 @@
       "sendAgainHint": "Diese Nachricht erneut senden",
       "sendHint": "Diese Nachricht senden",
       "steer": "Steuern",
-      "steerHint": "Ohne Unterbrechung des Modells übermitteln"
+      "steerHint": "Ohne Unterbrechung des Modells übermitteln",
+      "interrupt": "Unterbrechen & senden",
+      "interruptHint": "Den aktuellen Durchgang des Agents beenden und diese Nachricht jetzt senden"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",

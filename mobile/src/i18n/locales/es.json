@@ -3706,7 +3706,9 @@
       "sendAgainHint": "Volver a enviar este mensaje",
       "sendHint": "Enviar este mensaje",
       "steer": "Enviar ahora",
-      "steerHint": "Enviar sin interrumpir al modelo"
+      "steerHint": "Enviar sin interrumpir al modelo",
+      "interrupt": "Interrumpir y enviar",
+      "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "No se pueden guardar comandos en un mensaje en cola.",

@@ -223,6 +223,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */
     forkSupport: support?.fence === fence ? support.forkSupport : undefined,
+    /** Undefined until the options read answers, or from a host that predates it. */
+    steering: support?.steering,
     optionSnapshot,
     optionSurface,
     setStructuredOption,

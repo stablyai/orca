@@ -152,6 +152,7 @@ const waitingMail: NativeChatWaitingAgentMail = {
   edit: noop,
   pending: () => null,
   isWorking: true,
+  steerInterrupts: false,
   steerHeld: false,
   editable: createMembershipStore(() => true)
 }

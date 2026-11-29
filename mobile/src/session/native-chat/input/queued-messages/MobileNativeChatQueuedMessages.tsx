@@ -76,6 +76,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   headLight?: MobileQueuedHeadLight
   /** The agent is working: a steerable card's action reads Steer, otherwise Send. */
   agentWorking?: boolean
+  /** Sending into the running turn cancels it first: Steer reads Interrupt & send. */
+  steerInterrupts?: boolean
   /** The queue the steer shortcut presses the head of; the cards unless waiting mail leads. */
   steerOrder?: readonly MobileQueuedMessageCard[]
 }
@@ -96,6 +98,7 @@ export function MobileNativeChatQueuedMessages({
   steerHeld = false,
   headLight,
   agentWorking = false,
+  steerInterrupts = false,
   steerOrder
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
   const styles = useThemedStyles(queuedMessageStylesSheet)
@@ -250,6 +253,7 @@ export function MobileNativeChatQueuedMessages({
         headLight={card.messageId === headId ? headLight : undefined}
         steerHeld={steerHeld}
         agentWorking={agentWorking}
+        steerInterrupts={steerInterrupts}
         // A returned or failed head reads its own caption, not "Queued".
         lead={
           first && !pause && card.state !== 'returned' && !card.needsAttention

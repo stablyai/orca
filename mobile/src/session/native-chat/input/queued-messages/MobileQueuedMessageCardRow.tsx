@@ -1,15 +1,10 @@
 import type { ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
 import { Text, View, useWindowDimensions, type LayoutRectangle } from 'react-native'
-import {
-  AlertCircle,
-  CornerDownRight,
-  Image as ImageIcon,
-  MoreHorizontal,
-  Send
-} from 'lucide-react-native'
-import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { AlertCircle, Image as ImageIcon, MoreHorizontal } from 'lucide-react-native'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileQueuedSendNowIcon, mobileQueuedSendNowCopy } from './MobileQueuedMessageSendNow'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
@@ -27,6 +22,7 @@ import type { MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const subscribeNever = () => () => undefined
+
 // The 32pt pill reaches 44pt inside the row's own height; Android drops touches outside the parent.
 const STEER_HIT_SLOP = { top: 6, bottom: 6 }
 
@@ -41,6 +37,8 @@ type QueuedMessageCardRowProps = {
   steerHeld: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
+  /** Sending into the running turn cancels it first: Steer reads Interrupt & send. */
+  steerInterrupts?: boolean
   /** Leads the first row's meta line ("Queued ·"); later rows show only the sender. */
   lead?: string
   /** Spoken for the lead, and announced as the count changes: the queue has no header of its own. */
@@ -88,6 +86,7 @@ function QueuedMessageCardContents({
   headLight,
   steerHeld,
   agentWorking,
+  steerInterrupts = false,
   lead,
   leadLabel,
   divided,
@@ -105,7 +104,12 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   // A card that needs attention offers its retry, Send, which is what its caption names.
   const busy = busyControl !== undefined
-  const steers = agentWorking && !card.needsAttention && queuedMessageCardSteers(card)
+  const sendNow = queuedMessageCardSendNowAction(
+    card,
+    agentWorking && !card.needsAttention,
+    steerInterrupts
+  )
+  const sendNowCopy = mobileQueuedSendNowCopy(sendNow, t)
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeNever,
@@ -183,34 +187,22 @@ function QueuedMessageCardContents({
         </View>
         {card.waitsForAgent ? null : (
           <MobilePendingButton
-            label={
-              steers
-                ? t('session.queuedMessageCardRow.steer', 'Steer')
-                : t('session.queuedMessageCardRow.send', 'Send')
-            }
+            label={sendNowCopy.label}
             accessibilityLabel={
               returned
                 ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
-                : steers
-                  ? t(
-                      'session.queuedMessageCardRow.steerHint',
-                      'Submit without interrupting the model'
-                    )
-                  : t('session.queuedMessageCardRow.sendHint', 'Send this message')
+                : sendNowCopy.hint
             }
             hitSlop={STEER_HIT_SLOP}
             // Filled like the composer's primary while Steer queued would press it.
             style={[styles.steerPill, lit && styles.litAction]}
             labelStyle={[styles.steerLabel, lit && styles.litActionLabel]}
             icon={
-              narrow ? null : steers ? (
-                <CornerDownRight
-                  size={12}
+              narrow ? null : (
+                <MobileQueuedSendNowIcon
+                  action={sendNow}
                   color={lit ? colors.bgBase : colors.textPrimary}
-                  strokeWidth={2}
                 />
-              ) : (
-                <Send size={12} color={lit ? colors.bgBase : colors.textPrimary} strokeWidth={2} />
               )
             }
             spinnerColor={lit ? colors.bgBase : colors.textPrimary}

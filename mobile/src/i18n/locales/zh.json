@@ -3588,7 +3588,9 @@
       "sendAgainHint": "再次发送此消息",
       "sendHint": "发送此消息",
       "steer": "立即发送",
-      "steerHint": "提交且不中断模型"
+      "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",

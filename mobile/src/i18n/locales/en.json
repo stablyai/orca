@@ -2521,6 +2521,8 @@
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
       "steerHint": "Submit without interrupting the model",
+      "interrupt": "Interrupt & send",
+      "interruptHint": "Stop the agent's current turn and send this message now",
       "sendHint": "Send this message",
       "steer": "Steer",
       "send": "Send",

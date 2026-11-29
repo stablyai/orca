@@ -22269,6 +22269,8 @@
         "steer": "Yönlendir",
         "send": "Gönder",
         "steerHint": "Ajan çalışmaya devam ederken şimdi gönder",
+        "interrupt": "Kes ve gönder",
+        "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
         "sendHint": "Bu mesajı şimdi gönder",
         "delete": "Sil",
         "moveChanged": "Bu taşımadan önce kuyruk değişti. Mesajı yeniden sürüklemeyi deneyin.",

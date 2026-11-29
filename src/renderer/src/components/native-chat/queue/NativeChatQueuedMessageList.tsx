@@ -247,6 +247,7 @@ export function NativeChatQueuedMessageList({
                       statedFailures={statedFailures}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
+                      steerInterrupts={controller.steerInterrupts}
                       steerHeld={steerHeld}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}

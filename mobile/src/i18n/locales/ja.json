@@ -3579,7 +3579,9 @@
       "sendAgainHint": "このメッセージを再送信",
       "sendHint": "このメッセージを送信",
       "steer": "今すぐ送信",
-      "steerHint": "モデルを中断せずに送信します"
+      "steerHint": "モデルを中断せずに送信します",
+      "interrupt": "中断して送信",
+      "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "キュー内のメッセージにコマンドは保存できません。",

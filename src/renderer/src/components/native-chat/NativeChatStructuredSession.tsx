@@ -397,6 +397,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     steerHead={
                       bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead
                     }
+                    steerHeadInterrupts={submits.queuedMessages.steerInterrupts}
                     structuredTransport={transport}
                     notices={notices}
                     recallSource={{ messages: session.messages, withoutImageMarkers: true }}

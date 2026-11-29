@@ -104,6 +104,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     contextUsage: usageSupport,
     rewind: rewindSupport,
     forkSupport,
+    steering,
     sessionSupport
   } = useStructuredAgentSessionOptions({
     agent,
@@ -219,6 +220,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    steerInterrupts: transportEnabled && steering === 'queue',
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.

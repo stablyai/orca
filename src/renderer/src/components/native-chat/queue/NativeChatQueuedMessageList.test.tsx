@@ -51,6 +51,7 @@ function controller(
     edit: vi.fn(async () => {}),
     steerHead: undefined,
     isWorking: false,
+    steerInterrupts: false,
     ...extra
   }
 }

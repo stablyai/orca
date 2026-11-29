@@ -1,7 +1,7 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -53,6 +53,8 @@ export type NativeChatComposerActionsProps = {
   onSend: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
+  /** Steer queued cancels the running turn, as the head card it lights reads. */
+  steerHeadInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
   sessionOptionsSurface: SessionOptionsSurface | null
@@ -89,6 +91,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerHeadInterrupts = false,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
@@ -133,12 +136,15 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             shortcut: getScreenSubmitShortcutLabel()
           })
       : null)
+  const interruptsHead = steerPreview === 'steer-queued' && steerHeadInterrupts && isWorking
   const steerPreviewLabel =
     steerPreview === 'queue'
       ? t('components.native-chat.composer.previewQueue', 'Queue')
       : steerPreview === 'steer'
         ? t('components.native-chat.composer.previewSteer', 'Steer')
-        : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
+        : interruptsHead
+          ? t('components.native-chat.queuedMessages.interrupt', 'Interrupt & send')
+          : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
   const sendButton = editSession ? (
     <Button
       type="button"
@@ -298,6 +304,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           >
             {steerPreview === 'queue' ? (
               <ListEnd className="size-4" />
+            ) : interruptsHead ? (
+              <CircleStop className="size-4" />
             ) : (
               <CornerDownRight className="size-4" />
             )}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable } from 'react-native'
-import { CornerDownRight, ListEnd } from 'lucide-react-native'
+import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
@@ -15,6 +15,7 @@ import {
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileQueuedSendNowCopy } from '../../input/queued-messages/MobileQueuedMessageSendNow'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -75,9 +76,12 @@ export function MobileNativeChatSendButton({
 /** Send while Cmd/Ctrl is held alone: what Cmd/Ctrl+Enter would do, as desktop shows it. */
 export function MobileNativeChatSteerPreviewButton({
   preview,
+  interrupts,
   onPress
 }: {
   preview: NativeChatSteerChordPreview
+  /** Steer queued cancels the running turn, as the head card it lights reads. */
+  interrupts: boolean
   onPress: () => void
 }): React.JSX.Element {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
@@ -85,13 +89,16 @@ export function MobileNativeChatSteerPreviewButton({
   const t = useMobileTranslation()
   // A press must leave focus in the field, or its focusout ends the preview before the press lands.
   const keepsField = useKeyboardPersistingTaps('always')
+  const interruptsHead = preview === 'steer-queued' && interrupts
   const label =
     preview === 'queue'
       ? t('chat.composer.sendQueue', 'Queue')
       : preview === 'steer'
         ? t('chat.composer.sendSteer', 'Steer')
-        : t('chat.composer.sendSteerQueued', 'Steer queued')
-  const Icon = preview === 'queue' ? ListEnd : CornerDownRight
+        : interruptsHead
+          ? mobileQueuedSendNowCopy('interrupt', t).label
+          : t('chat.composer.sendSteerQueued', 'Steer queued')
+  const Icon = preview === 'queue' ? ListEnd : interruptsHead ? CircleStop : CornerDownRight
   return (
     <Pressable
       ref={keepsField}

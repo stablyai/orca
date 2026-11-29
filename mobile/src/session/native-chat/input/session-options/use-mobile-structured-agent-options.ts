@@ -277,6 +277,9 @@ export function useMobileStructuredAgentOptions(args: {
     /** The options read says `/usage` can show this chat's account. */
     accountUsageReported:
       conversationSupport?.sessionId === sessionId && conversationSupport.accountUsage,
+    /** Undefined until the options read answers, or from a host that predates it. */
+    steering:
+      conversationSupport?.sessionId === sessionId ? conversationSupport.steering : undefined,
     threadGoalSupport: threadGoalSupport?.sessionId === sessionId ? threadGoalSupport : null,
     acceptsImages:
       (imageSupport?.sessionId === sessionId ? imageSupport.acceptsImages : undefined) ??

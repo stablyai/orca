@@ -37,7 +37,8 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     editor: undefined,
     edit: noop,
     steerHead: undefined,
-    isWorking: true
+    isWorking: true,
+    steerInterrupts: false
   }
   return (
     <div

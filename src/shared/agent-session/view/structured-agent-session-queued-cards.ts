@@ -239,6 +239,18 @@ export function queuedMessageCardSteers(
   return card.hold !== 'paused' && card.hold !== 'returned' && !card.command
 }
 
+/** Steer a running turn, interrupt it where the agent takes no mid-turn message, or send. */
+export function queuedMessageCardSendNowAction(
+  card: Pick<QueuedMessageCard, 'hold' | 'command'>,
+  agentWorking: boolean,
+  steerInterrupts: boolean
+): 'steer' | 'interrupt' | 'send' {
+  if (!agentWorking || !queuedMessageCardSteers(card)) {
+    return 'send'
+  }
+  return steerInterrupts ? 'interrupt' : 'steer'
+}
+
 /** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */
 export function headSteerableQueuedMessageCard(
   cards: readonly QueuedMessageCard[]

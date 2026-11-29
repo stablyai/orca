@@ -63,6 +63,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchSeed,
       structuredTransport,
       steerHead,
+      steerHeadInterrupts,
       recallSource,
       inputOwnedByCard = false,
       notices: chatNotices,
@@ -401,6 +402,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onAttach={fileDrops.pickAttachments}
             onSend={send}
             steerPreview={steerChord.preview}
+            steerHeadInterrupts={steerHeadInterrupts}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}

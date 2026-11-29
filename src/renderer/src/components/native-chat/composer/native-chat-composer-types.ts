@@ -100,6 +100,8 @@ export type NativeChatComposerProps = {
   launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean
+  /** Sending into the running turn cancels it: Steer queued reads Interrupt & send, as its card. */
+  steerHeadInterrupts?: boolean
   /** The chat's own notices, shown in the composer's notice card above its input. */
   notices?: readonly NativeChatComposerNotice[]
   /** The conversation Up/Down recalls prompts from. */
