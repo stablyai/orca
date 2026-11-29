@@ -9,6 +9,13 @@ import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
 const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
 
+/**
+ * Harnesses that read no leading slash of their own, so `/new` reaches them as prose and Orca must own it.
+ * Deliberately a list, not the profile's `expandsSlashCommandsFromText`: that flag is per harness and
+ * would silently hand `/new` to every ACP agent that does not set it.
+ */
+export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set(['codex', 'pi'])
+
 export const CONVERSATION_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'clear', description: 'Clear conversation context' },
   { name: 'compact', description: 'Compact conversation context' }
@@ -69,7 +76,16 @@ export function structuredSessionSlashCommands(
           : [])
       ]
     : []
-  const orcaOwned = [...modeCommands, ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : [])]
+  // /new aliases the host's clear, so it is offered only where clear is.
+  const newChatCommands: SlashCommandSuggestion[] =
+    NEW_COMMAND_AGENTS.has(agent) && conversationCommands?.includes('clear') === true
+      ? [{ name: 'new', description: 'Start a new chat', orcaOwned: true }]
+      : []
+  const orcaOwned = [
+    ...modeCommands,
+    ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : []),
+    ...newChatCommands
+  ]
   const hostOwned = [
     ...orcaOwned,
     ...structuredSlashCommands(conversationCommands, agent, compactInstructions).filter(
