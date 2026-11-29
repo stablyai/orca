@@ -101,7 +101,11 @@ describe('chatLiveCounts', () => {
       ],
       runningTotal: 3
     })
-    const only = chat('only', { tab: true, running: [worker('w3', 'running', 'w3')], runningTotal: 1 })
+    const only = chat('only', {
+      tab: true,
+      running: [worker('w3', 'running', 'w3')],
+      runningTotal: 1
+    })
     const stoppedWorkspaces = new Set(['w2', 'w3'])
     const build = (chats: BotChatTreeChat[], folds: Record<string, 'open'> = {}) =>
       buildBotSidebarTree({
