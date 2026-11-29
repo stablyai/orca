@@ -1,7 +1,6 @@
 /** Runs a chat code block in a background terminal and reads its output back for the chat to show under it. */
 import type { RuntimeTerminalRead } from './terminal/runtime/runtime-terminal-contracts'
 import type { CodeBlockScript } from './code-block-terminal-script'
-import { createNonSecureContextUuid } from './identifiers/non-secure-context-uuid'
 
 export type CodeBlockRunCall = <T>(method: string, params: unknown) => Promise<T>
 
@@ -68,7 +67,7 @@ export function codeBlockRunOutput(
   }
 }
 
-type CreatedTerminal = { terminal: { handle: string } }
+type CreatedRun = { terminal: { handle: string }; mark: string }
 type TerminalRead = { terminal: Pick<RuntimeTerminalRead, 'tail' | 'status'> }
 
 export async function runCodeBlockScript(args: {
@@ -78,22 +77,22 @@ export async function runCodeBlockScript(args: {
   onUpdate: (state: CodeBlockRunState) => void
 }): Promise<void> {
   const { call, worktreeId, block, onUpdate } = args
-  // Per run, so a block that prints a mark can't end its own read early.
-  const mark = `__orca_run_${createNonSecureContextUuid().replaceAll('-', '')}`
   let output = ''
   let started = false
   let handle: string | null = null
   try {
     onUpdate({ status: 'running', output })
-    const created = await call<CreatedTerminal>('terminal.create', {
+    // The host re-checks the block and its shell, picks the run's mark and types the line itself.
+    const created = await call<CreatedRun>('terminal.runCodeBlock', {
       worktree: `id:${worktreeId}`,
-      command: codeBlockRunCommand(block, mark),
-      startupCommandDelivery: 'shell-ready',
-      title: 'Code block',
-      activate: false,
-      focus: false,
-      presentation: 'background'
+      script: block.script,
+      shell: block.shell
     })
+    const { mark } = created
+    // The mark goes into a pattern below, so only the shape the host makes is read.
+    if (!/^__orca_run_[0-9a-f]{32}$/.test(mark)) {
+      throw new Error('code_block_run_bad_mark')
+    }
     const terminal = created.terminal.handle
     handle = terminal
     const input: CodeBlockRunInput = {

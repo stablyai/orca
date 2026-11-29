@@ -1050,6 +1050,7 @@ import {
   AgentTeamsTmuxCompat,
   TerminalCloseAll,
   TerminalCreateParams,
+  TerminalRunCodeBlock,
   TerminalSetViewerColors,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
@@ -2285,6 +2286,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.resolvePane': TerminalResolvePane,
   'terminal.restoreFit': TerminalHandle,
   'terminal.reveal': TerminalReveal,
+  'terminal.runCodeBlock': TerminalRunCodeBlock,
   'terminal.send': TerminalSend,
   'terminal.setAutoRestoreFit': TerminalSetAutoRestoreFit,
   'terminal.setDisplayMode': TerminalSetDisplayMode,

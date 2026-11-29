@@ -288,6 +288,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.openInputSession',
   'terminal.read',
   'terminal.rename',
+  'terminal.runCodeBlock',
   'terminal.send',
   'terminal.setDisplayMode',
   'terminal.subscribe',
