@@ -43,8 +43,13 @@ export const VIBE_ACP_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'auto-approve'
     }
   },
-  // vibe-acp lists its models only as a session's model config option.
-  modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false },
+  // vibe-acp lists its models only as a session's model config option, and a listing session
+  // cannot be deleted (keepsEverySession) or pointed at a throwaway folder, so at-rest discovery
+  // is off; a chat still lists its own session's options in the picker.
+  modelDiscovery: {
+    kind: 'unavailable',
+    reason: 'Vibe lists its models only inside a session it cannot delete'
+  },
   instructions: deliverVibeInstructions,
   // The delivery writes AGENTS.md in the chat's own folder; Orca never adds visuals text there.
   instructionsInWorkspace: true,

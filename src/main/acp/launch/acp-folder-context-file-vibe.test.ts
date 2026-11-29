@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -79,4 +79,14 @@ describe('vibe removal', () => {
     expect(await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME, 'rules')).toBe(true)
     expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(content)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'fails closed when the file cannot be checked (symlink loop)',
+    async () => {
+      // lstat sees a symlink; stat through it fails with ELOOP, which is not a definitive
+      // absence, so the check must claim a live block instead of reporting the file clean.
+      await symlink('AGENTS.md', join(dir, 'AGENTS.md'))
+      expect(await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME)).toBe(false)
+    }
+  )
 })

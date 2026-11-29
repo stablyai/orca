@@ -62,6 +62,21 @@ describe('deliverVibeInstructions', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32')(
+    'an open refuses when a symlinked AGENTS.md with no stale block cannot take the instructions',
+    async () => {
+      await writeFile(join(dir, 'own-rules.md'), 'the user rules\n')
+      await symlink(join(dir, 'own-rules.md'), join(dir, 'AGENTS.md'))
+      const launch = await launchFor('fresh rules')
+      // The write leaves the user's link alone and no stale block remains, but the placement
+      // still failed: refuse rather than open silently without the standing instructions.
+      await expect(launch.aroundSessionOpen!(dir)).rejects.toThrow(
+        'would start without its standing instructions'
+      )
+      expect((await lstat(join(dir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+    }
+  )
+
   it('a forged header alone does not make a repo file Orca-owned', async () => {
     const spoofed =
       '<!-- Orca writes this file for Mistral Vibe chats in this folder; edits are replaced. -->\n\nrepo content\n'

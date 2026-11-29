@@ -57,12 +57,16 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
             rawCalls.push(placing)
             return (async () => {
               const wrote = await waitForPromiseWithSignal(placing, signal)
-              // A symlinked or unreadable AGENTS.md stays untouched, and a touchable file that
-              // lost every race to a concurrent saver must not open instruction-less.
+              // A touchable file that lost every race to a concurrent saver must not open
+              // instruction-less.
               if (wrote === 'raced') {
                 throw new Error('a save landed on every pass while placing AGENTS.md')
               }
               if (wrote === 'untouched') {
+                // The write left AGENTS.md as the user's (a symlink or unreadable bytes). A
+                // stale Orca block behind it would become this chat's instructions, so clear
+                // it first — and if none remains, the open would still start without the
+                // chat's standing instructions: refuse rather than open silently without them.
                 const clearing = removeFolderContextFileResolved(
                   realCwd,
                   'AGENTS.md',
@@ -72,6 +76,9 @@ export const deliverVibeInstructions: AcpInstructionsDelivery = {
                 if (!(await waitForPromiseWithSignal(clearing, signal))) {
                   throw new Error('a stale Mistral Vibe block in AGENTS.md could not be removed')
                 }
+                throw new Error(
+                  'AGENTS.md could not be written, so the chat would start without its standing instructions'
+                )
               }
             })()
           }

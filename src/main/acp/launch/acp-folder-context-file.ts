@@ -1,17 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import {
-  copyFile,
-  link,
-  lstat,
-  mkdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -19,21 +8,15 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { splitPathSegments } from '../../../shared/file-access/cross-platform-path'
 import { normalizeEol } from '../../../shared/text/normalize-eol'
 import { assertFolderPathReal, isFolderPathReal } from '../../filesystem/real-folder-under-root'
-import { BLOCK_END, BLOCK_START, header, markerLines } from './acp-folder-context-markers'
+import { BLOCK_END, BLOCK_START, header } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
+import { orcaBlockRange, readableBlock, readUtf8 } from './acp-folder-context-readable'
 
 /** The text with orca markers stripped (the agent would read them as its own), and the block
  *  Orca writes for it with the markers included. */
 function orcaTextAndBlock(rawText: string): { text: string; block: string } {
   const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
   return { text, block: `${BLOCK_START}\n${text}\n${BLOCK_END}` }
-}
-
-/** Whether the file is one Orca wrote for `agentName`. */
-function isOrcaOwned(existing: string, agentName: string): boolean {
-  return agentName === VIBE_AGENT_NAME
-    ? vibeOwnedRange(existing) !== null
-    : existing.startsWith(header(agentName))
 }
 
 /** Orca's own file is replaced whole — for Mistral Vibe only its owned header+block range is;
@@ -59,16 +42,6 @@ function withOrcaText(existing: string | null, rawText: string, agentName: strin
   // An exactly empty file gets the block alone, so removal can give it back byte-for-byte.
   // Trailing whitespace before the block is normalized; that predates the vibe path.
   return `${existing === '' ? '' : `${existing.trimEnd()}\n\n`}${block}\n`
-}
-
-function orcaBlockRange(existing: string): { start: number; end: number } | null {
-  // Only markers alone on their lines count, so text that quotes them is left alone; the last
-  // pair wins, so a stray one the user wrote earlier cannot swallow their text.
-  const marks = [...markerLines(existing)]
-  // Take the last begin that is followed by an end with no other begin between them.
-  const start = marks.findLast((mark, i) => mark.kind === 'begin' && marks[i + 1]?.kind === 'end')
-  const end = start && marks[marks.indexOf(start) + 1]
-  return start && end ? { start: start.index, end: end.end } : null
 }
 
 /** The context path must stay inside the chat folder; callers pass constants. */
@@ -181,40 +154,6 @@ export async function removeFolderContextFileResolved(
     () => assertFolderPathReal(realCwd, path)
   )
   return !(await readableBlock(target, agentName, placedBlock))
-}
-
-/** Whether an Orca block is still readable in `target`. A symlink is checked through: the agent
- *  reads through it, so a block in the link's target is still live — but only a regular-file
- *  target is read, so a link to a FIFO cannot hang the check. A file that is not UTF-8 is
- *  checked at byte level instead of claimed clean: the markers are ASCII, so a block can hide
- *  behind invalid bytes elsewhere in the file. */
-async function readableBlock(
-  target: string,
-  agentName: string,
-  placedBlock?: string
-): Promise<boolean> {
-  const info = await lstat(target).catch(() => null)
-  // Absent, or not a file Orca could have written, leaves nothing of ours behind.
-  if (!info || (!info.isFile() && !info.isSymbolicLink())) {
-    return false
-  }
-  const followed = info.isSymbolicLink() ? await stat(target).catch(() => null) : info
-  if (!followed?.isFile()) {
-    return false
-  }
-  const current = await readUtf8(target).catch(() => undefined)
-  if (current !== undefined) {
-    return placedBlock !== undefined
-      ? normalizeEol(current).includes(placedBlock)
-      : isOrcaOwned(current, agentName) || orcaBlockRange(current) !== null
-  }
-  const bytes = await readFile(target).catch(() => null)
-  if (bytes === null) {
-    return false
-  }
-  // NUL-stripped so UTF-16 (either endian) still exposes the ASCII markers contiguously.
-  const raw = bytes.toString('latin1').replace(/\0/g, '')
-  return raw.includes(BLOCK_START) || raw.includes(header(agentName))
 }
 
 /** Orca's own file goes whole (null). From a file the user wrote only Orca's block goes, with the
@@ -358,15 +297,5 @@ async function readIfPresent(path: string): Promise<string | null | undefined> {
       return null
     }
     throw error
-  }
-}
-
-/** Undefined for bytes that aren't UTF-8: written back as text they would come out changed. */
-async function readUtf8(path: string): Promise<string | undefined> {
-  const bytes = await readFile(path)
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } catch {
-    return undefined
   }
 }
