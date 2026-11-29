@@ -39,6 +39,7 @@ function catalogStore(store: CatalogSource) {
     getRepos: () => store.getRepos(),
     getProjectGroups: () => store.getProjectGroups?.() ?? [],
     getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
+    getProjectGroup: (id: string) => store.getProjectGroups?.().find((group) => group.id === id),
     getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
     getSshTargets: () => store.getSshTargets?.() ?? [],
     getProjectHostSetups: () => store.getProjectHostSetups?.() ?? []

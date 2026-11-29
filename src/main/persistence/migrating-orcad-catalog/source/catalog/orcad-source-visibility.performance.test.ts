@@ -46,17 +46,22 @@ describe('reading one visible folder', () => {
     const rows = Array.from({ length: count * 10 }, (_, i) => folder(`folder-${i}`))
     const getFolderWorkspaces = vi.fn(() => rows)
     const journalReads = vi.fn(() => userData)
+    const getProjectGroups = vi.fn(() => [])
+    const getRepos = vi.fn(() => [])
     const store = {
       getFolderWorkspace: (id: string) => rows.find((row) => row.id === id),
       getFolderWorkspaces,
-      getProjectGroups: () => [],
-      getRepos: () => [],
+      getProjectGroup: () => undefined,
+      getProjectGroups,
+      getRepos,
       getSshTargets: () => Array.from({ length: count }, (_, i) => fencedTarget(`source-${i}`))
     }
 
     expect(visibleFolderWorkspace(store, 'folder-0', journalReads)?.id).toBe('folder-0')
     expect(getFolderWorkspaces).not.toHaveBeenCalled()
     expect(journalReads).not.toHaveBeenCalled()
+    expect(getProjectGroups).not.toHaveBeenCalled()
+    expect(getRepos).not.toHaveBeenCalled()
   })
 
   it('still hides a folder its own retained source owns', () => {
@@ -64,6 +69,7 @@ describe('reading one visible folder', () => {
     const store = {
       getFolderWorkspace: () => row,
       getFolderWorkspaces: () => [row],
+      getProjectGroup: () => undefined,
       getProjectGroups: () => [],
       getRepos: () => [],
       getSshTargets: () => [fencedTarget('source-0')]

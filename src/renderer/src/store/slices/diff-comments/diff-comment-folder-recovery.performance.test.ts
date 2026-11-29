@@ -34,4 +34,18 @@ describe('folder review-note recovery read', () => {
     const rowsRead = results.flat().filter(Boolean).length
     expect(rowsRead).toBe(1)
   })
+
+  it('leaves no recovery read behind for a copy a catalog replacement dropped', async () => {
+    host.otherFolders = []
+    const store = createFolderStore([note('a', undefined, FOLDER_KEY)])
+    host.dropNextAck = true
+    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'First edit')
+
+    store.setState({ folderWorkspaces: [] })
+    store.setState({ folderWorkspaces: [folder(host.notes)] })
+    vi.clearAllMocks()
+    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'Second edit')
+
+    expect(folderWorkspaces.get).not.toHaveBeenCalled()
+  })
 })

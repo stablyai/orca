@@ -1,6 +1,7 @@
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import { findCopyRows } from './worktree-diff-comments-selector'
+import type { StoreObserverHost } from '../../store-observer-installers'
+import { DIFF_COMMENT_OWNER_INPUTS, findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
 
@@ -60,12 +61,24 @@ export function recordDiffCommentFailureOwner(args: {
 }
 
 /** Retires tracking for exactly the copies no longer in the store; a same-id copy on another host keeps its own. */
-export function sweepDiffCommentFailureOwners(state: AppState): void {
+function sweepDiffCommentFailureOwners(state: AppState): void {
   for (const [key, entry] of ownNoteIdsAfterFailure) {
     if (!hasOwnedCopy(state, entry.owner)) {
       ownNoteIdsAfterFailure.delete(key)
     }
   }
+}
+
+/** Every path that drops a copy changes an owner input, so one listener retires its tracking whichever path it was. */
+export function installDiffCommentFailureOwnerRetirement(store: StoreObserverHost): void {
+  store.subscribe((state, previous) => {
+    if (
+      ownNoteIdsAfterFailure.size > 0 &&
+      DIFF_COMMENT_OWNER_INPUTS.some((key) => state[key] !== previous[key])
+    ) {
+      sweepDiffCommentFailureOwners(state)
+    }
+  })
 }
 
 /** Retires failed-write note tracking for removed worktrees and folder workspaces. */

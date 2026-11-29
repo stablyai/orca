@@ -21,7 +21,6 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
-import { sweepDiffCommentFailureOwners } from '../slices/diff-comments/diff-comment-failure-owners'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -123,7 +122,6 @@ export function createProjectGroupMutationActions(
           return false
         }
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
-        sweepDiffCommentFailureOwners(get())
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)

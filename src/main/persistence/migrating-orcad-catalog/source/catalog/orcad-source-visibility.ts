@@ -129,7 +129,7 @@ export function visibleFolderWorkspaces(
 
 /** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
 export function visibleFolderWorkspace(
-  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getSshTargets'>,
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'>,
   folderWorkspaceId: string,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace | null {
@@ -141,11 +141,17 @@ export function visibleFolderWorkspace(
   if (fenced.length === 0) {
     return row
   }
-  const projectGroups = store.getProjectGroups()
+  const group = store.getProjectGroup(row.projectGroupId)
+  // Why: only legacy rows without a stamped host infer it from the whole group tree and repos.
+  const legacy = !parseExecutionHostId(row.executionHostId)
   const owners = orcadSourceTargetIdsForFolder(
-    { repos: store.getRepos(), projectGroups, folderWorkspaces: [row] },
+    {
+      repos: legacy ? store.getRepos() : [],
+      projectGroups: legacy ? store.getProjectGroups() : group ? [group] : [],
+      folderWorkspaces: [row]
+    },
     row,
-    projectGroups.findLast((group) => group.id === row.projectGroupId)?.connectionId
+    group?.connectionId
   )
   // Why only owners: other fenced targets' journals can't hide this row.
   const candidates = fenced.filter((target) => owners.includes(target.id))

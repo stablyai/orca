@@ -9,6 +9,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import '../../../../../shared/execution-host/execution-host'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { DiffCommentOwner } from './diff-comment-owner'
+import { installDiffCommentFailureOwnerRetirement } from './diff-comment-failure-owners'
 
 type Updates = { diffComments?: DiffComment[] } & DiffCommentBaseMutation
 
@@ -152,6 +153,7 @@ export const cleanupCalls = (): number =>
 export function createFolderStore(notes: DiffComment[]) {
   host.notes = notes
   const store = createTestStore()
+  installDiffCommentFailureOwnerRetirement(store)
   store.setState({ folderWorkspaces: [folder(notes), ...host.otherFolders] })
   return store
 }
