@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
-import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/composer-branch-selection'
+import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../src/shared/execution-host'
+} from '../../../../../src/shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -183,10 +183,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     existingWorktreePaths,
     retiredWorktreeNames,
     setupCommand: setupScript.setupCommand,
-    setupTrust: setupScript.setupTrust,
     setupRunPolicy: setupScript.setupRunPolicy,
     setupDecisionChoice: setupScript.setupDecisionChoice,
     runSetup: setupScript.runSetup,
+    setupWait: setupScript.waitForSetupChoice,
     trustedOrcaHooks: runtime.trustedOrcaHooks,
     setTrustedOrcaHooks: runtime.setTrustedOrcaHooks,
     getWorktreeCreateCutoverSupport,
@@ -237,16 +237,17 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       })),
     [hostRepos]
   )
-  const projectPickerItems = useMemo(() => buildNewWorkspaceProjectOptions(repos), [repos, t])
+  const projectPickerItems = useMemo(() => buildNewWorkspaceProjectOptions(repos), [repos])
   const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
   const selectedProject =
     projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
   const runTargetPickerItems = useMemo(
-    () => buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, hostPlatform, hostLabelById),
+    () =>
+      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
     [hostLabelById, hostPlatform, repos, selectedProjectId, t]
   )
   const selectedRunTarget = selectedRepo
-    ? getNewWorkspaceRunTarget(selectedRepo, hostPlatform, hostLabelById)
+    ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
@@ -310,6 +311,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         setupRunPolicy={setupScript.setupRunPolicy}
         setupDecisionChoice={setupScript.setupDecisionChoice}
         runSetup={setupScript.runSetup}
+        waitForSetup={setupScript.waitForSetup}
         error={error}
         creating={createSubmit.creating}
         canCreate={canCreate}
@@ -330,6 +332,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onNoteChange={setNote}
         onSetupDecisionChange={setupScript.setSetupDecisionChoice}
         onRunSetupChange={setupScript.setRunSetup}
+        onWaitForSetupChange={setupScript.setWaitForSetup}
         onCreate={() => void createSubmit.create()}
       />
 

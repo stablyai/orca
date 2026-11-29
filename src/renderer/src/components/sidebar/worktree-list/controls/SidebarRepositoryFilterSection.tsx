@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { withoutHiddenRepos } from '../../../../../../shared/hidden-projects'
+import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -44,6 +44,9 @@ type SidebarRepositoryFilterSectionProps = {
   includeHidden?: boolean
 }
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
   preserveWorkspaceBoardOpen = false,
   filterRepoIds: filterRepoIdsProp,
@@ -53,7 +56,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const t = useTranslate()
   useUiLanguageRevision()
   const workspaceFilterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const setWorkspaceFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
+  const { setFilterRepoIds: setWorkspaceFilterRepoIds } = getAppStoreState()
   const allRepos = useAppStore((s) => s.repos)
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
@@ -65,6 +68,9 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const canFilterRepos = repos.length > 1
   // Ignore removed repo IDs so counts cannot imply a stale active filter.
   const selectedRepoIdSet = useMemo(() => {
+    if (filterRepoIds.length === 0) {
+      return EMPTY_STRING_SET
+    }
     const set = new Set<string>()
     for (const repo of repos) {
       if (filterRepoIds.includes(repo.id)) {
