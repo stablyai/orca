@@ -1,6 +1,7 @@
 import {
   ManagedServerRecover,
   ManagedServerSelector,
+  ManagedServerStatus,
   ManagedServerUpdate
 } from '../../../../../shared/rpc-contract/host-management/managed-server-params'
 import {
@@ -22,15 +23,26 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.status',
     permission: 'workspace',
-    params: ManagedServerSelector,
-    handler: ({ selector }) => actions().status(selector)
+    params: ManagedServerStatus,
+    handler: ({ selector, skipTerminalCensus }) =>
+      actions().status(selector, { terminalCensus: skipTerminalCensus !== true })
   }),
   defineMethod({
     name: 'managedServer.update',
     permission: 'host-admin',
     params: ManagedServerUpdate,
-    handler: ({ selector, force, endInProcessTerminals }) =>
-      actions().update(selector, force === true, undefined, endInProcessTerminals === true)
+    handler: ({ selector, force, endInProcessTerminals, pastLiveTerminals }) =>
+      actions().update(
+        selector,
+        force === true,
+        pastLiveTerminals
+          ? {
+              incumbentVersion: pastLiveTerminals.incumbentVersion,
+              ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
+            }
+          : undefined,
+        endInProcessTerminals === true
+      )
   }),
   defineMethod({
     name: 'managedServer.rollback',

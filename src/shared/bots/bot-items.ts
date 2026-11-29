@@ -89,7 +89,7 @@ export function isLiveBotItemWorker(state: BotItemWorkerState): boolean {
   return state === 'working' || state === 'unknown'
 }
 
-/** An item with a linked worker that may still be working: its In progress glyph spins. */
+/** An item with a linked worker that may still be working: mobile's In progress glyph spins. */
 export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
   return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
 }
