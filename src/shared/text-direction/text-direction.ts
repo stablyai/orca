@@ -11,11 +11,9 @@ const WORD = /\S+/g
 /** Direction of one whitespace-separated word, from its first letter; null without letters. */
 function wordDirection(word: string): TextDirection | null {
   for (const char of word) {
-    if (RTL_LETTER.test(char)) {
-      return 'rtl'
-    }
+    // Persian and Arabic digits are in the Arabic script but are not letters.
     if (LETTER.test(char)) {
-      return 'ltr'
+      return RTL_LETTER.test(char) ? 'rtl' : 'ltr'
     }
   }
   return null
@@ -82,6 +80,27 @@ const LTR_RUN = new RegExp(`[^\\s${RTL_SCRIPT_CLASS}]+(?:\\s+[^\\s${RTL_SCRIPT_C
 /** Sentence punctuation around a run belongs to the surrounding right-to-left text. */
 const LEADING_PUNCTUATION = /^[([{«"'“‘]+/u
 const TRAILING_PUNCTUATION = /[.,;:!?،؛)\]}»"'”’…]+$/u
+const BRACKET_OPENER: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
+
+function count(text: string, char: string): number {
+  return text.split(char).length - 1
+}
+
+/** Length of trailing punctuation to trim, keeping closers that balance an opener (`foo()`). */
+function trailingTrimLength(run: string): number {
+  const trailing = TRAILING_PUNCTUATION.exec(run)?.[0] ?? ''
+  let trim = 0
+  while (trim < trailing.length) {
+    const char = trailing[trailing.length - 1 - trim]
+    const opener = BRACKET_OPENER[char]
+    const kept = run.slice(0, run.length - trim - 1)
+    if (opener && count(kept, opener) > count(kept, char)) {
+      break
+    }
+    trim += 1
+  }
+  return trim
+}
 
 /**
  * [start, end) ranges of left-to-right runs (`~/.orca`, `@name`, `Node.js 22`) to isolate inside
@@ -96,7 +115,7 @@ export function ltrRunRanges(text: string): [number, number][] {
   for (const match of text.matchAll(LTR_RUN)) {
     const raw = match[0]
     const lead = LEADING_PUNCTUATION.exec(raw)?.[0].length ?? 0
-    const trail = TRAILING_PUNCTUATION.exec(raw.slice(lead))?.[0].length ?? 0
+    const trail = trailingTrimLength(raw.slice(lead))
     const start = match.index + lead
     const end = match.index + raw.length - trail
     if (end > start && LTR_LETTER.test(text.slice(start, end))) {

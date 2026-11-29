@@ -29,6 +29,8 @@ describe('detectTextDirection', () => {
     expect(detectTextDirection('سلام OK')).toBe('rtl')
     expect(detectTextDirection('123 ... ~/.orca/')).toBe('ltr')
     expect(detectTextDirection('123 — 456')).toBeNull()
+    expect(detectTextDirection('۱۲۳ OK')).toBe('ltr')
+    expect(detectTextDirection('۱۲۳ — ۴۵۶')).toBeNull()
   })
 })
 
@@ -38,6 +40,8 @@ describe('ltrRunRanges', () => {
     expect(runs('فایل (~/.orca/config.json) را ببین')).toEqual(['~/.orca/config.json'])
     expect(runs('نسخه Node.js 22.')).toEqual(['Node.js 22'])
     expect(runs('سلام ۱۲۳ دنیا')).toEqual([])
+    expect(runs('تابع foo() را اجرا کن')).toEqual(['foo()'])
+    expect(runs('تابع (bar(x)). را ببین')).toEqual(['bar(x)'])
   })
 })
 
