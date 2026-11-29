@@ -105,17 +105,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const keptKey = walk.uid !== null && !readBot ? kept.get(walk.uid) : undefined
   const heldBot = keptKey ? (members.find((bot) => botRefKey(bot) === keptKey) ?? null) : null
   const openBot = readBot ?? heldBot
-  // A read holds it now, so its kept owner is spent: leaving the reads later closes it as any item.
-  // Closing the walk spends them all.
-  if (walk.uid === null ? kept.size > 0 : readBot !== null && kept.has(walk.uid)) {
-    const left = new Map(kept)
-    if (walk.uid === null) {
-      left.clear()
-    } else {
-      left.delete(walk.uid)
-    }
-    setKept(left)
-  }
   // The open item's member stays read if its computer drops, so the item stays up offline.
   const nextHeld =
     walk.uid === null
@@ -130,6 +119,18 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   }
   const { uid: walkUid, members: walkMembers } = walk
   const { botOfUid } = merged
+  // Once a read holds an item, open or not, its kept owner is spent: leaving the reads later closes it
+  // as any item. Closing the walk spends them all.
+  useEffect(() => {
+    if (kept.size === 0) {
+      return
+    }
+    const left =
+      walkUid === null ? NO_OWNERS : new Map([...kept].filter(([uid]) => botOfUid(uid) === null))
+    if (left.size !== kept.size) {
+      setKept(left)
+    }
+  }, [walkUid, kept, botOfUid])
   useEffect(() => {
     if (walkUid === null) {
       ownersByWalk.delete(walkKey)
