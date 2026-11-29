@@ -168,8 +168,15 @@ export function agentModelCatalogEntryWithSuccess(
           : previous?.unavailable
       : previous?.unavailable
   const entry = buildEntryWithSuccess(previous, identity, success, source, at)
-  if (!entry || entry === previous) {
-    return entry
+  if (!entry) {
+    return null
+  }
+  if (entry === previous) {
+    if ((previous.unavailable ?? undefined) === unavailable) {
+      return previous
+    }
+    const { unavailable: _previousUnavailable, ...rest } = previous
+    return { ...rest, ...(unavailable ? { unavailable } : {}) }
   }
   return {
     ...entry,
@@ -238,7 +245,8 @@ function buildEntryWithSuccess(
     ),
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
-    at
+    at,
+    ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
   }
   let configured = previous?.configured ?? null
   if (agent === 'pi' && source === 'discovery') {

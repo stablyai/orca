@@ -107,7 +107,7 @@ export function parsePersistedListing(
       : {}),
     origin: row.origin,
     at: row.at,
-    ...(row.complete === true ? { complete: true } : {})
+    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {})
   }
 }
 
