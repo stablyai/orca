@@ -11,6 +11,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { observeUnconfirmedWorkerStart } from './unconfirmed-worker-start'
 
 const SESSION = testOrcaSessionId('3c8e1f27-9a4d-4b62-8e05-7d1f3a9c2b84')
 const open: OrchestrationDb[] = []
@@ -37,49 +38,64 @@ async function stoppedStart(
   if (options.startUnknown) {
     db.db
       .prepare(
-        "INSERT INTO worker_dispatches (dispatch_id, state, updated_at) VALUES (?, 'start_unknown', ?)"
+        "INSERT INTO worker_dispatches (dispatch_id, state, stage, updated_at) VALUES (?, 'start_unknown', 'dispatch_input', ?)"
       )
       .run(dispatchId, new Date().toISOString())
     // A start Orca could not confirm leaves its Dispatch pending.
     db.db.prepare("UPDATE dispatch_contexts SET status = 'pending' WHERE id = ?").run(dispatchId)
   }
-  const failure = agentSessionFailureFact(
-    options.kind ?? 'hostStopped',
-    providerDetail ? { detail: { text: providerDetail, audience: 'person' } } : {}
-  )
-  const words = agentSessionFailureWords(failure, { agentName: 'Claude', surface: 'row' })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the error read uses only these fields.
-  const snapshot = {
-    items: [
+  const deps = {
+    getDb: () => db,
+    notify: () => {},
+    isWaitingForMail: () => false,
+    ...(machineName === undefined ? {} : { machineName: () => machineName })
+  }
+  const fail = async (kind: 'hostStopped' | 'providerResponseFailed', requestId: string) => {
+    const failure = agentSessionFailureFact(
+      kind,
+      providerDetail ? { detail: { text: providerDetail, audience: 'person' } } : {}
+    )
+    const words = agentSessionFailureWords(failure, { agentName: 'Claude', surface: 'row' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the error read uses only these fields.
+    const snapshot = {
+      items: [
+        {
+          itemId: requestId,
+          body: { kind: 'turn', turnId: requestId, state: 'completed', outcome: 'failure' }
+        },
+        { itemId: `status-${requestId}`, body: { kind: 'status', tone: 'error', ...words } }
+      ],
+      submissions: []
+    } as unknown as AgentJournalSnapshot
+    await escalateChatWorkerError(
       {
-        itemId: 'turn-1',
-        body: { kind: 'turn', turnId: 't1', state: 'completed', outcome: 'failure' }
+        sessionId: SESSION,
+        agent: 'claude',
+        kind: 'turn',
+        id: requestId,
+        outcome: 'failure',
+        read: async () => snapshot
       },
-      { itemId: 'status-1', body: { kind: 'status', tone: 'error', ...words } }
-    ],
-    submissions: []
-  } as unknown as AgentJournalSnapshot
-  await escalateChatWorkerError(
-    {
-      sessionId: SESSION,
-      agent: 'claude',
-      kind: 'turn',
-      id: 'turn-1',
-      outcome: 'failure',
-      read: async () => snapshot
-    },
-    {
-      getDb: () => db,
-      notify: () => {},
-      isWaitingForMail: () => false,
-      ...(machineName === undefined ? {} : { machineName: () => machineName })
-    }
-  )
+      deps
+    )
+  }
+  await fail(options.kind ?? 'hostStopped', 'turn-1')
   const [mail] = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
   return {
     body: mail?.body ?? '',
     payload: JSON.parse(mail?.payload ?? '{}'),
-    state: db.getWorkerDispatch(dispatchId)?.state
+    state: db.getWorkerDispatch(dispatchId)?.state,
+    // What a restart pass does with a start still undecided.
+    restart: () => {
+      observeUnconfirmedWorkerStart(db, dispatchId, { surface: 'chat' }, deps)
+      return {
+        state: db.getWorkerDispatch(dispatchId)?.state,
+        mail: db.getUnreadRunMailbox(run.id, 10).length
+      }
+    },
+    db,
+    dispatchId,
+    fail
   }
 }
 
@@ -128,4 +144,34 @@ it('leaves an unknown start unconfirmed when its start is what failed', async ()
   })
   expect(turn.body).toContain('hit an error')
   expect(turn.state).toBe('ready')
+})
+
+it('keeps a failed start unconfirmed through a restart, and its report is not repeated', async () => {
+  const stopped = await stoppedStart('M4 Air', undefined, { startUnknown: true })
+  expect(stopped.body).toContain(UNKNOWN)
+  expect(stopped.restart()).toEqual({ state: 'start_unknown', mail: 1 })
+})
+
+it('still confirms a start through a restart once a later turn was delivered', async () => {
+  const stopped = await stoppedStart('M4 Air', undefined, { startUnknown: true })
+  // Mail restarted the chat and its next turn reached the agent, which answered with an error.
+  await stopped.fail('providerResponseFailed', 'turn-2')
+  // As if Orca quit before that turn's rest confirmed the start: the restart pass reads the rest.
+  stopped.db.db
+    .prepare(
+      "UPDATE worker_dispatches SET state = 'start_unknown', stage = 'dispatch_input' WHERE dispatch_id = ?"
+    )
+    .run(stopped.dispatchId)
+  stopped.db.db
+    .prepare("UPDATE dispatch_contexts SET status = 'pending' WHERE id = ?")
+    .run(stopped.dispatchId)
+  expect(stopped.restart()).toEqual({ state: 'ready', mail: 2 })
+})
+
+it('leaves an already settled Dispatch untouched on a restart', async () => {
+  const stopped = await stoppedStart('M4 Air', undefined, { startUnknown: true })
+  stopped.db.db
+    .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+    .run(stopped.dispatchId)
+  expect(stopped.restart()).toEqual({ state: 'start_unknown', mail: 1 })
 })

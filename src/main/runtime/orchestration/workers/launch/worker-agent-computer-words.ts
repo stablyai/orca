@@ -61,10 +61,16 @@ export function workerReportStartStoppedOn(
   if (facts?.failureKind !== 'hostStopped') {
     return report
   }
-  // Only the report's own line, a whole line: the same words elsewhere (a task title) stay.
-  const own = typeof facts.computer === 'string' ? workerStartStoppedWhere(facts.computer) : null
+  // Only the report's own line, a whole line: the same words elsewhere (a task title) stay. A
+  // development build wrote it without its second sentence when the agent gave details.
+  const own = typeof facts.computer === 'string' ? facts.computer : null
   const lines = report.body.split('\n')
-  const at = own === null ? -1 : lines.indexOf(own)
+  const at =
+    own === null
+      ? -1
+      : lines.findIndex(
+          (line) => line === workerStartStoppedWhere(own) || line === `It was starting on ${own}.`
+        )
   if (at >= 0) {
     lines[at] = workerStartStoppedWhere(computer)
   } else {

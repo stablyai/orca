@@ -310,6 +310,14 @@ export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
 }
 
+/** Ends a request's fence when Orca stopped its start: the fence outlives the rest's sent report, so
+ *  a restart still knows no turn ran and never confirms that start. */
+export const START_STOPPED_FENCE_SUFFIX = ':start-stopped'
+
+export function isStartStoppedFence(fence: string | null): boolean {
+  return fence?.endsWith(START_STOPPED_FENCE_SUFFIX) === true
+}
+
 /** A stable message id: writing the same report twice is a no-op. */
 export function stopReportId(dispatchId: string, stopKey: string): string {
   return `msg_stop_${createHash('sha256')

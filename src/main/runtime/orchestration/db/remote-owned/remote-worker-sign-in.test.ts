@@ -171,3 +171,16 @@ it('renames only the report line, never the same words in a task title', () => {
     `${title}\n${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.`
   )
 })
+
+it('renames the short and long report lines alike, leaving the agent details as they came', () => {
+  const details = 'Details from the agent: fixture: adapter crashed during handshake'
+  const facts = { agent: 'claude', failureKind: 'hostStopped', computer: 'Mac' }
+  for (const line of [
+    'It was starting on Mac.',
+    "It was starting on Mac. Orca could not tell why it didn't finish."
+  ]) {
+    expect(importReportMail(facts, `${STOPPED}\n${line}\n${details}`).body).toBe(
+      `${STOPPED}\nIt was starting on g16. Orca could not tell why it didn't finish.\n${details}`
+    )
+  }
+})

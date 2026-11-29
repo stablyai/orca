@@ -12,6 +12,7 @@ import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/resta
 import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import {
+  isStartStoppedFence,
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
@@ -76,9 +77,10 @@ export function observeUnconfirmedWorkerStart(
   const seen = readWorkerPresence(db, dispatchId)
   // Any presence but this alert's own was reported as its own news; a working or resting worker
   // also proves its turn ran, and an alert is never sent twice.
-  // A start-blocked prompt was seen before the brief went in, so it proves no turn ran.
+  // A start-blocked prompt was seen before the brief went in, and a start Orca stopped was already
+  // reported: neither proves a turn ran.
   if (seen && seen.fence !== START_UNCONFIRMED_FENCE && seen.fence !== START_BLOCKED_FENCE) {
-    if (seen.presence !== 'gone') {
+    if (seen.presence !== 'gone' && !isStartStoppedFence(seen.fence)) {
       confirmUnknownWorkerStart(db, dispatchId)
     }
     return

@@ -15,6 +15,7 @@ import {
   approvalReportId,
   isDeliberateRest,
   isFailedLeadTurnFence,
+  isStartStoppedFence,
   presenceReportId,
   sendWorkerReport,
   stopReportId,
@@ -121,7 +122,7 @@ export function observeWorker(
   const { rest } = observation
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start; a start
   // Orca stopped proves the opposite.
-  const startFailed = isWorkerStartRest(rest.reason) || rest.requestError?.kind === 'hostStopped'
+  const startFailed = isWorkerStartRest(rest.reason) || isStartStoppedFence(observation.fence)
   if (target.kind === 'local' && !startFailed) {
     confirmUnknownWorkerStart(db, dispatchId)
   }
