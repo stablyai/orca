@@ -225,20 +225,45 @@ const stylesSheet = themedStyleSheet((colors) => ({
 }))
 
 /** The computer refused a purpose over 200 characters because its Orca is older. */
-export function NewBotPurposeUpdateNotice(props: { computer: NewBotComputer }) {
+export function NewBotPurposeUpdateNotice(props: {
+  computer: NewBotComputer | undefined
+  /** The computer that refused; a later pick of another computer hides the notice. */
+  refusedBy: string | null
+}) {
+  const t = useMobileTranslation()
+  return props.refusedBy === null || props.refusedBy !== props.computer?.id ? null : (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t(
+        'bots.new.longerPurposeNeedsNewerOrca',
+        'What it’s for is over 200 characters. Shorten it, or update for longer ones.'
+      )}
+    />
+  )
+}
+
+/** The computer's Orca is too old to list other apps' bots to import. */
+export function NewBotImportUpdateNotice(props: { computer: NewBotComputer | undefined }) {
   const t = useMobileTranslation()
   return (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t('bots.import.needsNewerOrca', 'Importing bots needs a newer version.')}
+    />
+  )
+}
+
+// The notice names the computer with its Update, or the server it updates.
+function NewBotUpdateNotice(props: { computer: NewBotComputer | undefined; feature: string }) {
+  return props.computer ? (
     <ListGroup>
       <HostUpdateNotice
         variant="row"
-        feature={t(
-          'bots.new.longerPurposeNeedsNewerOrca',
-          'What it’s for is over 200 characters. Shorten it, or update for longer ones.'
-        )}
+        feature={props.feature}
         {...botComputerUpdateTarget(props.computer)}
       />
     </ListGroup>
-  )
+  ) : null
 }
 
 /** The computer refused the purpose for its length because its Orca is older than the 200-character cap. */

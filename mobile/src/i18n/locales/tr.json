@@ -2500,8 +2500,6 @@
     "bots": {
       "noBotsTitle": "Henüz bot yok",
       "seeAll": "Tüm botları gör",
-      "updateManyTitle": "Bilgisayarlarınızdaki Orca’yı güncelleyin",
-      "updateManyBody": "Bilgisayarlarınızdaki Orca sürümü botları henüz telefonunuzda gösteremiyor.",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offServerBody": "{{host}} üzerindeki botları açmak için {{desktop}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
@@ -6095,9 +6093,9 @@
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
-      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin."
     },
     "chat": {
       "nothingToReport": "Bildirilecek bir şey yok",
@@ -6698,7 +6696,8 @@
       "updateOrca": "Orca’yı güncelle",
       "openRequestFailed": "İstek açılamadı",
       "botNotFound": "Bot bulunamadı",
-      "openOn": "{{name}} öğesini şurada aç"
+      "openOn": "{{name}} öğesini şurada aç",
+      "needsNewerOrca": "Bu bağlantıyı açmak daha yeni bir sürüm gerektirir."
     },
     "settings": {
       "remove": "Kaldır",
@@ -7718,7 +7717,6 @@
       },
       "everyCall": "Her çağrı",
       "hostOffline": "{{bot}} botunun bilgisayarı çevrimdışı",
-      "hostNeedsUpdate": "{{bot}} bunu yapabilmeden önce Orca'nızın güncellenmesi gerekiyor.",
       "errors": {
         "notFound": "Bu webhook silindi.",
         "unavailable": "Webhook'lar şu anda kullanılamıyor."
@@ -7759,7 +7757,8 @@
         "unverifiableDetail": "{{bot}} botunun bilgisayarına ulaşılamıyor"
       },
       "copiedKey": "Anahtar kopyalandı",
-      "back": "Webhook'lara dön"
+      "back": "Webhook'lara dön",
+      "needsNewerOrca": "Webhook'lar daha yeni bir sürüm gerektirir."
     },
     "errors": {
       "generic": "Bir sorun oluştu. Tekrar deneyin."
@@ -7903,7 +7902,6 @@
         "open": "Oturum açma sayfasını aç",
         "notThisSignIn": "Bu adres bu oturum açma işlemine ait değil. Yönlendirildiğiniz sayfanın adresini yapıştırın."
       },
-      "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "none": "Yok",
       "from": "{{agent}} ajanından {{count}}",
       "more": "{{agent}} ajanından {{count}} tane daha",
@@ -7960,7 +7958,8 @@
       "emptyArgument": "Boş",
       "valueNew": "Yeni değer",
       "valueSaved": "Kaydedildi",
-      "hostMcpServers": "MCP sunucularınız"
+      "hostMcpServers": "MCP sunucularınız",
+      "signInNeedsNewerOrca": "Uygulamalarda oturum açmak daha yeni bir sürüm gerektirir."
     },
     "handToBot": {
       "title": "{{name}} öğesini bir bota devret",
@@ -8019,7 +8018,8 @@
       "more": "Diğer işlemler",
       "makeNew": "Bunun yerine yeni bir bot oluştur",
       "update": "{{bot}} botunu güncelle",
-      "updateDraft": "{{app}} içindeki {{name}} kaynağına eklenen yenilikleri aktarın."
+      "updateDraft": "{{app}} içindeki {{name}} kaynağına eklenen yenilikleri aktarın.",
+      "needsNewerOrca": "Bot içe aktarmak daha yeni bir sürüm gerektirir."
     },
     "saveFailed": "Kaydedilemedi",
     "chats": {

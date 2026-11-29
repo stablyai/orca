@@ -2495,8 +2495,6 @@
     "bots": {
       "noBotsTitle": "還沒有機器人",
       "seeAll": "查看所有機器人",
-      "updateManyTitle": "更新你電腦上的 Orca",
-      "updateManyBody": "這些電腦的 Orca 版本尚無法在你的手機上顯示機器人。",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
       "offManyTitle": "你的電腦已關閉機器人功能",
@@ -6161,7 +6159,8 @@
       "offline": "{{name}} 已離線。請在它重新上線後再次開啟連結。",
       "chatOpenFailed": "{{name}} 無法開啟此聊天。請重試此連結。",
       "unreachableSingle": "無法連線至 {{name}}。請確認該電腦正在執行 Orca，然後重試。",
-      "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。"
+      "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。",
+      "needsNewerOrca": "開啟此連結需要更新的版本。"
     },
     "activity": {
       "loading": "正在載入活動…",
@@ -6456,9 +6455,9 @@
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
-      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
       "offEnd": "{{host}} 已關閉機器人功能。",
-      "readFailed": "無法載入 {{host}} 上的機器人。"
+      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。"
     },
     "items": {
       "chat": {
@@ -6928,7 +6927,6 @@
       },
       "everyCall": "每次呼叫",
       "hostOffline": "{{bot}} 的電腦已離線",
-      "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
         "unavailable": "Webhook 目前無法使用。"
@@ -6969,7 +6967,8 @@
         "unverifiableDetail": "無法連線 {{bot}} 的電腦"
       },
       "copiedKey": "已複製金鑰",
-      "back": "返回 Webhook"
+      "back": "返回 Webhook",
+      "needsNewerOrca": "Webhook 需要更新的版本。"
     },
     "errors": {
       "generic": "出了點問題。請重試。"
@@ -7113,7 +7112,6 @@
         "open": "開啟登入頁面",
         "notThisSignIn": "這個網址不屬於此次登入。請貼上你最後停留的頁面網址。"
       },
-      "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "none": "無",
       "from": "來自 {{agent}} 的 {{count}} 個",
       "more": "來自 {{agent}} 的另外 {{count}} 個",
@@ -7170,7 +7168,8 @@
       "emptyArgument": "空白",
       "valueNew": "新值",
       "valueSaved": "已儲存",
-      "hostMcpServers": "你的 MCP 伺服器"
+      "hostMcpServers": "你的 MCP 伺服器",
+      "signInNeedsNewerOrca": "登入 App 需要更新的版本。"
     },
     "handToBot": {
       "title": "把 {{name}} 移交給機器人",
@@ -7229,7 +7228,8 @@
       "nudgeMany": "我們在 {{app}} 中找到 {{count}} 個機器人。",
       "noFolders": "沒有資料夾",
       "more": "更多操作",
-      "makeNew": "改為建立新的機器人"
+      "makeNew": "改為建立新的機器人",
+      "needsNewerOrca": "匯入機器人需要更新的版本。"
     },
     "host": {
       "errors": {

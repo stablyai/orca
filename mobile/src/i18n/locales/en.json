@@ -896,8 +896,6 @@
     "bots": {
       "noBotsTitle": "No bots yet",
       "seeAll": "See all bots",
-      "updateManyTitle": "Update Orca on your computers",
-      "updateManyBody": "Their version of Orca can’t show bots on your phone yet.",
       "offOneBody": "To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.",
       "offServerBody": "To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.",
       "offManyTitle": "Bots are off on your computers",
@@ -5634,7 +5632,8 @@
       "offline": "{{name}} is offline. Open the link again when it’s back online.",
       "chatOpenFailed": "{{name}} couldn’t open this chat. Try the link again.",
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Orca is running there, then try again.",
-      "workspaceDeleted": "This chat’s workspace was deleted on {{name}}."
+      "workspaceDeleted": "This chat’s workspace was deleted on {{name}}.",
+      "needsNewerOrca": "Opening this link needs a newer version."
     },
     "activity": {
       "loading": "Loading activity…",
@@ -6411,9 +6410,9 @@
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
-      "updateToSee": "Update Orca on {{host}} to see its bots.",
       "offEnd": "Bots are off on {{host}}.",
-      "readFailed": "Couldn’t load the bots on {{host}}."
+      "readFailed": "Couldn’t load the bots on {{host}}.",
+      "updateToSee": "Update Orca on {{host}} to see its bots."
     },
     "chats": {
       "replying": "Replying…",
@@ -6990,7 +6989,6 @@
       },
       "everyCall": "Every call",
       "hostOffline": "{{bot}}’s computer is offline",
-      "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
         "notFound": "This webhook was deleted.",
         "unavailable": "Webhooks aren’t available right now."
@@ -7030,7 +7028,8 @@
         "unverifiable": "Unverifiable",
         "unverifiableDetail": "{{bot}}’s computer can’t be reached"
       },
-      "copiedKey": "Key copied"
+      "copiedKey": "Key copied",
+      "needsNewerOrca": "Webhooks need a newer version."
     },
     "errors": {
       "generic": "Something went wrong. Try again."
@@ -7177,7 +7176,6 @@
         "pasteInBrowser": "Paste it into your browser to sign in.",
         "copyThenPaste": "Copy the link, sign in from your browser, then paste the address you landed on."
       },
-      "updateHost": "Update Orca on {{host}} to sign in to apps",
       "none": "None",
       "from": "{{count}} from {{agent}}",
       "more": "{{count}} more from {{agent}}",
@@ -7231,7 +7229,8 @@
       "emptyArgument": "Empty",
       "valueNew": "New value",
       "valueSaved": "Saved",
-      "hostMcpServers": "Your MCP servers"
+      "hostMcpServers": "Your MCP servers",
+      "signInNeedsNewerOrca": "Signing in to apps needs a newer version."
     },
     "handToBot": {
       "title": "Hand {{name}} to a bot",
@@ -7290,7 +7289,8 @@
       "nudgeMany": "We found {{count}} bots in {{app}}.",
       "noFolders": "No folders",
       "more": "More actions",
-      "makeNew": "Make a new bot instead"
+      "makeNew": "Make a new bot instead",
+      "needsNewerOrca": "Importing bots needs a newer version."
     },
     "host": {
       "errors": {

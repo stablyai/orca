@@ -2496,8 +2496,6 @@
     "bots": {
       "noBotsTitle": "还没有 bots",
       "seeAll": "查看全部 bots",
-      "updateManyTitle": "更新你各台电脑上的 Orca",
-      "updateManyBody": "这些电脑上的 Orca 版本还无法在手机上显示 bots",
       "offOneBody": "要开启 bots，请在 {{host}} 上打开 Orca，然后前往“设置 › Bots › 启用 bots”",
       "offServerBody": "要开启 bots，请在 {{desktop}} 上打开 Orca，然后前往“设置 › Bots › 在 {{host}} 上启用 bots”",
       "offManyTitle": "你各台电脑上的 Bots 都已关闭",
@@ -6097,7 +6095,8 @@
       "offline": "{{name}} 已离线。请在它重新上线后再次打开链接",
       "chatOpenFailed": "{{name}} 无法打开此聊天。请重试此链接",
       "unreachableSingle": "无法连接到 {{name}}。请确认该电脑正在运行 Orca，然后重试",
-      "workspaceDeleted": "此聊天的工作区已在 {{name}} 上被删除"
+      "workspaceDeleted": "此聊天的工作区已在 {{name}} 上被删除",
+      "needsNewerOrca": "打开此链接需要更新的版本。"
     },
     "activity": {
       "loading": "正在加载活动…",
@@ -6828,9 +6827,9 @@
       "cantReach": "无法连接到 {{host}}。它恢复连接后会显示其 bots",
       "noBotsYet": "还没有 bots",
       "offline": "离线",
-      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
       "offEnd": "{{host}} 上的 Bots 已关闭",
-      "readFailed": "无法加载 {{host}} 上的 bots"
+      "readFailed": "无法加载 {{host}} 上的 bots",
+      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots"
     },
     "items": {
       "chat": {
@@ -7335,7 +7334,6 @@
       },
       "everyCall": "每次调用",
       "hostOffline": "{{bot}} 的电脑已离线",
-      "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能执行此操作",
       "errors": {
         "notFound": "此 Webhook 已被删除",
         "unavailable": "Webhook 暂时不可用"
@@ -7376,7 +7374,8 @@
         "unverifiableDetail": "无法连接到 {{bot}} 的电脑"
       },
       "copiedKey": "已复制密钥",
-      "back": "返回 Webhook"
+      "back": "返回 Webhook",
+      "needsNewerOrca": "Webhook 需要更新的版本。"
     },
     "errors": {
       "generic": "出了点问题，请重试"
@@ -7520,7 +7519,6 @@
         "pastePlaceholder": "粘贴地址",
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },
-      "updateHost": "请更新 {{host}} 上的 Orca 以登录应用",
       "none": "无",
       "from": "来自 {{agent}} 的 {{count}} 个",
       "more": "另有 {{count}} 个来自 {{agent}}",
@@ -7577,7 +7575,8 @@
       "emptyArgument": "空",
       "valueNew": "新值",
       "valueSaved": "已保存",
-      "hostMcpServers": "你的 MCP 服务器"
+      "hostMcpServers": "你的 MCP 服务器",
+      "signInNeedsNewerOrca": "登录应用需要更新的版本。"
     },
     "handToBot": {
       "title": "将 {{name}} 交给 bot",
@@ -7636,7 +7635,8 @@
       "chooseFolderRow": "选择文件夹…",
       "noFolders": "没有文件夹",
       "more": "更多操作",
-      "makeNew": "改为新建 bot"
+      "makeNew": "改为新建 bot",
+      "needsNewerOrca": "导入机器人需要更新的版本。"
     },
     "host": {
       "errors": {

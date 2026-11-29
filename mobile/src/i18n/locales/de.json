@@ -2500,8 +2500,6 @@
     "bots": {
       "noBotsTitle": "Noch keine Bots",
       "seeAll": "Alle Bots anzeigen",
-      "updateManyTitle": "Orca auf deinen Computern aktualisieren",
-      "updateManyBody": "Die Orca-Version dort kann noch keine Bots auf deinem Smartphone anzeigen.",
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",
       "offServerBody": "Zum Aktivieren Orca auf {{desktop}} öffnen und zu „Einstellungen › Bots › Bots auf {{host}} aktivieren“ gehen.",
       "offManyTitle": "Bots sind auf deinen Computern ausgeschaltet",
@@ -6178,7 +6176,8 @@
       "offline": "{{name}} ist offline. Öffne den Link erneut, sobald der Computer wieder online ist.",
       "chatOpenFailed": "{{name}} konnte diesen Chat nicht öffnen. Versuche es erneut.",
       "unreachableSingle": "{{name}} ist nicht erreichbar. Starte Orca dort und versuche es erneut.",
-      "workspaceDeleted": "Der Arbeitsbereich dieses Chats wurde auf {{name}} gelöscht."
+      "workspaceDeleted": "Der Arbeitsbereich dieses Chats wurde auf {{name}} gelöscht.",
+      "needsNewerOrca": "Das Öffnen dieses Links erfordert eine neuere Version."
     },
     "activity": {
       "loading": "Aktivität wird geladen…",
@@ -6920,7 +6919,6 @@
       },
       "everyCall": "Jeder Aufruf",
       "hostOffline": "Der Computer von {{bot}} ist offline",
-      "hostNeedsUpdate": "Dein Orca braucht ein Update, bevor {{bot}} das kann.",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
         "unavailable": "Webhooks sind gerade nicht verfügbar."
@@ -6961,7 +6959,8 @@
         "unverifiableDetail": "Der Computer von {{bot}} ist nicht erreichbar"
       },
       "copiedKey": "Schlüssel kopiert",
-      "back": "Zurück zu den Webhooks"
+      "back": "Zurück zu den Webhooks",
+      "needsNewerOrca": "Webhooks erfordern eine neuere Version."
     },
     "errors": {
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
@@ -7105,7 +7104,6 @@
         "open": "Anmeldeseite öffnen",
         "notThisSignIn": "Diese Adresse gehört nicht zu dieser Anmeldung. Füge die Adresse der Seite ein, auf der du gelandet bist."
       },
-      "updateHost": "Aktualisiere Orca auf {{host}}, um dich bei Apps anzumelden",
       "none": "Keine",
       "from": "{{count}} von {{agent}}",
       "more": "{{count}} weitere von {{agent}}",
@@ -7162,7 +7160,8 @@
       "emptyArgument": "Leer",
       "valueNew": "Neuer Wert",
       "valueSaved": "Gespeichert",
-      "hostMcpServers": "Deine MCP-Server"
+      "hostMcpServers": "Deine MCP-Server",
+      "signInNeedsNewerOrca": "Die Anmeldung bei Apps erfordert eine neuere Version."
     },
     "handToBot": {
       "title": "{{name}} an einen Bot übergeben",
@@ -7221,7 +7220,8 @@
       "nudgeMany": "Wir haben {{count}} Bots in {{app}} gefunden.",
       "noFolders": "Keine Ordner",
       "more": "Weitere Aktionen",
-      "makeNew": "Stattdessen neuen Bot erstellen"
+      "makeNew": "Stattdessen neuen Bot erstellen",
+      "needsNewerOrca": "Das Importieren von Bots erfordert eine neuere Version."
     },
     "saveFailed": "Speichern fehlgeschlagen",
     "sheet": {
@@ -8201,9 +8201,9 @@
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
       "noBotsYet": "Noch keine Bots.",
       "offline": "Offline",
-      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen.",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",
-      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden."
+      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
+      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen."
     },
     "search": {
       "pausedMatches_one": "{{count}} pausierter Treffer",

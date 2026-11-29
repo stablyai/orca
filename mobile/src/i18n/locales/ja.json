@@ -2495,8 +2495,6 @@
     "bots": {
       "noBotsTitle": "ボットはまだありません",
       "seeAll": "すべてのボットを表示",
-      "updateManyTitle": "コンピュータの Orca を更新",
-      "updateManyBody": "コンピュータの Orca のバージョンでは、まだスマートフォンにボットを表示できません。",
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",
       "offServerBody": "オンにするには、{{desktop}} で Orca を開き、「設定」›「Bots」›「{{host}} でボットを有効にする」に進んでください。",
       "offManyTitle": "コンピュータでボットがオフになっています",
@@ -6161,7 +6159,8 @@
       "offline": "{{name}}はオフラインです。オンラインに戻ったらリンクを開き直してください。",
       "chatOpenFailed": "{{name}}でこのチャットを開けませんでした。リンクをもう一度お試しください。",
       "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
-      "workspaceDeleted": "このチャットのワークスペースは{{name}}で削除されました。"
+      "workspaceDeleted": "このチャットのワークスペースは{{name}}で削除されました。",
+      "needsNewerOrca": "このリンクを開くには新しいバージョンが必要です。"
     },
     "activity": {
       "loading": "アクティビティを読み込み中…",
@@ -6893,7 +6892,6 @@
       },
       "everyCall": "すべての呼び出し",
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
-      "hostNeedsUpdate": "{{bot}} がこれを行うには Orca の更新が必要です。",
       "errors": {
         "notFound": "この Webhook は削除されました。",
         "unavailable": "Webhook は現在利用できません。"
@@ -6934,7 +6932,8 @@
         "unverifiableDetail": "{{bot}} のコンピュータに接続できません"
       },
       "copiedKey": "キーをコピーしました",
-      "back": "Webhooks に戻る"
+      "back": "Webhooks に戻る",
+      "needsNewerOrca": "Webhook には新しいバージョンが必要です。"
     },
     "errors": {
       "generic": "問題が発生しました。再試行してください。"
@@ -7078,7 +7077,6 @@
         "open": "サインインページを開く",
         "notThisSignIn": "そのアドレスは今回のサインインのものではありません。移動先のページのアドレスを貼り付けてください。"
       },
-      "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "none": "なし",
       "from": "{{agent}} から {{count}} 件",
       "more": "{{agent}} からさらに {{count}} 件",
@@ -7135,7 +7133,8 @@
       "emptyArgument": "空",
       "valueNew": "新しい値",
       "valueSaved": "保存済み",
-      "hostMcpServers": "自分の MCP サーバー"
+      "hostMcpServers": "自分の MCP サーバー",
+      "signInNeedsNewerOrca": "アプリにサインインするには新しいバージョンが必要です。"
     },
     "handToBot": {
       "title": "{{name}} をボットに引き渡す",
@@ -7194,7 +7193,8 @@
       "nudgeMany": "{{app}} に {{count}} 件のボットが見つかりました。",
       "noFolders": "フォルダーがありません",
       "more": "その他の操作",
-      "makeNew": "代わりに新規ボットを作成"
+      "makeNew": "代わりに新規ボットを作成",
+      "needsNewerOrca": "ボットをインポートするには新しいバージョンが必要です。"
     },
     "saveFailed": "保存できませんでした",
     "sheet": {
@@ -8169,9 +8169,9 @@
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
-      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
       "offEnd": "{{host}} のボットはオフです。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。"
+      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。"
     },
     "search": {
       "pausedMatches_other": "一時停止中のボットに {{count}} 件一致",

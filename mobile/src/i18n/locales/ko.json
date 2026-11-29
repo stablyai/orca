@@ -2422,8 +2422,6 @@
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
       "seeAll": "모든 봇 보기",
-      "updateManyTitle": "컴퓨터의 Orca 업데이트",
-      "updateManyBody": "컴퓨터의 Orca 버전에서는 아직 휴대폰에 봇을 표시할 수 없습니다.",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -6164,9 +6162,9 @@
       "cantReach": "{{host}}에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
       "noBotsYet": "아직 봇이 없습니다.",
       "offline": "오프라인",
-      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다."
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요."
     },
     "chat": {
       "nothingToReport": "보고할 내용 없음",
@@ -6277,7 +6275,8 @@
       "offline": "{{name}}이(가) 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
       "chatOpenFailed": "{{name}}에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "workspaceDeleted": "이 채팅의 작업 공간이 {{name}}에서 삭제되었습니다."
+      "workspaceDeleted": "이 채팅의 작업 공간이 {{name}}에서 삭제되었습니다.",
+      "needsNewerOrca": "이 링크를 열려면 더 최신 버전이 필요합니다."
     },
     "activity": {
       "loading": "활동 불러오는 중…",
@@ -7799,7 +7798,6 @@
       },
       "everyCall": "모든 호출",
       "hostOffline": "{{bot}}의 컴퓨터가 오프라인입니다",
-      "hostNeedsUpdate": "{{bot}}이(가) 이 작업을 하려면 Orca를 업데이트해야 합니다.",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다."
@@ -7840,7 +7838,8 @@
         "unverifiableDetail": "{{bot}}의 컴퓨터에 연결할 수 없습니다"
       },
       "copiedKey": "키 복사됨",
-      "back": "웹훅으로 돌아가기"
+      "back": "웹훅으로 돌아가기",
+      "needsNewerOrca": "웹훅을 사용하려면 더 최신 버전이 필요합니다."
     },
     "errors": {
       "generic": "문제가 발생했습니다. 다시 시도하세요."
@@ -7984,7 +7983,6 @@
         "open": "로그인 페이지 열기",
         "notThisSignIn": "이 로그인에서 나온 주소가 아닙니다. 마지막으로 열린 페이지의 주소를 붙여 넣으세요."
       },
-      "updateHost": "앱에 로그인하려면 {{host}}의 Orca를 업데이트하세요",
       "none": "없음",
       "from": "{{agent}}에서 {{count}}개",
       "more": "{{agent}}에서 {{count}}개 더",
@@ -8041,7 +8039,8 @@
       "emptyArgument": "비어 있음",
       "valueNew": "새 값",
       "valueSaved": "저장됨",
-      "hostMcpServers": "내 MCP 서버"
+      "hostMcpServers": "내 MCP 서버",
+      "signInNeedsNewerOrca": "앱에 로그인하려면 더 최신 버전이 필요합니다."
     },
     "handToBot": {
       "title": "{{name}}을(를) 봇에게 넘기기",
@@ -8100,7 +8099,8 @@
       "nudgeMany": "{{app}}에서 봇 {{count}}개를 찾았습니다.",
       "noFolders": "폴더 없음",
       "more": "추가 작업",
-      "makeNew": "대신 새 봇 만들기"
+      "makeNew": "대신 새 봇 만들기",
+      "needsNewerOrca": "봇을 가져오려면 더 최신 버전이 필요합니다."
     },
     "saveFailed": "저장하지 못함",
     "sheet": {
