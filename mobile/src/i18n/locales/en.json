@@ -97,7 +97,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
       "saveFailed": "Could not save delivery settings. Try again.",
-      "updateDesktopHint": "Pair an updated host to receive notifications on this phone."
+      "updateDesktopHint": "Pair an updated host to receive notifications on this phone.",
+      "needsNewerOrca": "Notifications on this phone need a newer version."
     },
     "notificationDisplayTest": {
       "loadFailed": "Could not load paired desktops.",
@@ -121,9 +122,9 @@
       "disabled": "Notifications are turned off in Orca. Enable notifications and try again.",
       "osDisabled": "Notifications are turned off in system settings. Allow notifications and try again.",
       "noToken": "No push token is available on this phone.",
-      "unsupportedHost": "This desktop does not support push notifications. Update it to receive push.",
       "registrationPending": "Push registration is not ready on this desktop. Try again shortly.",
-      "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected."
+      "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.",
+      "needsNewerOrca": "Push notifications need a newer version."
     },
     "notificationSettingsScreen": {
       "loadFailed": "Could not load notification settings. Try again.",
@@ -172,7 +173,8 @@
       "model": "Model",
       "runsOn": "Runs on {{name}}",
       "dictationOffFooter": "Talk instead of typing in chats and terminals.",
-      "swipeToDelete": "Swipe a downloaded model left to delete it."
+      "swipeToDelete": "Swipe a downloaded model left to delete it.",
+      "hostUpdateFeature": "Voice settings need a newer version."
     },
     "voiceTranscribeOn": {
       "heading": "Transcribe on",
@@ -212,7 +214,9 @@
       "linearStatus": {
         "unlinked": "Not linked",
         "notInstalled": "Orca not installed"
-      }
+      },
+      "memoryAlreadySaved": "That fact is already in memory.",
+      "memoryNoFact": "Add some words first."
     },
     "sharedLinks": {
       "title": "Shared links",
@@ -275,7 +279,69 @@
       "couldNotSave": "Couldn’t save this computer.",
       "editComputer": "Edit computer",
       "save": "Save",
-      "removeComputer": "Remove computer"
+      "removeComputer": "Remove computer",
+      "updateStepsDesktop": "On the computer, open Orca and check for updates."
+    },
+    "updates": {
+      "cliFailedTitle": "{{product}} update failed",
+      "copyCommand": "Copy {{command}}",
+      "printedNothing": "The command printed nothing.",
+      "cliFailedHelp": "Run it yourself on the computer, or fix what it printed and try again.",
+      "tryAgain": "Try again",
+      "updatedTo": "Updated to {{version}}",
+      "updated": "Updated",
+      "updating": "Updating…",
+      "queued": "Queued",
+      "updateFailed": "Update failed",
+      "versions": "{{installed}} → {{latest}}",
+      "addsModels": "{{versions}} · adds {{models}}",
+      "update": "Update",
+      "commandCopied": "Command copied",
+      "commandNotCopied": "Couldn’t copy the command",
+      "title": "Updates",
+      "updateAll": "Update all",
+      "doneNote": "Updated rows leave the list next time you open this screen.",
+      "orca": "Orca",
+      "updatingTo": "Updating to {{version}}…",
+      "hide": "Hide",
+      "version": "Version",
+      "updateOrca": "Update Orca",
+      "restarting": "Restarting Orca on {{host}}…",
+      "notBack": "{{host}} hasn’t come back",
+      "mayStillInstall": "It may still be installing.",
+      "checkAgain": "Check again",
+      "couldntUpdate": "Couldn’t update",
+      "restartOrca": "Restart Orca",
+      "downloading": "Downloading",
+      "percent": "{{percent}}%",
+      "download": "Download",
+      "failedGeneric": "The update stopped before it finished.",
+      "failedManual": "This computer has to be updated by hand.",
+      "failedGone": "The computer no longer offers this update.",
+      "failedDownload": "The download was interrupted.",
+      "failedTimeout": "The computer stopped answering about the update.",
+      "failedOffline": "Lost the connection to the computer.",
+      "impactUnknown": "Couldn’t check what’s running there. Agents and terminals Orca runs itself will stop.",
+      "willRestart": "Will restart",
+      "moreRestart": "{{number}} more",
+      "chat": "Chat",
+      "terminals_one": "{{count}} terminal",
+      "terminals_other": "{{count}} terminals",
+      "upToDate": "Up to date",
+      "alreadyCurrent": "Orca is up to date",
+      "serverUpdateAnyway": "Update {{server}} anyway?",
+      "updateAnyway": "Update anyway",
+      "notNow": "Not now",
+      "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
+      "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
+      "serverUpdatedTo": "{{server}} updated to {{version}}",
+      "sshTerminal": "SSH terminal"
+    },
+    "updateNotice": {
+      "toast": "Needs a newer Orca on {{host}}",
+      "update": "Update",
+      "howToUpdate": "How to update",
+      "title": "Update Orca on {{host}}"
     }
   },
   "app": {
@@ -410,6 +476,8 @@
       "antigravityLaunchesUse": "New agy launches use this account",
       "antigravityLoginNow": "agy's login right now",
       "antigravityChanged": "The native account changed. Select a saved account again before launching agy.",
+      "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",
+      "antigravitySwitchFailed": "Antigravity account update failed.",
       "pairingInvalidMessage": "Re-pair this phone with your desktop to see its accounts.",
       "otherAgents": "Other agents",
       "fableWindow": "Fable",
@@ -473,8 +541,6 @@
       "resumeFailed": "Failed to resume session.",
       "title": "Agent history",
       "refreshSessions": "Refresh agent sessions",
-      "unavailable": "Agent history unavailable",
-      "updateHost": "Update Orca on this host to browse agent session history.",
       "placeholder": "Search sessions, repo:, path:",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
@@ -483,7 +549,8 @@
       "hideDetails": "Hide details",
       "showDetails": "Show details",
       "loading": "Loading agent sessions…",
-      "showAllAgents": "Show all agents"
+      "showAllAgents": "Show all agents",
+      "needsNewerOrca": "Agent history needs a newer version."
     },
     "resumeTarget": {
       "runtimeUnavailable": "Resume from history is not available in runtime-hosted workspaces.",
@@ -693,7 +760,8 @@
       "downloadFailed": "Failed to start download",
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
-      "cloudModelNeedsKey": "Needs an OpenAI key"
+      "cloudModelNeedsKey": "Needs an OpenAI key",
+      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both."
     },
     "controls": {
       "start": "Dictate",
@@ -796,11 +864,11 @@
       "newAutomation": "New automation",
       "showFor": "Show automations for",
       "emptyTitle": "Schedule agent work",
-      "updateDesktop": "Update Orca on {{desktop}} to use automations.",
       "connectDesktop": "Connect {{desktop}} to view and run automations.",
       "scheduled": "Scheduled",
       "toggleFailed": "Couldn’t update {{name}}",
-      "pairComputer": "Pair a computer to view and run automations."
+      "pairComputer": "Pair a computer to view and run automations.",
+      "needsNewerOrca": "Automations need a newer version."
     },
     "tabs": {
       "automations": "Automations",
@@ -829,9 +897,6 @@
     "bots": {
       "noBotsTitle": "No bots yet",
       "seeAll": "See all bots",
-      "updateOneBody": "Its version of Orca can’t show bots on your phone yet.",
-      "updateManyTitle": "Update Orca on your computers",
-      "updateManyBody": "Their version of Orca can’t show bots on your phone yet.",
       "offOneBody": "To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.",
       "offServerBody": "To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.",
       "offManyTitle": "Bots are off on your computers",
@@ -846,7 +911,8 @@
         "items_one": "item",
         "items_other": "{{count}} items"
       },
-      "pairComputer": "Pair a computer to see its bots here."
+      "pairComputer": "Pair a computer to see its bots here.",
+      "needsNewerOrca": "Bots need a newer version."
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -902,7 +968,6 @@
       "ignoredNamesMore": "{{names}} and more",
       "ignoredNamesCount": "{{names}} +{{value0}}",
       "ignoredUnchecked": "Ignored files could not be fully checked",
-      "needsUpdate": "Update Orca on your computer to delete this workspace from your phone.",
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
     },
@@ -1054,7 +1119,8 @@
       "updateMessage": "This screen needs a newer Orca on your phone or on {{host}}.",
       "updateMessageNoHost": "This screen needs a newer Orca.",
       "serverTitle": "Can’t reach this server",
-      "serverMessage": "Your phone can’t reach this workspace’s server through {{host}}."
+      "serverMessage": "Your phone can’t reach this workspace’s server through {{host}}.",
+      "updateFeature": "This screen needs a newer version."
     },
     "downloadProgress": {
       "megabytes": "{{received}} of {{total}} MB"
@@ -1203,11 +1269,16 @@
       "inProgress": "In progress",
       "closed": "Closed",
       "done": "Done"
+    },
+    "workspaceStatus": {
+      "todo": "Todo",
+      "inProgress": "In progress",
+      "inReview": "In review",
+      "done": "Done"
     }
   },
   "components": {
     "agentLaunchNotice": {
-      "updateRequired": "Update Orca on this host to start an agent from your phone.",
       "statusUnreadable": "Could not read this host's status. Retrying…",
       "copyFailed": "Couldn't copy",
       "copyPrompt": "Copy prompt"
@@ -1260,14 +1331,14 @@
       "dismissNotice": "Dismiss notice"
     },
     "jiraConnectPrompt": {
-      "updateDesktop": "Update Orca on this host",
       "connectOnDesktop": "Connect Jira on your desktop",
       "credentialUnreadable": "Jira is saved but unreadable: {{credentialError}}",
       "connectHint": "Add your Jira site in Orca desktop under Settings → Integrations, then check again.",
       "checkAgain": "Check again",
       "connectTitle": "Connect your Jira account",
       "connectMessage": "Browse and start work on your assigned Jira issues directly from Tasks.",
-      "connect": "Connect Jira"
+      "connect": "Connect Jira",
+      "needsNewerOrca": "Jira needs a newer version."
     },
     "dictationSetupSheet": {
       "loadFailed": "Failed to load",
@@ -1285,7 +1356,8 @@
       "useModel": "Use {{model}}",
       "use": "Use",
       "downloadModel": "Download {{model}}",
-      "download": "Download"
+      "download": "Download",
+      "hostUpdateFeature": "Voice dictation needs a newer version."
     },
     "diffReviewBody": {
       "loadingReview": "Loading review...",
@@ -1315,7 +1387,6 @@
       "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
       "newAgentSession": "New Agent Session",
-      "updateRequired": "Update Orca on this host",
       "statusUnreadable": "Could not read this host's status. Retrying…",
       "copyNotes": "Copy Notes",
       "sendUnsentNotes": "Send Unsent Notes",
@@ -1465,7 +1536,8 @@
       "startFrom": "Start from",
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
-      "create": "Create"
+      "create": "Create",
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1484,16 +1556,15 @@
     },
     "protocolBlockScreen": {
       "updateMobileTitle": "Update Orca Mobile",
-      "updateDesktopTitle": "Update Orca on this host",
       "refreshWorkspaceTitle": "Refresh the mobile workspace",
       "refreshWorkspaceBody": "The workspace cached for this host is older than the host expects. Reconnect to this host to download the current one.",
+      "desktopUpdateFeature": "This phone needs a newer Orca there. On the computer, open Orca and check for updates.",
       "mobileTooOldAppStore": "This host needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
       "mobileTooOldGooglePlay": "This host needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
       "mobileTooOldGitHubReleases": "This host needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
       "workspaceNeedsUpdateAppStore": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
       "workspaceNeedsUpdateGooglePlay": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
       "workspaceNeedsUpdateGitHubReleases": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
-      "desktopTooOldBody": "Orca on this host is too old for your current Orca Mobile app. Update Orca there, then try this host again.",
       "openAppStore": "Open App Store",
       "openGooglePlay": "Open Google Play",
       "openGitHubReleases": "Open GitHub Releases",
@@ -2205,8 +2276,7 @@
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
       "certificateChallengeChanged": "The certificate request changed. Retry the page and review the new warning.",
       "certificateProceedFailed": "Orca could not approve this certificate request. Retry the page and try again.",
-      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one.",
-      "certificateProceedNeedsHostUpdate": "Update Orca on this host to accept certificate warnings from your phone."
+      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one."
     },
     "pagePrompt": {
       "downloadStarted": "Downloading to {{path}} on the host",
@@ -2256,8 +2326,8 @@
       "searching": "Searching…",
       "searchPlaceholder": "Search files",
       "inFiles": "In files",
-      "more": "More",
-      "newEntry": "New"
+      "newEntry": "New",
+      "add": "Add"
     },
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
@@ -2270,7 +2340,8 @@
     "fileMediaPreview": {
       "loadFailed": "Unable to load media",
       "downloading": "Downloading {{bytes}} of {{total}}",
-      "loading": "Loading media..."
+      "loading": "Loading media...",
+      "needsNewerOrca": "Previewing media needs a newer version."
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
@@ -2321,7 +2392,8 @@
       "openFailed": "Unable to open this PDF",
       "updateRequired": "Update Orca Mobile to open PDFs",
       "opening": "Opening PDF...",
-      "open": "Open PDF"
+      "open": "Open PDF",
+      "needsNewerOrca": "Opening PDFs needs a newer version."
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -2358,7 +2430,38 @@
       "share": "Share",
       "shareFailed": "Couldn't share {{name}}",
       "shareTooLarge": "Files larger than 256 MB can’t be shared from the phone",
-      "shareHostOutdated": "Update Orca where this workspace runs to share files"
+      "shareHostOutdated": "Update Orca where this workspace runs to share files",
+      "uploadHere": "Upload Here",
+      "uploadFiles": "Upload Files",
+      "noFreeCopyName": "No free name for a copy of {{name}}"
+    },
+    "fileExplorerUpload": {
+      "waiting": "Waiting",
+      "waitingForConnection": "Waiting for connection",
+      "failed": "{{reason}} · Tap to retry",
+      "failedReason": "Upload failed",
+      "dismiss": "Don't upload {{name}}",
+      "tooLarge": "Files over {{max}} MB can't be uploaded from the phone yet.",
+      "busy": "You can upload up to {{max}} files at a time.",
+      "pickFailed": "Couldn't open your files. {{reason}}",
+      "clashMessage": "Already in {{folder}}",
+      "keepBoth": "Keep Both",
+      "keepBothAs": "Saves as {{name}}",
+      "keepBothCopies": "Saves each as a copy",
+      "skip": "Skip",
+      "skipAll": "Skip All",
+      "uploaded_one": "Uploaded {{count}} file to {{folder}}",
+      "uploaded_other": "Uploaded {{count}} files to {{folder}}",
+      "clashTitleSeveral_one": "{{count}} file is already in {{folder}}",
+      "clashTitleSeveral_other": "{{count}} files are already in {{folder}}",
+      "lost_one": "{{count}} file wasn't uploaded: the phone let go of it. Pick it again.",
+      "lost_other": "{{count}} files weren't uploaded: the phone let go of them. Pick them again.",
+      "nameTaken": "Name taken · Tap to choose",
+      "workspaceRoot": "the workspace root",
+      "lost": "{{count}} files weren't uploaded: the phone let go of them. Pick them again.",
+      "uploaded": "Uploaded {{count}} files to {{folder}}",
+      "clashTitleSeveral": "{{count}} files are already in {{folder}}",
+      "unconfirmed": "Couldn't confirm the upload. Check the folder."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Couldn't verify the SSH connection. Reconnect the host and try again."
@@ -2466,7 +2569,8 @@
       "typeIntoTerminal": "Type into terminal"
     },
     "contentRow": {
-      "dismissCreationWarning": "Dismiss workspace creation warning"
+      "dismissCreationWarning": "Dismiss workspace creation warning",
+      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version."
     },
     "diffLineRow": {
       "diffLineLabel": "{{title}} diff line {{line}}",
@@ -2549,7 +2653,6 @@
       "copyLinkFailed": "Couldn't copy link"
     },
     "tabStrip": {
-      "quickCommandsUpdateRequired": "Desktop update required for quick commands",
       "checkingCapabilities": "Checking desktop capabilities — try again in a moment"
     },
     "quickCommandEditorForm": {
@@ -2563,7 +2666,6 @@
       "prompt": "Prompt",
       "commandText": "Command Text",
       "promptPlaceholder": "Ask the agent to investigate this workspace",
-      "olderHostPromptTooLong": "Too long for this host. Update Orca on the host to save longer prompts.",
       "promptTooLong": "Too long to save.",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptSizeCharacters": "{{used}} / {{max}} characters",
@@ -2572,7 +2674,8 @@
       "appendEnter": "Append Enter",
       "appendEnterDescription": "Submit immediately instead of only inserting text.",
       "globalScope": "Global",
-      "projectScope": "Project"
+      "projectScope": "Project",
+      "longerPromptsNeedNewerOrca": "Too long for this computer. Longer prompts need a newer version."
     },
     "quickCommandRow": {
       "copyFailed": "Couldn't copy",
@@ -2703,12 +2806,12 @@
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
       "committedChangesFailed": "Committed changes failed",
-      "desktopUpdateRequired": "Update Orca on this host to review changes on mobile.",
       "reviewNotesLoadFailed": "Unable to load review notes",
       "diffLoadFailed": "Unable to load diff",
       "committedDiffUnavailable": "Committed diff is unavailable",
       "commitLoadFailed": "Unable to load this commit",
-      "commitDiffUnavailable": "Commit diff is unavailable"
+      "commitDiffUnavailable": "Commit diff is unavailable",
+      "needsNewerOrca": "Review needs a newer version."
     },
     "diffReviewQueue": {
       "staged": "Staged",
@@ -2777,14 +2880,14 @@
       "pairingInvalid": "Pairing invalid"
     },
     "useTerminalCreateActions": {
-      "forkUnavailable": "Open the {{agentName}} chat on a connected, updated host and try again.",
       "forkBusy": "Another terminal is opening. Wait, then retry the {{agentName}} chat.",
       "createFailed": "Failed to create terminal",
       "terminalTitle": "Terminal",
       "sendNotesFailed": "Failed to send notes",
       "inputLocked": "Terminal input is locked by another client.",
       "notesSent": "Notes sent",
-      "sendNotesError": "Couldn't send notes"
+      "sendNotesError": "Couldn't send notes",
+      "forkUnavailableConnected": "Open the {{agentName}} chat on a connected host and try again."
     },
     "sourceControlLaunchAgent": {
       "savedAgentUnavailable": "The saved agent for this action is not available on this workspace host.",
@@ -2829,7 +2932,6 @@
     },
     "prAiTriageLaunch": {
       "promptNotSent": "The agent started, but the prompt wasn't sent.",
-      "updateRequired": "Update Orca on this host to start an agent from your phone.",
       "loadFailed": "Could not load the available agents.",
       "emptyPrompt": "This action's saved prompt is empty. Update Source Control AI settings on your computer.",
       "agentStartedIn": "Agent started in {{label}}",
@@ -3467,7 +3569,8 @@
       "defaultMarker": "Default",
       "notReportedMarker": "Not reported",
       "moreModels": "More models",
-      "fewerModels": "Fewer models"
+      "fewerModels": "Fewer models",
+      "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
     },
     "stopButton": {
       "stoppingState": "Stopping…",
@@ -3730,6 +3833,8 @@
       "reachedNamed": "{{agent}} hit its {{window}} limit.",
       "reached": "{{agent}} hit its usage limit.",
       "switchAccount": "Switch Account",
+      "accounts": "Accounts",
+      "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
       "autoContinueCancelFailed": "Couldn't cancel automatic continuation. Try again.",
       "autoContinueCancel": "Don't continue",
       "statusResetAt": "Reset at {{time}}",
@@ -3823,7 +3928,6 @@
       "incompleteReply": "Attachment changed or its reply was incomplete. Close it and try again.",
       "notText": "This file cannot be previewed as text. Save it to open it in another app.",
       "openFailed": "Unable to open attachment. Try again.",
-      "hostUpdate": "This host cannot open text attachments yet. Update Orca on that host, then retry.",
       "copyTooLarge": "This file is too large to copy. Save it instead.",
       "connectionChanged": "Connection changed. Retry to reopen the attachment.",
       "hostChanged": "The attachment host changed. Close it and reopen it.",
@@ -3834,7 +3938,8 @@
       "textAttachment": "Text attachment",
       "byteSize": "{{size}} bytes",
       "saveUpdate": "Save will be available in a phone update.",
-      "fullCopySaveUpdate": "Full Copy and Save for this attachment will be available in a phone update."
+      "fullCopySaveUpdate": "Full Copy and Save for this attachment will be available in a phone update.",
+      "hostUpdateFeature": "Text attachments need a newer version."
     },
     "agentMessage": {
       "open": "Open {{name}}",
@@ -3956,7 +4061,6 @@
       },
       "title": "MCP servers",
       "notRunning": "MCP servers connect when you send your next message.",
-      "unsupported": "Update Orca on this chat's host to manage MCP servers here.",
       "readFailed": "Couldn't load MCP servers.",
       "retry": "Retry",
       "empty": "No MCP servers are set up for this chat.",
@@ -3983,7 +4087,8 @@
       },
       "pasteHint": "When the browser lands on a page that won't load, copy its address and paste it here.",
       "manage": "Manage MCP servers",
-      "stillFailing": "Still failing after reconnecting."
+      "stillFailing": "Still failing after reconnecting.",
+      "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here."
     },
     "selectionQuote": {
       "action": "Quote",
@@ -4564,7 +4669,8 @@
       "cancelGeneration": "Cancel commit message generation",
       "generateMessage": "Generate commit message with AI",
       "reconnectingToComputer": "Reconnecting…",
-      "noChanges": "No changes"
+      "noChanges": "No changes",
+      "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
     },
     "fileRows": {
       "bothModified": "Both modified",
@@ -4730,8 +4836,8 @@
       "actionFailed": "Source control action failed"
     },
     "loaders": {
-      "updateDesktop": "Update Orca on this host to use Source Control on mobile.",
-      "loadFailed": "Unable to load source control"
+      "loadFailed": "Unable to load source control",
+      "needsNewerOrca": "Source control needs a newer version."
     },
     "runners": {
       "actionFailed": "Source control action failed"
@@ -5097,12 +5203,11 @@
       "changeStatusFrom": "Change status from {{status}}"
     },
     "listSurface": {
-      "updateDesktopTitle": "Update Orca on this host",
-      "updateDesktopMessage": "This mobile Tasks view needs a newer Orca on this host.",
       "jiraStatusFailed": "Failed to read Jira status",
       "connectLinearTitle": "Connect your Linear account",
       "connectLinearMessage": "Browse and start work on your assigned Linear issues directly from Tasks.",
-      "connectLinearButton": "Connect Linear"
+      "connectLinearButton": "Connect Linear",
+      "needsNewerOrca": "Tasks needs a newer version."
     },
     "options": {
       "githubDescription": "Issues and pull requests",
@@ -5463,6 +5568,10 @@
       "createToken": "Create an API token",
       "failed": "Connection failed",
       "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead."
+    },
+    "github": {
+      "needsNewerOrca": "Editing GitHub items needs a newer version.",
+      "repositoryServer": "the server running this repository"
     }
   },
   "terminal": {
@@ -5524,7 +5633,8 @@
       "offline": "{{name}} is offline. Open the link again when it’s back online.",
       "chatOpenFailed": "{{name}} couldn’t open this chat. Try the link again.",
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Orca is running there, then try again.",
-      "workspaceDeleted": "This chat’s workspace was deleted on {{name}}."
+      "workspaceDeleted": "This chat’s workspace was deleted on {{name}}.",
+      "needsNewerOrca": "Opening this link needs a newer version."
     },
     "activity": {
       "loading": "Loading activity…",
@@ -5715,7 +5825,6 @@
       "shuffle": "Another picture",
       "namePlaceholder": "Name your bot",
       "purposeLabel": "Identity",
-      "purposeTooLongForHost": "Orca on {{host}} takes up to 200 characters for what it's for. Shorten it, or update Orca on {{host}}.",
       "purposePlaceholder": "Who it is and what it does",
       "create": "Create",
       "fromTemplate": "Use template",
@@ -5731,7 +5840,8 @@
       "noChatAgents": "No chat agents available on {{host}}.",
       "botsOffOn": "Bots are off on {{host}}",
       "updateDesktopFirst": "Update Orca on {{host}} first",
-      "checking": "Checking…"
+      "checking": "Checking…",
+      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones."
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -5838,7 +5948,8 @@
       "membersHere": "{{names}} are here.",
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
-      "stopValue": "Stop {{value0}}"
+      "stopValue": "Stop {{value0}}",
+      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version."
     },
     "templates": {
       "title": "Bot templates",
@@ -6300,9 +6411,9 @@
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
-      "updateToSee": "Update Orca on {{host}} to see its bots.",
       "offEnd": "Bots are off on {{host}}.",
-      "readFailed": "Couldn’t load the bots on {{host}}."
+      "readFailed": "Couldn’t load the bots on {{host}}.",
+      "updateToSee": "Update Orca on {{host}} to see its bots."
     },
     "chats": {
       "replying": "Replying…",
@@ -6879,7 +6990,6 @@
       },
       "everyCall": "Every call",
       "hostOffline": "{{bot}}’s computer is offline",
-      "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
         "notFound": "This webhook was deleted.",
         "unavailable": "Webhooks aren’t available right now."
@@ -6919,7 +7029,8 @@
         "unverifiable": "Unverifiable",
         "unverifiableDetail": "{{bot}}’s computer can’t be reached"
       },
-      "copiedKey": "Key copied"
+      "copiedKey": "Key copied",
+      "needsNewerOrca": "Webhooks need a newer version."
     },
     "errors": {
       "generic": "Something went wrong. Try again."
@@ -7066,7 +7177,6 @@
         "pasteInBrowser": "Paste it into your browser to sign in.",
         "copyThenPaste": "Copy the link, sign in from your browser, then paste the address you landed on."
       },
-      "updateHost": "Update Orca on {{host}} to sign in to apps",
       "none": "None",
       "from": "{{count}} from {{agent}}",
       "more": "{{count}} more from {{agent}}",
@@ -7120,7 +7230,8 @@
       "emptyArgument": "Empty",
       "valueNew": "New value",
       "valueSaved": "Saved",
-      "hostMcpServers": "Your MCP servers"
+      "hostMcpServers": "Your MCP servers",
+      "signInNeedsNewerOrca": "Signing in to apps needs a newer version."
     },
     "handToBot": {
       "title": "Hand {{name}} to a bot",
@@ -7179,7 +7290,8 @@
       "nudgeMany": "We found {{count}} bots in {{app}}.",
       "noFolders": "No folders",
       "more": "More actions",
-      "makeNew": "Make a new bot instead"
+      "makeNew": "Make a new bot instead",
+      "needsNewerOrca": "Importing bots needs a newer version."
     },
     "host": {
       "errors": {
@@ -8146,7 +8258,9 @@
       "filterActive": "Filter, {{count}} active",
       "reset": "Reset",
       "done": "Done",
-      "noMatchingRuns": "No matching runs"
+      "noMatchingRuns": "No matching runs",
+      "needsNewerOrca": "Needed to run automations here",
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
@@ -8646,7 +8760,7 @@
     "removeMessageSavedData": "Sessions using it may lose access now. This can delete any saved headers, environment variables or sign-in for it. If so, you may need to re-enter them or sign in again to get that access back.",
     "remove": "Remove",
     "moveTitle": "Move {{name}} to Orca?",
-    "moveMessage": "Orca removes it from {{agents}} settings and keeps a backup.",
+    "moveMessage": "Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.",
     "move": "Move",
     "workspacesCount": "{{count}} workspaces",
     "workspacesAllButCount": "All but {{count}}",

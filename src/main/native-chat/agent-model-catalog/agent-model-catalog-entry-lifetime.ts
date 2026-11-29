@@ -164,13 +164,15 @@ function writeAgentModelCatalogSuccess(
   if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
     state.efforts.catalogAttempted(fingerprint, agent, success.complete === true)
   }
+  const sizeBeforeEvict = state.entries.size
   state.evict()
+  const evicted = state.entries.size < sizeBeforeEvict
   // Unchanged per-turn listings need no disk write.
   if (
     previous !== entry &&
     (!previous || agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
   ) {
-    state.persistence?.save(() => [...state.entries.values()])
+    state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return entry
 }
