@@ -8,7 +8,7 @@ import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/ag
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
-import type { ChatNews, ConversationChat } from './external-conversation-chat'
+import { chatPaneKey, type ChatNews, type ConversationChat } from './external-conversation-chat'
 import { ChatDeliveries } from './external-conversation-chat-delivery'
 import { ChatTurns } from './external-conversation-chat-turns'
 import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
@@ -332,7 +332,11 @@ describe('a turn that ended with a send owed behind it', () => {
   })
 
   it('an unreadable turn tells an adopted thread nothing', async () => {
-    const adopted = { ...link, adoptedTurn: { itemId: 'op', at: 5 } }
+    const adopted = {
+      ...link,
+      paneKey: chatPaneKey(link.sessionId),
+      adoptedTurn: { itemId: 'op', at: 5 }
+    }
     const { turns, endWith } = harness({
       link: adopted,
       turnOpener: () => row('op', said('Orca asked.'))
