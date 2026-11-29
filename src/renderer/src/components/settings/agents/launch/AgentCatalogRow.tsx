@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ExternalLink, MoreHorizontal, Terminal } from 'lucide-react'
+import { Check, ExternalLink, MoreHorizontal, Terminal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
@@ -54,6 +54,8 @@ export type AgentCatalogRowProps = {
   defaultMark: 'chosen' | 'auto' | null
   /** Saved as the default, even when not installed now, so it can still be cleared. */
   isSavedDefault: boolean
+  /** A plain terminal is saved as the default. */
+  isBlankDefault: boolean
   cmdOverride: string | undefined
   argsOverride: string
   envOverride: Record<string, string>
@@ -99,6 +101,7 @@ export function AgentCatalogRow({
   isEnabled,
   defaultMark,
   isSavedDefault,
+  isBlankDefault,
   cmdOverride,
   argsOverride,
   envOverride,
@@ -263,6 +266,7 @@ export function AgentCatalogRow({
               <DropdownMenuItem onSelect={() => onSetDefault('blank')}>
                 <Terminal className="size-3.5" />
                 {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+                {isBlankDefault && <Check className="ml-auto size-3.5" />}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
