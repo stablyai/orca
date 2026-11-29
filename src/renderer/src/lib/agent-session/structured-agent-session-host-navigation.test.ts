@@ -5,19 +5,24 @@ import {
   resolveRuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { structuredChatActivationNavigation } from './structured-agent-session-host-navigation'
+import {
+  structuredChatTabActivationParams,
+  type StructuredChatTabActivationOptions
+} from './structured-agent-session-host-navigation'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
+const SERVER: RuntimeClientTarget = { kind: 'environment', environmentId: 'paired-server' }
 
-/** What the host does with this window's activation, as session.tabs.activate decides it for a
- *  desktop IPC caller (no clientKind): true when it sends ui:focusEditorTab back to this window. */
-function hostRefocusesThisWindow(tabId: string, target: RuntimeClientTarget): boolean {
-  const navigation = structuredChatActivationNavigation(target, true)
-  const params = ActivateTab.parse({
-    worktree: 'folder:bot-home',
-    tabId: `agent-session:${tabId}`,
-    ...(navigation ? { navigation } : {})
-  })
+/** Whether the host, deciding session.tabs.activate for a desktop IPC caller (no clientKind), sends
+ *  ui:focusEditorTab back to the owner's window. */
+function hostRefocusesWindow(
+  sessionId: string,
+  owner: RuntimeClientTarget,
+  options?: StructuredChatTabActivationOptions
+): boolean {
+  const params = ActivateTab.parse(
+    structuredChatTabActivationParams('folder:bot-home', sessionId, owner, options)
+  )
   return navigationTargetsHost(
     resolveRuntimeNavigationTarget({
       navigation: params.navigation,
@@ -36,22 +41,23 @@ function orders<T>(items: readonly T[]): T[][] {
 
 describe('a chat this window selected', () => {
   it('stays selected however the host answers earlier selections', () => {
-    // An Activity open of a bot's thread chat, then the person's click on Home in the same bot page.
+    // An Activity open of a bot's thread chat, then the person's pick of the bot's Home on its page.
     const picks = ['thread-chat', 'home']
     for (const replies of orders(picks)) {
       let selected = picks.at(-1)
-      for (const tabId of replies) {
-        if (hostRefocusesThisWindow(tabId, LOCAL)) {
-          selected = tabId
+      for (const sessionId of replies) {
+        if (hostRefocusesWindow(sessionId, LOCAL, { shownHere: true })) {
+          selected = sessionId
         }
       }
       expect(selected).toBe('home')
     }
   })
 
-  it('still moves a server-owned chat on the server', () => {
-    expect(
-      hostRefocusesThisWindow('home', { kind: 'environment', environmentId: 'paired-server' })
-    ).toBe(true)
+  it('keeps every other activation as it was', () => {
+    expect(hostRefocusesWindow('home', LOCAL, { callerOnly: true })).toBe(false)
+    expect(hostRefocusesWindow('home', SERVER, { shownHere: true })).toBe(true)
+    // A Home not in this window yet opens when the host's activation arrives.
+    expect(hostRefocusesWindow('home', LOCAL)).toBe(true)
   })
 })

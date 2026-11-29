@@ -29,6 +29,34 @@ import {
   withStructuredSessionRestoreTimeout
 } from './structured-session-restore'
 import { pairedBotThreadRecovery } from './paired-bot-thread-recovery'
+import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import { chatOpenStillWanted, type ChatOpenView } from './chat-open-still-wanted'
+
+function chatOpenView(): ChatOpenView {
+  const state = useAppStore.getState()
+  const tab = selectFocusedTab(state, state.activeWorktreeId)
+  return {
+    activeWorktreeId: state.activeWorktreeId,
+    focusedTabId: tab?.id ?? null,
+    focusedSessionId: tab?.contentType === 'agent-session' ? tab.entityId : null
+  }
+}
+
+/** Deps that bring no `current` of their own yield to a tab the person picked since the open began. */
+function withPickFence(
+  deps: StructuredSessionOpenAdapterDeps,
+  source: StructuredSessionOpenSource
+): StructuredSessionOpenAdapterDeps {
+  if (deps.current || source.kind !== 'history') {
+    return deps
+  }
+  const start = chatOpenView()
+  const target = {
+    worktreeId: source.structuredSession.workspaceId,
+    sessionId: source.structuredSession.sessionId
+  }
+  return { ...deps, current: () => chatOpenStillWanted(start, chatOpenView(), target) }
+}
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -172,7 +200,7 @@ export async function openDesktopStructuredSessionInteraction(
   if (pending) {
     return pending
   }
-  const deps = options.deps ?? defaultDeps
+  const deps = withPickFence(options.deps ?? defaultDeps, source)
   let initialized = true
   const execute = async (): Promise<StructuredSessionOpenResult> => {
     initialized = options.initialize?.() !== false
