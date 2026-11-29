@@ -139,9 +139,19 @@ export async function runPairedTerminalColdActivationOracle(
         async () => {
           captured.ptyIds = await page.evaluate(
             ({ tabIds, targetWorktreeId }) => {
-              const tabs = window.__store?.getState().tabsByWorktree[targetWorktreeId] ?? []
+              const state = window.__store?.getState()
+              const tabs = state?.tabsByWorktree[targetWorktreeId] ?? []
               const byId = new Map(tabs.map((tab) => [tab.id, tab.ptyId]))
-              const ids = tabIds.map((id) => byId.get(id) ?? null)
+              // A frame-drawn row stays unbound until its pane mounts; its pane tree carries the server's binding.
+              const paneBinding = (id: string): string | null => {
+                const layout = state?.terminalLayoutsByTabId[id]
+                return layout?.activeLeafId
+                  ? (layout.ptyIdsByLeafId?.[layout.activeLeafId] ?? null)
+                  : null
+              }
+              const ids = tabIds.map((id) =>
+                byId.has(id) ? (byId.get(id) ?? paneBinding(id)) : null
+              )
               return ids.every((id): id is string => typeof id === 'string') ? ids : null
             },
             {
