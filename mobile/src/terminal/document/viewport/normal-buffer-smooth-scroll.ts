@@ -107,16 +107,9 @@ export function releaseWouldCoastARow(scope: TerminalDocumentScope) {
   if (vel <= COAST_MIN_VEL) {
     return false
   }
-  // Mirror momentumStep: friction before each frame delta and a stop at the floor velocity that an endless geometric sum ignores.
-  let carry = 0
-  let v = vel
-  for (;;) {
-    v *= COAST_FRICTION
-    if (v < COAST_MIN_VEL) {
-      break
-    }
-    carry += v * COAST_FRAME_MS
-  }
+  // An upper bound on momentumStep's carry at any frame rate: its per-frame deltas are right-endpoint
+  // rectangles under this curve, so a 120 Hz screen coasts slightly more than a 16 ms replay predicts.
+  const carry = ((vel - COAST_MIN_VEL) * COAST_FRAME_MS) / -Math.log(COAST_FRICTION)
   // The release inherits the gesture’s uncommitted sub-row offset, signed into the flick’s direction so
   // opposing movement reduces the predicted carry instead of being clipped to zero.
   // A queued frame whose deltas netted to zero is a reset, not an offset against the visible row.
