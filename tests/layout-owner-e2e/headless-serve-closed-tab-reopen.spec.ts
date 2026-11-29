@@ -102,7 +102,9 @@ async function describePhoneTabs(call: Call, worktree: string): Promise<string[]
       return `missing:${id}`
     }
     if (row.type === 'terminal') {
-      return `terminal:${row.startupCwd ?? ''}:${row.customTitle ?? ''}|${row.color ?? ''}`
+      // The folder only for the named terminal: an unnamed one's row may report it a beat late.
+      const folder = row.customTitle ? `${path.basename(row.startupCwd ?? '')}:` : ''
+      return `terminal:${folder}${row.customTitle ?? ''}|${row.color ?? ''}`
     }
     if (row.type === 'browser') {
       return `browser:${row.url}`
@@ -197,16 +199,18 @@ test.describe('closed-tab reopen on a server workspace', () => {
         navigation: 'caller'
       })
 
-      let before: string[] = []
+      // Wait for the page's URL and the named terminal's folder too: rows can report them a beat late.
       await expect
-        .poll(async () => (before = (await describePhoneTabs(phone.call, worktree)) ?? []), {
+        .poll(() => describePhoneTabs(phone.call, worktree), {
           timeout: 30_000,
-          message: 'The phone never listed the four tabs'
+          message: 'The phone never listed the four tabs as made'
         })
-        .toHaveLength(4)
-      expect(before[0]).toMatch(/^terminal:.+reopen-cwd:reopen-probe\|red$/)
-      expect(before[1]).toMatch(/^(file|markdown):reopen-probe\.txt$/)
-      expect(before[2]).toBe(`browser:${origin}/reopen`)
+        .toEqual([
+          'terminal:reopen-cwd:reopen-probe|red',
+          'file:reopen-probe.txt',
+          `browser:${origin}/reopen`,
+          'terminal:|'
+        ])
 
       // Close terminal, editor and browser in turn; each close's "before" is what its reopen restores.
       const shownBeforeClose: string[][] = []

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabsReopenClosedResult
@@ -90,12 +89,16 @@ export async function recordingUserClose<T extends RuntimeMobileSessionTabCloseR
 ): Promise<T> {
   const worktreeId = await host.resolveWorktreeId(worktreeSelector)
   const workspace = host.layoutWorkspace(worktreeId)
-  const tab = workspace ? resolveSessionTabRow(workspace, rowId)?.tab : undefined
+  // An editor's row is named by its tab, a page's by its browser tab; terminals record in closeTabs.
+  const tab = workspace?.tabs.find(
+    (entry) => entry.id === rowId || (entry.kind === 'browser' && entry.entityId === rowId)
+  )
   const record = workspace && tab ? closingRecord(host, worktreeId, workspace, tab.id) : null
   const outcome = await close()
   // Terminals (and their pane closes) record in closeTabs; a refusal or a close the window may still decline records nothing.
   if (
-    tab?.kind !== 'terminal' &&
+    tab &&
+    tab.kind !== 'terminal' &&
     record &&
     outcome.retirementConfirmed &&
     !outcome.refused &&

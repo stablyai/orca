@@ -1,6 +1,5 @@
 // Reopen on a workspace a server's frames draw: that server's main keeps the closed-tab stack and makes the tab.
 
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeSessionTabsReopenClosedResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '../../../store/index'
@@ -32,15 +31,14 @@ export async function reopenServerClosedTab(
     environmentId,
     captureWebSessionIntentOwner(environmentId).pairingRevision
   )
-  let result: (RuntimeSessionTabsReopenClosedResult & { frameSeq?: number }) | undefined
+  let result: unknown
   try {
-    const response = await call({
-      method: 'session.tabs.reopenClosed',
-      params: { worktree: toRuntimeWorktreeSelector(worktreeId) },
-      timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
-    })
     result = unwrapRuntimeRpcResult(
-      response as RuntimeRpcResponse<RuntimeSessionTabsReopenClosedResult & { frameSeq?: number }>
+      await call({
+        method: 'session.tabs.reopenClosed',
+        params: { worktree: toRuntimeWorktreeSelector(worktreeId) },
+        timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
+      })
     )
   } catch (error) {
     if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
@@ -49,7 +47,7 @@ export async function reopenServerClosedTab(
     console.warn('[closed-tab-reopen] server reopen failed:', error)
     return 'none'
   }
-  if (!result?.reopened) {
+  if (!isReopened(result)) {
     return 'none'
   }
   await waitForLayoutFrame(result.frameSeq, environmentId)
@@ -60,4 +58,20 @@ export async function reopenServerClosedTab(
     state.activateTab(tabId, { worktreeId })
   }
   return 'reopened'
+}
+
+function isReopened(result: unknown): result is Extract<
+  RuntimeSessionTabsReopenClosedResult,
+  { reopened: true }
+> & {
+  frameSeq?: number
+} {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'reopened' in result &&
+    result.reopened === true &&
+    'tabId' in result &&
+    typeof result.tabId === 'string'
+  )
 }
