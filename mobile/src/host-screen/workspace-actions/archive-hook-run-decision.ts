@@ -1,6 +1,7 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookTrustKey } from '../../../../src/shared/workspace-setup/hooks/workspace-hook-owner'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../src/shared/worktree/id'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
 import {
@@ -54,12 +55,16 @@ export async function decideArchiveHookRun(
       return { kind: 'skip' }
     }
     const trust = ui.value?.trustedOrcaHooks ?? {}
-    // A group's workspaces always share its folder, even on hosts too old to say so.
-    const sharedFolder = archiveTrust.sharedFolder ?? (groupId ? args.item.path : undefined)
+    const { sharedFolder } = archiveTrust
+    // Folder workspaces share their project's folder; hosts too old to name it still mark the row.
+    const sharedFolderArchive =
+      sharedFolder !== undefined ||
+      groupId !== null ||
+      args.item.worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
     if (
       archiveTrust.contentHash === args.approvedArchiveHash ||
       isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
-        sharedFolderArchive: sharedFolder !== undefined
+        sharedFolderArchive
       })
     ) {
       return { kind: 'run' }
@@ -76,7 +81,7 @@ export async function decideArchiveHookRun(
         contentHash: archiveTrust.contentHash,
         previouslyApproved: wasOrcaHookPreviouslyApproved(trust, trustRepoId, 'archive'),
         versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId),
-        ...(sharedFolder !== undefined ? { sharedFolder } : {})
+        ...(sharedFolderArchive ? { sharedFolder: sharedFolder ?? null } : {})
       }
     }
   } catch {
