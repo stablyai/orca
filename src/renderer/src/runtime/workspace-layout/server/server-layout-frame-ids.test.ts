@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  ENV,
+  LEAF_ID,
+  WT,
+  serverLayout,
+  serverTerminalTab
+} from './testing/server-layout-frames.test-fixture'
+
+function desktopPanes(layout: PublishedWorkspaceLayout | undefined) {
+  return layout?.tabs.find((tab) => tab.id === toWebTerminalSurfaceTabId('host-tab-1'))?.terminal
+    ?.panes
+}
+
+describe('server layout frames: a bound server pane whose handle has not arrived', () => {
+  // Shown unbound, the pane would create its own terminal and drop the keys typed into it (C5-L312).
+  it('waits as starting, then binds the handle session.tabs gives it', () => {
+    let handle: string | null = null
+    const translator = createServerLayoutFrameTranslator(ENV, () => () => handle)
+    const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
+    const snapshot: WorkspaceLayoutChangeFrame = {
+      type: 'snapshot',
+      epoch: 'e1',
+      seq: 1,
+      workspaces: [{ key: WT, layout: server }]
+    }
+    const drawn = translator.translate(snapshot)
+    expect(drawn.type === 'snapshot' && desktopPanes(drawn.workspaces[0]?.layout)).toEqual([
+      { leafId: LEAF_ID, status: 'starting' }
+    ])
+
+    handle = 'term_1'
+    expect(translator.rebind(WT)).not.toBeNull()
+    const next = translator.translate({ type: 'workspace', key: WT, layout: server })
+    expect(next.type === 'workspace' && desktopPanes(next.layout)).toEqual([
+      { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('term_1', ENV) }
+    ])
+  })
+})

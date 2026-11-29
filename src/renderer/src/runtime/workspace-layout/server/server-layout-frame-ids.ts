@@ -76,15 +76,18 @@ function desktopPane(
   handleOf: ServerTerminalHandleOf
 ): PublishedPane {
   const { ptyId, ptyGeneration, ...rest } = pane
-  const handle = ptyId ? handleOf(hostTabId, pane.leafId) : null
-  // A bound pane without a handle yet shows as pending, as the mirror's `pending-handle` does.
+  if (!ptyId) {
+    return rest
+  }
+  const handle = handleOf(hostTabId, pane.leafId)
+  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of creating one.
   return handle
     ? {
         ...rest,
         ptyId: toRemoteRuntimePtyId(handle, environmentId),
         ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
       }
-    : rest
+    : { ...rest, status: 'starting' }
 }
 
 function desktopTab(

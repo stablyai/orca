@@ -42,13 +42,10 @@ function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
 }
 
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
- * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts). */
+ * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts).
+ * Why not mainStartsPane: main sends its startup work at spawn, before this pane attaches, so held keys follow it. */
 function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
-  if (isDeferredSplitInputHold(session)) {
-    // Why not mainStartsPane: a deferred split keeps holding under the layout-owner build, as before.
-    return !paneHasKnownStartupWork(session)
-  }
-  return !paneHasStartupWork(session)
+  return !paneHasKnownStartupWork(session)
 }
 
 /**

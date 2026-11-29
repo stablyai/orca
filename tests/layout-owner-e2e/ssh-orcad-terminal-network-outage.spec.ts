@@ -13,7 +13,6 @@ import {
   typeInTerminal,
   withManagedHost
 } from './helpers/orcad-managed-workspace'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 skipUnlessManagedDockerHost()
 test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
@@ -33,9 +32,6 @@ function sshStatus(page: Page, targetId: string): Promise<string | null> {
 for (const { mode, ms, label } of OUTAGES) {
   test(`a managed pane answers typing again after a ${label} ${mode} network outage`, async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
   {}, testInfo) => {
-    if (mode === 'silent') {
-      knownSwitchOnFailure('C5-L312')
-    }
     test.setTimeout(ms + 10 * 60_000)
     let proxy: FreezableTcpProxy | undefined
     try {
