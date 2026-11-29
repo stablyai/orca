@@ -22,6 +22,7 @@ windowsIt(
     const path = join(dir, 'token.json')
     try {
       await writeCredentialEnvelope(path, 'old')
+      renameMock.fn.mockClear()
       // A scanner holding the staged file releases it before the next attempt.
       renameMock.fn.mockImplementationOnce(async () => {
         throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
@@ -29,10 +30,11 @@ windowsIt(
       let checks = 0
       expect(
         await writeCredentialEnvelope(path, 'new', {
-          shouldPublish: () => (checks += 1) === 1
+          shouldPublish: () => (checks += 1) <= 2
         })
       ).toBe(false)
-      expect(checks).toBe(2)
+      expect(checks).toBe(3)
+      expect(renameMock.fn).toHaveBeenCalledTimes(1)
       expect(readFileSync(path, 'utf8')).toBe('old')
       expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
     } finally {
