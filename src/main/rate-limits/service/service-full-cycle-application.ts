@@ -27,7 +27,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     options?: { force?: boolean }
   ): Promise<void> {
     const museBeforeFetch = this.state.muse
-    const museResultPromise = this.startMuseUsageFetch(signal)
+    const museEnabled = this.museUsageEnabledResolver?.() ?? true
+    const museResultPromise = this.startMuseUsageFetch(signal, museEnabled)
     const prepared = await this.prepareFetchAllCycle(signal, options)
     if (!prepared) {
       return
@@ -50,14 +51,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeGeneration,
       commandCodeConfigChanged,
       commandCodeGeneration,
-      antigravityGeneration,
       claudeFetchGated,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
       zcodeResultPromise,
-      commandCodeResultPromise,
-      antigravityResultPromise
+      commandCodeResultPromise
     } = prepared
     if (signal.aborted) {
       return
@@ -197,14 +196,14 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : this.state.minimax
     })
 
-    const [grokSettled, cursorSettled, zcodeSettled, commandCodeSettled, antigravitySettled] =
-      await Promise.all([
-        grokResultPromise,
-        cursorResultPromise,
-        zcodeResultPromise,
-        commandCodeResultPromise,
-        antigravityResultPromise
-      ])
+    // Bind the gate to the Codex reading this cycle published before other providers settle.
+    const codexReading = this.state.codex
+    const [grokSettled, cursorSettled, zcodeSettled, commandCodeSettled] = await Promise.all([
+      grokResultPromise,
+      cursorResultPromise,
+      zcodeResultPromise,
+      commandCodeResultPromise
+    ])
     if (signal.aborted) {
       return
     }
@@ -222,8 +221,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           error: 'ZCode Coding Plan account changed during refresh'
         }
     const shouldApplyZcode = zcodeGeneration === this.zcodeFetchGeneration
-    const antigravity = settleSiblingProviderResult('antigravity', antigravitySettled)
-    const shouldApplyAntigravity = antigravityGeneration === this.antigravityFetchGeneration
     const commandCode = settleSiblingProviderResult('command-code', commandCodeSettled)
     const shouldApplyCommandCode = commandCodeGeneration === this.commandCodeFetchGeneration
     if (shouldApplyCommandCode) {
@@ -242,9 +239,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
-    if (shouldApplyAntigravity) {
-      this.trackActiveFailureStreak('antigravity', antigravity)
-    }
     this.updateState({
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok),
@@ -260,13 +254,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? this.state.commandCode
         : commandCodeConfigChanged
           ? commandCode
-          : this.applyStalePolicy(commandCode, previousState.commandCode),
-      // Another runtime's last reading must not stand in for this runtime's failure.
-      antigravity: !shouldApplyAntigravity
-        ? this.state.antigravity
-        : hasKnownProvenanceChange(previousState.antigravity, antigravity)
-          ? antigravity
-          : this.applyStalePolicy(antigravity, previousState.antigravity)
+          : this.applyStalePolicy(commandCode, previousState.commandCode)
     })
 
     // Published separately so a slow Muse CLI never delays the sibling batch above.
@@ -275,7 +263,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const muse = settleSiblingProviderResult('muse', museSettled)
-    this.trackActiveFailureStreak('muse', muse)
+    if (museEnabled) {
+      this.trackActiveFailureStreak('muse', muse)
+    }
+    this.lastCodexFullGate = latestCodexHome.skip
+      ? {
+          at: Date.now(),
+          generation: codexGeneration,
+          target: codexTarget,
+          reading: codexReading
+        }
+      : null
     this.updateState({
       ...this.state,
       muse: this.applyStalePolicy(muse, museBeforeFetch)
@@ -283,8 +281,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
   }
 
   // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.
-  private startMuseUsageFetch(signal: AbortSignal): Promise<SettledProviderResult> {
-    const enabled = this.museUsageEnabledResolver?.() ?? true
+  private startMuseUsageFetch(
+    signal: AbortSignal,
+    enabled: boolean
+  ): Promise<SettledProviderResult> {
     const previous = this.state.muse
     const beforeFetch = enabled
       ? this.withFetchingStatus(previous, 'muse')

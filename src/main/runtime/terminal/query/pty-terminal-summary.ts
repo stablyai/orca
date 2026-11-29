@@ -32,6 +32,8 @@ import type {
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
 import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isLaunchStarting } from '../launch/launch-evidence'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
   protected abstract bindPtyIncarnationHandle(
@@ -166,6 +168,15 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
         throw error
       }
       return null
+    }
+  }
+
+  /** Orca's own launch of `agent` in this terminal is still starting (launch-evidence.ts). */
+  isTerminalLaunchStarting(handle: string, agent: TuiAgent): boolean {
+    try {
+      return isLaunchStarting(this.getTerminalPtyForHandle(handle).pty, agent)
+    } catch {
+      return false
     }
   }
 

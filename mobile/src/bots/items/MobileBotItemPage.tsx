@@ -22,20 +22,26 @@ import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tre
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import { mobileBotAvatarSource } from '../host-bot-row-facts'
+import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
-import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
+import {
+  MobileBotItemAskStrip,
+  botItemOpenAsk,
+  useMobileBotItemAskSlot
+} from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
-import { MobileNativeChatPromptStrip } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { MobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
@@ -47,11 +53,7 @@ import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import {
-  botItemCommentDraftKey,
-  quoteIntoBotItemCommentDraft,
-  useBotItemCommentDraftEmpty
-} from './bot-item-comment-drafts'
+import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
@@ -79,7 +81,10 @@ export function MobileBotItemPage({
   hostKey: string
   /** That host's id, which the bot folder's file and skill reads go through. */
   hostId: string
-  bot: { id: string; name: string; folderWorkspaceId: string; agent: string }
+  bot: Pick<
+    PhoneBot,
+    'id' | 'name' | 'folderWorkspaceId' | 'agent' | 'avatar' | 'avatarColor' | 'avatarOutfit'
+  >
   uid: string
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
@@ -95,8 +100,10 @@ export function MobileBotItemPage({
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const view = usePhoneBotItemView({ client, uid, reads })
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
@@ -150,15 +157,6 @@ export function MobileBotItemPage({
     send: quick
   })
   const commentField = useRef<TextInputInstance>(null)
-  // Quoting starts a comment, so the answer card folds to its strip and the box shows.
-  const quoteComment = (text: string): void => {
-    if (askShown) {
-      ask.fold()
-    }
-    quoteIntoBotItemCommentDraft(botItemCommentDraftKey(hostId, uid), text)
-    // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
-    commentField.current?.focus()
-  }
   const back = <MobileBotItemPageHeader stepper={stepper} online={online} onBack={onBack} />
   const item = view.item
   if (!item) {
@@ -266,7 +264,7 @@ export function MobileBotItemPage({
                     accessory={
                       <Text style={styles.valueText}>
                         {t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                          when: formatPhoneSnoozeTime(item.snoozedUntil, now)
+                          when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
                         })}
                       </Text>
                     }
@@ -321,11 +319,11 @@ export function MobileBotItemPage({
                 item={item}
                 events={view.events}
                 attachments={{ client, onOpenFile }}
+                botAvatar={mobileBotAvatarSource(bot)}
                 pending={pending}
                 onReveal={jump.center}
                 sent={sent}
                 asking={askOpen}
-                onQuote={quoteComment}
               />
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
@@ -340,7 +338,7 @@ export function MobileBotItemPage({
             onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
           >
             <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
-            <MobileNativeChatPromptStrip prompt={ask.strip} />
+            <MobileBotItemAskStrip prompt={ask.strip} />
             {/* Kept mounted under the card, so its draft and photos stay put. */}
             <View style={askShown ? styles.hidden : undefined}>
               <MobileBotItemCommentBox
@@ -376,7 +374,7 @@ export function MobileBotItemPage({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   hidden: { display: 'none' },
   // As chat caps its card: the activity stays in view and a tall card scrolls inside.

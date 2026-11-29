@@ -16,6 +16,8 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
+import { matchesSettingsSearch } from '../../search/settings-search'
+import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
@@ -318,12 +320,16 @@ export function CommandCodeAccountsSection({
   )
 }
 
-// AccountsPane is at its line cap, so it renders this section through a keyed factory.
+// AccountsPane is at its line cap, so it renders this section through a keyed, search-aware factory.
 export function renderCommandCodeAccountsSection(
+  searchQuery: string,
   ownerKey: string,
   host: UsageCredentialHost,
   ownerUsage: OwnerUsageSnapshot
-): React.JSX.Element {
+): React.JSX.Element | null {
+  if (!matchesSettingsSearch(searchQuery, getAccountsCommandCodeSearchEntries())) {
+    return null
+  }
   return (
     <CommandCodeAccountsSection
       key={`command-code:${ownerKey}`}

@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearCommandCodeApiKeyCredential,
   getCommandCodeCredentialsStatus,
@@ -6,12 +7,15 @@ import {
 } from '../../command-code/command-code-credential-commands'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
-export function registerCommandCodeCredentialsHandlers(rateLimits: RateLimitService | null): void {
-  ipcMain.handle('commandCodeCredentials:getStatus', () => getCommandCodeCredentialsStatus())
-  ipcMain.handle('commandCodeCredentials:saveApiKey', (_event, key: unknown) =>
+export function registerCommandCodeCredentialsHandlers(
+  rateLimits: RateLimitService | null,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle('commandCodeCredentials:getStatus', () => getCommandCodeCredentialsStatus())
+  ipc.handle('commandCodeCredentials:saveApiKey', (_event, key: unknown) =>
     saveCommandCodeApiKeyCredential(rateLimits, key)
   )
-  ipcMain.handle('commandCodeCredentials:clearApiKey', () =>
+  ipc.handle('commandCodeCredentials:clearApiKey', () =>
     clearCommandCodeApiKeyCredential(rateLimits)
   )
 }
