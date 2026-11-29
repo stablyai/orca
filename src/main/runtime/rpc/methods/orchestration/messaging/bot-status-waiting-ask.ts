@@ -5,14 +5,11 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
+import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/bot-request-card'
 import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-
-/** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
- *  reports hours later. */
-export const BOT_ASK_WAIT_HOURS = 24
 
 type Ask = { id: string; purpose: string; record: string }
 
