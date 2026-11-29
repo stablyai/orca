@@ -53,6 +53,19 @@ function startRead(
   return read
 }
 
+function retainSurvivingUris(
+  uris: ReadonlyMap<string, string | null>,
+  activePaths: ReadonlySet<string>
+): Map<string, string | null> {
+  const next = new Map<string, string | null>()
+  for (const [path, uri] of uris) {
+    if (activePaths.has(path)) {
+      next.set(path, uri)
+    }
+  }
+  return next
+}
+
 export function useMobileNativeChatHostImages(
   source: MobileNativeChatImageSource | undefined,
   paths: readonly string[],
@@ -60,20 +73,48 @@ export function useMobileNativeChatHostImages(
 ): ReadonlyMap<string, string | null> | undefined {
   const [read, setRead] = useState<{
     source: MobileNativeChatImageSource
-    paths: readonly string[]
     uris: Map<string, string | null>
   }>()
+  const uniquePaths: string[] = []
+  const seen = new Set<string>()
+  for (const path of paths) {
+    if (!seen.has(path)) {
+      seen.add(path)
+      uniquePaths.push(path)
+    }
+  }
+  // Key by path values so fresh arrays with identical paths (e.g. typing in a room) never restart reads.
+  const pathKey = uniquePaths.join('\0')
+  const sameSourceUris = source !== undefined && read?.source === source ? read.uris : undefined
   const cachedUris =
-    read?.source === source && (keepResults || read?.paths === paths) ? read?.uris : undefined
+    sameSourceUris === undefined
+      ? undefined
+      : keepResults
+        ? sameSourceUris
+        : retainSurvivingUris(sameSourceUris, seen)
   const readCachedUris = useEffectEvent(() => cachedUris)
+  const readActivePaths = useEffectEvent(() => seen)
   useEffect(() => {
-    if (!source || paths.length === 0) {
+    if (!source) {
+      return
+    }
+    const activePaths = readActivePaths()
+    if (!keepResults) {
+      setRead((current) => {
+        if (!current || current.source !== source) {
+          return current
+        }
+        const surviving = retainSurvivingUris(current.uris, activePaths)
+        return surviving.size === current.uris.size ? current : { source, uris: surviving }
+      })
+    }
+    if (activePaths.size === 0) {
       return
     }
     let active = true
     const releases: (() => void)[] = []
     const cached = readCachedUris()
-    for (const path of new Set(paths)) {
+    for (const path of activePaths) {
       if (cached?.has(path)) {
         continue
       }
@@ -82,13 +123,15 @@ export function useMobileNativeChatHostImages(
       void promise.then((uri) => {
         if (active) {
           setRead((current) => {
-            const uris = new Map(
-              current?.source === source && (keepResults || current.paths === paths)
-                ? current.uris
+            const base =
+              current?.source === source
+                ? keepResults
+                  ? current.uris
+                  : retainSurvivingUris(current.uris, activePaths)
                 : undefined
-            )
+            const uris = new Map(base)
             uris.set(path, uri)
-            return { source, paths, uris }
+            return { source, uris }
           })
         }
       })
@@ -99,6 +142,6 @@ export function useMobileNativeChatHostImages(
         release()
       }
     }
-  }, [source, paths, keepResults])
+  }, [source, pathKey, keepResults])
   return cachedUris
 }
