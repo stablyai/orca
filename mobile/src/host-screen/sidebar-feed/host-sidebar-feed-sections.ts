@@ -129,15 +129,19 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     worktree: HostWorktree,
     hostId: ExecutionHostId,
     repoName: string | undefined,
-    workspaceKind: Worktree['workspaceKind']
+    workspaceKind: Worktree['workspaceKind'],
+    feedHostLabel: string | undefined
   ): { row: Worktree; hostContext: WorktreeHostContextView } => {
     const live = liveRowOf(worktree.id, hostId)
     const hostContext = (live && sources.hostContextOf(live)) ?? {}
-    return {
-      row: drawnRow(worktree, hostId, repoName, workspaceKind, live),
-      hostContext:
-        hostId === sectionHostId ? { ...hostContext, hostContextLabel: undefined } : hostContext
+    let view: WorktreeHostContextView = hostContext
+    if (hostId === sectionHostId) {
+      view = { ...hostContext, hostContextLabel: undefined }
+    } else if (sectionHostId && !hostContext.hostContextLabel && feedHostLabel) {
+      // Majority-host rows carry no mixed label; under another host's section the feed names it.
+      view = { ...hostContext, hostContextLabel: feedHostLabel, hostContextHostId: hostId }
     }
+    return { row: drawnRow(worktree, hostId, repoName, workspaceKind, live), hostContext: view }
   }
   const push = (section: Section) => sections.push(section)
   const current = (): Section => {
@@ -184,7 +188,8 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
           row.worktree,
           hostId,
           row.repo?.displayName,
-          'git'
+          'git',
+          row.hostContextLabel
         )
         current().data.push({
           row: {
@@ -226,7 +231,8 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
           worktree,
           hostId,
           row.projectGroup.name,
-          'folder-workspace'
+          'folder-workspace',
+          row.hostContextLabel
         )
         current().data.push({
           row: {
