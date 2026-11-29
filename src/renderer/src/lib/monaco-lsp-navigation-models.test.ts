@@ -116,4 +116,29 @@ describe('LSP navigation preview models', () => {
     expect(result[0].uri.toString()).toBe(context.modelUri)
     expect(createModelSpy).not.toHaveBeenCalled()
   })
+
+  it('matches same-file Windows targets across slash styles without creating a preview', async () => {
+    const readFile = vi.fn(async () => ({ content: 'class Main {}', isBinary: false }))
+    installFsApi(readFile)
+    const createModelSpy = vi.spyOn(monaco.editor, 'createModel')
+    const windowsContext = {
+      ...context,
+      connectionId: undefined,
+      modelUri: 'file:///c%3A/repo/app/Main.java',
+      worktreePath: 'C:/repo',
+      filePath: 'C:\\repo\\app\\Main.java',
+      languageId: 'java'
+    }
+
+    const result = await prepareLspNavigationModels(
+      monaco,
+      windowsContext,
+      [{ ...location, uri: 'file:///C:/repo/app/Main.java' }],
+      () => true
+    )
+
+    expect(result[0].uri.toString()).toBe(windowsContext.modelUri)
+    expect(readFile).not.toHaveBeenCalled()
+    expect(createModelSpy).not.toHaveBeenCalled()
+  })
 })

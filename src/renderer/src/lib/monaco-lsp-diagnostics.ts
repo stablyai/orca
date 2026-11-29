@@ -1,6 +1,7 @@
 import type { LspDiagnosticsEvent } from '../../../shared/lsp-types'
 import { markerSeverity, type Monaco } from './monaco-lsp-conversions'
 import { hasLspApi, listLspModelContexts, LSP_MARKER_OWNER } from './monaco-lsp-documents'
+import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 
 let diagnosticsRegistered = false
 
@@ -10,10 +11,12 @@ export function registerLspDiagnostics(monaco: Monaco): void {
   }
   diagnosticsRegistered = true
   window.api.lsp.onDiagnostics((event: LspDiagnosticsEvent) => {
+    const eventFilePathKey = editorBufferPathKey(event.filePath, false)
+    const eventWorktreePathKey = editorBufferPathKey(event.worktreePath, false)
     for (const context of listLspModelContexts()) {
       if (
-        context.filePath !== event.filePath ||
-        context.worktreePath !== event.worktreePath ||
+        editorBufferPathKey(context.filePath, false) !== eventFilePathKey ||
+        editorBufferPathKey(context.worktreePath, false) !== eventWorktreePathKey ||
         context.languageId !== event.languageId ||
         (context.connectionId ?? undefined) !== (event.connectionId ?? undefined) ||
         (context.runtimeEnvironmentId ?? undefined) !== (event.runtimeEnvironmentId ?? undefined)

@@ -5,6 +5,7 @@ describe('LSP cross-file navigation', () => {
   it.each([
     ['/repo', '', '/repo/Caller.kt', '/repo/Caller.kt'],
     ['C:\\repo', '', '/c:/repo/Caller.kt', 'C:\\repo\\Caller.kt'],
+    ['C:/repo', '', '/c:/repo/core/Greeter.java', 'C:/repo/core/Greeter.java'],
     [
       '\\\\server\\share\\repo',
       'server',

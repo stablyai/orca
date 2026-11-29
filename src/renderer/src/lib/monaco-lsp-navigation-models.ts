@@ -2,6 +2,7 @@ import type * as monacoTypes from 'monaco-editor'
 import type { LspDocumentContext, LspLocation } from '../../../shared/lsp-types'
 import { resolveLspNavigationPath } from './monaco-lsp-navigation'
 import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
+import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 
 type Preview = { model: monacoTypes.editor.ITextModel; owner: LspDocumentContext }
 const requests = new Map<string, object>()
@@ -44,17 +45,23 @@ export async function prepareLspNavigationModels(
   const request = {}
   requests.set(context.modelUri, request)
   const isCurrent = (): boolean => isOwnerCurrent() && requests.get(context.modelUri) === request
+  type ResolvedNavigationTarget = {
+    location: LspLocation
+    resource: monacoTypes.Uri
+    path: { filePath: string; relativePath: string }
+  }
   const targets = locations
     .map((location) => {
       const resource = monaco.Uri.parse(location.uri)
       const path = resolveLspNavigationPath(resource, context.worktreePath)
       return { location, resource, path }
     })
-    .filter((target) => target.path)
+    .filter((target): target is ResolvedNavigationTarget => target.path !== null)
+  const contextPathKey = editorBufferPathKey(context.filePath, false)
   const external = new Map(
     targets
-      .filter((target) => target.path?.filePath !== context.filePath)
-      .map((target) => [target.path!.filePath, target])
+      .filter((target) => editorBufferPathKey(target.path.filePath, false) !== contextPathKey)
+      .map((target) => [editorBufferPathKey(target.path.filePath, false), target])
   )
   if (external.size > MAX_PREVIEW_FILES) {
     throw new Error('LSP navigation spans more than 50 files; narrow the symbol search.')
@@ -63,10 +70,11 @@ export async function prepareLspNavigationModels(
   const uris = new Map<string, monacoTypes.Uri>()
   let characters = 0
   try {
-    for (const [filePath, target] of external) {
+    for (const [pathKey, target] of external) {
       if (!isCurrent()) {
         return []
       }
+      const filePath = target.path.filePath
       const openModel = openModelForFile?.(filePath)
       const file = openModel
         ? { content: openModel.getValue(), isBinary: false }
@@ -84,25 +92,28 @@ export async function prepareLspNavigationModels(
       })
       const model = monaco.editor.createModel(file.content, detectLanguage(filePath), uri)
       created.push({ model, owner: context })
-      uris.set(filePath, uri)
+      uris.set(pathKey, uri)
     }
     if (!isCurrent()) {
       return []
     }
     disposePreviews(context.modelUri)
     previews.set(context.modelUri, created.splice(0))
-    return targets.map(({ location, path }) => ({
-      uri:
-        path!.filePath === context.filePath
-          ? monaco.Uri.parse(context.modelUri)
-          : uris.get(path!.filePath)!,
-      range: new monaco.Range(
-        location.range.start.line + 1,
-        location.range.start.character + 1,
-        location.range.end.line + 1,
-        location.range.end.character + 1
-      )
-    }))
+    return targets.map(({ location, path }) => {
+      const targetPathKey = editorBufferPathKey(path.filePath, false)
+      return {
+        uri:
+          targetPathKey === contextPathKey
+            ? monaco.Uri.parse(context.modelUri)
+            : (uris.get(targetPathKey) ?? monaco.Uri.parse(context.modelUri)),
+        range: new monaco.Range(
+          location.range.start.line + 1,
+          location.range.start.character + 1,
+          location.range.end.line + 1,
+          location.range.end.character + 1
+        )
+      }
+    })
   } finally {
     for (const preview of created) {
       preview.model.dispose()
