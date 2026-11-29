@@ -36,6 +36,7 @@ import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 const DISK_READ_INTERVAL_MS = 10 * 60_000
 const DISK_READ_DEADLINE_MS = 15_000
+const ROOT_READ_DEADLINE_MS = 5_000
 /** Calls a dead mount may hold at once; the rest of libuv's pool (4 by default) stays free. */
 const MAX_STALLED_READS = 2
 
@@ -48,9 +49,11 @@ type PerfNoticeSignalStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> 
   ) => Record<string, { archivedCheckout?: unknown }>
 }
 
-/** Roots whose filesystem call is still running, by comparison key. A later scan skips them and
- *  what lies inside them, so one dead mount holds one libuv thread while other disks keep their readings. */
-const pendingRoots = new Map<string, string>()
+/** Roots whose call outlived its deadline and is still running, by comparison key. Scans skip them
+ *  and what lies inside them, so a dead mount holds one libuv thread while other disks keep their readings. */
+const stalledRoots = new Map<string, string>()
+/** Almost-full readings that arrived after their deadline, kept until that root is read again. */
+const lateFullDisks = new Map<string, PerfNoticeDisk>()
 
 let disk: {
   key: string
@@ -63,11 +66,11 @@ let disk: {
 /** The folders whose disks hold local workspaces: where each project creates new ones (resolved as
  *  creation does), then each existing workspace itself, since one can be its own mounted volume.
  *  WSL roots are skipped: resolving or reading them can wake a distro. */
-function localWorktreeRoots(store: PerfNoticeSignalStore): string[] {
+function localWorktreeRoots(store: PerfNoticeSignalStore): Map<string, string> {
   // Why: only rows whose files provably live here, matching what local cleanup owns.
   const repos = store.getRepos().filter((repo) => isRepoOnCatalogHost(repo) && !isFolderRepo(repo))
   if (repos.length === 0) {
-    return []
+    return new Map()
   }
   const settings = store.getSettings()
   // Why: one pass over projects for every repo, not one per repo.
@@ -106,7 +109,7 @@ function localWorktreeRoots(store: PerfNoticeSignalStore): string[] {
       add(parsed.worktreePath)
     }
   }
-  return [...roots.values()]
+  return roots
 }
 
 async function statDisk(path: string): Promise<PerfNoticeDisk | null> {
@@ -125,8 +128,8 @@ function mountGuess(key: string): string {
 }
 
 /** Roots outside every stalled root, those near a stalled root (same first two folders) last. */
-function readableRoots(roots: string[]): { root: string; key: string }[] {
-  const stalled = [...pendingRoots.values()]
+function readableRoots(roots: Map<string, string>): { root: string; key: string }[] {
+  const stalled = [...stalledRoots.values()]
   // Why: looking up a path inside a hung folder hangs on that folder too.
   const insideStalled = stalled.map(createNormalizedPathInsideOrEqualMatcher)
   const nearStalled = new Set(
@@ -134,8 +137,7 @@ function readableRoots(roots: string[]): { root: string; key: string }[] {
   )
   const far: { root: string; key: string }[] = []
   const near: { root: string; key: string }[] = []
-  for (const root of roots) {
-    const key = normalizeRuntimePathForComparison(root)
+  for (const [key, root] of roots) {
     if (insideStalled.some((inside) => inside(key))) {
       continue
     }
@@ -148,20 +150,37 @@ function readableRoots(roots: string[]): { root: string; key: string }[] {
   return [...far, ...near]
 }
 
-/** One root at a time, far roots first, so a second stall comes only after every disk away from the first. */
-async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> {
+/** One root at a time, far roots first; a root past its deadline keeps running alone while the
+ *  scan moves on, so every scan ends. */
+async function readFullestDisk(roots: Map<string, string>): Promise<PerfNoticeDisk | null> {
+  for (const key of lateFullDisks.keys()) {
+    if (!roots.has(key)) {
+      lateFullDisks.delete(key)
+    }
+  }
   let first: PerfNoticeDisk | null = null
   for (const { root, key } of readableRoots(roots)) {
-    if (pendingRoots.size >= MAX_STALLED_READS) {
+    if (stalledRoots.size >= MAX_STALLED_READS) {
       break
     }
-    pendingRoots.set(key, root)
-    let disk: PerfNoticeDisk | null
-    try {
-      disk = await statDisk(root)
-    } finally {
-      pendingRoots.delete(key)
+    let settled = false
+    const read = statDisk(root).finally(() => {
+      settled = true
+    })
+    const disk = await withDeadline(read, ROOT_READ_DEADLINE_MS)
+    if (!settled) {
+      stalledRoots.set(key, root)
+      void read.then((late) => {
+        stalledRoots.delete(key)
+        if (isDiskAlmostFull(late) && roots.has(key)) {
+          lateFullDisks.set(key, late)
+        } else {
+          lateFullDisks.delete(key)
+        }
+      })
+      continue
     }
+    lateFullDisks.delete(key)
     if (isDiskAlmostFull(disk)) {
       return disk
     }
@@ -171,22 +190,25 @@ async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> 
 }
 
 /** A hung mount answers "no reading" so the notice loop moves on. */
-function withDeadline(read: Promise<PerfNoticeDisk | null>): Promise<PerfNoticeDisk | null> {
+function withDeadline(
+  read: Promise<PerfNoticeDisk | null>,
+  deadlineMs: number
+): Promise<PerfNoticeDisk | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), DISK_READ_DEADLINE_MS)
+    timer = setTimeout(() => resolve(null), deadlineMs)
   })
   return Promise.race([read, deadline]).finally(() => clearTimeout(timer))
 }
 
-/** Cached for 10 minutes per set of roots; concurrent callers share one read until its result
- *  or its deadline. */
+/** Cached for 10 minutes per set of roots; one scan at a time, and callers share it until its
+ *  result or its deadline. */
 export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<PerfNoticeSignals> {
   const roots = localWorktreeRoots(store)
-  if (roots.length === 0) {
+  if (roots.size === 0) {
     return Promise.resolve({ disk: null })
   }
-  const key = roots.join('\0')
+  const key = [...roots.values()].join('\0')
   const now = Date.now()
   let current = disk
   const stale = !current || current.key !== key || now - current.readAt >= DISK_READ_INTERVAL_MS
@@ -196,9 +218,9 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
       key,
       readAt: now,
       settled: false,
-      bounded: withDeadline(scan)
+      bounded: withDeadline(scan, DISK_READ_DEADLINE_MS)
     }
-    void read.bounded.finally(() => {
+    void scan.finally(() => {
       read.settled = true
     })
     // Why: a read slower than the deadline still lands in the cache, so the next check uses it.
@@ -213,7 +235,18 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
   if (current.key !== key) {
     return Promise.resolve({ disk: null })
   }
-  return current.bounded.then((value) => ({ disk: value }))
+  return current.bounded.then((value) => ({
+    disk: isDiskAlmostFull(value) ? value : (lateFullDisk(roots) ?? value)
+  }))
+}
+
+function lateFullDisk(roots: Map<string, string>): PerfNoticeDisk | null {
+  for (const [key, late] of lateFullDisks) {
+    if (roots.has(key)) {
+      return late
+    }
+  }
+  return null
 }
 
 /** Mirrors the discard IPC's admission, so the notice never counts a tab Memory Saver would keep. */
