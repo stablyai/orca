@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
@@ -156,6 +157,7 @@ export async function spawnLocalPty(
       }
 
       const proc = spawnResult.process
+      noteTerminalRuntimeReleaseUser(finalEnv, plan.shellPath, proc.pid)
       const spawnedShellIsWsl =
         process.platform === 'win32' &&
         pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'

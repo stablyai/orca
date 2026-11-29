@@ -8,6 +8,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
+import { runtimeReleaseInUse } from './managed-runtime-release-users'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
 
@@ -221,7 +222,7 @@ async function receiptMembers(
   )
 }
 
-/** Exclusive writer only: keep must match launch resolution so reclamation cannot remove a running release. */
+/** Exclusive writer only: keep must match launch resolution, and releases a live process recorded itself in stay. */
 export async function reclaimRuntimeReleases(
   root: string,
   keep: readonly string[]
@@ -229,7 +230,14 @@ export async function reclaimRuntimeReleases(
   const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
     error.code === 'ENOENT' ? [] : Promise.reject(error)
   )
-  const stale = names.filter((name) => !keep.includes(name))
+  const candidates = names.filter((name) => !keep.includes(name))
+  // A live terminal or chat may still run a release launches no longer resolve to.
+  const used = await Promise.all(
+    candidates.map((name) => runtimeReleaseInUse(join(root, name), { identity: true }))
+  )
+  // Kept releases only shed records of processes that exited, without a process table read.
+  await Promise.all(keep.map((name) => runtimeReleaseInUse(join(root, name), { identity: false })))
+  const stale = candidates.filter((_, index) => !used[index])
   const results = await Promise.allSettled(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
   )

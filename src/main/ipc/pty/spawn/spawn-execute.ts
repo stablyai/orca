@@ -1,4 +1,5 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
@@ -199,6 +200,13 @@ export async function executePtySpawn(
       ctx.result.isReattach = true
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
+    }
+    if (!ctx.result.isReattach) {
+      noteTerminalRuntimeReleaseUser(
+        ctx.spawnOptions.env,
+        ctx.spawnOptions.shellOverride,
+        ctx.result.pid
+      )
     }
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {
