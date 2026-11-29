@@ -42,7 +42,7 @@ async function createRepoWithWorktrees(
   const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-stamped-git-config-perf-')))
   roots.push(root)
   const repoPath = join(root, 'repo')
-  execFileSync('git', ['init', '--quiet', repoPath])
+  execFileSync('git', ['init', '--quiet', '--template=', repoPath])
   git(repoPath, ['config', 'user.email', 'test@example.com'])
   git(repoPath, ['config', 'user.name', 'Test User'])
   git(repoPath, ['config', 'core.untrackedcache', 'true'])
@@ -70,7 +70,16 @@ function countConfigListSpawns(): () => number {
   return () => spawns
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-git-config-env-')))
+  roots.push(root)
+  const globalCfg = join(root, 'global.gitconfig')
+  await writeFile(globalCfg, '')
+  setEnv('HOME', root)
+  setEnv('XDG_CONFIG_HOME', root)
+  setEnv('GIT_CONFIG_GLOBAL', globalCfg)
+  setEnv('GIT_CONFIG_NOSYSTEM', '1')
+  setEnv('NoDefaultCurrentDirectoryInExePath', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
@@ -129,7 +138,11 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
     let repoASpawns = 0
     let repoBSpawns = 0
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
-      const result = await original(args, options)
+      // The only system origin in this fixture is the synthetic one below.
+      const result = await original(args, {
+        ...options,
+        env: { ...process.env, ...options.env, GIT_CONFIG_NOSYSTEM: '1' }
+      })
       if (args[0] === 'config' && args.includes('--list')) {
         if (options?.cwd === repoB.repoPath) {
           repoBSpawns += 1
@@ -138,7 +151,7 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
         }
         return {
           ...result,
-          stdout: `file:${systemCfg}\0core.autocrlf\nfalse\0${result.stdout}`
+          stdout: `system\0file:${systemCfg}\0core.autocrlf\nfalse\0${result.stdout}`
         }
       }
       return result
