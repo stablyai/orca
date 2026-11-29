@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { PartitionEditorViews } from '../../loading-store/workspace-sessions/layout-editor-views'
 import { fleet, key, leaf } from '../pane-admission/pane-admission-slice.test-fixture'
@@ -15,7 +16,7 @@ describe('commitLayoutCommand', () => {
     const state: TerminalTopologyCommitContext['state'] = {
       workspaceSession: fleet(),
       workspaceSessionsByHostId: {},
-      ui: {} as TerminalTopologyCommitContext['state']['ui'],
+      ui: getDefaultUIState(),
       sshRemotePtyLeases: []
     }
     const layoutEditorViews = new Map<typeof LOCAL_EXECUTION_HOST_ID, PartitionEditorViews>()
