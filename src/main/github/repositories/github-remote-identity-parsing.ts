@@ -74,7 +74,11 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
 
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'git+ssh:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'teleport:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)

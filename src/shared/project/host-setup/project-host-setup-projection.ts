@@ -202,7 +202,12 @@ function parseGitHubRemoteUrl(remoteUrl: string | undefined): ProjectProviderIde
   }
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'git+ssh:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    // Why: Teleport's `tsh git` rewrites `origin` to `teleport://host/owner/repo.git`, a transport-only scheme like ssh.
+    if (
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'teleport:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)
