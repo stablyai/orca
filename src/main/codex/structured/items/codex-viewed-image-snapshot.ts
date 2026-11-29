@@ -1,5 +1,5 @@
-import { lstatSync, type Stats } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { openAuthorizedDocPreviewTarget } from '../../../../shared/document-preview/doc-preview-file-access'
 import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
@@ -46,18 +46,9 @@ export function snapshotCodexViewedImage(
     return Promise.resolve(withPath(null))
   }
 
-  let observed: Stats | undefined
-  try {
-    observed = lstatSync(targetPath, { throwIfNoEntry: false })
-  } catch {
-    return Promise.resolve(withPath(null))
-  }
-  if (!observed?.isFile() || observed.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
-    return Promise.resolve(withPath(null))
-  }
-
+  const receivedAt = Date.now()
   activeSnapshots += 1
-  return readViewedImage(stateDirectory, scope, targetPath, observed)
+  return readViewedImage(stateDirectory, scope, targetPath, receivedAt)
     .then(({ buffer, extension }) => withPath(store.storeContent(buffer, extension)))
     .catch(() => withPath(null))
     .finally(() => {
@@ -69,8 +60,17 @@ async function readViewedImage(
   stateDirectory: string,
   scope: string,
   targetPath: string,
-  observed: Stats
+  receivedAt: number
 ) {
+  const observed = await lstat(targetPath)
+  // Changes in the receipt millisecond cannot be ordered against this event.
+  if (
+    !observed.isFile() ||
+    observed.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES ||
+    Math.max(observed.ctimeMs, observed.mtimeMs) >= receivedAt
+  ) {
+    throw new Error('Could not identify the viewed image version at receipt')
+  }
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget({
     boundaryPath: stateDirectory,
     entryPath: targetPath,

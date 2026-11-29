@@ -1,5 +1,5 @@
 import { renameSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -64,6 +64,10 @@ it('preserves each viewed image when a chat reuses and then removes the original
       now: Date.now
     })
     const capture = async (id: string, rewrite?: () => void): Promise<string | null> => {
+      const { mtimeMs, ctimeMs } = await lstat(original)
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(Math.max(mtimeMs, ctimeMs)), {
+        interval: 1
+      })
       translated.mockClear()
       receive('item/completed', {
         item: { id, type: 'imageView', path: original }
