@@ -1,10 +1,10 @@
-import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { deleteOrcaChat } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { ownerOnly } from '../../bots-caller-gates'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 
-export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineMethod({
+export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   // Deletes the chat for good on this host: its records, journal and tabs; the agent's transcript stays.
   name: 'agentSession.delete',
   permission: 'workspace',

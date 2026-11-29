@@ -1,3 +1,4 @@
+import { noteRequestWrite } from '../../../persistence/request-write-scope'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -129,6 +130,8 @@ export function createChatTabLayoutQueue(deps: {
         }
       }
     })
+    // A request that queued these changes answers after they reach main's layout.
+    noteRequestWrite(queue)
     return queue
   }
   return Object.assign(enqueue, { pendingOpens: () => [...pending] })

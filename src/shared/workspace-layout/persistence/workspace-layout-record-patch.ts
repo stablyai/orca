@@ -4,6 +4,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
+import { sameJson } from './workspace-layout-load-report'
 
 type Json = Record<string, unknown>
 
@@ -225,26 +226,6 @@ function changedKeys(before: Json, after: Json): string[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (key) => !sameJson(before[key], after[key])
   )
-}
-
-/** Deep equality where key order and undefined-valued keys do not count, as stableJson. */
-function sameJson(left: unknown, right: unknown): boolean {
-  if (left === right) {
-    return true
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => sameJson(value, right[index]))
-    )
-  }
-  if (!isRecord(left) || !isRecord(right)) {
-    return false
-  }
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  return [...keys].every((key) => sameJson(left[key], right[key]))
 }
 
 function isRecord(value: unknown): value is Json {
