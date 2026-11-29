@@ -83,7 +83,9 @@ export function readNativeChatContextMenuTarget(
       messageText &&
       (author === 'agent' || author === 'user') &&
       // A subagent's own messages are not this chat's to reply to.
-      !element.closest('[data-native-chat-subagent-view]')
+      !element.closest('[data-native-chat-subagent-view]') &&
+      // A sending or not-sent row's id goes away once it settles; its own Reply is hidden too.
+      !messageRow?.hasAttribute('data-native-chat-reply-unavailable')
         ? { source: { messageId, author, text: messageText }, from: element }
         : null
   }

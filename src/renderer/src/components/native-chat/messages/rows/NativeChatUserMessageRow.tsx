@@ -41,12 +41,15 @@ function UserMessageMeta({
   messageId,
   timestamp,
   sending,
+  replyable,
   rewind
 }: {
   markdown: string
   messageId: string
   timestamp: number | null
   sending: boolean
+  /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
+  replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -62,7 +65,7 @@ function UserMessageMeta({
       {markdown ? (
         <NativeChatCopyButton text={markdown} className={sending ? USER_META_REVEAL : undefined} />
       ) : null}
-      {markdown && !sending ? (
+      {markdown && replyable ? (
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
       ) : null}
       {sending ? (
@@ -104,6 +107,7 @@ export function NativeChatUserMessageRow({
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
   const sending = deliveryNotice?.sending === true
+  const replyable = deliveryNotice === undefined
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
@@ -121,6 +125,8 @@ export function NativeChatUserMessageRow({
       // Read by the context menu: only rows showing the hover copy or rewind offer them there.
       data-native-chat-message-id={markdown ? message.id : undefined}
       data-native-chat-message-author={from ? undefined : 'user'}
+      // Read by the context menu, so it offers Reply only where the row's own Reply shows.
+      data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
       className={cn(
@@ -203,6 +209,7 @@ export function NativeChatUserMessageRow({
           messageId={message.id}
           timestamp={message.timestamp}
           sending={sending}
+          replyable={replyable}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
         />
       ) : null}
