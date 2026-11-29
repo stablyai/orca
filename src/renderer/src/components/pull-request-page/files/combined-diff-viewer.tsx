@@ -117,7 +117,7 @@ export function PRFilesCombinedDiffViewer({
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
-  const treeToggle = useUserFileTreeToggle(setFileTreeCollapsed)
+  const treeToggle = useUserFileTreeToggle(fileTreeCollapsed, setFileTreeCollapsed)
   const [sectionHeights, setSectionHeights] = usePRFileSectionHeights(entrySignature)
   const [activeTreeSectionKey, setActiveTreeSectionKey] = usePRFileActiveSection(entrySignature)
   // Why: short virtualizer-key token; entrySignature serializes every file and would be copied into every item key.

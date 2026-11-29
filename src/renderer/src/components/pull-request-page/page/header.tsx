@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FolderKanban,
   GitPullRequestClosed,
+  MessageSquareText,
   MoreHorizontal,
   Plus
 } from 'lucide-react'
@@ -71,6 +72,12 @@ export function PullRequestPageHeader({
   const workspaceActionLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
     : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
+  const canReview = localState === 'open' || localState === 'draft'
+  const reviewUrl = `${workItem.url.replace(/\/$/, '')}/files`
+  const reviewOnGitHubLabel = t(
+    'auto.components.PullRequestPage.reviewOnGitHub',
+    'Review on GitHub'
+  )
   const canClose = localState !== 'closed' && stateActions.canMutateState
 
   return (
@@ -105,7 +112,29 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
-        {/* Why: the status bar holds the page's one primary action, so the workspace action stays outline. */}
+        {/* Why: Orca cannot submit a review yet, so this opens the PR's review on GitHub. */}
+        {canReview ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="toolbar"
+                onClick={(event) => openAppHttpLink(reviewUrl, { event, destination: 'system' })}
+                aria-label={reviewOnGitHubLabel}
+              >
+                <MessageSquareText className="size-3.5" />
+                <span className="@max-lg:hidden">
+                  {t('auto.components.PullRequestPage.review', 'Review')}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {reviewOnGitHubLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
+        {/* Why: the status strip holds the page's one primary action, so these header actions stay outline. */}
         <Button
           type="button"
           variant="outline"

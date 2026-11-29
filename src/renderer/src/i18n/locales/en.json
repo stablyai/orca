@@ -4293,7 +4293,9 @@
         "wrapLines": "Wrap lines",
         "eb722a5a8c": "Expand all",
         "dd94111c18": "Collapse all",
-        "openFileOnGitHub": "Open file on GitHub"
+        "openFileOnGitHub": "Open file on GitHub",
+        "review": "Review",
+        "reviewOnGitHub": "Review on GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Move",

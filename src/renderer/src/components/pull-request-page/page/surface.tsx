@@ -21,7 +21,7 @@ import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/loa
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import { GHEditSection } from '../edit/section'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
-import { PRStatusBar } from '../actions/status-bar'
+import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
 import { PullRequestPageTabs } from './tabs-shell'
 
@@ -248,7 +248,7 @@ function PullRequestPageItem({
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
   const [fixChecksRequested, setFixChecksRequested] = useState(false)
   const [fixingChecks, setFixingChecks] = useState(false)
-  const showStatusBar = workItem.type === 'pr' && !error
+  const showStatusStrip = workItem.type === 'pr' && !error
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
@@ -321,26 +321,28 @@ function PullRequestPageItem({
             appendOptimisticComment={appendOptimisticComment}
             handlePRFileViewedChange={handlePRFileViewedChange}
             onReviewRequestsChange={onReviewRequestsChange}
+            statusStrip={
+              showStatusStrip ? (
+                <PRStatusStrip
+                  item={statusItem}
+                  localState={localState}
+                  checks={checks}
+                  actions={stateActions}
+                  canFixChecks={Boolean(effectiveRepoId)}
+                  fixChecksPending={fixChecksRequested || fixingChecks}
+                  onFixChecks={() => {
+                    setFixChecksRequested(true)
+                    setTab('checks')
+                  }}
+                />
+              ) : null
+            }
             fixChecksRequested={fixChecksRequested}
             onFixChecksRequestHandled={() => setFixChecksRequested(false)}
             onFixingChecksChange={setFixingChecks}
           />
         )}
       </div>
-      {showStatusBar ? (
-        <PRStatusBar
-          item={statusItem}
-          localState={localState}
-          checks={checks}
-          actions={stateActions}
-          canFixChecks={Boolean(effectiveRepoId)}
-          fixChecksPending={fixChecksRequested || fixingChecks}
-          onFixChecks={() => {
-            setFixChecksRequested(true)
-            setTab('checks')
-          }}
-        />
-      ) : null}
     </div>
   )
 

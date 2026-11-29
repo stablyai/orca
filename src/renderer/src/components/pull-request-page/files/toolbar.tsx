@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { MoreHorizontal, PanelLeft, Pilcrow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -21,18 +21,40 @@ import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pu
 
 type DiffLayout = 'unified' | 'split'
 
-/** A tree toggle the user pressed, as opposed to a restored preference, so only it moves focus. */
-export function useUserFileTreeToggle(setFileTreeCollapsed: (collapsed: boolean) => void): {
+/**
+ * A tree toggle whose pressed control had keyboard focus, as opposed to a restored preference or a
+ * pointer press that never focused it; only that toggle hands focus to the replacement control.
+ */
+export function useUserFileTreeToggle(
+  fileTreeCollapsed: boolean,
+  setFileTreeCollapsed: (collapsed: boolean) => void
+): {
   toggle: (collapsed: boolean) => void
   userInitiatedRef: React.RefObject<boolean>
 } {
   const userInitiatedRef = useRef(false)
+  // Why: any deliberate focus or pointer move after the press releases the handoff.
+  useEffect(() => {
+    const release = (): void => {
+      userInitiatedRef.current = false
+    }
+    document.addEventListener('pointerdown', release, true)
+    document.addEventListener('focusin', release, true)
+    return () => {
+      document.removeEventListener('pointerdown', release, true)
+      document.removeEventListener('focusin', release, true)
+    }
+  }, [])
   const toggle = useCallback(
     (collapsed: boolean) => {
-      userInitiatedRef.current = true
+      if (collapsed === fileTreeCollapsed) {
+        return
+      }
+      const active = document.activeElement
+      userInitiatedRef.current = active instanceof HTMLButtonElement
       setFileTreeCollapsed(collapsed)
     },
-    [setFileTreeCollapsed]
+    [fileTreeCollapsed, setFileTreeCollapsed]
   )
   return { toggle, userInitiatedRef }
 }

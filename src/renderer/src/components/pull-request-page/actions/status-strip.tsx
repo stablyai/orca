@@ -33,8 +33,8 @@ const DOT_TONE: Record<HostedReviewMergeTone, string> = {
   danger: 'bg-destructive'
 }
 
-/** The page's sticky bottom row: where the PR stands and the one action that moves it forward. */
-export function PRStatusBar({
+/** The strip under the tabs: where the PR stands and the one action that moves it forward, on every tab. */
+export function PRStatusStrip({
   item,
   localState,
   checks,
@@ -185,7 +185,7 @@ export function PRStatusBar({
                     )}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={6}>
+                <TooltipContent side="bottom" sideOffset={6}>
                   {primaryLabel}
                 </TooltipContent>
               </Tooltip>
@@ -201,7 +201,7 @@ export function PRStatusBar({
                 </Button>
               </DropdownMenuTrigger>
             </ButtonGroup>
-            <DropdownMenuContent align="end" side="top" className="w-52">
+            <DropdownMenuContent align="end" side="bottom" className="w-52">
               {autoMerge ? (
                 <>
                   <DropdownMenuItem
@@ -239,12 +239,12 @@ export function PRStatusBar({
   const labelNode = <span className="min-w-0 truncate text-foreground">{label}</span>
 
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-t border-border/60 bg-muted/30 px-6 text-[13px]">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-6 text-[13px]">
       <span className={cn('size-2 shrink-0 rounded-full', dotClass)} aria-hidden />
       {tooltip ? (
         <Tooltip>
           <TooltipTrigger asChild>{labelNode}</TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>
+          <TooltipContent side="bottom" sideOffset={6}>
             {tooltip}
           </TooltipContent>
         </Tooltip>

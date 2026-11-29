@@ -55,6 +55,7 @@ export function PullRequestPageTabs({
   appendOptimisticComment,
   handlePRFileViewedChange,
   onReviewRequestsChange,
+  statusStrip,
   fixChecksRequested,
   onFixChecksRequestHandled,
   onFixingChecksChange
@@ -85,6 +86,8 @@ export function PullRequestPageTabs({
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
+  /** Sits between the tab list and the scrolling content, so it stays put on every tab. */
+  statusStrip: React.ReactNode
   fixChecksRequested: boolean
   onFixChecksRequestHandled: () => void
   onFixingChecksChange: (fixing: boolean) => void
@@ -142,6 +145,7 @@ export function PullRequestPageTabs({
           </TabsTrigger>
         </TabsList>
       </div>
+      {statusStrip}
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <TabsContent value="conversation" className="mt-0">
