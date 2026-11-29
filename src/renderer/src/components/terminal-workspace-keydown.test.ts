@@ -285,10 +285,24 @@ describe('tab.moveToSplit*', () => {
     expect(dropUnifiedTab).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps claiming repeats when an unrelated key is released mid-hold', () => {
+    seed(['a', 'b'])
+    press('down')
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA' }))
+    expect(pressHeld('down').defaultPrevented).toBe(true)
+  })
+
   it.each([
-    ['a key release', () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta' }))],
-    ['a window blur', () => window.dispatchEvent(new Event('blur'))]
-  ])('stops claiming repeats of the moved chord after %s', (_end, endHold) => {
+    [
+      'its own key is released',
+      () => window.dispatchEvent(new KeyboardEvent('keyup', chord('down')))
+    ],
+    [
+      'a modifier is pressed again',
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', code: 'MetaLeft' }))
+    ],
+    ['the window blurs', () => window.dispatchEvent(new Event('blur'))]
+  ])('stops claiming repeats of the moved chord once %s', (_end, endHold) => {
     seed(['a', 'b'])
     press('down')
     endHold()
