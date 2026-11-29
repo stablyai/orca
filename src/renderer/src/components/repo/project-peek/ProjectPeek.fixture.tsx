@@ -39,9 +39,9 @@ const forkRepo: Repo = {
   addedAt: 2,
   upstream: { owner: 'badlogic', repo: 'pi-mono' },
   gitRemoteIdentity: {
-    canonicalKey: 'github.com/nwparker/pi-mono',
+    canonicalKey: 'github.com/forkuser/pi-mono',
     remoteName: 'origin',
-    remoteUrl: 'https://github.com/nwparker/pi-mono.git'
+    remoteUrl: 'https://github.com/forkuser/pi-mono.git'
   }
 }
 
