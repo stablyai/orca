@@ -75,7 +75,7 @@ export function AutomationManager(props: {
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
   const [tab, setTab] = useState<'automations' | 'runs'>('automations')
   const stack = useAutomationPageStack(() => setTab('automations'))
-  const { pager, runPager, opened, openedRun, openDetail, closeDetail, openRun, closeRun } = stack
+  const { opened, openedRun, openDetail, closeDetail, openRun, closeRun } = stack
   // Kept while the sheet slides away, so it leaves with what it showed.
   const [editor, setEditor] = useState<AutomationEditorRequest | null>(
     props.startInEditor ? { key: 0 } : null
@@ -287,7 +287,7 @@ export function AutomationManager(props: {
             outcome={runFilters.outcome}
             history={history}
             connected={catalog.connected}
-            live={pager.page === null}
+            live={!stack.listCovered}
             onSelect={(run) => openRun(run, runFilters.scope)}
           />
         ) : (
@@ -355,7 +355,7 @@ export function AutomationManager(props: {
         <AutomationRecentRuns
           history={history}
           connected={catalog.connected}
-          live={runPager.page === null}
+          live={!stack.detailCovered}
           onSelect={(run) => openRun(run, rowScope)}
         />
       </ScrollView>

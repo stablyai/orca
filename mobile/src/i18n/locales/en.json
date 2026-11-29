@@ -540,7 +540,6 @@
       "sessionQueued": "Agent session queued.",
       "resumeFailed": "Failed to resume session.",
       "title": "Agent history",
-      "refreshSessions": "Refresh agent sessions",
       "placeholder": "Search",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
