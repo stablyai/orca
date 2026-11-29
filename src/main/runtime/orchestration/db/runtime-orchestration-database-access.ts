@@ -113,9 +113,14 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return stopped
   }
 
-  setOrchestrationDb(db: OrchestrationDb): void {
+  /** Its timers stop with the database they tend; a closed one is never touched again. */
+  protected stopOrchestrationDbMaintenance(): void {
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
+  }
+
+  setOrchestrationDb(db: OrchestrationDb): void {
+    this.stopOrchestrationDbMaintenance()
     this.orchestrationDbCompaction = undefined
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()

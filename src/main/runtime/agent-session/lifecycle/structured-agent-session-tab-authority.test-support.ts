@@ -79,6 +79,7 @@ export class AuthorityRuntime extends OrcaRuntimeService {
 
   /** As its process exiting would: the orchestration database's connection, and its threads. */
   closeOrchestrationDb(): void {
+    this.stopOrchestrationDbMaintenance()
     this._orchestrationDb?.close()
     this._orchestrationDb = null
   }
