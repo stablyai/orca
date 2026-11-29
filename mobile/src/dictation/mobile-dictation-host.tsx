@@ -1,5 +1,14 @@
 import { translate } from '../i18n/mobile-i18n'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { useMobileDictation } from '../hooks/use-mobile-dictation'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -66,6 +75,12 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   const clipboard = useClipboardWriter()
   const speech = useMobileDictationSpeech()
   const { say: speak } = speech
+  // This document's computer; a server's refusal keeps its own sentence, since this host can't name the server.
+  const hostUpdate = useHostUpdateToast()
+  const hostUpdateRef = useRef(hostUpdate)
+  useEffect(() => {
+    hostUpdateRef.current = hostUpdate
+  })
 
   // Bring a dictation's target back: its screen if one is still mounted, otherwise open the session again.
   const openOwner = useCallback(
@@ -102,12 +117,21 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       screen.reportFailure(err)
       // A setup refusal opens the setup sheet, which is read on its own.
       if (!isDictationSetupRequiredError(err.message)) {
-        speak(dictationFailureMessage(err.message, translate))
+        speak(dictationFailureMessage(err.message, translate, hostUpdateRef.current.message))
       }
       return
     }
     triggerError()
-    setToast({ message: dictationFailureMessage(err.message, translate) })
+    const update = hostUpdateRef.current
+    const computerUpdate = err.message === 'dictation_already_active'
+    setToast({
+      message: dictationFailureMessage(
+        err.message,
+        translate,
+        computerUpdate ? update.message : undefined
+      ),
+      ...(computerUpdate && update.action ? { action: update.action } : {})
+    })
   })
 
   const dictation = useMobileDictation({

@@ -172,7 +172,8 @@
       "model": "Model",
       "runsOn": "Runs on {{name}}",
       "dictationOffFooter": "Talk instead of typing in chats and terminals.",
-      "swipeToDelete": "Swipe a downloaded model left to delete it."
+      "swipeToDelete": "Swipe a downloaded model left to delete it.",
+      "hostUpdateFeature": "Voice settings need a newer version."
     },
     "voiceTranscribeOn": {
       "heading": "Transcribe on",
@@ -757,7 +758,8 @@
       "downloadFailed": "Failed to start download",
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
-      "cloudModelNeedsKey": "Needs an OpenAI key"
+      "cloudModelNeedsKey": "Needs an OpenAI key",
+      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both."
     },
     "controls": {
       "start": "Dictate",
@@ -1355,7 +1357,8 @@
       "useModel": "Use {{model}}",
       "use": "Use",
       "downloadModel": "Download {{model}}",
-      "download": "Download"
+      "download": "Download",
+      "hostUpdateFeature": "Voice dictation needs a newer version."
     },
     "diffReviewBody": {
       "loadingReview": "Loading review...",
