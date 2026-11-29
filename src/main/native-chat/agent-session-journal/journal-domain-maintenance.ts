@@ -17,6 +17,8 @@ export type JournalDomainMaintenanceResult =
   | JournalStoredOutputCompaction
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
+// 2 MiB per step: one checkpoint pass copies it, and a large freelist empties in hours, not days.
+export const JOURNAL_RECLAIM_PAGES_PER_STEP = 512
 // Only a ready head naming another epoch proves retirement; import shells have no epoch.
 export const JOURNAL_EPOCH_TABLES: readonly {
   name: string
@@ -112,13 +114,13 @@ export function pruneJournalDomainRetiredPage(
   return { kind: 'domain-retired', deleted, more: false }
 }
 
-/** One page in the admitted writer transaction, with no checkpoint or alternate admission path. */
+/** One bounded step in the admitted writer transaction, with no checkpoint or alternate admission path. */
 export function reclaimJournalDomainPage(db: Database.Database): JournalDomainMaintenanceResult {
   const free = Number(db.pragma('freelist_count', { simple: true }))
   if (free > 0) {
-    db.exec('PRAGMA incremental_vacuum(1)')
+    db.exec(`PRAGMA incremental_vacuum(${Math.min(free, JOURNAL_RECLAIM_PAGES_PER_STEP)})`)
   }
-  return { kind: 'page-reclaim', more: free > 1 }
+  return { kind: 'page-reclaim', more: free > JOURNAL_RECLAIM_PAGES_PER_STEP }
 }
 
 export function journalDomainCompactionState(

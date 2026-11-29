@@ -54,7 +54,7 @@ it('keeps writer wal_autocheckpoint off during a slow off-thread flush and falls
   })
   cleanup.push(() => owner.close())
 
-  // Push past the 32,768-frame bulk WAL ceiling so admission actually blocks before stallMs.
+  // Push past the bulk WAL ceiling so admission actually blocks before stallMs.
   writer.prepare('INSERT INTO writes VALUES(?, zeroblob(18874368))').run(1)
   owner.afterCommit()
   expect(owner.admits(false)).toBe(false)

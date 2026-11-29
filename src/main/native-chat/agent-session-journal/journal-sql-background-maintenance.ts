@@ -11,6 +11,8 @@ const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
 // About 8k saved outputs a minute at the shared 10% duty cycle; none while writes are off.
 const STORED_OUTPUT_PAGES_PER_TICK = JOURNAL_STORED_OUTPUT_WRITES ? 256 : 0
+// Reclaim steps a minute: at most 64 MiB of freed pages returned per minute.
+const RECLAIM_STEPS_PER_TICK = 32
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -78,7 +80,7 @@ export class JournalSqlBackgroundMaintenance {
       this.periodic = true
       // Conversion a storage backoff stopped resumes once it ends, without comparing chats again.
       this.resume ||= this.conversions.resumed()
-      this.reclaim = 1024
+      this.reclaim = RECLAIM_STEPS_PER_TICK
       this.wake.abort()
       this.wake = new AbortController()
       this.armPeriodic()
