@@ -69,8 +69,9 @@ export function TabBarStaticCreateMenu({
   const pluginNewFiles = usePluginNewFiles()
   const simulatorAvailable = !terminalOnly && mobileEmulatorEnabled && mobileEmulatorCreationEnabled
 
+  // A teammate's terminal opens as Ctrl+T does, on the host's default shell.
   const terminalItems: TabBarCreateRowItem[] =
-    windowsShellEntries && onNewTerminalWithShell
+    windowsShellEntries && onNewTerminalWithShell && workspaceTabs === 'all'
       ? windowsShellEntries.map((entry, index) => ({
           // Why: the first entry is the default shell, which New Terminal's shortcut opens.
           id: index === 0 ? CREATE_ROW_TERMINAL_ID : `${CREATE_ROW_TERMINAL_ID}:${entry.shell}`,

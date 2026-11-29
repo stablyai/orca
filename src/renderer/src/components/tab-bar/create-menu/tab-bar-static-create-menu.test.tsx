@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderMenu(workspaceTabs?: BotHomeOffers['workspaceTabs']) {
+function renderMenu(workspaceTabs: BotHomeOffers['workspaceTabs']) {
   const noop = (): void => {}
   const props: TabBarProps = {
     tabs: [],
@@ -28,6 +28,7 @@ function renderMenu(workspaceTabs?: BotHomeOffers['workspaceTabs']) {
     onCloseToRight: noop,
     onCloseToLeft: noop,
     onNewTerminalTab: vi.fn(),
+    onNewTerminalWithShell: vi.fn(),
     onNewBrowserTab: vi.fn(),
     onNewFileTab: vi.fn(),
     onOpenFileTab: vi.fn(),
@@ -43,7 +44,7 @@ function renderMenu(workspaceTabs?: BotHomeOffers['workspaceTabs']) {
         <DropdownMenuContent>
           <TabBarStaticCreateMenu
             props={props}
-            {...(workspaceTabs ? { workspaceTabs } : {})}
+            workspaceTabs={workspaceTabs}
             groupId="group"
             terminalOnly={false}
             mobileEmulatorEnabled
@@ -51,7 +52,10 @@ function renderMenu(workspaceTabs?: BotHomeOffers['workspaceTabs']) {
             mobileEmulatorCreationEnabled
             workspaceHasSimulatorTab={false}
             showMobileEmulatorIntroCallout={false}
-            windowsShellEntries={undefined}
+            windowsShellEntries={[
+              { shell: 'powershell.exe', label: 'PowerShell' },
+              { shell: 'cmd.exe', label: 'Command Prompt' }
+            ]}
             defaultWindowsPowerShellImplementation="auto"
             pwshAvailable={false}
             queueNewActiveTerminalFocusAfterNewTabMenuClose={() => {}}
@@ -70,18 +74,23 @@ function renderMenu(workspaceTabs?: BotHomeOffers['workspaceTabs']) {
   return { props, ids, click }
 }
 
-it('keeps the owner’s + menu exactly as it was', () => {
-  const before = renderMenu().ids()
+it('opens the owner’s every Windows shell, and a teammate’s default shell as Ctrl+T does', () => {
+  const owner = renderMenu('all')
+  expect(owner.ids()).toEqual([
+    'terminal',
+    'terminal:cmd.exe',
+    'browser',
+    'markdown',
+    'open-markdown',
+    'mobile-emulator'
+  ])
+  owner.click('terminal')
+  expect(owner.props.onNewTerminalWithShell).toHaveBeenCalledTimes(1)
   cleanup()
-  expect(before).toEqual(['terminal', 'browser', 'markdown', 'open-markdown', 'mobile-emulator'])
-  expect(renderMenu('all').ids()).toEqual(before)
-})
 
-it('offers a teammate the terminal and browser, run by the same handlers as the owner’s', () => {
-  const menu = renderMenu('terminal-and-browser')
-  expect(menu.ids()).toEqual(['terminal', 'browser'])
-  menu.click('terminal')
-  expect(menu.props.onNewTerminalTab).toHaveBeenCalledTimes(1)
-  menu.click('browser')
-  expect(menu.props.onNewBrowserTab).toHaveBeenCalledTimes(1)
+  const teammate = renderMenu('terminal-and-browser')
+  expect(teammate.ids()).toEqual(['terminal', 'browser'])
+  teammate.click('terminal')
+  expect(teammate.props.onNewTerminalTab).toHaveBeenCalledTimes(1)
+  expect(teammate.props.onNewTerminalWithShell).not.toHaveBeenCalled()
 })

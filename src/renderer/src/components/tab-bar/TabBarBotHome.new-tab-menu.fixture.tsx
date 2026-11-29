@@ -12,6 +12,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import TabBar from './TabBar'
 
 // An agent home's + menu, opened: the owner's, and a teammate's on the agent shared with them.
@@ -83,6 +84,20 @@ function menuCase(hostId: ExecutionHostId) {
         call: pending
       })
       Reflect.set(window.api, 'runtime', { ...window.api.runtime, call: pending })
+      // The shared host answers as a current one, with the owner's two agents for new chats.
+      const results: Record<string, unknown> = {
+        'status.get': createCompatibleRuntimeStatusResponse(SHARED.environmentId).result,
+        'bots.agentChoices': { newChatAgents: AGENTS.map((agent) => ({ agent })) },
+        'bots.list': { bots: [bot] },
+        'bots.groups.list': { groups: [] },
+        'bots.upNext.unseen': { unseen: {} },
+        'bots.chatTree': { chats: [], workspaceChats: {} }
+      }
+      Reflect.set(window.api, 'runtimeEnvironments', {
+        ...window.api.runtimeEnvironments,
+        call: ({ method }: { method: string }) =>
+          method in results ? Promise.resolve({ ok: true, result: results[method] }) : pending()
+      })
       installSharedBotHostCatalog()
       setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
       publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
