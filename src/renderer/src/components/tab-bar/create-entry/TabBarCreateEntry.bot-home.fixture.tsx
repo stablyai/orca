@@ -282,9 +282,8 @@ export const noChatMatch = searchCase('readme', () => {
  *  after a moment a "Starting chat…" notice shows. */
 async function pickSlowSideChat(frame: HTMLElement): Promise<void> {
   const trigger = frame.querySelector('[data-contextual-tour-target="tab-create-menu"]')
-  const sideChat = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-    item.textContent?.includes('New Codex Chat')
-  )
+  await settleUntil(() => menuItem('New Codex Chat') !== undefined)
+  const sideChat = menuItem('New Codex Chat')
   sideChat?.focus()
   sideChat?.click()
   await settle()
@@ -346,6 +345,14 @@ function dialogButton(label: string): HTMLElement | undefined {
   )
 }
 
+/** Picks New Home Chat once its row is there, then settles until the confirmation's buttons are:
+ *  a cold first open mounts the row and the dialog lazily. */
+async function pickNewHomeChat(): Promise<void> {
+  await settleUntil(() => menuItem('New Home Chat') !== undefined)
+  menuItem('New Home Chat')?.click()
+  await settleUntil(() => dialogButton('Cancel') !== undefined)
+}
+
 async function pressKey(target: Element | null, key: string): Promise<void> {
   target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
   await settle()
@@ -371,8 +378,7 @@ export const searchSlowStart = searchCase(
 export const homeChatCancel = searchCase(
   '',
   async (frame) => {
-    menuItem('New Home Chat')?.click()
-    await settle()
+    await pickNewHomeChat()
     const cancel = dialogButton('Cancel')
     expect(Boolean(cancel), 'New Home Chat asks first')
     expect(document.activeElement === cancel, 'The confirmation holds focus as the menu closes')
@@ -394,8 +400,7 @@ export const homeChatCancelWarm = searchCase(
     expect(!document.querySelector('[role="menu"]'), 'Escape closes the menu')
     plusButton(frame)?.focus()
     await pressKey(plusButton(frame), 'Enter')
-    menuItem('New Home Chat')?.click()
-    await settle()
+    await pickNewHomeChat()
     await pressKey(document.querySelector('[role="dialog"]'), 'Escape')
     expect(!document.querySelector('[role="dialog"]'), 'Escape closes the confirmation')
     expect(document.activeElement === plusButton(frame), 'Escape hands focus back to +')
@@ -407,8 +412,7 @@ export const homeChatCancelWarm = searchCase(
 export const homeChatSlowConfirm = searchCase(
   '',
   async (frame) => {
-    menuItem('New Home Chat')?.click()
-    await settle()
+    await pickNewHomeChat()
     dialogButton('New Home Chat')?.click()
     await settle()
     expect(!document.querySelector('[role="dialog"]'), 'Confirming closes the confirmation')
