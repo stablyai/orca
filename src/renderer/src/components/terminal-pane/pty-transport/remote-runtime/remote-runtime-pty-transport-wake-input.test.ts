@@ -5,10 +5,8 @@ import {
   decodeTerminalStreamText
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import {
-  createRemoteRuntimeTransportMocks,
-  readyHostSessionInventoryResponse
-} from '../remote/remote-runtime-pty-transport-test-harness'
+import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
@@ -76,7 +74,10 @@ function recordActivations() {
   const answer = runtimeCall.getMockImplementation()!
   runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
     if (request.method === 'session.tabs.activate') {
-      intents.push(String((request.params as { intent?: string }).intent))
+      const params: unknown = request.params
+      intents.push(
+        params && typeof params === 'object' && 'intent' in params ? String(params.intent) : ''
+      )
       if (state.gate) {
         await state.gate
       }
@@ -190,8 +191,27 @@ describe("a server pane's wake", () => {
     // The host publishes the woken terminal before the in-flight inventory answers.
     const { queueAcceptedWebSessionTerminalSnapshot } =
       await import('@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events')
-    const published = readyHostSessionInventoryResponse('terminal-2') as { result: never }
-    queueAcceptedWebSessionTerminalSnapshot(published.result, 'env-1')
+    const published: RuntimeMobileSessionTabsResult = {
+      worktree: 'wt-1',
+      publicationEpoch: 'epoch-woken',
+      snapshotVersion: 3,
+      activeGroupId: null,
+      activeTabId: 'host-tab-1::pane:1',
+      activeTabType: 'terminal',
+      tabs: [
+        {
+          type: 'terminal',
+          id: 'host-tab-1::pane:1',
+          parentTabId: 'host-tab-1',
+          leafId: 'pane:1',
+          title: 'Terminal',
+          isActive: true,
+          status: 'ready',
+          terminal: 'terminal-2'
+        }
+      ]
+    }
+    queueAcceptedWebSessionTerminalSnapshot(published, 'env-1')
     await completeSubscribe(2)
     state.gate = null
     release()
