@@ -6,6 +6,11 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botRequestUnansweredText } from '../../../../../bots/bot-request-view'
+import {
+  botRequestPendingText,
+  type BotRequestPendingWhy
+} from '../../../../../bots/bot-request-pending-view'
+import { claimBotRequestPendingNotice } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
@@ -14,6 +19,7 @@ import { mayNameSession } from './session-recipient'
 import {
   peerMailSender,
   peerMailSenderLabel,
+  queuePeerMailNotice,
   queuePeerMailReply
 } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
@@ -125,6 +131,70 @@ function tellPeerSender(
     queueMicrotask(() => notifyPeerMailQueued(db.db))
   }
   return true
+}
+
+/** Tells a request's sender, once, that its request is still open but stuck: its chat couldn't
+ *  start or hasn't taken it. Records no outcome, and names no request or thread on the mail, so
+ *  nothing reads it as the request's end. Only an unanswered, ungrouped question or handoff gets it.
+ *  'unverified' claims nothing, so a later pass tries again; 'gone' claims it and sends nothing. */
+export function tellSenderPending(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  request: MessageRow,
+  why: BotRequestPendingWhy
+): 'told' | 'skipped' | 'unverified' {
+  const record = botRequestRecord(db, request.id)
+  if (
+    !record ||
+    record.group ||
+    (record.purpose !== 'question' && record.purpose !== 'handoff') ||
+    db.getBotRequestOutcome(request.id) !== null
+  ) {
+    return 'skipped'
+  }
+  const body = botRequestPendingText(record, request, why)
+  const route = db.getPeerMailMessage(request.id)
+  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
+  if (conversation?.role === 'peer') {
+    const queued = runLifecycleWriteTransaction(db.db, 'bot_request_peer_pending_notice', () => {
+      if (!claimBotRequestPendingNotice(db, request.id, why.kind)) {
+        return false
+      }
+      queuePeerMailNotice(db, conversation.conversation_id, generateId('msg'), {
+        senderLabel: peerMailSenderLabel(runtime, request.to_handle),
+        fromAddress: request.to_handle,
+        subject: replySubject(request.subject),
+        body,
+        sender: peerMailSender(runtime, request.to_handle)
+      })
+      return true
+    })
+    if (queued) {
+      queueMicrotask(() => notifyPeerMailQueued(db.db))
+    }
+    return queued ? 'told' : 'skipped'
+  }
+  const sender = reachableSender(runtime, db, request)
+  if (sender === 'unverified') {
+    return 'unverified'
+  }
+  const told = runLifecycleWriteTransaction(db.db, 'bot_request_pending_notice', () => {
+    if (!claimBotRequestPendingNotice(db, request.id, why.kind) || sender === 'gone') {
+      return null
+    }
+    // No thread: a reader keyed on the request's thread must not take this for its answer.
+    return db.insertMessage({
+      from: request.to_handle,
+      to: sender.to,
+      subject: replySubject(request.subject),
+      body,
+      runId: sender.runId
+    })
+  })
+  if (told) {
+    queueMicrotask(() => runtime.notifyMessageArrived(told.to_handle, told.type))
+  }
+  return told ? 'told' : 'skipped'
 }
 
 // 'gone': the sender is proven closed, unknown or on another host, so nothing would read a notice.

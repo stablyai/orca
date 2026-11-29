@@ -58,6 +58,7 @@ import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-s
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
 import {
   notifyAgentQuestionLazy,
+  startBotRequestUntakenSweepLazy,
   startRestoredWorkerMailLazy
 } from './orchestration/restored-worker-mail-startup'
 import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
@@ -290,6 +291,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
+    startBotRequestUntakenSweepLazy(this, db, isCurrent)
     botGroups.startBotGroupsSoon(this, isCurrent)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)

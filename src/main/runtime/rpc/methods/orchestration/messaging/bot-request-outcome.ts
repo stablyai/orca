@@ -16,7 +16,7 @@ import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
-import { ensureSenderRecords, tellSender } from './bot-request-sender-notice'
+import { ensureSenderRecords, tellSender, tellSenderPending } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
@@ -28,7 +28,10 @@ import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
-import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
+import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
+import { agentSubmissionNeverStarted } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
+import { agentJournalSubmissionReturnedToCard } from '../../../../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { BotRequestPendingWhy } from '../../../../../bots/bot-request-pending-view'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 
@@ -154,18 +157,51 @@ export async function settleBotRequestFailure(
   if (!botOfSession(runtime.bots, failure.sessionId)) {
     return
   }
-  const error = await readChatRequestError(failure)
+  const { error, submission } = await readChatRequestFailure(failure)
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
   const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
+  // A send its agent never started for never reached it: the request is still open, and Orca hands
+  // it over again on the chat's next turn that starts (or its Retry card does), so its sender hears
+  // that, and is never told to take it over.
+  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverStarted(submission)) {
+    await tellPendingNotStarted(runtime, failure, {
+      kind: 'not-started',
+      card: agentJournalSubmissionReturnedToCard(submission),
+      ...(reason ? { reason } : {})
+    })
+    return
+  }
   // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
   await settleBotRequests(runtime, failure.sessionId, failure.id, {
     why,
     reason,
     refusedSend: failure.kind === 'refused-send'
   })
+}
+
+/** The open requests a send its agent never started carried each get their one pending word. */
+async function tellPendingNotStarted(
+  runtime: OrcaRuntimeService,
+  failure: StructuredAgentSessionRequestFailure,
+  why: Extract<BotRequestPendingWhy, { kind: 'not-started' }>
+): Promise<void> {
+  const db = runtime.getOrchestrationDb()
+  const requestIds = await botRequestsTurnAnswered(
+    await (await requireStructuredHost(runtime)).journalReads(failure.sessionId),
+    failure.id,
+    (messageId) => db.getBotRequest(messageId) !== undefined,
+    { reportFallback: false }
+  )
+  const messages = requestIds.map((id) => db.getMessageById(id))
+  await ensureSenderRecords(runtime, messages)
+  for (const message of messages) {
+    if (message) {
+      tellSenderPending(runtime, db, message, why)
+    }
+  }
 }
 
 async function settleBotRequests(

@@ -1,4 +1,8 @@
 import type { z } from 'zod'
+import {
+  BOT_REQUEST_UNREAD_NOTE,
+  sentRequestAwaitsWord
+} from '../../../../../bots/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
@@ -154,7 +158,12 @@ export async function sendClientAsk(args: {
     : []
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
-    { message: { id, to }, client: client.name, ...(warnings.length > 0 ? { warnings } : {}) },
+    {
+      message: { id, to },
+      client: client.name,
+      ...(sentRequestAwaitsWord(type.data) ? { next: BOT_REQUEST_UNREAD_NOTE } : {}),
+      ...(warnings.length > 0 ? { warnings } : {})
+    },
     () => notifyPeerMailQueued(db.db),
     { kind: 'messages', targets: [] }
   )
