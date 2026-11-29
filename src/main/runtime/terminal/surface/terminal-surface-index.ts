@@ -24,6 +24,7 @@ import {
   projectSessionTabs,
   type ProjectedSessionTabs
 } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -37,6 +38,7 @@ import {
   sameItems,
   sessionRowInputs,
   sameRoutes,
+  spilledTerminalTab,
   WorkspaceSurfaceCache,
   type MainPaneFacts,
   type WorkspaceSurfaces
@@ -239,7 +241,14 @@ export class TerminalSurfaceIndex {
     })
     // After every owner: a tab or terminal the local partition also holds is indexed once, there.
     for (const [partition, workspace] of spills) {
-      const tabs = workspace.tabs.filter((tab) => spilledTerminalTab(workspace, tab, held))
+      const tabs = workspace.tabs.filter((tab) =>
+        spilledTerminalTab(
+          workspace,
+          tab,
+          held,
+          (ptyId) => pairedRuntimeHostOfBinding(ptyId) !== null
+        )
+      )
       if (tabs.length > 0) {
         index(partition, { [workspace.worktreeId]: { ...workspace, tabs } })
       }
@@ -273,15 +282,26 @@ export class TerminalSurfaceIndex {
     return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
   }
 
+  /** A workspace main owned at the last projection. */
+  lastOwnedProjectionOf(worktreeId: string): ProjectedWorkspace | undefined {
+    return this.current?.worktreeIds.has(worktreeId)
+      ? this.projectedWorkspaces.get(worktreeId)
+      : undefined
+  }
+
+  /** Any tab main's last owned projection holds, named by tab id or published session row id. */
+  ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
+    const workspace = this.lastOwnedProjectionOf(worktreeId)?.workspace
+    return workspace ? (resolveSessionTabRow(workspace, tabId)?.tab ?? null) : null
+  }
+
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,
     reported?: ReportedWorkspaceView,
     shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
-    const found = this.current?.worktreeIds.has(worktreeId)
-      ? this.projectedWorkspaces.get(worktreeId)
-      : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found
       ? projectSessionTabs(
           found.key,
@@ -297,9 +317,7 @@ export class TerminalSurfaceIndex {
 
   /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
   rowInputsOf(worktreeId: string): unknown[] | null {
-    const found = this.current?.worktreeIds.has(worktreeId)
-      ? this.projectedWorkspaces.get(worktreeId)
-      : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 
@@ -311,26 +329,6 @@ export class TerminalSurfaceIndex {
       return null
     }
   }
-}
-
-/** A local workspace's terminal tab left in a server's partition that no owner partition holds. */
-function spilledTerminalTab(
-  workspace: WorkspaceLayout,
-  tab: LayoutTab,
-  held: { tabIds: ReadonlySet<string>; ptyIds: ReadonlySet<string> }
-): boolean {
-  return (
-    tab.kind === 'terminal' &&
-    !held.tabIds.has(tab.entityId) &&
-    !collectLayoutLeafIdsInOrder(tab.panes.root).some((leafId) => {
-      const ptyId = workspace.leaves?.[leafId]?.ptyId
-      // A terminal a paired server runs is that server's, not a local tab an older build spilled.
-      return (
-        ptyId !== undefined &&
-        (held.ptyIds.has(ptyId) || pairedRuntimeHostOfBinding(ptyId) !== null)
-      )
-    })
-  )
 }
 
 /** Paired-runtime ids name a foreign host whose terminals never register here; their saved binding stands without a local record. */
