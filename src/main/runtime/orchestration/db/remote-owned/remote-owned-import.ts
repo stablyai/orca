@@ -15,10 +15,12 @@ import {
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import {
   abandonRemoteDispatchStop,
+  getRemoteDispatch,
   isRemoteDispatchTerminal,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
+import { resolveReservedFollowUpHoldOnImport } from './remote-follow-up-holds'
 import {
   adoptRemoteAttempt,
   currentRemoteAttempt,
@@ -235,6 +237,7 @@ function importWorkerState(
   state: RemoteOwnedWorkerState
 ): string | null {
   const { dispatch, task } = state
+  const existed = getRemoteDispatch(db, dispatch.id) !== undefined
   adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,
@@ -242,6 +245,13 @@ function importWorkerState(
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
+  if (!existed && dispatch.followUpOf) {
+    resolveReservedFollowUpHoldOnImport(db, {
+      conversationId: link.conversation_id,
+      targetDispatchId: dispatch.followUpOf,
+      resolvedDispatchId: dispatch.id
+    })
+  }
   const record = recordRemoteDispatchState(
     db,
     dispatch.id,
@@ -251,13 +261,16 @@ function importWorkerState(
           status: 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
-          agent: dispatch.agent
+          agent: dispatch.agent,
+          terminal_retained: 0
         }
       : {
           status: dispatch.status,
           worker_state: dispatch.workerState,
           last_failure: dispatch.lastFailure,
-          agent: dispatch.agent
+          agent: dispatch.agent,
+          terminal_retained:
+            dispatch.terminalRetained === undefined ? undefined : dispatch.terminalRetained ? 1 : 0
         }
   )
   if (state.removed) {

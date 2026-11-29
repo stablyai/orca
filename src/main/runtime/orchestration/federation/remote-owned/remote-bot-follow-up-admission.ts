@@ -1,0 +1,267 @@
+import { randomUUID } from 'node:crypto'
+import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  getRemoteDispatch,
+  isRemoteDispatchActive
+} from '../../db/remote-owned/remote-dispatch-records'
+import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
+import {
+  confirmRemoteFollowUpHold,
+  deleteReservedRemoteFollowUpHold,
+  listReconcilableRemoteFollowUpHolds,
+  markRemoteFollowUpHoldInFlight,
+  reserveRemoteFollowUpHold,
+  unmarkRemoteFollowUpHoldInFlight
+} from '../../db/remote-owned/remote-follow-up-holds'
+import { getOpenRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
+import {
+  assertBotWorkerConcurrencyLimit,
+  BOT_WORKER_LIMIT_REACHED_CODE
+} from '../../db/worker-dispatch/bot-worker-concurrency'
+import { OrchestrationError } from '../../orchestration-error'
+import {
+  answeredWorktreeId,
+  failedBeforeSending,
+  serverNeverAnswered
+} from './remote-owned-answers'
+import {
+  callRemoteOwnedServer,
+  remoteForwardRequestId,
+  type RemoteOwnedRuntime
+} from './remote-owned-calls'
+import { resolveRemoteDispatchBotPolicy } from './remote-bot-concurrency'
+import {
+  shrinkOtherPeerAllowancesBeforeStart,
+  syncRemoteBotConcurrencyAllowances
+} from './remote-bot-concurrency-sync'
+
+const RECONCILE_TIMEOUT_MS = 5_000
+
+type RemoteRequestProbe = {
+  state: 'completed' | 'pending' | 'absent'
+  receipt?: unknown
+}
+
+function isBotWorkerLimitError(error: unknown): boolean {
+  return error instanceof OrchestrationError && error.code === BOT_WORKER_LIMIT_REACHED_CODE
+}
+
+function stringField(value: unknown, field: string): string | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined
+  }
+  const candidate = Reflect.get(value, field)
+  return typeof candidate === 'string' && candidate !== '' ? candidate : undefined
+}
+
+async function probeRemoteMutationRequest(
+  runtime: RemoteOwnedRuntime,
+  link: RemoteRunLinkRow,
+  requestKey: string
+): Promise<RemoteRequestProbe | undefined> {
+  try {
+    const answer = await callRemoteOwnedServer(runtime, link, {
+      method: 'orchestration.requestShow',
+      params: { request: requestKey },
+      timeoutMs: RECONCILE_TIMEOUT_MS,
+      whileLink: ['open']
+    })
+    const state = stringField(answer, 'state')
+    if (state !== 'completed' && state !== 'pending' && state !== 'absent') {
+      return undefined
+    }
+    const receipt = answer && typeof answer === 'object' ? Reflect.get(answer, 'receipt') : undefined
+    return { state, receipt }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Reconciles durable `'reserved'` remote follow-up holds that are no longer in flight (from an
+ * earlier lost answer or process restart) by querying the paired server's `orchestration.requestShow`.
+ * Unreachable or `'pending'` holds stay reserved fail-closed until resolved or the link closes.
+ */
+export async function reconcileUnknownRemoteFollowUpHolds(
+  runtime: RemoteOwnedRuntime,
+  botId: string | null | undefined
+): Promise<number> {
+  if (!botId) {
+    return 0
+  }
+  const db = runtime.getOrchestrationDb()
+  const holds = listReconcilableRemoteFollowUpHolds(db, botId)
+  if (holds.length === 0) {
+    return 0
+  }
+  let resolved = 0
+  for (const hold of holds) {
+    const link = getOpenRemoteRunLink(db, hold.conversation_id)
+    if (!link) {
+      deleteReservedRemoteFollowUpHold(db, hold.hold_id)
+      resolved += 1
+      continue
+    }
+    if (!hold.request_key) {
+      continue
+    }
+    const probe = await probeRemoteMutationRequest(runtime, link, hold.request_key)
+    if (!probe || probe.state === 'pending') {
+      continue
+    }
+    if (probe.state === 'absent') {
+      deleteReservedRemoteFollowUpHold(db, hold.hold_id)
+      resolved += 1
+      continue
+    }
+    const dispatchId = stringField(probe.receipt, 'dispatchId')
+    const taskId = stringField(probe.receipt, 'taskId')
+    runLifecycleWriteTransaction(db.db, 'reconcile_remote_follow_up_hold', () => {
+      const open = getOpenRemoteRunLink(db, hold.conversation_id)
+      if (open && dispatchId && taskId) {
+        adoptRemoteAttempt(db, open, {
+          taskId,
+          dispatchId,
+          worktreeId: answeredWorktreeId(probe.receipt),
+          earlierDispatchId: hold.target_dispatch_id
+        })
+      }
+      confirmRemoteFollowUpHold(db, hold.hold_id, {
+        resolvedDispatchId: dispatchId ?? null,
+        keepTombstone: true
+      })
+    })
+    resolved += 1
+  }
+  return resolved
+}
+
+export function confirmFollowUpHoldInTx(
+  db: OrchestrationDb,
+  holdId: string | undefined,
+  answer: unknown,
+  keepTombstone: boolean
+): void {
+  if (!holdId) {
+    return
+  }
+  confirmRemoteFollowUpHold(db, holdId, {
+    resolvedDispatchId: stringField(answer, 'dispatchId') ?? null,
+    keepTombstone
+  })
+}
+
+/**
+ * Enforces the coordinating Bot's concurrency limit around a forwarded remote `orchestration.send`
+ * follow-up with durable SQLite slot holds:
+ * - Same-key retries reuse an existing hold or replay a confirmed tombstone without double-counting.
+ * - Explicit rejections or unsent requests release the hold immediately.
+ * - Lost answers (timeouts/disconnects) keep the hold persisted across restarts until reconciled.
+ */
+export async function withRemoteFollowUpSlotHold<T>(
+  runtime: RemoteOwnedRuntime,
+  link: RemoteRunLinkRow,
+  method: string,
+  dispatchId: string | undefined,
+  requestKey: string | undefined,
+  run: (ctx: {
+    requestKey: string | undefined
+    confirmInTx: (db: OrchestrationDb, answer: unknown) => void
+  }) => Promise<T>
+): Promise<T> {
+  if (method !== 'orchestration.send' || !dispatchId) {
+    return await run({ requestKey, confirmInTx: () => undefined })
+  }
+  const db = runtime.getOrchestrationDb()
+  const record = getRemoteDispatch(db, dispatchId)
+  if (!record || isRemoteDispatchActive(record)) {
+    return await run({ requestKey, confirmInTx: () => undefined })
+  }
+  const policy = resolveRemoteDispatchBotPolicy(runtime, db, record)
+  if (!policy) {
+    return await run({ requestKey, confirmInTx: () => undefined })
+  }
+  const hasCallerKey = requestKey !== undefined
+  const effectiveRequestKey =
+    requestKey ??
+    (policy.limit !== undefined
+      ? remoteForwardRequestId('follow-up-internal', randomUUID())
+      : undefined)
+  const reserve = () =>
+    reserveRemoteFollowUpHold(db, {
+      conversationId: link.conversation_id,
+      runId: link.run_id,
+      environmentId: link.environment_id,
+      targetDispatchId: dispatchId,
+      botId: policy.botId,
+      requestKey: effectiveRequestKey ?? null,
+      assertCapacity: () => assertBotWorkerConcurrencyLimit(db, policy)
+    })
+
+  let reservation: ReturnType<typeof reserve>
+  try {
+    reservation = reserve()
+  } catch (error) {
+    if (!isBotWorkerLimitError(error)) {
+      throw error
+    }
+    if (hasCallerKey && effectiveRequestKey) {
+      const probe = await probeRemoteMutationRequest(runtime, link, effectiveRequestKey)
+      if (probe && (probe.state === 'completed' || probe.state === 'pending')) {
+        return await run({ requestKey: effectiveRequestKey, confirmInTx: () => undefined })
+      }
+    }
+    const resolved = await reconcileUnknownRemoteFollowUpHolds(runtime, policy.botId)
+    if (resolved === 0) {
+      throw error
+    }
+    reservation = reserve()
+  }
+
+  if (reservation.kind === 'replay') {
+    return await run({ requestKey: effectiveRequestKey, confirmInTx: () => undefined })
+  }
+
+  const holdId = reservation.hold.hold_id
+  let confirmed = false
+  markRemoteFollowUpHoldInFlight(holdId)
+  try {
+    if (reservation.kind === 'reserved') {
+      try {
+        await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId, {
+          excludeEnvironmentId: link.environment_id
+        })
+      } catch (shrinkError) {
+        deleteReservedRemoteFollowUpHold(db, holdId)
+        throw shrinkError
+      }
+    }
+    const result = await run({
+      requestKey: effectiveRequestKey,
+      confirmInTx: (txDb, answer) => {
+        confirmFollowUpHoldInTx(txDb, holdId, answer, hasCallerKey)
+        confirmed = true
+      }
+    })
+    if (!confirmed) {
+      // Answer named no new Dispatch (e.g. a non-starting send): confirm so the hold releases.
+      confirmRemoteFollowUpHold(db, holdId, {
+        resolvedDispatchId: null,
+        keepTombstone: hasCallerKey
+      })
+      confirmed = true
+    }
+    return result
+  } catch (error) {
+    if (!confirmed && (failedBeforeSending(error) || !serverNeverAnswered(error))) {
+      deleteReservedRemoteFollowUpHold(db, holdId)
+    }
+    throw error
+  } finally {
+    unmarkRemoteFollowUpHoldInFlight(holdId)
+    void syncRemoteBotConcurrencyAllowances(runtime, policy.botId, {
+      excludeEnvironmentId: link.environment_id
+    })
+  }
+}

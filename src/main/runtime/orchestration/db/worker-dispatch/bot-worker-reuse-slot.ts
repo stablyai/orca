@@ -67,8 +67,15 @@ export function resolveReuseExcludedDispatchId(
     (candidate) =>
       candidate.pane_key !== null && isEquivalentPaneKey(candidate.pane_key, reuseTerminal.paneKey)
   )
+  const releasingCandidates = reuseTerminal.processIncarnation
+    ? onPane.filter(
+        (candidate) =>
+          candidate.process_incarnation === null ||
+          candidate.process_incarnation === reuseTerminal.processIncarnation
+      )
+    : onPane
   if (
-    onPane.some((candidate) =>
+    releasingCandidates.some((candidate) =>
       ['requested', 'releasing', 'unknown'].includes(candidate.release_state)
     )
   ) {

@@ -15,8 +15,10 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import type { BotWorkerConcurrencyPolicy } from '../../db/worker-dispatch/bot-worker-concurrency'
 import {
+  beginRemoteBotAllowanceSend,
   effectivePeerBotConcurrency,
-  noteSentRemoteBotAllowance,
+  finishRemoteBotAllowanceSend,
+  nextRemoteBotAllowanceRevision,
   resolveRemoteDispatchBotPolicy
 } from './remote-bot-concurrency'
 
@@ -117,36 +119,68 @@ export async function callRemoteOwnedServer(
     (call.botDispatchId
       ? resolveRemoteDispatchBotPolicy(runtime, db, getRemoteDispatch(db, call.botDispatchId))
       : undefined)
+  const rawBotConcurrency =
+    call.botConcurrency ??
+    effectivePeerBotConcurrency(db, link.environment_id, resolvedPolicy, { withRevision: true })
   const botConcurrency =
-    call.botConcurrency ?? effectivePeerBotConcurrency(db, link.environment_id, resolvedPolicy)
-  const result = await runtime.callOrchestrationWorkerServer(
-    link.environment_id,
-    call.method,
-    call.params,
-    call.timeoutMs,
-    {
-      ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName(),
-        ...(botConcurrency ? { botConcurrency } : {})
-      }
-    },
-    {
-      expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
-      prepareGuard
-    }
-  )
-  if (botConcurrency) {
-    noteSentRemoteBotAllowance(
-      db,
+    rawBotConcurrency && rawBotConcurrency.revision === undefined
+      ? {
+          ...rawBotConcurrency,
+          revision: nextRemoteBotAllowanceRevision(db, rawBotConcurrency.botId)
+        }
+      : rawBotConcurrency
+  const allowanceToken = botConcurrency
+    ? beginRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        botConcurrency.limit ?? null
+      )
+    : undefined
+  try {
+    const result = await runtime.callOrchestrationWorkerServer(
       link.environment_id,
-      botConcurrency.botId,
-      botConcurrency.limit ?? null
+      call.method,
+      call.params,
+      call.timeoutMs,
+      {
+        ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
+        orchestrationPeerRun: {
+          runId: link.run_id,
+          conversationId: link.conversation_id,
+          label: runtime.readMachineName(),
+          ...(botConcurrency ? { botConcurrency } : {})
+        }
+      },
+      {
+        expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
+        prepareGuard
+      }
     )
+    if (botConcurrency && allowanceToken) {
+      finishRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        allowanceToken,
+        true,
+        botConcurrency.revision
+      )
+    }
+    return result
+  } catch (error) {
+    if (botConcurrency && allowanceToken) {
+      finishRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        allowanceToken,
+        false,
+        botConcurrency.revision
+      )
+    }
+    throw error
   }
-  return result
 }
 
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */

@@ -290,6 +290,9 @@ describe('bot-worker-reuse-slot and v53 migration', () => {
     expect(reopened.db.hasColumn('peer_runs', 'bot_id')).toBe(true)
     expect(reopened.db.hasColumn('peer_runs', 'bot_label')).toBe(true)
     expect(reopened.db.hasColumn('peer_runs', 'bot_worker_limit')).toBe(true)
+    expect(reopened.db.hasColumn('peer_runs', 'bot_worker_limit_revision')).toBe(true)
+    expect(reopened.db.hasColumn('worker_terminal_resources', 'user_retained_slot')).toBe(true)
+    expect(reopened.db.hasColumn('remote_dispatches', 'terminal_retained')).toBe(true)
     const row = reopened.db.getDispatchContextById(started.dispatch.id)
     expect(row).toBeDefined()
     expect(row?.bot_id).toBeNull()
@@ -299,5 +302,35 @@ describe('bot-worker-reuse-slot and v53 migration', () => {
         resolveLegacyBotId: () => 'bot-legacy'
       })
     ).toBe(1)
+  })
+
+  it('does not refuse reuse when only an older process incarnation on the same pane is releasing', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-incarnation-release')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-inc', botLabel: 'Inc', limit: 2 }
+
+    const oldWorker = startWorker(db, { runId: run.id, spec: 'older incarnation', botConcurrency: policy })
+    retainAndSettle(db, oldWorker.dispatch.id, oldWorker.task.id, {
+      handle: 'term_inc_old',
+      paneKey: 'pane_inc_shared',
+      processIncarnation: 'epoch-1:inc_old'
+    })
+    db.requestWorkerTerminalRelease(oldWorker.dispatch.id)
+
+    // Reusing a newer process incarnation on the same pane must not be blocked by inc_old's release.
+    const next = startWorker(db, {
+      runId: run.id,
+      spec: 'newer incarnation reuse',
+      botConcurrency: {
+        ...policy,
+        reuseTerminal: {
+          terminalHandle: 'term_inc_new',
+          paneKey: 'pane_inc_shared',
+          processIncarnation: 'epoch-1:inc_new',
+          hostScope: TEST_HOST_SCOPE
+        }
+      }
+    })
+    expect(next.dispatch.id).toBeTruthy()
   })
 })

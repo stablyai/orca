@@ -61,6 +61,11 @@ export function resolvePeerBotWorkerPolicy(
     botId: peerBotScopeId(peerRun.peer_fingerprint, peerRun.bot_id),
     botLabel: peerRun.bot_label ?? undefined,
     limit: peerRun.bot_worker_limit ?? undefined,
+    peerLimitLookup: {
+      peerFingerprint: peerRun.peer_fingerprint,
+      peerBotId: peerRun.bot_id,
+      peerRunId: peerRun.run_id
+    },
     reuseTerminal: args.reuseTerminal
   }
 }

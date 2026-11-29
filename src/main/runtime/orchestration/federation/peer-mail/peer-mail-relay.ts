@@ -299,9 +299,7 @@ export class PeerMailRelay {
         notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
         deletedChat: deletedCoordinatorChat,
         onWorkerStateImported: (botId) => {
-          void syncRemoteBotConcurrencyAllowances(this.runtime, botId, {
-            excludeEnvironmentId: environmentId
-          })
+          void syncRemoteBotConcurrencyAllowances(this.runtime, botId)
         }
       })
     }

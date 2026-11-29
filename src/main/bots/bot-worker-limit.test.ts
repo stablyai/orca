@@ -326,7 +326,7 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
         runId: 'run-home-2',
         conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
         label: 'Home Desktop',
-        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 3 }
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 3, revision: 10 }
       }
     })
     const refreshedPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
@@ -337,14 +337,33 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
     expect(refreshedPolicy?.botLabel).toBe('Alpha Renamed')
     expect(refreshedPolicy?.limit).toBe(3)
 
-    // Propagated remaining quota of 0 (all slots occupied on Home or other servers) blocks new starts.
+    // Out-of-order stale revision cannot overwrite a newer peer Bot allowance.
     db.admitPeerRun({
       peerFingerprint: 'fp-home-desktop',
       peerRun: {
         runId: 'run-home-2',
         conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
         label: 'Home Desktop',
-        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 0 }
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Stale Label', limit: 99, revision: 5 }
+      }
+    })
+    const afterStalePolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
+      creator: { kind: 'session', orcaSessionId: helperSession },
+      creatorDispatchId: remoteWorker.dispatch.id,
+      runId: peerRun.run_id
+    })
+    expect(afterStalePolicy?.botLabel).toBe('Alpha Renamed')
+    expect(afterStalePolicy?.limit).toBe(3)
+
+    // Propagated remaining quota of 0 (all slots occupied on Home or other servers) blocks new starts
+    // even when a caller still holds an older policy snapshot (re-read inside reservation tx).
+    db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run-home-2',
+        conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
+        label: 'Home Desktop',
+        botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Renamed', limit: 0, revision: 11 }
       }
     })
     const zeroPolicy = resolveBotWorkerConcurrencyPolicy(pairedRuntime, db, {
@@ -353,16 +372,25 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
       runId: peerRun.run_id
     })
     expect(zeroPolicy?.limit).toBe(0)
-    expect(() =>
-      db.createStartingWorkerDispatch({
-        creator: { kind: 'session', orcaSessionId: helperSession },
-        maxDepth: 2,
-        taskRunId: peerRun.run_id,
-        taskSpec: 'blocked at zero remaining quota',
-        startOptions: { mode: 'test' },
-        botConcurrency: zeroPolicy
-      })
-    ).toThrow(OrchestrationError)
+    for (const candidatePolicy of [zeroPolicy, refreshedPolicy]) {
+      let zeroRejected: unknown
+      try {
+        db.createStartingWorkerDispatch({
+          creator: { kind: 'session', orcaSessionId: helperSession },
+          maxDepth: 2,
+          taskRunId: peerRun.run_id,
+          taskSpec: 'blocked at zero remaining quota',
+          startOptions: { mode: 'test' },
+          botConcurrency: candidatePolicy
+        })
+      } catch (error) {
+        zeroRejected = error
+      }
+      expect(zeroRejected).toBeInstanceOf(OrchestrationError)
+      if (zeroRejected instanceof OrchestrationError) {
+        expect(zeroRejected.code).toBe(BOT_WORKER_LIMIT_REACHED_CODE)
+      }
+    }
   })
 
   it('preserves reuseTerminal when a slept terminal reports paneKey without processIncarnation', () => {

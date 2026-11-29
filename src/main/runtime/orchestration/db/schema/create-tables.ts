@@ -42,6 +42,7 @@ export function createTables(this: OrchestrationDb): void {
       'ALTER TABLE remote_dispatches ADD COLUMN task_settled_here INTEGER NOT NULL DEFAULT 0'
     )
   }
+  const addedTerminalRetained = !this.hasColumn('remote_dispatches', 'terminal_retained')
   for (const [table, column, type] of [
     ['remote_placements', 'creator_orca_session_id', 'TEXT'],
     ['remote_placements', 'creator_pane_key', 'TEXT'],
@@ -50,13 +51,21 @@ export function createTables(this: OrchestrationDb): void {
     ['remote_dispatches', 'creator_pane_key', 'TEXT'],
     ['remote_dispatches', 'worktree_id', 'TEXT'],
     ['remote_dispatches', 'bot_id', 'TEXT'],
+    ['remote_dispatches', 'terminal_retained', 'INTEGER NOT NULL DEFAULT 0'],
     ['peer_runs', 'bot_id', 'TEXT'],
     ['peer_runs', 'bot_label', 'TEXT'],
-    ['peer_runs', 'bot_worker_limit', 'INTEGER']
+    ['peer_runs', 'bot_worker_limit', 'INTEGER'],
+    ['peer_runs', 'bot_worker_limit_revision', 'INTEGER NOT NULL DEFAULT 0']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     }
+  }
+  if (addedTerminalRetained) {
+    this.db.exec(`
+      DROP INDEX IF EXISTS idx_remote_dispatches_bot_id;
+      DROP INDEX IF EXISTS idx_remote_dispatches_legacy_active;
+    `)
   }
   // After the columns exist: a chat's tree finds its remote Dispatches as it finds its local ones,
   // and Bot concurrency admission scans only active remote placements/dispatches.
@@ -76,7 +85,8 @@ export function createTables(this: OrchestrationDb): void {
       WHERE bot_id IS NOT NULL
         AND task_settled_here <> 2
         AND (
-          (worker_state IS NULL AND status IN ('pending', 'dispatched'))
+          terminal_retained = 1
+          OR (worker_state IS NULL AND status IN ('pending', 'dispatched'))
           OR (worker_state IS NOT NULL AND worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
         );
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_legacy_active
@@ -84,7 +94,8 @@ export function createTables(this: OrchestrationDb): void {
       WHERE bot_id IS NULL
         AND task_settled_here <> 2
         AND (
-          (worker_state IS NULL AND status IN ('pending', 'dispatched'))
+          terminal_retained = 1
+          OR (worker_state IS NULL AND status IN ('pending', 'dispatched'))
           OR (worker_state IS NOT NULL AND worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
         );
   `)

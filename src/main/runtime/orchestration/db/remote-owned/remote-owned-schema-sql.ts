@@ -86,7 +86,9 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- The server's workspace the start created, when its answer named one.
   worktree_id        TEXT,
   -- Stable Bot id (Bot.id) copied from its placement or earlier Dispatch.
-  bot_id             TEXT
+  bot_id             TEXT,
+  -- 1 while the server still holds a user-kept/user-requested terminal for this Dispatch.
+  terminal_retained  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);
@@ -112,4 +114,31 @@ CREATE TABLE IF NOT EXISTS remote_owned_questions (
   dispatch_id      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_run ON remote_owned_questions(run_id);
+
+-- Durable slot hold for a remote follow-up (orchestration.send to a settled remote Dispatch).
+-- Survives timeouts and restarts until the server confirms outcome or the link closes.
+CREATE TABLE IF NOT EXISTS remote_follow_up_holds (
+  hold_id              TEXT PRIMARY KEY,
+  conversation_id      TEXT NOT NULL,
+  run_id               TEXT NOT NULL,
+  environment_id       TEXT NOT NULL,
+  target_dispatch_id   TEXT NOT NULL,
+  bot_id               TEXT NOT NULL,
+  request_key          TEXT,
+  state                TEXT NOT NULL CHECK(state IN ('reserved', 'confirmed')),
+  resolved_dispatch_id TEXT,
+  created_at           TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at           TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_remote_follow_up_holds_request
+  ON remote_follow_up_holds(conversation_id, request_key)
+  WHERE request_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_remote_follow_up_holds_bot_reserved
+  ON remote_follow_up_holds(bot_id)
+  WHERE state = 'reserved';
+CREATE INDEX IF NOT EXISTS idx_remote_follow_up_holds_conversation
+  ON remote_follow_up_holds(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_remote_follow_up_holds_target
+  ON remote_follow_up_holds(conversation_id, target_dispatch_id)
+  WHERE state = 'reserved';
 `

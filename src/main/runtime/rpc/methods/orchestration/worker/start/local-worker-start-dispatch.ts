@@ -13,7 +13,52 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { resolveBotWorkerConcurrencyPolicy } from '../../../../../../bots/bot-worker-limit'
+import { resolveReuseExcludedDispatchId } from '../../../../../orchestration/db/worker-dispatch/bot-worker-reuse-slot'
+import {
+  shrinkOtherPeerAllowancesBeforeStart,
+  syncRemoteBotConcurrencyAllowances
+} from '../../../../../orchestration/federation/remote-owned/remote-bot-concurrency-sync'
+import { reconcileUnknownRemoteFollowUpHolds } from '../../../../../orchestration/federation/remote-owned/remote-bot-follow-up-admission'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+/**
+ * Reconciles any unresolved remote follow-up holds and synchronously shrinks paired servers'
+ * shared-quota allowances before admitting a local Bot worker.
+ */
+export async function prepareLocalBotConcurrencyBeforeStart(
+  {
+    runtime,
+    db,
+    coordinator,
+    callerSession,
+    existingTask,
+    helperCreator,
+    followUp
+  }: Parameters<typeof startLocalWorker>[0],
+  params: WorkerStartInput
+): Promise<void> {
+  const creator = resolveDispatchCreator(runtime, params.from, callerSession)
+  const policy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
+    creator,
+    callerSession,
+    coordinator,
+    creatorDispatchId: helperCreator?.id,
+    followUpOf: followUp?.of,
+    retryOf: params.retryOf,
+    runId: existingTask?.run_id,
+    reuseTerminalHandle: followUp?.retainedChat ? undefined : params.terminal
+  })
+  if (!policy || policy.limit === undefined) {
+    return
+  }
+  await reconcileUnknownRemoteFollowUpHolds(runtime, policy.botId)
+  const reusesSlot =
+    Boolean(followUp?.retainedChat) ||
+    Boolean(policy.reuseTerminal && resolveReuseExcludedDispatchId(db, policy.reuseTerminal))
+  await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId, {
+    pendingAdditionalSlots: reusesSlot ? 0 : 1
+  })
+}
 
 export function createLocalWorkerStartDispatch(
   {
@@ -169,5 +214,6 @@ export function createLocalWorkerStartDispatch(
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
+  void syncRemoteBotConcurrencyAllowances(runtime, started.dispatch.bot_id)
   return { run, started, retained, effects }
 }

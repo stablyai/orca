@@ -265,8 +265,13 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     })
 
     let resolveFirst!: (value: unknown) => void
+    let markFirstSent!: () => void
+    const firstSent = new Promise<void>((resolve) => {
+      markFirstSent = resolve
+    })
     const callServer = vi.fn<CallServerFn>((envId, method) => {
       if (envId === 'env-b' && method === 'orchestration.send') {
+        markFirstSent()
         return new Promise((resolve) => {
           resolveFirst = resolve
         })
@@ -283,9 +288,8 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     const firstParams = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_rb', message: 'follow up B' }
     const firstPromise = routeSend(runtime, 'rpc-b', firstParams)
 
-    // Wait a microtask so firstPromise reaches callOrchestrationWorkerServer with its hold active.
-    await Promise.resolve()
-    await Promise.resolve()
+    // Wait until Server B's orchestration.send is in flight with its durable hold active.
+    await firstSent
 
     const secondParams = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_rc', message: 'follow up C' }
     await expect(routeSend(runtime, 'rpc-c', secondParams)).rejects.toMatchObject({
@@ -345,7 +349,7 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       }).success
     ).toBe(true)
 
-    // Sync sends limit: 0 to both Server B and Server C.
+    // Sync sends limit: 0 (with a monotonic revision) to both Server B and Server C.
     await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
     expect(callServer).toHaveBeenCalledTimes(2)
     expect(callServer).toHaveBeenCalledWith(
@@ -355,7 +359,12 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       5_000,
       expect.objectContaining({
         orchestrationPeerRun: expect.objectContaining({
-          botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Bot', limit: 0 }
+          botConcurrency: expect.objectContaining({
+            botId: 'bot-alpha',
+            botLabel: 'Alpha Bot',
+            limit: 0,
+            revision: expect.any(Number)
+          })
         })
       }),
       expect.any(Object)
@@ -383,7 +392,12 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       5_000,
       expect.objectContaining({
         orchestrationPeerRun: expect.objectContaining({
-          botConcurrency: { botId: 'bot-alpha', botLabel: 'Alpha Bot', limit: 1 }
+          botConcurrency: expect.objectContaining({
+            botId: 'bot-alpha',
+            botLabel: 'Alpha Bot',
+            limit: 1,
+            revision: expect.any(Number)
+          })
         })
       }),
       expect.any(Object)

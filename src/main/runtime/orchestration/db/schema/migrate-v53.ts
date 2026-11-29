@@ -19,4 +19,15 @@ export function migrateV53(this: OrchestrationDb, current: number): void {
       ON worker_dispatches(replaces_dispatch_id)
       WHERE replaces_dispatch_id IS NOT NULL AND state IN ('starting', 'start_unknown')`
   )
+  if (!this.hasColumn('worker_terminal_resources', 'user_retained_slot')) {
+    this.db.exec(
+      'ALTER TABLE worker_terminal_resources ADD COLUMN user_retained_slot INTEGER NOT NULL DEFAULT 0'
+    )
+    this.db.exec(
+      `UPDATE worker_terminal_resources
+       SET user_retained_slot = 1
+       WHERE release_state = 'retained'
+         AND retained_reason IN ('user_kept', 'user_requested')`
+    )
+  }
 }

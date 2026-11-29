@@ -15,7 +15,8 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
       .object({
         botId: z.string().min(1).max(256),
         botLabel: z.string().min(1).max(256).optional(),
-        limit: z.number().int().min(0).nullable().optional()
+        limit: z.number().int().min(0).nullable().optional(),
+        revision: z.number().int().min(0).optional()
       })
       .optional()
   })
@@ -76,7 +77,9 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
       // started it (a worker's own helper) or that it continues (a follow-up), so home places it.
       worktreeId: z.string().min(1).nullish(),
       creatorDispatchId: z.string().min(1).nullish(),
-      followUpOf: z.string().min(1).nullish()
+      followUpOf: z.string().min(1).nullish(),
+      /** True while the worker's kept-open terminal is still retained or releasing on the server. */
+      terminalRetained: z.boolean().optional()
     }),
     task: z.object({
       status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']),

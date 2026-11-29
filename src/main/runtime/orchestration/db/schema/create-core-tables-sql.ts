@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
       'not_requested', 'retained', 'requested', 'releasing', 'released', 'unknown'
     )),
   retained_reason          TEXT,
+  user_retained_slot       INTEGER NOT NULL DEFAULT 0,
   release_requested_at     TEXT,
   release_completed_at     TEXT,
   release_error            TEXT,

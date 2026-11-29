@@ -1,4 +1,7 @@
-import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
+import {
+  createLocalWorkerStartDispatch,
+  prepareLocalBotConcurrencyBeforeStart
+} from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -135,6 +138,7 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
+  await prepareLocalBotConcurrencyBeforeStart(args, params)
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,

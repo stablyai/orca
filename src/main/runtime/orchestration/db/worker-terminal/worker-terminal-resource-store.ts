@@ -218,6 +218,7 @@ export function transferWorkerTerminalResourceStatement(
              THEN release_state ELSE 'not_requested' END,
            retained_reason = CASE WHEN ${KEPT_OPEN_SQL}
              THEN retained_reason END,
+           user_retained_slot = CASE WHEN ${KEPT_OPEN_SQL} THEN 1 ELSE 0 END,
            release_requested_at = NULL, release_completed_at = NULL,
            release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,
            terminal_handle = ?, pane_key = ?, process_incarnation = ?,
@@ -249,6 +250,7 @@ export function retainReplacedWorkerTerminalResources(
       .prepare(
         `UPDATE worker_terminal_resources
           SET release_state = 'retained', retained_reason = 'identity_unproven',
+              user_retained_slot = 0,
               updated_at = datetime('now')
         WHERE pane_key = ? AND worktree_id = ? AND host_scope = ?
           AND process_incarnation IS NOT NULL AND process_incarnation != ?

@@ -118,6 +118,7 @@ export const WORKER_TERMINAL_RESOURCE_COLUMNS = [
   'ownership_state',
   'release_state',
   'retained_reason',
+  'user_retained_slot',
   'release_requested_at',
   'release_completed_at',
   'release_error',

@@ -40,7 +40,11 @@ import {
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { syncRemoteBotConcurrencyAllowances } from './remote-bot-concurrency-sync'
+import {
+  shrinkOtherPeerAllowancesBeforeStart,
+  syncRemoteBotConcurrencyAllowances
+} from './remote-bot-concurrency-sync'
+import { reconcileUnknownRemoteFollowUpHolds } from './remote-bot-follow-up-admission'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import {
@@ -181,6 +185,9 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     runId: run.id
   })
+  if (attribution.botConcurrency?.limit !== undefined) {
+    await reconcileUnknownRemoteFollowUpHolds(runtime, attribution.botConcurrency.botId)
+  }
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
@@ -201,6 +208,14 @@ export async function startRemoteOwnedWorker(
         }
   })
   const excludeEnv = { excludeEnvironmentId: server.environmentId }
+  if (nothingSent && attribution.botConcurrency?.limit !== undefined) {
+    try {
+      await shrinkOtherPeerAllowancesBeforeStart(runtime, attribution.botConcurrency.botId, excludeEnv)
+    } catch (shrinkError) {
+      releaseRemotePlacement(db, link.conversation_id, taskId, { createdByStart: !existingTask })
+      throw shrinkError
+    }
+  }
   void syncRemoteBotConcurrencyAllowances(runtime, attribution.botConcurrency?.botId, excludeEnv)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)

@@ -19,6 +19,12 @@ import {
   countOccupiedBotWorkerSlotsByBot,
   type BotWorkerConcurrencyPolicy
 } from './bot-worker-concurrency'
+import {
+  LOCAL_OCCUPYING_BY_BOT_SQL,
+  REMOTE_ACTIVE_COUNT_BY_BOT_SQL,
+  REMOTE_FOLLOW_UP_HOLD_COUNT_BY_BOT_SQL,
+  REMOTE_RESERVED_COUNT_BY_BOT_SQL
+} from './bot-worker-concurrency-sql'
 
 type Harness = {
   db: OrchestrationDb
@@ -733,66 +739,159 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
             : []
         )
 
-    const localPlan = explain(
-      `WITH occupying_ids(id) AS (
-         SELECT w.dispatch_id AS id
-         FROM worker_dispatches w
-         WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
-           AND NOT EXISTS (
-             SELECT 1 FROM worker_terminal_resources r
-             WHERE r.owner_dispatch_id = w.dispatch_id
-               AND r.release_state = 'released'
-           )
-         UNION
-         SELECT d.id
-         FROM dispatch_contexts d
-         WHERE d.status IN ('pending', 'dispatched')
-           AND NOT EXISTS (
-             SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
-           )
-         UNION
-         SELECT r.owner_dispatch_id AS id
-         FROM worker_terminal_resources r
-         WHERE r.release_state = 'retained'
-           AND r.ownership_state = 'owned'
-           AND r.retained_reason IN ('user_kept', 'user_requested')
-           AND NOT EXISTS (
-             SELECT 1 FROM worker_dispatches rw
-             WHERE rw.replaces_dispatch_id = r.owner_dispatch_id
-               AND rw.state IN ('starting', 'start_unknown')
-           )
-       )
-       SELECT d.id FROM occupying_ids occ JOIN dispatch_contexts d ON d.id = occ.id WHERE d.bot_id = ?`,
-      'bot-a'
-    )
-    const remotePlacementPlan = explain(
-      `SELECT COUNT(*) AS count
-       FROM remote_placements p
-       JOIN remote_run_links l ON l.conversation_id = p.conversation_id AND l.state = 'open'
-       WHERE p.bot_id = ? AND p.state = 'reserved'`,
-      'bot-a'
-    )
-    const remoteDispatchPlan = explain(
-      `SELECT COUNT(*) AS count
-       FROM remote_dispatches rd
-       JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
-       WHERE rd.bot_id = ?
-         AND rd.task_settled_here <> 2
-         AND (
-           (rd.worker_state IS NULL AND rd.status IN ('pending', 'dispatched'))
-           OR (rd.worker_state IS NOT NULL AND rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
-         )`,
-      'bot-a'
-    )
+    const localPlan = explain(LOCAL_OCCUPYING_BY_BOT_SQL, 'bot-a')
+    const remotePlacementPlan = explain(REMOTE_RESERVED_COUNT_BY_BOT_SQL, 'bot-a')
+    const remoteDispatchPlan = explain(REMOTE_ACTIVE_COUNT_BY_BOT_SQL, 'bot-a')
+    const remoteFollowUpHoldPlan = explain(REMOTE_FOLLOW_UP_HOLD_COUNT_BY_BOT_SQL, 'bot-a')
 
-    for (const planDetails of [localPlan, remotePlacementPlan, remoteDispatchPlan]) {
+    for (const planDetails of [
+      localPlan,
+      remotePlacementPlan,
+      remoteDispatchPlan,
+      remoteFollowUpHoldPlan
+    ]) {
       const unindexedTableScan = planDetails.filter(
-        (detail) => /\bSCAN (d|w|r|p|rd|l|rw)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
+        (detail) =>
+          /\bSCAN (d|w|r|p|rd|l|rw|h|od)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
       )
       expect(unindexedTableScan).toEqual([])
     }
     expect(localPlan.some((d) => d.includes('idx_worker_dispatches_replaces'))).toBe(true)
     expect(remotePlacementPlan.some((d) => d.includes('idx_remote_placements_bot_id'))).toBe(true)
     expect(remoteDispatchPlan.some((d) => d.includes('idx_remote_dispatches_bot_id'))).toBe(true)
+    expect(
+      remoteFollowUpHoldPlan.some((d) => d.includes('idx_remote_follow_up_holds_bot_reserved'))
+    ).toBe(true)
+  })
+
+  it('keeps a kept-open worker slot occupied across releasing states until confirmed release', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-releasing-slot')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-release', botLabel: 'Release', limit: 1 }
+
+    const first = startWorker(db, { runId: run.id, spec: 'keep-open worker', botConcurrency: policy })
+    attachAndSettleWorker(db, first.dispatch.id, first.task.id, {
+      handle: 'term_rel_1',
+      paneKey: 'pane_rel_1',
+      processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111101',
+      releaseState: 'retained'
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(1)
+
+    // Requesting release moves release_state to 'requested' while preserving user_retained_slot = 1.
+    const resource = db.getWorkerTerminalResourceByOwner(first.dispatch.id)!
+    const releaseRequest = db.requestWorkerTerminalRelease(first.dispatch.id)
+    expect(releaseRequest.disposition).toBe('requested')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(1)
+    expect(() =>
+      startWorker(db, { runId: run.id, spec: 'blocked while releasing', botConcurrency: policy })
+    ).toThrow(OrchestrationError)
+
+    // Transitioning to 'releasing' and 'unknown' keeps occupying the slot until confirmed released.
+    db.db
+      .prepare(`UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?`)
+      .run(resource.id)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(1)
+
+    db.db
+      .prepare(`UPDATE worker_terminal_resources SET release_state = 'unknown' WHERE id = ?`)
+      .run(resource.id)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(1)
+
+    // Completing release clears user_retained_slot and frees the slot.
+    db.settleWorkerTerminalRelease(resource.id, first.dispatch.id)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(0)
+    expect(
+      startWorker(db, { runId: run.id, spec: 'allowed after release', botConcurrency: policy }).dispatch
+        .id
+    ).toBeTruthy()
+  })
+
+  it('does not hide Bot A retained slot when Bot B starts a replacement on Bot A terminal', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-cross-bot-reuse')
+    const policyA: BotWorkerConcurrencyPolicy = { botId: 'bot-a', botLabel: 'Bot A', limit: 1 }
+    const policyB: BotWorkerConcurrencyPolicy = {
+      botId: 'bot-b',
+      botLabel: 'Bot B',
+      limit: 2,
+      reuseTerminal: {
+        terminalHandle: 'term_shared_1',
+        paneKey: 'pane_shared_1',
+        processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111102',
+        hostScope: TEST_HOST_SCOPE
+      }
+    }
+
+    const firstA = startWorker(db, { runId: run.id, spec: 'A keep-open', botConcurrency: policyA })
+    attachAndSettleWorker(db, firstA.dispatch.id, firstA.task.id, {
+      handle: 'term_shared_1',
+      paneKey: 'pane_shared_1',
+      processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111102',
+      releaseState: 'retained'
+    })
+
+    // Bot B starts a replacement targeting Bot A's retained terminal while still in 'starting'.
+    startWorker(db, { runId: run.id, spec: 'B replacing A terminal', botConcurrency: policyB })
+
+    // Bot A's retained terminal is still owned by Bot A and must still count against Bot A's limit.
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-a' })).toBe(1)
+    expect(() =>
+      startWorker(db, { runId: run.id, spec: 'A second worker', botConcurrency: policyA })
+    ).toThrow(OrchestrationError)
+  })
+
+  it('counts a kept-open remote worker until the peer clears terminalRetained', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-remote-keep-open')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-remote-keep', limit: 1 }
+    const link = openRemoteRunLink(
+      db,
+      run.id,
+      { environmentId: 'env-keep', name: 'Keep Server', peerFingerprint: 'fp-keep' },
+      () => {}
+    )
+    reserveRemotePlacement(db, {
+      link,
+      taskId: 'task_keep_1',
+      requestKey: 'req_keep_1',
+      creator: { kind: 'session', orcaSessionId: DEFAULT_CHAT_SESSION },
+      create: { spec: 'remote keep-open worker' },
+      botConcurrency: policy
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: 'task_keep_1',
+      requestKey: 'req_keep_1',
+      dispatchId: 'ctx_keep_1',
+      agent: 'codex'
+    })
+
+    // Worker succeeded on the paired server, but its terminal is still retained (--keep-open).
+    recordRemoteDispatchState(db, 'ctx_keep_1', {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: 'codex',
+      terminal_retained: 1
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-remote-keep' })).toBe(1)
+    expect(() =>
+      startWorker(db, {
+        runId: run.id,
+        spec: 'blocked by remote keep-open',
+        botConcurrency: policy
+      })
+    ).toThrow(OrchestrationError)
+
+    // Once the peer confirms terminal release, terminal_retained clears and the slot frees.
+    recordRemoteDispatchState(db, 'ctx_keep_1', {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: 'codex',
+      terminal_retained: 0
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-remote-keep' })).toBe(0)
   })
 })

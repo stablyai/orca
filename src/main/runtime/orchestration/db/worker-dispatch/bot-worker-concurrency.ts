@@ -8,15 +8,14 @@ import {
   REMOTE_ACTIVE_COUNT_BY_BOT_SQL,
   REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL,
   REMOTE_ACTIVE_LEGACY_SQL,
+  REMOTE_FOLLOW_UP_HOLD_ALL_TAGGED_SQL,
+  REMOTE_FOLLOW_UP_HOLD_COUNT_BY_BOT_SQL,
+  REMOTE_FOLLOW_UP_HOLD_COUNT_OUTSIDE_ENV_SQL,
   REMOTE_RESERVED_ALL_TAGGED_SQL,
   REMOTE_RESERVED_COUNT_BY_BOT_SQL,
   REMOTE_RESERVED_COUNT_OUTSIDE_ENV_SQL,
   REMOTE_RESERVED_LEGACY_SQL
 } from './bot-worker-concurrency-sql'
-import {
-  countRemoteFollowUpSlotHolds,
-  forEachRemoteFollowUpSlotHold
-} from './bot-worker-follow-up-holds'
 import {
   resolveReuseExcludedDispatchId,
   type BotWorkerReuseTerminal
@@ -46,6 +45,12 @@ export type BotWorkerConcurrencyPolicy = {
   botId: string
   botLabel?: string
   limit?: number
+  /** When set, re-reads the live peer_runs limit inside the reservation write transaction. */
+  peerLimitLookup?: {
+    peerFingerprint: string
+    peerBotId: string
+    peerRunId?: string
+  }
   resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
   /** Optional reused retained terminal authority; excluded if verified transferable in-tx. */
   reuseTerminal?: BotWorkerReuseTerminal
@@ -181,14 +186,17 @@ export function countOccupiedBotWorkerSlotsByBot(
       add(row.bot_id)
     }
   }
-  for (const sql of [REMOTE_RESERVED_ALL_TAGGED_SQL, REMOTE_ACTIVE_ALL_TAGGED_SQL]) {
+  for (const sql of [
+    REMOTE_RESERVED_ALL_TAGGED_SQL,
+    REMOTE_ACTIVE_ALL_TAGGED_SQL,
+    REMOTE_FOLLOW_UP_HOLD_ALL_TAGGED_SQL
+  ]) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches { bot_id }.
     const rows = db.db.prepare(sql).all() as { bot_id: string }[]
     for (const row of rows) {
       add(row.bot_id)
     }
   }
-  forEachRemoteFollowUpSlotHold(db, add)
   if (args.resolveLegacyBotId) {
     forEachLegacyOccupyingBot(db, args.excludeDispatchId, args.resolveLegacyBotId, add)
   }
@@ -222,18 +230,19 @@ export function countOccupiedBotWorkerSlots(
   const remoteQueries = args.excludeEnvironmentId
     ? ([
         [REMOTE_RESERVED_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]],
-        [REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]]
+        [REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]],
+        [REMOTE_FOLLOW_UP_HOLD_COUNT_OUTSIDE_ENV_SQL, [args.botId, args.excludeEnvironmentId]]
       ] as const)
     : ([
         [REMOTE_RESERVED_COUNT_BY_BOT_SQL, [args.botId]],
-        [REMOTE_ACTIVE_COUNT_BY_BOT_SQL, [args.botId]]
+        [REMOTE_ACTIVE_COUNT_BY_BOT_SQL, [args.botId]],
+        [REMOTE_FOLLOW_UP_HOLD_COUNT_BY_BOT_SQL, [args.botId]]
       ] as const)
   for (const [sql, params] of remoteQueries) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) always returns one { count } row.
     const row = db.db.prepare(sql).get(...params) as { count: number }
     count += row.count
   }
-  count += countRemoteFollowUpSlotHolds(db, args.botId, args.excludeEnvironmentId)
   if (args.resolveLegacyBotId) {
     forEachLegacyOccupyingBot(
       db,
@@ -251,6 +260,35 @@ export function countOccupiedBotWorkerSlots(
   return count
 }
 
+function resolveEffectivePolicyLimit(
+  db: OrchestrationDb,
+  policy: BotWorkerConcurrencyPolicy
+): number | undefined {
+  if (!policy.peerLimitLookup) {
+    return policy.limit
+  }
+  const { peerFingerprint, peerBotId, peerRunId } = policy.peerLimitLookup
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT bot_worker_limit returns a single nullable number column.
+  const openRow = db.db
+    .prepare(
+      `SELECT bot_worker_limit FROM peer_runs
+       WHERE peer_fingerprint = ? AND bot_id = ? AND state = 'open'
+       ORDER BY bot_worker_limit_revision DESC, rowid DESC
+       LIMIT 1`
+    )
+    .get(peerFingerprint, peerBotId) as { bot_worker_limit: number | null } | undefined
+  if (openRow !== undefined) {
+    return openRow.bot_worker_limit ?? undefined
+  }
+  if (peerRunId) {
+    const byRun = db.getPeerRun(peerRunId)
+    if (byRun) {
+      return byRun.bot_worker_limit ?? undefined
+    }
+  }
+  return policy.limit
+}
+
 /**
  * Throws a structured `bot_worker_limit_reached` error if reserving another worker would exceed
  * the Bot's configured `limit`. Must be called inside the reservation write transaction so
@@ -261,7 +299,11 @@ export function assertBotWorkerConcurrencyLimit(
   policy: BotWorkerConcurrencyPolicy | undefined,
   options?: { excludeDispatchId?: string }
 ): void {
-  if (!policy || policy.limit === undefined) {
+  if (!policy) {
+    return
+  }
+  const limit = resolveEffectivePolicyLimit(db, policy)
+  if (limit === undefined) {
     return
   }
   const occupiedSlots = countOccupiedBotWorkerSlots(db, {
@@ -269,17 +311,17 @@ export function assertBotWorkerConcurrencyLimit(
     excludeDispatchId: resolveExcludedDispatchId(db, policy, options?.excludeDispatchId),
     resolveLegacyBotId: policy.resolveLegacyBotId
   })
-  if (occupiedSlots < policy.limit) {
+  if (occupiedSlots < limit) {
     return
   }
   const label = policy.botLabel ? `"${policy.botLabel}"` : policy.botId
   throw new OrchestrationError(
     BOT_WORKER_LIMIT_REACHED_CODE,
-    `Bot ${label} has reached its concurrent worker limit (${occupiedSlots}/${policy.limit} slots occupied). Wait for a worker to finish or release a kept-open worker before starting another. No effects were applied.`,
+    `Bot ${label} has reached its concurrent worker limit (${occupiedSlots}/${limit} slots occupied). Wait for a worker to finish or release a kept-open worker before starting another. No effects were applied.`,
     {
       effectsApplied: false,
       botId: policy.botId,
-      limit: policy.limit,
+      limit,
       occupiedSlots,
       nextSteps: [
         'Wait for an active worker to finish and release, or release a kept-open worker with `orca orchestration worker-release --dispatch <dispatch-id>` before starting another.'
