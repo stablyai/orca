@@ -1,5 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
+import { readGiteaRepoTasks } from '../providers/gitea/mobile-gitea-task-source'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
@@ -196,6 +197,15 @@ export async function readTaskListRows(
     )
     return githubPageSnapshot(page, repos.length)
   }
+  if (provider === 'gitea') {
+    const view = { view: input.giteaView, filter: input.giteaFilter }
+    return readEachRepo(
+      repos,
+      live,
+      translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, view) })
+    )
+  }
   if (input.gitlabView === 'todos') {
     const repo = repos[0]!
     const reply = await gitlabTodoListRead.request(client, {
@@ -210,11 +220,11 @@ export async function readTaskListRows(
         .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
     }
   }
-  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
-    if (!live()) {
-      return { items: [] }
-    }
-    try {
+  return readEachRepo(
+    repos,
+    live,
+    translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks'),
+    async (repo) => {
       const reply = await gitlabWorkItemSearchRead.request(client, {
         repo: `id:${repo.id}`,
         state: input.gitlabFilter ?? 'opened',

@@ -6737,7 +6737,12 @@
       "team": "Équipe",
       "updated": "Mis à jour",
       "newest": "Plus récents",
-      "pullRequests": "Pull requests"
+      "pullRequests": "Pull requests",
+      "giteaOpenDescription": "Issues et pull requests ouvertes",
+      "giteaAssignedDescription": "Issues et pull requests ouvertes qui vous sont assignées",
+      "giteaCreatedDescription": "Issues et pull requests ouvertes créées par vous",
+      "giteaClosedDescription": "Issues et pull requests fermées",
+      "giteaDescription": "Issues et pull requests"
     },
     "pickerProjection": {
       "allRepos": "Tous les dépôts",
@@ -6815,7 +6820,8 @@
       "noMergedPullRequests": "Aucune pull request fusionnée",
       "noOpenIssues": "Aucune issue ouverte",
       "noOpenPullRequests": "Aucune pull request ouverte",
-      "nothingForYou": "Rien ne vous est assigné"
+      "nothingForYou": "Rien ne vous est assigné",
+      "noGiteaTasks": "Aucune tâche Gitea"
     },
     "tasksCreateDrawers": {
       "tasksComputerKeyHint": "Votre clé est stockée sur l’ordinateur qu’Orca utilise pour les tâches.",

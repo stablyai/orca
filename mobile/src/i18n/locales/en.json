@@ -6557,7 +6557,12 @@
       "issues": "Issues",
       "repository": "Repository",
       "newest": "Newest",
-      "pullRequests": "Pull requests"
+      "pullRequests": "Pull requests",
+      "giteaOpenDescription": "Open issues and pull requests",
+      "giteaAssignedDescription": "Open issues and pull requests assigned to you",
+      "giteaCreatedDescription": "Open issues and pull requests you created",
+      "giteaClosedDescription": "Closed issues and pull requests",
+      "giteaDescription": "Issues and pull requests"
     },
     "projectDetailDrawer": {
       "repositoryNotInOrca": "Repository not in Orca",
