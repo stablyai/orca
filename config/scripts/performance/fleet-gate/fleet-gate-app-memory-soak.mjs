@@ -415,6 +415,8 @@ export async function appMemorySoakOnce({
       await sleep(Math.max(0, tickStart + TURN_EVERY_MS - Date.now()))
     }
     Object.assign(result, counts, sendRefusals.size ? { sendRefusals: [...sendRefusals] } : {})
+    // Judged once the last follow-ups have landed, so a reply still arriving doesn't read as a missed chat.
+    const settled = await waitIdle(SOAK_HIGH)
     // Accepted sends prove nothing on their own: count the follow-ups the agents actually received.
     const inputs = stub.launchLog.replace(/\.jsonl$/, '-inputs.jsonl')
     const receipts = followUpReceipts(
@@ -424,7 +426,7 @@ export async function appMemorySoakOnce({
     result.incomplete.push(
       ...soakCoverageGaps({ ...counts, shownChats, receipts, chats: sessions.length })
     )
-    if (!(await waitIdle(SOAK_HIGH))) {
+    if (!settled) {
       return result
     }
     result.end = await checkpoint('end')
