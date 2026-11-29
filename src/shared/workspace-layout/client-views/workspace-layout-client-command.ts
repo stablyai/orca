@@ -135,7 +135,8 @@ export function clientLayoutCommand(
     }
     case 'moveTabToWorkspace':
       return placement(model.workspaces[command.toWorkspace], command, visible)
-    case 'moveTab': {
+    case 'moveTab':
+    case 'moveTabs': {
       const resolved = placement(
         model.workspaces[command.workspace],
         { groupId: command.toGroupId },

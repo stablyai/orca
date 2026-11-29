@@ -84,6 +84,12 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     toGroupId: 'group-missing',
     index: 0
   },
+  moveTabs: {
+    type: 'moveTabs',
+    workspace: WS,
+    toGroupId: 'group-missing',
+    moves: [{ tabId: TAB_ID, index: 0 }]
+  },
   splitGroup: {
     type: 'splitGroup',
     workspace: WS,

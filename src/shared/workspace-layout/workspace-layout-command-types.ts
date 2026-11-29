@@ -92,6 +92,8 @@ export type LayoutCommand =
       /** Pins or unpins the tab where `index` puts it, in the same step. */
       isPinned?: boolean
     })
+  /** One reorder of a group's tabs: `moveTab` steps applied in order as one write and one frame. */
+  | (On & { type: 'moveTabs'; toGroupId: string; moves: TabMoveStep[] })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
   /** An empty group beside `split`'s target, held in memory until its first tab; never saved. */
   | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
@@ -276,6 +278,9 @@ export type TabTitle =
       expected?: { entityId: string; executionHostId: string; customTitle: string }
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
+
+/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
+export type TabMoveStep = { tabId: string; index: number; afterTabId?: string | null }
 
 /** One tab's agent-generated title in a `renameTabs` batch. */
 export type GeneratedTabTitle = {

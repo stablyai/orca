@@ -32,23 +32,33 @@ export function sendTabOrderToLayoutOwner(
       local()
     }
   }
+  const handlers = { apply: onApply, asToday: onAsToday }
+  const steps = moves.map(({ tabId, index }) => ({
+    tabId,
+    index,
+    // Each step leaves `to`'s prefix through `index` in place.
+    afterTabId: tabOrderAnchor(change.to, index)
+  }))
+  // One reorder, one command: main applies its steps in one write and draws them in one frame.
+  // A paired server's main takes the steps one by one, as it always has.
+  if (
+    steps.length > 1 &&
+    sendLayoutApply(
+      state,
+      change.worktreeId,
+      { type: 'moveTabs', toGroupId: groupId, moves: steps },
+      handlers
+    )
+  ) {
+    return true
+  }
   let sentAny = false
-  for (const { tabId, index } of moves) {
+  for (const step of steps) {
     const sent = sendLayoutApply(
       state,
       change.worktreeId,
-      {
-        type: 'moveTab',
-        tabId,
-        toGroupId: groupId,
-        index,
-        // Each step leaves `to`'s prefix through `index` in place.
-        afterTabId: tabOrderAnchor(change.to, index)
-      },
-      {
-        apply: onApply,
-        asToday: onAsToday
-      }
+      { type: 'moveTab', toGroupId: groupId, ...step },
+      handlers
     )
     if (!sent) {
       return sentAny

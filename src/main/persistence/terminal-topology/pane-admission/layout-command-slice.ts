@@ -38,6 +38,13 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
       return { workspace, tabIds: command.tabIds, leafIds: [] }
     case 'moveTab':
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.toGroupId] }
+    case 'moveTabs':
+      return {
+        workspace,
+        tabIds: command.moves.map((move) => move.tabId),
+        leafIds: [],
+        groupIds: [command.toGroupId]
+      }
     case 'splitGroup':
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.besideGroupId] }
     case 'setGroupRatios':

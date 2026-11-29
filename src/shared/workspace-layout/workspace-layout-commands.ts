@@ -22,6 +22,7 @@ import {
 } from './commands/workspace-layout-content-commands'
 import {
   moveTab,
+  moveTabs,
   openInNewGroup,
   setGroupRatios,
   splitGroup
@@ -129,6 +130,8 @@ function applyCommand(
       return closeTabs(model, command, context)
     case 'moveTab':
       return moveTab(model, command, context)
+    case 'moveTabs':
+      return moveTabs(model, command, context)
     case 'splitGroup':
       return splitGroup(model, command, context)
     case 'createEmptyGroup':

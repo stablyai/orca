@@ -97,6 +97,27 @@ export function moveTab(
   )
 }
 
+/** Each step as its own `moveTab`, in order; any refusal refuses the whole reorder. */
+export function moveTabs(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'moveTabs'>,
+  context: LayoutContext
+): Applied {
+  let next = model
+  for (const step of command.moves) {
+    const moved = moveTab(
+      next,
+      { type: 'moveTab', workspace: command.workspace, toGroupId: command.toGroupId, ...step },
+      context
+    )
+    if (!moved.ok) {
+      return moved
+    }
+    next = moved.model
+  }
+  return applied(next)
+}
+
 /** Apply the moved pin at the requested slot without re-sorting pinned tabs. */
 function withMovedPin(workspace: WorkspaceLayout, command: CommandOf<'moveTab'>): WorkspaceLayout {
   const { isPinned } = command
