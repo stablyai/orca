@@ -22,6 +22,7 @@ import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/l
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { CmdMultilineStartupPromptError } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -51,7 +52,15 @@ export function launchAgentInNewTabWithOutcome(
   const notify = () => notifyAgentLaunchFailure(args.agent)
   try {
     return openAgentInNewTab(args, notifyFailure, notify)
-  } catch {
+  } catch (error) {
+    if (error instanceof CmdMultilineStartupPromptError) {
+      return refuseAgentTabLaunch(
+        args,
+        error.message,
+        () => notifyAgentLaunchFailure(args.agent, error.message),
+        notifyFailure
+      )
+    }
     return refuseAgentTabLaunch(args, agentLaunchCheckSettingsMessage(), notify, notifyFailure)
   }
 }

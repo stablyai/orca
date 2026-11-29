@@ -167,14 +167,16 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
         onHandOff: () => onCreated?.(),
         isCancelled: isSubmissionCancelled,
-        reopenComposer: () =>
-          useAppStore.getState().openModal('new-workspace-composer', {
-            prefilledName: name,
-            initialRepoId: repoId,
-            linkedWorkItem,
-            taskSourceContext,
-            telemetrySource
-          })
+        reopenComposer:
+          options?.reopenComposer ??
+          (() =>
+            useAppStore.getState().openModal('new-workspace-composer', {
+              prefilledName: name,
+              initialRepoId: repoId,
+              linkedWorkItem,
+              taskSourceContext,
+              telemetrySource
+            }))
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(

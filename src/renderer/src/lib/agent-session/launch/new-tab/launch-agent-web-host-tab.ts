@@ -2,6 +2,7 @@ import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import { readHostAgentStartupSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { CmdMultilineStartupPromptError } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { sourceControlActionAgentArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { readLaunchPermissionChoice } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { resolveHostAgentStartupShell } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -226,13 +227,14 @@ export async function launchAgentInWebHostTab(args: {
     }
   } catch (error) {
     const cancelled = error instanceof Error && error.name === 'AbortError'
+    const message = error instanceof CmdMultilineStartupPromptError ? error.message : failureMessage
     if (!cancelled) {
-      toast.error(failureMessage)
+      toast.error(message)
     }
     return {
       delivered: false,
       failureNotified: true,
-      outcome: { status: 'failed', message: cancelled ? '' : failureMessage }
+      outcome: { status: 'failed', message: cancelled ? '' : message }
     }
   }
 

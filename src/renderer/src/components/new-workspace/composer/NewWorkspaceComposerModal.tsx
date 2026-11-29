@@ -232,38 +232,41 @@ function QuickTabBody({
     if (createDisabled) {
       return
     }
+    const snapshot: ComposerModalData = {
+      ...modalData,
+      prefilledName: cardProps.name,
+      initialRepoId: cardProps.repoId,
+      initialBaseBranch: cardProps.baseBranch,
+      initialWorkspaceTarget:
+        cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
+          ? {
+              projectId: cardProps.selectedProjectId,
+              hostId: cardProps.selectedRepoExecutionHostId,
+              projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+            }
+          : modalData.initialWorkspaceTarget,
+      linkedWorkItem: cardProps.linkedWorkItem,
+      recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
+    }
+    const reopenComposer = (): void => {
+      const store = useAppStore.getState()
+      if (!isSubmissionCancelled() && store.activeModal === 'none') {
+        store.openModal('new-workspace-composer', snapshot)
+      }
+    }
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
       launchChoice: launchSelection.choice,
+      reopenComposer,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
         }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
-            onClick: () => {
-              if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', snapshot)
-              }
-            }
+            onClick: reopenComposer
           }
         })
       },
