@@ -8,6 +8,7 @@ import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sect
 import type { Row } from '../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { AttachedWorktreeCards } from './AttachedWorktreeCards'
 import { isWorktreeItemRow } from './worktree-list/listing/renderable-rows'
 import { LineageGuidesFixturePreview } from './worktree-list/rows/lineage-guides-fixture-preview'
@@ -120,3 +121,45 @@ export const legacyRootCollapsed = lineageFixture(false, root)
 export const newExpanded = lineageFixture(true)
 export const newIntermediateCollapsed = lineageFixture(true, intermediate)
 export const newRootCollapsed = lineageFixture(true, root)
+
+const highlightSeeds: WorkspaceSeed[] = [
+  {
+    id: 'wt-login',
+    name: 'fix-login-redirect',
+    agents: [
+      {
+        agentType: 'claude',
+        state: 'working',
+        minutesAgo: 2,
+        toolName: 'Edit',
+        toolInput: 'session.ts'
+      }
+    ]
+  },
+  { id: 'wt-docs', name: 'docs-typo-sweep', agents: [] }
+]
+const highlightRoots = highlightSeeds.map((seed) => makeWorktree(seed, now))
+
+function highlightFixture(agentDashboardDrawerOpen: boolean) {
+  return defineFixture({
+    width: 320,
+    setup: () => {
+      seedWorkspaces(highlightSeeds, now)
+      useAppStore.setState({
+        activeView: 'terminal',
+        activeWorkspaceKey: worktreeWorkspaceKey('wt-login'),
+        activeWorktreeId: 'wt-login',
+        repos: [FIXTURE_REPO],
+        agentDashboardDrawerOpen
+      })
+    },
+    render: () => (
+      <div className="flex flex-col gap-0.5 bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
+        <AttachedWorktreeCards roots={highlightRoots} lineageChildrenByParentIdentity={new Map()} />
+      </div>
+    )
+  })
+}
+
+export const currentWorkspace = highlightFixture(false)
+export const dashboardOpen = highlightFixture(true)
