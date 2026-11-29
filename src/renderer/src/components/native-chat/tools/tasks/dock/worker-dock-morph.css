@@ -17,7 +17,8 @@
   transition: border-color var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);
 }
 
-[data-worker-dock-pill] {
+/* Opening only: folding, the fold's end width is measured at once and must see the folded insets. */
+[data-worker-dock-morph='open'] [data-worker-dock-pill] {
   transition:
     padding var(--worker-dock-morph-ms) var(--worker-dock-morph-ease),
     gap var(--worker-dock-morph-ms) var(--worker-dock-morph-ease);

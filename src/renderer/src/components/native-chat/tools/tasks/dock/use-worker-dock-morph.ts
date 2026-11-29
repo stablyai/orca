@@ -126,9 +126,9 @@ export function useWorkerDockMorph({
 }
 
 /** Stops the width transitioning while it is set by hand. Only width: a dropped card's translate
- *  (the card budget), changed in the same commit, still slides. */
+ *  (the card budget) and the shadow, changed in the same commit, still ease. */
 function holdWidth(element: HTMLElement): void {
-  element.style.setProperty('transition-property', 'translate')
+  element.style.setProperty('transition-property', 'translate, box-shadow')
 }
 
 /** Sets the card's width at once, as the start of the transition that follows. */
