@@ -2429,13 +2429,9 @@
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
       "offManyBody": "봇을 켜려면 각 컴퓨터에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "waits": {
-        "questions_one": "질문",
         "questions_other": "질문 {{count}}개",
-        "access_one": "접근 요청",
         "access_other": "접근 요청 {{count}}개",
-        "workers_one": "워커",
         "workers_other": "워커 {{count}}개",
-        "items_one": "항목",
         "items_other": "항목 {{count}}개"
       },
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
@@ -7570,7 +7566,6 @@
       "whereItRuns": "{{need}} · 실행 중인 곳에서 여세요",
       "actionFor": "{{action}}: {{title}}",
       "open": "열기",
-      "chat": "{{name}} 채팅",
       "access": "{{person}}님이 접근 권한을 요청함",
       "fixConnector": "{{name}} 열기",
       "pairedAsk": "{{from}}이(가) {{name}}에게 메시지를 보내려고 합니다",

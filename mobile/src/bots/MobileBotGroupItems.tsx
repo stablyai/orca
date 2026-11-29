@@ -20,10 +20,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
@@ -69,6 +71,7 @@ export function MobileBotGroupItems({
   onOpenRoom: (threadId: string | undefined) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
@@ -185,7 +188,7 @@ export function MobileBotGroupItems({
           disabled={failed}
           owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
           onPress={() => walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))}
-          onLongPress={() => setSheet({ kind: 'row', item })}
+          onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
         />
       )
     }
@@ -270,6 +273,15 @@ export function MobileBotGroupItems({
     <View style={styles.root}>
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
+        titleLeading={
+          members.length > 0 ? (
+            <MobileBotFaceStack
+              faces={members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) }))}
+              slot={TITLE_FACES}
+              ringColor={colors.sheetSurface}
+            />
+          ) : undefined
+        }
         {...(summary ? { subtitle: summary } : {})}
         trailingButtons={
           <NavBarButton
@@ -366,6 +378,9 @@ export function MobileBotGroupItems({
     </>
   )
 }
+// The room's NavBar faces.
+const TITLE_FACES = 24
+
 const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }

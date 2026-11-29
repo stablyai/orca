@@ -6715,7 +6715,6 @@
       "whereItRuns": "{{need}} · 請在其執行的位置開啟",
       "actionFor": "{{action}}：{{title}}",
       "open": "開啟",
-      "chat": "你與 {{name}} 的對話",
       "access": "{{person}} 申請了存取權限",
       "fixConnector": "開啟 {{name}}",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",

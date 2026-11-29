@@ -2503,13 +2503,9 @@
       "offManyTitle": "你各台电脑上的 Bots 都已关闭",
       "offManyBody": "要开启 bots，请在每台电脑上打开 Orca，然后前往“设置 › Bots › 启用 bots”",
       "waits": {
-        "questions_one": "问题",
         "questions_other": "{{count}} 个问题",
-        "access_one": "访问请求",
         "access_other": "{{count}} 个访问请求",
-        "workers_one": "工作者",
         "workers_other": "{{count}} 个工作者",
-        "items_one": "事项",
         "items_other": "{{count}} 个事项"
       },
       "pairComputer": "配对一台电脑，即可在这里查看它的 bots",
@@ -7092,7 +7088,6 @@
       "whereItRuns": "{{need}} · 请在它运行的位置打开",
       "actionFor": "{{action}}：{{title}}",
       "open": "打开",
-      "chat": "你与 {{name}} 的聊天",
       "access": "{{person}} 请求访问权限",
       "fixConnector": "打开 {{name}}",
       "pairedAsk": "{{from}} 想要给 {{name}} 发消息",

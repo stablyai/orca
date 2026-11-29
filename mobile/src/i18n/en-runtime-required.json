@@ -411,6 +411,8 @@
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working"
       },
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "membersHere_one": "{{names}} is here.",
@@ -1138,13 +1140,13 @@
   "home": {
     "bots": {
       "waits": {
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items",
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
     }

@@ -2507,13 +2507,13 @@
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
       "offManyBody": "Botları açmak için her bilgisayarda Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "waits": {
-        "questions_one": "soru",
+        "questions_one": "{{count}} soru",
         "questions_other": "{{count}} soru",
-        "access_one": "erişim isteği",
+        "access_one": "{{count}} erişim isteği",
         "access_other": "{{count}} erişim isteği",
-        "workers_one": "alt ajan",
+        "workers_one": "{{count}} alt ajan",
         "workers_other": "{{count}} alt ajan",
-        "items_one": "öğe",
+        "items_one": "{{count}} öğe",
         "items_other": "{{count}} öğe"
       },
       "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
@@ -7606,7 +7606,6 @@
       }
     },
     "needs": {
-      "chat": "{{name}} ile sohbetiniz",
       "access": "{{person}} erişim istedi",
       "permission": "İzin gerekiyor",
       "waiting": "Sizi bekliyor",
