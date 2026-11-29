@@ -1,17 +1,21 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
 /** How far past the seam a press starts the resize; the visible handle overlays the first 4 px. */
-export const RIGHT_SIDEBAR_SEAM_BAND_PX = 8
+const RIGHT_SIDEBAR_SEAM_BAND_PX = 8
 
 /** Starts at the seam, not past the handle: a sticky header or a fractional zoom can sit over it. */
-export function isInRightSidebarSeamBand(clientX: number, seamLeft: number): boolean {
+function isInRightSidebarSeamBand(clientX: number, seamLeft: number): boolean {
   const offset = clientX - seamLeft
   return offset >= 0 && offset < RIGHT_SIDEBAR_SEAM_BAND_PX
 }
 
 type SeamBandProps = Pick<
   React.HTMLAttributes<HTMLElement>,
-  'onPointerDownCapture' | 'onMouseDownCapture' | 'onPointerMoveCapture' | 'onPointerLeave'
+  | 'onPointerDownCapture'
+  | 'onPointerCancelCapture'
+  | 'onMouseDownCapture'
+  | 'onPointerMoveCapture'
+  | 'onPointerLeave'
 >
 
 /** Extends the resize grab into the panel's edge without an overlay, so wheel and touch scrolling
@@ -63,6 +67,9 @@ export function useRightSidebarSeamBand({
         // Row drag sensors and menus never see a press that becomes a resize.
         event.stopPropagation()
       }
+    },
+    onPointerCancelCapture: () => {
+      pressRef.current = false
     },
     onMouseDownCapture: (event) => {
       if (!pressRef.current) {
