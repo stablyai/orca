@@ -11,6 +11,8 @@ import { ListRow } from '../components/list/ListGroup'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { canUpdateOrcaFromPhone } from '../host-descriptors/host-orca-update-support'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
@@ -51,8 +53,24 @@ export function useHostUpdateNoticeTarget(
     // Edit computer opens the sheet only when the computer takes the update from a phone.
     router.push(`/h/${encodeURIComponent(hostId)}/edit?update=orca`)
   }, [router, hostId])
+  const openServers = useCallback(() => {
+    router.push(`/h/${encodeURIComponent(hostId)}/edit`)
+  }, [router, hostId])
   if (onServer) {
-    return { name: server.name ?? computerName, action: null }
+    // Edit computer lists a server it can update: one the computer deployed over SSH, or one that
+    // updates itself through the computer.
+    const desktopCapabilities = computerGates?.hostCapabilities ?? []
+    const updatesServers = server.managedOverSsh
+      ? desktopCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
+      : desktopCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY) &&
+        gates !== null &&
+        canUpdateOrcaFromPhone(gates.hostCapabilities, gates.hostUpdateSupport)
+    return {
+      name: server.name ?? computerName,
+      action: updatesServers
+        ? { label: t('host.updateNotice.howToUpdate', 'How to update'), onPress: openServers }
+        : null
+    }
   }
   return {
     name: computerName,
