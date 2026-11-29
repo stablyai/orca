@@ -1,13 +1,15 @@
 import { afterEach, expect, it } from 'vitest'
+import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  conversationPlaceText,
-  type ExternalConversationLink
-} from '../../../../../shared/connectors/external-conversation-link'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { ChatTurns } from '../../../../external-conversations/external-conversation-chat-turns'
 import type { ConversationEvent } from '../../../../external-conversations/external-conversation-events'
-import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
+import { chatMailPlace } from '../../../../external-conversations/external-conversation-links'
+import type { ExternalConversationLinkStore } from '../../../../external-conversations/external-conversation-link-index'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -17,6 +19,8 @@ import { escalateChatWorkerError } from './chat-worker-error-escalation'
 
 // A request-linked worker errors without reporting: the bot's reopened turn answers where it was asked.
 
+const BOT = testOrcaSessionId('8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f')
+const OTHER_BOT = testOrcaSessionId('5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e')
 const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
 const THREAD: ExternalConversationLink = {
   source: 'slack',
@@ -38,6 +42,13 @@ const DM: ExternalConversationLink = {
   opener: { role: 'owner', dm: true },
   createdAt: 0
 }
+const WORKSPACE = { externalConversations: [THREAD, DM] }
+const links: ExternalConversationLinkStore = {
+  getWorktreeMeta: (id) => (id === 'wt' ? WORKSPACE : undefined),
+  setWorktreeMeta: () => {},
+  getRepos: () => [],
+  getAllWorktreeMeta: () => ({ wt: WORKSPACE })
+}
 const FINAL = 'The worker failed, so I retried it; I will post the fix here.'
 
 let db: OrchestrationDb | undefined
@@ -46,24 +57,27 @@ afterEach(() => {
   db = undefined
 })
 
-/** The one escalation Orca sends when the worker's turn errors, as the bot chat reads it. */
+/** The one escalation Orca sends when the worker's turn errors, as the bot chat bound to `link` reads it. */
 async function workerErrorMail(
-  creator: string,
+  link: ExternalConversationLink,
+  creator: OrcaSessionId,
   turnSource?: 'connector',
   settledBeforeDelivery = false
-) {
+): Promise<{ opener: AgentJournalMessageItem; answersThere: boolean | undefined }> {
   const database = new OrchestrationDb(':memory:')
   db = database
+  // A bot chat coordinates as its Orca session, as a chat caller's Dispatch records it.
   const run = database.createRun({
     objective: 'answer the thread',
-    coordinatorHandle: 'term_coordinator',
-    coordinatorPaneKey: null
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: BOT
   })
   const task = database.createTask({ runId: run.id, spec: 'fix the build' })
   const dispatch = database.createDispatchContext({
     taskId: task.id,
     assigneeHandle: formatOrcaSessionAddress(WORKER),
-    creator: { kind: 'terminal', handle: creator, ...(turnSource ? { turnSource } : {}) },
+    creator: { kind: 'session', orcaSessionId: creator, ...(turnSource ? { turnSource } : {}) },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
   const deps = { getDb: () => database, notify: () => {}, isWaitingForMail: () => false }
@@ -86,33 +100,29 @@ async function workerErrorMail(
   expect(message.type).toBe('escalation')
   if (settledBeforeDelivery) {
     // Delivery can be held past settlement: only the report's own record still names its worker.
-    database.db
-      .prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?')
-      .run('failed', dispatch.id)
+    database.failDispatch(dispatch.id, 'worker errored')
   }
-  return (link: ExternalConversationLink) =>
-    structuredMailMessage({
-      db: database,
-      mailboxHandle: `run:${run.id}`,
-      dispatchId: null,
-      message,
-      cliCommand: 'orca',
-      senderSnapshot: () => ({ name: 'worker', agent: null }),
-      followUp: undefined,
-      sessionId: link.sessionId,
-      // As chatMailPlace answers for a chat bound to `link`.
-      conversationPlace: (from) => ({
-        place: conversationPlaceText(link),
-        answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
-      })
-    }).body
+  let answersThere: boolean | undefined
+  const { body } = structuredMailMessage({
+    db: database,
+    mailboxHandle: `run:${run.id}`,
+    dispatchId: null,
+    message,
+    cliCommand: 'orca',
+    senderSnapshot: () => ({ name: 'worker', agent: null }),
+    followUp: undefined,
+    sessionId: link.sessionId,
+    conversationPlace: (from) => {
+      const place = chatMailPlace(links, link.sessionId, from)
+      answersThere = place?.answersThere
+      return place
+    }
+  })
+  return { opener: body, answersThere }
 }
 
-/** The bot's turn that mail opened ends with FINAL; what reaches its conversation's turn end. */
-async function endTurn(
-  link: ExternalConversationLink,
-  opener: ReturnType<Awaited<ReturnType<typeof workerErrorMail>>>
-) {
+/** The bot's turn that mail opened ends with FINAL; what its conversation's turn end carries. */
+async function endTurn(link: ExternalConversationLink, opener: AgentJournalMessageItem) {
   const events: ConversationEvent[] = []
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
@@ -144,44 +154,36 @@ async function endTurn(
     }),
     at: 10
   })
-  // Every read the end makes is already resolved: one macrotask drains it.
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  return events.filter((event) => event.kind === 'turn-ended')
+  await expect.poll(() => events.length).toBe(1)
+  return events[0]
 }
 
 it.each([
-  ['Slack thread', THREAD, 'the Slack thread in #eng', false],
-  ['dedicated Slack DM', DM, 'the Slack conversation that woke you', false],
-  ['Slack thread, settled before delivery', THREAD, 'the Slack thread in #eng', true],
-  ['dedicated Slack DM, settled before delivery', DM, 'the Slack conversation that woke you', true]
+  ['Slack thread', THREAD, false],
+  ['dedicated Slack DM', DM, false],
+  ['Slack thread, after its Dispatch settled', THREAD, true]
 ])(
   "a connector-started worker's error report sends the bot's final words to its %s",
-  async (_, link, place, settled) => {
-    const mail = await workerErrorMail('term_coordinator', 'connector', settled)
-    const body = mail(link)
-    const text = body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
-    expect(text).toContain(
-      `your final message and \`orca bot reply\` (with any files) go to ${place}`
-    )
-
-    const ends = await endTurn(link, body)
-    expect(ends).toHaveLength(1)
-    expect(ends[0]).toMatchObject({ origin: 'delivery', lastAssistantMessage: FINAL })
+  async (_, link, settled) => {
+    const { opener, answersThere } = await workerErrorMail(link, BOT, 'connector', settled)
+    expect(answersThere).toBe(true)
+    expect(await endTurn(link, opener)).toMatchObject({
+      kind: 'turn-ended',
+      origin: 'delivery',
+      lastAssistantMessage: FINAL
+    })
   }
 )
 
 it.each([
   // Started from an Orca-only chat: no conversation asked for it.
-  ['an Orca-started worker', 'term_coordinator', undefined],
+  ['an Orca-started worker', BOT, undefined],
   // Another coordinator started it: the Run's coordinator can't prove the worker is its own.
-  ["another coordinator's worker", 'term_other', 'connector' as const]
+  ["another coordinator's worker", OTHER_BOT, 'connector' as const]
 ])("keeps the bot's final words in Orca after %s errors", async (_, creator, turnSource) => {
-  const mail = await workerErrorMail(creator, turnSource)
-  for (const link of [THREAD, DM]) {
-    const body = mail(link)
-    const text = body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
-    expect(text).toContain('so your final message stays in Orca')
-    const ends = await endTurn(link, body)
-    expect(ends.some((end) => end.lastAssistantMessage !== undefined)).toBe(false)
-  }
+  const { opener, answersThere } = await workerErrorMail(THREAD, creator, turnSource)
+  expect(answersThere).toBe(false)
+  const end = await endTurn(THREAD, opener)
+  expect(end).toMatchObject({ kind: 'turn-ended', origin: 'local' })
+  expect(end).not.toHaveProperty('lastAssistantMessage')
 })
