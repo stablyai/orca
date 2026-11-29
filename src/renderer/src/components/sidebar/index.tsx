@@ -121,6 +121,8 @@ function Sidebar({
     null
   )
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
+  const [agentBadgeTooltipTarget, setAgentBadgeTooltipTarget] =
+    React.useState<HTMLSpanElement | null>(null)
   const agentsScrollTopRef = React.useRef(0)
   // Retain collapse state and scroll geometry across Agents-list unmounts.
   const [agentsCollapsedGroupKeys, setAgentsCollapsedGroupKeys] = React.useState<
@@ -230,6 +232,7 @@ function Sidebar({
       <SidebarHeader
         activityInbox={activityInbox}
         activityBadgeTarget={setAgentBadgeTarget}
+        activityTooltipTarget={setAgentBadgeTooltipTarget}
         onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
         activityOptionsTarget={setAgentOptionsTarget}
         collapsible={botsShown}
@@ -252,6 +255,7 @@ function Sidebar({
             setQuery={setAgentQuery}
             optionsTarget={agentOptionsTarget}
             badgeTarget={agentBadgeTarget}
+            badgeTooltipTarget={agentBadgeTooltipTarget}
             scrollTopRef={agentsScrollTopRef}
           />
         </ActivityThreadCollapseContext.Provider>

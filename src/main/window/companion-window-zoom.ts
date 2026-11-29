@@ -36,7 +36,8 @@ export function installCompanionWindowZoom(
       toModifierDoubleTapEvent({ ...input, type: input.type }),
       Date.now()
     )
-    if (input.type === 'keyUp') {
+    // An earlier listener (the popout's Cmd+V paste) already took this input.
+    if (input.type === 'keyUp' || event.defaultPrevented) {
       return
     }
     const shortcut = detected ? { doubleTapModifier: detected.modifier } : input

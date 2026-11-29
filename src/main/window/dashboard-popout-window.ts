@@ -154,7 +154,7 @@ export function createOrFocusDashboardPopout(
     }
   })
 
-  installCompanionWindowZoom(window, options.getKeybindings)
+  // No renderer shortcut routing exists here; handle paste first, then the zoom chords.
   window.webContents.on('before-input-event', (event, input) => {
     if (isMacAppPasteInput(input)) {
       // Kitty-mode xterm encodes Cmd+V as CSI u and consumes it, so the Edit menu accelerator never fires.
@@ -162,6 +162,7 @@ export function createOrFocusDashboardPopout(
       window.webContents.send('ui:appMenuPaste')
     }
   })
+  installCompanionWindowZoom(window, options.getKeybindings)
 
   window.once('ready-to-show', () => {
     showWindowWithoutStealingFocus(window)

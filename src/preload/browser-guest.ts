@@ -8,10 +8,15 @@ import {
 } from './browser/window-controls/browser-window-close-installation'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
+import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
+import {
+  BROWSER_GUEST_NATIVE_THEME_UPDATED,
+  BROWSER_TAB_SCROLLBARS_ARGUMENT
+} from '../shared/browser/guest-lifecycle/browser-guest-native-theme'
 
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
@@ -37,6 +42,11 @@ if (process.isMainFrame) {
     electron.webFrame,
     retireNativePolicy
   )
+  if (process.argv.includes(BROWSER_TAB_SCROLLBARS_ARGUMENT)) {
+    installBrowserGuestDarkScrollbar(electron.webFrame, (listener) =>
+      ipcRenderer.on(BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
+    )
+  }
   installBrowserGuestEditProtection({
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     on: (channel, listener) =>
