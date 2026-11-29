@@ -21034,7 +21034,6 @@
         "6b3c5a3144": "Issue schließen",
         "63cbb99973": "In Gitea öffnen",
         "c29b657be3": "URL kopieren",
-        "ca242eaf5d": "Keine Beschreibung angegeben.",
         "0fee3f06ff": "Kommentar hinzufügen…",
         "d3e0033e0f": "Kommentieren",
         "commentRefreshFailed": "Kommentar hinzugefügt. Aktualisiere, um ihn zu sehen."
@@ -21055,7 +21054,8 @@
         "ddc99ed766": "Kommentar hinzufügen…",
         "d646ddef48": "Kommentieren",
         "c2d3e4f5a6": "PR-Checks konnten nicht geladen werden.",
-        "commentRefreshFailed": "Kommentar hinzugefügt. Aktualisiere, um ihn zu sehen."
+        "commentRefreshFailed": "Kommentar hinzugefügt. Aktualisiere, um ihn zu sehen.",
+        "detailRefreshFailed": "Gespeichert. Aktualisiere, um die Änderung zu sehen."
       },
       "gitea": {
         "issue": {
@@ -21107,12 +21107,30 @@
           },
           "tab": {
             "body": {
-              "1fe3a05742": "Keine Beschreibung angegeben.",
               "413feaa83a": "Untereinander",
               "5372c28376": "Nebeneinander",
               "53ab0c5a49": "Keine geänderten Dateien.",
               "truncatedFiles": "{{shown}} von {{total}} geänderten Dateien werden angezeigt. Öffne den Pull Request in Gitea, um den Rest zu sehen."
             }
+          },
+          "actions": {
+            "updateFailed": "Pull Request konnte nicht aktualisiert werden.",
+            "reviewFailed": "Review konnte nicht gesendet werden.",
+            "review": "Review",
+            "reviewPlaceholder": "Review-Kommentar hinterlassen",
+            "comment": "Kommentieren",
+            "requestChanges": "Änderungen anfordern",
+            "approve": "Genehmigen",
+            "more": "Weitere Pull-Request-Aktionen",
+            "markReady": "Als bereit für Review markieren",
+            "close": "Pull Request schließen",
+            "reopen": "Pull Request erneut öffnen"
+          },
+          "title": {
+            "label": "Titel des Pull Requests",
+            "cancel": "Abbrechen",
+            "save": "Titel speichern",
+            "edit": "Titel bearbeiten"
           }
         },
         "connect": {
@@ -21140,6 +21158,15 @@
               "032fd2ed27": "Abbrechen",
               "5e1d23a112": "Issue erstellen"
             }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Beschreibung",
+            "cancel": "Abbrechen",
+            "save": "Speichern",
+            "empty": "Keine Beschreibung angegeben.",
+            "edit": "Beschreibung bearbeiten"
           }
         }
       },
