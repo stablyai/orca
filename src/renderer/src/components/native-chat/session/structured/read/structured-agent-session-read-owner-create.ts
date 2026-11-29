@@ -66,7 +66,9 @@ export function createReadOwner(
     snapshot = next
     emit()
   }
-  const apply = (action: StructuredAgentSessionAction): void => {
+  const apply = (action: StructuredAgentSessionAction): void => publish(action, false)
+  /** `olderPage`: one the reader paged in, counted in the same snapshot when it added items. */
+  function publish(action: StructuredAgentSessionAction, olderPage: boolean): void {
     const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
     if (
       state.submissions !== snapshot.state.submissions ||
@@ -80,8 +82,9 @@ export function createReadOwner(
       (action.type === 'event' &&
         action.event.type !== 'end' &&
         !(action.event.type === 'batch' && action.event.hasNewer))
+    const paged = olderPage && state.items.length > snapshot.state.items.length ? 1 : 0
     if (state !== snapshot.state || current !== snapshot.current) {
-      setSnapshot({ ...snapshot, state, current })
+      setSnapshot({ ...snapshot, state, current, olderPages: (snapshot.olderPages ?? 0) + paged })
     }
   }
   const markStale = (): void => {
@@ -296,7 +299,7 @@ export function createReadOwner(
       sessionId,
       getSnapshot: () => snapshot,
       setSnapshot,
-      apply,
+      apply: (action) => publish(action, true),
       captureHistoryReadGuard: () => {
         const stopped = captureActiveHistoryReadGuard()
         const generation = snapshot.olderHistoryGeneration

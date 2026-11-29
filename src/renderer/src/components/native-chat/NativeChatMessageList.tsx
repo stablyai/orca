@@ -140,7 +140,8 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expandedTurnIds, toggleExpandedTurn, openExpandedTurns] =
+    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -210,6 +211,13 @@ export function NativeChatMessageList({
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
+    openTurns: openExpandedTurns,
+    // Read only here: a turn an older page would fold while its work is on screen stays open.
+    paging: {
+      transcript: transcriptKey,
+      generation: session.olderHistoryGeneration,
+      pages: session.olderPages ?? 0
+    },
     isWorking: working,
     lifecycleWorking,
     subagentHeads: scope.heads,
