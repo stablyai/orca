@@ -563,6 +563,27 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   // node-addon-api contains only C++ headers for node-gyp builds; pngjs/browser.js is a browserify bundle.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'pngjs', 'browser.js'), { force: true })
+  // Browser-only SDK entry; desktop/Node runtime only imports sdk.mjs/core.mjs/bridge.mjs.
+  rmSync(join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'), {
+    force: true
+  })
+  // i18next Node exports resolve to dist/cjs and dist/esm; UMD and root bundles are browser-only.
+  const i18nextDir = join(nodeModulesDir, 'i18next')
+  if (existsSync(i18nextDir)) {
+    for (const entry of [join('dist', 'umd'), 'i18next.js', 'i18next.min.js', 'typescript']) {
+      rmSync(join(i18nextDir, entry), { recursive: true, force: true })
+    }
+  }
+  // PostHog packages ship compiled JS in dist/lib; src/ contains TypeScript sources and *.spec.ts tests.
+  rmSync(join(nodeModulesDir, 'posthog-node', 'src'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, '@posthog', 'core', 'src'), { recursive: true, force: true })
+  // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
+  const serveSimDir = join(nodeModulesDir, 'serve-sim')
+  if (existsSync(serveSimDir)) {
+    for (const entry of ['Sources', 'Tests', 'scripts', 'Package.swift']) {
+      rmSync(join(serveSimDir, entry), { recursive: true, force: true })
+    }
+  }
 }
 
 const RELATIVE_MODULE_LOAD_RE = /\b(?:require|import)\(\s*['"](\.[^'"]+)['"]\s*\)/g
