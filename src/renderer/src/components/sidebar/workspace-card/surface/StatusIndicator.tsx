@@ -64,7 +64,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <CircleX className="size-3 text-red-500" aria-hidden="true" />
+        <CircleX className="size-3 text-destructive" aria-hidden="true" />
       </span>
     )
   } else if (status === 'interrupted') {
@@ -102,7 +102,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <CircleCheck className="size-3 text-emerald-500" aria-hidden="true" />
+        <CircleCheck className="size-3 text-status-success" aria-hidden="true" />
       </span>
     )
   } else {
@@ -112,7 +112,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <span className="block size-2 rounded-full bg-neutral-500/40" />
+        <span className="block size-2 rounded-full bg-muted-foreground/40" />
       </span>
     )
   }

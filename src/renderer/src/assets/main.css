@@ -2271,7 +2271,7 @@ html.native-shell .app-layout {
   outline-offset: -1px;
 }
 
-/* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread amber at full brightness. */
+/* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread blue at full brightness. */
 [data-worktree-sleeping-dim] {
   color: color-mix(in oklab, var(--worktree-sidebar-foreground) 52%, var(--worktree-sidebar));
   --foreground: color-mix(
