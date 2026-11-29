@@ -179,12 +179,11 @@ export function codexStructuredLaunchPart(
     const tools = await deliverHostMcpServers(
       record.sessionId,
       'Codex',
-      // A chat's own app-server runs under the terminal daemon (as its connection opens it); a run
-      // kept on a shared server is reopened there whatever the setting says now.
+      // Its tools may take the daemon's front unless the run is kept on a shared server, which has
+      // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
       await basis.toolServers(
         !configuredProgram &&
           process.platform !== 'win32' &&
-          deps.sharedServers?.() !== true &&
           codexPooledRunOf(record.sessionId) === null
       ),
       async () => [

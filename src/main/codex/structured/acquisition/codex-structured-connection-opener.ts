@@ -9,7 +9,10 @@ import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provide
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
-import { refuseFrontOutsideRelay } from '../../../provider-relay/provider-relay-front-pins'
+import {
+  providerRelayFrontPinned,
+  refuseFrontOutsideRelay
+} from '../../../provider-relay/provider-relay-front-pins'
 import type {
   CodexStructuredLaunch,
   CodexStructuredSessionAdapterDeps
@@ -54,8 +57,13 @@ export function codexConnectionOpener(
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows launches its own as always.
-  const pooled = !launch.customCommand && platform !== 'win32' && deps.sharedServers?.() === true
+  // Windows launches its own as always, and so does a chat whose tools were given the daemon's
+  // front (a bot's): a shared server has none, so its tools would end with this app.
+  const pooled =
+    !launch.customCommand &&
+    platform !== 'win32' &&
+    deps.sharedServers?.() === true &&
+    !providerRelayFrontPinned(sessionId)
   if (!pooledRun && !pooled) {
     return own
   }
