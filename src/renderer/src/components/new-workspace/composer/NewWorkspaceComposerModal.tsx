@@ -127,6 +127,7 @@ function QuickTabBody({
   const settings = useAppStore((s) => s.settings)
   const {
     cardProps,
+    taskSourceContext,
     composerRef,
     onComposerNodeChange,
     nameInputRef,
@@ -246,6 +247,7 @@ function QuickTabBody({
             }
           : modalData.initialWorkspaceTarget,
       linkedWorkItem: cardProps.linkedWorkItem,
+      taskSourceContext,
       recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
     }
     const reopenComposer = (): void => {
@@ -285,7 +287,8 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    taskSourceContext
   ])
   const {
     addProjectOpen,

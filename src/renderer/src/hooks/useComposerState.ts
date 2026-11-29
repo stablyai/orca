@@ -56,6 +56,7 @@ export type ComposerCardProps = ComposerCardSourceProps & ComposerCardActionProp
 
 export type UseComposerStateResult = {
   cardProps: ComposerCardProps
+  taskSourceContext: TaskSourceContext | null
   composerRef: RefObject<HTMLDivElement | null>
   onComposerNodeChange: (node: HTMLDivElement | null) => void
   promptTextareaRef: RefObject<HTMLTextAreaElement | null>
@@ -88,6 +89,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
   const { createDisabled } = builtCard
   return {
     cardProps,
+    taskSourceContext: target.sourceContextState.taskSourceContext,
     composerRef: model.composerRef,
     onComposerNodeChange: model.handleComposerNodeChange,
     promptTextareaRef: model.promptTextareaRef,
