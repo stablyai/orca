@@ -10,7 +10,7 @@ import type {
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
-import { hasJournalStoredOutput, journalStoredTextJsonBytes } from './journal-stored-output'
+import { hasJournalStoredOutput } from './journal-stored-output'
 
 const PAGE = 256
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -143,13 +143,15 @@ function readJournalDomainContinuationPage(
     for (const row of rows) {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
       count++
-      const parsed: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
-      // The restored row's size: its stored JSON plus the text's JSON literal, as SQL measures inline rows.
-      const restoredBytes = String(row.payload_json).length + journalStoredTextJsonBytes(parsed)
-      const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
+      const item = hydrateJournalStoredItem(
+        db,
+        prefix,
+        JSON.parse(String(row.payload_json)),
+        row.output_blob
+      )
       const taken =
         row.output_blob instanceof Uint8Array
-          ? cutStoredContinuedField(item, restoredBytes)
+          ? cutStoredContinuedField(item)
           : takeContinuedField(item)
       if (taken) {
         continued.push({
@@ -195,8 +197,7 @@ function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch
 
 /** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
 function cutStoredContinuedField(
-  item: AgentJournalRenderItem,
-  rowBytes: number
+  item: AgentJournalRenderItem
 ): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
   const field = item.body.kind === 'diff' ? 'patch' : 'output'
   const payload = continuedPayload(item, field)
@@ -204,7 +205,11 @@ function cutStoredContinuedField(
     return null
   }
   const text = Buffer.from(payload.head, 'utf8')
-  if (text.length <= CONTINUED_TEXT_BYTES || rowBytes <= CONTINUED_ROW_BYTES) {
+  // The restored row's UTF-8 JSON, which is what octet_length measures for an inline row.
+  if (
+    text.length <= CONTINUED_TEXT_BYTES ||
+    Buffer.byteLength(JSON.stringify(item), 'utf8') <= CONTINUED_ROW_BYTES
+  ) {
     return null
   }
   payload.head = `${text.subarray(0, EXCERPT_BYTES).toString('utf8')}\n…\n${text.subarray(-EXCERPT_BYTES).toString('utf8')}`
