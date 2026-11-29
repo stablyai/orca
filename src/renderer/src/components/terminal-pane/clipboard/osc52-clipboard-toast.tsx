@@ -57,8 +57,10 @@ export function showOsc52ClipboardBlockedToast(): void {
   hasShownOsc52ClipboardBlockedToast = true
 }
 
-// One id for every copy note (B, B′, C and the web prompt), so a newer note replaces the visible one.
+// One toast for every copy note (B, B′, C and the web prompt), so a newer note replaces the visible
+// one; a fresh instance id after it closed, because a closing toast cannot be updated back to life.
 const OSC52_CLIPBOARD_NOTE_TOAST_ID = 'terminal-clipboard-copy'
+let currentNoteToastId = OSC52_CLIPBOARD_NOTE_TOAST_ID
 
 function currentWriteSequence() {
   try {
@@ -78,6 +80,8 @@ export type Osc52ClipboardNoteView = {
   copyShortcut: string | null
   /** Fixtures hold the note open for screenshots. */
   duration?: number
+  /** Toast instance id; defaults to the shared note id. */
+  toastId?: string
 }
 
 export function osc52ForceSelectModifierLabel(): string {
@@ -153,7 +157,7 @@ export function showOsc52ClipboardNoteView(view: Osc52ClipboardNoteView): void {
           'Copy again'
         )
   toast(title, {
-    id: OSC52_CLIPBOARD_NOTE_TOAST_ID,
+    id: view.toastId ?? OSC52_CLIPBOARD_NOTE_TOAST_ID,
     description,
     icon: <ClipboardX className="size-4" />,
     duration:
@@ -169,8 +173,10 @@ const notes = createOsc52ClipboardNotes({
   sequence: currentWriteSequence,
   writeText: (text) => window.api.ui.writeTerminalClipboardText(text),
   screen: {
-    show: (note) =>
+    show: (note) => {
+      currentNoteToastId = `${OSC52_CLIPBOARD_NOTE_TOAST_ID}-${note.presentation}`
       showOsc52ClipboardNoteView({
+        toastId: currentNoteToastId,
         kind: note.kind,
         // Hold the note open while its retry runs, up to the ceiling; the outcome replaces it in place.
         duration: note.retrying ? OSC52_RETRY_CEILING_MS : undefined,
@@ -188,8 +194,9 @@ const notes = createOsc52ClipboardNotes({
                   event.preventDefault()
                 }
               }
-      }),
-    dismiss: () => toast.dismiss(OSC52_CLIPBOARD_NOTE_TOAST_ID)
+      })
+    },
+    dismiss: () => toast.dismiss(currentNoteToastId)
   }
 })
 

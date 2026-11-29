@@ -46,7 +46,12 @@ export function createClipboardWriteSequence(
       dispatched += 1
       landed = dispatched
     },
-    track<T>(start: () => Promise<T>, didLand: (result: T) => boolean = () => true): Promise<T> {
+    track<T>(
+      start: () => Promise<T>,
+      didLand: (result: T) => boolean = () => true,
+      /** A rejection that came after the write itself ran (e.g. an unconfirmed read-back) may have landed. */
+      mayHaveLandedOnError: (error: unknown) => boolean = () => false
+    ): Promise<T> {
       dispatched += 1
       const seq = dispatched
       pending.add(seq)
@@ -68,6 +73,10 @@ export function createClipboardWriteSequence(
         },
         (error: unknown) => {
           pending.delete(seq)
+          if (mayHaveLandedOnError(error)) {
+            landed = Math.max(landed, seq)
+            announce()
+          }
           throw error
         }
       )

@@ -79,8 +79,9 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
         return { ok: false, reason: password.reason === 'not-found' ? 'not-found' : 'unavailable' }
       }
       const copied = password.value
-      await clipboard.writeText(copied)
+      // Before the write: an older terminal retry must not overwrite it while it is still landing.
       noticeNativeClipboardWrite()
+      await clipboard.writeText(copied)
       setTimeout(() => {
         // Why compare first: never wipe something the user copied afterwards.
         void clipboard.readText().then((current) => {

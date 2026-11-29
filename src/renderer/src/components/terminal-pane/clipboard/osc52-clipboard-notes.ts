@@ -12,6 +12,8 @@ export type Osc52ClipboardNote = {
   seq: number
   userInitiated: boolean
   retrying: boolean
+  /** Toast instance this note renders in; a new one after the previous closed, since a closing toast can't be revived. */
+  presentation: number
 }
 
 /** The single toast slot every note shares; show() replaces whatever is there in place. */
@@ -44,6 +46,8 @@ export function createOsc52ClipboardNotes(deps: {
 }) {
   let displayed: Osc52ClipboardNote | null = null
   let lastSerial = 0
+  let presentation = 0
+  let presentationClosed = false
   let cancelRetryCeiling: (() => void) | null = null
   const setTimer =
     deps.setTimer ??
@@ -53,13 +57,18 @@ export function createOsc52ClipboardNotes(deps: {
     })
 
   const isSuperseded = (seq: number): boolean => deps.sequence().live > seq
-  const show = (note: Omit<Osc52ClipboardNote, 'serial'>): void => {
+  const show = (note: Omit<Osc52ClipboardNote, 'serial' | 'presentation'>): void => {
     lastSerial += 1
-    displayed = { ...note, serial: lastSerial }
+    if (presentationClosed) {
+      presentation += 1
+      presentationClosed = false
+    }
+    displayed = { ...note, serial: lastSerial, presentation }
     deps.screen.show(displayed)
   }
   const dismiss = (): void => {
     displayed = null
+    presentationClosed = true
     deps.screen.dismiss()
   }
   const endRetryCeiling = (): void => {
@@ -137,6 +146,7 @@ export function createOsc52ClipboardNotes(deps: {
       }
       if (isSuperseded(note.seq)) {
         displayed = null
+        presentationClosed = true
         return { keepOpen: false }
       }
       let write: Promise<void>
@@ -166,8 +176,12 @@ export function createOsc52ClipboardNotes(deps: {
     },
 
     closed(serial: number): void {
-      // A running retry outlives its toast closing, so its failure can still show C.
-      if (displayed?.serial === serial && !displayed.retrying) {
+      if (displayed?.serial !== serial) {
+        return
+      }
+      presentationClosed = true
+      // A running retry outlives its toast closing, so its failure can still show C (in a new toast).
+      if (!displayed.retrying) {
         displayed = null
       }
     },

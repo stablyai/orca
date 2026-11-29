@@ -75,7 +75,12 @@ function harness(sequence = createClipboardWriteSequence()) {
     } = {}
   ) => {
     const write = gate()
-    const pending = sequence.track(() => write.promise)
+    // As the bridge does: an unconfirmed Windows write may already be on the clipboard.
+    const pending = sequence.track(
+      () => write.promise,
+      undefined,
+      () => options.reason === 'unconfirmed'
+    )
     const handle = notes.dispatched({
       text,
       userInitiated: options.userInitiated ?? true,
@@ -267,5 +272,32 @@ describe('OSC 52 clipboard notes: dispatch-order rule', () => {
     await retries[0].fail()
     elapse(OSC52_RETRY_CEILING_MS)
     expect(slot.note?.kind).toBe('retryFailed')
+  })
+
+  it('C after the user closed a running retry opens a new toast instead of reviving the closing one', async () => {
+    const { slot, retries, osc, click, notes } = harness()
+    await osc('mine').fail()
+    const first = slot.note!
+    click()
+    notes.closed(first.serial)
+    await retries[0].fail()
+    expect(slot.note).toMatchObject({ kind: 'retryFailed', presentation: first.presentation + 1 })
+  })
+
+  it('C after a retry that stayed open replaces the note in the same toast', async () => {
+    const { slot, retries, osc, click } = harness()
+    await osc('mine').fail()
+    const first = slot.note!
+    click()
+    await retries[0].fail()
+    expect(slot.note).toMatchObject({ kind: 'retryFailed', presentation: first.presentation })
+  })
+
+  it('a newer write that Windows could not confirm still blocks an older retry', async () => {
+    const { slot, osc, click } = harness()
+    await osc('old').fail()
+    await osc('agent', { userInitiated: false, reason: 'unconfirmed' }).fail()
+    expect(slot.note?.text).toBe('old')
+    expect(click()).toEqual({ keepOpen: false })
   })
 })

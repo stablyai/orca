@@ -25,6 +25,7 @@ import {
   createClipboardWriteSequence,
   type ClipboardWriteSequenceSnapshot
 } from '../../../shared/clipboard/clipboard-write-sequence'
+import { readTerminalClipboardWriteFailureReason } from '../../../shared/clipboard/terminal-clipboard-write-failure'
 
 // Main relays each window's landed writes to the app window, so a popout copy also outranks a terminal retry.
 const clipboardWrites = createClipboardWriteSequence({
@@ -158,7 +159,12 @@ export const uiClipboardAndWindowControlsApi = {
   writeSecretClipboardText: (text: string): Promise<{ clearsLater: boolean }> =>
     clipboardWrites.track(() => ipcRenderer.invoke('clipboard:writeSecretText', text)),
   writeTerminalClipboardText: (text: string): Promise<void> =>
-    clipboardWrites.track(() => ipcRenderer.invoke('clipboard:writeTerminalText', text)),
+    clipboardWrites.track(
+      () => ipcRenderer.invoke('clipboard:writeTerminalText', text),
+      undefined,
+      // Windows wrote the text but could not read it back; it may be on the clipboard.
+      (error) => readTerminalClipboardWriteFailureReason(error) === 'unconfirmed'
+    ),
   getClipboardWriteSequence: (): ClipboardWriteSequenceSnapshot => clipboardWrites.snapshot(),
   /** For copies Orca starts outside the bridge, such as a browser guest's Cut or Copy. */
   noteClipboardWrite: (): void => clipboardWrites.advance(),

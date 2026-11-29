@@ -40,10 +40,17 @@ export function classifyTerminalClipboardWriteError(
   return 'unknown'
 }
 
+function describeError(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+}
+
 /** Rethrows only a vetted message; logs the reason at most once a minute per reason, never the text. */
 export function createTerminalClipboardWriteErrorReporter(deps: {
   now: () => number
-  log: (message: string, details: { reason: string; suppressed: number }) => void
+  log: (
+    message: string,
+    details: { reason: string; suppressed: number; error: string; cause?: string }
+  ) => void
 }) {
   const lastLoggedAt = new Map<TerminalClipboardWriteFailureReason, number>()
   const suppressed = new Map<TerminalClipboardWriteFailureReason, number>()
@@ -52,9 +59,14 @@ export function createTerminalClipboardWriteErrorReporter(deps: {
     const now = deps.now()
     const last = lastLoggedAt.get(reason)
     if (last === undefined || now - last >= LOG_INTERVAL_MS) {
+      // Main-process log only: the error and its native cause stay here for diagnosis.
       deps.log('[clipboard] terminal write failed', {
         reason,
-        suppressed: suppressed.get(reason) ?? 0
+        suppressed: suppressed.get(reason) ?? 0,
+        error: describeError(error),
+        ...(error instanceof Error && error.cause !== undefined
+          ? { cause: describeError(error.cause) }
+          : {})
       })
       lastLoggedAt.set(reason, now)
       suppressed.set(reason, 0)

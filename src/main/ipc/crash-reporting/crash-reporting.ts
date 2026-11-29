@@ -92,12 +92,13 @@ export function registerCrashReportingHandlers(
         ? formatCrashReportText(report, args?.notes)
         : buildUncapturedCrashReportText(args?.notes)
       try {
+        // Before the write: an older terminal retry must not overwrite it while it is still landing.
+        noticeNativeClipboardWrite()
         await clipboard.writeText(
           assertClipboardTextWriteWithinLimit(
             formatCrashReportCopyText(baseText, args?.submissionFailure)
           )
         )
-        noticeNativeClipboardWrite()
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
           return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }
