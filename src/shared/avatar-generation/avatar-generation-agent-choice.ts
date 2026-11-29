@@ -13,7 +13,7 @@ export function pickAvatarAgent(
     agents.find((entry) => entry.agent === agent)
   return (
     offered(chosen)?.agent ??
-    (offered(remembered)?.status === 'ready' ? (remembered ?? null) : null) ??
+    agents.find((entry) => entry.agent === remembered && entry.status === 'ready')?.agent ??
     agents.find((entry) => entry.status === 'ready')?.agent ??
     offered(remembered)?.agent ??
     agents[0]?.agent ??
