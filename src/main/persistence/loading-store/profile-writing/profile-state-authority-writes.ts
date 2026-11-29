@@ -113,6 +113,32 @@ function serializeSelectiveProfileStateDomainPayload(
   return extractProfileStateDomainPayload(domain, normalized)
 }
 
+/**
+ * One entry of a domain object as the whole domain's JSON writes it: toJSON sees the entry's key.
+ * Undefined when that JSON drops the entry; null when only a whole save matches it byte for byte
+ * (a Proxy or raw JSON inside is normalized across the whole domain).
+ *
+ * Assumes serializing an entry is pure: the same entry gives the same JSON on every call. Saved
+ * worktree metadata rows are plain data (no toJSON), so this holds; a stateful toJSON whose output
+ * changes between calls is outside this contract (at worst its entry is re-sent on every save).
+ */
+export function serializeProfileStateDomainEntry(
+  key: string,
+  value: unknown
+): string | undefined | null {
+  let needsNormalization = false
+  const fragment = JSON.stringify({ [key]: value }, (_key: string, entry: unknown): unknown => {
+    if (entry !== null && typeof entry === 'object') {
+      needsNormalization ||= types.isProxy(entry) || isRawJson?.(entry) === true
+    }
+    return entry
+  })
+  if (needsNormalization) {
+    return null
+  }
+  return fragment === '{}' ? undefined : extractProfileStateDomainPayload(key, fragment)
+}
+
 function serializeProfileStateDomainFragment(
   domain: string,
   value: unknown,

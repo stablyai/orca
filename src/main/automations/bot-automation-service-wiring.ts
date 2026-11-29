@@ -1,7 +1,7 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
-import { createBotAutomationDispatcher } from './bot-automation-launch'
+import type { AutomationBotLauncher } from './launch/automation-launch'
 import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
 import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
@@ -11,31 +11,67 @@ import { runtimeChatHost } from '../external-conversations/external-conversation
 
 /** The scheduler's bot side: runs that open in a bot's chat, and the alert when one cannot. */
 export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
-  return {
-    botDispatcher: createBotAutomationDispatcher(
-      runtimeBotAutomationSessions(runtime),
-      runtimeBotRunResults(runtime),
-      {
-        adopt: (conversation, chat, text) => {
-          const adopted =
-            runtime.getExternalConversationSeam()?.adoptRun(conversation, chat, text) ?? false
-          if (adopted) {
-            // A run's thread is the run's, never a new thread waiting to be opened.
-            runtime.markBotThreadSeen(chat.sessionId)
+  let loadedDispatcher: AutomationBotLauncher | null = null
+  let pendingDispatcher: Promise<AutomationBotLauncher> | null = null
+  const loadBotDispatcher = (): Promise<AutomationBotLauncher> => {
+    if (loadedDispatcher) {
+      return Promise.resolve(loadedDispatcher)
+    }
+    if (!pendingDispatcher) {
+      const pending = import('./bot-automation-launch')
+        .then(({ createBotAutomationDispatcher }) => {
+          loadedDispatcher = createBotAutomationDispatcher(
+            runtimeBotAutomationSessions(runtime),
+            runtimeBotRunResults(runtime),
+            {
+              adopt: (conversation, chat, text) => {
+                const adopted =
+                  runtime.getExternalConversationSeam()?.adoptRun(conversation, chat, text) ?? false
+                if (adopted) {
+                  // A run's thread is the run's, never a new thread waiting to be opened.
+                  runtime.markBotThreadSeen(chat.sessionId)
+                }
+                return adopted
+              },
+              ownerChat: async (conversation) => {
+                const seam = runtime.getExternalConversationSeam()
+                const chat =
+                  seam &&
+                  (await seam.goneChats.linkedChatOf(
+                    { chat: runtimeChatHost(runtime) },
+                    conversation
+                  ))
+                return chat ?? null
+              },
+              release: (conversation) =>
+                runtime.getExternalConversationSeam()?.goneChats.release(conversation)
+            }
+          )
+          return loadedDispatcher
+        })
+        .catch((error: unknown) => {
+          if (pendingDispatcher === pending) {
+            pendingDispatcher = null
           }
-          return adopted
-        },
-        ownerChat: async (conversation) => {
-          const seam = runtime.getExternalConversationSeam()
-          const chat =
-            seam &&
-            (await seam.goneChats.linkedChatOf({ chat: runtimeChatHost(runtime) }, conversation))
-          return chat ?? null
-        },
-        release: (conversation) =>
-          runtime.getExternalConversationSeam()?.goneChats.release(conversation)
+          throw error
+        })
+      pendingDispatcher = pending
+    }
+    return pendingDispatcher
+  }
+  const botDispatcher: AutomationBotLauncher = Object.assign(
+    (request: Parameters<AutomationBotLauncher>[0]) =>
+      loadedDispatcher
+        ? loadedDispatcher(request)
+        : loadBotDispatcher().then((dispatcher) => dispatcher(request)),
+    {
+      prepare: async () => {
+        await loadBotDispatcher()
       }
-    ),
+    }
+  )
+  return {
+    botDispatcher,
     onRunRefused: runtimeBotRunRefusals(runtime)
   }
 }

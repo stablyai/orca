@@ -1,5 +1,5 @@
 import { app, type Event } from 'electron'
-import { disposeDesktopBrowserBridge } from '../../ipc/browser/desktop-browser-bridge-wiring'
+import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-browser-bridge-reconcile'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
@@ -120,7 +120,7 @@ function installWillQuitHandler(): void {
             retireBrowsers,
             stopUsageBackend: () => state.backend?.stop(),
             retireBrowserClientHosts: () => {
-              disposeDesktopBrowserBridge()
+              disposeDesktopBrowserBridgeControl()
               return [
                 {
                   name: 'browser-client-hosts',

@@ -212,7 +212,9 @@
       "linearStatus": {
         "unlinked": "Not linked",
         "notInstalled": "Orca not installed"
-      }
+      },
+      "memoryAlreadySaved": "That fact is already in memory.",
+      "memoryNoFact": "Add some words first."
     },
     "sharedLinks": {
       "title": "Shared links",
@@ -323,7 +325,8 @@
       "chat": "Chat",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals",
-      "upToDate": "Up to date"
+      "upToDate": "Up to date",
+      "alreadyCurrent": "Orca is up to date"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -1256,6 +1259,12 @@
       "inReview": "In review",
       "inProgress": "In progress",
       "closed": "Closed",
+      "done": "Done"
+    },
+    "workspaceStatus": {
+      "todo": "Todo",
+      "inProgress": "In progress",
+      "inReview": "In review",
       "done": "Done"
     }
   },
@@ -8731,7 +8740,7 @@
     "removeMessageSavedData": "Sessions using it may lose access now. This can delete any saved headers, environment variables or sign-in for it. If so, you may need to re-enter them or sign in again to get that access back.",
     "remove": "Remove",
     "moveTitle": "Move {{name}} to Orca?",
-    "moveMessage": "Orca removes it from {{agents}} settings and keeps a backup.",
+    "moveMessage": "Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.",
     "move": "Move",
     "workspacesCount": "{{count}} workspaces",
     "workspacesAllButCount": "All but {{count}}",
