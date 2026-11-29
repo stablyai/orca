@@ -6,25 +6,25 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
+import { PLUGIN_TASK_SOURCE_LAZY_RPC_METHOD_GROUP } from './plugins/plugin-task-source-lazy-rpc-method-group'
 
 export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
   ...LAZY_HOST_RPC_METHOD_GROUPS,
   prefixRpcMethodGroup(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
+  PLUGIN_TASK_SOURCE_LAZY_RPC_METHOD_GROUP,
   prefixRpcMethodGroup(['plugins.'], async () => {
     const [
       { PLUGIN_METHODS },
       { PLUGIN_VIEW_METHODS },
       { PLUGIN_DEV_EMIT_METHODS },
       { PLUGIN_DEV_REQUEST_METHODS },
-      { PLUGIN_TASK_SOURCE_METHODS },
       { PLUGIN_INSTALL_METHODS }
     ] = await Promise.all([
       import('./plugins/plugins'),
       import('./plugins/plugin-view'),
       import('./plugins/plugin-dev-emit'),
       import('./plugins/plugin-dev-request'),
-      import('./plugins/plugin-task-sources'),
       import('./plugins/plugin-install-methods')
     ])
     return [
@@ -32,7 +32,6 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       ...PLUGIN_VIEW_METHODS,
       ...PLUGIN_DEV_EMIT_METHODS,
       ...PLUGIN_DEV_REQUEST_METHODS,
-      ...PLUGIN_TASK_SOURCE_METHODS,
       ...PLUGIN_INSTALL_METHODS
     ]
   }),
