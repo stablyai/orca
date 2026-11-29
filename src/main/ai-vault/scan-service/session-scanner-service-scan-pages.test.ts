@@ -6,8 +6,28 @@ import {
   sendAiVaultServiceCall
 } from './session-scanner-service-request-deadline'
 
-const session = (filePath: string): AiVaultSession =>
-  ({ agent: 'claude', filePath, sessionId: filePath }) as AiVaultSession
+const session = (filePath: string): AiVaultSession => ({
+  id: filePath,
+  executionHostId: 'local',
+  agent: 'claude',
+  sessionId: filePath,
+  title: filePath,
+  cwd: null,
+  branch: null,
+  model: null,
+  filePath,
+  codexHome: null,
+  createdAt: null,
+  updatedAt: null,
+  modifiedAt: '2026-01-01T00:00:00.000Z',
+  messageCount: 1,
+  totalTokens: 0,
+  previewMessages: [],
+  queuedMessageCount: 0,
+  subagentTranscriptCount: 0,
+  resumeCommand: '',
+  subagent: null
+})
 
 describe('paged scan answers', () => {
   it('resolves with every page of the latest send, in order', () => {
@@ -47,10 +67,8 @@ describe('paged scan answers', () => {
       value: { result: { sessions: [], issues: [], scannedAt: 'now' }, durationMs: 1, work: null }
     })
     expect(done).toBe(true)
-    expect(
-      (resolved as { result: { sessions: AiVaultSession[] } }).result.sessions.map(
-        (s) => s.filePath
-      )
-    ).toEqual(['a', 'b', 'c'])
+    expect(resolved).toMatchObject({
+      result: { sessions: [{ filePath: 'a' }, { filePath: 'b' }, { filePath: 'c' }] }
+    })
   })
 })
