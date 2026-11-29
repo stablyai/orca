@@ -29,14 +29,13 @@ function ManagedRuntimeServerRow({
   api: ManagedOrcadPreloadApi
   onChanged: () => void
 }): React.JSX.Element {
-  const recheckRemoteServerUpdate = useAppStore((state) => state.recheckRemoteServerUpdate)
-  const environmentId = props.environment.id
+  const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
   const lifecycle = useManagedServerLifecycle({
     api,
     environment: props.environment,
     onChanged,
     // Why: the shared update entry predates this update; every surface reads it, so refresh it.
-    onUpdateSettled: () => void recheckRemoteServerUpdate(environmentId)
+    onUpdateSettled: () => void refreshRemoteServerUpdates().catch(() => {})
   })
   return <RuntimeServerRow {...props} managed={lifecycle} onChanged={onChanged} />
 }
