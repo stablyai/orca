@@ -19842,9 +19842,13 @@
           "failed": "Bu otomasyon işlemi tamamlanmadı."
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} üzerindeki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_other": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_one": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi."
+          "uncheckedHost": "{{host}} kontrol edilemedi",
+          "uncheckedHostCount_one": "{{count}} sunucu kontrol edilemedi",
+          "uncheckedHostCount_other": "{{count}} sunucu kontrol edilemedi",
+          "retryUncheckedHosts": "Yeniden dene",
+          "uncheckedHostActions": "Sunucu işlemleri",
+          "removeNamedUncheckedHost": "{{host}} kaldır…",
+          "removeUncheckedHost": "Sunucuyu kaldır…"
         },
         "enablement": {
           "paused": "Duraklatıldı"

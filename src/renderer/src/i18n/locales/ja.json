@@ -18936,8 +18936,12 @@
           "failed": "その自動化操作は完了しませんでした。"
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} の外部自動化マネージャーをチェックできませんでした。",
-          "uncheckedHostCount_other": "{{count}} 台のホスト上の外部オートメーションマネージャーを確認できませんでした。"
+          "uncheckedHost": "{{host}} を確認できませんでした",
+          "uncheckedHostCount_other": "{{count}} 台のホストを確認できませんでした",
+          "retryUncheckedHosts": "再試行",
+          "uncheckedHostActions": "ホストの操作",
+          "removeNamedUncheckedHost": "{{host}} を削除…",
+          "removeUncheckedHost": "ホストを削除…"
         },
         "enablement": {
           "paused": "一時停止中"

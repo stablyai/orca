@@ -19378,10 +19378,14 @@
           "failed": "Esa acción de automatización no se completó."
         },
         "externalScope": {
-          "uncheckedHost": "No se pudieron comprobar los gestores de automatizaciones externas en {{hostLabel}}.",
-          "uncheckedHostCount_one": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} host.",
-          "uncheckedHostCount_other": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} hosts.",
-          "uncheckedHostCount_many": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} hosts."
+          "uncheckedHost": "No se pudo comprobar {{host}}",
+          "uncheckedHostCount_one": "No se pudo comprobar {{count}} host",
+          "uncheckedHostCount_other": "No se pudieron comprobar {{count}} hosts",
+          "uncheckedHostCount_many": "No se pudieron comprobar {{count}} hosts",
+          "retryUncheckedHosts": "Reintentar",
+          "uncheckedHostActions": "Acciones del host",
+          "removeNamedUncheckedHost": "Quitar {{host}}…",
+          "removeUncheckedHost": "Quitar host…"
         },
         "enablement": {
           "paused": "En pausa"

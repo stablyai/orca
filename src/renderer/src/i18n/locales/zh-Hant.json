@@ -19630,8 +19630,12 @@
           "failed": "此自動化操作未完成。"
         },
         "externalScope": {
-          "uncheckedHost": "無法檢查 {{hostLabel}} 上的外部自動化管理器。",
-          "uncheckedHostCount_other": "無法檢查 {{count}} 台主機上的外部自動化管理工具。"
+          "uncheckedHost": "無法檢查 {{host}}",
+          "uncheckedHostCount_other": "無法檢查 {{count}} 台主機",
+          "retryUncheckedHosts": "重試",
+          "uncheckedHostActions": "主機操作",
+          "removeNamedUncheckedHost": "移除 {{host}}…",
+          "removeUncheckedHost": "移除主機…"
         },
         "enablement": {
           "paused": "已暫停"

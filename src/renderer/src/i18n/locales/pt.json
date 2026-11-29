@@ -16684,10 +16684,14 @@
           "874b72195b": "Quando esta automação criar um espaço de trabalho, prepare-o da mesma forma que criar uma worktree manualmente faz — execute a configuração do projeto e abra suas abas de terminal."
         },
         "externalScope": {
-          "uncheckedHost": "Os gerenciadores de automação externa em {{hostLabel}} não puderam ser verificados.",
-          "uncheckedHostCount_one": "Não foi possível verificar os gerenciadores de automações externos em {{count}} host.",
-          "uncheckedHostCount_other": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts.",
-          "uncheckedHostCount_many": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts."
+          "uncheckedHost": "Não foi possível verificar {{host}}",
+          "uncheckedHostCount_one": "Não foi possível verificar {{count}} host",
+          "uncheckedHostCount_other": "Não foi possível verificar {{count}} hosts",
+          "uncheckedHostCount_many": "Não foi possível verificar {{count}} hosts",
+          "retryUncheckedHosts": "Tentar novamente",
+          "uncheckedHostActions": "Ações do host",
+          "removeNamedUncheckedHost": "Remover {{host}}…",
+          "removeUncheckedHost": "Remover host…"
         },
         "AutomationPromptDisclosure": {
           "showLess": "Mostrar menos",

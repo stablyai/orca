@@ -19842,9 +19842,13 @@
           "failed": "Diese Automatisierungsaktion wurde nicht abgeschlossen."
         },
         "externalScope": {
-          "uncheckedHost": "Externe Automatisierungsmanager auf {{hostLabel}} konnten nicht geprüft werden.",
-          "uncheckedHostCount_one": "Externe Automatisierungsmanager auf {{count}} Host konnten nicht geprüft werden.",
-          "uncheckedHostCount_other": "Externe Automatisierungsmanager auf {{count}} Hosts konnten nicht geprüft werden."
+          "uncheckedHost": "{{host}} konnte nicht geprüft werden",
+          "uncheckedHostCount_one": "{{count}} Host konnte nicht geprüft werden",
+          "uncheckedHostCount_other": "{{count}} Hosts konnten nicht geprüft werden",
+          "retryUncheckedHosts": "Erneut versuchen",
+          "uncheckedHostActions": "Host-Aktionen",
+          "removeNamedUncheckedHost": "{{host}} entfernen…",
+          "removeUncheckedHost": "Host entfernen…"
         },
         "enablement": {
           "paused": "Pausiert"

@@ -247,8 +247,8 @@
           "hostReselection": "Edit the automation and reselect its host before running it."
         },
         "externalScope": {
-          "uncheckedHostCount_one": "External automation managers on {{count}} host could not be checked.",
-          "uncheckedHostCount_other": "External automation managers on {{count}} hosts could not be checked."
+          "uncheckedHostCount_one": "Couldn't check {{count}} host",
+          "uncheckedHostCount_other": "Couldn't check {{count}} hosts"
         },
         "extraAgentArgs": {
           "unsupported": "Extra arguments aren't supported for this agent yet."

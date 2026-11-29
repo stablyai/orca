@@ -19706,10 +19706,14 @@
           "failed": "Cette action d’automatisation n’a pas abouti."
         },
         "externalScope": {
-          "uncheckedHost": "Les gestionnaires d'automatisation externes sur {{hostLabel}} n'ont pas pu être vérifiés.",
-          "uncheckedHostCount_one": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôte.",
-          "uncheckedHostCount_other": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôtes.",
-          "uncheckedHostCount_many": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôtes."
+          "uncheckedHost": "Impossible de vérifier {{host}}",
+          "uncheckedHostCount_one": "Impossible de vérifier {{count}} hôte",
+          "uncheckedHostCount_other": "Impossible de vérifier {{count}} hôtes",
+          "uncheckedHostCount_many": "Impossible de vérifier {{count}} hôtes",
+          "retryUncheckedHosts": "Réessayer",
+          "uncheckedHostActions": "Actions de l’hôte",
+          "removeNamedUncheckedHost": "Retirer {{host}}…",
+          "removeUncheckedHost": "Retirer l'hôte…"
         },
         "enablement": {
           "paused": "En pause"

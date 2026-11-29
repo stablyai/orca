@@ -19120,9 +19120,13 @@
           "failed": "해당 자동화 작업이 완료되지 않았습니다."
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}}의 외부 자동화 관리자를 확인할 수 없습니다.",
-          "uncheckedHostCount_other": "호스트 {{count}}개의 외부 자동화 관리자를 확인할 수 없습니다.",
-          "uncheckedHostCount_one": "호스트 {{count}}개의 외부 자동화 관리자를 확인할 수 없습니다."
+          "uncheckedHost": "{{host}}을(를) 확인할 수 없습니다",
+          "uncheckedHostCount_one": "호스트 {{count}}개를 확인할 수 없습니다",
+          "uncheckedHostCount_other": "호스트 {{count}}개를 확인할 수 없습니다",
+          "retryUncheckedHosts": "다시 시도",
+          "uncheckedHostActions": "호스트 작업",
+          "removeNamedUncheckedHost": "{{host}} 제거…",
+          "removeUncheckedHost": "호스트 제거…"
         },
         "enablement": {
           "paused": "일시 중지됨"

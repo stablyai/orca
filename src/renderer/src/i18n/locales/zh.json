@@ -18958,8 +18958,12 @@
           "failed": "未能完成该自动化操作"
         },
         "externalScope": {
-          "uncheckedHost": "无法检查 {{hostLabel}} 上的外部自动化管理器",
-          "uncheckedHostCount_other": "无法检查 {{count}} 台主机上的外部自动化管理器"
+          "uncheckedHost": "无法检查 {{host}}",
+          "uncheckedHostCount_other": "无法检查 {{count}} 台主机",
+          "retryUncheckedHosts": "重试",
+          "uncheckedHostActions": "主机操作",
+          "removeNamedUncheckedHost": "删除 {{host}}…",
+          "removeUncheckedHost": "删除主机…"
         },
         "enablement": {
           "paused": "已暂停"
