@@ -2,7 +2,9 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   patchStoredSession,
   type TouchedSessionRecords
@@ -11,6 +13,7 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
 import { rewriteSliceRecords } from './pane-admission-slice-records'
+import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -68,7 +71,17 @@ export function loadPaneChange(
   loaded: LoadedWorkspaceLayout
   write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
-  const { loaded, slice } = loadPaneCommandLayout(hostId, session, ids)
+  const { loaded, slice } =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+      ? {
+          loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext()),
+          slice: undefined
+        }
+      : loadPaneCommandLayout(hostId, session, ids)
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice !== undefined) {
+    noteSliceUsedForOracle()
+  }
   if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { loaded }
   }

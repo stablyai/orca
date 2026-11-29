@@ -15,6 +15,7 @@ import { closeElectronAppForE2E } from './electron-process-shutdown'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { expectAppTookLayoutOwner } from './layout-owner-build'
+import { watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import {
@@ -224,6 +225,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
   ) => {
     // Allow the full budget for first-window creation on cold isolated profiles.
     const page = await electronApp.firstWindow({ timeout: 120_000 })
+    const oracleWatcher = watchPageForLayoutCacheOracle(page)
     await page.waitForLoadState('domcontentloaded')
 
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
@@ -235,6 +237,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
         { timeout: 30_000 }
       )
       await provideFixture(page)
+      await oracleWatcher.assertClean()
       return
     }
 
@@ -346,6 +349,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     })
 
     await provideFixture(page)
+    await oracleWatcher.assertClean()
   },
 
   orcaPage: async ({ sharedPage }, provideFixture) => {

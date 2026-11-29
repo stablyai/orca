@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { getDockerSshHostImage } from './docker-ssh-host-image'
@@ -13,6 +13,7 @@ import {
 } from '../../../src/shared/workspace-layout/layout-owner-startup'
 
 export const DOCKER_SSH_HOST_REMOTE_REPO_PATH = '/tmp/orca-docker-relay-perf-repo'
+const REMOTE_ORACLE_LOG_PATH = '/tmp/orca-layout-cache-oracle.jsonl'
 
 export type DockerSshHostTarget = {
   containerName: string
@@ -250,6 +251,11 @@ export function startDockerSshHostTarget(
                 `printf "%s\\n" "SetEnv ORCA_SERVER_LAYOUT_OWNER=${serverLayoutOwner}" >> /etc/ssh/sshd_config`
               ]
             : []),
+          ...(process.env.ORCA_LAYOUT_CACHE_ORACLE === '1'
+            ? [
+                `printf "%s\\n" "SetEnv ORCA_LAYOUT_CACHE_ORACLE=1 ORCA_LAYOUT_CACHE_ORACLE_LOG=${REMOTE_ORACLE_LOG_PATH}" >> /etc/ssh/sshd_config`
+              ]
+            : []),
           'exec /usr/sbin/sshd -D -e'
         ].join(' && ')
       ],
@@ -275,16 +281,45 @@ export function startDockerSshHostTarget(
     return target
   } catch (error) {
     cleanupDockerSshHostTarget(
-      target ?? { containerName, containerIp: '', host, identityFile, port: 0, tempDir }
+      target ?? { containerName, containerIp: '', host, identityFile, port: 0, tempDir },
+      { throwOnRemoteOracle: false }
     )
     throw error
   }
 }
 
-export function cleanupDockerSshHostTarget(target: DockerSshHostTarget | null): void {
+function collectRemoteOracleErrors(containerName: string): string {
+  if (process.env.ORCA_LAYOUT_CACHE_ORACLE !== '1') {
+    return ''
+  }
+  const result = spawnSync('docker', ['exec', containerName, 'cat', REMOTE_ORACLE_LOG_PATH], {
+    encoding: 'utf8',
+    timeout: 5_000
+  })
+  const content = result.status === 0 ? (result.stdout ?? '').trim() : ''
+  if (content && process.env.ORCA_LAYOUT_CACHE_ORACLE_LOG) {
+    try {
+      appendFileSync(process.env.ORCA_LAYOUT_CACHE_ORACLE_LOG, `${content}\n`)
+    } catch {
+      // Never mask remote oracle mismatches if the host log path cannot be written.
+    }
+  }
+  return content
+}
+
+export function cleanupDockerSshHostTarget(
+  target: DockerSshHostTarget | null,
+  options: { throwOnRemoteOracle?: boolean } = {}
+): void {
   if (!target) {
     return
   }
+  const remoteOracleErrors = collectRemoteOracleErrors(target.containerName)
   tryRun('docker', ['rm', '-f', target.containerName], { timeoutMs: 20_000 })
   rmSync(target.tempDir, { recursive: true, force: true })
+  if (remoteOracleErrors && options.throwOnRemoteOracle !== false) {
+    throw new Error(
+      `Remote Docker SSH host recorded layout cache oracle mismatches:\n${remoteOracleErrors}`
+    )
+  }
 }

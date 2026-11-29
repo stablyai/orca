@@ -13,7 +13,12 @@ import {
   withHeldTabsAsDrawn,
   type HeldDrawnTabs
 } from './workspace-layout-frame-held-tabs'
+import {
+  heldTabSelectionsByWorktree,
+  type HeldTabSelection
+} from './workspace-layout-frame-held-tab-selection'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import { shownOutside } from './frame-records-shown-outside'
@@ -34,9 +39,12 @@ type KeyedSlice =
 
 export type LayoutFrameStoreState = Pick<
   AppState,
-  KeyedSlice | 'terminalLayoutsByTabId' | 'openFiles' | 'browserPagesByWorkspace'
-> &
-  Pick<AppState, 'remoteBrowserPageHandlesByPageId'>
+  | KeyedSlice
+  | 'terminalLayoutsByTabId'
+  | 'openFiles'
+  | 'browserPagesByWorkspace'
+  | 'remoteBrowserPageHandlesByPageId'
+>
 
 /**
  * The store patch that shows `built` for `keys`; slices of other workspaces are untouched.
@@ -91,16 +99,22 @@ export function buildLayoutFrameStorePatch(
       }
     )
   )
-  for (const slice of [
-    'layoutByWorktree',
-    'activeGroupIdByWorktree',
-    'activeTabIdByWorktree',
-    'activeFileIdByWorktree',
-    'activeBrowserTabIdByWorktree',
-    'activeTabTypeByWorktree'
-  ] as const) {
-    keyed(slice, (key) => built[slice][key])
-  }
+  const heldSelections = heldTabSelectionsByWorktree(state, frameSlices, built, keys, held)
+  const heldOr = <K extends keyof HeldTabSelection>(
+    key: string,
+    field: K,
+    fallback: HeldTabSelection[K]
+  ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
+  keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
+  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
+  keyed('activeFileIdByWorktree', (key) => heldOr(key, 'file', built.activeFileIdByWorktree[key]))
+  keyed('activeBrowserTabIdByWorktree', (key) =>
+    heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
+  )
+  keyed('activeTabTypeByWorktree', (key) =>
+    heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
+  )
 
   Object.assign(
     patch,
@@ -131,22 +145,14 @@ export function buildLayoutFrameStorePatch(
   const pendingEntities = pendingEditorEntityIds()
   // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
   let unframedEntities: Set<string> | null = null
-  const getUnframedEntities = (): Set<string> => {
-    if (unframedEntities) {
-      return unframedEntities
-    }
-    unframedEntities = new Set<string>()
-    for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
-      if (!keySet.has(key)) {
-        for (const tab of tabs) {
-          if (isEditorTabContentType(tab.contentType)) {
-            unframedEntities.add(tab.entityId)
-          }
-        }
-      }
-    }
-    return unframedEntities
-  }
+  const getUnframedEntities = (): Set<string> =>
+    (unframedEntities ??= new Set(
+      Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
+        keySet.has(key)
+          ? []
+          : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
+      )
+    ))
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
     return (
@@ -161,6 +167,9 @@ export function buildLayoutFrameStorePatch(
     ...state.openFiles.filter(keeps),
     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
   ]
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+  }
   if (
     files.length !== state.openFiles.length ||
     files.some((file, index) => file !== state.openFiles[index])
@@ -170,28 +179,21 @@ export function buildLayoutFrameStorePatch(
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.
-  const builtBrowserTabIds = new Set<string>()
-  for (const key of keys) {
-    for (const tab of built.browserTabsByWorktree[key] ?? []) {
-      builtBrowserTabIds.add(tab.id)
-    }
-  }
-  const closedBrowserTabIds: string[] = []
+  const builtBrowserTabIds = new Set(
+    keys.flatMap((key) => (built.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
+  )
   const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
-  for (const key of keys) {
-    for (const tab of state.browserTabsByWorktree[key] ?? []) {
-      if (!builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id)) {
-        closedBrowserTabIds.push(tab.id)
-      }
-    }
-  }
+  const closedBrowserTabIds = keys.flatMap((key) =>
+    (state.browserTabsByWorktree[key] ?? [])
+      .filter((tab) => !builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id))
+      .map((tab) => tab.id)
+  )
   const closedBrowserTabIdSet = closedBrowserTabIds.length > 0 ? new Set(closedBrowserTabIds) : null
-  const closedPageIds = new Set<string>()
-  for (const id of closedBrowserTabIds) {
-    for (const page of state.browserPagesByWorkspace[id] ?? []) {
-      closedPageIds.add(page.id)
-    }
-  }
+  const closedPageIds = new Set(
+    closedBrowserTabIds.flatMap((id) =>
+      (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
+    )
+  )
   const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
     ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
   )
@@ -209,15 +211,12 @@ export function buildLayoutFrameStorePatch(
     patch.browserPagesByWorkspace = pages
   }
   if (closedPageIds.size > 0 || addedHandles.length > 0) {
-    const handles: AppState['remoteBrowserPageHandlesByPageId'] = {}
-    for (const [id, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
-      if (!closedPageIds.has(id)) {
-        handles[id] = handle
-      }
-    }
-    for (const [id, handle] of addedHandles) {
-      handles[id] = handle
-    }
+    const handles: AppState['remoteBrowserPageHandlesByPageId'] = Object.fromEntries([
+      ...Object.entries(state.remoteBrowserPageHandlesByPageId).filter(
+        ([id]) => !closedPageIds.has(id)
+      ),
+      ...addedHandles
+    ])
     patch.remoteBrowserPageHandlesByPageId = annotateBrowserPageHandles(
       handles,
       [...closedPageIds, ...addedHandles.map(([id]) => id)],

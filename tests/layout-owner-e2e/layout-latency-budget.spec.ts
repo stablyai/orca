@@ -38,8 +38,9 @@ async function measure(testInfo: TestInfo, owner: Owner, into: Samples): Promise
   const session = createRestartSession(testInfo, {
     NODE_ENV: 'production',
     ORCA_LAYOUT_OWNER: owner,
-    // The lane logs window-save drift only on the main path; keep both paths doing the same work.
-    ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: ''
+    // The lane logs window-save drift and runs the cache oracle only on the main path; keep both paths doing the same work.
+    ORCA_LAYOUT_SAVE_DIVERGENCE_LOG: '',
+    ORCA_LAYOUT_CACHE_ORACLE: ''
   })
   const { app, page } = await session.launch()
   try {

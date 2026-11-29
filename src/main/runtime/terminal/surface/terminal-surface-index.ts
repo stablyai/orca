@@ -16,9 +16,6 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { bindingOf } from './pane-live-facts'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { ReportedWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import {
   projectSessionTabs,
@@ -35,19 +32,22 @@ import {
 } from './projected-workspaces-by-worktree'
 import {
   assembleWorkspaceSurfaces,
+  pairedRuntimeHostOfBinding,
   sameItems,
   sessionRowInputs,
   sameRoutes,
   spilledTerminalTab,
+  terminalHoldsPane,
   WorkspaceSurfaceCache,
+  type BoundTerminal,
   type MainPaneFacts,
   type WorkspaceSurfaces
 } from './terminal-surface-workspaces'
+import { verifyTerminalSurfaceIndexResult } from './terminal-surface-oracle'
+
+export { pairedRuntimeHostOfBinding, terminalHoldsPane, type BoundTerminal }
 
 type LoadedPartition = LoadedWorkspaceLayoutRead
-
-/** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
-export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
 
 /** Main's terminal surfaces, in the window graph's shape so the graph's readers take them as is. */
 export type MainTerminalSurfaces = {
@@ -115,9 +115,26 @@ export class TerminalSurfaceIndex {
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
   surfaces(): MainTerminalSurfaces {
-    const reads = this.deps.reads()
     const hostIds = this.deps.hostIds()
-    const loaded = hostIds.map((hostId) => reads?.readPartition(hostId) ?? null)
+    const loaded = hostIds.map((hostId) => this.deps.reads()?.readPartition(hostId) ?? null)
+    const result = this.computeSurfaces(hostIds, loaded)
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      verifyTerminalSurfaceIndexResult(
+        result,
+        this.projectedWorkspaces,
+        hostIds,
+        loaded,
+        (key) => this.homeOf(key),
+        (hosts, parts, routes) => this.project(hosts, parts, routes)
+      )
+    }
+    return result
+  }
+
+  private computeSurfaces(
+    hostIds: readonly ExecutionHostId[],
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
+  ): MainTerminalSurfaces {
     const samePartitions =
       loaded.length === this.projectedFrom.length &&
       loaded.every((partition, index) => partition === this.projectedFrom[index])
@@ -135,18 +152,17 @@ export class TerminalSurfaceIndex {
       )
     )
     this.routesStale = false
-    const homes = this.routes
     if (
       this.current &&
       samePartitions &&
-      sameRoutes(homes, this.projectedHomes) &&
+      sameRoutes(this.routes, this.projectedHomes) &&
       titles === this.projectedTitles
     ) {
       return this.current
     }
     this.projectedTitles = titles
-    this.projectedFrom = loaded
-    this.projectedHomes = homes
+    this.projectedFrom = [...loaded]
+    this.projectedHomes = this.routes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
     const assembled = this.assemble(hostIds, loaded, titles)
     if (assembled) {
@@ -155,8 +171,12 @@ export class TerminalSurfaceIndex {
     this.assembledFrom = null
     const next = this.project(hostIds, loaded)
     // The workspaces count too: one that holds no terminal is still main's.
-    const key = [[...next.worktreeIds], next.tabs, next.leaves, [...next.paneFacts]]
-    const json = JSON.stringify(key)
+    const json = JSON.stringify([
+      [...next.worktreeIds],
+      next.tabs,
+      next.leaves,
+      [...next.paneFacts]
+    ])
     // The same object when nothing changed, so a write that moves no pane installs nothing.
     if (!this.current || json !== this.currentJson) {
       this.current = next
@@ -183,7 +203,8 @@ export class TerminalSurfaceIndex {
 
   private project(
     hostIds: readonly ExecutionHostId[],
-    loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+    routes: ReadonlyMap<string, ExecutionHostId | null> = this.routes
   ): MainTerminalSurfaces {
     const partitions: LoadedPartition[] = []
     const worktreeIds = new Set<string>()
@@ -221,7 +242,7 @@ export class TerminalSurfaceIndex {
       if (parseExecutionHostId(hostId)?.kind === 'runtime') {
         // A paired server's own workspaces stay the window's; only a local one's spilled rows count.
         for (const [key, workspace] of Object.entries(partition.layout.workspaces)) {
-          if (this.routes.get(key) === LOCAL_EXECUTION_HOST_ID) {
+          if (routes.get(key) === LOCAL_EXECUTION_HOST_ID) {
             spills.push([partition, workspace])
           }
         }
@@ -231,9 +252,7 @@ export class TerminalSurfaceIndex {
       index(
         partition,
         Object.fromEntries(
-          Object.entries(partition.layout.workspaces).filter(
-            ([key]) => this.routes.get(key) === hostId
-          )
+          Object.entries(partition.layout.workspaces).filter(([key]) => routes.get(key) === hostId)
         )
       )
     })
@@ -327,22 +346,4 @@ export class TerminalSurfaceIndex {
       return null
     }
   }
-}
-
-/** Paired-runtime ids name a foreign host whose terminals never register here; their saved binding stands without a local record. */
-export function pairedRuntimeHostOfBinding(ptyId: string): ExecutionHostId | 'foreign' | null {
-  return isRemoteRuntimePtyId(ptyId) ? getPtyExecutionHost(ptyId) : null
-}
-
-/** Bindings require matching workspace and stamped incarnation; PTY ids alone can collide across restart or adoption. */
-export function terminalHoldsPane(
-  terminal: BoundTerminal | null,
-  pane: { worktreeId: string },
-  facts: Pick<MainPaneFacts, 'incarnationId'> | undefined
-): boolean {
-  return (
-    terminal !== null &&
-    worktreeIdsEqual(terminal.worktreeId, pane.worktreeId) &&
-    (facts?.incarnationId === undefined || terminal.incarnationId === facts.incarnationId)
-  )
 }

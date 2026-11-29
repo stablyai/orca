@@ -21,6 +21,8 @@ import {
 import { pairMobileClient, type PairedMobileSocket } from './helpers/paired-mobile-client'
 import {
   expectFrameDrawnTreeMatchesServer,
+  readServerLayout,
+  serverTree,
   type Tree
 } from './helpers/paired-desktop-server-layout'
 import { openTab, waitForWorktree } from './helpers/paired-desktop-server-terminal-tab'
@@ -171,6 +173,15 @@ test.describe('two paired desktops and a phone agree on creates and closes', () 
 
       const expectAllAgree = async (expectedIds: readonly string[], label: string) => {
         const expected = [...expectedIds].sort()
+        await expect
+          .poll(
+            async () => {
+              const tree = serverTree(await readServerLayout(host, worktreeId))
+              return tree ? terminalTabIds(tree).sort() : null
+            },
+            { timeout: 30_000, message: `Server never settled to expected tabs (${label})` }
+          )
+          .toEqual(expected)
         const treeA = await expectFrameDrawnTreeMatchesServer(
           host,
           desktopA,
