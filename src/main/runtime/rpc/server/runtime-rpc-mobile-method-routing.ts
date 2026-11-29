@@ -295,6 +295,8 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.send',
   'terminal.setDisplayMode',
   'terminal.subscribe',
+  // Claude's suggested next prompt, read off the host's own screen of the pane.
+  'terminal.subscribeClaudePromptSuggestion',
   'terminal.unsubscribe',
   'terminal.updateViewport',
   'terminal.wait',
