@@ -181,7 +181,7 @@ export function PullRequestPageTabs({
             checks={checks}
             loading={loading || !detailsLoaded}
             variant="page"
-            fixRequested={fixChecksRequested}
+            fixRequested={fixChecksRequested && tab === 'checks'}
             onFixRequestHandled={onFixChecksRequestHandled}
             onChecksUpdated={(nextChecks) => {
               if (detailsCacheKey) {

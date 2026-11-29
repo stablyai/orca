@@ -154,7 +154,10 @@ export function PRStatusBar({
                   <GitMerge className="size-3.5" />
                 )}
                 {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
-                <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
+                <span
+                  className={cn('truncate', !autoMerge && '@max-lg:hidden')}
+                  title={primaryLabel}
+                >
                   {primaryLabel}
                 </span>
                 {autoMerge ? null : (

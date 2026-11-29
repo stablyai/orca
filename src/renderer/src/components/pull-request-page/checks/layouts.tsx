@@ -43,19 +43,28 @@ export function ChecksTabLayouts({
 }): React.JSX.Element {
   const t = useTranslate()
   if (loading && listLength === 0) {
-    return <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
+    return (
+      <>
+        <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
+        {/* Why: a Fix checks launch can need its setup dialog while a refresh shows no rows. */}
+        {fixChecksAgentDialog}
+      </>
+    )
   }
   if (listLength === 0) {
     return (
-      <PRCheckEmptyDetails
-        owner={owner}
-        variant={variant}
-        compactHeader={compactHeader}
-        actions={actions}
-        SummaryIcon={SummaryIcon}
-        summaryColor={summaryColor}
-        summaryLabel={summaryLabel}
-      />
+      <>
+        <PRCheckEmptyDetails
+          owner={owner}
+          variant={variant}
+          compactHeader={compactHeader}
+          actions={actions}
+          SummaryIcon={SummaryIcon}
+          summaryColor={summaryColor}
+          summaryLabel={summaryLabel}
+        />
+        {fixChecksAgentDialog}
+      </>
     )
   }
   if (variant === 'page') {

@@ -1,63 +1,12 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 
-const REFOCUS_FRAMES = 10
-
-/** Watches for a deliberate focus or pointer move elsewhere while a viewed write is in flight. */
-function trackFocusOwnership(path: string): { moved: () => boolean; stop: () => void } {
-  let moved = false
-  const onMove = (event: Event): void => {
-    // Why: the checkbox remounts on fold, so "ours" means any checkbox for the same file.
-    const own = event.target instanceof Element && event.target.closest('[data-viewed-path]')
-    if (!(own instanceof HTMLElement) || own.dataset.viewedPath !== path) {
-      moved = true
-    }
-  }
-  document.addEventListener('focusin', onMove, true)
-  document.addEventListener('pointerdown', onMove, true)
-  return {
-    moved: () => moved,
-    stop: () => {
-      document.removeEventListener('focusin', onMove, true)
-      document.removeEventListener('pointerdown', onMove, true)
-    }
-  }
-}
-
-/** Returns focus to a viewed checkbox that lost it to its own disable/remount, never over a later user choice. */
-function restoreViewedCheckboxFocus(
-  container: HTMLElement | null,
-  path: string,
-  owner: ReturnType<typeof trackFocusOwnership>,
-  frame = 0
-): void {
-  window.requestAnimationFrame(() => {
-    const active = document.activeElement
-    if (owner.moved() || (active && active !== document.body && !container?.contains(active))) {
-      owner.stop()
-      return
-    }
-    const target = [
-      ...(container?.querySelectorAll<HTMLButtonElement>('[data-viewed-path]') ?? [])
-    ].find((element) => element.dataset.viewedPath === path)
-    if (target && !target.disabled && active !== target) {
-      target.focus()
-    }
-    // Why: the row re-enables and remounts over the next few frames, which can drop focus again.
-    if (frame < REFOCUS_FRAMES) {
-      restoreViewedCheckboxFocus(container, path, owner, frame + 1)
-      return
-    }
-    owner.stop()
-  })
-}
-
 /**
- * Renders each section's Viewed checkbox. A landed viewed write folds the file and unviewed reopens it,
- * but only when no fold changed and the diff was not rebuilt while the write was in flight.
+ * Renders each section's Viewed checkbox. A landed viewed write folds its file and unviewed reopens it,
+ * unless the user changed that file's fold (or folded all) or the diff was rebuilt while it was in flight.
  */
 export function usePRViewedFold({
   fileByPath,
@@ -82,22 +31,44 @@ export function usePRViewedFold({
   toggleSection: (index: number) => void
   setAllSectionsCollapsed: (collapsed: boolean) => void
 } {
-  // Why: bumped by every fold the user makes, so a late viewed write cannot override a newer choice.
-  const foldRevisionRef = useRef(0)
+  // Why: per-file fold revisions plus one for fold-all, so only a change to the same file cancels its viewed fold.
+  const sectionRevisionsRef = useRef(new Map<string, number>())
+  const allRevisionRef = useRef(0)
+  const focusPathRef = useRef<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState(0)
+
   const trackedToggleSection = useCallback(
     (index: number) => {
-      foldRevisionRef.current += 1
+      const key = sectionsRef.current[index]?.key
+      if (key) {
+        const revisions = sectionRevisionsRef.current
+        revisions.set(key, (revisions.get(key) ?? 0) + 1)
+      }
       toggleSection(index)
     },
-    [toggleSection]
+    [sectionsRef, toggleSection]
   )
   const trackedSetAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
-      foldRevisionRef.current += 1
+      allRevisionRef.current += 1
       setAllSectionsCollapsed(collapsed)
     },
     [setAllSectionsCollapsed]
   )
+
+  // Why: a fold remounts the row and disabling it while pending can drop focus; return it once, after the commit.
+  useLayoutEffect(() => {
+    const path = focusPathRef.current
+    focusPathRef.current = null
+    const active = document.activeElement
+    if (!path || (active && active !== document.body)) {
+      return
+    }
+    const target = [
+      ...(scrollContainerRef.current?.querySelectorAll<HTMLElement>('[data-viewed-path]') ?? [])
+    ].find((element) => element.dataset.viewedPath === path)
+    target?.focus()
+  }, [focusRequest, scrollContainerRef])
 
   const renderViewedCheckbox = useCallback(
     (section: DiffSection) => {
@@ -118,21 +89,24 @@ export function usePRViewedFold({
             }
             const nextViewed = !viewed
             const generation = generationRef.current
-            const foldRevision = foldRevisionRef.current
+            const allRevision = allRevisionRef.current
+            const sectionRevision = sectionRevisionsRef.current.get(section.key) ?? 0
             const active = document.activeElement
             const hadFocus =
               active instanceof HTMLElement && active.dataset.viewedPath === file.path
-            const owner = hadFocus ? trackFocusOwnership(file.path) : null
             const settle = (landed: boolean): void => {
               const index = sectionsRef.current.findIndex((s) => s.key === section.key)
               const current = sectionsRef.current[index]
-              const stillOwned =
-                generationRef.current === generation && foldRevisionRef.current === foldRevision
-              if (landed && stillOwned && current && current.collapsed !== nextViewed) {
+              const unchanged =
+                generationRef.current === generation &&
+                allRevisionRef.current === allRevision &&
+                (sectionRevisionsRef.current.get(section.key) ?? 0) === sectionRevision
+              if (landed && unchanged && current && current.collapsed !== nextViewed) {
                 toggleSection(index)
               }
-              if (owner) {
-                restoreViewedCheckboxFocus(scrollContainerRef.current, file.path, owner)
+              if (hadFocus) {
+                focusPathRef.current = file.path
+                setFocusRequest((request) => request + 1)
               }
             }
             void onViewedChange(file.path, nextViewed).then(settle, () => settle(false))
@@ -140,15 +114,7 @@ export function usePRViewedFold({
         />
       )
     },
-    [
-      fileByPath,
-      generationRef,
-      onViewedChange,
-      pendingViewedPaths,
-      scrollContainerRef,
-      sectionsRef,
-      toggleSection
-    ]
+    [fileByPath, generationRef, onViewedChange, pendingViewedPaths, sectionsRef, toggleSection]
   )
 
   return {
