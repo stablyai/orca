@@ -58,6 +58,16 @@ async function showServerWorkspace(client: PairedElectronClient, worktreeId: str
     .toBe(true)
 }
 
+function terminalTabCount(page: Page, worktreeId: string): Promise<number> {
+  return page.evaluate(
+    (wt) =>
+      (window.__store!.getState().unifiedTabsByWorktree[wt] ?? []).filter(
+        (entry) => entry.contentType === 'terminal'
+      ).length,
+    worktreeId
+  )
+}
+
 const runsElsewhereNotice = (page: Page) => page.getByText('This tab runs on your server')
 
 test.describe('a client-hosted browser tab on a windowed server two desktops share', () => {
@@ -76,6 +86,13 @@ test.describe('a client-hosted browser tab on a windowed server two desktops sha
     // Any layout write on the server publishes a frame.
     const serverFrame = () =>
       orcaPage.evaluate((wt) => window.__store!.getState().createTab(wt), worktreeId!)
+    // The terminal tabs those writes made reaching a desktop proves it took the newer frames.
+    const drewServerTabs = async (page: Page) => {
+      const expected = await terminalTabCount(orcaPage, worktreeId!)
+      await expect
+        .poll(() => terminalTabCount(page, worktreeId!), { timeout: 30_000 })
+        .toBe(expected)
+    }
     const clients: PairedElectronClient[] = []
     try {
       await serverFrame()
@@ -98,7 +115,7 @@ test.describe('a client-hosted browser tab on a windowed server two desktops sha
       for (let index = 0; index < 3; index += 1) {
         await serverFrame()
       }
-      await a.page.waitForTimeout(2_000)
+      await drewServerTabs(a.page)
       expect(await listedBrowserTabs(a.page, worktreeId!)).toEqual([own])
       await expect(runsElsewhereNotice(a.page)).toHaveCount(0)
       // The server's window never draws a browser tab for a page another desktop runs.
@@ -120,7 +137,8 @@ test.describe('a client-hosted browser tab on a windowed server two desktops sha
       await expect(runsElsewhereNotice(b.page)).toBeVisible({ timeout: 30_000 })
 
       await serverFrame()
-      await a.page.waitForTimeout(2_000)
+      await drewServerTabs(a.page)
+      await drewServerTabs(b.page)
       expect(await listedBrowserTabs(a.page, worktreeId!)).toEqual([own])
       expect(await listedBrowserTabs(orcaPage, worktreeId!)).toEqual([])
       expect((await listedBrowserTabs(b.page, worktreeId!)).map((tab) => tab.pages)).toEqual([
