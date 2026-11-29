@@ -192,11 +192,9 @@ test('layout latency per action', async (// oxlint-disable-next-line no-empty-pa
         const inspector = process.getBuiltinModule('node:inspector')
         const session = new inspector.Session()
         session.connect()
-        const post = (method: string, params: object = {}) =>
+        const post = (method: string) =>
           new Promise<unknown>((resolve, reject) =>
-            session.post(method, params, (error, result) =>
-              error ? reject(error) : resolve(result)
-            )
+            session.post(method, (error, result) => (error ? reject(error) : resolve(result)))
           )
         await post('Profiler.enable')
         await post('Profiler.start')
