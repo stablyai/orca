@@ -71,6 +71,20 @@ describe("a Codex response that couldn't finish", () => {
     expect(stored).toContain('Previous response owner account is unavailable')
   })
 
+  it('keeps the primary message when further details are blank or secondary', () => {
+    for (const [additionalDetails, expected] of [
+      ['', STREAM_DROPPED.error.message],
+      ['   ', STREAM_DROPPED.error.message],
+      ['after 5 of 5 retries', `${STREAM_DROPPED.error.message}\nafter 5 of 5 retries`],
+      [STREAM_DROPPED.error.message, STREAM_DROPPED.error.message]
+    ] as const) {
+      const { turns, rows } = failures()
+      const payload = { ...STREAM_DROPPED, error: { ...STREAM_DROPPED.error, additionalDetails } }
+      turns.appendTerminal('notification:error', payload, payload, 'thread-1')
+      expect(rows[0]?.failure?.detail?.text).toBe(expected)
+    }
+  })
+
   it('attaches nothing when Codex wrote no words', () => {
     const { turns, rows } = failures()
     const bare = { turnId: 'turn-1', willRetry: false, error: { codexErrorInfo: 'other' } }

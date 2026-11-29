@@ -8,39 +8,59 @@ const GATEWAY =
   'unexpected status 502 Bad Gateway: Previous response owner account is unavailable; retry later., url: http://gateway.example:2455/backend-api/codex/responses'
 const DROPPED =
   'stream disconnected before completion: Upstream websocket closed before response.completed'
+const CHAT = 'orca_session_id:11111111-2222-4333-8444-555555555555'
 
 describe('naming a provider transport failure', () => {
-  it('reads the gateway owner refusal and the dropped stream from the saved detail', () => {
-    expect(classifyChatProviderError({ text: SENTENCE, detail: GATEWAY })).toBe(
-      'provider_gateway_owner_unavailable'
-    )
-    expect(classifyChatProviderError({ text: SENTENCE, detail: DROPPED })).toBe(
-      'provider_stream_disconnected'
-    )
-    expect(classifyChatProviderError({ text: SENTENCE })).toBeNull()
-    expect(classifyChatProviderError({ text: SENTENCE, detail: 'model overloaded' })).toBeNull()
+  it('names only a typed response failure, from the provider’s own detail', () => {
+    const failed = (detail?: string, kind = 'providerResponseFailed') => ({ detail, kind })
+    expect(classifyChatProviderError(failed(GATEWAY))).toBe('provider_gateway_owner_unavailable')
+    expect(classifyChatProviderError(failed(DROPPED))).toBe('provider_stream_disconnected')
+    expect(classifyChatProviderError(failed())).toBeNull()
+    expect(classifyChatProviderError(failed('  '))).toBeNull()
+    expect(classifyChatProviderError(failed('model overloaded'))).toBeNull()
+    // Another failure that quotes the words, or a row from a host without typed failures.
+    expect(classifyChatProviderError(failed(DROPPED, 'providerExited'))).toBeNull()
+    expect(classifyChatProviderError({ detail: DROPPED })).toBeNull()
   })
 
-  it('tells the coordinator the conversation is unchanged and how to retry', () => {
-    const stop = (detail: string) =>
+  it('gives one next step, which reads the partial work before retrying', () => {
+    const stop = (detail: string, from = CHAT) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: describeStop reads only from and requestError on this path.
       ({
-        from: 'orca_session_id:11111111-2222-4333-8444-555555555555',
+        from,
         reason: 'errored',
         requestError: { text: SENTENCE, detail, kind: 'providerResponseFailed' }
       }) as unknown as WorkerTurnStop
     const context = { task: 'task_t', taskId: 'task_t', dispatchId: 'ctx_terra' }
+    const step =
+      'read what the turn already did with your Orca CLI\'s `orchestration worker-read --dispatch ctx_terra`, then send only what is left with `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
     const gateway = describeStop(stop(GATEWAY), context)
     expect(gateway).toContain(`Details from the agent: ${GATEWAY}`)
-    expect(gateway).toContain('Provider error: provider_gateway_owner_unavailable.')
-    expect(gateway).toContain(
-      'Provider error: provider_gateway_owner_unavailable. The gateway can\'t reach the account that owns this conversation\'s last response. Retry later with your Orca CLI\'s `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
+    expect(gateway.split('\n').at(-1)).toBe(
+      `Provider error: provider_gateway_owner_unavailable. The gateway can't reach the account that owns this conversation's last response. Later, ${step}`
     )
     const dropped = describeStop(stop(DROPPED), context)
-    expect(dropped).toContain(
-      'Provider error: provider_stream_disconnected. The provider\'s stream closed before the response finished, after the agent\'s own retries. Retry with your Orca CLI\'s `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
+    expect(dropped.split('\n').at(-1)).toBe(
+      `Provider error: provider_stream_disconnected. The provider's stream closed before the response finished, after the agent's own retries. To retry, ${step}`
     )
-    expect(dropped).not.toContain('provider_gateway_owner_unavailable')
+    // A terminal worker gets the same one step, not a second next step or output line.
+    const terminal = describeStop(stop(DROPPED, 'term_worker'), context)
+    expect(terminal.match(/worker-read/g)).toHaveLength(1)
+    expect(terminal.split('\n').at(-1)).toContain('Provider error: provider_stream_disconnected.')
+  })
+
+  it('prints no empty Details line for a blank detail', () => {
+    const text = describeStop(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      {
+        from: CHAT,
+        reason: 'errored',
+        requestError: { text: SENTENCE, detail: '  ', kind: 'providerResponseFailed' }
+      } as unknown as WorkerTurnStop,
+      { task: 'task_t', taskId: 'task_t', dispatchId: 'ctx_terra' }
+    )
+    expect(text).not.toContain('Details from the agent')
+    expect(text).toContain(`Error: ${SENTENCE}`)
   })
 
   it('redacts a credential the provider echoed in its words', () => {

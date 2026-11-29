@@ -93,9 +93,10 @@ export type AgentSessionLaunchedAccount = {
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
-  /** This launch resumed provider history under another account than the launch before it. Report-
-   *  only: selection already decided the account; a gateway that pins responses to their owner
-   *  account may refuse the resumed thread. Older builds ignore it. */
+  /** Whether this launch resumed provider history under another account than the launch before
+   *  it: absent when that is unknown (no earlier launch, or one side names no saved account).
+   *  Report-only: selection already decided the account; a gateway that pins responses to their
+   *  owner account may refuse the resumed thread. Older builds ignore it. */
   accountChanged?: boolean
 }
 

@@ -4,7 +4,12 @@ import {
   type OrchestrationPeerCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import type { RpcContext } from '../../../core'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import type {
@@ -68,8 +73,9 @@ export function checkPeerAccess<P>(
   return (params && typeof params === 'object' ? values : params) as P
 }
 
-/** Names the Run that owns the subject and who coordinates it, which the pairing can already read,
- *  so a caller sees whose work it is instead of only that it is not its own. */
+/** Names the Run that owns the subject, which the pairing can read, and that Run's coordinator only
+ *  by its current Orca session address: a stale handle or session could be someone else's now, and
+ *  another paired Orca's name is not this caller's to read. */
 export function peerRunFenceRefusal(
   db: Pick<OrchestrationDb, 'getRun' | 'getPeerRun'>,
   subject: string,
@@ -77,19 +83,18 @@ export function peerRunFenceRefusal(
   peer: OrchestrationPeerCaller
 ): string {
   const { run_id: runId, home_label: label } = peer.peerRun
-  const ours = `the Run ${label} coordinates here (${runId})`
+  const ours = `not ${label}'s Run (${runId})`
   if (!subjectRunId) {
-    return `${subject} is in no Run here, so it is not in ${ours}. No effects were applied.`
+    return `${subject} is in no Run here, ${ours}. No effects were applied.`
   }
-  const owner = db.getPeerRun(subjectRunId)
-  const run = owner ? undefined : db.getRun(subjectRunId)
-  const coordinator = owner
-    ? `another paired Orca, ${owner.home_label}`
-    : (run?.coordinator_handle ??
-      (run?.coordinator_orca_session_id
-        ? `orca_session_id:${run.coordinator_orca_session_id}`
-        : null))
-  return `${subject} is in Run ${subjectRunId} here${coordinator ? `, coordinated by ${coordinator}` : ''}, not in ${ours}. Only that Run's coordinator can change it. No effects were applied.`
+  const run = db.getPeerRun(subjectRunId) ? undefined : db.getRun(subjectRunId)
+  const session = run ? currentRunCoordinatorOrcaSessionId(run) : null
+  // A malformed stored id must not turn the refusal into a throw; it just names no one.
+  const coordinator =
+    session && isOrcaSessionId(session)
+      ? ` (coordinator: ${formatOrcaSessionAddress(session)})`
+      : ''
+  return `${subject} belongs to Run ${subjectRunId}${coordinator}, ${ours}. Only that Run's coordinator can change it. No effects were applied.`
 }
 
 function subjectsOf(value: unknown): string[] {

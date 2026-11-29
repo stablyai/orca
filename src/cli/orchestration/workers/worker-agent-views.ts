@@ -117,12 +117,12 @@ export function describeWorkerContinuation(
   if (!continuation) {
     return undefined
   }
-  const command = renderOrchestrationArgv(continuation.argv)
+  const command = continuation.followUp && renderOrchestrationArgv(continuation.followUp.argv)
   const ended = CHAT_END_WORDS[continuation.endReason] ?? CHAT_END_WORDS.unknown
   return [
-    `${continuation.native} (chat ended: ${ended}`,
-    continuation.accountChangedAtLastLaunch ? '; account changed at its last launch)' : ')',
-    command ? `; to give it more work: ${command}` : ''
+    `history saved (chat ended: ${ended}`,
+    continuation.accountAtLastLaunch === 'changed' ? '; account changed at its last launch)' : ')',
+    command ? `; to give it more work: ${command}` : '; Orca starts no follow-up for this Dispatch'
   ].join('')
 }
 
@@ -143,6 +143,7 @@ type WorkerListRow = {
   asOf?: string
   attention?: string[]
   autoReleaseAt?: string
+  continuation?: string
   next?: string
 }
 
@@ -181,6 +182,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         asOf: worker.server?.asOf,
         attention: actionableAttention(projection),
         autoReleaseAt: projection?.autoReleaseAt ?? worker.resource?.autoReleaseAt ?? undefined,
+        continuation: describeWorkerContinuation(projection?.continuation),
         next: projection
           ? renderOrchestrationArgv(projection.nextAction.argv)
           : olderHostReleaseNext(worker)

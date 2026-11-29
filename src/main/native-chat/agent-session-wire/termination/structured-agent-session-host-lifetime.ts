@@ -266,7 +266,8 @@ export async function evictOwnedStructuredAgentSessions(
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
-              quit: trigger
+              quit: trigger,
+              orcaRetired: 'restart'
             })
           }
         })

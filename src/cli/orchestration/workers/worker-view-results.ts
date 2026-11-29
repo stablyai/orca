@@ -22,10 +22,10 @@ export type WorkerProjection = {
   autoReleaseAt?: string
   /** A settled worker's ended chat that resumes on its next turn (absent from older hosts). */
   continuation?: {
-    native: string
+    history: string
     endReason: string
-    accountChangedAtLastLaunch: boolean
-    argv: string[]
+    accountAtLastLaunch: string
+    followUp: { argv: string[] } | null
   }
 }
 

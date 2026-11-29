@@ -1,5 +1,6 @@
 // Name provider transport failures a coordinator would otherwise read as "couldn't finish": the
-// words are Codex's own (its CLI and the gateways it talks to), matched on the saved detail.
+// words are Codex's own (its CLI and the gateways it talks to), matched only on the provider's
+// saved detail of a typed response failure, never on Orca's sentence or another failure's text.
 
 export type ChatProviderErrorCode =
   | 'provider_stream_disconnected'
@@ -11,20 +12,23 @@ const STREAM_DISCONNECTED =
 
 /** Null for every other failure, which keeps its own words. */
 export function classifyChatProviderError(error: {
-  text: string
   detail?: string
+  kind?: string
 }): ChatProviderErrorCode | null {
-  const words = `${error.text}\n${error.detail ?? ''}`
-  if (GATEWAY_OWNER_UNAVAILABLE.test(words)) {
+  if (error.kind !== 'providerResponseFailed' || !error.detail?.trim()) {
+    return null
+  }
+  if (GATEWAY_OWNER_UNAVAILABLE.test(error.detail)) {
     return 'provider_gateway_owner_unavailable'
   }
-  return STREAM_DISCONNECTED.test(words) ? 'provider_stream_disconnected' : null
+  return STREAM_DISCONNECTED.test(error.detail) ? 'provider_stream_disconnected' : null
 }
 
-/** The line coordinator mail adds under the error, with the step that fits it. */
+/** The line coordinator mail adds under the error: what failed, then its one next step. The turn
+ *  may have done part of its work first, so a retry sends only what is left. */
 export function describeChatProviderError(code: ChatProviderErrorCode, dispatchId: string): string {
-  const retry = `your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\``
+  const step = `read what the turn already did with your Orca CLI's \`orchestration worker-read --dispatch ${dispatchId}\`, then send only what is left with \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\`.`
   return code === 'provider_gateway_owner_unavailable'
-    ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Retry later with ${retry}.`
-    : `Provider error: ${code}. The provider's stream closed before the response finished, after the agent's own retries. Retry with ${retry}.`
+    ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Later, ${step}`
+    : `Provider error: ${code}. The provider's stream closed before the response finished, after the agent's own retries. To retry, ${step}`
 }

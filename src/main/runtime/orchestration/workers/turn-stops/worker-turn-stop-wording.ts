@@ -119,15 +119,19 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
         : `Worker ${stop.from} hit an error while running task ${context.task}.`,
       `${stalled ? 'Its last error' : 'Error'}: ${text}`,
       // Provider words can echo a URL's credential or the worker's capability.
-      ...(detail ? [`Details from the agent: ${redactFailure(detail)}`] : []),
-      ...(providerError ? [describeChatProviderError(providerError, context.dispatchId)] : []),
+      ...(detail?.trim() ? [`Details from the agent: ${redactFailure(detail)}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
-      ...(kind === 'usageLimitReached'
-        ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)
-        : chat
-          ? []
-          : describeNextStep(stop, context)),
-      ...(chat ? [] : [`Full output: orchestration worker-read --dispatch ${context.dispatchId}`])
+      // A named provider failure carries the one next step, worker-read included.
+      ...(providerError
+        ? [describeChatProviderError(providerError, context.dispatchId)]
+        : kind === 'usageLimitReached'
+          ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)
+          : chat
+            ? []
+            : describeNextStep(stop, context)),
+      ...(chat || providerError
+        ? []
+        : [`Full output: orchestration worker-read --dispatch ${context.dispatchId}`])
     ].join('\n')
   }
   const { task, dispatchId } = context

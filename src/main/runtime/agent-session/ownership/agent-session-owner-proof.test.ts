@@ -61,10 +61,10 @@ describe('a launch that resumes history under another account', () => {
     expect(isOptionalAgentSessionLaunchedAccount(JSON.parse(JSON.stringify(flagged)))).toBe(true)
   })
 
-  it('is not flagged for the same account, a first launch, or a chat with no history', () => {
+  it('records a proven same account, and leaves a first launch or a fresh chat unknown', () => {
     const started = withLaunch([{ handle: { nativeId: 't1' } }], { fence: 2, accountHome: codexA })
     expect(launchedAgentSessionAccount(started, { fence: 3, launchedAccountHome: codexA })).toEqual(
-      { fence: 3, accountHome: codexA }
+      { fence: 3, accountHome: codexA, accountChanged: false }
     )
     const firstLaunch = withLaunch([{ handle: { nativeId: 't1' } }], undefined)
     expect(
@@ -75,6 +75,20 @@ describe('a launch that resumes history under another account', () => {
     expect(
       launchedAgentSessionAccount(fresh, { fence: 3, launchedAccountHome: codexB })?.accountChanged
     ).toBeUndefined()
+  })
+
+  it('leaves it unknown when only one launch names its saved account', () => {
+    const named = withLaunch([{ handle: { nativeId: 's1' } }], {
+      fence: 2,
+      accountHome: agyHome,
+      accountId: 'personal'
+    })
+    const unnamed = launchedAgentSessionAccount(named, {
+      fence: 3,
+      launchedAccountHome: agyHome
+    })
+    expect(unnamed).toEqual({ fence: 3, accountHome: agyHome })
+    expect(isOptionalAgentSessionLaunchedAccount(JSON.parse(JSON.stringify(unnamed)))).toBe(true)
   })
 
   it('keeps the flag when the same runtime is proved again', () => {

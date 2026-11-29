@@ -3,8 +3,10 @@ import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestrati
 import type {
   FleetNativeContinuation,
   FleetChatEndReason,
+  FleetLaunchAccount,
   FleetSessionObservation
 } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import { reportFollowUpAction } from '../reports/report-follow-up-action'
 import {
   isAgentSessionOrcaRetirement,
   type AgentSessionDeathEvidence
@@ -32,6 +34,8 @@ import { chatAssigneeSessionId, observeChatAssignee } from './chat-assignee'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type SessionWorkerSubject = {
+  /** Present for fleet rows; resume guidance asks whether mail to it would start a follow-up. */
+  dispatchId?: string
   agentTerminalHandle: string | null
   resource?: {
     processIncarnation?: string | null
@@ -159,7 +163,9 @@ export function createSessionWorkerLivenessReader(
           const death = record.ownerObservation.deathEvidence
           const native =
             record.providerHandleChain.length > 0
-              ? nativeContinuation(record.provider, death, record.launchedAccount)
+              ? nativeContinuation(record.provider, death, record.launchedAccount, () =>
+                  followUpStarts(db, worker.dispatchId)
+                )
               : undefined
           return {
             status: 'exited',
@@ -185,15 +191,36 @@ export function chatEndReasonOf(death: AgentSessionDeathEvidence | null): FleetC
   return isAgentSessionOrcaStopCause(death?.runtimeEnd) ? 'restart' : 'unknown'
 }
 
+/** Only a stored comparison proves either answer; anything else stays unknown. */
+export function launchAccountOf(
+  launched: { accountChanged?: unknown } | undefined
+): FleetLaunchAccount {
+  const changed = launched?.accountChanged
+  return changed === true ? 'changed' : changed === false ? 'same' : 'unknown'
+}
+
+/** The same answer the report's follow-up line gives: mail would start a follow-up here. */
+function followUpStarts(db: OrchestrationDb | null | undefined, dispatchId: string | undefined) {
+  try {
+    const action = db && dispatchId ? reportFollowUpAction(db, dispatchId) : undefined
+    return action?.kind === 'send' && !action.active
+  } catch {
+    // An unreadable lineage proves no follow-up; the report says so the same way.
+    return false
+  }
+}
+
 function nativeContinuation(
   provider: string,
   death: AgentSessionDeathEvidence | null,
-  launched: { accountChanged?: boolean } | undefined
+  launched: { accountChanged?: unknown } | undefined,
+  followUp: () => boolean
 ): FleetNativeContinuation {
   return {
     provider,
     endReason: chatEndReasonOf(death),
-    accountChangedAtLastLaunch: launched?.accountChanged === true
+    accountAtLastLaunch: launchAccountOf(launched),
+    followUp: followUp()
   }
 }
 

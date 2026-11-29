@@ -53,6 +53,17 @@ function failureText(payload: unknown): string | undefined {
       : undefined
 }
 
+/** The error's own message first, then any different, non-blank further details: a secondary or
+ *  blank field never stands in for the primary error. */
+function failureDetailText(payload: unknown): string | undefined {
+  const error = readRecord(readRecord(payload).error)
+  const parts = [error.message, error.additionalDetails]
+    .filter((part): part is string => typeof part === 'string')
+    .map((part) => part.trim())
+    .filter((part, index, all) => part !== '' && all.indexOf(part) === index)
+  return parts.length > 0 ? parts.join('\n') : undefined
+}
+
 function terminalSignature(payload: unknown): TerminalSignature {
   const info = readCodexErrorInfo(payload)
   const message = readRecord(readRecord(payload).error).message
@@ -201,7 +212,9 @@ export class CodexTurnFailures {
     // `log` audience keeps the row's sentence unchanged. Stored redacted: a gateway URL can carry
     // userinfo or a key, while its host and path name which gateway failed.
     const responseFailed = () => {
-      const detail = text === undefined ? undefined : providerDiagnostic(redactString(text), 'log')
+      const words = failureDetailText(payload)
+      const detail =
+        words === undefined ? undefined : providerDiagnostic(redactString(words), 'log')
       return agentSessionFailureFact('providerResponseFailed', detail ? { detail } : {})
     }
     switch (info?.error ?? 'other') {

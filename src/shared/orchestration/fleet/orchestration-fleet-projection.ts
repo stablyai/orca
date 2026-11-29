@@ -89,17 +89,21 @@ export type FleetLiveness =
  *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
 export type FleetModelWait = { since: number; toolReturnedAt?: number }
 
-/** Why a resumable chat's provider is not running: Orca retired it at rest, an Orca restart or
- *  update cut it, or nothing recorded why. */
+/** Why a chat's provider is not running: Orca retired it (idle window, account switch, outgrown
+ *  launch, its own quit or update), or nothing recorded why. */
 export type FleetChatEndReason = 'idle' | 'account-switch' | 'outgrown' | 'restart' | 'unknown'
 
-/** A worker's own chat whose provider ended while its conversation stays on this host: its next
- *  delivered turn relaunches the provider and resumes the same conversation. */
+/** Its latest launch against the one before: another account, the same, or not known. */
+export type FleetLaunchAccount = 'changed' | 'same' | 'unknown'
+
+/** A worker's own chat whose provider ended while its record on this host keeps the provider's
+ *  history. That history is a fact; whether Orca would start a follow-up is a separate one. */
 export type FleetNativeContinuation = {
   provider: string
   endReason: FleetChatEndReason
-  /** Its latest launch resumed the conversation under another account than the launch before it. */
-  accountChangedAtLastLaunch: boolean
+  accountAtLastLaunch: FleetLaunchAccount
+  /** Mail to the Dispatch would start a follow-up (in that chat when Orca can reopen it). */
+  followUp: boolean
 }
 
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
@@ -111,11 +115,12 @@ export type FleetSessionObservation =
 
 /** Report-only: a settled worker owes nothing, so this never changes `nextAction` or attention. */
 export type FleetContinuation = {
-  native: 'resumable'
+  /** The host's record keeps the conversation's provider history; not a promise it resumes. */
+  history: 'saved'
   endReason: FleetChatEndReason
-  accountChangedAtLastLaunch: boolean
-  /** How to give the same conversation more work (Orca starts a follow-up in that chat). */
-  argv: string[]
+  accountAtLastLaunch: FleetLaunchAccount
+  /** How to give it more work, or null when Orca would start no follow-up for this Dispatch. */
+  followUp: { argv: string[] } | null
 }
 
 export type FleetResourceProjection =

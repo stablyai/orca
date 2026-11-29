@@ -34,45 +34,56 @@ function settledRetainedChat(overrides: Partial<FleetDurableWorker> = {}): Fleet
 
 const resumable: FleetSessionObservation = {
   status: 'exited',
-  native: { provider: 'antigravity', endReason: 'idle', accountChangedAtLastLaunch: false }
+  native: {
+    provider: 'antigravity',
+    endReason: 'idle',
+    accountAtLastLaunch: 'same',
+    followUp: true
+  }
 }
 
 describe('a settled worker whose retained chat ended but stays resumable', () => {
-  it('reports the resumable conversation and how to continue it, and still owes nothing', () => {
+  it('reports saved history and how to give it more work, and still owes nothing', () => {
     const worker = projectOrchestrationFleetWorker(settledRetainedChat(), undefined, NOW, resumable)
     expect(worker.liveness.verdict).toBe('exited')
     expect(worker.nextAction).toEqual({ kind: 'none', argv: [] })
     expect(worker.provider).toEqual({ id: 'antigravity', model: null })
     expect(worker.continuation).toEqual({
-      native: 'resumable',
+      history: 'saved',
       endReason: 'idle',
-      accountChangedAtLastLaunch: false,
-      argv: [
-        'orchestration',
-        'send',
-        '--to',
-        'dispatch:ctx_neon',
-        '--subject',
-        '...',
-        '--body',
-        '...'
-      ]
+      accountAtLastLaunch: 'same',
+      followUp: {
+        argv: [
+          'orchestration',
+          'send',
+          '--to',
+          'dispatch:ctx_neon',
+          '--subject',
+          '...',
+          '--body',
+          '...'
+        ]
+      }
     })
   })
 
-  it('carries an account change at the last launch', () => {
+  it('keeps saved history apart from follow-up eligibility, and an unknown account unknown', () => {
     const worker = projectOrchestrationFleetWorker(settledRetainedChat(), undefined, NOW, {
       status: 'exited',
       native: {
         provider: 'codex',
         endReason: 'account-switch',
-        accountChangedAtLastLaunch: true
+        accountAtLastLaunch: 'unknown',
+        followUp: false
       }
     })
-    expect(worker.continuation).toMatchObject({
+    expect(worker.continuation).toEqual({
+      history: 'saved',
       endReason: 'account-switch',
-      accountChangedAtLastLaunch: true
+      accountAtLastLaunch: 'unknown',
+      followUp: null
     })
+    expect(worker.nextAction.kind).toBe('none')
   })
 
   it('claims nothing without the host proving a resumable conversation', () => {

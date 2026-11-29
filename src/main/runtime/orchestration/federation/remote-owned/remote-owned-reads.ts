@@ -97,7 +97,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
-      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}`
+      // Its chat's history and follow-up are that server's facts; this Orca's record holds neither.
+      reason: `${recordNote(server, heard, closedBecause)} Its output, and whether its chat can take more work, are known only on ${server.name}.${owedStop}`
     },
     server: {
       ...server,

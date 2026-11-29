@@ -43,23 +43,40 @@ export function launchedAgentSessionAccount(
     return undefined
   }
   const previous = record.launchedAccount
-  // Only a resumed conversation has an owner to lose; a first launch or a fresh chat has none.
   // A repeat proof of the same runtime keeps what its first proof found.
   const accountChanged =
     previous?.fence === args.fence
-      ? previous.accountChanged === true
-      : record.providerHandleChain.length > 0 &&
-        previous !== undefined &&
-        (!agentSessionAccountHomesEqual(previous.accountHome, accountHome) ||
-          (previous.accountId !== undefined &&
-            args.launchedAccountId !== undefined &&
-            previous.accountId !== args.launchedAccountId))
+      ? previous.accountChanged
+      : compareLaunchAccounts(record, previous, accountHome, args.launchedAccountId)
   return {
     fence: args.fence,
     accountHome,
     ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {}),
-    ...(accountChanged ? { accountChanged: true as const } : {})
+    ...(accountChanged === undefined ? {} : { accountChanged })
   }
+}
+
+/** Against the launch just before: undefined when unknown. Only a resumed conversation has an
+ *  owner to lose; a first launch or a fresh chat compares with nothing. */
+function compareLaunchAccounts(
+  record: AgentSessionRecord,
+  previous: AgentSessionLaunchedAccount | undefined,
+  accountHome: AgentSessionAccountHome,
+  accountId: string | undefined
+): boolean | undefined {
+  if (record.providerHandleChain.length === 0 || !previous) {
+    return undefined
+  }
+  if (!agentSessionAccountHomesEqual(previous.accountHome, accountHome)) {
+    return true
+  }
+  // One home can hold several saved accounts (agy); a side that names none proves nothing.
+  if (previous.accountId === undefined && accountId === undefined) {
+    return false
+  }
+  return previous.accountId === undefined || accountId === undefined
+    ? undefined
+    : previous.accountId !== accountId
 }
 
 /** Construction observation and owner proof share the record's existing transaction. */
