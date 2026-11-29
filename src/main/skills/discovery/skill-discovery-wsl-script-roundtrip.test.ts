@@ -46,7 +46,9 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     const reviewText = Buffer.from(
       '---\nname: code-review\ndescription: Review code changes.\n---\n'
     ).toString('base64')
-    expect(stdout.split(reviewText).length - 1).toBe(1)
+    // Bash 3 (macOS) has no associative arrays, so the script sends every copy there.
+    const bashMajor = Number((await run('bash', ['-c', 'echo "${BASH_VERSINFO[0]}"'])).stdout)
+    expect(stdout.split(reviewText).length - 1).toBe(bashMajor >= 4 ? 1 : 2)
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([

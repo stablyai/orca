@@ -119,13 +119,13 @@ async function scanRoot(
       // Canonicalize on the scanning host so symlinked roots cannot duplicate picker rows.
       const canonicalSkillFilePath = await realpath(skillFilePath).catch(() => skillFilePath)
       const directoryPath = dirname(skillFilePath)
-      let read = summaryReads.get(canonicalSkillFilePath)
-      if (!read) {
-        read = readSkillSummary(canonicalSkillFilePath)
-        summaryReads.set(canonicalSkillFilePath, read)
-      }
-      // A failed shared read is no proof for this root: it reads through its own path.
-      const summary = (await read) ?? (await readSkillSummary(skillFilePath))
+      const read =
+        summaryReads.get(canonicalSkillFilePath) ?? readSkillSummary(canonicalSkillFilePath)
+      summaryReads.set(canonicalSkillFilePath, read)
+      // A failed shared read is no proof for a root that reaches the file another way.
+      const summary =
+        (await read) ??
+        (skillFilePath === canonicalSkillFilePath ? null : await readSkillSummary(skillFilePath))
       if (!summary) {
         return null
       }
