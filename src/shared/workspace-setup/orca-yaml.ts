@@ -256,6 +256,17 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   const environmentRecipes = environmentRecipeParse.recipes
   const environmentRecipeDiagnostics = environmentRecipeParse.diagnostics
   const worktreeRecord = asRecord(record.worktree)
+  const rawCodexMcpAllowlist = worktreeRecord?.codexMcpAllowlist
+  const codexMcpAllowlist =
+    rawCodexMcpAllowlist === undefined
+      ? undefined
+      : Array.isArray(rawCodexMcpAllowlist) &&
+          rawCodexMcpAllowlist.length <= MAX_ORCA_YAML_COLLECTION_ENTRIES &&
+          rawCodexMcpAllowlist.every(
+            (name): name is string => typeof name === 'string' && name.length <= 256
+          )
+        ? rawCodexMcpAllowlist
+        : []
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
@@ -268,7 +279,8 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     defaultTabs.length === 0 &&
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
-    sharedDirectories.length === 0
+    sharedDirectories.length === 0 &&
+    codexMcpAllowlist === undefined
   ) {
     return null
   }
@@ -283,6 +295,13 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     ...(defaultTabs.length > 0 ? { defaultTabs } : {}),
     ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
     ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
-    ...(sharedDirectories.length > 0 ? { worktree: { sharedDirectories } } : {})
+    ...(sharedDirectories.length > 0 || codexMcpAllowlist !== undefined
+      ? {
+          worktree: {
+            ...(sharedDirectories.length > 0 ? { sharedDirectories } : {}),
+            ...(codexMcpAllowlist !== undefined ? { codexMcpAllowlist } : {})
+          }
+        }
+      : {})
   }
 }

@@ -68,6 +68,7 @@ export type StructuredAgentLaunchSources = {
 export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
+  workspaceDirectory(): Promise<string>
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -185,7 +186,13 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
-  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const workspaceDirectory = once(() => sources.resolveWorkspacePath(record.location.workspaceId))
+  const launchDirectory = once(() =>
+    resolveAgentSessionLaunchDirectory(
+      { store: sources.store, resolveWorkspacePath: workspaceDirectory },
+      record
+    )
+  )
   const readEnvironments = () => ({
     base: once(sources.resolveBaseEnvironment),
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
@@ -196,6 +203,7 @@ async function composedPart<L>(
   const toolFree = toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
+    workspaceDirectory,
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,

@@ -136,12 +136,25 @@ export function manageCodexSessionMcp(
     if (!SERVER_NAME.test(operation.server)) {
       throw new Error(`No MCP server named '${operation.server}'.`)
     }
+    if (live?.workspaceMcp && (operation.action === 'toggle' || operation.action === 'reconnect')) {
+      throw new Error(
+        'This workspace uses an MCP allowlist. Stop and reopen the Codex chat to reconnect its servers.'
+      )
+    }
     switch (operation.action) {
       case 'signIn': {
         // Codex's callback listener lives in the app-server, which only a running chat keeps up.
         if (!live) {
           clearSignIn(record.sessionId)
           return { status: 'not-running' }
+        }
+        if (
+          live.workspaceMcp &&
+          !live.workspaceMcp.servers.some(
+            ({ name, canSignIn }) => name === operation.server && canSignIn
+          )
+        ) {
+          throw new Error(`No admitted HTTP MCP server named '${operation.server}'.`)
         }
         const login = await requestLogin(liveRequest(live), operation.server, live.threadId)
         const servers = await listLive(live)
@@ -222,7 +235,8 @@ const liveRequest =
 const listLive = (live: CodexSession): Promise<AgentSessionMcpServer[]> =>
   listCodexMcpServers(liveRequest(live), {
     threadId: live.threadId,
-    cwd: live.permissions?.cwd ?? null
+    cwd: live.permissions?.cwd ?? null,
+    ...(live.workspaceMcp ? { workspaceMcp: live.workspaceMcp } : {})
   })
 
 async function requestLogin(

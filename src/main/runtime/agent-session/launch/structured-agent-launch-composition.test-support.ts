@@ -144,7 +144,11 @@ export function createCodexStructuredLaunchResolver(
   return withTestSpawnToken(
     CODEX_STRUCTURED_AGENT,
     launchSources(deps),
-    codexStructuredLaunchPart({ savedSession: { hasProviderTurn: async () => false }, ...deps }),
+    codexStructuredLaunchPart({
+      savedSession: { hasProviderTurn: async () => false },
+      resolveWorkspaceMcp: async () => ({ args: [], configured: [], admitted: [] }),
+      ...deps
+    }),
     null
   )
 }

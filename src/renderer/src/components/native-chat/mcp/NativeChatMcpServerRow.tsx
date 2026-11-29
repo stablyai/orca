@@ -82,6 +82,9 @@ export function NativeChatMcpServerRow({
   const name = server.name
   const refusal = agentSessionMcpRowFailure(server, failure, signIn)
   const enabled = pending?.action === 'toggle' ? pending.enabled : server.status !== 'disabled'
+  const canSignIn =
+    (server.status === 'needs-auth' && (server.canSignIn || signInWithOrca)) ||
+    (server.status === 'unreported' && server.canSignIn)
   const statusLine = signIn
     ? signIn.finish === 'external'
       ? t('components.native-chat.mcp.signIn.external', 'Finish on the page that opened')
@@ -117,7 +120,7 @@ export function NativeChatMcpServerRow({
       )}
       {cancel}
     </>
-  ) : (server.canSignIn || signInWithOrca) && server.status === 'needs-auth' ? (
+  ) : canSignIn ? (
     <Button
       type="button"
       size="xs"

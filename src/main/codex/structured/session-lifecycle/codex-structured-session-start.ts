@@ -1,3 +1,4 @@
+import { gte, valid } from 'semver'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import { openKeptCodexState, type KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -202,11 +203,22 @@ export async function openCodexStructuredSession(
         : undefined
       : (opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const codexVersion = valid(launch.codexVersion)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    ...(launch.workspaceMcp
+      ? {
+          workspaceMcp: {
+            // An older native server can ignore serverName and probe the full inventory.
+            namedStatus:
+              !launch.customCommand && codexVersion !== null && gte(codexVersion, '0.172.0'),
+            servers: launch.workspaceMcpServers ?? []
+          }
+        }
+      : {}),
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,

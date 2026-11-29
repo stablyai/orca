@@ -16,6 +16,7 @@ export type OrcaHooks = {
 }
 
 export type OrcaWorktreeDefaults = {
+  codexMcpAllowlist?: string[]
   // Share large rebuildable directories such as node_modules across worktrees instead of copying installs.
   sharedDirectories?: string[]
 }

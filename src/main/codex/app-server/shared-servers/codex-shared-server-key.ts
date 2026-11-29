@@ -53,7 +53,8 @@ async function launchGeneration(
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
-  codexVersion: string | null = null
+  codexVersion: string | null = null,
+  workspaceMcp?: string
 ): Promise<CodexSharedServerSpec> {
   const generation = await launchGeneration(launch, codexVersion)
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
@@ -79,6 +80,7 @@ export async function codexSharedServerSpec(
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,
         skillRoots,
+        workspaceMcp,
         cwd
       })
     )

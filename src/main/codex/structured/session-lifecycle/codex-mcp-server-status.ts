@@ -3,6 +3,7 @@ import type {
   AgentSessionMcpServerStatus
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
+import type { CodexWorkspaceMcpInventory } from '../../configuration/codex-workspace-mcp-policy'
 
 export type CodexMcpRequest = CodexAppServerRpc['request']
 
@@ -41,12 +42,60 @@ type CodexMcpConfig = {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** `threadId` reads the running thread's connections; without one Codex probes each server itself. */
+/** Inventory without a running thread must not open MCP connections. */
 export async function listCodexMcpServers(
   request: CodexMcpRequest,
-  scope: { threadId: string | null; cwd: string | null }
+  scope: {
+    threadId: string | null
+    cwd: string | null
+    workspaceMcp?: CodexWorkspaceMcpInventory
+  }
 ): Promise<AgentSessionMcpServer[]> {
   const config = await readCodexMcpConfig(request, scope.cwd)
+  const { threadId, workspaceMcp } = scope
+  if (workspaceMcp) {
+    config.userDeclared = new Set()
+  }
+  if (!threadId) {
+    return config.configured.map((name) => configuredCodexMcpServer(name, config, false))
+  }
+  const admitted = new Map(workspaceMcp?.servers.map((server) => [server.name, server]))
+  // Full inventory can start servers added after launch, even when scoped to a thread.
+  const entries = workspaceMcp
+    ? workspaceMcp.namedStatus
+      ? (
+          await Promise.allSettled(
+            [...admitted.keys()]
+              .filter((name) => !config.disabled.has(name))
+              .map((name) => readThreadMcpStatus(request, threadId, name))
+          )
+        ).flatMap((entry) => (entry.status === 'fulfilled' ? entry.value : []))
+      : []
+    : await readThreadMcpStatus(request, threadId)
+  const rows = entries.map((entry) =>
+    codexMcpServerRow(
+      entry,
+      config,
+      !workspaceMcp,
+      !workspaceMcp || admitted.get(entry.name)?.canSignIn === true
+    )
+  )
+  const seen = new Set(rows.map((row) => row.name))
+  for (const name of new Set([...config.configured, ...admitted.keys()])) {
+    if (!seen.has(name)) {
+      rows.push(
+        configuredCodexMcpServer(name, config, !!workspaceMcp, admitted.get(name)?.canSignIn)
+      )
+    }
+  }
+  return rows
+}
+
+async function readThreadMcpStatus(
+  request: CodexMcpRequest,
+  threadId: string,
+  serverName?: string
+): Promise<CodexMcpServerStatusEntry[]> {
   const entries: CodexMcpServerStatusEntry[] = []
   let cursor: string | null = null
   for (let page = 0; page < MAX_STATUS_PAGES; page++) {
@@ -54,14 +103,19 @@ export async function listCodexMcpServers(
       'mcpServerStatus/list',
       {
         detail: 'toolsAndAuthOnly',
-        ...(scope.threadId ? { threadId: scope.threadId } : {}),
+        threadId,
+        ...(serverName !== undefined ? { serverName } : {}),
         ...(cursor ? { cursor } : {})
       },
       { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
     )
     const data = isRecord(reply) && Array.isArray(reply.data) ? reply.data : []
     for (const entry of data) {
-      if (isRecord(entry) && typeof entry.name === 'string') {
+      if (
+        isRecord(entry) &&
+        typeof entry.name === 'string' &&
+        (serverName === undefined || entry.name === serverName)
+      ) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's McpServerStatus; every field read below is optional.
         entries.push(entry as CodexMcpServerStatusEntry)
       }
@@ -71,15 +125,7 @@ export async function listCodexMcpServers(
       break
     }
   }
-  const rows = entries.map((entry) => codexMcpServerRow(entry, config, scope.threadId !== null))
-  const seen = new Set(rows.map((row) => row.name))
-  // A threadless status read skips the project's config, so its servers come from config/read.
-  for (const name of config.configured) {
-    if (!seen.has(name)) {
-      rows.push(configuredCodexMcpServer(name, config))
-    }
-  }
-  return rows
+  return entries
 }
 
 async function readCodexMcpConfig(
@@ -113,16 +159,25 @@ async function readCodexMcpConfig(
   }
 }
 
-function configuredCodexMcpServer(name: string, config: CodexMcpConfig): AgentSessionMcpServer {
+function configuredCodexMcpServer(
+  name: string,
+  config: CodexMcpConfig,
+  live: boolean,
+  canSignIn = false
+): AgentSessionMcpServer {
   // Not 'pending': nothing connects it before the chat starts, so polling would never settle.
-  const status: AgentSessionMcpServerStatus = config.disabled.has(name) ? 'disabled' : 'not-started'
+  const status: AgentSessionMcpServerStatus = config.disabled.has(name)
+    ? 'disabled'
+    : live
+      ? 'unreported'
+      : 'not-started'
   return {
     name,
     status,
     source: null,
     toolCount: null,
     error: null,
-    canSignIn: false,
+    canSignIn: status === 'unreported' && canSignIn,
     canReconnect: false,
     canToggle: config.userDeclared.has(name) && CODEX_MCP_TOML_KEY.test(name)
   }
@@ -131,7 +186,8 @@ function configuredCodexMcpServer(name: string, config: CodexMcpConfig): AgentSe
 function codexMcpServerRow(
   entry: CodexMcpServerStatusEntry,
   config: CodexMcpConfig,
-  live: boolean
+  canReconnect: boolean,
+  canSignIn: boolean
 ): AgentSessionMcpServer {
   // Config decides disabled: a thread may still report the connection a toggle just closed.
   const status: AgentSessionMcpServerStatus = config.disabled.has(entry.name)
@@ -151,11 +207,11 @@ function codexMcpServerRow(
     error: status === 'failed' ? readableCodexMcpError(entry.toolsError) : null,
     // Codex's OAuth callback listener lives in the app-server, which only a running chat keeps up.
     canSignIn:
-      live &&
+      canSignIn &&
       status !== 'disabled' &&
       (entry.authStatus === 'notLoggedIn' || entry.authStatus === 'oAuth'),
     // `config/mcpServer/reload` restarts a failed server only on a running thread.
-    canReconnect: live && status === 'failed',
+    canReconnect: canReconnect && status === 'failed',
     canToggle:
       !entry.pluginId && config.userDeclared.has(entry.name) && CODEX_MCP_TOML_KEY.test(entry.name)
   }

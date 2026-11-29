@@ -1,3 +1,11 @@
+import {
+  codexWorkspaceMcpArgs,
+  readCodexWorkspaceMcpAllowlist
+} from '../../configuration/codex-workspace-mcp-policy'
+import {
+  STRUCTURED_CHILD_ENV_TO_DELETE,
+  withoutCallerIdentity
+} from '../../../runtime/agent-session/environment/structured-session-child-env'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
@@ -48,6 +56,7 @@ import {
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
+  resolveWorkspaceMcp?: typeof codexWorkspaceMcpArgs
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
@@ -172,6 +181,31 @@ export function codexStructuredLaunchPart(
       linkedSkillsSection(linkedSkills.projects, [])
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const inheritedEnvToDelete = [
+      ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+      LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    ]
+    const launchArgs = [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args]
+    const allowlist = basis.readOnly
+      ? undefined
+      : await readCodexWorkspaceMcpAllowlist(record.location.workspaceId, basis.workspaceDirectory)
+    const mcp =
+      allowlist !== undefined
+        ? await (deps.resolveWorkspaceMcp ?? codexWorkspaceMcpArgs)(
+            {
+              command,
+              args: launchArgs,
+              cliPath: command,
+              cwd: launchDirectory,
+              ...withoutCallerIdentity({ ...environment, CODEX_HOME: codexHome }, [
+                ...STRUCTURED_CHILD_ENV_TO_DELETE,
+                ...inheritedEnvToDelete,
+                NATIVE_CHAT_SCRATCH_DIR_ENV
+              ])
+            },
+            allowlist
+          )
+        : null
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     const tools = await deliverHostMcpServers(
       record.sessionId,
@@ -213,8 +247,26 @@ export function codexStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
-        args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
+        args: [...launchArgs, ...(mcp?.args ?? []), 'app-server'],
         codexHome: accountHome.path,
+        ...(mcp
+          ? {
+              workspaceMcp: JSON.stringify([launchDirectory, mcp.configured, mcp.args]),
+              workspaceMcpServers: [
+                ...mcp.admitted,
+                ...tools.servers
+                  .filter(
+                    ({ name }) =>
+                      Object.hasOwn(threadConfig ?? {}, `mcp_servers.${name}.url`) ||
+                      Object.hasOwn(threadConfig ?? {}, `mcp_servers.${name}.command`)
+                  )
+                  .map((server) => ({
+                    name: server.name,
+                    canSignIn: 'url' in server && !server.headers
+                  }))
+              ]
+            }
+          : {}),
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
@@ -246,10 +298,7 @@ export function codexStructuredLaunchPart(
       ),
       commandEnv: tools.commandEnv,
       // Clear inherited scratch paths that may belong to another chat.
-      inheritedEnvToDelete: [
-        ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
-        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-      ],
+      inheritedEnvToDelete,
       cliRuntimeCommand: command
     }
   }
