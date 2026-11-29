@@ -22,7 +22,6 @@ import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
 import { routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
-import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -94,21 +93,19 @@ export class DaemonPtyRouter implements IPtyProvider {
     // Retirement census must account for spawns that have not published their sessions yet.
     this.retirement.spawnInFlight++
     try {
-      // A spawn refused by a legacy daemon closing for retirement is retried once it has left.
-      return await this.drainedLegacy.retryAfterRetirement(async () => {
-        if (opts.attachOnly && opts.sessionId) {
-          return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
-        }
-        const adapter =
-          (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
-          (await findLegacySessionOwner(opts, this.current, this.legacy, this.legacyExitProof))
-        const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
-        const result = await target.spawn(opts)
-        if (!result.exitedBeforeSpawnReply) {
-          this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
-        }
-        return result
-      })
+      if (opts.attachOnly && opts.sessionId) {
+        this.drainedLegacy.dropAlreadyRetired()
+        return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
+      }
+      const adapter =
+        (opts.sessionId ? this.sessionAdapters.get(opts.sessionId) : undefined) ??
+        (await this.drainedLegacy.findLegacyOwner(opts, this.legacyExitProof))
+      const target = await routeSpawnOrHold(opts, adapter, this.current, this.ownerResolver)
+      const result = await target.spawn(opts)
+      if (!result.exitedBeforeSpawnReply) {
+        this.ownerResolver.recordRoute(result.id, target, result.incarnationId)
+      }
+      return result
     } finally {
       this.retirement.spawnInFlight--
       // A no-op while other spawns are still in flight.

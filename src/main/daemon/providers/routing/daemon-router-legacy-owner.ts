@@ -11,7 +11,8 @@ export async function findLegacySessionOwner(
   opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession' | 'attachOnly'>,
   current: DaemonPtyAdapter,
   legacy: readonly DaemonPtyAdapter[],
-  exitProof: LegacyDaemonExitProof
+  exitProof: LegacyDaemonExitProof,
+  awaitRetiring?: (unverified: readonly DaemonPtyAdapter[]) => Promise<boolean>
 ): Promise<DaemonPtyAdapter | undefined> {
   const { sessionId } = opts
   if (!sessionId || opts.isNewSession || opts.attachOnly || legacy.length === 0) {
@@ -38,11 +39,14 @@ export async function findLegacySessionOwner(
   // A missing PID may describe an old daemon while its replacement still owns the endpoint.
   const provenExited = (adapter: DaemonPtyAdapter, endpointGone: boolean): boolean =>
     endpointGone && exitProof.hasExited(adapter)
-  if (
-    verdicts.some(
-      ({ adapter, live, endpointGone }) => live === null && !provenExited(adapter, endpointGone)
-    )
-  ) {
+  const unverified = verdicts
+    .filter(({ adapter, live, endpointGone }) => live === null && !provenExited(adapter, endpointGone))
+    .map(({ adapter }) => adapter)
+  if (unverified.length > 0) {
+    // Only probes were sent, so once daemons that refused them while deciding retirement have decided, probe again.
+    if (await awaitRetiring?.(unverified)) {
+      return findLegacySessionOwner(opts, current, legacy, exitProof)
+    }
     throw new TerminalSessionOwnerUnverifiedError(sessionId)
   }
   return undefined

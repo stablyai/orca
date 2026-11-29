@@ -1,6 +1,8 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
+import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import type { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
+import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
@@ -46,39 +48,43 @@ export class DaemonDrainedLegacyRetirement {
     this.relayRecheckDelays.clear()
   }
 
+  /** The legacy owner of an unrouted reattach; see awaitRetiringOwners for daemons deciding retirement. */
+  findLegacyOwner(
+    opts: Pick<PtySpawnOptions, 'sessionId' | 'isNewSession' | 'attachOnly'>,
+    exitProof: LegacyDaemonExitProof
+  ): Promise<DaemonPtyAdapter | undefined> {
+    return findLegacySessionOwner(opts, this.current, this.legacy, exitProof, (unverified) =>
+      this.awaitRetiringOwners(unverified)
+    )
+  }
+
   /**
-   * Runs a spawn and, if it was refused by a legacy daemon closing for retirement, retries it once
-   * after that decision settles (at most 2 s) and the retired daemon is detached. Healthy spawns never
-   * wait. Only refusals raised before anything was sent are retried, so a retry cannot duplicate a
-   * terminal: owner-unverified (no spawn was attempted) and an adapter's decommissioning admission.
+   * When every legacy daemon an owner lookup could not verify is deciding (or has accepted) idle
+   * retirement, waits for those decisions (at most 2 s) and detaches the retired ones, so the lookup can
+   * probe again. False, without waiting, when any of them is not retiring or the router is closing.
    */
-  async retryAfterRetirement<T>(attempt: () => Promise<T>): Promise<T> {
-    try {
-      return await attempt()
-    } catch (error) {
-      const pending = this.legacy.flatMap((adapter) => adapter.pendingIdleRetirement?.() ?? [])
-      const retiring =
-        pending.length > 0 || this.legacy.some((adapter) => adapter.hasRetiredForIdle?.() === true)
-      if (
-        this.disposed ||
-        this.retirement.admissionClosed ||
-        !retiring ||
-        !isRefusedUnsent(error)
-      ) {
-        throw error
-      }
-      if (pending.length > 0) {
-        let timer: ReturnType<typeof setTimeout> | undefined
-        const bound = new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
-          timer.unref?.()
-        })
-        await Promise.race([Promise.allSettled(pending), bound])
-        clearTimeout(timer)
-      }
-      this.dropAlreadyRetired()
-      return await attempt()
+  private async awaitRetiringOwners(unverified: readonly DaemonPtyAdapter[]): Promise<boolean> {
+    const closing = (): boolean => this.disposed || this.retirement.admissionClosed
+    const pending = unverified.map((adapter) =>
+      adapter.hasRetiredForIdle?.() === true
+        ? Promise.resolve()
+        : (adapter.pendingIdleRetirement?.() ?? null)
+    )
+    if (closing() || pending.some((decision) => decision === null)) {
+      return false
     }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const bound = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, DECISION_FENCE_MAX_MS)
+      timer.unref?.()
+    })
+    await Promise.race([Promise.allSettled(pending), bound])
+    clearTimeout(timer)
+    if (closing()) {
+      return false
+    }
+    this.dropAlreadyRetired()
+    return true
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
@@ -266,12 +272,4 @@ export class DaemonDrainedLegacyRetirement {
       }
     }
   }
-}
-
-/** Refusals raised before a spawn reached any daemon, so retrying cannot create a second terminal. */
-function isRefusedUnsent(error: unknown): boolean {
-  return (
-    error instanceof TerminalSessionOwnerUnverifiedError ||
-    (error instanceof Error && error.message === 'Terminal daemon is decommissioning')
-  )
 }
