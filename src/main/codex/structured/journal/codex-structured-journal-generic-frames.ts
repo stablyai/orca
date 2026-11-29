@@ -63,7 +63,7 @@ export class CodexJournalGenericFrames {
       'sink' | 'schedule' | 'coalesceMs' | 'acquisitionId' | 'account' | 'localClock' | 'now'
     > & {
       attributionFor: CodexRowAttribution
-      stopTurnId?: (providerTurnId: string) => string
+      stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
   ) {

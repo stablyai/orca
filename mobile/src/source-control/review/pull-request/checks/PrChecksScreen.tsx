@@ -149,6 +149,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                 availability={tab.triage.availability}
                 success={notice.success}
                 error={notice.error}
+                hostUpdate={notice.hostUpdate}
                 warning={notice.warning}
                 undeliveredPrompt={notice.undeliveredPrompt}
                 opens={notice.opens}
