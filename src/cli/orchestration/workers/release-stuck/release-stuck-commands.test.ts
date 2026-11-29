@@ -28,7 +28,8 @@ function parseAsCli(argv: string[]) {
 const TARGETS: ReleaseStuckTarget[] = [
   { kind: 'local' },
   { kind: 'environment', selector: 'build env' },
-  { kind: 'pairing' }
+  { kind: 'pairing' },
+  { kind: 'pairing', runtimeId: '7f3a2b1c-0000-4000-8000-000000000000' }
 ]
 
 describe('commands printed by worker-release-stuck', () => {

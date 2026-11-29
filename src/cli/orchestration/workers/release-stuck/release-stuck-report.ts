@@ -163,7 +163,7 @@ const FAILING_STOPS: ReadonlySet<StopReason> = new Set([
   'invalid_argument'
 ])
 
-/** Still stuck, kept, pending and skipped are expected outcomes; a failed or unresolved row is not. */
+/** Still stuck, kept, pending and skipped are expected outcomes; a failed, unresolved or unsent row is not. */
 export function exitCodeFor(report: ReleaseStuckReport): number {
   if (report.stoppedBy === 'interrupted') {
     return 130
@@ -171,5 +171,10 @@ export function exitCodeFor(report: ReleaseStuckReport): number {
   if (report.stoppedBy && FAILING_STOPS.has(report.stoppedBy)) {
     return 1
   }
-  return countOutcome(report, 'failed') + countOutcome(report, 'unresolved') > 0 ? 1 : 0
+  // A row whose request never left released nothing; rows a limit left for later have no row.
+  const unfinished =
+    countOutcome(report, 'failed') +
+    countOutcome(report, 'unresolved') +
+    countOutcome(report, 'not_attempted')
+  return unfinished > 0 ? 1 : 0
 }

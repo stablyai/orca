@@ -126,11 +126,8 @@ export function renderSummary(report: ReleaseStuckReport, target: ReleaseStuckTa
   return lines.join('\n')
 }
 
-const FOOTER_STOPS: ReadonlySet<StopReason> = new Set([
-  'release_unresolved',
-  'limit',
-  'interrupted'
-])
+// The unresolved stop's own message already says to check before running again.
+const FOOTER_STOPS: ReadonlySet<StopReason> = new Set(['limit', 'interrupted'])
 
 export function renderStop(report: ReleaseStuckReport, target: ReleaseStuckTarget): string[] {
   const stop = report.stoppedBy
@@ -140,7 +137,11 @@ export function renderStop(report: ReleaseStuckReport, target: ReleaseStuckTarge
   const last = report.results.at(-1)
   const footer =
     FOOTER_STOPS.has(stop) && (stop !== 'limit' || notAttemptedCount(report) > 0)
-      ? ['Run the same command again to continue.']
+      ? [
+          report.results.some((row) => row.outcome === 'unresolved')
+            ? 'Check the unresolved release above before running the same command again.'
+            : 'Run the same command again to continue.'
+        ]
       : []
   return ['', ...stopMessage(stop, last, target), ...footer]
 }
@@ -160,7 +161,7 @@ function stopMessage(
           ''
         ),
         commandLine(requestShowArgv(target, last?.requestId ?? '')),
-        'before running again.'
+        'before running the same command again.'
       ]
     case 'runtime_incompatible':
       return wrapText(

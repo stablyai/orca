@@ -6,7 +6,8 @@ export const PAIRING_CODE_PLACEHOLDER = '<paste code>'
 export type ReleaseStuckTarget =
   | { kind: 'local' }
   | { kind: 'environment'; selector: string }
-  | { kind: 'pairing' }
+  /** `runtimeId`: the connected Orca's per-start id, once a reply has named it. */
+  | { kind: 'pairing'; runtimeId?: string }
 
 export type ReleaseStuckRoute = {
   /** The parsed CLI flags only; ambient env vars never count as an explicit choice. */
@@ -73,7 +74,12 @@ export function targetArgv(target: ReleaseStuckTarget, command: 'bulk' | 'other'
       return ['--environment', target.selector]
     case 'pairing':
       return command === 'bulk'
-        ? ['--pairing-code', PAIRING_CODE_PLACEHOLDER, '--expect-paired']
+        ? [
+            '--pairing-code',
+            PAIRING_CODE_PLACEHOLDER,
+            '--expect-paired',
+            ...(target.runtimeId ? ['--expect-runtime', target.runtimeId] : [])
+          ]
         : ['--pairing-code', PAIRING_CODE_PLACEHOLDER]
   }
 }
@@ -85,7 +91,9 @@ export function targetLabel(target: ReleaseStuckTarget): string {
     case 'environment':
       return target.selector
     case 'pairing':
-      return 'the paired Orca'
+      return target.runtimeId
+        ? `the paired Orca ${target.runtimeId.slice(0, 8)}`
+        : 'the paired Orca'
   }
 }
 
@@ -95,5 +103,20 @@ export function targetJson(target: ReleaseStuckTarget): {
 } {
   return target.kind === 'environment'
     ? { kind: 'environment', name: target.selector }
-    : { kind: target.kind, name: null }
+    : { kind: target.kind, name: target.kind === 'pairing' ? (target.runtimeId ?? null) : null }
+}
+
+/** A paired code can name any Orca; the previewed one is the Orca whose replies carried this id. */
+export function refuseOtherRuntime(
+  flags: ReadonlyMap<string, string | boolean>,
+  runtimeId: string | null
+): TargetRefusal | null {
+  const expected = flags.get('expect-runtime')
+  return typeof expected === 'string' && expected !== runtimeId
+    ? {
+        code: 'target_mismatch',
+        message:
+          'This command was prepared for a different Orca, or that Orca restarted since the preview. Nothing was released; preview again.'
+      }
+    : null
 }

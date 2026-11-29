@@ -162,14 +162,15 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     summary: 'Release stuck (release_unknown) worker terminals, one at a time',
     usage:
-      'orca orchestration worker-release-stuck [--run <run_id>] [--limit <n>] [--yes] [--expect-paired] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'run', 'limit', 'yes', 'expect-paired'],
+      'orca orchestration worker-release-stuck [--run <run_id>] [--limit <n>] [--yes] [--expect-paired] [--expect-runtime <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'run', 'limit', 'yes', 'expect-paired', 'expect-runtime'],
     notes: [
       'Run only when the user asks, after showing them the preview.',
       'Stuck means terminal state release_unknown. Without --yes it only previews; with --yes it rebuilds the list and runs worker-release on each stuck worker of this Orca, one at a time.',
       'Skips workers running now, still working, on remote hosts, or with unreadable host data. Workers whose exit cannot be proven stay stuck.',
       'Without --run it covers all Runs on this computer; on another Orca, --run is required.',
-      'Stops at the first release whose outcome is unknown; check it with request-show before running again.'
+      'Stops at the first release whose outcome is unknown; check it with request-show before running again.',
+      'The confirm line a paired preview prints carries --expect-paired and --expect-runtime, so it refuses any other Orca, or one restarted since the preview.'
     ]
   },
   {

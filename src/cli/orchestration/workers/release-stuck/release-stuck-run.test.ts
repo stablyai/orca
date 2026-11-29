@@ -275,15 +275,10 @@ describe('worker-release-stuck release loop', () => {
     ).toEqual(['ctx_b'])
   })
 
-  it('stops at the first ambiguous release and never starts another, even after its late reply', async () => {
-    let lateReply: (() => void) | undefined
+  it('stops at the first ambiguous release and never starts another', async () => {
     const harness = scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b'), stuckRow('ctx_c')], {
       release: (id) => {
         if (id === 'ctx_b') {
-          // The runtime keeps working after the client gave up on it.
-          void new Promise<void>((resolve) => {
-            lateReply = resolve
-          })
           throw new RuntimeClientError(
             'runtime_timeout',
             'Timed out. Orchestration mutation request ID: req_2.',
@@ -304,7 +299,6 @@ describe('worker-release-stuck release loop', () => {
       }
     })
     const result = await run(harness.client, { yes: true })
-    lateReply?.()
     const releases = harness.calls.filter((c) => c.method === 'orchestration.workerRelease')
     expect(releases.map((c) => c.params.dispatch)).toEqual(['ctx_a', 'ctx_b'])
     expect(new Set(releases.map((c) => c.requestId)).size).toBe(2)
@@ -370,6 +364,53 @@ describe('worker-release-stuck release loop', () => {
   })
 })
 
+describe('worker-release-stuck failures that never reached a runtime', () => {
+  it('fails a run whose only release never left, and keeps show and release failures apart', async () => {
+    const unsent = new RuntimeClientError('runtime_unavailable', 'down', { requestSent: false })
+    const one = scriptedClient([stuckRow('ctx_a')], {
+      release: () => {
+        throw unsent
+      }
+    })
+    const single = await run(one.client, { yes: true })
+    expect(single.parsed!.result.stoppedBy).toBeNull()
+    expect(single.parsed!.ok).toBe(false)
+    expect(single.exitCode).toBe(1)
+
+    let shows = 0
+    const mixed = scriptedClient(
+      ['ctx_a', 'ctx_b', 'ctx_c', 'ctx_d'].map((id) => stuckRow(id)),
+      {
+        show: (id) => {
+          shows += 1
+          if (shows > 1 && shows < 4) {
+            throw new RuntimeClientError('runtime_unavailable', 'down', { requestSent: false })
+          }
+          return {
+            worker: { state: 'succeeded' },
+            projection: { host: { kind: 'local', id: 'local' }, liveness: { verdict: 'missing' } },
+            terminalResource: { releaseState: 'unknown', ownerDispatchId: id },
+            observation: { status: 'missing' }
+          }
+        },
+        release: () => {
+          throw unsent
+        }
+      }
+    )
+    const apart = (await run(mixed.client, { yes: true })).parsed!.result
+    expect(apart.results).toHaveLength(4)
+    expect(apart.stoppedBy).toBeNull()
+  })
+
+  it('rejects an empty --run instead of widening to every Run', async () => {
+    const harness = scriptedClient([stuckRow('ctx_a')])
+    const result = await run(harness.client, { run: '', yes: true })
+    expect(result.parsed!.result.stoppedBy).toBe('invalid_argument')
+    expect(harness.calls).toHaveLength(0)
+  })
+})
+
 describe('worker-release-stuck interrupt', () => {
   it('abandons a listing or show at once and cleans up before exiting 130', async () => {
     for (const phase of ['list', 'show'] as const) {
@@ -391,21 +432,62 @@ describe('worker-release-stuck interrupt', () => {
     }
   })
 
-  it('gives an in-flight release a short grace, then records it unresolved without waiting for the client timer', async () => {
+  it('gives an in-flight release a short grace, records it unresolved, and starts nothing after its late reply', async () => {
     const signals = signalSource()
+    let lateReply: ((value: unknown) => void) | undefined
     const harness = scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b')], {
       release: () => {
         setTimeout(signals.press, 0)
-        return new Promise(() => {})
+        // The runtime keeps working after the command gave up waiting for it.
+        return new Promise((resolve) => {
+          lateReply = resolve
+        })
       }
     })
     const result = await run(harness.client, { yes: true }, { signals: signals.source })
+    lateReply?.({ state: 'released', processAction: 'none' })
+    await Promise.resolve()
+    expect(harness.calls.filter((c) => c.method === 'orchestration.workerRelease')).toHaveLength(1)
     expect(result.exits).toEqual([130])
     expect(result.parsed!.result).toMatchObject({
       stoppedBy: 'interrupted',
       inFlightDispatchId: 'ctx_a',
       unresolved: [{ dispatchId: 'ctx_a', requestId: 'req_1' }]
     })
+    const human = await run(
+      scriptedClient([stuckRow('ctx_a')], {
+        release: () => {
+          setTimeout(signals.press, 0)
+          return new Promise(() => {})
+        }
+      }).client,
+      { yes: true },
+      { signals: signals.source, json: false }
+    )
+    expect(human.stdout).toContain('Check the unresolved release above before running')
+    expect(human.stdout).not.toContain('Run the same command again to continue.')
+  })
+
+  it('still exits 130 when the last release answers within the grace', async () => {
+    const signals = signalSource()
+    const harness = scriptedClient([stuckRow('ctx_a'), stuckRow('ctx_b')], {
+      release: (id) => {
+        if (id === 'ctx_b') {
+          setTimeout(signals.press, 0)
+          return new Promise((resolve) =>
+            setTimeout(() => resolve({ state: 'released', processAction: 'none' }), 10)
+          )
+        }
+        return { state: 'released', processAction: 'none' }
+      }
+    })
+    const runs: Record<string, string | boolean>[] = [{ yes: true }, { yes: true, limit: '2' }]
+    for (const flags of runs) {
+      const result = await run(harness.client, flags, { signals: signals.source })
+      expect(result.exits).toEqual([130])
+      expect(result.parsed!.result.stoppedBy).toBe('interrupted')
+      expect(result.parsed!.result.summary.released).toBe(2)
+    }
   })
 })
 
@@ -473,5 +555,28 @@ describe('worker-release-stuck target', () => {
         expect(result.stdout + result.stderr).not.toContain('SECRET-7f3a')
       }
     }
+  })
+
+  it('pins a paired confirm line to the previewed Orca start and refuses any other before releasing', async () => {
+    const paired = () =>
+      scriptedClient([stuckRow('ctx_a')], {}, { isRemote: true, environmentSelector: null })
+    const preview = await run(
+      paired().client,
+      { 'pairing-code': 'orca://pair?code=X1', run: 'run_x' },
+      { json: false }
+    )
+    expect(preview.stdout).toMatch(/--expect-paired --expect-runtime rt --yes/)
+
+    const other = paired()
+    const refused = await run(other.client, {
+      'pairing-code': 'orca://pair?code=X2',
+      'expect-paired': true,
+      'expect-runtime': 'rt-previewed',
+      run: 'run_x',
+      yes: true
+    })
+    expect(refused.parsed!.result.stoppedBy).toBe('target_mismatch')
+    expect(other.calls.some((c) => c.method !== 'orchestration.workerList')).toBe(false)
+    expect(refused.exitCode).toBe(1)
   })
 })

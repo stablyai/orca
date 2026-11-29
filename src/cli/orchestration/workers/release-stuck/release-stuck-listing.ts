@@ -11,13 +11,15 @@ import {
 const PAGE_LIMIT = 100
 const LISTING_ATTEMPTS = 3
 
+type WorkerListReply = { result: WorkerListPage; _meta?: { runtimeId?: string } }
+
 type WorkerListPage = {
   workers: StuckListRow[]
   page?: { hasMore: boolean; nextCursor: string | null }
 }
 
 export type ListingOutcome =
-  | { kind: 'complete'; plan: StuckPlan; fallback: boolean }
+  | { kind: 'complete'; plan: StuckPlan; fallback: boolean; runtimeId: string | null }
   | { kind: 'interrupted' }
   | { kind: 'failed'; code: string; message: string }
 
@@ -72,6 +74,7 @@ async function listOnce(
 ): Promise<ListingOutcome> {
   const plan = emptyStuckPlan()
   let cursor: string | undefined
+  let runtimeId: string | null = null
   for (;;) {
     const raced = await interrupt.race(
       client.call<WorkerListPage>('orchestration.workerList', {
@@ -89,7 +92,17 @@ async function listOnce(
     if ('error' in raced) {
       throw raced.error
     }
-    const page = raced.value.result
+    const reply: WorkerListReply = raced.value
+    // Every page must come from the same Orca start, or the plan mixes two inventories.
+    const repliedId = reply._meta?.runtimeId ?? null
+    if (runtimeId !== null && repliedId !== runtimeId) {
+      throw new RuntimeClientError(
+        'worker_list_cursor_expired',
+        'The Orca runtime restarted while listing.'
+      )
+    }
+    runtimeId = repliedId
+    const page = reply.result
     if (!page.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -100,7 +113,7 @@ async function listOnce(
       addListedRow(plan, row, filtered)
     }
     if (!page.page.hasMore || !page.page.nextCursor) {
-      return { kind: 'complete', plan, fallback: !filtered }
+      return { kind: 'complete', plan, fallback: !filtered, runtimeId }
     }
     cursor = page.page.nextCursor
   }

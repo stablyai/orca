@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { CommandHandler } from '../../../dispatch/dispatch'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../../../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../../../arguments/flags'
 import type { RuntimeClient } from '../../../runtime/client'
 import { RuntimeClientError } from '../../../runtime/connection/types'
 import { closeAdmittedEnvironmentStore } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-execution'
@@ -11,6 +11,7 @@ import { renderPreview, renderYesHeader, type PreviewInput } from './release-stu
 import { exitCodeFor, newReport, reportJson, type ReleaseStuckReport } from './release-stuck-report'
 import { renderStop, renderSummary } from './release-stuck-summary-text'
 import {
+  refuseOtherRuntime,
   refusePlaceholderPairingCode,
   refuseUnpairedRoute,
   resolveReleaseStuckTarget
@@ -50,6 +51,10 @@ export async function runReleaseStuck(
   const interrupt = new ReleaseStuckInterrupt(deps.signals)
   try {
     await execute(ctx, deps, report, interrupt)
+    // A Ctrl-C whose release answered within the grace still ends the run as interrupted.
+    if (interrupt.interrupted && (!report.stoppedBy || report.stoppedBy === 'limit')) {
+      report.stoppedBy = 'interrupted'
+    }
   } catch (error) {
     // From validation on, every failure lands in this one report; nothing escapes to a second document.
     report.error = {
@@ -83,7 +88,8 @@ async function execute(
 ): Promise<void> {
   const flags = new Map(ctx.flags)
   report.limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-  report.run = getOptionalStringFlag(flags, 'run')
+  // An empty --run (an unset shell variable) must not widen the scope to every Run.
+  report.run = getPresentStringFlag(flags, 'run')
   const refusal = refusePlaceholderPairingCode(ctx.flags)
   if (refusal) {
     report.stoppedBy = refusal.code
@@ -118,6 +124,15 @@ async function execute(
   if (listing.kind === 'failed') {
     report.stoppedBy = 'listing_incomplete'
     report.error = { code: listing.code, message: listing.message }
+    return
+  }
+  if (target.kind === 'pairing') {
+    target.runtimeId = listing.runtimeId ?? undefined
+  }
+  const otherRuntime = refuseOtherRuntime(ctx.flags, listing.runtimeId)
+  if (otherRuntime) {
+    report.stoppedBy = otherRuntime.code
+    report.error = otherRuntime
     return
   }
   report.plan = listing.plan

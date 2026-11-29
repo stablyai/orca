@@ -55,13 +55,19 @@ export async function releaseStuckCandidates(
   const candidates = report.plan?.candidates.slice(0, planned) ?? []
   const started = now()
   let lastProgress = started
-  let unsent = 0
+  // Separate runs of failures: releases that never left, and re-checks the runtime never answered.
+  const unreachable = { release: 0, show: 0 }
   let slowUnproven = 0
   const push = (result: RowResult) => report.results.push(result)
-  const unsentFailure = (dispatchId: string, code: string, ms: number): boolean => {
+  const unsentFailure = (
+    kind: keyof typeof unreachable,
+    dispatchId: string,
+    code: string,
+    ms: number
+  ): boolean => {
     push(row(dispatchId, { outcome: 'not_attempted', errorCode: code, ms }))
-    unsent += 1
-    if (unsent >= UNSENT_STOP_COUNT) {
+    unreachable[kind] += 1
+    if (unreachable[kind] >= UNSENT_STOP_COUNT) {
       report.stoppedBy = 'runtime_unavailable'
       return true
     }
@@ -94,12 +100,12 @@ export async function releaseStuckCandidates(
     if ('error' in show) {
       const failure = classifyShowError(show.error)
       if (failure.kind === 'unsent') {
-        if (unsentFailure(dispatchId, failure.code, now() - rowStarted)) {
+        if (unsentFailure('show', dispatchId, failure.code, now() - rowStarted)) {
           return
         }
         continue
       }
-      unsent = 0
+      unreachable.show = 0
       push(
         failure.kind === 'changed'
           ? row(dispatchId, { outcome: 'skipped', reason: 'changed' })
@@ -107,13 +113,14 @@ export async function releaseStuckCandidates(
       )
       continue
     }
+    unreachable.show = 0
     const skip = recheckSkip(dispatchId, show.value.result)
     if (skip) {
-      unsent = 0
       push(row(dispatchId, { outcome: 'skipped', reason: skip, ms: now() - rowStarted }))
       continue
     }
     const requestId = deps.newRequestId()
+    const releaseStarted = now()
     const released = await interrupt.race(
       client.call<ReleaseReceipt>(
         'orchestration.workerRelease',
@@ -123,6 +130,7 @@ export async function releaseStuckCandidates(
       RELEASE_INTERRUPT_GRACE_MS
     )
     const ms = now() - rowStarted
+    const releaseMs = now() - releaseStarted
     if (!released.done) {
       push(row(dispatchId, { outcome: 'unresolved', requestId, errorCode: 'interrupted', ms }))
       report.inFlightDispatchId = dispatchId
@@ -143,7 +151,7 @@ export async function releaseStuckCandidates(
         return
       }
       if (failure.kind === 'unsent') {
-        if (unsentFailure(dispatchId, failure.code, ms)) {
+        if (unsentFailure('release', dispatchId, failure.code, ms)) {
           return
         }
         continue
@@ -153,7 +161,7 @@ export async function releaseStuckCandidates(
         report.stoppedBy = 'release_unresolved'
         return
       }
-      unsent = 0
+      unreachable.release = 0
       push(row(dispatchId, { outcome: 'failed', requestId, errorCode: failure.code, ms }))
       if (failure.stop) {
         report.stoppedBy = 'forbidden'
@@ -161,7 +169,7 @@ export async function releaseStuckCandidates(
       }
       continue
     }
-    unsent = 0
+    unreachable.release = 0
     const receipt = released.value.result
     const outcome = receiptOutcome(receipt)
     push(
@@ -179,9 +187,9 @@ export async function releaseStuckCandidates(
         ms
       })
     )
-    // A heuristic: a hung terminal inventory costs its 3 s timeout on every unproven row.
+    // A heuristic over the release alone: a hung terminal inventory costs its 3 s timeout on every unproven row.
     slowUnproven =
-      outcome.outcome === 'still_stuck' && ms >= SLOW_UNPROVEN_MS ? slowUnproven + 1 : 0
+      outcome.outcome === 'still_stuck' && releaseMs >= SLOW_UNPROVEN_MS ? slowUnproven + 1 : 0
     if (slowUnproven >= SLOW_UNPROVEN_STOP_COUNT) {
       report.stoppedBy = 'terminal_service_unresponsive'
       return
