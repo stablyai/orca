@@ -32,7 +32,11 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
-  'orca:usagePercentageDisplay'
+  'orca:usagePercentageDisplay',
+  /** Which window the composer meter and the side-rail rings show, so an open chat follows. */
+  'orca:composerUsageWindow',
+  /** Whether that meter shows percent used or percent left. */
+  'orca:composerUsageDisplay'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [

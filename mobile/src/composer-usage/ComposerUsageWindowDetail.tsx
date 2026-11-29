@@ -10,7 +10,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatUsageWindowLength, type UsageWindowEntry } from './agent-usage-provider'
 import { useComposerUsageDisplay } from './composer-usage-display-preference'
-import { usagePaceColor } from './usage-pace-color'
+import { usagePaceColor, usageWindowPaceColor } from './usage-pace-color'
+import { useUsagePaceColorThresholds } from './usage-pace-color-preference'
 import { computeUsagePace, usagePaceMarkerPercent, type UsagePace } from './usage-window-pace'
 import { buildUsageChartModel, computeUsageWindowStats } from './usage-window-stats'
 import { UsageHistoryChart } from './UsageHistoryChart'
@@ -186,6 +187,7 @@ export function ComposerUsageWindowDetail({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const display = useComposerUsageDisplay()
+  const thresholds = useUsagePaceColorThresholds()
   const remaining = display === 'remaining'
   const used = Math.round(Math.max(0, Math.min(100, entry.window.usedPercent)))
   const pace = computeUsagePace(entry.window, now)
@@ -196,7 +198,7 @@ export function ComposerUsageWindowDetail({
   const stats = computeUsageWindowStats(entry.window, samples, now)
   const chart = buildUsageChartModel(entry.window, samples, now, display)
   const paceColor = status?.color ?? colors.textPrimary
-  const fill = usagePaceColor(pace, used, colors)
+  const fill = usageWindowPaceColor(entry.window, now, thresholds, colors)
   // Remaining counts the other way: under pace leaves more than an even burn would.
   const paceDelta =
     stats.paceDeltaPoints === null

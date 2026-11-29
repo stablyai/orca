@@ -427,6 +427,7 @@ export function MobileWebShellScreen({
         }}
       />
       {overlay ? null : <ShellPageCover visible={pageFrame === 'unpainted'} />}
+      {usageRail.rail}
       <TabletUsageRail rail={tabletRail} />
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>

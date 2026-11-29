@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
 import { ScrollView, View, useWindowDimensions } from 'react-native'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
@@ -16,7 +16,8 @@ import {
   duoStatusGlyphMidX
 } from '../layout/duo-status-row'
 import { useReservedRegions } from '../layout/reserved-regions'
-import { useSideRailStrip } from '../layout/side-rail'
+import { useSideRailContent, useSideRailStrip } from '../layout/side-rail'
+import type { BridgeSideStripFree } from '../mobile-web-shell/bridge/page-geometry/bridge-side-strip-cover'
 import type { SideRailStrip } from '../layout/side-rail-strip'
 import { RailBotItemsSheet } from './RailBotItemsSheet'
 import { RailItemsButton } from './RailItemsButton'
@@ -24,7 +25,7 @@ import type { RailBotsSource } from './rail-bot-targets'
 import { useHostRailBotsSource } from './use-host-rail-bots'
 import { listRailUsage, railRingCenter } from './rail-usage-model'
 import { RailUsageRing } from './RailUsageRing'
-import { RailBandAtStripTopContext } from './RailUsageSpan'
+import { RailBandAtStripTopContext, RailUsageSpan } from './RailUsageSpan'
 import { railRingStackFit } from './rail-ring-stack-fit'
 
 /** The percent label below a ring hangs this far past its bottom edge (4.25pt, rounded up). */
@@ -48,6 +49,158 @@ const FOCUS_ROW_MARGIN = 13
 
 /** The rings in a rail of their own (a tablet's), sized for its larger screen. */
 export const STANDALONE_RING_DIAMETER = 60
+
+type RailOverlayStore = {
+  subscribe: (listener: () => void) => () => void
+  getVersion: () => number
+  getItemsOpen: () => boolean
+  setItemsOpen: (open: boolean) => void
+  getSelected: () => string | null
+  setSelected: (provider: string | null) => void
+  getShown: () => string | null
+  openProvider: (provider: string) => void
+}
+
+function createRailOverlayStore(): RailOverlayStore {
+  let version = 0
+  let itemsOpen = false
+  let selected: string | null = null
+  let shown: string | null = null
+  const listeners = new Set<() => void>()
+  const emit = (): void => {
+    version += 1
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getVersion: () => version,
+    getItemsOpen: () => itemsOpen,
+    setItemsOpen: (open) => {
+      if (open !== itemsOpen) {
+        itemsOpen = open
+        emit()
+      }
+    },
+    getSelected: () => selected,
+    setSelected: (provider) => {
+      if (provider !== selected) {
+        selected = provider
+        emit()
+      }
+    },
+    getShown: () => shown,
+    openProvider: (provider) => {
+      shown = provider
+      selected = provider
+      emit()
+    }
+  }
+}
+
+const noopSubscribe = (): (() => void) => () => undefined
+const zeroVersion = (): number => 0
+
+function useRailOverlayVersion(store: RailOverlayStore | null): void {
+  useSyncExternalStore(
+    store?.subscribe ?? noopSubscribe,
+    store?.getVersion ?? zeroVersion,
+    store?.getVersion ?? zeroVersion
+  )
+}
+
+/** Sheets for a docked rail. They stay mounted when the column leaves the strip. */
+function RailOverlaySheets({
+  snapshot,
+  bots,
+  store
+}: {
+  snapshot: AccountsSnapshot | null
+  bots: RailBotsSource | null
+  store: RailOverlayStore
+}): React.JSX.Element {
+  useRailOverlayVersion(store)
+  const usages = listRailUsage(snapshot)
+  const shown = store.getShown()
+  const sheetUsage = usages.find((usage) => usage.provider === shown) ?? usages[0] ?? null
+  return (
+    <>
+      {sheetUsage ? (
+        <BottomDrawerModalHost>
+          <ComposerUsageSheet
+            visible={store.getSelected() !== null}
+            onClose={() => store.setSelected(null)}
+            usage={sheetUsage}
+            snapshot={snapshot}
+            spanSideStrip
+          />
+        </BottomDrawerModalHost>
+      ) : null}
+      {bots ? (
+        <RailBotItemsSheet
+          visible={store.getItemsOpen()}
+          onClose={() => store.setItemsOpen(false)}
+          bots={bots}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function DockedRailColumn({
+  hostId,
+  room,
+  store
+}: {
+  hostId: string
+  room: 'whole' | BridgeSideStripFree
+  store: RailOverlayStore
+}): React.JSX.Element {
+  const { client } = useHostClient(hostId)
+  const snapshot = useAccountsSnapshot(client)
+  const bots = useHostRailBotsSource(hostId)
+  const stack = <RailUsageStack snapshot={snapshot} bots={bots} overlay={store} />
+  if (room === 'whole') {
+    return stack
+  }
+  return <RailUsageSpan span={room}>{stack}</RailUsageSpan>
+}
+
+/**
+ * Duo rail column plus its sheets. The column leaves the strip when a chat reports no free span
+ * (the keyboard). The sheets stay here, so a reply in the Items sheet does not close the item.
+ */
+export function ShellHostRail({
+  hostId,
+  room
+}: {
+  hostId: string
+  room: 'whole' | BridgeSideStripFree | null
+}): React.JSX.Element {
+  const [store] = useState(() => createRailOverlayStore())
+  const { client } = useHostClient(hostId)
+  const snapshot = useAccountsSnapshot(client)
+  const bots = useHostRailBotsSource(hostId)
+  // A fresh span object each report must not remount the column; only a real move does.
+  const spanTop = room !== null && room !== 'whole' ? room.top : 0
+  const spanBottom = room !== null && room !== 'whole' ? room.bottom : 0
+  const roomKind = room === null ? 'none' : room === 'whole' ? 'whole' : 'span'
+  const node = useMemo(() => {
+    if (roomKind === 'none') {
+      return null
+    }
+    const columnRoom = roomKind === 'whole' ? 'whole' : { top: spanTop, bottom: spanBottom }
+    return <DockedRailColumn hostId={hostId} room={columnRoom} store={store} />
+  }, [roomKind, spanTop, spanBottom, hostId, store])
+  useSideRailContent(node)
+  return <RailOverlaySheets snapshot={snapshot} bots={bots} store={store} />
+}
 
 /** The host's usage rings and Items button for the Duo side rail; empty until it reports a provider. */
 export function HostRailUsageStack({ hostId }: { hostId: string }): React.JSX.Element | null {
@@ -85,13 +238,16 @@ function useStatusColumnLift(atStripTop: boolean): number {
 export function RailUsageStack({
   snapshot,
   bots = null,
-  standalone = false
+  standalone = false,
+  overlay = null
 }: {
   snapshot: AccountsSnapshot | null
   /** Bots reachable from the Items button above the rings; omit to show rings only. */
   bots?: RailBotsSource | null
   /** Centred in its own column rather than on the Duo status glyph's axis. */
   standalone?: boolean
+  /** When set, sheets render on the owner of this store so hiding the column does not close them. */
+  overlay?: RailOverlayStore | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -100,10 +256,16 @@ export function RailUsageStack({
   const now = useResetCountdownNow(
     usages.flatMap((usage) => usage.windows.flatMap((entry) => entry.window.resetsAt ?? []))
   )
-  const [selected, setSelected] = useState<string | null>(null)
+  const [localSelected, setLocalSelected] = useState<string | null>(null)
   // Kept after close so the sheet slides out still showing what it showed.
-  const [shown, setShown] = useState<string | null>(null)
-  const [itemsOpen, setItemsOpen] = useState(false)
+  const [localShown, setLocalShown] = useState<string | null>(null)
+  const [localItemsOpen, setLocalItemsOpen] = useState(false)
+  useRailOverlayVersion(overlay)
+  const selected = overlay ? overlay.getSelected() : localSelected
+  const shown = overlay ? overlay.getShown() : localShown
+  const itemsOpen = overlay ? overlay.getItemsOpen() : localItemsOpen
+  const setSelected = overlay ? overlay.setSelected : setLocalSelected
+  const setItemsOpen = overlay ? overlay.setItemsOpen : setLocalItemsOpen
   const strip = useSideRailStrip()
   const center = useRailRingCenter(strip)
   // The band the rail gives the stack; a chat's composer can leave less than the whole column.
@@ -133,8 +295,12 @@ export function RailUsageStack({
   }
   const sheetUsage = usages.find((usage) => usage.provider === shown) ?? usages[0]
   const open = (provider: string): void => {
-    setShown(provider)
-    setSelected(provider)
+    if (overlay) {
+      overlay.openProvider(provider)
+      return
+    }
+    setLocalShown(provider)
+    setLocalSelected(provider)
   }
   return (
     <>
@@ -201,18 +367,20 @@ export function RailUsageStack({
           )}
         </View>
       </View>
-      <BottomDrawerModalHost>
-        <ComposerUsageSheet
-          visible={selected !== null}
-          onClose={() => setSelected(null)}
-          usage={sheetUsage}
-          snapshot={snapshot}
-          spanSideStrip
-        />
-      </BottomDrawerModalHost>
-      {bots ? (
+      {overlay ? null : (
+        <BottomDrawerModalHost>
+          <ComposerUsageSheet
+            visible={selected !== null}
+            onClose={() => setSelected(null)}
+            usage={sheetUsage}
+            snapshot={snapshot}
+            spanSideStrip
+          />
+        </BottomDrawerModalHost>
+      )}
+      {overlay || !bots ? null : (
         <RailBotItemsSheet visible={itemsOpen} onClose={() => setItemsOpen(false)} bots={bots} />
-      ) : null}
+      )}
     </>
   )
 }
