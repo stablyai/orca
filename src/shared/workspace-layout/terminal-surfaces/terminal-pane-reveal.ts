@@ -3,7 +3,8 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 /** Use stable pane IDs: paired-server handles exist only on that server. */
 export type TerminalPaneRevealTarget = {
   worktreeId: string
-  tabId: string
+  /** Null shows the workspace on the tab it was last on. */
+  tabId: string | null
   leafId: string | null
   /** The host that owns the worktree, for when the same id is known on more than one host. */
   executionHostId: ExecutionHostId | null

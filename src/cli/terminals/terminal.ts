@@ -50,7 +50,11 @@ import {
   getRequiredWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
-import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
+import {
+  askThisComputerWindow,
+  revealPairedTerminalOnLocalDesktop,
+  wantsThisComputerWindow
+} from './paired-terminal-desktop-reveal'
 import { terminalCloseHandler } from './terminal-close'
 import { terminalSendHandler } from './terminal-send'
 
@@ -59,6 +63,20 @@ const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
   const terminal = await getTerminalHandle(flags, cwd, client)
+  if (wantsThisComputerWindow(flags, client)) {
+    const shown = await client.call<{ terminal: RuntimeTerminalShow }>('terminal.show', {
+      terminal
+    })
+    const { handle, worktreeId, tabId } = shown.result.terminal
+    const thisComputerWindow = await askThisComputerWindow(
+      client,
+      async () => shown.result.terminal
+    )
+    const navigated = thisComputerWindow === 'requested'
+    const focus = { handle, worktreeId, tabId, navigated, thisComputerWindow }
+    printResult({ ...shown, result: { focus } }, json, formatTerminalFocus)
+    return
+  }
   const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
     terminal,
     navigation: 'host'

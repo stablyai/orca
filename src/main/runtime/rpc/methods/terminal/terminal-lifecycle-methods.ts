@@ -239,7 +239,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       return {
         reveal: await runtime.revealTerminalPane({
           worktreeId: params.worktreeId,
-          tabId: params.tabId,
+          tabId: params.tabId ?? null,
           leafId: params.leafId ?? null,
           executionHostId: params.executionHostId ?? null
         })
