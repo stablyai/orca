@@ -117,12 +117,25 @@ export function describeWorkerContinuation(
   if (!continuation) {
     return undefined
   }
-  const command = continuation.followUp && renderOrchestrationArgv(continuation.followUp.argv)
+  const command =
+    continuation.followUp === 'available' && continuation.argv
+      ? renderOrchestrationArgv(continuation.argv)
+      : undefined
   const ended = CHAT_END_WORDS[continuation.endReason] ?? CHAT_END_WORDS.unknown
+  // Same reads as nothing; unknown is said, so the two never print alike.
+  const account =
+    continuation.accountAtLastLaunch === 'changed'
+      ? '; account changed at its last launch'
+      : continuation.accountAtLastLaunch === 'same'
+        ? ''
+        : '; account at its last launch not known'
   return [
-    `history saved (chat ended: ${ended}`,
-    continuation.accountAtLastLaunch === 'changed' ? '; account changed at its last launch)' : ')',
-    command ? `; to give it more work: ${command}` : '; Orca starts no follow-up for this Dispatch'
+    `history saved (chat ended: ${ended}${account})`,
+    command
+      ? `; to give it more work: ${command}`
+      : continuation.followUp === 'refused'
+        ? '; Orca starts no follow-up for this Dispatch'
+        : "; Orca couldn't read whether it starts a follow-up"
   ].join('')
 }
 

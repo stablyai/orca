@@ -14,6 +14,8 @@ export type ChatRequestError = {
   detail?: string
   /** The shared failure kind; absent on rows from hosts that predate typed failures. */
   kind?: string
+  /** The provider's own words on the failed turn's typed row; never a related rejection's. */
+  providerDetail?: string
 }
 
 /** Sender rejections already reach the sender; typing into a worker chat must not page its coordinator. */
@@ -86,10 +88,13 @@ export function chatRequestError(
   const related = rejection?.reason
     ? failureRequestError(rejection.reason, readAgentSessionFailureFact(rejection.rejection))
     : null
-  const error =
-    row?.body.kind === 'status' && row.body.text
-      ? failureRequestError(row.body.text, readAgentSessionFailureFact(row.body.failure))
-      : related
+  const fact =
+    row?.body.kind === 'status' ? readAgentSessionFailureFact(row.body.failure) : undefined
+  const own =
+    row?.body.kind === 'status' && row.body.text ? failureRequestError(row.body.text, fact) : null
+  const error = own
+    ? { ...own, ...(fact?.detail?.text ? { providerDetail: fact.detail.text } : {}) }
+    : related
   return error && related && !error.detail && related.text !== error.text
     ? { ...error, detail: related.detail ?? related.text }
     : error

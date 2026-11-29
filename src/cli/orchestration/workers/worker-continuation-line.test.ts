@@ -13,12 +13,13 @@ const argv = [
 ]
 
 it("says the chat ended, in words, so Orca's own stop never reads as a provider failure", () => {
-  const line = (endReason: string, accountAtLastLaunch = 'same', followUp = true) =>
+  const line = (endReason: string, accountAtLastLaunch = 'same', followUp = 'available') =>
     describeWorkerContinuation({
       history: 'saved',
       endReason,
       accountAtLastLaunch,
-      followUp: followUp ? { argv } : null
+      followUp,
+      ...(followUp === 'available' ? { argv } : {})
     })
   expect(line('idle')).toMatch(
     /^history saved \(chat ended: idle\); to give it more work: .*orchestration send --to dispatch:ctx_neon/
@@ -26,10 +27,17 @@ it("says the chat ended, in words, so Orca's own stop never reads as a provider 
   expect(line('account-switch', 'changed')).toMatch(
     /^history saved \(chat ended: account switch; account changed at its last launch\); to give it more work: /
   )
-  expect(line('idle', 'unknown')).toContain('(chat ended: idle)')
-  // Saved history alone is no promise Orca takes more work for this Dispatch.
-  expect(line('idle', 'same', false)).toBe(
+  // Same and unknown never print alike.
+  expect(line('idle', 'same')).toContain('(chat ended: idle);')
+  expect(line('idle', 'unknown')).toContain(
+    '(chat ended: idle; account at its last launch not known);'
+  )
+  // Saved history alone is no promise; a refused plan and an unreadable one say different things.
+  expect(line('idle', 'same', 'refused')).toBe(
     'history saved (chat ended: idle); Orca starts no follow-up for this Dispatch'
+  )
+  expect(line('idle', 'same', 'unknown')).toBe(
+    "history saved (chat ended: idle); Orca couldn't read whether it starts a follow-up"
   )
   expect(line('outgrown')).toContain('(chat ended: replaced)')
   expect(line('restart')).toContain('(chat ended: Orca restarted)')

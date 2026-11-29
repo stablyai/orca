@@ -202,9 +202,10 @@ export function projectFleetContinuation(
     history: 'saved',
     endReason: native.endReason,
     accountAtLastLaunch: native.accountAtLastLaunch,
-    followUp: native.followUp
+    followUp: native.followUp,
+    ...(native.followUp === 'available'
       ? { argv: ['orchestration', 'send', '--to', to, '--subject', '...', '--body', '...'] }
-      : null
+      : {})
   }
 }
 

@@ -2,17 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { CodexTurnFailures } from './codex-turn-failures'
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 
-type Body = {
-  text?: string
-  failure?: { kind: string; detail?: { text: string; audience: string } }
-}
-
 function failures() {
-  const rows: Body[] = []
+  const rows: unknown[] = []
   const turns = new CodexTurnFailures({
     activeTurn: () => 'turn-1',
     append: (_threadId, _payload, frame) => {
-      rows.push(frame.body as Body)
+      rows.push(frame.body)
       return CODEX_JOURNAL_ADMITTED
     }
   })
@@ -44,12 +39,13 @@ describe("a Codex response that couldn't finish", () => {
     for (const payload of [STREAM_DROPPED, GATEWAY_OWNER]) {
       const { turns, rows } = failures()
       turns.appendTerminal('notification:error', payload, payload, 'thread-1')
-      const [row] = rows
-      expect(row?.failure?.kind).toBe('providerResponseFailed')
-      expect(row?.text).toBe(
-        "Codex couldn't finish this response. Open Details for more information."
-      )
-      expect(row?.failure?.detail).toEqual({ text: payload.error.message, audience: 'log' })
+      expect(rows[0]).toMatchObject({
+        text: "Codex couldn't finish this response. Open Details for more information.",
+        failure: {
+          kind: 'providerResponseFailed',
+          detail: { text: payload.error.message, audience: 'log' }
+        }
+      })
     }
   })
 
@@ -64,11 +60,14 @@ describe("a Codex response that couldn't finish", () => {
       }
     }
     turns.appendTerminal('notification:error', leaky, leaky, 'thread-1')
-    const stored = rows[0]?.failure?.detail?.text ?? ''
-    expect(stored).not.toContain('tok')
-    expect(stored).not.toContain('abc')
-    expect(stored).toContain('gw.example:2455/x')
-    expect(stored).toContain('Previous response owner account is unavailable')
+    // The stored detail; the raw frame beside it is kept as before (bounded, behind Details).
+    const detail = (text: unknown) => ({ failure: { detail: { text, audience: 'log' } } })
+    expect(rows[0]).toMatchObject(detail(expect.not.stringContaining('tok')))
+    expect(rows[0]).toMatchObject(detail(expect.not.stringContaining('abc')))
+    expect(rows[0]).toMatchObject(detail(expect.stringContaining('gw.example:2455/x')))
+    expect(rows[0]).toMatchObject(
+      detail(expect.stringContaining('Previous response owner account is unavailable'))
+    )
   })
 
   it('keeps the primary message when further details are blank or secondary', () => {
@@ -81,7 +80,7 @@ describe("a Codex response that couldn't finish", () => {
       const { turns, rows } = failures()
       const payload = { ...STREAM_DROPPED, error: { ...STREAM_DROPPED.error, additionalDetails } }
       turns.appendTerminal('notification:error', payload, payload, 'thread-1')
-      expect(rows[0]?.failure?.detail?.text).toBe(expected)
+      expect(rows[0]).toMatchObject({ failure: { detail: { text: expected } } })
     }
   })
 
@@ -89,7 +88,7 @@ describe("a Codex response that couldn't finish", () => {
     const { turns, rows } = failures()
     const bare = { turnId: 'turn-1', willRetry: false, error: { codexErrorInfo: 'other' } }
     turns.appendTerminal('notification:error', bare, bare, 'thread-1')
-    expect(rows[0]?.failure?.kind).toBe('providerResponseFailed')
-    expect(rows[0]?.failure?.detail).toBeUndefined()
+    expect(rows[0]).toMatchObject({ failure: { kind: 'providerResponseFailed' } })
+    expect(rows[0]).not.toHaveProperty('failure.detail')
   })
 })

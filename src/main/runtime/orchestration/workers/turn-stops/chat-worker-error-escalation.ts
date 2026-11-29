@@ -9,6 +9,7 @@ import { resolveStructuredWorkerIdentityForSession } from '../../terminal-author
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { isSenderOwnRejection } from './chat-worker-error-words'
 import { readChatRequestError, unrecordedChatRequestError } from './chat-request-error-read'
+import { classifyChatProviderError } from './chat-provider-error-class'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
@@ -136,6 +137,7 @@ export async function escalateChatWorkerError(
     const { kind } = error
     const text = redactFailure(error.text)
     const detail = error.detail && redactFailure(error.detail)
+    const providerError = classifyChatProviderError({ kind, detail: error.providerDetail })
     const limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
@@ -171,6 +173,7 @@ export async function escalateChatWorkerError(
               text,
               ...(detail ? { detail } : {}),
               ...(kind ? { kind } : {}),
+              ...(providerError ? { providerError } : {}),
               ...(limit ? { usageLimit: limit } : {}),
               facts: {
                 sessionId: request.sessionId,

@@ -29,7 +29,12 @@ describe('naming a provider transport failure', () => {
       ({
         from,
         reason: 'errored',
-        requestError: { text: SENTENCE, detail, kind: 'providerResponseFailed' }
+        requestError: {
+          text: SENTENCE,
+          detail,
+          kind: 'providerResponseFailed',
+          providerError: classifyChatProviderError({ kind: 'providerResponseFailed', detail })
+        }
       }) as unknown as WorkerTurnStop
     const context = { task: 'task_t', taskId: 'task_t', dispatchId: 'ctx_terra' }
     const step =
@@ -41,12 +46,25 @@ describe('naming a provider transport failure', () => {
     )
     const dropped = describeStop(stop(DROPPED), context)
     expect(dropped.split('\n').at(-1)).toBe(
-      `Provider error: provider_stream_disconnected. The provider's stream closed before the response finished, after the agent's own retries. To retry, ${step}`
+      `Provider error: provider_stream_disconnected. The provider's stream closed before the response finished. To retry, ${step}`
     )
     // A terminal worker gets the same one step, not a second next step or output line.
     const terminal = describeStop(stop(DROPPED, 'term_worker'), context)
     expect(terminal.match(/worker-read/g)).toHaveLength(1)
     expect(terminal.split('\n').at(-1)).toContain('Provider error: provider_stream_disconnected.')
+    // No claim of retries the provider's words never showed.
+    expect(dropped).not.toContain('retries')
+    // A stop with no named provider error keeps the ordinary wording, whatever its detail says.
+    const unnamed = describeStop(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      {
+        from: CHAT,
+        reason: 'errored',
+        requestError: { text: SENTENCE, detail: DROPPED, kind: 'providerResponseFailed' }
+      } as unknown as WorkerTurnStop,
+      context
+    )
+    expect(unnamed).not.toContain('Provider error:')
   })
 
   it('prints no empty Details line for a blank detail', () => {

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { ChatProviderErrorCode } from './chat-provider-error-class'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -93,6 +94,8 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** A provider transport failure named from the provider's own words on the failed turn. */
+  providerError?: ChatProviderErrorCode
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */

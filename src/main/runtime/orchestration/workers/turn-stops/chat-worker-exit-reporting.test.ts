@@ -729,24 +729,26 @@ it("records Orca's own quit as a restart, which reports read as its cause", asyn
   ).toBe('restart')
 })
 
-it('proves saved history apart from a follow-up, which only a settled Dispatch offers', async () => {
+it('proves saved history apart from a follow-up, read only for a retained chat', async () => {
   const worker = await startWorker()
   worker.endTimeline()
   await worker.sink.written?.()
   await worker.reportExit()
-  const observe = () =>
+  const observe = (releaseState?: string) =>
     createSessionWorkerLivenessReader(worker.database, [], undefined, {
       includeResumeGuidance: true
     })({
       dispatchId: worker.dispatch.id,
       agentTerminalHandle: HANDLE,
-      resource: { processIncarnation: structuredWorkerProcessIncarnation(SESSION) }
+      resource: { processIncarnation: structuredWorkerProcessIncarnation(SESSION), releaseState }
     })
-  // Saved history is proven either way; mail to a running Dispatch is not a follow-up.
-  expect(observe()).toMatchObject({
+  // Saved history is proven either way; a running Dispatch has no follow-up plan to read.
+  expect(observe('retained')).toMatchObject({
     status: 'exited',
-    native: { endReason: 'unknown', accountAtLastLaunch: 'unknown', followUp: false }
+    native: { endReason: 'unknown', accountAtLastLaunch: 'unknown', followUp: 'unknown' }
   })
   worker.database.completeDispatch(worker.dispatch.id)
-  expect(observe()).toMatchObject({ native: { followUp: true } })
+  expect(observe('retained')).toMatchObject({ native: { followUp: 'available' } })
+  // A chat nobody retained reports no continuation, so its lineage is never read.
+  expect(observe()).toMatchObject({ native: { followUp: 'unknown' } })
 })

@@ -38,7 +38,7 @@ const resumable: FleetSessionObservation = {
     provider: 'antigravity',
     endReason: 'idle',
     accountAtLastLaunch: 'same',
-    followUp: true
+    followUp: 'available'
   }
 }
 
@@ -52,38 +52,40 @@ describe('a settled worker whose retained chat ended but stays resumable', () =>
       history: 'saved',
       endReason: 'idle',
       accountAtLastLaunch: 'same',
-      followUp: {
-        argv: [
-          'orchestration',
-          'send',
-          '--to',
-          'dispatch:ctx_neon',
-          '--subject',
-          '...',
-          '--body',
-          '...'
-        ]
-      }
+      followUp: 'available',
+      argv: [
+        'orchestration',
+        'send',
+        '--to',
+        'dispatch:ctx_neon',
+        '--subject',
+        '...',
+        '--body',
+        '...'
+      ]
     })
   })
 
   it('keeps saved history apart from follow-up eligibility, and an unknown account unknown', () => {
-    const worker = projectOrchestrationFleetWorker(settledRetainedChat(), undefined, NOW, {
-      status: 'exited',
-      native: {
-        provider: 'codex',
+    for (const followUp of ['refused', 'unknown'] as const) {
+      const worker = projectOrchestrationFleetWorker(settledRetainedChat(), undefined, NOW, {
+        status: 'exited',
+        native: {
+          provider: 'codex',
+          endReason: 'account-switch',
+          accountAtLastLaunch: 'unknown',
+          followUp
+        }
+      })
+      // No command without a plan that says mail starts a follow-up.
+      expect(worker.continuation).toEqual({
+        history: 'saved',
         endReason: 'account-switch',
         accountAtLastLaunch: 'unknown',
-        followUp: false
-      }
-    })
-    expect(worker.continuation).toEqual({
-      history: 'saved',
-      endReason: 'account-switch',
-      accountAtLastLaunch: 'unknown',
-      followUp: null
-    })
-    expect(worker.nextAction.kind).toBe('none')
+        followUp
+      })
+      expect(worker.nextAction.kind).toBe('none')
+    }
   })
 
   it('claims nothing without the host proving a resumable conversation', () => {

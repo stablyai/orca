@@ -165,7 +165,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     rootGone: true,
     observedAt,
     ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
-    ...(expected && close ? { endedAt: close.requestedAt } : {})
+    ...(expected && close ? { endedAt: close.requestedAt } : {}),
+    ...(expected && close?.orcaRetired ? { orcaRetired: close.orcaRetired } : {})
   })
   logProviderChildExit(context.logger, sessionId, child, {
     expected,

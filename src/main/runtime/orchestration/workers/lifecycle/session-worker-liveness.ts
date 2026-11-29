@@ -3,10 +3,12 @@ import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestrati
 import type {
   FleetNativeContinuation,
   FleetChatEndReason,
+  FleetFollowUp,
   FleetLaunchAccount,
   FleetSessionObservation
 } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { reportFollowUpAction } from '../reports/report-follow-up-action'
+import type { WorkerLineage } from '../../db/dispatch-context/worker-follow-up-lineage'
 import {
   isAgentSessionOrcaRetirement,
   type AgentSessionDeathEvidence
@@ -42,6 +44,8 @@ export type SessionWorkerSubject = {
     paneKey?: string | null
     worktreeId?: string | null
     hostScope?: string | null
+    /** Only a retained chat's follow-up is reported, so only its lineage is read. */
+    releaseState?: string | null
   } | null
 }
 
@@ -107,6 +111,8 @@ export function createSessionWorkerLivenessReader(
   // A chat assignee's party, from the database unless a caller read its rows already.
   const { parties = db } = options
   const resolveSession = createLineageRunningSessionResolver(records)
+  // One lineage walk per worker across this pass, as the report's follow-up lines share theirs.
+  const lineageCache = new Map<string, WorkerLineage>()
   let statusByPane: Map<string, FleetAgentStatusEvidence> | undefined
   // A session's status row lives at its conversation's pane key, not the worker's minted one.
   const activityFor = (sessionId: string) => {
@@ -164,7 +170,9 @@ export function createSessionWorkerLivenessReader(
           const native =
             record.providerHandleChain.length > 0
               ? nativeContinuation(record.provider, death, record.launchedAccount, () =>
-                  followUpStarts(db, worker.dispatchId)
+                  resource?.releaseState === 'retained'
+                    ? followUpOf(db, worker.dispatchId, lineageCache)
+                    : 'unknown'
                 )
               : undefined
           return {
@@ -199,14 +207,21 @@ export function launchAccountOf(
   return changed === true ? 'changed' : changed === false ? 'same' : 'unknown'
 }
 
-/** The same answer the report's follow-up line gives: mail would start a follow-up here. */
-function followUpStarts(db: OrchestrationDb | null | undefined, dispatchId: string | undefined) {
+/** The report's follow-up answer: mail would start one, a read plan refuses one, or no plan could
+ *  be read (no database or Dispatch, one still active, or a lineage read that failed). */
+export function followUpOf(
+  db: OrchestrationDb | null | undefined,
+  dispatchId: string | undefined,
+  lineageCache: Map<string, WorkerLineage>
+): FleetFollowUp {
+  if (!db || !dispatchId) {
+    return 'unknown'
+  }
   try {
-    const action = db && dispatchId ? reportFollowUpAction(db, dispatchId) : undefined
-    return action?.kind === 'send' && !action.active
+    const action = reportFollowUpAction(db, dispatchId, lineageCache)
+    return !action ? 'unknown' : action.kind === 'send' && !action.active ? 'available' : 'refused'
   } catch {
-    // An unreadable lineage proves no follow-up; the report says so the same way.
-    return false
+    return 'unknown'
   }
 }
 
@@ -214,7 +229,7 @@ function nativeContinuation(
   provider: string,
   death: AgentSessionDeathEvidence | null,
   launched: { accountChanged?: unknown } | undefined,
-  followUp: () => boolean
+  followUp: () => FleetFollowUp
 ): FleetNativeContinuation {
   return {
     provider,

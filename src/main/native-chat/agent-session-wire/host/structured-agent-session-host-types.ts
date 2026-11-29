@@ -152,6 +152,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
     endedAt: AgentJournalCursor
+    /** Why Orca retired it, for a lease release a later retry finishes. */
+    orcaRetired?: AgentSessionOrcaRetirement
   }
 
 /** Conversation state outlives its provider children. */

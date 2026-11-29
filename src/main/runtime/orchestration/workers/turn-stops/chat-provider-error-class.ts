@@ -1,6 +1,7 @@
 // Name provider transport failures a coordinator would otherwise read as "couldn't finish": the
 // words are Codex's own (its CLI and the gateways it talks to), matched only on the provider's
-// saved detail of a typed response failure, never on Orca's sentence or another failure's text.
+// detail on the failed turn's own typed response failure, never on Orca's sentence or on a
+// related rejection's text.
 
 export type ChatProviderErrorCode =
   | 'provider_stream_disconnected'
@@ -30,5 +31,5 @@ export function describeChatProviderError(code: ChatProviderErrorCode, dispatchI
   const step = `read what the turn already did with your Orca CLI's \`orchestration worker-read --dispatch ${dispatchId}\`, then send only what is left with \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\`.`
   return code === 'provider_gateway_owner_unavailable'
     ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Later, ${step}`
-    : `Provider error: ${code}. The provider's stream closed before the response finished, after the agent's own retries. To retry, ${step}`
+    : `Provider error: ${code}. The provider's stream closed before the response finished. To retry, ${step}`
 }
