@@ -1248,7 +1248,6 @@
       "savedEnvironment": "Saved value · enter to replace",
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
-      "environmentUnclosedQuote": "Close the quote to save the environment.",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
@@ -1334,7 +1333,11 @@
       "hideAgentDetails": "Hide {{agent}} details",
       "defaultAutoBadge": "Default · Auto",
       "newAgentsTitle": "New agents",
-      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
+      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+      "invalidVariableName": "Use letters, digits and underscores. Start with a letter or underscore.",
+      "duplicateVariableName": "This name is already in use.",
+      "addVariable": "Add variable",
+      "variableNameLabel": "Name"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -9226,7 +9229,6 @@
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "No default arguments",
           "8fbe1f37c1": "Environment",
-          "2d133152fa": "No default environment",
           "3f1bdf3cb4": "Environment text is too large to parse safely.",
           "codexSessionSource": "Import Codex conversations from",
           "codexSessionSourceInfo": "About importing Codex conversations",
