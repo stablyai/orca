@@ -1,5 +1,5 @@
-// Keep the most recently used hidden worktrees warm so switching within an active working set stays
-// allocation-free, while bounding GPU Metal/WebGL drawing buffers across many visited worktrees.
+// Keep the most recently used hidden terminal surfaces warm so switching within an active working
+// set stays allocation-free, while bounding GPU Metal/WebGL drawing buffers across visited worktrees.
 export const WARM_HIDDEN_WORKTREE_SURFACE_LIMIT = 4
 export const COLD_HIDDEN_WORKTREE_RELEASE_DELAY_MS = 5 * 60_000
 
@@ -41,13 +41,13 @@ export function canReleaseHiddenWorktreeWebglBacking(surface: Element, now = Dat
   pruneDisconnectedSurfaces()
   const hiddenSinceMs = hiddenSurfaces.get(surface)
   if (hiddenSinceMs === undefined) {
-    hiddenSurfaces.set(surface, now)
+    // Unknown surfaces (e.g. warmRendererWhileHidden / prewarm='warm') are never eligible for release.
     return false
   }
   if (now - hiddenSinceMs < COLD_HIDDEN_WORKTREE_RELEASE_DELAY_MS) {
     return false
   }
-  // Map preserves insertion order; the tail entries are the most recently hidden worktrees.
+  // Map preserves insertion order; the tail entries are the most recently hidden terminal surfaces.
   let newerHiddenCount = 0
   let seenTarget = false
   for (const candidate of hiddenSurfaces.keys()) {
