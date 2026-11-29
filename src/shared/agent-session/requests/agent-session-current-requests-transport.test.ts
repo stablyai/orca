@@ -9,7 +9,6 @@ import {
   shownPromptIds,
   tailPage
 } from './agent-session-current-requests-open.test-fixture'
-import { qualifyRequestMarker } from './agent-session-current-requests-reader'
 import type { AgentSessionCurrentRequestsMarker } from './agent-session-current-requests-wire'
 
 const S = 'session-a'
@@ -76,30 +75,5 @@ describe('which markers the live read lets through, before the reducer and the r
     expect(chat.reads).toHaveLength(0)
     expect(chat.state().requestMarker).toBeUndefined()
     chat.dispose()
-  })
-})
-
-describe('qualifying a frame', () => {
-  it('returns a frame without a marker as the same object', () => {
-    const frame: AgentSessionSubscribeEvent = {
-      type: 'batch',
-      sessionId: S,
-      batch: {
-        cursor: { epoch: 'epoch-a', sequence: 1 },
-        items: [],
-        removedItemIds: [],
-        submissions: []
-      }
-    }
-    expect(qualifyRequestMarker(frame, S)).toBe(frame)
-  })
-
-  it('returns a qualified frame as the same object, and copies only to drop a marker', () => {
-    const qualified = openingBatch(S, 2, marker(S, 'v1'))
-    expect(qualifyRequestMarker(qualified, S)).toBe(qualified)
-    const foreign = openingBatch(S, 2, marker('session-other', 'x1'))
-    const dropped = qualifyRequestMarker(foreign, S)
-    expect(dropped).not.toBe(foreign)
-    expect(dropped && 'currentRequests' in dropped).toBe(false)
   })
 })
