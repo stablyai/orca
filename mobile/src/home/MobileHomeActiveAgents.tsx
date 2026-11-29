@@ -15,6 +15,8 @@ import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 
 // Enough to act on without pushing Desktops off the first screen; the Agents tab has the rest.
 const ACTIVE_ROWS_SHOWN = 3
+// One per row Active may show: the room a row that hasn't arrived yet keeps.
+const RESTING_SLOTS = ['first', 'second', 'third'] as const
 // An agent row at rest: title, one preview line and its place line, inside the row's 9 + 10 padding.
 const RESTING_ROW_HEIGHT =
   9 + type.rowTitle.lineHeight + 3 + type.rowSubtitle.lineHeight + 3 + type.meta.lineHeight + 10
@@ -67,9 +69,9 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
                 />
               </ArrivalFade>
             ) : null}
-            {Array.from({ length: slots - shown.length }, (_, index) => (
-              <Fragment key={index}>
-                {shown.length + index > 0 ? <View style={styles.separator} /> : null}
+            {RESTING_SLOTS.slice(shown.length, slots).map((slot) => (
+              <Fragment key={slot}>
+                {slot !== RESTING_SLOTS[0] ? <View style={styles.separator} /> : null}
                 <View style={restingRow} />
               </Fragment>
             ))}
