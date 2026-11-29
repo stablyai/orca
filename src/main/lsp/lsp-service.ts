@@ -120,7 +120,9 @@ export class LspService {
         : session.session.openDocument(args.filePath, args.languageId, args.content))
       this.trackOpenDocument(args)
     } catch (error) {
-      await this.disposeBrokenSession(session)
+      if (session.session.isDisposed()) {
+        await this.disposeBrokenSession(session)
+      }
       throw error
     }
     return {
@@ -144,6 +146,9 @@ export class LspService {
     try {
       await existing.session.changeDocument(args.filePath, args.content)
     } catch (error) {
+      if (!existing.session.isDisposed()) {
+        throw error
+      }
       await this.disposeBrokenSession(existing)
       if (!tracked) {
         throw error
@@ -152,7 +157,9 @@ export class LspService {
       try {
         await recreated.session.changeDocument(args.filePath, args.content)
       } catch (retryError) {
-        await this.disposeBrokenSession(recreated)
+        if (recreated.session.isDisposed()) {
+          await this.disposeBrokenSession(recreated)
+        }
         throw retryError
       }
     }
@@ -172,7 +179,9 @@ export class LspService {
     try {
       await existing.session.closeDocument(args.filePath)
     } catch (error) {
-      await this.disposeBrokenSession(existing)
+      if (existing.session.isDisposed()) {
+        await this.disposeBrokenSession(existing)
+      }
       throw error
     }
     if (existing.session.getOpenDocumentCount() === 0) {
@@ -181,81 +190,27 @@ export class LspService {
   }
 
   async completion(args: LspRequestContext): Promise<LspCompletionResult | null> {
-    assertLocalHost(args)
-    const session = await this.getOrCreateLocalSession({
-      ...args,
-      worktreeId: args.worktreeId,
-      content: args.content ?? ''
-    })
-    try {
-      return await session.session.completion(args.filePath, args.position, args.content)
-    } catch {
-      await this.disposeBrokenSession(session)
-      return await this.retryLocalRequest(args, (entry) =>
-        entry.session.completion(args.filePath, args.position, args.content)
-      )
-    }
+    return this.runLocalRequest(args, (entry) =>
+      entry.session.completion(args.filePath, args.position, args.content)
+    )
   }
 
   async hover(args: LspRequestContext): Promise<LspHover | null> {
-    assertLocalHost(args)
-    const session = await this.getOrCreateLocalSession({
-      ...args,
-      worktreeId: args.worktreeId,
-      content: args.content ?? ''
-    })
-    try {
-      return await session.session.hover(args.filePath, args.position, args.content)
-    } catch {
-      await this.disposeBrokenSession(session)
-      return await this.retryLocalRequest(args, (entry) =>
-        entry.session.hover(args.filePath, args.position, args.content)
-      )
-    }
+    return this.runLocalRequest(args, (entry) =>
+      entry.session.hover(args.filePath, args.position, args.content)
+    )
   }
 
   async definition(args: LspRequestContext): Promise<LspLocation[]> {
-    assertLocalHost(args)
-    const session = await this.getOrCreateLocalSession({
-      ...args,
-      worktreeId: args.worktreeId,
-      content: args.content ?? ''
-    })
-    try {
-      return await session.session.definition(args.filePath, args.position, args.content)
-    } catch {
-      await this.disposeBrokenSession(session)
-      return await this.retryLocalRequest(args, (entry) =>
-        entry.session.definition(args.filePath, args.position, args.content)
-      )
-    }
+    return this.runLocalRequest(args, (entry) =>
+      entry.session.definition(args.filePath, args.position, args.content)
+    )
   }
 
   async references(args: LspReferenceRequestContext): Promise<LspLocation[]> {
-    assertLocalHost(args)
-    const session = await this.getOrCreateLocalSession({
-      ...args,
-      worktreeId: args.worktreeId,
-      content: args.content ?? ''
-    })
-    try {
-      return await session.session.references(
-        args.filePath,
-        args.position,
-        args.includeDeclaration,
-        args.content
-      )
-    } catch {
-      await this.disposeBrokenSession(session)
-      return await this.retryLocalRequest(args, (entry) =>
-        entry.session.references(
-          args.filePath,
-          args.position,
-          args.includeDeclaration,
-          args.content
-        )
-      )
-    }
+    return this.runLocalRequest(args, (entry) =>
+      entry.session.references(args.filePath, args.position, args.includeDeclaration, args.content)
+    )
   }
 
   getStats(): LspServiceStats {
@@ -351,20 +306,33 @@ export class LspService {
     }
   }
 
-  private async retryLocalRequest<T>(
+  private async runLocalRequest<T>(
     args: LspRequestContext,
     request: (entry: ManagedSession) => Promise<T>
   ): Promise<T> {
-    const retried = await this.getOrCreateLocalSession({
+    assertLocalHost(args)
+    const sessionArgs: LspDocumentContext = {
       ...args,
       worktreeId: args.worktreeId,
       content: args.content ?? ''
-    })
+    }
+    const session = await this.getOrCreateLocalSession(sessionArgs)
     try {
-      return await request(retried)
+      return await request(session)
     } catch (error) {
-      await this.disposeBrokenSession(retried)
-      throw error
+      if (!session.session.isDisposed()) {
+        throw error
+      }
+      await this.disposeBrokenSession(session)
+      const retried = await this.getOrCreateLocalSession(sessionArgs)
+      try {
+        return await request(retried)
+      } catch (retryError) {
+        if (retried.session.isDisposed()) {
+          await this.disposeBrokenSession(retried)
+        }
+        throw retryError
+      }
     }
   }
 

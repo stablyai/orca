@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LspDocumentContext, LspRequestContext } from '../../shared/lsp-types'
+import type {
+  LspDocumentContext,
+  LspHover,
+  LspLocation,
+  LspRequestContext
+} from '../../shared/lsp-types'
 
 const mocks = vi.hoisted(() => {
   const instances: MockLspProcessSession[] = []
@@ -8,6 +13,7 @@ const mocks = vi.hoisted(() => {
 
   class MockLspProcessSession {
     readonly documents = new Set<string>()
+    disposed = false
     readonly openDocument = vi.fn(async (filePath: string) => {
       this.documents.add(filePath)
     })
@@ -17,11 +23,14 @@ const mocks = vi.hoisted(() => {
     readonly closeDocument = vi.fn(async (filePath: string) => {
       this.documents.delete(filePath)
     })
-    readonly dispose = vi.fn(async () => undefined)
+    readonly dispose = vi.fn(async () => {
+      this.disposed = true
+    })
+    readonly isDisposed = vi.fn(() => this.disposed)
     readonly completion = vi.fn(async () => null)
-    readonly hover = vi.fn(async () => null)
+    readonly hover = vi.fn<() => Promise<LspHover | null>>(async () => null)
     readonly references = vi.fn(async () => [])
-    readonly definition = vi.fn(async () => [])
+    readonly definition = vi.fn<() => Promise<LspLocation[]>>(async () => [])
     readonly getOpenDocumentCount = vi.fn(() => this.documents.size)
     readonly getStats = vi.fn(() => ({
       startedAt: 0,
@@ -111,7 +120,10 @@ describe('LspService', () => {
   it('replays tracked Kotlin text before retrying references after a server failure', async () => {
     const service = new LspService()
     await service.openDocument(documentArgs({ languageId: 'kotlin', content: 'fun expire() {}' }))
-    mocks.instances[0].references.mockRejectedValueOnce(new Error('server exited'))
+    mocks.instances[0].references.mockImplementationOnce(async () => {
+      mocks.instances[0].disposed = true
+      throw new Error('server exited')
+    })
     const args = { ...requestArgs({ languageId: 'kotlin' }), includeDeclaration: true }
     await expect(service.references(args)).resolves.toEqual([])
     expect(mocks.instances[1].openDocument).toHaveBeenCalledWith(
@@ -184,7 +196,10 @@ describe('LspService', () => {
     await service.openDocument(documentArgs({ content: 'int before;' }))
     await service.changeDocument(documentArgs({ content: 'int after;' }))
     const crashed = mocks.instances[0]
-    crashed.completion.mockRejectedValueOnce(new Error('server exited'))
+    crashed.completion.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
 
     await expect(service.completion(requestArgs())).resolves.toBeNull()
 
@@ -208,7 +223,10 @@ describe('LspService', () => {
     const service = new LspService()
     await service.openDocument(documentArgs({ content: 'int before;' }))
     const crashed = mocks.instances[0]
-    crashed.changeDocument.mockRejectedValueOnce(new Error('server exited'))
+    crashed.changeDocument.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
 
     await service.changeDocument(documentArgs({ content: 'int after;' }))
 
@@ -222,6 +240,35 @@ describe('LspService', () => {
         diagnostics: []
       })
     )
+  })
+
+  it('keeps the language server alive on request timeouts and JSON-RPC errors', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int main(void) {}' }))
+    const live = mocks.instances[0]
+    live.hover
+      .mockRejectedValueOnce(new Error('LSP request timed out: textDocument/hover'))
+      .mockResolvedValueOnce({ contents: 'alive-hover' })
+    live.definition.mockRejectedValueOnce(new Error('ContentModified')).mockResolvedValueOnce([
+      {
+        uri: 'file:///repo/main.c',
+        range: { start: { line: 0, character: 4 }, end: { line: 0, character: 8 } }
+      }
+    ])
+
+    await expect(service.hover(requestArgs())).rejects.toThrow(
+      'LSP request timed out: textDocument/hover'
+    )
+    await expect(service.definition(requestArgs())).rejects.toThrow('ContentModified')
+
+    expect(live.disposed).toBe(false)
+    expect(mocks.instances).toHaveLength(1)
+    expect(service.getStats().activeSessions).toBe(1)
+
+    await expect(service.hover(requestArgs())).resolves.toEqual({ contents: 'alive-hover' })
+    await expect(service.definition(requestArgs())).resolves.toHaveLength(1)
+    expect(mocks.instances).toHaveLength(1)
+    await service.disposeAll()
   })
 
   it('keeps a local LSP document open until all views close it', async () => {
