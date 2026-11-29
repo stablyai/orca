@@ -96,9 +96,13 @@ export function initializeMainProcessRuntime(
     // Provide managed Codex homes here for desktop and headless session discovery; core IPC registration is window-only.
     getAdditionalAiVaultCodexHomePaths: () =>
       core.codexRuntimeHome?.getHostCodexHomePathsForSessionDiscovery() ?? [],
-    // Adoption passes its native system home as a second argument; forward it or the
-    // preparation would silently fall back to the settings-resolved source home.
-    prepareAiVaultSessionResume: async (request, nativeSystemHomePath?: string) => {
+    // Adoption also passes its native system home and pre-copy check; unforwarded, the preparation
+    // would silently use the settings-resolved source home and skip the check.
+    prepareAiVaultSessionResume: async (
+      request,
+      nativeSystemHomePath?: string,
+      beforeCopy?: () => Promise<void>
+    ) => {
       const [
         { codexAiVaultSessionResumePreparation },
         { resolveHostCodexSessionSourceHome },
@@ -112,7 +116,7 @@ export function initializeMainProcessRuntime(
         runtimeHome: core.codexRuntimeHome,
         systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
         preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
-      }))(request, nativeSystemHomePath)
+      }))(request, nativeSystemHomePath, beforeCopy)
     },
     ...codexStructuredLaunchHomeResolvers,
     prepareCodexCatalogProbeHome: (homePath) =>

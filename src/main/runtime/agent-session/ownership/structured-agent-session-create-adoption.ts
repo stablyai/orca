@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { rm, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
@@ -120,10 +120,12 @@ export function requireUnownedStructuredAgentSessionAdoption(input: {
 
 export async function resolveStructuredAgentSessionAdoptionForCreate(
   input: StructuredAgentSessionAdoptionInput & {
-    /** Refuses while a terminal still writes the conversation; consulted when the chat gets a copy. */
+    /** Refuses while a terminal still writes the conversation; consulted before and after a copy. */
     writerGate?: (providerSessionId: string) => Promise<void>
   }
 ) {
+  const { writerGate } = input
+  const assertWritersExited = writerGate ? () => writerGate(input.providerSessionId) : undefined
   try {
     const { adoption, candidates } = await findStructuredAgentSessionAdoptionTranscript(input)
     // Title from where History found the transcript: Codex preparation may copy it to another home.
@@ -133,7 +135,8 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
             adoption,
             input.providerSessionId,
             input.prepareCodexResume,
-            candidates
+            candidates,
+            assertWritersExited
           )
         : adoption,
       input.conversationName ??
@@ -149,13 +152,11 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
         source: { providerSessionId: input.providerSessionId, workspaceCwd: input.workspaceCwd }
       })
     ])
-    const { writerGate } = input
     // A copy misses whatever a closing pane appends after it, so a live writer or post-copy write must refuse the create.
     await assertAdoptedSnapshotCurrent({
       sourcePath: adoption.transcriptPath,
       preparedPath: prepared.transcriptPath,
-      writerGate: writerGate ? () => writerGate(input.providerSessionId) : undefined,
-      removeCopyOnRefusal: prepared.copiedRollout === true
+      writerGate: assertWritersExited
     })
     return { ...prepared, conversationName, folder }
   } catch (error) {
@@ -170,34 +171,23 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
   }
 }
 
-/** Refuse a copied rollout if a writer is still live or appended to the source before exiting. */
+/** Refuse a copied rollout if a writer is still live or appended to the source before exiting.
+ *  Never delete the copy: another resume may already be writing to it. */
 export async function assertAdoptedSnapshotCurrent(input: {
   sourcePath: string
   preparedPath: string
   writerGate?: () => Promise<void>
-  /** Only a copy this create installed is its own to remove; a link or a file found in place is shared. */
-  removeCopyOnRefusal?: boolean
 }): Promise<void> {
   if (!(await isSnapshotOfSource(input.sourcePath, input.preparedPath))) {
     return
   }
-  try {
-    await input.writerGate?.()
-    if (!(await transcriptFilesHaveSameContents(input.sourcePath, input.preparedPath))) {
-      throw agentSessionRefusalError(
-        'agent_session_identity_required',
-        { reason: 'transcriptUnreadable' },
-        'The conversation changed after its transcript copy was prepared.'
-      )
-    }
-  } catch (error) {
-    if (input.removeCopyOnRefusal) {
-      // Kept, a refused copy fails every later attempt as a different rollout occupying the path.
-      await rm(input.preparedPath, { force: true }).catch((cleanupError: unknown) => {
-        console.warn('[agent-session] A refused transcript copy stays in place:', cleanupError)
-      })
-    }
-    throw error
+  await input.writerGate?.()
+  if (!(await transcriptFilesHaveSameContents(input.sourcePath, input.preparedPath))) {
+    throw agentSessionRefusalError(
+      'agent_session_identity_required',
+      { reason: 'transcriptUnreadable' },
+      'The conversation changed after its transcript copy was prepared.'
+    )
   }
 }
 

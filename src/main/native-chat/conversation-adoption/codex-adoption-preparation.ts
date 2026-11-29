@@ -14,7 +14,8 @@ export async function prepareCodexAdoption(
   source: StructuredAgentSessionAdoption,
   providerSessionId: string,
   prepare: NativeCodexResumePreparation | undefined,
-  recognizedHomes: readonly AgentSessionAccountHome[]
+  recognizedHomes: readonly AgentSessionAccountHome[],
+  beforeCopy?: () => Promise<void>
 ): Promise<StructuredAgentSessionAdoption> {
   if (!prepare || !isLegacyAgentSessionAccountHome(source.accountHome)) {
     return source
@@ -28,7 +29,8 @@ export async function prepareCodexAdoption(
       codexHome: source.accountHome.path,
       executionHostId: 'local'
     },
-    nativeSystemHomePath
+    nativeSystemHomePath,
+    beforeCopy
   )
   const home = result.useRealCodexHome ? nativeSystemHomePath : result.substituteCodexHome
   if (
@@ -63,9 +65,5 @@ export async function prepareCodexAdoption(
   if (!prepared || !(await stat(prepared.path)).isFile()) {
     throw new Error('The prepared conversation history is unavailable.')
   }
-  return {
-    accountHome: { variable: 'CODEX_HOME', path: home },
-    transcriptPath: prepared.path,
-    ...(result.copiedRollout ? { copiedRollout: true } : {})
-  }
+  return { accountHome: { variable: 'CODEX_HOME', path: home }, transcriptPath: prepared.path }
 }

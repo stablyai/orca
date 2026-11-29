@@ -100,11 +100,17 @@ export function createOrcadAccountServices(args: {
           homePath,
           resolveTuiAgentLaunchEnv('codex', store.getSettings())
         ),
-      prepareAiVaultSessionResume: (resumeArgs) =>
+      // Chat adoption's pre-copy check is the third argument.
+      prepareAiVaultSessionResume: (
+        resumeArgs,
+        _nativeSystemHomePath?: string,
+        beforeCopy?: () => Promise<void>
+      ) =>
         prepareCodexAiVaultSessionResume(resumeArgs, {
           runtimeHome: codexRuntimeHome,
           systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
-          preparePinnedLaunchHome: (home) => resumeLaunch.prepareCodexPinnedLaunchHome(home)
+          preparePinnedLaunchHome: (home) => resumeLaunch.prepareCodexPinnedLaunchHome(home),
+          beforeCopy
         })
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),

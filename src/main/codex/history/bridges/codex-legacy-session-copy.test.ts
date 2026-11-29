@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   lstatSync,
@@ -25,6 +26,9 @@ import {
   settleLegacySessionCopyName,
   swapLegacySessionCopy
 } from './codex-legacy-session-copy'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { resolveStructuredAgentSessionAdoptionForCreate } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
+import { codexAiVaultSessionResumePreparation } from '../resume/codex-ai-vault-session-resume'
 import { legacyCopyLocks } from './codex-legacy-session-copy-lock-holder'
 import {
   prepareCodexAccountRestartResume,
@@ -521,7 +525,7 @@ describe('legacy session copy swap', () => {
     expect(lstatSync(copyPath).ino).toBe(lstatSync(sourcePath).ino)
   })
 
-  it('reports only a copy it published, which a refused resume may then remove', async () => {
+  it('checks for writers only before making a copy, and never for a resume that passes no check', async () => {
     writeFile(copyPath, OLD_TURNS)
     renameHook.refuseLinkFrom = copyPath
     const args = {
@@ -530,24 +534,91 @@ describe('legacy session copy swap', () => {
       filePath: copyPath,
       codexHome: runtimeHome()
     } as const
-    const options = {
+    const unchecked = {
       isHostSystemDefaultRealHomeSelected: () => true,
       systemCodexHomePath: systemHome
     }
-
-    expect(await prepareLegacySharedCodexSessionResume(args, options)).toEqual({
-      useRealCodexHome: true,
-      copiedRollout: true
+    const refusal = agentSessionRefusalError('agent_session_conflict', {
+      reason: 'conversationHeldElsewhere'
     })
+    const checked = { ...unchecked, beforeCopy: () => Promise.reject(refusal) }
+
+    await expect(prepareLegacySharedCodexSessionResume(args, checked)).rejects.toBe(refusal)
+    expect(existsSync(sourcePath)).toBe(false)
+
+    const [chat, terminal] = await Promise.allSettled([
+      prepareLegacySharedCodexSessionResume(args, checked),
+      prepareLegacySharedCodexSessionResume(args, unchecked)
+    ])
+    expect(chat).toEqual({ status: 'rejected', reason: refusal })
+    expect(terminal).toEqual({ status: 'fulfilled', value: { useRealCodexHome: true } })
     expect(readFileSync(sourcePath, 'utf-8')).toBe(OLD_TURNS)
-    expect(lstatSync(sourcePath).ino).not.toBe(lstatSync(copyPath).ino)
 
-    // A matching file found in place is shared with whoever wrote it, not this call's to remove.
+    // A hard link is the writer's own file, so a closing pane may still hold it.
+    rmSync(sourcePath)
     renameHook.refuseLinkFrom = null
-    expect(await prepareLegacySharedCodexSessionResume(args, options)).toEqual({
-      useRealCodexHome: true,
-      copiedRollout: false
+    await prepareLegacySharedCodexSessionResume(args, checked)
+    expect(lstatSync(sourcePath).ino).toBe(lstatSync(copyPath).ino)
+  })
+
+  it('keeps a published copy another resume wrote to, and refuses a live writer before copying', async () => {
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    const published = join(root, '.codex', 'sessions', RELATIVE_PATH)
+    writeFile(copyPath, OLD_TURNS)
+    renameHook.refuseLinkFrom = copyPath
+    const accountHome = { variable: 'CODEX_HOME', path: runtimeHome() } as const
+    const refusal = agentSessionRefusalError('agent_session_conflict', {
+      reason: 'conversationHeldElsewhere'
     })
+    const create = (writerGate: () => Promise<void>) =>
+      resolveStructuredAgentSessionAdoptionForCreate({
+        settings: {},
+        agent: 'codex',
+        transcriptImport: {
+          readableContext: { kind: 'file' },
+          accountHomeCandidates: () => [accountHome],
+          conversationStore: () => join(runtimeHome(), 'sessions'),
+          admitTranscriptPath: async ({ transcriptPath }) => transcriptPath,
+          findTranscript: async () => copyPath
+        },
+        providerSessionId: THREAD_ID,
+        selectedAccountHome: accountHome,
+        launchEnv: {},
+        workspaceCwd: root,
+        conversationName: 'Chat',
+        prepareCodexResume: codexAiVaultSessionResumePreparation(() => ({
+          runtimeHome: {
+            isHostSystemDefaultRealHomeSelected: () => true,
+            resolveSelectedHostAccountCodexHomePathForResume: () => null,
+            getHostCodexHomePathsForSessionDiscovery: () => []
+          },
+          systemCodexHomePath: undefined,
+          preparePinnedLaunchHome: async () => {}
+        })),
+        writerGate
+      })
+
+    await expect(
+      create(async () => {
+        if (existsSync(published)) {
+          appendFileSync(published, NEW_TURNS)
+          throw refusal
+        }
+      })
+    ).rejects.toBe(refusal)
+    expect(readFileSync(published, 'utf-8')).toBe(OLD_TURNS + NEW_TURNS)
+
+    rmSync(published)
+    let copyExistedAtCheck: boolean | undefined
+    await expect(
+      create(async () => {
+        copyExistedAtCheck = existsSync(published)
+        throw refusal
+      })
+    ).rejects.toBe(refusal)
+    expect(copyExistedAtCheck).toBe(false)
+    expect(existsSync(published)).toBe(false)
   })
 
   it('swaps for a resume that arrives while a pass protects the same copy', async () => {
