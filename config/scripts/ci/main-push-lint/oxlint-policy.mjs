@@ -4,6 +4,7 @@
 // config that does not parse, a link out of the repository) counts as changed on every push, so it is linted.
 import path from 'node:path'
 import { decodeStrict, EMPTY_TREE_SHA, git, gitBuffer, splitNul } from './main-push-range.mjs'
+import { clipWholeRefs, escapedLength, formatPathRef } from './main-push-path-refs.mjs'
 
 // The names oxlint 1.94 discovers. The script forms run JavaScript, so their inputs cannot be read here.
 export const CONFIG_NAMES = [
@@ -20,6 +21,46 @@ const VERB = { A: 'was added', D: 'was deleted' }
 const MAX_LINK_HOPS = 8
 const MAX_NAMED = 3
 const MAX_WHY_CHARS = 300
+const MAX_COMPACT_WHY_CHARS = 120
+const MAX_POLICY_PATH_CHARS = 60
+
+function isLongPolicyPath(file) {
+  return escapedLength(file) > MAX_POLICY_PATH_CHARS
+}
+
+function unreadableReason(file, detail, shortLabel) {
+  return { file, detail, shortLabel }
+}
+
+function formatUnreadable({ file, detail, shortLabel }, formatRef) {
+  return isLongPolicyPath(file) ? `${shortLabel}: ${formatRef(file).text}` : `${file} ${detail}`
+}
+
+function unreadableParts({ file, detail, shortLabel }, refPart) {
+  return isLongPolicyPath(file) ? [`${shortLabel}: `, refPart(file)] : [`${file} ${detail}`]
+}
+
+// Assemble a policy `why` string and record exact `[start, end]` spans of planner-generated `[p-...]` refs
+// so downstream remapping never touches literal filenames that happen to match `[p-...]`.
+function buildWhy(parts) {
+  let text = ''
+  const refs = []
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      text += part
+      continue
+    }
+    const start = text.length
+    text += part.text
+    if (part.id) {
+      refs.push([part.id, part.file, start, start + part.id.length + 2])
+    }
+  }
+  const why = bounded(text)
+  const keptLimit = why === text ? text.length : why.length - 1
+  const longPaths = refs.filter(([, , , end]) => end <= keptLimit)
+  return { why, longPaths }
+}
 
 // The first few items, then a count of the rest.
 function someOf(items) {
@@ -28,7 +69,7 @@ function someOf(items) {
 }
 
 function bounded(text) {
-  return text.length > MAX_WHY_CHARS ? `${text.slice(0, MAX_WHY_CHARS)}…` : text
+  return clipWholeRefs(text, MAX_WHY_CHARS)
 }
 
 export function isConfig(file) {
@@ -124,17 +165,37 @@ function resolveFrom(from, target) {
 async function linkTarget(link, sha, cwd) {
   const raw = decodeStrict(await gitBuffer(['cat-file', 'blob', sha], cwd))
   if (raw === null) {
-    return { unreadable: `${link} points at a path that is not valid UTF-8` }
+    return {
+      unreadable: unreadableReason(
+        link,
+        'points at a path that is not valid UTF-8',
+        'link target is not valid UTF-8'
+      )
+    }
   }
   // `.` and empty segments do not move, so `name/./..` and `name//..` are `name/..` too.
   const segments = raw.split('/').filter((segment) => segment !== '' && segment !== '.')
   if (
     segments.some((segment, index) => segment === '..' && index > 0 && segments[index - 1] !== '..')
   ) {
-    return { unreadable: `${link} points through a directory name and then '..'` }
+    return {
+      unreadable: unreadableReason(
+        link,
+        "points through a directory name and then '..'",
+        "link traverses directory then '..'"
+      )
+    }
   }
   const target = resolveFrom(link, raw)
-  return target ? { target } : { unreadable: `${link} links outside the repository` }
+  return target
+    ? { target }
+    : {
+        unreadable: unreadableReason(
+          link,
+          'links outside the repository',
+          'link points outside the repository'
+        )
+      }
 }
 
 // `file` with each symlinked directory on its way replaced by the link's target, recording each link as an input.
@@ -145,12 +206,26 @@ async function resolveDirectories(file, tree, cwd, hops) {
     const entry = tree.get(prefix)
     if (entry?.mode === SYMLINK_MODE) {
       if (hops.length >= MAX_LINK_HOPS) {
-        return { unreadable: `${file} goes through more than ${MAX_LINK_HOPS} links` }
+        return {
+          unreadable: unreadableReason(
+            file,
+            `goes through more than ${MAX_LINK_HOPS} links`,
+            `more than ${MAX_LINK_HOPS} link hops`
+          )
+        }
       }
       const { target, unreadable } = await linkTarget(prefix, entry.sha, cwd)
       const next = target && path.posix.normalize(`${target}/${parts.slice(index + 1).join('/')}`)
       if (!next || next.startsWith('../')) {
-        return { unreadable: unreadable ?? `${prefix} links outside the repository` }
+        return {
+          unreadable:
+            unreadable ??
+            unreadableReason(
+              prefix,
+              'links outside the repository',
+              'link points outside the repository'
+            )
+        }
       }
       hops.push(prefix)
       parts = next.split('/')
@@ -188,7 +263,14 @@ async function followLinks(file, tree, cwd) {
     hops.push(target)
     current = target
   }
-  return { hops, unreadable: `${file} goes through more than ${MAX_LINK_HOPS} links` }
+  return {
+    hops,
+    unreadable: unreadableReason(
+      file,
+      `goes through more than ${MAX_LINK_HOPS} links`,
+      `more than ${MAX_LINK_HOPS} link hops`
+    )
+  }
 }
 
 // Every config at head, what each file in the policy graph depends on (link targets and extends targets), and
@@ -212,7 +294,14 @@ async function policyGraph(head, cwd) {
     } else if (!entry) {
       // Missing at head: nothing to follow, though a push that changed it is still a change.
     } else if (SCRIPT_CONFIG.test(file)) {
-      unknown.set(file, `${file} is a script config whose inputs cannot be read`)
+      unknown.set(
+        file,
+        unreadableReason(
+          file,
+          'is a script config whose inputs cannot be read',
+          'script config (inputs cannot be read)'
+        )
+      )
     } else {
       try {
         const config = parseJsonc(await git(['cat-file', 'blob', entry.sha], cwd))
@@ -221,17 +310,38 @@ async function policyGraph(head, cwd) {
           typeof target === 'string' ? resolveFrom(file, target) : null
         )
         if (targets.includes(null)) {
-          unknown.set(file, `${file} extends a path outside the repository or not a path`)
+          unknown.set(
+            file,
+            unreadableReason(
+              file,
+              'extends a path outside the repository or not a path',
+              'extends outside repo or non-path'
+            )
+          )
         }
         const pluginLists = [
           config,
           ...(Array.isArray(config.overrides) ? config.overrides : [])
         ].map((section) => section?.jsPlugins)
         if (pluginLists.some((plugins) => Array.isArray(plugins) && plugins.length > 0)) {
-          unknown.set(file, `${file} loads JS plugins, whose imports cannot be followed`)
+          unknown.set(
+            file,
+            unreadableReason(
+              file,
+              'loads JS plugins, whose imports cannot be followed',
+              'JS plugins (imports cannot be followed)'
+            )
+          )
         }
       } catch {
-        unknown.set(file, `${file} does not parse as JSON with comments`)
+        unknown.set(
+          file,
+          unreadableReason(
+            file,
+            'does not parse as JSON with comments',
+            'invalid JSON with comments'
+          )
+        )
       }
     }
     edges.set(file, [...hops, ...targets.filter(Boolean)])
@@ -280,17 +390,27 @@ async function show(rev, file, cwd) {
 // Each changed policy input: the directory it governs, the changed files behind it (for attribution) and why.
 export async function policyChanges(changes, { base, head, cwd, unrepresentable = [] }) {
   const changed = new Set(changes.map((change) => change.path))
+  const planIds = new Map()
+  const refPart = (file) => {
+    const staged = new Map()
+    const text = formatPathRef(file, MAX_POLICY_PATH_CHARS, staged, { assignedIds: planIds })
+    const [id] = staged.keys()
+    return { text, id: id ?? null, file }
+  }
   const policies = []
   const direct = new Map()
   for (const { status, path: file } of changes) {
     if (isConfig(file)) {
+      const verb = VERB[status] ?? 'changed'
       const policy = {
         dir: configDir(file),
         paths: [file],
         unreadable: [],
-        why: bounded(`${file} ${VERB[status] ?? 'changed'}`)
+        ...buildWhy(
+          isLongPolicyPath(file) ? [`config ${verb}: `, refPart(file)] : [`${file} ${verb}`]
+        )
       }
-      direct.set(file, policy)
+      direct.set(file, { policy, verb })
       policies.push(policy)
     }
   }
@@ -298,31 +418,70 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
   for (const config of graph.configs) {
     const { roots, opaque } = reachable(config, graph, changed)
     // Unreadable inputs stay visible next to known changes, so a known cause never hides an unknown one.
-    const unreadable = opaque.map((file) => graph.unknown.get(file))
+    const unreadable = opaque.map((file) => formatUnreadable(graph.unknown.get(file), refPart))
     const alsoUnreadable =
       unreadable.length > 0 ? `; ${unreadable.length} of its inputs cannot be read` : ''
     // A directly edited config keeps its unreadable status too.
     const edited = direct.get(config)
     if (edited && unreadable.length > 0) {
-      edited.unreadable = unreadable
-      edited.why = bounded(`${edited.why}${alsoUnreadable}`)
+      edited.policy.unreadable = unreadable
+      const naturalWhy = `${edited.policy.why}${alsoUnreadable}`
+      const compact = isLongPolicyPath(config) || escapedLength(naturalWhy) > MAX_COMPACT_WHY_CHARS
+      const built = buildWhy(
+        compact ? [`config ${edited.verb}${alsoUnreadable}: `, refPart(config)] : [naturalWhy]
+      )
+      edited.policy.why = built.why
+      edited.policy.longPaths = built.longPaths
     }
     if (roots.length > 0) {
       const extended = graph.edges.get(config) ?? []
       const how = roots.every((root) => extended.includes(root)) ? 'extends' : 'depends on'
+      const naturalWhy = `${config} ${how} ${someOf(roots)}, which changed${alsoUnreadable}`
+      const shownRoots = roots.slice(0, MAX_NAMED)
+      const useCompact =
+        isLongPolicyPath(config) ||
+        shownRoots.some(isLongPolicyPath) ||
+        escapedLength(naturalWhy) > MAX_COMPACT_WHY_CHARS
+      const rootParts = shownRoots.flatMap((root, index) =>
+        index === 0 ? [refPart(root)] : [', ', refPart(root)]
+      )
+      if (roots.length > shownRoots.length) {
+        rootParts.push(` and ${roots.length - shownRoots.length} more`)
+      }
       policies.push({
         dir: configDir(config),
         paths: roots,
         unreadable,
-        why: bounded(`${config} ${how} ${someOf(roots)}, which changed${alsoUnreadable}`)
+        ...buildWhy(
+          useCompact
+            ? [
+                `${how} ${roots.length} changed input(s)${alsoUnreadable}: `,
+                refPart(config),
+                ' -> ',
+                ...rootParts
+              ]
+            : [naturalWhy]
+        )
       })
     } else if (unreadable.length > 0 && !direct.has(config)) {
+      const firstParts = unreadableParts(graph.unknown.get(opaque[0]), refPart)
+      const firstText = firstParts
+        .map((part) => (typeof part === 'string' ? part : part.text))
+        .join('')
+      const extra =
+        unreadable.length > 1 ? ` (and ${unreadable.length - 1} more unreadable inputs)` : ''
+      const naturalWhy = `${firstText}${extra}, so its scope must be linted on every push`
       policies.push({
         dir: configDir(config),
         paths: [],
         unreadable,
-        why: bounded(
-          `${unreadable[0]}${unreadable.length > 1 ? ` (and ${unreadable.length - 1} more unreadable inputs)` : ''}, so its scope is linted on every push`
+        ...buildWhy(
+          escapedLength(naturalWhy) > MAX_COMPACT_WHY_CHARS
+            ? [
+                `${unreadable.length} unreadable input(s) (must be linted on every push): `,
+                ...firstParts
+              ]
+            : [...firstParts, `${extra}, so its scope must be linted on every push`]
         )
       })
     }
@@ -339,7 +498,8 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
       dir: ROOT,
       paths: [],
       unreadable: [reason],
-      why: `${reason}, so the whole tree is linted`
+      why: `${reason}, so the whole tree must be linted`,
+      longPaths: []
     })
   }
   if (graph.undecodableConfigs.length > 0) {
@@ -348,7 +508,8 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
       dir: ROOT,
       paths: [],
       unreadable: [reason],
-      why: `${reason}, so the whole tree is linted on every push`
+      why: `${reason}, so the whole tree must be linted on every push`,
+      longPaths: []
     })
   }
   if (changed.has(LOCKFILE)) {
@@ -359,7 +520,8 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
         dir: ROOT,
         paths: [LOCKFILE],
         unreadable: [],
-        why: `the locked oxlint version changed (${before ?? 'none'} to ${after ?? 'none'})`
+        why: `the locked oxlint version changed (${before ?? 'none'} to ${after ?? 'none'})`,
+        longPaths: []
       })
     }
   }

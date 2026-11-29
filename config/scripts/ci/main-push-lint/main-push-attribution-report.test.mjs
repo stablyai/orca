@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { explainPolicies, main } from './ci-main-push-changed-lint.mjs'
+import { explainPolicies, main, planExplanation } from './ci-main-push-changed-lint.mjs'
 import {
   CONFIG,
   createGitFixture,
@@ -14,7 +14,13 @@ import {
   GIT_TEST_TIMEOUT_MS,
   REPO_ROOT
 } from './main-push-git-test-fixture.mjs'
-import { markdownText } from './main-push-report.mjs'
+import {
+  formatPathRef,
+  markdownText,
+  MAX_FULL_PATH_CHARS,
+  pathId,
+  renderAttributionSummary
+} from './main-push-report.mjs'
 import { attributeFiles, compactAttribution, MAX_COMPACT_CHARS } from './push-attribution.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'orca-main-push-report-'))
@@ -103,8 +109,9 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         )?.[1]
       )
       expect(shown).toBeGreaterThanOrEqual(1)
+      const firstInputRef = formatPathRef(policies[0].paths[0], 60)
       expect(cell).toContain(
-        `${'W'.repeat(89)}… [2 changed input(s), some unreadable] (${'p'.repeat(69)}…: ${compact()})`
+        `[2 changed input(s), some unreadable] (${firstInputRef}: ${compact()}) ${'W'.repeat(119)}…`
       )
       const line = explainPolicies(policies, compact, 'this push', 800)
       expect(line.length).toBeLessThanOrEqual(800)
@@ -189,26 +196,27 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
       )
       const line = log.split('\n').find((text) => text.includes(': not changed in this push'))
       expect(line.length).toBeLessThanOrEqual(1_000)
+      const longFileRef = formatPathRef(LONG_FILE)
+      const firstInputRef = formatPathRef(policies[0].paths[0], 60)
       expect(
-        line.startsWith(
-          `${LONG_FILE.slice(0, 199)}…: not changed in this push; linted because ${COUNTS}`
-        )
+        line.startsWith(`${longFileRef}: not changed in this push; linted because ${COUNTS}`)
       ).toBe(true)
       expect(line).toContain(
-        `[2 changed input(s), some unreadable] (${'p'.repeat(69)}…: ${firstCause})`
+        `[2 changed input(s), some unreadable] (${firstInputRef}: ${firstCause})`
       )
       const cell = readFileSync(summaryPath, 'utf8')
         .split('\n')
         .find((text) => text.includes(markdownText('not changed in this push')))
+      expect(cell).toContain(`| <code>${pathId(LONG_FILE)}</code> |`)
       expect(cell).toContain(markdownText(COUNTS))
       expect(cell).toContain(markdownText(`: ${firstCause})`))
-      // The cell is never cut: it ends on a source, not on a cut note.
+      // The cell is never cut: it ends on a clipped cause or source, never on a truncation note.
       expect(cell).not.toMatch(/more characters&#41; \|$/)
       if (!outage) {
         // b.json is a second input the report never shows, so it is not looked up.
         expect(lookedUp).not.toContain('b.json')
         for (const input of lookedUp) {
-          expect(line).toContain(input.length > 70 ? input.slice(0, 69) : `${input}: `)
+          expect(line).toContain(input.length > 60 ? pathId(input) : `${input}: `)
         }
       }
     }
@@ -256,17 +264,27 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
       })
     })
     const notice = '[path unverified: tracked files could not be read]'
+    const longFileRef = formatPathRef(LONG_FILE)
     expect(exit).toBe(1)
     expect(text).toContain(
       'Could not map reported paths to tracked files, so paths are shown as oxlint printed them: '
     )
     expect(text).not.toContain('::error file=')
     expect(text).toContain(
-      `::error title=eslint(no-debugger)::${notice} oxlint reported ${LONG_FILE.slice(0, 299)}…: `
+      `::error title=eslint(no-debugger)::${notice} oxlint reported ${longFileRef}:1:1: `
     )
-    expect(text.split('\n').some((line) => line.startsWith(`${notice} ${LONG_DIR}`))).toBe(true)
+    expect(text.split('\n').some((line) => line.startsWith(`${notice} ${longFileRef}:1:1`))).toBe(
+      true
+    )
+    expect(text).toContain(
+      `Full path ${pathId(LONG_FILE)} (${LONG_FILE.length} chars): ${LONG_FILE}`
+    )
     const summary = readFileSync(summaryPath, 'utf8')
-    expect(summary).toContain(`| <code>${markdownText(notice)}`)
+    expect(summary).toContain(`| <code>${pathId(LONG_FILE)}</code> | <code>${markdownText(notice)}`)
+    expect(summary).toContain('#### Full paths')
+    expect(summary).toContain(
+      `| <code>${pathId(LONG_FILE)}</code> | <code>${markdownText(LONG_FILE, MAX_FULL_PATH_CHARS)}</code> |`
+    )
     expect(text).toContain(
       ': not attributed: tracked files could not be read, so this printed path is unverified'
     )
@@ -378,48 +396,90 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         )
         expect(lines).toContainEqual(
           expect.stringMatching(
-            /^Lint policy changed \[1 unreadable input\(s\)\]: linting everything under o\/d+…, because /
+            new RegExp(
+              `^Lint policy changed \\[1 unreadable input\\(s\\)\\]: linting everything under \\[${pathId(long('o'))}\\] o/d+…d+, because \\[${pathId(opaqueConfig)}\\] .* was added; 1 of its inputs cannot be read$`
+            )
           )
         )
         expect(lines).toContainEqual(
-          expect.stringMatching(/^Lint policy changed: linting everything under p\/d+…, because /)
+          expect.stringMatching(
+            new RegExp(
+              `^Lint policy changed: linting everything under \\[${pathId(long('p'))}\\] p/d+…d+, because \\[${pathId(plainConfig)}\\] .* changed$`
+            )
+          )
         )
       }
       const at = (lines, start) => lines.filter((line) => line.startsWith(start))
-      // Readable index: the backslash pair is uncertain everywhere; the rest attribute with their qualifiers.
+      // Readable index: the backslash pair is uncertain on POSIX; touched and governed files keep short ids, line:col, rule and message.
       const uncertain = '[path uncertain: '
-      expect(at(indexed.lines, `${uncertain}`).length).toBeGreaterThanOrEqual(3)
-      expect(indexed.lines).toContainEqual(
-        expect.stringMatching(/^\[path uncertain: .*: not attributed: oxlint reported this path/)
-      )
-      expect(indexed.lines).toContainEqual(
-        expect.stringMatching(/^t\/d+…: changed in this push by #7 by @ann/)
-      )
+      if (process.platform !== 'win32') {
+        expect(at(indexed.lines, `${uncertain}`).length).toBeGreaterThanOrEqual(3)
+        expect(indexed.lines).toContainEqual(
+          expect.stringMatching(
+            /^\[path uncertain: .*: not attributed: oxlint reported a path matching 2 tracked file\(s\)$/
+          )
+        )
+        expect(indexed.lines).toContainEqual(
+          expect.stringMatching(/^::error title=eslint\(no-debugger\)::\[path uncertain: /)
+        )
+      }
       expect(indexed.lines).toContainEqual(
         expect.stringMatching(
-          /^o\/d+…: not changed in this push; linted because 1 lint policy change\(s\) cover it, 1 with unreadable inputs; 1 shown: .*\[1 changed input\(s\), some unreadable\] \(o\/d+…: cccccccccc #7\)/
+          new RegExp(
+            `^\\[${pathId(touchedFile)}\\] t/d+…d+/x\\.ts:1:1 eslint\\(no-debugger\\) \`debugger\` statement is not allowed$`
+          )
         )
       )
       expect(indexed.lines).toContainEqual(
-        expect.stringMatching(/^::error title=eslint\(no-debugger\)::\[path uncertain: /)
+        expect.stringMatching(
+          new RegExp(
+            `^\\[${pathId(touchedFile)}\\] t/d+…d+/x\\.ts: changed in this push by #7 by @ann`
+          )
+        )
       )
+      expect(indexed.lines).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `^\\[${pathId(governedFile)}\\] o/d+…d+/y\\.ts: not changed in this push; linted because 1 lint policy change\\(s\\) cover it, 1 with unreadable inputs; 1 shown: \\[1 changed input\\(s\\), some unreadable\\] \\(\\[${pathId(opaqueConfig)}\\] .*: cccccccccc #7\\) .* was added; 1 of its inputs cannot be read$`
+          )
+        )
+      )
+      // Full path index lines are emitted separately without qualifiers.
+      expect(
+        indexed.lines.some((line) => line.startsWith(`Full path ${pathId(touchedFile)} (`))
+      ).toBe(true)
+      expect(
+        indexed.lines.some((line) => line.startsWith(`Full path ${pathId(opaqueConfig)} (`))
+      ).toBe(true)
       // Unreadable index: every printed path is unverified, first, on every surface.
       const unverified = '[path unverified: tracked files could not be read]'
-      expect(at(unindexed.lines, `${unverified} t/`).length).toBe(2)
-      expect(at(unindexed.lines, `${unverified} o/`).length).toBe(2)
+      expect(at(unindexed.lines, `${unverified} [${pathId(touchedFile)}] t/`).length).toBe(2)
+      expect(at(unindexed.lines, `${unverified} [${pathId(governedFile)}] o/`).length).toBe(2)
       expect(
         at(unindexed.lines, `::error title=eslint(no-debugger)::${unverified} oxlint reported `)
           .length
       ).toBe(4)
-      // Summaries: the unreadable status and the path notices lead their cells.
-      for (const { summary, notice } of [
-        { summary: indexed.summary, notice: uncertain },
-        { summary: unindexed.summary, notice: unverified }
+      // Summaries: stable row ids, unreadable status, path notices, and deduplicated Full paths index.
+      for (const { summary, notice, checkNotice } of [
+        { summary: indexed.summary, notice: uncertain, checkNotice: process.platform !== 'win32' },
+        { summary: unindexed.summary, notice: unverified, checkNotice: true }
       ]) {
-        expect(summary.join('\n')).toContain(markdownText('[1 unreadable input(s)] '))
-        expect(summary.some((line) => line.startsWith(`| <code>${markdownText(notice)}`))).toBe(
-          true
-        )
+        const joined = summary.join('\n')
+        expect(joined).toContain(markdownText('[1 unreadable input(s)] '))
+        expect(joined).toContain('#### Full paths')
+        expect(joined).toContain(`| <code>${pathId(touchedFile)}</code> |`)
+        expect(joined).toContain(`| <code>${pathId(governedFile)}</code> |`)
+        // Full paths table is deduplicated across lint and attribution summaries for already-listed ids.
+        expect(
+          summary.filter((line) =>
+            line.startsWith(`| <code>${pathId(touchedFile)}</code> | <code>t/`)
+          )
+        ).toHaveLength(1)
+        if (checkNotice) {
+          expect(summary.some((line) => line.includes(`| <code>${markdownText(notice)}`))).toBe(
+            true
+          )
+        }
       }
       expect(indexed.summary.join('\n')).toContain(
         markdownText('1 lint policy change(s) cover it, 1 with unreadable inputs; 1 shown: ')
@@ -431,5 +491,154 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         process.env.FAKE_OXLINT_OUTPUT = previous
       }
     }
+  })
+
+  it('keeps attribution/policy ref spans exact through clipping, stages rejected policy IDs, and validates canonical identities', () => {
+    const [pathA, pathB] = ['a', 'b'].map((ch) => `dir/${ch.repeat(140)}/${ch}.json`)
+    const forcedB = pathId(pathB)
+    const file = `dir/${'m'.repeat(160)}/x.ts`
+
+    // Contradictory standalone rows fail fast without mutating caller assignedIds.
+    const untouchedIds = new Map()
+    expect(() =>
+      renderAttributionSummary(
+        [
+          {
+            file: 'a.ts',
+            description: `see [${forcedB}].`,
+            longPaths: new Map([[forcedB, pathA]])
+          },
+          { file: 'b.ts', description: `see [${forcedB}].`, longPaths: new Map([[forcedB, pathB]]) }
+        ],
+        { assignedIds: untouchedIds }
+      )
+    ).toThrow(RangeError)
+    expect(untouchedIds.size).toBe(0)
+
+    // Clipped notice/description refs drop out even when literal `[id]@2x.png` survives before the cut.
+    for (const withSpans of [false, true]) {
+      const clippedIds = new Map()
+      const desc = `[${forcedB}]@2x.png ${'d'.repeat(495)} [${forcedB}]`
+      const notice = `${'n'.repeat(420)} [${forcedB}]`
+      const attr = renderAttributionSummary(
+        [
+          {
+            file,
+            notice,
+            description: desc,
+            longPaths: new Map([[forcedB, pathB]]),
+            ...(withSpans
+              ? {
+                  noticeRefs: [[forcedB, pathB, notice.lastIndexOf('['), notice.length]],
+                  descriptionRefs: [[forcedB, pathB, desc.lastIndexOf('['), desc.length]]
+                }
+              : {})
+          }
+        ],
+        { assignedIds: clippedIds }
+      )
+      expect(attr).not.toContain('more characters')
+      expect(attr).not.toContain(`| <code>${forcedB}</code> |`)
+      expect(clippedIds.has(forcedB)).toBe(false)
+    }
+
+    // planExplanation drops clipped why refs despite earlier literal `[id]@2x.png` and does not reserve rejected policy IDs.
+    const [planIds, planReg, rawIds, rawReg] = [new Map(), new Map(), new Map(), new Map()]
+    const p1Input = `dir/${'p'.repeat(140)}/p.json`
+    const p1Why = `[${forcedB}]@2x.png ${'z'.repeat(115)} [${forcedB}]`
+    const p1 = {
+      dir: 'p1',
+      paths: [p1Input],
+      unreadable: [],
+      why: p1Why,
+      longPaths: [[forcedB, pathB, p1Why.lastIndexOf('['), p1Why.length]]
+    }
+    const p2 = { dir: 'p2', paths: [pathA], unreadable: [], why: `${'w'.repeat(250)} changed` }
+    const explained = planExplanation(
+      [p1, p2],
+      () => `aaaaaaaaaa #1 ${'b'.repeat(40)}`,
+      'this push',
+      440,
+      planReg,
+      planIds
+    )
+    expect([
+      explained.shown.length,
+      planReg.has(pathId(p1Input)),
+      planReg.has(forcedB),
+      planIds.has(forcedB),
+      planIds.has(pathId(pathA))
+    ]).toEqual([1, true, false, false, false])
+
+    // Raw-byte formatPathRef entries share assignedIds cleanly with renderAttributionSummary without false RangeError.
+    const rawDisplay = `dir/${'x'.repeat(140)}/bad\\xff.ts`
+    const rawId = pathId(rawDisplay, { rawBytes: true })
+    const rawRef = formatPathRef(rawDisplay, 120, rawReg, { rawBytes: true, assignedIds: rawIds })
+    const rawAttr = renderAttributionSummary(
+      [{ file: 'a.ts', description: `see ${rawRef}`, longPaths: rawReg }],
+      { assignedIds: rawIds }
+    )
+    expect(rawAttr).toContain(`| <code>${rawId}</code> |`)
+
+    // Pre-clip standalone token spans keep prose refs (`[id]…`, `[see id], next`, `([id]), next`) indexed,
+    // reject filename punctuation (`[id]…notes.ts`, `[see id],notes.ts`, `([id]),notes.ts`, `foo([id])`),
+    // and prevent bare 18-char IDs before `]` from clipping mid-ID.
+    const pathC = `dir/${'c'.repeat(140)}/c.json`
+    const [idA, idC] = [pathId(pathA), pathId(pathC)]
+    const row = (f, d, id, p) => ({ file: f, description: d, longPaths: new Map([[id, p]]) })
+    const edgeAttr = renderAttributionSummary([
+      row('edge.ts', `${'x'.repeat(477)} [${forcedB}] tail`, forcedB, pathB),
+      row('bare.ts', `[${'y'.repeat(489)} ${idA}]`, idA, pathA),
+      row('bare-kept.ts', `[see ${idC}], next`, idC, pathC),
+      row(
+        'hostile-files.ts',
+        `[${idA}]…notes.ts [see ${idA}],notes.ts ([${idA}]),notes.ts foo([${idA}]) ${'z'.repeat(450)} [${idA}]`,
+        idA,
+        pathA
+      )
+    ])
+    expect([
+      edgeAttr.includes(`| <code>${forcedB}</code> | <code>${markdownText(pathB)}</code> |`),
+      edgeAttr.includes(`| <code>${idC}</code> | <code>${markdownText(pathC)}</code> |`),
+      edgeAttr.includes(`| <code>${idA}</code> |`),
+      edgeAttr.includes(`${idA.slice(0, 8)}…`)
+    ]).toEqual([true, true, false, false])
+  })
+
+  it('drops clipped policy log refs even when a literal `[id].json` survives earlier in the saved plan', async () => {
+    const dir = join(scratch, 'saved-plan-clip')
+    mkdirSync(dir, { recursive: true })
+    const longCfg = `cfg/${'p'.repeat(180)}/.oxlintrc.json`
+    const cfgId = pathId(longCfg)
+    const why = `[${cfgId}].json ${'z'.repeat(960)} [${cfgId}]`
+    const planPath = join(scratch, 'saved-plan-clip.json')
+    writeFileSync(
+      planPath,
+      JSON.stringify({
+        event: 'push',
+        base: 'a'.repeat(40),
+        head: 'b'.repeat(40),
+        scope: 's',
+        touched: [],
+        files: [],
+        overlap: [],
+        dirs: [],
+        policies: [
+          {
+            dir: '.',
+            paths: ['a.json'],
+            unreadable: [],
+            why,
+            longPaths: [[cfgId, longCfg, why.lastIndexOf('['), why.length]]
+          }
+        ],
+        unrepresentable: []
+      })
+    )
+    const log = await captureStdout(() =>
+      main({ env: { MAIN_PUSH_LINT_PLAN: planPath }, root: dir, invocationRoot: REPO_ROOT })
+    )
+    expect(log).toContain(`[${cfgId}].json`)
+    expect(log).not.toContain(`Full path ${cfgId}`)
   })
 })

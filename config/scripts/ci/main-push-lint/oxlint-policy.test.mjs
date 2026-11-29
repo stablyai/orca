@@ -92,7 +92,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
         policies: [
           {
             paths: [],
-            why: 't/oxlint.config.mts is a script config whose inputs cannot be read, so its scope is linted on every push'
+            why: 't/oxlint.config.mts is a script config whose inputs cannot be read, so its scope must be linted on every push'
           }
         ]
       })
@@ -152,7 +152,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
         dirs: ['u'],
         policies: [
           {
-            why: 'u/.oxlintrc.json does not parse as JSON with comments, so its scope is linted on every push'
+            why: 'u/.oxlintrc.json does not parse as JSON with comments, so its scope must be linted on every push'
           }
         ]
       })
@@ -243,18 +243,26 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
     )
     const plan = await planFor(pushed)
     expect(plan.policies).toEqual([
-      { dir: '.', paths: ['.oxlintrc.json'], unreadable: [], why: '.oxlintrc.json changed' },
+      {
+        dir: '.',
+        paths: ['.oxlintrc.json'],
+        unreadable: [],
+        why: '.oxlintrc.json changed',
+        longPaths: []
+      },
       {
         dir: 'mobile',
         paths: ['mobile/.oxlintrc.json'],
         unreadable: [],
-        why: 'mobile/.oxlintrc.json changed'
+        why: 'mobile/.oxlintrc.json changed',
+        longPaths: []
       },
       {
         dir: 'mobile',
         paths: ['.oxlintrc.json', 'extra.json'],
         unreadable: [],
-        why: 'mobile/.oxlintrc.json extends .oxlintrc.json, extra.json, which changed'
+        why: 'mobile/.oxlintrc.json extends .oxlintrc.json, extra.json, which changed',
+        longPaths: []
       }
     ])
     const run = await runWorkflow(pushed)
@@ -262,13 +270,13 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
       .split('\n')
       .find((text) => text.startsWith('mobile/x.ts: not changed in this push'))
     expect(line).toContain('linted because 3 lint policy change(s) cover it; 3 shown: ')
+    expect(line).toContain('[1 changed input(s)] (mobile/.oxlintrc.json: ')
+    expect(line).toContain('mobile/.oxlintrc.json changed')
+    expect(line).toContain('[2 changed input(s)] (.oxlintrc.json: ')
     expect(line).toContain(
-      'mobile/.oxlintrc.json changed [1 changed input(s)] (mobile/.oxlintrc.json: '
+      'mobile/.oxlintrc.json extends .oxlintrc.json, extra.json, which changed'
     )
-    expect(line).toContain(
-      'mobile/.oxlintrc.json extends .oxlintrc.json, extra.json, which changed [2 changed input(s)] (.oxlintrc.json: '
-    )
-    expect(line).toContain('; .oxlintrc.json changed [1 changed input(s)] (.oxlintrc.json: ')
+    expect(line).toContain('; [1 changed input(s)] (.oxlintrc.json: ')
   })
 
   // POSIX allows a backslash in a name; oxlint 1.94 reports it as a slash.
@@ -288,11 +296,11 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
         )
         expect(run.lintExit).toBe(1)
         expect(run.log).toContain(
-          '::error title=eslint(no-debugger)::[path uncertain: a/b.ts or a\\b.ts] oxlint reported a/b.ts: `debugger` statement is not allowed'
+          '::error title=eslint(no-debugger)::[path uncertain: a/b.ts or a\\\\b.ts] oxlint reported a/b.ts:1:1: `debugger` statement is not allowed'
         )
         expect(run.log).not.toContain('::error file=')
         expect(run.log).toMatch(
-          /^\[path uncertain: a\/b\.ts or a\\\\b\.ts\] a\/b\.ts: not attributed: oxlint reported this path, which could be any of a\/b\.ts, a\\\\b\.ts$/m
+          /^\[path uncertain: a\/b\.ts or a\\\\b\.ts\] a\/b\.ts: not attributed: oxlint reported a path matching 2 tracked file\(s\)$/m
         )
       })
     }
@@ -372,7 +380,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
           policies: [
             {
               paths: [],
-              why: "alias points through a directory name and then '..', so its scope is linted on every push"
+              why: "alias points through a directory name and then '..', so its scope must be linted on every push"
             }
           ]
         })
@@ -433,7 +441,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
       policies: [
         {
           paths: [],
-          why: 'p/.oxlintrc.json loads JS plugins, whose imports cannot be followed, so its scope is linted on every push'
+          why: 'p/.oxlintrc.json loads JS plugins, whose imports cannot be followed, so its scope must be linted on every push'
         }
       ]
     })

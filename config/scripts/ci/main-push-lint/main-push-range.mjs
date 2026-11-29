@@ -128,11 +128,18 @@ export async function changedPaths(base, head, cwd) {
     try {
       changes.push({ status, path: STRICT_UTF8.decode(fields[index + 1]) })
     } catch {
-      // Show the bytes as written, with each invalid byte as \xNN, so the file can still be found.
+      // Show the bytes as written, with literal backslashes doubled and each non-ASCII byte as \xNN,
+      // so distinct byte sequences never map to the same display string or row id.
       unrepresentable.push({
         status,
         path: [...fields[index + 1]]
-          .map((byte) => (byte < 0x80 ? String.fromCharCode(byte) : `\\x${byte.toString(16)}`))
+          .map((byte) =>
+            byte === 0x5c
+              ? '\\\\'
+              : byte < 0x80
+                ? String.fromCharCode(byte)
+                : `\\x${byte.toString(16)}`
+          )
           .join('')
       })
     }

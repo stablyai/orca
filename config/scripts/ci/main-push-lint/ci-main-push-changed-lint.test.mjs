@@ -1,7 +1,7 @@
 // Pin how the main-push lint reads oxlint output, renders untrusted paths and bounds PR attribution.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { logLine, logText, markdownText, renderLintSummary } from './main-push-report.mjs'
+import { logLine, logText, markdownText, pathId, renderLintSummary } from './main-push-report.mjs'
 import { collectBatchResults, parseGithubDiagnostics } from './oxlint-batches.mjs'
 import {
   ATTRIBUTION_LIMITS,
@@ -136,8 +136,9 @@ describe('main-push changed-file lint', () => {
     })
     const rows = summary.split('\n').filter((line) => line.startsWith('| <code>'))
     expect(rows).toHaveLength(hostile.length)
-    for (const row of rows) {
-      expect(row.match(/\|/g)).toHaveLength(4)
+    for (const [index, row] of rows.entries()) {
+      expect(row.match(/\|/g)).toHaveLength(5)
+      expect(row.startsWith(`| <code>${pathId(hostile[index])}</code> |`)).toBe(true)
       expect(row).not.toMatch(/[`*[\]@\\]|<(?!\/?code>)/)
     }
     expect(summary).toContain('<pre>\n```\n&lt;/pre&gt;&lt;b&gt;raw&lt;/b&gt;\n::error::y\n</pre>')
@@ -150,7 +151,11 @@ describe('main-push changed-file lint', () => {
     expect(logText('::stop-commands::pause.ts: changed')).toBe(
       '\\u003a:stop-commands::pause.ts: changed'
     )
-    expect(markdownText('x'.repeat(600))).toContain('… &#40;100 more characters&#41;')
+    const bounded = markdownText('x'.repeat(600))
+    expect(bounded).toContain('… &#40;123 more characters&#41;')
+    expect(
+      bounded.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    ).toHaveLength(500)
   })
 
   it('stays under the 1 MiB step-summary limit and says what it left out', () => {
@@ -298,7 +303,7 @@ describe('main-push changed-file lint', () => {
     const workflow = readFileSync(
       new URL('../../../../.github/workflows/main-push-lint.yml', import.meta.url),
       'utf8'
-    )
+    ).replaceAll('\r\n', '\n')
     expect(workflow).not.toMatch(/^\s*concurrency:/m)
     expect(workflow).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]$/m)
     expect(workflow).toContain('BEFORE_SHA: ${{ github.event.before }}')
@@ -308,7 +313,7 @@ describe('main-push changed-file lint', () => {
     const workflow = readFileSync(
       new URL('../../../../.github/workflows/main-push-lint.yml', import.meta.url),
       'utf8'
-    )
+    ).replaceAll('\r\n', '\n')
     const steps = workflow
       .slice(workflow.indexOf('    steps:'))
       .split(/\n {6}- /)

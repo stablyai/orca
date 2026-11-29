@@ -12,6 +12,7 @@ import {
 } from './ci-main-push-changed-lint.mjs'
 import {
   incompleteHeading,
+  pathId,
   renderAttributionSummary,
   renderLintSummary
 } from './main-push-report.mjs'
@@ -114,19 +115,19 @@ if (paths.includes('big.ts')) { process.stdout.write('x'.repeat(100_000)) } else
   })
 
   it('bounds each annotation after escaping and leaves an unboundable path out of its location', () => {
+    const longPath = 'p'.repeat(600)
     const out = captureStdout(() => {
       const reporter = createReporter({})
       reporter.error('t'.repeat(1_000), 'é%\n'.repeat(50_000))
-      reportDiagnostics(
-        [{ file: 'p'.repeat(600), line: 1, col: 1, rule: 'r', message: 'm' }],
-        1,
-        reporter
-      )
+      reportDiagnostics([{ file: longPath, line: 1, col: 1, rule: 'r', message: 'm' }], 1, reporter)
     })
     const [long, , pathless] = out.split('\n')
     expect(Buffer.byteLength(long)).toBeLessThan(10 * 1024)
     expect(long).toContain('more characters')
-    expect(pathless).toBe('::error title=r::m')
+    expect(pathless).not.toContain('file=')
+    expect(pathless).toMatch(
+      new RegExp(`^::error title=r::\\[${pathId(longPath)}\\] p+…p+:1:1: m$`)
+    )
   })
 
   it('cites only the unfinished-run details the log really holds', () => {
@@ -227,7 +228,7 @@ if (paths.includes('big.ts')) { process.stdout.write('x'.repeat(100_000)) } else
       incomplete: []
     })
     expect(Buffer.byteLength(summary)).toBeLessThan(128 * 1024)
-    expect(summary.match(/; and 490 more/g)).toHaveLength(2)
+    expect(summary.match(/\(10 of 500 shown; 490 more\)/g)).toHaveLength(2)
   })
 
   it('labels attribution partial when GitHub returns a full page of push commits or PRs', async () => {

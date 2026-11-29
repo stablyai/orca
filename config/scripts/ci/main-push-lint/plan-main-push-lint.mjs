@@ -5,7 +5,13 @@ import process from 'node:process'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import { isEmptyPlan, planLint } from './main-push-plan.mjs'
 import { git, resolveRange } from './main-push-range.mjs'
-import { escapeAnnotationData, logText, markdownCode, markdownText } from './main-push-report.mjs'
+import {
+  escapeAnnotationData,
+  logText,
+  markdownCode,
+  markdownText,
+  truncate
+} from './main-push-report.mjs'
 
 export async function computePlan({ env, root }) {
   const head = (await git(['rev-parse', env.HEAD_SHA || 'HEAD'], root)).trim()
@@ -26,7 +32,9 @@ export function appendSummary(env, markdown) {
 
 // An unusable range fails the run with the reason in an annotation and the summary.
 export function reportPlanFailure(env, error) {
-  process.stdout.write(`::error title=Main-push lint::${escapeAnnotationData(error.message)}\n`)
+  process.stdout.write(
+    `::error title=Main-push lint::${escapeAnnotationData(truncate(String(error.message), 2_000))}\n`
+  )
   appendSummary(env, `### Main-push lint failed\n\n${markdownText(error.message)}`)
 }
 
