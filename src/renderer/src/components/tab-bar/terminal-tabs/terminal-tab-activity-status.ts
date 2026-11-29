@@ -103,6 +103,7 @@ function getOrCreateTerminalTabActivityFlags(
   if (!flags) {
     flags = {
       hasPermission: false,
+      hasApproval: false,
       hasLiveWorking: false,
       hasLiveMonitoring: false,
       hasFailed: false,

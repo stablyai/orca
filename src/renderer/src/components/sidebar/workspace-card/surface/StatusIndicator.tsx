@@ -1,8 +1,8 @@
 import React from 'react'
-import { Activity } from 'lucide-react'
+import { Activity, Shield } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot, agentApprovalLabel } from '@/components/agent/status/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
   StateIndicatorTooltip,
@@ -16,6 +16,7 @@ export type Status = WorktreeStatus
 type StatusIndicatorProps = Omit<React.ComponentProps<'span'>, 'title'> & {
   status: Status
   showTooltip?: boolean
+  approval?: boolean
   tooltipSide?: StateIndicatorTooltipSide
 }
 
@@ -33,11 +34,16 @@ const StatusIndicator = React.memo(function StatusIndicator({
   status,
   className,
   showTooltip = true,
+  approval = false,
   tooltipSide,
   ...rest
 }: StatusIndicatorProps) {
   const tooltipLabel =
-    showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status) ? getWorktreeStatusLabel(status) : null
+    showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status)
+      ? status === 'permission' && approval
+        ? agentApprovalLabel()
+        : getWorktreeStatusLabel(status)
+      : null
   let indicator: React.JSX.Element
 
   if (status === 'working') {
@@ -93,7 +99,11 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <AgentQuestionIcon className="size-3" />
+        {approval ? (
+          <Shield className="size-3 text-agent-question" aria-hidden="true" />
+        ) : (
+          <AgentQuestionIcon className="size-3" />
+        )}
       </span>
     )
   } else {

@@ -20836,7 +20836,8 @@
         "idle": "Boşta",
         "unverifiable": "Yakın zamanda güncelleme yok",
         "unconfirmed": "Doğrulanamadı",
-        "permission": "Dikkat gerekiyor"
+        "permission": "Dikkat gerekiyor",
+        "approval": "Onay gerekiyor"
       },
       "issueComments": {
         "you": "Siz"

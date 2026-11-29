@@ -49,6 +49,11 @@ export function agentStateLabel(state: AgentDotState, t: Translate = translate):
   }
 }
 
+/** Label for a wait that needs the user's approval; shared by AgentStateDot and the sidebar. */
+export function agentApprovalLabel(t: Translate = translate): string {
+  return t('auto.components.AgentStateDot.approval', 'Needs approval')
+}
+
 type Props = {
   state: AgentDotState
   size?: 'sm' | 'md'
