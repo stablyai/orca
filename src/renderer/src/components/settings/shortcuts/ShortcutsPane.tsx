@@ -64,6 +64,10 @@ export function ShortcutsPane(): React.JSX.Element {
   const [shortcutFilter, setShortcutFilter] = useState<ShortcutFilter>('all')
   const shortcutSearchRef = useRef<HTMLInputElement>(null)
 
+  if (!agentDashboardEnabled && recordingActionId === 'dashboard.toggle') {
+    setRecordingActionId(null)
+    setRecordingBindingIndex(null)
+  }
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const { groups, conflictByAction } = catalog
