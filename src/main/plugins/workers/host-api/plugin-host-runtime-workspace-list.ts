@@ -34,6 +34,9 @@ async function listHost(
   signal: AbortSignal | undefined
 ): Promise<PluginWorkspaceListing | typeof TIMED_OUT> {
   const hostId = toRuntimeExecutionHostId(environmentId)
+  // An already-aborted signal never fires its abort event, so a cancel that landed while the host
+  // list was read must stop here, as a cancel mid-read does (the read fails).
+  signal?.throwIfAborted()
   const controller = new AbortController()
   const abort = (): void => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
@@ -89,6 +92,9 @@ export async function listPluginRuntimeWorkspaces(
   signal?: AbortSignal
 ): Promise<PluginRuntimeWorkspaceListings> {
   if (!pairedHosts) {
+    return { hosts: [], skipped: [] }
+  }
+  if (signal?.aborted) {
     return { hosts: [], skipped: [] }
   }
   const environments = await pairedHosts.list().catch(() => [])
