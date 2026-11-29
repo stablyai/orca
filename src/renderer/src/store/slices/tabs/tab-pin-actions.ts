@@ -17,11 +17,7 @@ export function createTabPinActions(
   set: TabsSliceSet,
   get: TabsSliceGet
 ): Pick<TabsSlice, 'pinTab' | 'unpinTab'> {
-  function drawTabPinnedInStore(
-    tabId: string,
-    isPinned: boolean,
-    options?: { endPreview?: boolean }
-  ): void {
+  function drawTabPinnedInStore(tabId: string, isPinned: boolean): void {
     set((state) => {
       const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
       if (!found) {
@@ -29,8 +25,7 @@ export function createTabPinActions(
       }
       const { tab, worktreeId } = found
       // Switch point: main makes a pinned preview permanent; its frame clears the flag.
-      const shouldEndPreview =
-        isPinned && options?.endPreview !== false && endsPreviewHere(state, worktreeId)
+      const shouldEndPreview = isPinned && endsPreviewHere(state, worktreeId)
       const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
         candidate.id !== tabId
           ? candidate
@@ -86,8 +81,6 @@ export function createTabPinActions(
       () => (isPinned ? pinTabHere(tabId) : unpinTabHere(tabId)),
       // File opens stay with the window, so it ends a pinned preview itself.
       {
-        // setTabProps does not end a preview on local or server main; keep preview state until promotion/frame.
-        drawAhead: () => drawTabPinnedInStore(tabId, isPinned, { endPreview: false }),
         shown: () =>
           isPinned && tab?.isPreview && promotePreviewTabsThroughLayoutOwner(get(), set, [tab])
       }
