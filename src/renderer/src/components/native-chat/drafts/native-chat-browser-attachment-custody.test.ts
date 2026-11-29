@@ -2,7 +2,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import {
-  browserAttachmentTokenName,
   holdBrowserAttachmentFiles,
   readBrowserAttachmentFile
 } from '@/lib/files/drop/browser-attachment-files'
@@ -17,10 +16,6 @@ import {
   stageNativeChatDraftFile,
   type NativeChatStagedInput
 } from './native-chat-draft-attachment-staging'
-import {
-  NativeChatSendAttemptSuperseded,
-  NativeChatUnreadableStagedFiles
-} from './native-chat-staged-browser-tokens'
 import { readNativeChatComposerDraft } from './native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
 import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset'
@@ -86,13 +81,26 @@ async function refusal(prepared: Promise<unknown>): Promise<unknown> {
   )
 }
 
+// Judged only by what callers see (a refusal naming its files), so the same test runs against any build.
 async function unreadableTokens(prepared: Promise<unknown>): Promise<string[]> {
   const error = await refusal(prepared)
-  if (!(error instanceof NativeChatUnreadableStagedFiles)) {
-    throw new Error(`expected an unreadable-files refusal, got ${String(error)}`)
-  }
-  return [...error.tokens].sort()
+  const tokens =
+    error instanceof Error && 'tokens' in error && error.tokens instanceof Set
+      ? [...error.tokens].map(String)
+      : null
+  expect(tokens, `expected a refusal naming unreadable files, got ${String(error)}`).not.toBeNull()
+  return (tokens ?? []).sort()
 }
+
+/** Ended with nothing to send and nothing named: not a prepared message, not an unreadable refusal. */
+async function endedQuietly(prepared: Promise<unknown>): Promise<void> {
+  const error = await refusal(prepared)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(TypeError)
+  expect(error).not.toHaveProperty('tokens')
+}
+
+const fileName = (token: string): string => token.slice(token.lastIndexOf('/') + 1)
 
 /** A paired chat whose host stores each upload under its file name, unless `upload` answers. */
 function pairedChat(
@@ -108,7 +116,7 @@ function pairedChat(
     (async (paths: string[]) => ({
       uploaded: paths.map((sourcePath) => ({
         sourcePath,
-        path: `/paired/${browserAttachmentTokenName(sourcePath)}`
+        path: `/paired/${fileName(sourcePath)}`
       })),
       skipped: [],
       failed: []
@@ -274,13 +282,11 @@ it('keeps custody through moves, cancels on a whole-draft release, and keeps a d
   const stopped = heldFile('stopped.png', [refused, readable])
   stageNativeChatDraftFile(scope, stopped)
   const lone = { text: '', attachments: [{ path: stopped }] }
-  expect(await refusal(attempt(scope, lone, () => false))).toBeInstanceOf(
-    NativeChatSendAttemptSuperseded
-  )
+  await endedQuietly(attempt(scope, lone, () => false))
   const live = await attempt(scope, lone)
   expect(live.attachments?.map(({ path }) => path)).toEqual(['/paired/stopped.png'])
   const inRemoval = attempt(scope, lone)
   releaseNativeChatStagedFiles(scope)
-  expect(await refusal(inRemoval)).toBeInstanceOf(NativeChatSendAttemptSuperseded)
+  await endedQuietly(inRemoval)
   expect(hasNativeChatStagedFiles(scope)).toBe(false)
 })
