@@ -23,7 +23,7 @@ export const docPreviewParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('open'),
     worktreeId: z.string().min(1).max(1024),
-    entryRelativePath: z.string().refine(isMobileHtmlPath),
+    entryRelativePath: z.string().max(4096),
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional(),
     allowWorkspaceResources: z.literal(true).optional()
   }),
@@ -56,6 +56,7 @@ export function hasMobileDocPreviewGrant(grants: readonly string[] | undefined):
 export type MobileDocPreview = NonNullable<z.infer<typeof docPreviewResultSchema>['preview']>
 
 export type MobileDocPreviewBridge = {
+  connected: boolean
   open: (source: MobileDocPreviewSource) => Promise<MobileDocPreview | null>
   close: (grantId: string) => Promise<void>
 }

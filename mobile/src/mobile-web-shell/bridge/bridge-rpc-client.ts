@@ -294,6 +294,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getLastInboundAt: () => snapshot().lastInboundAt,
     // Clients without migration generation use a constant zero; native screen readers still require a number.
     getGeneration: () => snapshot().generation ?? 0,
+    getConnectedEpoch: () => cache.connectedEpoch(),
     ...cache.pathSource(),
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),

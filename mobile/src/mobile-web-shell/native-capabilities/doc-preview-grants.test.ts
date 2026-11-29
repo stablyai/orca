@@ -4,10 +4,7 @@ import type {
   MobileDocPreviewResponse
 } from '../../../modules/orca-mobile-web-shell/src/doc-preview'
 import { mobileBrowserDocumentPath } from '../../browser/pane-view/browser-url'
-import {
-  docPreviewParamsSchema,
-  docPreviewResultSchema
-} from '../bridge/native-capabilities/bridge-doc-preview-verb'
+import { docPreviewResultSchema } from '../bridge/native-capabilities/bridge-doc-preview-verb'
 import { createMobileDocPreviewGrants } from './doc-preview-grants'
 
 const grantId = '0123456789abcdef0123456789abcdef'
@@ -103,8 +100,7 @@ it('rejects preview URLs outside the grant and unsafe entry names', () => {
     'd:/index.html'
   ]) {
     expect(
-      docPreviewParamsSchema.safeParse({ action: 'open', worktreeId: 'one', entryRelativePath })
-        .success
+      createMobileDocPreviewGrants().open(grantId, { worktreeId: 'one', entryRelativePath })
     ).toBe(false)
   }
 })

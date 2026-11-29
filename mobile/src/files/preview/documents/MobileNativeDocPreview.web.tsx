@@ -1,5 +1,5 @@
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { MobileStateButton, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -35,9 +35,21 @@ function NativeDocPreviewDocument({
     setWorkspaceApproval(null)
     setConfirmWorkspaceResources(false)
   }, [sourceRevision])
+  const operation = useMemo(
+    () => ({
+      bridge,
+      revision: sourceRevision,
+      source: {
+        worktreeId,
+        entryRelativePath,
+        executionHost,
+        ...(allowWorkspaceResources ? { allowWorkspaceResources: true as const } : {})
+      }
+    }),
+    [bridge, sourceRevision, worktreeId, entryRelativePath, executionHost, allowWorkspaceResources]
+  )
   const [result, setResult] = useState<{
-    workspace: boolean
-    revision?: string
+    operation: typeof operation
     preview: MobileDocPreview | null
   } | null>(null)
   const failPreview = useCallback(
@@ -50,20 +62,19 @@ function NativeDocPreviewDocument({
     [bridge]
   )
   useEffect(() => {
+    const { bridge, source } = operation
+    if (!bridge.connected) {
+      return
+    }
     let active = true
     let opened: MobileDocPreview | null = null
     void bridge
-      .open({
-        worktreeId,
-        entryRelativePath,
-        executionHost,
-        ...(allowWorkspaceResources ? { allowWorkspaceResources } : {})
-      })
+      .open(source)
       .catch(() => null)
       .then((preview) => {
         opened = preview
         if (active) {
-          setResult({ workspace: allowWorkspaceResources, revision: sourceRevision, preview })
+          setResult({ operation, preview })
         } else if (preview) {
           void bridge.close(preview.grantId).catch(() => {})
         }
@@ -74,20 +85,9 @@ function NativeDocPreviewDocument({
         void bridge.close(opened.grantId).catch(() => {})
       }
     }
-  }, [
-    bridge,
-    worktreeId,
-    entryRelativePath,
-    executionHost,
-    allowWorkspaceResources,
-    sourceRevision
-  ])
+  }, [operation])
 
-  if (
-    !result ||
-    result.workspace !== allowWorkspaceResources ||
-    result.revision !== sourceRevision
-  ) {
+  if (result?.operation !== operation) {
     return (
       <MobileStateView
         loading
@@ -154,6 +154,7 @@ function DocPreviewFrame({
   const t = useMobileTranslation()
   const viewport = useRef<HTMLDivElement | null>(null)
   const frame = useRef<HTMLIFrameElement | null>(null)
+  const loadUrl = url.split('#', 1)[0]
 
   useLayoutEffect(() => {
     const timer = setTimeout(() => onUnavailable(grantId), 10_000)
@@ -171,7 +172,7 @@ function DocPreviewFrame({
       clearTimeout(timer)
       window.removeEventListener('message', ready)
     }
-  }, [grantId, onUnavailable])
+  }, [grantId, loadUrl, onUnavailable])
 
   useEffect(() => {
     const host = viewport.current
@@ -217,6 +218,7 @@ function DocPreviewFrame({
         return
       }
       if (data.phase === 'start') {
+        cancelAnimationFrame(paint)
         pinchZoom = zoom
         pinchOffset = host.scrollLeft
         pinchX = Math.max(0, Math.min(host.clientWidth, data.x - host.getBoundingClientRect().left))

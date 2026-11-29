@@ -19,16 +19,7 @@ export function useShellBridgeView(sessionId: string | null, client: RpcClient |
   const clientRef = useRef(client)
   useLayoutEffect(() => {
     clientRef.current = client
-    let generation = client?.getGeneration?.()
-    const unsubscribe = client?.onConnectionPathChange?.(() => {
-      const next = client.getGeneration?.()
-      if (generation !== next) {
-        generation = next
-        mounted.current?.preview?.revoke()
-      }
-    })
     return () => {
-      unsubscribe?.()
       if (mounted.current?.sessionId === sessionId) {
         mounted.current.preview?.revoke()
       }
@@ -52,7 +43,7 @@ export function useShellBridgeView(sessionId: string | null, client: RpcClient |
     (event: NativeSyntheticEvent<MobileDocPreviewEvent>) => {
       const view = mounted.current
       if (view && view.sessionId === sessionId) {
-        void view.preview?.read(event, clientRef.current)
+        void view.preview?.read(event.nativeEvent, clientRef.current)
       }
     },
     [sessionId]

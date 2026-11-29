@@ -4,23 +4,35 @@ import type {
 } from '../../../modules/orca-mobile-web-shell/src/doc-preview'
 import {
   isMobileDocPreviewPath,
+  isMobileHtmlPath,
   type MobileDocPreviewSource
 } from '../bridge/native-capabilities/bridge-doc-preview-verb'
 import { isDocPreviewGrantId } from '../../../../src/shared/document-preview/doc-preview-scheme'
+
+export function encodeMobileDocPreviewEntry(path: string): string | null {
+  if (!isMobileHtmlPath(path)) {
+    return null
+  }
+  try {
+    const encoded = path.split('/').map(encodeURIComponent).join('/')
+    // Both native parsers cap the full URL at 8 KiB. Android uses the longer origin.
+    const originLength = 'https://'.length + 32 + '.orca-mobile-preview.invalid/'.length
+    return originLength + encoded.length <= 8192 ? encoded : null
+  } catch {
+    return null
+  }
+}
 
 export function createMobileDocPreviewGrants() {
   let active: { id: string; source: MobileDocPreviewSource; lifetime: AbortController } | null =
     null
   return {
     open(grantId: string, source: MobileDocPreviewSource): boolean {
-      if (!isDocPreviewGrantId(grantId) || active) {
+      if (!isDocPreviewGrantId(grantId) || active || !isMobileHtmlPath(source.entryRelativePath)) {
         return false
       }
       active = { id: grantId, source, lifetime: new AbortController() }
       return true
-    },
-    has(grantId: string): boolean {
-      return active?.id === grantId
     },
     close(grantId: string): void {
       if (active?.id === grantId) {

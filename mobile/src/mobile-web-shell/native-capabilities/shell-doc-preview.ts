@@ -1,5 +1,4 @@
 import { randomUUID } from 'expo-crypto'
-import type { NativeSyntheticEvent } from 'react-native'
 import type { OrcaMobileWebShellViewHandle } from '../../../modules/orca-mobile-web-shell/src/index'
 import {
   supportsNativeDocPreview,
@@ -13,7 +12,7 @@ import {
 } from '../bridge/native-capabilities/bridge-doc-preview-verb'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { createMobileDocPreviewGrants } from './doc-preview-grants'
+import { createMobileDocPreviewGrants, encodeMobileDocPreviewEntry } from './doc-preview-grants'
 import { readMobileDocPreviewResource } from './doc-preview-resource-read'
 
 export const nativeDocPreviewSupported = supportsNativeDocPreview()
@@ -24,17 +23,34 @@ export function availableNativeGrants(grants: readonly string[]): readonly strin
     : grants.filter((grant) => grant !== BRIDGE_DOC_PREVIEW_VERB)
 }
 
-export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
+export function createShellDocPreview(
+  view: Pick<OrcaMobileWebShellViewHandle, 'openDocPreview' | 'closeDocPreview' | 'replyDocPreview'>
+) {
   const grants = createMobileDocPreviewGrants()
   const pending = new Map<string, AbortController>()
   let disposed = false
-  let active: { grantId: string; client: RpcClient; generation: number | undefined } | null = null
+  let active: {
+    grantId: string
+    client: RpcClient
+    generation?: number
+    path?: ReturnType<NonNullable<RpcClient['getActivePath']>>
+    connectedAt: number | null
+    unsubscribe: (() => void)[]
+  } | null = null
   let entry: { grantId: string; path: string; response: MobileDocPreviewResponse } | null = null
 
   const close = async (grantId: string) => {
     if (active?.grantId === grantId) {
+      const { unsubscribe } = active
       active = null
       entry = null
+      for (const stop of unsubscribe) {
+        stop()
+      }
+      for (const controller of pending.values()) {
+        controller.abort()
+      }
+      pending.clear()
     }
     grants.close(grantId)
     await view.closeDocPreview(grantId).catch(() => {})
@@ -43,13 +59,23 @@ export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
     if (active) {
       void close(active.grantId)
     }
-    for (const controller of pending.values()) {
-      controller.abort()
-    }
-    pending.clear()
   }
-  const isCurrentClient = (client: RpcClient | null) =>
-    active?.client === client && active.generation === client?.getGeneration?.()
+  const isCurrentGrant = (grantId: string, client: RpcClient | null) => {
+    if (active?.grantId !== grantId) {
+      return false
+    }
+    if (
+      active.client !== client ||
+      client.getState() !== 'connected' ||
+      active.generation !== client.getGeneration?.() ||
+      active.path !== client.getActivePath?.() ||
+      active.connectedAt !== client.getLastConnectedAt()
+    ) {
+      revoke()
+      return false
+    }
+    return true
+  }
   const read = (request: MobileDocPreviewRequest, client: RpcClient, signal?: AbortSignal) =>
     grants
       .read(
@@ -85,7 +111,12 @@ export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
         await close(request.grantId)
         return { preview: null }
       }
-      if (disposed || !client) {
+      if (disposed || client?.getState() !== 'connected') {
+        return { preview: null }
+      }
+      const path = request.entryRelativePath
+      const encodedEntry = encodeMobileDocPreviewEntry(path)
+      if (encodedEntry === null) {
         return { preview: null }
       }
       // WebView requests do not always identify their source frame. Keep one live grant per view.
@@ -94,20 +125,31 @@ export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
       if (!grants.open(grantId, request)) {
         return { preview: null }
       }
-      active = { grantId, client, generation: client.getGeneration?.() }
-      const path = request.entryRelativePath
+      const unsubscribe: (() => void)[] = []
+      active = {
+        grantId,
+        client,
+        generation: client.getGeneration?.(),
+        path: client.getActivePath?.(),
+        connectedAt: client.getLastConnectedAt(),
+        unsubscribe
+      }
+      // migrateTo publishes state even when the connection stays connected.
+      const checkConnection = () => isCurrentGrant(grantId, client)
+      unsubscribe.push(client.onStateChange(checkConnection))
+      const stopPath = client.onConnectionPathChange?.(checkConnection)
+      if (stopPath) {
+        unsubscribe.push(stopPath)
+      }
       try {
         const response = await read(
           { requestId: grantId, grantId, relativePath: path, method: 'GET' },
           client
         )
-        if (response?.status === 200 && grants.has(grantId) && isCurrentClient(client)) {
+        if (response?.status === 200 && isCurrentGrant(grantId, client)) {
           entry = { grantId, path, response }
-          const url = await view.openDocPreview(
-            grantId,
-            path.split('/').map(encodeURIComponent).join('/')
-          )
-          if (url && grants.has(grantId) && isCurrentClient(client)) {
+          const url = await view.openDocPreview(grantId, encodedEntry)
+          if (url && isCurrentGrant(grantId, client)) {
             return { preview: { grantId, url } }
           }
         }
@@ -115,17 +157,12 @@ export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
       await close(grantId)
       return { preview: null }
     },
-    async read(event: NativeSyntheticEvent<MobileDocPreviewEvent>, client: RpcClient | null) {
-      const request = event.nativeEvent
+    async read(request: MobileDocPreviewEvent, client: RpcClient | null) {
       if ('cancelled' in request) {
         pending.get(request.requestId)?.abort()
         return
       }
-      if (disposed) {
-        return
-      }
-      if (active?.grantId === request.grantId && !isCurrentClient(client)) {
-        revoke()
+      if (!isCurrentGrant(request.grantId, client) || !client) {
         return
       }
       const controller = new AbortController()
@@ -141,9 +178,9 @@ export function createShellDocPreview(view: OrcaMobileWebShellViewHandle) {
           response = entry.response
           entry = null
         } else {
-          response = client ? await read(request, client, controller.signal) : null
+          response = await read(request, client, controller.signal)
         }
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && isCurrentGrant(request.grantId, client)) {
           await view.replyDocPreview(
             request.requestId,
             response?.status ?? 404,

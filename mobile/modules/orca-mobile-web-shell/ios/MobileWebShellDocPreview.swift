@@ -157,12 +157,16 @@ func makeDocPreviewLinkScript() -> WKUserScript {
           if (!link || link.hasAttribute('download')) return;
           const url = new URL(link.getAttribute('href'), document.baseURI);
           if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
-            event.preventDefault();
-            window.webkit.messageHandlers.\(docPreviewLinkHandler).postMessage(url.href);
+            // Native navigation policy blocks the load while the page finishes handling the click.
+            setTimeout(() => {
+              if (!event.defaultPrevented) {
+                window.webkit.messageHandlers.\(docPreviewLinkHandler).postMessage(url.href);
+              }
+            }, 0);
           } else if (url.protocol === location.protocol && url.host === location.host) {
             link.setAttribute('target', '_self');
           }
-        }, true);
+        });
       }
       """,
     injectionTime: .atDocumentStart,

@@ -2,10 +2,6 @@ import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { MobileNativeDocPreview } from '../files/preview/documents/MobileNativeDocPreview'
 import { useWorkspaceDocPreview } from '../files/preview/documents/use-workspace-doc-preview'
-import type {
-  MobileDocPreviewBridge,
-  MobileDocPreviewSource
-} from '../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
 import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserClientHostState } from './pane-view/MobileBrowserClientHostState'
 import { MobileBrowserDocumentToolbar } from './pane-view/MobileBrowserDocumentToolbar'
@@ -19,6 +15,7 @@ type Props = ComponentProps<typeof MobileBrowserPane> & {
 export function MobileBrowserTabBody(props: Props) {
   const { tab, worktreeId, worktreePath } = props
   const { bridge, executionHost } = useWorkspaceDocPreview()
+  const [shared, setShared] = useState(props.startInSharedDesktop === true)
   if (tab.clientHost) {
     return (
       <MobileBrowserClientHostState
@@ -30,46 +27,35 @@ export function MobileBrowserTabBody(props: Props) {
   }
   const entryRelativePath =
     bridge && !props.bare ? mobileBrowserDocumentPath(tab.url, worktreePath) : null
-  if (!bridge || !entryRelativePath) {
-    return <MobileBrowserPane {...props} />
-  }
-  return (
-    <MobileBrowserDocumentPane
-      key={JSON.stringify([worktreeId, tab.browserPageId, entryRelativePath])}
-      pane={props}
-      bridge={bridge}
-      source={{ worktreeId, entryRelativePath, executionHost }}
+  const desktop = (
+    // Keep imperative frame refs tied to the underlying desktop page.
+    <MobileBrowserPane
+      key={tab.browserPageId}
+      {...props}
+      documentToolbar={
+        entryRelativePath && shared ? (
+          <MobileBrowserDocumentToolbar shared onToggle={() => setShared(false)} />
+        ) : (
+          props.documentToolbar
+        )
+      }
     />
   )
-}
-
-function MobileBrowserDocumentPane({
-  pane,
-  bridge,
-  source
-}: {
-  pane: Props
-  bridge: MobileDocPreviewBridge
-  source: MobileDocPreviewSource
-}) {
-  const [shared, setShared] = useState(pane.startInSharedDesktop === true)
-  return shared ? (
-    <MobileBrowserPane
-      {...pane}
-      documentToolbar={<MobileBrowserDocumentToolbar shared onToggle={() => setShared(false)} />}
-    />
-  ) : (
+  if (!bridge || !entryRelativePath || shared) {
+    return desktop
+  }
+  return (
     <MobileNativeDocPreview
       bridge={bridge}
-      source={source}
-      locationSuffix={pane.tab.url.match(/[?#].*$/)?.[0]}
+      source={{ worktreeId, entryRelativePath, executionHost }}
+      locationSuffix={tab.url.match(/[?#].*$/)?.[0]}
       renderPreview={(preview) => (
-        <View style={{ flex: 1, paddingBottom: pane.bottomInset }}>
+        <View style={{ flex: 1, paddingBottom: props.bottomInset }}>
           <MobileBrowserDocumentToolbar shared={false} onToggle={() => setShared(true)} />
           {preview}
         </View>
       )}
-      fallback={() => <MobileBrowserPane {...pane} />}
+      fallback={() => desktop}
     />
   )
 }

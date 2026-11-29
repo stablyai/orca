@@ -36,7 +36,7 @@ private val DOC_PREVIEW_SCRIPT = """
       if(!anchor)return;
       const target=anchor.getAttribute('target')||document.querySelector('base[target]')?.getAttribute('target');
       if(target&&target.toLowerCase()!=='_self')anchor.setAttribute('target','_self');
-    },true);
+    });
   })();
   }
 """.trimIndent()

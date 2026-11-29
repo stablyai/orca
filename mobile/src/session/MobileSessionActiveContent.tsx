@@ -208,9 +208,8 @@ export function MobileSessionActiveContent({
       </View>
     ) : activeBrowserTab ? (
       <View style={styles.browserFrame}>
-        {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
         <MobileBrowserTabBody
-          key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
+          key={activeBrowserTab.id}
           client={client}
           worktreeId={worktreeId}
           worktreePath={controller.worktreePath}
