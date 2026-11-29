@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../browser/backends/offscreen-page-viewport-capture-gate'
 import {
   isNativeCaptureBusy,
   occupyNativeCaptureLane,
@@ -151,7 +152,9 @@ export class RendererPublicationThrottle {
         // Re-throttling cannot replay a swallowed hide; stayHidden capture completion can.
         occupyNativeCaptureLane(
           target,
-          target.capturePage(REHIDE_CAPTURE_RECT, { stayHidden: true }).catch(() => {})
+          captureOffscreenPage(target, () =>
+            target.capturePage(REHIDE_CAPTURE_RECT, { stayHidden: true })
+          ).catch(() => {})
         )
       } catch {
         // Native calls can also throw synchronously when the renderer is unavailable.

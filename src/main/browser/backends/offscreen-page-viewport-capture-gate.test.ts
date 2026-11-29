@@ -1,0 +1,75 @@
+import type { WebContents } from 'electron'
+import { describe, expect, it } from 'vitest'
+import {
+  captureOffscreenPage,
+  changeOffscreenPageViewport
+} from './offscreen-page-viewport-capture-gate'
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function offscreenPage(frameDrawn: Promise<void>): WebContents {
+  const page = {
+    isOffscreen: () => true,
+    isDestroyed: () => false,
+    executeJavaScriptInIsolatedWorld: () => frameDrawn
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate calls only these three members.
+  return page as unknown as WebContents
+}
+
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+// A capture overlapping a viewport change aborts main on Linux and Windows offscreen pages.
+describe('offscreen page viewport and capture gate', () => {
+  it('starts a capture only after a pending viewport change has drawn at its new size', async () => {
+    const events: string[] = []
+    const resized = deferred()
+    const frameDrawn = deferred()
+    const page = offscreenPage(frameDrawn.promise)
+
+    const change = changeOffscreenPageViewport(page, async () => {
+      events.push('resize sent')
+      await resized.promise
+      events.push('resize answered')
+    })
+    await flush()
+    const capture = captureOffscreenPage(page, async () => {
+      events.push('capture started')
+    })
+    await flush()
+    resized.resolve()
+    await flush()
+    expect(events).toEqual(['resize sent', 'resize answered'])
+    events.push('frame drawn')
+    frameDrawn.resolve()
+    await Promise.all([change, capture])
+    expect(events).toEqual(['resize sent', 'resize answered', 'frame drawn', 'capture started'])
+  })
+
+  it('sends a viewport change only after the pending capture settles', async () => {
+    const events: string[] = []
+    const captured = deferred()
+    const page = offscreenPage(Promise.resolve())
+
+    const capture = captureOffscreenPage(page, async () => {
+      events.push('capture started')
+      await captured.promise
+      events.push('capture settled')
+    })
+    await flush()
+    const change = changeOffscreenPageViewport(page, async () => {
+      events.push('resize sent')
+    })
+    await flush()
+    expect(events).toEqual(['capture started'])
+    captured.resolve()
+    await Promise.all([capture, change])
+    expect(events).toEqual(['capture started', 'capture settled', 'resize sent'])
+  })
+})

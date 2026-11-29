@@ -14,12 +14,7 @@ export function followPublicationLeasesWithFrameRate(contents: WebContents): voi
   let current = UNWATCHED_FRAME_RATE
   const setRate = (rate: number): void => {
     current = rate
-    // Each call restarts the compositor clock, even at the same rate; on Linux and Windows a restart
-    // that lands during a resize and a capture crashes the offscreen compositor and takes main down.
-    if (!contents.isDestroyed() && contents.getFrameRate() !== rate) {
-      console.error(
-        `[DIAG rate] ${Date.now()} wc=${contents.id} ${contents.getFrameRate()}->${rate} ${new Error('diag').stack?.split('\n').slice(2, 6).join(' | ')}`
-      )
+    if (!contents.isDestroyed()) {
       contents.setFrameRate(rate)
     }
   }
