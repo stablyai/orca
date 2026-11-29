@@ -109,6 +109,12 @@ export function buildAgentStartupPlan(args: {
   const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
 
   if (config.promptInjectionMode === 'argv') {
+    if (shell === 'cmd' && /[\r\n]/.test(trimmedPrompt)) {
+      // Why: cmd submits embedded line breaks, and Windows has no foreground proof for a safe paste.
+      throw new Error(
+        'Command Prompt cannot pass a multiline startup prompt. Use PowerShell, or launch the agent without a prompt and paste it after startup.'
+      )
+    }
     const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,

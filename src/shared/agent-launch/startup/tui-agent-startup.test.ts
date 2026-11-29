@@ -3,6 +3,18 @@ import { buildAgentStartupPlan } from './tui-agent-startup'
 import type { AgentStartupShell } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 
+it.each(['\n', '\r', '\r\n'])('rejects a multiline argv prompt in cmd (%j)', (lineBreak) => {
+  expect(() =>
+    buildAgentStartupPlan({
+      agent: 'san',
+      prompt: `Review the README${lineBreak}Summarize the setup`,
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'cmd'
+    })
+  ).toThrow('Command Prompt cannot pass a multiline startup prompt.')
+})
+
 function promptLaunch(
   agentArgs: string,
   shell: AgentStartupShell,
@@ -31,6 +43,24 @@ describe('argv prompt separator (#48072)', () => {
 
     expect(plan?.launchCommand).toBe("san '--' '--help'")
   })
+
+  it('honors the San terminator in a resolved command, not the wrapper terminator', () => {
+    expect(promptLaunch('', 'posix', 'san', 'mise exec -- /opt/bin/san --resume --')).toBe(
+      "mise exec -- /opt/bin/san --resume -- 'Reply OK'"
+    )
+    expect(promptLaunch('', 'posix', 'san', 'mise exec -- /opt/bin/san --resume')).toBe(
+      "mise exec -- /opt/bin/san --resume '--' 'Reply OK'"
+    )
+  })
+
+  it.each(['--plugin-dir', '--persona', '--print', '-p'])(
+    'adds a San terminator when %s consumes the existing `--`',
+    (option) => {
+      expect(promptLaunch('--', 'posix', 'san', `san ${option}`)).toBe(
+        `san ${option} '--' '--' 'Reply OK'`
+      )
+    }
+  )
 
   it('ends option parsing so a trailing variadic flag cannot take the prompt', () => {
     expect(promptLaunch('--permission-mode auto --disallowedTools Agent', 'posix')).toBe(

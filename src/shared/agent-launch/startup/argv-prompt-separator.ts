@@ -1,6 +1,7 @@
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import { findClaudeExecutableIndex } from './agent-resume-launch-command'
 import {
   quoteStartupArg,
@@ -15,15 +16,23 @@ function agentOptionTokens(
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
 ): readonly string[] | null {
-  if (agent === 'claude') {
-    // Why: a wrapper that is not literally claude (Happy) can append its own flags after the
-    // forwarded args, and a `--` before them would turn those flags into the prompt.
+  if (agent === 'claude' || agent === 'san') {
     const launch = tokenizeStartupCommand(launchCommand, shell)
-    if (!launch.ok) {
+    if (launch.ok) {
+      const index =
+        agent === 'claude'
+          ? findClaudeExecutableIndex(launch.tokens, shell)
+          : findAgentExecutableIndex(launch.tokens, shell, (token) =>
+              isAgentExecutableToken(token, [TUI_AGENT_CONFIG[agent].detectCmd])
+            )
+      if (index !== -1) {
+        return launch.tokens.slice(index + 1)
+      }
+    }
+    // Happy can append flags after the forwarded args; a separator would turn them into prompt text.
+    if (agent === 'claude') {
       return null
     }
-    const index = findClaudeExecutableIndex(launch.tokens, shell)
-    return index === -1 ? null : launch.tokens.slice(index + 1)
   }
   const parsed = tokenizeStartupCommand(agentArgs?.trim() ?? '', shell)
   return parsed.ok ? parsed.tokens : []
