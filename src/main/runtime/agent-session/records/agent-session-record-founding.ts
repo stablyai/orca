@@ -9,6 +9,7 @@ import { normalizeAgentSessionConversationName } from '../../../../shared/agent-
 export type AgentSessionRecordIdentity = Pick<
   AgentSessionRecord,
   | 'sessionId'
+  | 'botId'
   | 'location'
   | 'provider'
   | 'accountHome'
@@ -31,6 +32,7 @@ export function agentSessionRecordIdentityFields(
   return {
     schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
     sessionId: identity.sessionId,
+    ...(identity.botId ? { botId: identity.botId } : {}),
     location: identity.location,
     provider: identity.provider,
     accountHome: identity.accountHome,

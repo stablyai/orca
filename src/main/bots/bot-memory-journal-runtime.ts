@@ -2,7 +2,7 @@
 // at a time and on its memory queue, so journal writes never interleave with a tidy-up's.
 import type { Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
-import { type BotHomeFilesystem, botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { type BotHomeFilesystem, botHomeFolder, managedLocalBotHomeFilesystem } from './bot-home'
 import type { BotItemClose } from './bot-items-reads'
 import type { BotItemsHost } from './bot-items-runtime'
 import type { BotItemRecord } from './bot-items-schema'
@@ -181,7 +181,7 @@ export function journaledItemsNotice(
         await step()
         return undefined
       }),
-    fs: localBotHomeFilesystem,
+    fs: managedLocalBotHomeFilesystem,
     now: Date.now
   })
   const notice = (scope: BotChangeScope): void => {

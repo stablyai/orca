@@ -10,6 +10,7 @@ import type {
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
+import * as mcpPid from '../../mcp-servers/mcp-caller-session-pid'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -187,7 +188,11 @@ export async function acquireAcpStructuredSession(input: {
       new Error(connection.stderrTail() || `${launch.command} could not be started`)
     )
   }
-  await identity.onSpawned(pid)
+  mcpPid.noteStructuredSessionChildPid(pid, sessionId)
+  await identity.onSpawned(pid).catch((error: unknown) => {
+    mcpPid.clearStructuredSessionChildPid(pid, sessionId)
+    throw error
+  })
   const process = await identity.read(pid)
   const child: childState.AcpStructuredChild = {
     events,
@@ -240,6 +245,7 @@ export async function acquireAcpStructuredSession(input: {
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
         .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
     dispose: () => {
+      mcpPid.clearStructuredSessionChildPid(pid, sessionId)
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
       slot.dispose()

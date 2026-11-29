@@ -17,6 +17,7 @@ module.exports = {
   createFileWithDacl: (path, sddl, data, strict) =>
     getAddon().createFileWithDacl(path, sddl, data, strict),
   readFileWithDacl: (path, maxBytes) => getAddon().readFileWithDacl(path, maxBytes),
+  openPinnedDirectory: (path) => getAddon().openPinnedDirectory(path),
   readGenericCredential: (target) => getAddon().readGenericCredential(target),
   writeGenericCredential: (target, user, data) =>
     getAddon().writeGenericCredential(target, user, data),

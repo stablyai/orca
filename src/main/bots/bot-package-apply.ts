@@ -1,12 +1,17 @@
 // A bot package applied to a bot just made the normal way: its files, the setup note its first turn reads,
 // its tools and its schedules (turned off). Shared links and built-in templates both arrive this way. Any
 // failure deletes the bot, so a half-made bot never stays.
-import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { BOT_SHARED_SETUP_FILE } from '../../shared/bots/bot-shared-from'
 import type { BotPackageConnector } from '../../shared/bots/bot-package'
 import type { BotController } from './bot-controller'
-import { botHomeFolder, type BotHomeFilesystem } from './bot-home'
+import {
+  assertPathInsideBotHome,
+  botHomeFolder,
+  containedBotHomeFilesystem,
+  joinBotHomePath,
+  type BotHomeFilesystem
+} from './bot-home'
 import { changeBotToolServers } from './bot-tools-file'
 
 export type BotPackageSchedule = { name: string; prompt: string; rrule: string; timezone?: string }
@@ -51,19 +56,24 @@ export async function applyBotPackage(
   finish: (bot: Bot) => Promise<Bot> = async (made) => made
 ): Promise<Bot> {
   try {
-    const home = botHomeFolder(bot, deps.botsRoot())
+    const botsRoot = deps.botsRoot()
+    const fs = containedBotHomeFilesystem(deps.filesystem, botsRoot)
+    const home = botHomeFolder(bot, botsRoot)
+    const realHome = fs.resolveContainedPath ? await fs.resolveContainedPath(botsRoot, home) : home
     for (const file of pkg.files) {
-      const target = join(home, ...file.to.split('/'))
-      await deps.filesystem.makeDirectory(join(target, '..'))
-      await deps.filesystem.writeText(target, file.text)
+      const target = joinBotHomePath(home, ...file.to.split('/'))
+      assertPathInsideBotHome(home, target, botsRoot)
+      await fs.makeDirectory(joinBotHomePath(target, '..'))
+      await fs.writeText(target, file.text)
     }
-    await deps.filesystem.makeDirectory(join(home, 'import'))
-    await deps.filesystem.writeText(
-      join(home, ...BOT_SHARED_SETUP_FILE.split('/')),
-      `${JSON.stringify(pkg.setup, null, 2)}\n`
-    )
+    const importDir = joinBotHomePath(home, 'import')
+    const setupPath = joinBotHomePath(home, ...BOT_SHARED_SETUP_FILE.split('/'))
+    assertPathInsideBotHome(home, importDir, botsRoot)
+    assertPathInsideBotHome(home, setupPath, botsRoot)
+    await fs.makeDirectory(importDir)
+    await fs.writeText(setupPath, `${JSON.stringify(pkg.setup, null, 2)}\n`)
     if (pkg.tools.length > 0) {
-      await changeBotToolServers(home, () => pkg.tools.map(({ name, url }) => ({ name, url })))
+      await changeBotToolServers(realHome, () => pkg.tools.map(({ name, url }) => ({ name, url })))
     }
     for (const schedule of pkg.schedules) {
       await deps.createPausedSchedule(bot, schedule)

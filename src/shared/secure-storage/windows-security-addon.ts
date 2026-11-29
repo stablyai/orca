@@ -139,6 +139,13 @@ function isInsidePackageRoot(real: string, root: string): boolean {
   return fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot)
 }
 
+function stripWindowsNamespacePrefix(path: string): string {
+  if (path.startsWith('\\\\?\\UNC\\')) {
+    return `\\\\${path.slice(8)}`
+  }
+  return path.startsWith('\\\\?\\') ? path.slice(4) : path
+}
+
 /** Namespace paths once for MAX_PATH-limited Win32 APIs. Serialize async writes per path so a read/merge grant cannot race a re-lock and restore broader access.
  * Sync grants finish on main before restrictAsync’s post-apply verification; a broader result fails verification and evicts the directory for bounded retry. */
 function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
@@ -167,6 +174,13 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       createFileWithDacl: (path, sddl, data, strict) =>
         raw.createFileWithDacl(toNamespacedPath(path), sddl, data, strict),
       readFileWithDacl: (path, maxBytes) => raw.readFileWithDacl(toNamespacedPath(path), maxBytes),
+      openPinnedDirectory: (path) => {
+        const pinned = raw.openPinnedDirectory(toNamespacedPath(path))
+        return {
+          finalPath: stripWindowsNamespacePrefix(pinned.finalPath),
+          close: () => pinned.close()
+        }
+      },
       readGenericCredential: (target) => raw.readGenericCredential(target),
       writeGenericCredential: (target, user, data) =>
         raw.writeGenericCredential(target, user, data),

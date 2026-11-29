@@ -118,7 +118,8 @@ export const McpServerConnect = lazyZodSchema(() =>
     workspaceId: z.string().min(1).max(4096).nullable(),
     cwd: z.string().min(1).max(4096).optional(),
     botToken: z.string().min(1).max(512).optional(),
-    callerSessionId: z.string().min(1).max(512).optional()
+    callerSessionId: z.string().min(1).max(512).optional(),
+    callerPid: z.number().int().positive().optional()
   })
 )
 

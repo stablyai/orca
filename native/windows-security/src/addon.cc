@@ -541,12 +541,102 @@ Napi::Value ClearStdHandleInheritance(const Napi::CallbackInfo& info) {
   return failures;
 }
 
+struct PinnedDirectoryHandle {
+  HANDLE handle = INVALID_HANDLE_VALUE;
+  ~PinnedDirectoryHandle() {
+    if (handle != INVALID_HANDLE_VALUE) {
+      CloseHandle(handle);
+    }
+  }
+};
+
+Napi::Value ClosePinnedDirectory(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (!info.This().IsObject()) {
+    return env.Undefined();
+  }
+  auto handleValue = info.This().As<Napi::Object>().Get("_handle");
+  if (!handleValue.IsExternal()) {
+    return env.Undefined();
+  }
+  auto* holder = handleValue.As<Napi::External<PinnedDirectoryHandle>>().Data();
+  if (holder != nullptr && holder->handle != INVALID_HANDLE_VALUE) {
+    HANDLE current = holder->handle;
+    holder->handle = INVALID_HANDLE_VALUE;
+    if (!CloseHandle(current)) {
+      ToError(env, Fail("CloseHandle", GetLastError())).ThrowAsJavaScriptException();
+    }
+  }
+  return env.Undefined();
+}
+
+// Opens an existing non-reparse directory without FILE_SHARE_DELETE so neither it nor any ancestor
+// can be renamed, removed, or converted into a junction until close().
+Napi::Value OpenPinnedDirectory(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) {
+    return ThrowTypeError(env, "openPinnedDirectory(path: string)");
+  }
+  auto path = info[0].As<Napi::String>().Utf16Value();
+  HANDLE dir = CreateFileW(reinterpret_cast<LPCWSTR>(path.c_str()), FILE_LIST_DIRECTORY,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (dir == INVALID_HANDLE_VALUE) {
+    DWORD error = GetLastError();
+    auto failure = ToError(env, Fail("CreateFileW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  BY_HANDLE_FILE_INFORMATION attributes{};
+  if (GetFileType(dir) != FILE_TYPE_DISK || !GetFileInformationByHandle(dir, &attributes) ||
+      !(attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+      (attributes.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("OpenPinnedDirectory", ERROR_INVALID_DATA));
+    failure.Set("win32Code", Napi::Number::New(env, ERROR_INVALID_DATA));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  DWORD needed = GetFinalPathNameByHandleW(dir, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (needed == 0) {
+    DWORD error = GetLastError();
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("GetFinalPathNameByHandleW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  std::vector<wchar_t> resolved(needed + 1, L'\0');
+  DWORD written = GetFinalPathNameByHandleW(
+      dir, resolved.data(), static_cast<DWORD>(resolved.size()),
+      FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (written == 0 || written >= resolved.size()) {
+    DWORD error = written == 0 ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
+    CloseHandle(dir);
+    auto failure = ToError(env, Fail("GetFinalPathNameByHandleW", error));
+    failure.Set("win32Code", Napi::Number::New(env, error));
+    failure.ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  auto* holder = new PinnedDirectoryHandle{dir};
+  auto external = Napi::External<PinnedDirectoryHandle>::New(
+      env, holder, [](Napi::Env, PinnedDirectoryHandle* owned) { delete owned; });
+  auto output = Napi::Object::New(env);
+  output.Set("_handle", external);
+  output.Set("finalPath",
+             Napi::String::New(env, reinterpret_cast<const char16_t*>(resolved.data()), written));
+  output.Set("close", Napi::Function::New(env, ClosePinnedDirectory, "close"));
+  return output;
+}
+
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("currentUserSid", Napi::Function::New(env, CurrentUserSid));
   exports.Set("getDaclAces", Napi::Function::New(env, GetDaclAces));
   exports.Set("readFileWithDacl", Napi::Function::New(env, ReadFileWithDacl));
+  exports.Set("openPinnedDirectory", Napi::Function::New(env, OpenPinnedDirectory));
   exports.Set("readGenericCredential", Napi::Function::New(env, ReadGenericCredential));
   exports.Set("writeGenericCredential", Napi::Function::New(env, WriteGenericCredential));
   exports.Set("setDaclSddl", Napi::Function::New(env, SetDaclSddl));

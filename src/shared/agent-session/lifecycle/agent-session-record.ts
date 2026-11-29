@@ -1,5 +1,10 @@
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
-import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
+import {
+  isAgentSessionDeathEvidence,
+  MAX_AGENT_SESSION_DEATH_DETAIL_CHARS,
+  type AgentSessionDeathEvidence
+} from './leases/agent-session-death-evidence'
+export { MAX_AGENT_SESSION_DEATH_DETAIL_CHARS }
 import {
   isAgentSessionRewindRecord,
   type AgentSessionRewindRecord
@@ -32,7 +37,6 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../conversation-context/agent-session-provider-context'
 import { isStructuredAgentId } from './provider-handles/agent-session-provider-handle-encoding'
-import { isNonNegativeSafeInteger } from '../../remote-runtime/ssh/ssh-retained-payload-limits'
 import {
   isAgentSessionAccountHome,
   isOptionalAgentSessionLaunchedAccount,
@@ -120,6 +124,8 @@ export type AgentSessionLease = {
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
+  /** Owning bot id when started for a bot; preserves bot identity even when `location` is an external workspace. */
+  botId?: string
   location: AgentSessionExecutionLocation
   /** The agent this session names, whether this build can run it or not. */
   provider: string
@@ -167,8 +173,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
 }
 
 const MAX_ID_LENGTH = 512
-/** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */
-export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/
@@ -231,39 +235,18 @@ export function isAgentSessionProcessIdentity(
 }
 
 export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isStoredRecordObject(value) || Array.isArray(value)) {
     return false
   }
   const entries = Object.entries(value)
   return (
     entries.length <= MAX_LAUNCH_ENV_ENTRIES &&
     entries.every(
-      ([key, entry]) =>
-        isBoundedString(key, MAX_ID_LENGTH) &&
-        typeof entry === 'string' &&
-        entry.length <= MAX_LAUNCH_ENV_VALUE_LENGTH
+      ([k, v]) =>
+        isBoundedString(k, MAX_ID_LENGTH) &&
+        typeof v === 'string' &&
+        v.length <= MAX_LAUNCH_ENV_VALUE_LENGTH
     )
-  )
-}
-
-function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeathEvidence {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
-  return (
-    (evidence.kind === 'exit-observed' ||
-      evidence.kind === 'kill-delivered' ||
-      evidence.kind === 'pid-absent' ||
-      evidence.kind === 'identity-mismatch') &&
-    isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
-    isNonNegativeSafeInteger(observedAt) &&
-    (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    (evidence.resumeByMail === undefined || evidence.resumeByMail === true) &&
-    (lastProvenAliveAt === undefined ||
-      (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
   )
 }
 
@@ -312,6 +295,7 @@ export function isPersistedAgentSessionObservationRecord(
     !(
       record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
       isAgentSessionId(record.sessionId) &&
+      (record.botId === undefined || isBoundedString(record.botId, MAX_ID_LENGTH)) &&
       isAgentSessionExecutionLocation(record.location) &&
       isStructuredAgentId(record.provider) &&
       isAgentSessionAccountHome(record.accountHome) &&

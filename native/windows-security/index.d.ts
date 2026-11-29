@@ -45,6 +45,12 @@ export declare function readFileWithDacl(
   path: string,
   maxBytes: number
 ): { data: Uint8Array; dacl: WindowsDacl | null } | null
+
+/** Open a non-reparse directory handle without FILE_SHARE_DELETE, returning its resolved DOS path and close(). */
+export declare function openPinnedDirectory(path: string): {
+  finalPath: string
+  close: () => void
+}
 /** Missing returns null; native read failures carry syscall='CredReadW' and numeric win32Code. */
 export declare function readGenericCredential(target: string): Uint8Array | null
 export declare function writeGenericCredential(target: string, user: string, data: Uint8Array): void
