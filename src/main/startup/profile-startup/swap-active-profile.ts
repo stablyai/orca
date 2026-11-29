@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron'
+import { BrowserWindow } from 'electron'
 import {
   ensureActiveOrcaProfile,
   getOrcaProfileListState,
@@ -52,20 +52,15 @@ let swapChain: Promise<void> = Promise.resolve()
  */
 export async function swapActiveProfile(
   newProfileId: string,
-  sender: WebContents,
   options: SwapActiveProfileOptions = {}
 ): Promise<void> {
-  const run = swapChain.then(() => doSwap(newProfileId, sender, options))
+  const run = swapChain.then(() => doSwap(newProfileId, options))
   // Keep the chain alive even if this attempt fails, so the next queued call still runs.
   swapChain = run.catch(() => undefined)
   return run
 }
 
-async function doSwap(
-  newProfileId: string,
-  sender: WebContents,
-  options: SwapActiveProfileOptions
-): Promise<void> {
+async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): Promise<void> {
   const currentStore = state.store
   if (!currentStore) {
     throw new Error('[profile-swap] store not initialized')
@@ -132,12 +127,16 @@ async function doSwap(
   state.activeOrcaProfile = newProfile
 
   // 7. Reapply native settings that startup only applies once: the new
-  // profile's WSL distro override and network proxy configuration.
+  // profile's WSL distro override and network proxy configuration. Awaited,
+  // not fire-and-forget: the renderer reload below must not race ahead of it
+  // (a reviewer-flagged ordering bug in an earlier revision).
   const newSettings = newProfileState.store.getSettings()
   setDefaultWslDistroOverride(newSettings.terminalWindowsWslDistro ?? null)
-  void applyElectronProxySettings(newSettings).catch(() => {
+  try {
+    await applyElectronProxySettings(newSettings)
+  } catch {
     console.warn('[profile-swap] Failed to apply the new profile network proxy settings')
-  })
+  }
 
   // 8. Load the new profile's team policy; startup does this before the store
   // is exposed, so do the same here before the renderer reloads.
@@ -148,8 +147,12 @@ async function doSwap(
   initSshHostKeyStoreFile(newProfile.dataFile)
   initOrcadHeldFenceTokenFile(newProfile.dataFile)
 
-  // 10. Tell the renderer to reload; it will re-hydrate all slices from the new store.
-  if (!sender.isDestroyed()) {
-    sender.send(ORCA_PROFILE_SWITCHED_CHANNEL)
+  // 10. Tell every window to reload, not just the one that asked for the
+  // switch: all windows share the one process-wide store, so a second window
+  // left unreloaded would keep showing the outgoing profile indefinitely.
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.webContents.isDestroyed()) {
+      window.webContents.send(ORCA_PROFILE_SWITCHED_CHANNEL)
+    }
   }
 }

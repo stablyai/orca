@@ -144,7 +144,7 @@ export function registerOrcaProfileActionHandlers(
 
   ipc.handle(
     'orcaProfiles:switch',
-    async (event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
+    async (_event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
       const profileId = profileIdFromArgs(args)
       const current = getOrcaProfileListState()
       if (profileId === current.activeProfileId) {
@@ -153,7 +153,7 @@ export function registerOrcaProfileActionHandlers(
       // Unlike relaunch, the process stays alive after this: do not pass
       // onBeforeRelaunch (it sets isQuitting and fences cloud services for a
       // real shutdown). swapActiveProfile already flushes the outgoing store.
-      await swapActiveProfile(profileId, event.sender)
+      await swapActiveProfile(profileId)
       return { status: 'switched' }
     }
   )

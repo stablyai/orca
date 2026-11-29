@@ -3,6 +3,7 @@ import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
+  ORCA_PROFILE_SWITCHED_CHANNEL,
   type OrcaCloudSignInProgress,
   type OrcaProfileListResult,
   type SwitchOrcaProfileResult,
@@ -42,12 +43,15 @@ export const orcaProfilesApi = {
       // 'already-active' should dispatch the restart-aborted event.
       (r) => r.status === 'relaunching' || r.status === 'switched'
     )
-    if (result.status === 'switched') {
-      // Main already swapped the store; reload only the renderer (main
-      // process and daemon stay alive).
-      window.location.reload()
-    }
+    // Reload is driven by ORCA_PROFILE_SWITCHED_CHANNEL (below), not here:
+    // main broadcasts it to every window, this one included, so one listener
+    // covers every window instead of only the one that requested the switch.
     return result
+  },
+  onProfileSwitched: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
   },
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>

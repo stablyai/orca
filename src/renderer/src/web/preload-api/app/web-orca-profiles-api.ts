@@ -24,6 +24,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
         }),
       authStatus: webOrcaProfileAuthStatus,
       onAuthStatusChanged: () => noopUnsubscribe,
+      onProfileSwitched: () => noopUnsubscribe,
       onSignInProgressChanged: () => noopUnsubscribe,
       createLocal: () =>
         Promise.resolve({
