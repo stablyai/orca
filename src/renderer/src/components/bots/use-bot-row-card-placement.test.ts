@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botRowCardPlace, MIN_BESIDE_WIDTH } from './use-bot-row-card-placement'
+import { botRowCardPlace, ROW_CARD_WIDTH as MIN_BESIDE_WIDTH } from './use-bot-row-card-placement'
 
 // A 28 px row whose 20 px title sits 4 px in from its top and bottom.
 const row = { left: 900, top: 100, right: 1180, bottom: 128 }
@@ -47,4 +47,10 @@ it('opens below the row, not over it, when the room beside the panel is too narr
 
 it('keeps the room boundary at the minimum width', () => {
   expect(botRowCardPlace(title, row, 16 + MIN_BESIDE_WIDTH, 1200).side).toBe('left')
+})
+
+it('needs room for a wider card variant before opening beside the panel', () => {
+  // A worker row's 360 px card with 300 px beside the panel goes below its row.
+  expect(botRowCardPlace(title, row, 316, 1200, 360).side).toBe('bottom')
+  expect(botRowCardPlace(title, row, 376, 1200, 360).side).toBe('left')
 })

@@ -244,6 +244,77 @@ it('still places focus when a pending-delete row leaves and nothing else does', 
   expect(document.activeElement).toBe(title('C'))
 })
 
+it('drops the pending-delete fallback once the user presses a key', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
+  act(() => title('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
+  fireEvent.keyDown(document.body, { key: 'x' })
+  await nextFrame()
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('keeps focus on the same control when its row is reordered', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  const pauseOf = (name: string): HTMLElement =>
+    screen.getByRole('button', { name: `Pause ${name}` })
+  act(() => pauseOf('C').focus())
+  view.rerender(<List rows={rowsOf('C', 'A', 'B')} />)
+  // A moved node loses focus to the page in a browser; the row takes it back.
+  act(() => {
+    fireEvent.blur(pauseOf('C'))
+    document.body.focus()
+  })
+  await act(async () => {})
+  expect(document.activeElement).toBe(pauseOf('C'))
+})
+
+it('does not take focus back when a press moved it to the page', async () => {
+  render(<List rows={rowsOf('A', 'B')} />)
+  act(() => title('A').focus())
+  act(() => {
+    fireEvent.pointerDown(document.body)
+    fireEvent.blur(title('A'))
+    title('A').blur()
+  })
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('moves focus to the row name when its focused action turns disabled', () => {
+  const view = render(
+    <TooltipProvider>
+      <section>
+        <Row name="Digest" />
+      </section>
+    </TooltipProvider>
+  )
+  act(() => screen.getByRole('button', { name: 'Pause Digest' }).focus())
+  view.rerender(
+    <TooltipProvider>
+      <section>
+        <Row name="Digest" pauseDisabled />
+      </section>
+    </TooltipProvider>
+  )
+  expect(document.activeElement).toBe(title('Digest'))
+})
+
+it('does not count arrow keys typed in a text field as navigation', () => {
+  vi.useFakeTimers()
+  render(
+    <>
+      <input aria-label="Search" />
+      <List rows={rowsOf('Digest')} />
+    </>
+  )
+  act(() => {
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search' }), { key: 'ArrowDown' })
+    title('Digest').focus()
+  })
+  wait(500)
+  expect(openCard()).toBeNull()
+})
+
 it('scans past neighbours that left with it', async () => {
   const view = render(<List rows={rowsOf('A', 'B', 'C', 'D')} />)
   act(() => title('B').focus())

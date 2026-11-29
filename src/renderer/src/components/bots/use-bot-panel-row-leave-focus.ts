@@ -2,7 +2,12 @@
 // re-keyed by a re-pair, a wait cancelled) hands focus to its place instead of dropping it to the page,
 // in the order a deleted row's does: the same row (on the same control) if it came back, else the next
 // row, else the previous, else the section's own action (New automation), else its fold header.
-import { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  isPointerPress,
+  trackKeyboardNavigation,
+  userInputCount
+} from './keyboard-navigation-focus'
 
 const ROW = '[data-bot-panel-row]'
 /** The panel's settings gear: a named, visible control when the whole section is gone. */
@@ -124,17 +129,22 @@ function focusInPlace(
 }
 
 /**
- * The row's ref. `owned` lets another owner of focus go first (a pending delete places focus when its
- * outcome lands): this only steps in if focus is still lost a frame later, as when the row left some
- * other way first. Focus outside the leaving row and its menus is never moved.
+ * The row's ref and blur handler. `owned` lets another owner of focus go first (a pending delete places
+ * focus when its outcome lands): this only steps in if focus is still lost a frame later and the user
+ * has not pressed a key or the pointer since, as when the row left some other way first. Focus outside
+ * the leaving row and its menus is never moved, and nothing moves focus into another section or panel.
+ *
+ * A row that stays mounted keeps its focus too: when the focused control loses it to the page with no
+ * press behind it (a reorder moves the row's node, which blurs it), focus goes back to that control.
  */
 export function useBotPanelRowLeaveFocus(
   rowKey: string | undefined,
   owned: boolean
-): (node: HTMLElement | null) => void {
+): { ref: (node: HTMLElement | null) => void; onBlur: (event: React.FocusEvent) => void } {
   const action = useContext(BotPanelRowLeaveAction)
   const node = useRef<HTMLElement | null>(null)
   const latest = useRef({ rowKey, owned, action })
+  useEffect(trackKeyboardNavigation, [])
   useLayoutEffect(() => {
     latest.current = { rowKey, owned, action }
   })
@@ -165,13 +175,34 @@ export function useBotPanelRowLeaveFocus(
         }
       }
       if (owned) {
-        requestAnimationFrame(place)
+        const asked = userInputCount()
+        requestAnimationFrame(() => {
+          if (userInputCount() === asked) {
+            place()
+          }
+        })
       } else {
         queueMicrotask(place)
       }
     }
   }, [])
-  return useCallback((element: HTMLElement | null) => {
+  const ref = useCallback((element: HTMLElement | null) => {
     node.current = element
   }, [])
+  const onBlur = useCallback((event: React.FocusEvent) => {
+    const row = node.current
+    const from = event.target
+    if (event.relatedTarget || isPointerPress() || !row || !(from instanceof HTMLElement)) {
+      return
+    }
+    const control = { label: labelOf(from), index: controlsOf(row).indexOf(from) }
+    queueMicrotask(() => {
+      const active = row.ownerDocument.activeElement
+      // Still mounted, and focus fell to the page: not the window losing focus, not a move elsewhere.
+      if (row.isConnected && (!active || active === row.ownerDocument.body)) {
+        focusRow(row, control)
+      }
+    })
+  }, [])
+  return { ref, onBlur }
 }

@@ -104,7 +104,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
-  const placement = useBotRowCardPlacement()
+  // The `workspace-details` card is 360 px wide: it needs that much room beside the panel.
+  const placement = useBotRowCardPlacement(360)
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
@@ -179,7 +180,12 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           </span>
         ) : null}
       </div>
-      <HoverCardContent {...placement.content} variant="workspace-details">
+      <HoverCardContent
+        {...placement.content}
+        variant="workspace-details"
+        // Below or above its row it gets the window's room on that side, not a fixed 28rem.
+        className="max-h-[min(28rem,var(--radix-hover-card-content-available-height))]"
+      >
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
           progressNote={

@@ -71,6 +71,20 @@ export const narrowPanel = panel(240, 600)
 /** No room beside the panel: the card opens below its row. */
 export const noRoomBeside = panel(240, 120)
 
+/** With a wait, whose Cancel removes its row. */
+export const withWait = defineFixture({
+  width: 900,
+  store: botPanelPage(true, null),
+  setup: stubBotPanel(
+    {
+      ...ACTIVITY,
+      waits: [fixtureAutomation('w-ci', 'CI on the release branch', 'FREQ=DAILY', { once: {} })]
+    },
+    fixtureCos
+  ),
+  render: () => <PanelBesideMain panelWidth={300} mainWidth={600} />
+})
+
 function SidebarRow({ name }: { name: string }): React.JSX.Element {
   return (
     <BotSidebarRow

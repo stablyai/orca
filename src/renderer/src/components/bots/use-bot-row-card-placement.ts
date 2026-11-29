@@ -6,9 +6,9 @@ import { isKeyboardNavigationFocus, trackKeyboardNavigation } from './keyboard-n
 const SIDE_PANEL = '[data-right-sidebar-panel]'
 /** Between the card's right edge and the panel's left edge. */
 const PANEL_GAP = 8
-/** The card's own width (`row-details` is `w-64`): with less room beside the panel, it opens below its
- *  row instead of squeezing. */
-export const MIN_BESIDE_WIDTH = 256
+/** The `row-details` card's own width (`w-64`). With less room beside the panel than the card's width,
+ *  it opens below its row instead of squeezing. Callers with another card variant pass its width. */
+export const ROW_CARD_WIDTH = 256
 /** Between a card below (or above) its row and the row. */
 const ROW_GAP = 4
 
@@ -29,10 +29,11 @@ export function botRowCardPlace(
   trigger: Box,
   row: Box,
   edge: number,
-  windowWidth: number
+  windowWidth: number,
+  cardWidth: number = ROW_CARD_WIDTH
 ): BotRowCardPlace {
   const room = edge - 2 * PANEL_GAP
-  if (room >= MIN_BESIDE_WIDTH) {
+  if (room >= cardWidth) {
     return {
       side: 'left',
       sideOffset: Math.max(0, trigger.left - edge) + PANEL_GAP,
@@ -66,7 +67,8 @@ function trackPointerInGap(
   }
 }
 
-export function useBotRowCardPlacement() {
+/** `cardWidth`: the card variant's own width, for the room it needs beside the panel. */
+export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
   const triggerNode = useRef<HTMLElement | null>(null)
   const cardNode = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -82,7 +84,13 @@ export function useBotRowCardPlacement() {
     const measure = (): void => {
       const rowBox = row.getBoundingClientRect()
       const edge = panel ? panel.getBoundingClientRect().left : rowBox.left
-      const next = botRowCardPlace(trigger.getBoundingClientRect(), rowBox, edge, window.innerWidth)
+      const next = botRowCardPlace(
+        trigger.getBoundingClientRect(),
+        rowBox,
+        edge,
+        window.innerWidth,
+        cardWidth
+      )
       setPlace((last) =>
         last &&
         last.side === next.side &&
@@ -103,7 +111,7 @@ export function useBotRowCardPlacement() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [open])
+  }, [open, cardWidth])
   const side = place?.side ?? 'left'
 
   const crossing = useRef<{ hold: () => boolean; stop: () => void } | null>(null)

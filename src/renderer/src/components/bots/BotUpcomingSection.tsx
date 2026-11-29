@@ -194,6 +194,8 @@ export function BotUpcomingSection({
     return true
   }
 
+  /** The row whose Delete opened the confirm, for focus when it closes without deleting. */
+  const dialogRow = useRef<string | null>(null)
   const request = (row: BotAutomationCardRow): void => {
     if (row.kind !== 'automation' || !deletion.authority) {
       return
@@ -209,10 +211,30 @@ export function BotUpcomingSection({
     if (useAppStore.getState().settings?.skipDeleteAutomationConfirm) {
       admit(intent)
     } else if (deletion.canAdmit(intent)) {
+      dialogRow.current = row.key
       setDialogId((id) => id + 1)
       setDontAskAgain(false)
       setTarget(intent)
     }
+  }
+
+  // A confirm closed without deleting (Cancel, Escape) returns focus to the row that asked, on its ⋯
+  // (or its name); the menu that opened the dialog is gone, so the dialog has nothing else to return to.
+  const closeDialogFocus = (event: Event): void => {
+    onCloseAutoFocus(dialogId, event)
+    const key = dialogRow.current
+    dialogRow.current = null
+    const row = key
+      ? section.current?.querySelector<HTMLElement>(`[data-bot-panel-row="${CSS.escape(key)}"]`)
+      : null
+    if (event.defaultPrevented || !row) {
+      return
+    }
+    event.preventDefault()
+    const to =
+      row.querySelector<HTMLElement>('button[aria-label="More"]:not([disabled])') ??
+      row.querySelector<HTMLElement>('button')
+    to?.focus()
   }
 
   const confirm = (): void => {
@@ -357,7 +379,7 @@ export function BotUpcomingSection({
         onDontAskAgainToggle={() => setDontAskAgain((value) => !value)}
         onCancel={() => setTarget(null)}
         onConfirm={confirm}
-        onCloseAutoFocus={(event) => onCloseAutoFocus(dialogId, event)}
+        onCloseAutoFocus={closeDialogFocus}
         confirmDisabledReason={
           deletion.offline
             ? t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', { bot: bot.name })
