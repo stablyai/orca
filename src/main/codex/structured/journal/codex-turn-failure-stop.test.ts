@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CHILD_TERMINAL_ROW,
   closeCodexTurn,
   codexTurn,
   NOW,
@@ -100,6 +101,31 @@ describe('a person stops a Codex turn that Codex then reports as failed', () => 
     expect(turn.errors()).toEqual([])
     expect(turn.outcome()).toBe('cancellation')
   })
+
+  it('shows none for that repeat after a child thread’s turn under the same provider turn id', () => {
+    const turn = codexTurn({ command: true })
+    turn.stop('user-stop')
+    turn.failed(NOW + 1_000)
+    turn.childFailed(NOW + 2_000, NOW + 3_000)
+    turn.failed(NOW + 4_000)
+    // Only the child's own failure shows: the Stop was the compaction's, on its thread.
+    expect(turn.errors().map((row) => row.itemId)).toEqual([CHILD_TERMINAL_ROW])
+    expect(turn.outcome()).toBe('cancellation')
+  })
+})
+
+describe('the links kept for settled compactions', () => {
+  it('drop the oldest past their cap of 64, even inside the window', () => {
+    const turn = codexTurn({ command: true })
+    turn.stop('user-stop')
+    turn.failed(NOW + 1_000)
+    for (let n = 0; n < 64; n += 1) {
+      turn.otherCompaction(`other-${n}`, NOW + 2_000 + n)
+    }
+    // Past the cap the stopped compaction's link is gone, so its repeat reads as Codex's own.
+    turn.failed(NOW + 3_000)
+    expect(turn.errors().map((row) => row.itemId)).toEqual([TERMINAL_ROW])
+  })
 })
 
 describe('a repeated failed completion for a settled compaction, settled as production does', () => {
@@ -115,6 +141,15 @@ describe('a repeated failed completion for a settled compaction, settled as prod
       expect(turn.errors()).toEqual([])
       expect(turn.outcome()).toBe('cancellation')
     }
+  })
+
+  it('still writes a repeated completion of an ordinary turn only once', () => {
+    const turn = codexTurn({ transitions: true })
+    turn.failed(NOW + 1_000)
+    turn.failed(NOW + 2_000)
+    expect(turn.turns()).toEqual(['provider-turn'])
+    expect(turn.turn()?.completedAt).toBe(NOW + 1_000)
+    expect(turn.errors()).toHaveLength(1)
   })
 
   it('writes none for a real failure past the window either, which keeps its one error row', () => {
@@ -233,7 +268,8 @@ describe('a real Codex failure keeps exactly one error row', () => {
   })
 
   it('for a new turn that reuses a stopped compaction’s provider turn id inside the window', () => {
-    const turn = codexTurn({ command: true })
+    // The production settlement path: the new turn's end is written, not taken for a repeat.
+    const turn = codexTurn({ command: true, transitions: true })
     turn.stop('user-stop')
     turn.failed(NOW + 1_000)
     // Codex starts an ordinary turn under the same id, and it fails for its own reason.

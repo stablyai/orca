@@ -17,11 +17,16 @@ export const NOW = 1_800_000_000_000
 export const WINDOW_MS = 30_000
 const TURN = 'provider-turn'
 const THREAD = 'thread-1'
+// A child agent's thread, whose own turn ids are Codex's to choose.
+const CHILD_THREAD = 'child-thread'
 const ERROR = { message: 'stream disconnected before completion' }
-export const TERMINAL_ROW = agentJournalItemKey({
-  provider: 'orca',
-  clientMessageId: `terminal-failure:codex:${JSON.stringify([THREAD, TURN])}`
-})
+const terminalRow = (thread: string) =>
+  agentJournalItemKey({
+    provider: 'orca',
+    clientMessageId: `terminal-failure:codex:${JSON.stringify([thread, TURN])}`
+  })
+export const TERMINAL_ROW = terminalRow(THREAD)
+export const CHILD_TERMINAL_ROW = terminalRow(CHILD_THREAD)
 // The frame members these tests send; each is optional because Codex can leave any of them out.
 type CodexTurn = { id?: string; status?: string; error?: typeof ERROR }
 type NoticeTurn = { turnId?: string }
@@ -96,6 +101,11 @@ export function codexTurn(
   send('turn/started', { turn: { id: TURN } }, NOW - 60_000)
   chat.drain()
   const stopTurn = options.command ? 'command-turn' : TURN
+  const turnRecord = (turnId = stopTurn) =>
+    chat
+      .items()
+      .map((item) => readAgentJournalTurn(item.body))
+      .find((turn) => turn?.turnId === turnId)
   return {
     /** Codex starts a new turn under the same provider turn id. */
     started: (at: number) => send('turn/started', { turn: { id: TURN } }, at),
@@ -104,6 +114,16 @@ export function codexTurn(
       beginCompaction(name)
       send('turn/started', { turn: { id: `${name}-provider` } }, at)
       send('turn/completed', { turn: { id: `${name}-provider`, status: 'interrupted' } }, at)
+    },
+    /** A child thread's turn under the same provider turn id, started then failed. */
+    childFailed: (startedAt: number, failedAt: number) => {
+      const child = (method: string, params: CodexFrame, at: number) => {
+        vi.setSystemTime(at)
+        const event = { type: 'notification', sessionId: 'chat-1', method, observedAt: at } as const
+        translator.handle({ ...event, threadId: CHILD_THREAD, params })
+      }
+      child('turn/started', { turn: { id: TURN } }, startedAt)
+      child('turn/completed', { turn: { id: TURN, status: 'failed', error: ERROR } }, failedAt)
     },
     stop: (reason: JournalStopEvent['reason'], turnId = stopTurn) => chat.stop(reason, NOW, turnId),
     notice: (at: number, processedAt?: number, names: NoticeTurn = { turnId: TURN }) =>
@@ -120,10 +140,7 @@ export function codexTurn(
         .items()
         .map((item) => readAgentJournalTurn(item.body)?.turnId)
         .filter((turnId) => turnId !== undefined),
-    outcome: (turnId = stopTurn) =>
-      chat
-        .items()
-        .map((item) => readAgentJournalTurn(item.body))
-        .find((turn) => turn?.turnId === turnId)?.outcome
+    turn: turnRecord,
+    outcome: (turnId = stopTurn) => turnRecord(turnId)?.outcome
   }
 }
