@@ -42,7 +42,9 @@ export async function uploadPeerMailFiles(
     return undefined
   }
   if (params.item === undefined || !params.to || parseBotAddress(params.to) === null) {
-    throw refused("--file goes with --to bot:<name> --item <n>: the files go to that item's chat.")
+    throw refused(
+      "--file goes with --to bot:<name> --item <n>: the files go to that item's chat, or the Home Chat once that chat is closed."
+    )
   }
   // The limits a local `send --item --file` has, checked before anything is uploaded.
   // The paired Orca classifies by the name it stores, so classify by that name too.
