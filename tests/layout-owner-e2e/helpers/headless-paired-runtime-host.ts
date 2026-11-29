@@ -68,6 +68,20 @@ async function cleanupHeadlessHostResources(cleanups: HeadlessHostCleanup[]): Pr
   }
 }
 
+// Stderr and exit only: stdout carries the pairing offer. A serve host that dies mid-spec is otherwise silent.
+function forwardServeProcessLogs(app: ElectronApplication): void {
+  if (process.env.ORCA_E2E_FORWARD_APP_LOGS !== '1') {
+    return
+  }
+  const child = app.process()
+  child.stderr?.on('data', (chunk: Buffer) => {
+    console.error(`[serve host] stderr: ${chunk.toString().trimEnd()}`)
+  })
+  child.on('exit', (code, signal) => {
+    console.log(`[serve host] exit: code=${code ?? 'null'} signal=${signal ?? 'null'}`)
+  })
+}
+
 // Reserve a stable port for relaunch; --serve-port 0 would strand clients on the previous endpoint.
 async function reserveFreeLoopbackPort(): Promise<number> {
   const probe = createServer()
@@ -133,20 +147,25 @@ export async function launchHeadlessPairedRuntimeHost(
     }
     const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
     const launchServeProcess = (): Promise<ElectronApplication> =>
-      electron.launch({
-        ...(options.executablePath ? { executablePath: options.executablePath } : {}),
-        args: [
-          ...(options.executablePath ? [] : getOrcaElectronLaunchArgs(mainPath, false)),
-          '--serve',
-          '--serve-json',
-          '--serve-port',
-          String(servePort),
-          '--serve-pairing-address',
-          '127.0.0.1',
-          ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
-        ],
-        env: isolation.env
-      })
+      electron
+        .launch({
+          ...(options.executablePath ? { executablePath: options.executablePath } : {}),
+          args: [
+            ...(options.executablePath ? [] : getOrcaElectronLaunchArgs(mainPath, false)),
+            '--serve',
+            '--serve-json',
+            '--serve-port',
+            String(servePort),
+            '--serve-pairing-address',
+            '127.0.0.1',
+            ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
+          ],
+          env: isolation.env
+        })
+        .then((launched) => {
+          forwardServeProcessLogs(launched)
+          return launched
+        })
     const launchedApp = await launchServeProcess()
     app = launchedApp
     const [offer] = await Promise.all([
