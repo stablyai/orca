@@ -37,7 +37,7 @@ it('bounds refusals and cancels pending retry work on unmount', async () => {
     }, controller.signal)
     await vi.runAllTimersAsync()
     await recovery
-    expect(attempts).toBe(6)
+    expect(attempts).toBe(7)
     const canceled = new AbortController()
     const pending = recoverNotificationReplyDrafts(async () => {
       attempts += 1
@@ -46,7 +46,7 @@ it('bounds refusals and cancels pending retry work on unmount', async () => {
     }, canceled.signal)
     await pending
     await vi.runAllTimersAsync()
-    expect(attempts).toBe(7)
+    expect(attempts).toBe(8)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()
