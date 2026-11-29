@@ -51,7 +51,11 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
       direction: args.direction,
       cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise,
       initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
-      telemetry: { source: args.source }
+      telemetry: { source: args.source },
+      drawAhead: (leafId) => {
+        const manager = args.getManager ? args.getManager() : args.manager
+        return Boolean(manager?.splitPane(args.pane.id, args.direction, { ...cwd, leafId }))
+      }
     }
     if (splitPaneInMain(request, asToday) || splitServerPane(request)) {
       return

@@ -12,10 +12,15 @@ function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolea
 }
 
 export class MainOwnedSessionRows {
-  /** Per workspace: what its held rows were last projected from, and the rows stored then. */
+  /** Per workspace: what its held rows were last projected from, the rows stored then, and
+   *  whether no client view was reported for them (the host's own view). */
   private rowsFrom = new Map<
     string,
-    { inputs: readonly unknown[]; held: RuntimeMobileSessionTabsSnapshot | undefined }
+    {
+      inputs: readonly unknown[]
+      held: RuntimeMobileSessionTabsSnapshot | undefined
+      unreported: boolean
+    }
   >()
 
   constructor(
@@ -34,6 +39,8 @@ export class MainOwnedSessionRows {
       for (const gone of this.rowsFrom.keys()) {
         if (!surfaces.worktreeIds.has(gone)) {
           this.rowsFrom.delete(gone)
+          // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
+          this.write(gone, held.get(gone), emptyRows(gone))
         }
       }
     }
@@ -53,34 +60,64 @@ export class MainOwnedSessionRows {
       if (changedOnly && last && last.held === previous && sameInputs(last.inputs, inputs)) {
         continue
       }
-      this.rowsFrom.set(worktreeId, { inputs, held: previous })
-      const projected = this.index.lastSessionTabsOf(worktreeId, report?.view)
-      if (!projected || (!previous && projected.tabs.length === 0)) {
-        continue
-      }
-      const rows = withMainRowFacts(projected, {
-        windowView: report?.fromWindow ? report.view : null,
-        held: previous,
-        keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row),
-        runtimePageIds: () => this.host.runtimePageIds(worktreeId),
-        livePage: this.host.livePage
-      })
-      const instanceId = this.host.worktreeInstanceId(worktreeId)
-      const next = this.host.fenceRows({
-        ...rows,
-        worktree: worktreeId,
-        ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
-        publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
-        snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
-        ...(previous?.retiredTerminalSurfaces
-          ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
-          : {})
-      })
-      // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
-      if (!previous || !mobileSnapshotUnchanged(previous, next)) {
-        this.host.replaceHeldRows(worktreeId, next)
-      }
-      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId) })
+      const unreported = !report
+      this.rowsFrom.set(worktreeId, { inputs, held: previous, unreported })
+      // The host's own view keeps the tab it showed; a departed client's pick is not kept.
+      const shown = unreported && last?.unreported ? previous : undefined
+      this.write(
+        worktreeId,
+        previous,
+        this.index.lastSessionTabsOf(worktreeId, report?.view, shown),
+        report
+      )
+      this.rowsFrom.set(worktreeId, { inputs, held: held.get(worktreeId), unreported })
     }
+  }
+
+  private write(
+    worktreeId: string,
+    previous: RuntimeMobileSessionTabsSnapshot | undefined,
+    projected: ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>,
+    report = this.host.viewOf(worktreeId)
+  ): void {
+    if (!projected || (!previous && projected.tabs.length === 0)) {
+      return
+    }
+    const rows = withMainRowFacts(projected, {
+      windowView: report?.fromWindow ? report.view : null,
+      held: previous,
+      keepsRuntimePage: (row) => !!previous && this.host.keepsRuntimePage(previous, row),
+      runtimePageIds: () => this.host.runtimePageIds(worktreeId),
+      livePage: this.host.livePage
+    })
+    const instanceId = this.host.worktreeInstanceId(worktreeId)
+    const next = this.host.fenceRows({
+      ...rows,
+      worktree: worktreeId,
+      ...(instanceId ? { worktreeInstanceId: instanceId } : {}),
+      publicationEpoch: this.host.publicationEpoch(previous?.publicationEpoch),
+      snapshotVersion: (previous?.snapshotVersion ?? 0) + 1,
+      ...(previous?.retiredTerminalSurfaces
+        ? { retiredTerminalSurfaces: previous.retiredTerminalSurfaces }
+        : {})
+    })
+    // A new publisher (window attached, reloaded or closed) re-stamps rows whose content is the same.
+    if (!previous || !mobileSnapshotUnchanged(previous, next)) {
+      this.host.replaceHeldRows(worktreeId, next)
+    }
+  }
+}
+
+/** A workspace main holds no layout for: only runtime pages it never listed keep a row. */
+function emptyRows(
+  worktreeId: string
+): NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>> {
+  return {
+    worktree: worktreeId,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabGroups: [],
+    tabs: []
   }
 }
