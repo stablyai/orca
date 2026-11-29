@@ -85,8 +85,8 @@ export class ZcodeStructuredOptions {
     this.models = [...merged.values()]
   }
 
-  adoptMode(mode: unknown): void {
-    this.collaborationModes.adopt(mode)
+  adoptMode(mode: unknown, planEnabled?: unknown): void {
+    this.collaborationModes.adopt(mode, planEnabled)
   }
 
   /** The session/read projection's settings block. */

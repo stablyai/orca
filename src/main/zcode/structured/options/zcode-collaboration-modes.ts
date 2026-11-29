@@ -25,24 +25,36 @@ export function zcodeModeOfPermissionMode(permissionMode: string): string | unde
 export class ZcodeCollaborationModes {
   private currentMode: string | null = null
   private nonPlanMode = 'build'
+  private planEnabled = false
+  private legacyPlanMode = false
 
-  adopt(mode: unknown): void {
-    if (typeof mode === 'string' && mode) {
+  adopt(mode: unknown, planEnabled?: unknown): void {
+    if (typeof mode !== 'string' || !mode) {
+      return
+    }
+    if (mode === 'plan' && typeof planEnabled !== 'boolean') {
+      this.legacyPlanMode = true
+    }
+    // Newer settings expose permission mode only; old settings still report Plan as a mode.
+    const nextPlan =
+      typeof planEnabled === 'boolean'
+        ? planEnabled
+        : mode === 'plan' || (this.planEnabled && !this.legacyPlanMode)
+    if (mode !== 'plan') {
       this.currentMode = mode
-      if (permissionModeOfZcodeMode(mode)) {
+      if (permissionModeOfZcodeMode(mode) && (!this.planEnabled || !nextPlan)) {
         this.nonPlanMode = mode
       }
     }
+    this.planEnabled = nextPlan
   }
 
   get mode(): string | null {
-    return this.currentMode
+    return this.planEnabled ? 'plan' : this.currentMode
   }
 
   get permissionMode(): string | undefined {
-    return permissionModeOfZcodeMode(
-      this.currentMode === 'plan' ? this.nonPlanMode : this.currentMode
-    )
+    return permissionModeOfZcodeMode(this.planEnabled ? this.nonPlanMode : this.currentMode)
   }
 
   async write(
@@ -62,11 +74,11 @@ export class ZcodeCollaborationModes {
         ? value === 'plan'
           ? 'plan'
           : this.nonPlanMode
-        : this.currentMode === 'plan'
+        : this.planEnabled
           ? 'plan'
           : (permissionMode ?? this.nonPlanMode)
     await connection.request('session/setMode', { sessionId, mode }, { timeoutMs })
-    this.adopt(mode)
+    this.adopt(mode, mode === 'plan')
     if (permissionMode) {
       this.nonPlanMode = permissionMode
     }

@@ -88,6 +88,15 @@ export class ZcodeStructuredSession {
         }
         if (type === 'session.updated') {
           const payload = readRecord(record?.payload)
+          if (typeof payload?.mode === 'string') {
+            this.options.adoptMode(
+              payload.mode,
+              typeof payload.planEnabled === 'boolean'
+                ? payload.planEnabled
+                : payload.mode === 'plan'
+            )
+            this.publishOptions()
+          }
           const usage = lane.translator.contextUsage(
             payload?.usage,
             payload?.contextWindow,

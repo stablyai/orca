@@ -23,7 +23,7 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
   ] as const) {
     await options.write(connection, 'session', 'permissionMode', permission, null)
     await options.write(connection, 'session', 'interactionMode', 'plan', null)
-    options.adoptProjectionSettings({ mode: { current: 'plan' } })
+    options.adoptProjectionSettings({ mode: { current: mode } })
     expect(options.live(null).current).toMatchObject({
       interactionMode: 'plan',
       permissionMode: permission
@@ -44,6 +44,7 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
   })
   await options.write(connection, 'session', 'permissionMode', 'ask', null)
   expect(providerMode).toBe('plan')
+  options.adoptProjectionSettings({ mode: { current: 'yolo' } })
   expect(options.live(null).current).toMatchObject({
     interactionMode: 'plan',
     permissionMode: 'ask'
@@ -55,4 +56,22 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
   await options.write(connection, 'session', 'interactionMode', 'plan', null)
   await options.write(connection, 'session', 'interactionMode', 'default', null)
   expect(providerMode).toBe('auto')
+  options.adoptMode('auto', true)
+  options.adoptProjectionSettings({ mode: { current: 'auto' } })
+  expect(options.live(null).current).toMatchObject({
+    interactionMode: 'plan',
+    permissionMode: 'auto'
+  })
+  options.adoptMode('build', false)
+  expect(options.live(null).current).toMatchObject({
+    interactionMode: 'default',
+    permissionMode: 'ask'
+  })
+  options.adoptMode('plan')
+  expect(options.live(null).current.interactionMode).toBe('plan')
+  options.adoptProjectionSettings({ mode: { current: 'auto' } })
+  expect(options.live(null).current).toMatchObject({
+    interactionMode: 'default',
+    permissionMode: 'auto'
+  })
 })
