@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { isUnattributedSelfHostedIssueUrl } from './workspace-reference-attribution'
+import { isUnattributedSelfHostedUrl } from './workspace-reference-attribution'
 import { parseWorkspaceReferenceUrl } from './workspace-reference-identity'
 
 describe('self-hosted issue reference attribution', () => {
-  it('leaves only self-hosted issue routes for the host to attribute', () => {
-    expect(isUnattributedSelfHostedIssueUrl('https://git.example.com/team/app/issues/7')).toBe(true)
-    expect(
-      isUnattributedSelfHostedIssueUrl('https://git.example.com/gitea/team/app/issues/7')
-    ).toBe(true)
-    expect(isUnattributedSelfHostedIssueUrl('https://github.com/team/app/issues/7')).toBe(false)
-    expect(isUnattributedSelfHostedIssueUrl('https://git.example.com/team/app/-/issues/7')).toBe(
-      false
+  it('leaves only self-hosted routes that need a Gitea hint for the host to attribute', () => {
+    expect(isUnattributedSelfHostedUrl('https://git.example.com/team/app/issues/7')).toBe(true)
+    expect(isUnattributedSelfHostedUrl('https://git.example.com/gitea/team/app/issues/7')).toBe(
+      true
     )
-    expect(isUnattributedSelfHostedIssueUrl('https://git.example.com/team/app/pulls/7')).toBe(false)
+    expect(isUnattributedSelfHostedUrl('https://github.com/team/app/issues/7')).toBe(false)
+    expect(isUnattributedSelfHostedUrl('https://git.example.com/team/app/-/issues/7')).toBe(false)
+    expect(isUnattributedSelfHostedUrl('https://git.example.com/team/app/pulls/7')).toBe(false)
+    expect(isUnattributedSelfHostedUrl('https://git.example.com/gitea/team/app/pulls/7')).toBe(true)
   })
 
   it('accepts a subpath install only for Gitea', () => {

@@ -11,7 +11,7 @@ import {
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
 } from '../../shared/workspace-attachments/workspace-reference-identity'
-import { isUnattributedSelfHostedIssueUrl } from '../../shared/workspace-attachments/workspace-reference-attribution'
+import { isUnattributedSelfHostedUrl } from '../../shared/workspace-attachments/workspace-reference-attribution'
 
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
@@ -19,8 +19,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { resolveJiraTarget } from '../jira/jira-target'
 
-// `issueUrl`: a self-hosted .../issues/N that the host must attribute (only Gitea servers it knows).
-type ReferenceInput = { key: string } | { item: WorkspaceAttachment } | { issueUrl: string }
+// `selfHostedUrl`: a self-hosted issue or PR URL the host must attribute (only Gitea servers it knows).
+type ReferenceInput = { key: string } | { item: WorkspaceAttachment } | { selfHostedUrl: string }
 
 function invalidReference(error: unknown): RuntimeClientError {
   return new RuntimeClientError(
@@ -45,12 +45,12 @@ export function parseReferenceUrls(urls: string[]): WorkspaceAttachment[] {
 
 function parseReferenceUrlInput(
   value: string
-): { item: WorkspaceAttachment } | { issueUrl: string } {
+): { item: WorkspaceAttachment } | { selfHostedUrl: string } {
   try {
     return { item: parseWorkspaceReferenceUrl(value) }
   } catch (error) {
-    if (isUnattributedSelfHostedIssueUrl(value)) {
-      return { issueUrl: value }
+    if (isUnattributedSelfHostedUrl(value)) {
+      return { selfHostedUrl: value }
     }
     throw invalidReference(error)
   }
@@ -64,7 +64,7 @@ export function parseReferenceInputs(values: string[]): ReferenceInput[] {
   )
 }
 
-async function resolveSelfHostedIssueUrl(
+async function resolveSelfHostedUrl(
   context: HandlerContext,
   url: string
 ): Promise<WorkspaceAttachment> {
@@ -76,7 +76,7 @@ async function resolveSelfHostedIssueUrl(
   if (!gitea) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Unsupported reference URL. For a Gitea issue, connect its server in Settings → Integrations (or set ORCA_GITEA_API_BASE_URL) on the Orca host.'
+      'Unsupported reference URL. For a Gitea issue or pull request, connect its server in Settings → Integrations (or set ORCA_GITEA_API_BASE_URL) on the Orca host.'
     )
   }
   try {
@@ -86,18 +86,18 @@ async function resolveSelfHostedIssueUrl(
   }
 }
 
-/** URLs only (no Jira keys), attributing self-hosted issue URLs through the host. */
-export async function resolveReferenceUrls(
-  context: HandlerContext,
-  urls: string[]
-): Promise<WorkspaceAttachment[]> {
-  const references: WorkspaceAttachment[] = []
-  for (const input of urls.map(parseReferenceUrlInput)) {
-    references.push(
-      'issueUrl' in input ? await resolveSelfHostedIssueUrl(context, input.issueUrl) : input.item
+/** URLs to remove: matched against saved links, so a disconnected Gitea server's links stay removable. */
+export function parseRemovalReferenceUrls(urls: string[]): WorkspaceAttachment[] {
+  try {
+    return dedupeReferences(
+      urls.map((url) => {
+        const input = parseReferenceUrlInput(url)
+        return 'item' in input ? input.item : parseWorkspaceReferenceUrl(url, 'gitea')
+      })
     )
+  } catch (error) {
+    throw invalidReference(error)
   }
-  return dedupeReferences(references)
 }
 
 export async function resolveReferenceInputs(
@@ -116,8 +116,8 @@ export async function resolveReferenceInputs(
     let item: WorkspaceAttachment
     if ('item' in input) {
       item = input.item
-    } else if ('issueUrl' in input) {
-      item = await resolveSelfHostedIssueUrl(context, input.issueUrl)
+    } else if ('selfHostedUrl' in input) {
+      item = await resolveSelfHostedUrl(context, input.selfHostedUrl)
     } else {
       const cached = resolvedKeys.get(input.key)
       if (cached) {
