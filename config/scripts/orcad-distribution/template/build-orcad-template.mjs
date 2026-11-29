@@ -38,7 +38,7 @@ import {
   findSlotProblems,
   readManifest
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
@@ -60,9 +60,9 @@ function sha256(path) {
 }
 
 /** One full package per target; each needs that target's node-pty slot in out/orcad-prebuilds. */
-function buildTargetPackage(target) {
+async function buildTargetPackage(target) {
   const packageDir = join(buildDir, target, 'orcad')
-  const result = runProcessSync({
+  const result = await runProcess({
     program: process.execPath,
     args: [
       '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
@@ -83,6 +83,19 @@ function buildTargetPackage(target) {
     throw new Error(`orcad ${target} package build failed with exit ${result.code ?? 'unknown'}`)
   }
   return packageDir
+}
+
+async function buildTargetPackagesInParallel(targets, concurrency = 4) {
+  const entries = []
+  const queue = [...targets]
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const target = queue.shift()
+      entries.push([target, await buildTargetPackage(target)])
+    }
+  })
+  await Promise.all(workers)
+  return Object.fromEntries(entries)
 }
 
 function stageTarget(target, packageDir) {
@@ -191,9 +204,7 @@ async function main() {
   assertTemplateBuildAllowed()
   const templateTargets = requestedTemplateTargets()
   rmSync(buildDir, { recursive: true, force: true })
-  const packages = Object.fromEntries(
-    templateTargets.map((target) => [target, buildTargetPackage(target)])
-  )
+  const packages = await buildTargetPackagesInParallel(templateTargets)
   rmSync(outputDir, { recursive: true, force: true })
   mkdirSync(outputDir, { recursive: true })
   const [firstTarget] = templateTargets
