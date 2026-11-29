@@ -14,7 +14,7 @@ import type {
 import type { HostClientAcquisition } from '../../../transport/connection/host-client-acquisition-registry'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { updaterRestartImpactRead } from './host-orca-update-operations'
+import { readHostOrcaRestartImpact, restartImpactShown } from './host-orca-restart-impact'
 import {
   claimSnapshotRead,
   offeredOrcaVersion,
@@ -230,17 +230,8 @@ export async function refreshHostOrcaRestartImpact(
     impactReads.get(owner) === readNumber ? { ...update, impact: next } : update
   // Restart stays off until this read lands, so it never confirms against an older list.
   write(hostId, (update) => ({ ...update, impact: { state: 'loading' } }), owner)
-  try {
-    const client = connectedClient(connections, hostId)
-    const impact = updaterRestartImpactRead.interpret(
-      await updaterRestartImpactRead.request(client, undefined, {
-        timeoutMs: STATUS_READ_TIMEOUT_MS
-      })
-    )
-    write(hostId, (update) => latest(update, { state: 'ready', impact }), owner)
-  } catch {
-    write(hostId, (update) => latest(update, { state: 'unknown' }), owner)
-  }
+  const impact = await readHostOrcaRestartImpact(connections, hostId)
+  write(hostId, (update) => latest(update, impact), owner)
 }
 
 /** Restarts the computer onto its downloaded update, only after the confirm; or waits again for one. */
@@ -253,13 +244,23 @@ export async function restartHostOrcaUpdate(
   if (!entry || (entry.phase !== 'downloaded' && !entry.install)) {
     return
   }
-  const updated = await runStage(connections, hostId, (transport) =>
-    installRemoteServerUpdate(entry, transport, onProgress(hostId, owner), {
+  // The list the user accepted with this tap; a sheet reopened meanwhile may refresh the shown one.
+  const accepted = read(hostId).impact
+  const updated = await runStage(connections, hostId, async (transport) => {
+    if (!entry.install) {
+      // Anything that would now stop and wasn't on the confirm is shown first, never restarted over.
+      const now = await readHostOrcaRestartImpact(connections, hostId)
+      if (!restartImpactShown(accepted, now)) {
+        write(hostId, (update) => ({ ...update, impact: now }), owner)
+        return entry
+      }
+    }
+    return installRemoteServerUpdate(entry, transport, onProgress(hostId, owner), {
       timing: PHONE_UPDATE_TIMING,
       // A restart already asked for is waited for again, never asked for twice.
       ...(entry.install ? { install: entry.install } : {})
     })
-  )
+  })
   if (updated?.phase === 'updated') {
     // The verified version stands even if the read below fails: the old offer is gone with the old
     // process, and only a fresh status may offer a newer one.

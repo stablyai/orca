@@ -2588,6 +2588,7 @@
       "impactUnknown": "実行中の項目を確認できませんでした。Orca が直接実行している Agent とターミナルは停止します。",
       "willRestart": "再起動の対象",
       "moreRestart": "ほか {{number}} 件",
+      "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新"

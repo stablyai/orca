@@ -2593,6 +2593,7 @@
       "impactUnknown": "无法检查那里正在运行什么。Orca 自己运行的智能体和终端会停止",
       "willRestart": "将会重启",
       "moreRestart": "另外 {{number}} 个",
+      "sshTerminal": "SSH 终端",
       "chat": "聊天",
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
