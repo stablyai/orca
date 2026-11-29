@@ -85,7 +85,7 @@ function sameFolded(a: unknown, b: unknown, depth: number): boolean {
   if (Object.is(a, b)) {
     return true
   }
-  if (depth > 3 || typeof a !== 'object' || typeof b !== 'object' || !a || !b) {
+  if (depth > 3 || !isObject(a) || !isObject(b)) {
     return false
   }
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -96,13 +96,15 @@ function sameFolded(a: unknown, b: unknown, depth: number): boolean {
       a.every((item, index) => sameFolded(item, b[index], depth + 1))
     )
   }
-  const left = a as Record<string, unknown>
-  const right = b as Record<string, unknown>
-  const keys = Object.keys(left)
+  const keys = Object.keys(a)
   return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && sameFolded(left[key], right[key], depth + 1))
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameFolded(a[key], b[key], depth + 1))
   )
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 const DISPATCH_REF = 'dispatch:'
