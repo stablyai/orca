@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
@@ -12,17 +12,29 @@ import type {
 } from './native-chat-resume-toast-view'
 import { NativeChatResumeToastRow } from './NativeChatResumeToastRow'
 
-function stateHeading(state: ResumeToastRowState, t: Translate): string {
+function groupHeading(state: ResumeToastRowState, count: number, t: Translate): string {
   if (state === 'needs-you') {
-    return t('auto.components.NativeChatResumeToast.stateNeedsYou', 'Needs you')
+    return t('auto.components.NativeChatResumeToast.groupNeedsYou', 'Need you · {{count}}', {
+      count,
+      defaultValue_one: 'Needs you · {{count}}'
+    })
   }
   if (state === 'resuming') {
-    return t('auto.components.NativeChatResumeToast.stateResuming', 'Resuming')
+    return t('auto.components.NativeChatResumeToast.groupResuming', 'Resuming · {{count}}', {
+      count,
+      defaultValue_one: 'Resuming · {{count}}'
+    })
   }
   if (state === 'stopped') {
-    return t('auto.components.NativeChatResumeToast.stateStopped', 'Stopped')
+    return t('auto.components.NativeChatResumeToast.groupStopped', 'Stopped · {{count}}', {
+      count,
+      defaultValue_one: 'Stopped · {{count}}'
+    })
   }
-  return t('auto.components.NativeChatResumeToast.stateResumed', 'Resumed')
+  return t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
+    count,
+    defaultValue_one: 'Resumed {{count}}'
+  })
 }
 
 /** Rows of one state in a run, in the view's order (needs you, resuming, stopped). */
@@ -66,25 +78,73 @@ export function NativeChatResumeToastList({
   const [moreBelow, setMoreBelow] = useState(false)
   const grouped = view.phase !== 'offer' && view.rows.some((row) => row.state !== 'resumed')
   const listed = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
-  const listedCount = listed.length
-  useEffect(() => {
-    if (expanded && listRef.current) {
-      setMoreBelow(hasMoreBelow(listRef.current))
+  // Looked up once the list is open, so a report that leaves unopened loads no avatars.
+  const botBySession = new Map<string, Bot | null>()
+  if (expanded && botFor) {
+    for (const entry of listed) {
+      botBySession.set(entry.candidate.sessionId, botFor(entry.candidate))
     }
-  }, [expanded, listedCount])
-  const row = (entry: ResumeToastRow): React.JSX.Element => (
+  }
+  // Same-count state or width changes can cross max-h-64 while the list is already open.
+  const layoutKey = `${grouped ? 1 : 0}:${view.phase}:${remote ? 1 : 0}:${listed
+    .map(
+      (entry) =>
+        `${entry.candidate.sessionId}:${entry.state}:${entry.failure?.reason ?? ''}:${entry.openOnly ? 1 : 0}:${botBySession.get(entry.candidate.sessionId)?.id ?? ''}`
+    )
+    .join('|')}`
+  useEffect(() => {
+    const list = listRef.current
+    if (!expanded || !list) {
+      setMoreBelow(false)
+      return
+    }
+    const sync = (): void => setMoreBelow(hasMoreBelow(list))
+    sync()
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(list)
+    for (const child of list.children) {
+      observer.observe(child)
+    }
+    return () => observer.disconnect()
+  }, [expanded, layoutKey, t])
+  const renderRow = (entry: ResumeToastRow): React.JSX.Element => (
     <NativeChatResumeToastRow
-      key={entry.candidate.sessionId}
+      key={`row:${entry.candidate.sessionId}`}
       row={entry}
       name={rowName(entry)}
-      // Looked up once the list is open, so a report that leaves unopened loads no avatars.
-      bot={expanded ? botFor?.(entry.candidate) : undefined}
+      bot={expanded ? (botBySession.get(entry.candidate.sessionId) ?? null) : undefined}
       age={formatShortTimeAgo(entry.candidate.recordedAt, listedAt)}
       busy={view.phase === 'resuming'}
       remote={remote}
       onAction={onRowAction}
     />
   )
+  // Keep rows as direct keyed children of <ul> so state transitions never unmount or remount rows.
+  const items: React.JSX.Element[] = []
+  if (grouped) {
+    for (const [index, [state, rows]] of groupsOf(listed).entries()) {
+      items.push(
+        // Visual only: each row's mark already announces its state.
+        <li
+          key={`heading:${state}`}
+          aria-hidden="true"
+          className={`px-2 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase tabular-nums ${index === 0 ? 'pt-1' : 'pt-2'}`}
+        >
+          {groupHeading(state, rows.length, t)}
+        </li>
+      )
+      for (const entry of rows) {
+        items.push(renderRow(entry))
+      }
+    }
+  } else {
+    for (const entry of listed) {
+      items.push(renderRow(entry))
+    }
+  }
   return (
     <>
       <div className="relative">
@@ -94,24 +154,14 @@ export function NativeChatResumeToastList({
           className="scrollbar-sleek max-h-64 overflow-y-auto p-1"
           onScroll={(event) => setMoreBelow(hasMoreBelow(event.currentTarget))}
         >
-          {grouped
-            ? groupsOf(listed).map(([state, rows], index) => (
-                <Fragment key={state}>
-                  {/* Visual only: each row's mark already announces its state. */}
-                  <li
-                    aria-hidden="true"
-                    className={`px-2 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase ${index === 0 ? 'pt-1' : 'pt-2'}`}
-                  >
-                    {stateHeading(state, t)} · <span className="tabular-nums">{rows.length}</span>
-                  </li>
-                  {rows.map(row)}
-                </Fragment>
-              ))
-            : listed.map(row)}
+          {items}
         </ul>
         {/* The cap hides rows; a fade says the list goes on until it is scrolled to the end. */}
         {moreBelow && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-popover to-transparent" />
+          <div
+            data-more-below
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-popover to-transparent"
+          />
         )}
       </div>
       {grouped && view.counts.resumed > 0 && (

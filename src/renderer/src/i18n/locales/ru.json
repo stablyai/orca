@@ -21596,7 +21596,19 @@
         "resumedCount_one": "Продолжено: {{count}}",
         "resumedCount_few": "Продолжено: {{count}}",
         "resumedCount_many": "Продолжено: {{count}}",
-        "resumedCount_other": "Продолжено: {{count}}"
+        "resumedCount_other": "Продолжено: {{count}}",
+        "groupNeedsYou_one": "Ждёт вас · {{count}}",
+        "groupNeedsYou_few": "Ждут вас · {{count}}",
+        "groupNeedsYou_many": "Ждут вас · {{count}}",
+        "groupNeedsYou_other": "Ждут вас · {{count}}",
+        "groupResuming_one": "Возобновляется · {{count}}",
+        "groupResuming_few": "Возобновляются · {{count}}",
+        "groupResuming_many": "Возобновляются · {{count}}",
+        "groupResuming_other": "Возобновляются · {{count}}",
+        "groupStopped_one": "Остановлен · {{count}}",
+        "groupStopped_few": "Остановлены · {{count}}",
+        "groupStopped_many": "Остановлены · {{count}}",
+        "groupStopped_other": "Остановлены · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Дистрибутивы WSL не найдены",

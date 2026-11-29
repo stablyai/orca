@@ -20528,7 +20528,16 @@
         "needYou_other": "{{count}} te necesitan",
         "resumedCount_one": "Reanudado: {{count}}",
         "resumedCount_many": "Reanudados: {{count}}",
-        "resumedCount_other": "Reanudados: {{count}}"
+        "resumedCount_other": "Reanudados: {{count}}",
+        "groupNeedsYou_one": "Te necesita · {{count}}",
+        "groupNeedsYou_many": "Te necesitan · {{count}}",
+        "groupNeedsYou_other": "Te necesitan · {{count}}",
+        "groupResuming_one": "Reanudando · {{count}}",
+        "groupResuming_many": "Reanudando · {{count}}",
+        "groupResuming_other": "Reanudando · {{count}}",
+        "groupStopped_one": "Detenido · {{count}}",
+        "groupStopped_many": "Detenidos · {{count}}",
+        "groupStopped_other": "Detenidos · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",

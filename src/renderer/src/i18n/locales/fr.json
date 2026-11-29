@@ -20896,7 +20896,16 @@
         "needYou_other": "{{count}} ont besoin de vous",
         "resumedCount_one": "Repris : {{count}}",
         "resumedCount_many": "Repris : {{count}}",
-        "resumedCount_other": "Repris : {{count}}"
+        "resumedCount_other": "Repris : {{count}}",
+        "groupNeedsYou_one": "A besoin de vous · {{count}}",
+        "groupNeedsYou_many": "Ont besoin de vous · {{count}}",
+        "groupNeedsYou_other": "Ont besoin de vous · {{count}}",
+        "groupResuming_one": "Reprise en cours · {{count}}",
+        "groupResuming_many": "Reprise en cours · {{count}}",
+        "groupResuming_other": "Reprise en cours · {{count}}",
+        "groupStopped_one": "Arrêté · {{count}}",
+        "groupStopped_many": "Arrêtés · {{count}}",
+        "groupStopped_other": "Arrêtés · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",

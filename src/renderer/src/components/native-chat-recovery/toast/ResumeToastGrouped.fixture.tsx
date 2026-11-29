@@ -1,5 +1,7 @@
 // The finished report with Details open: who needs the person, grouped, and the rest as one quiet line.
 // Every bot, chat and prompt here is invented.
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -194,4 +196,75 @@ export const groupedRetryInFlight = defineFixture({
       {...actions}
     />
   )
+})
+
+const fiveChats = [home, flaky, research, copy, chat(4, 'Audit focus order in the command palette')]
+
+function SameCountTransitionHarness(): React.JSX.Element {
+  const [stage, setStage] = useState<'offer' | 'allFailed' | 'oneRetrying'>('offer')
+  const view =
+    stage === 'offer'
+      ? resumeToastView(null, fiveChats, new Map())
+      : stage === 'allFailed'
+        ? resumeToastView(
+            finishedRun(fiveChats),
+            [],
+            new Map(fiveChats.map((entry) => [entry.sessionId, failed(entry)]))
+          )
+        : resumeToastView(
+            {
+              startedAt: NOW,
+              startedBy: 'user',
+              entries: [{ candidate: fiveChats[0]! }],
+              inFlight: true
+            },
+            fiveChats,
+            new Map(fiveChats.slice(1).map((entry) => [entry.sessionId, failed(entry)]))
+          )
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1">
+        <Button
+          variant="outline"
+          size="xs"
+          data-stage="offer"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setStage('offer')}
+        >
+          Offer (5)
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-stage="allFailed"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setStage('allFailed')}
+        >
+          All failed (5)
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-stage="oneRetrying"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setStage('oneRetrying')}
+        >
+          Retry first (5)
+        </Button>
+      </div>
+      <NativeChatResumeToast
+        view={view}
+        listedAt={NOW}
+        defaultExpanded
+        botFor={botsByHome([COPY_EDITOR, RELEASE_SCOUT])}
+        {...actions}
+      />
+    </div>
+  )
+}
+
+/** Same-count transitions (5 rows throughout): crosses max-h-64 while open, keeping row identity and focus. */
+export const groupedSameCountTransition = defineFixture({
+  width: NARROWEST,
+  render: () => <SameCountTransitionHarness />
 })
