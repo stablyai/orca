@@ -143,6 +143,9 @@ export function useMobileTasksRouteAndItemState() {
   }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
   const giteaTasksSupported = hostCapabilities.includes(GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY)
+  const giteaItemDetailSupported = hostCapabilities.includes(
+    GITEA_MOBILE_ITEM_DETAIL_RUNTIME_CAPABILITY
+  )
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
@@ -290,6 +293,7 @@ export function useMobileTasksRouteAndItemState() {
     bindLinearAccountHost,
     jiraConnectSupported,
     giteaTasksSupported,
+    giteaItemDetailSupported,
     showJiraConnect,
     setShowJiraConnect,
     jiraAccountBindingRef,
