@@ -142,6 +142,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     ) {
       return
     }
+    // Later restatements are matched on worktree and session, so one that omits either must not clear it.
     const restatedRow = envelope.restatesClientRow === true ? shownRow : undefined
     // Restore shed fields only against a matching digest and turn; a restated row supplies that turn.
     let normalizedPayload = restoreShedStatusFields(
@@ -268,9 +269,9 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
       launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
       tabId,
+      worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
       hasExplicitPrompt: envelope.hasExplicitPrompt === true ? true : undefined,
-      // Later restatements are matched against this session, so one that omits it must not clear it.
       providerSession: providerSession ?? restatedRow?.providerSession,
       providerSessionOnly: envelope.providerSessionOnly === true ? true : undefined,
       isReplay: envelope.isReplay === true ? true : undefined,

@@ -103,19 +103,21 @@ it('applies Pi changes from a restarted relay only to the row the desktop holds 
   expect(await post(update('child-2'))).toBeUndefined()
 })
 
-it('refreshes the row without restarting its turn or losing the session it is matched by', async () => {
+it('refreshes the row without restarting its turn or losing the identity it is matched by', async () => {
   const stateStartedAt = desktop.getStatusSnapshotForPane(PANE)[0]?.stateStartedAt
   const repostedAt = Date.now() + 10 * 60_000
   vi.useFakeTimers({ toFake: ['Date'], now: repostedAt })
   const kept = {
     evidenceObservedAt: repostedAt,
     stateStartedAt,
+    worktreeId: 'wt-1',
     providerSession: { id: 'pi-1' },
     subagents: [{ id: 'child-2' }]
   }
-  expect(await post({ ...update('child-2'), ...NO_SESSION })).toMatchObject(kept)
+  expect(await post({ ...update('child-2'), ...NO_SESSION }, '')).toMatchObject(kept)
   vi.setSystemTime(repostedAt + 10 * 60_000)
   expect(await post({ ...update('child-3'), ...OTHER_SESSION })).toMatchObject(kept)
+  expect(await post(update('child-3'), 'wt-2')).toMatchObject(kept)
 })
 
 it('takes back a row the curl fallback posted to the desktop only with proof of the same session', async () => {
