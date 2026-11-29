@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { sessionsOf } from '../../methods/orchestration/messaging/bot-recipient.test-fixture'
+import {
+  createSessionCallerHarness,
+  orchestrationRequest,
+  resultOf,
+  SESSION_X,
+  type SessionCallerHarness
+} from './session.test-fixture'
+
+const hostRef = vi.hoisted((): { current: unknown } => ({ current: null }))
+vi.mock(
+  '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  () => ({
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
+  })
+)
+vi.mock(
+  '../../../../bots/bot-session-tabs',
+  async () =>
+    (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botSessionTabsMock
+)
+vi.mock(
+  '../../../../bots/bot-chat-session',
+  async () =>
+    (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botChatSessionMock
+)
+vi.mock(
+  '../../../../bots/bot-chat-mail-hold',
+  async () =>
+    (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botChatMailHoldMock
+)
+vi.mock(
+  '../../../../bots/bot-chat-status-line',
+  async () =>
+    (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
+      .botChatStatusLineMock
+)
+
+// A bot's chat coordinates a Run; a job it left running exits and wakes it at that Run.
+describe("a background job's exit wake to the bot chat that started it", () => {
+  const docsSessions = sessionsOf.docs
+  let h: SessionCallerHarness
+  let run: string
+  let wakes: string[]
+
+  beforeEach(async () => {
+    h = createSessionCallerHarness(hostRef, () => ({ present: true, sessionIds: [SESSION_X] }))
+    sessionsOf.docs = [SESSION_X]
+    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([makeTestBot({ id: 'docs', name: 'Docs' })])
+    vi.spyOn(h.runtime.bots, 'enabled').mockReturnValue(true)
+    wakes = []
+    vi.spyOn(h.runtime, 'notifyMessageArrived').mockImplementation((to) => void wakes.push(to))
+    const created = resultOf(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.runCreate',
+          { objective: 'work' },
+          { sessionId: SESSION_X }
+        )
+      )
+    )
+    run = `run:${(created.run as { id: string }).id}`
+  })
+
+  afterEach(() => {
+    h.close()
+    sessionsOf.docs = docsSessions
+    vi.restoreAllMocks()
+  })
+
+  const wake = (params: Record<string, unknown>, sessionId?: string) =>
+    h.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        { to: run, type: 'question', subject: 'WAKE: CI (exit 0)', body: 'exit 0', ...params },
+        sessionId ? { sessionId } : {}
+      )
+    )
+
+  const delivered = async (response: Promise<unknown>) => {
+    const message = resultOf(await response).message as { id: string; to_handle: string }
+    expect(message.to_handle).toBe(run)
+    expect(h.db.getBotRequest(message.id)).toBeUndefined()
+    expect(wakes).toEqual([run])
+    return message
+  }
+
+  it('wakes the chat once, as ordinary mail, when sent as that chat', async () => {
+    const message = await delivered(wake({ from: 'orca:background-tasks' }, SESSION_X))
+    expect(h.db.getMessageById(message.id)?.from_handle).toBe('orca:background-tasks')
+  })
+
+  it("takes the helper's own name as the same wake", async () => {
+    await delivered(wake({ from: 'orca-bg-wake' }, SESSION_X))
+  })
+
+  it('wakes the chat once, as ordinary mail, from a helper with no identity', async () => {
+    await delivered(wake({ from: 'orca-bg-wake' }))
+  })
+
+  it('still refuses the chat mailing itself', async () => {
+    expect(await wake({}, SESSION_X)).toMatchObject({ ok: false, error: { code: 'bot_self' } })
+    expect(wakes).toEqual([])
+  })
+})
