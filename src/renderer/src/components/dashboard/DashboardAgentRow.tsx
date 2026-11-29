@@ -162,7 +162,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const displayLabel =
     prompt ||
     agentStateLabel(
-      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode)
+      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode),
+      t
     )
   const model = agent.entry.model?.trim() ?? ''
   const isMonitoring = agent.state === 'working' && agent.entry.workingMode === 'monitoring'
