@@ -107,6 +107,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.cold.forget(id)
   }
 
+  /** An unloaded chat's cut as the sweep last read it, without I/O. */
+  peekCold = (id: string): HostUsageLimitCut | null => this.cold.peek(id)
+
   /** Drops what the sweep keeps for chats no longer open. */
   private retainShown(visible: readonly string[]): void {
     const shown = new Set(visible)

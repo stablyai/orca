@@ -15,6 +15,8 @@ export type ReadWorker = Pick<
 > & {
   /** Workers it started itself are still open. */
   helpersRunning?: boolean
+  /** A running local chat worker's session. */
+  chatSessionId?: string | null
 }
 
 export type ConversationWorkersHost = {
@@ -23,10 +25,15 @@ export type ConversationWorkersHost = {
   read: (sessionIds: readonly string[]) => Promise<ReadonlyMap<string, readonly ReadWorker[]>>
 }
 
-/** A conversation's activity as one read found it, and whether a running worker of it has open
- *  workers of its own; `unread` where that read failed. */
+/** A conversation's activity as one read found it, whether a running worker of it has open
+ *  workers of its own, and each running worker's chat session (null for one with none here);
+ *  `unread` where that read failed. */
 export type ConversationWorkerAnswer =
-  | { activity: ConversationWorkerActivity; helpersRunning: boolean }
+  | {
+      activity: ConversationWorkerActivity
+      helpersRunning: boolean
+      liveSessions: readonly (string | null)[]
+    }
   | 'unread'
 
 /** Each conversation's activity, by session id, in one read; a paused or removed bot's workers no
@@ -57,7 +64,7 @@ export async function conversationWorkerActivities(
     links.map((link): [string, ConversationWorkerAnswer] => [
       link.sessionId,
       refused.has(link.sessionId)
-        ? { activity: 'none', helpersRunning: false }
+        ? { activity: 'none', helpersRunning: false, liveSessions: [] }
         : workers
           ? workerActivityOf(workers.get(link.sessionId) ?? [])
           : 'unread'
@@ -77,6 +84,7 @@ function workerActivityOf(
         : running.length > 0
           ? 'idle'
           : 'none',
-    helpersRunning: running.some((worker) => worker.helpersRunning === true)
+    helpersRunning: running.some((worker) => worker.helpersRunning === true),
+    liveSessions: running.map((worker) => worker.chatSessionId ?? null)
   }
 }

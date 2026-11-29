@@ -51,3 +51,32 @@ export function published(
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined
 }
+
+/** A chat's usage limit as its agent reported it: `limitedAccount` set when it moved to an account
+ *  itself out of quota. */
+export type ChatUsageLimit = { agent: string; resetsAt: number; limitedAccount?: string }
+
+/** A chat's usage limit, with no I/O: an unloaded chat's as the sweep last read its journal (its
+ *  published summary is gone once an idle close drops a tabless chat), else as published. */
+export function usageLimitOf(
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'hasSession' | 'readStatusSummary'> & {
+    usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState' | 'peekCold'>
+  },
+  id: string
+): ChatUsageLimit | null {
+  const cold = host.hasSession(id) ? null : (host.usageLimitContinue?.peekCold(id) ?? null)
+  if (cold) {
+    const agent = host.deps.store.getRecord(id)?.provider
+    const cut = agent ? published(host, id, cold) : undefined
+    return agent && cut ? limitOf(agent, cut) : null
+  }
+  const summary = host.readStatusSummary(id)
+  return summary?.usageLimitContinue ? limitOf(summary.agent, summary.usageLimitContinue) : null
+}
+
+function limitOf(
+  agent: string,
+  { resetsAt, limitedAccount }: NonNullable<AgentSessionStatusSummary['usageLimitContinue']>
+): ChatUsageLimit {
+  return limitedAccount === undefined ? { agent, resetsAt } : { agent, resetsAt, limitedAccount }
+}

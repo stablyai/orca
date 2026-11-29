@@ -71,6 +71,7 @@ export const view = (extra: Partial<ConversationWorkerView> = {}): ConversationW
   since: START,
   unverifiableSince: null,
   lastTurnId: 7,
+  liveSessions: [],
   ...extra
 })
 

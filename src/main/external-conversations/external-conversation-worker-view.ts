@@ -20,6 +20,8 @@ export type ConversationWorkerView = {
   unverifiableSince: number | null
   /** The pane's latest heard turn end's id, once one was read for. */
   lastTurnId: number | null
+  /** Each running worker's chat session at the latest read; null for one with none here. */
+  liveSessions: readonly (string | null)[]
 }
 
 /** Told each pane's read as it applies, when a watch begins, and when the reads it knows are dropped. */

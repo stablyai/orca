@@ -34,15 +34,18 @@ it('reads a lead waiting on its own open workers as idle with helpers running', 
                   state: 'working',
                   activity: 'done',
                   pendingQuestion: false,
-                  helpersRunning: true
+                  helpersRunning: true,
+                  chatSessionId: 'lead-chat'
                 },
+                // A terminal worker has no chat here.
                 { state: 'working', activity: 'working', pendingQuestion: true },
                 // A finished worker's open helpers don't count: it no longer waits on them.
                 {
                   state: 'completed',
                   activity: 'done',
                   pendingQuestion: false,
-                  helpersRunning: true
+                  helpersRunning: true,
+                  chatSessionId: 'done-chat'
                 }
               ] as const
             ]
@@ -51,7 +54,12 @@ it('reads a lead waiting on its own open workers as idle with helpers running', 
     },
     [link]
   )
-  expect(activities?.get('chat-1')).toEqual({ activity: 'idle', helpersRunning: true })
+  // Each running worker's chat, in order; a finished one's never counts.
+  expect(activities?.get('chat-1')).toEqual({
+    activity: 'idle',
+    helpersRunning: true,
+    liveSessions: ['lead-chat', null]
+  })
   const finished = await conversationWorkerActivities(
     {
       workers: {
@@ -73,7 +81,11 @@ it('reads a lead waiting on its own open workers as idle with helpers running', 
     },
     [link]
   )
-  expect(finished?.get('chat-1')).toEqual({ activity: 'none', helpersRunning: false })
+  expect(finished?.get('chat-1')).toEqual({
+    activity: 'none',
+    helpersRunning: false,
+    liveSessions: []
+  })
 })
 
 it("tells a watch's first read even when nothing runs, since an earlier process may have said otherwise", async () => {
@@ -83,7 +95,8 @@ it("tells a watch's first read even when nothing runs, since an earlier process 
     setTimer: () => ({ cancel: () => {} }),
     linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
     emit: (event) => events.push(event),
-    workerActivities: async () => new Map([['chat-1', { activity: 'none', helpersRunning: false }]])
+    workerActivities: async () =>
+      new Map([['chat-1', { activity: 'none', helpersRunning: false, liveSessions: [] }]])
   })
   await workers.check('pane', 'watch')
   await workers.check('pane', 'poll')
@@ -101,10 +114,10 @@ it("tells a watch's first read even when nothing runs, since an earlier process 
 it('tells the watcher each read with its turn end, and emits running changes as before', async () => {
   let now = 1_000
   const answers: ConversationWorkerAnswer[] = [
-    { activity: 'working', helpersRunning: false },
-    { activity: 'idle', helpersRunning: true },
+    { activity: 'working', helpersRunning: false, liveSessions: ['w1'] },
+    { activity: 'idle', helpersRunning: true, liveSessions: ['w1'] },
     'unread',
-    { activity: 'none', helpersRunning: false }
+    { activity: 'none', helpersRunning: false, liveSessions: [] }
   ]
   const events: ConversationEvent[] = []
   const views: [ConversationWorkerView, string[]][] = []
@@ -136,6 +149,7 @@ it('tells the watcher each read with its turn end, and emits running changes as 
         helpersRunning: false,
         since: 1_000,
         unverifiableSince: null,
+        liveSessions: ['w1'],
         lastTurnId: 42
       },
       ['turn-ended']
@@ -147,11 +161,12 @@ it('tells the watcher each read with its turn end, and emits running changes as 
         helpersRunning: true,
         since: 1_000,
         unverifiableSince: null,
+        liveSessions: ['w1'],
         lastTurnId: 42
       },
       ['poll']
     ],
-    // An unread answer keeps what was known: an idle pane stays open, not running.
+    // An unread answer keeps what was known: an idle pane stays open, not running, with no chat known.
     [
       {
         activity: 'idle',
@@ -159,6 +174,7 @@ it('tells the watcher each read with its turn end, and emits running changes as 
         helpersRunning: true,
         since: 1_000,
         unverifiableSince: null,
+        liveSessions: [],
         lastTurnId: 42
       },
       ['poll']
@@ -170,6 +186,7 @@ it('tells the watcher each read with its turn end, and emits running changes as 
         helpersRunning: false,
         since: 1_000,
         unverifiableSince: null,
+        liveSessions: [],
         lastTurnId: 42
       },
       ['poll']

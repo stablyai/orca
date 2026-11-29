@@ -11,6 +11,7 @@ import {
   botHome,
   DM,
   harness,
+  HOUR,
   MIN,
   PANE,
   START,
@@ -301,5 +302,39 @@ describe('ThreadStatus saved lines', () => {
     await settled.advance(10 * MIN)
     expect(settled.sent).toHaveLength(1)
     expect(settled.fact()?.armed).toBeUndefined()
+  })
+
+  it('retries a usage-limit line under the same id while it holds, and drops it once it does not', async () => {
+    // 04:09Z, said in Los Angeles time.
+    const cut = { agent: 'claude', resetsAt: START + 2 * HOUR }
+    const limited =
+      'Still open (30 min). Claude reported a usage limit that resets Nov 25, 8:09 PM PST.'
+    const busy = { ok: false as const, status: 429, error: null }
+    const cuts = new Map([['worker-chat', cut]])
+    const options = {
+      answers: [busy],
+      timeZone: 'America/Los_Angeles',
+      usageLimitOf: (id: string) => cuts.get(id) ?? null
+    }
+    const idle = view({ activity: 'idle', liveSessions: ['worker-chat'] })
+    const run = harness(botHome(), options)
+    await run.turnEnded(idle)
+    await run.advance(31 * MIN)
+    expect(run.sent.map((body) => [body.replyId, body.text])).toEqual([
+      [statusReplyId(THREAD, START, 1), limited],
+      [statusReplyId(THREAD, START, 1), limited]
+    ])
+    await closeTestStores()
+
+    // The thread's own chat reported it; the cut clears before the retry.
+    cuts.clear()
+    cuts.set('chat-1', cut)
+    const cleared = harness(botHome(), { ...options, answers: [busy] })
+    await cleared.turnEnded(view({ activity: 'idle' }))
+    await cleared.advance(30 * MIN)
+    cuts.clear()
+    await cleared.advance(MIN)
+    expect(cleared.sent.map((body) => body.text)).toEqual([limited])
+    expect(cleared.fact()?.pending).toBeUndefined()
   })
 })

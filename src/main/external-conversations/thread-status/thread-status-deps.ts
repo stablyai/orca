@@ -3,6 +3,12 @@ import type { ExternalConversationLink } from '../../../shared/connectors/extern
 import { slackMirrorAvailable } from '../../../shared/connectors/slack-mirror-state'
 import type { LeaveLinesCloud } from '../external-conversation-leave-lines'
 import type { ExternalConversationLinkStore } from '../external-conversation-links'
+import type { ConversationWorkerView } from '../external-conversation-worker-view'
+import {
+  threadStatusLimit,
+  type ThreadStatusCut,
+  type ThreadStatusLimit
+} from './thread-status-decide'
 
 type Thread = Pick<ExternalConversationLink, 'source' | 'externalId'>
 
@@ -31,6 +37,10 @@ export type ThreadStatusDeps = {
   runningTurn: (paneKey: string) => number | null
   /** The bot is paused or gone. */
   botRefused?: (botId: string) => boolean
+  /** A chat session's usage limit as its host has it now, with no I/O; null when none. */
+  usageLimitOf?: (sessionId: string) => ThreadStatusCut | null
+  /** The zone a reset's time is told in; the host's by default. */
+  timeZone?: string
   now?: () => number
   setTick?: (run: () => void, ms: number) => { cancel: () => void }
 }
@@ -55,6 +65,22 @@ export function threadStatusEligible(
     !link.mirrorBlocked &&
     !(link.bot && deps.botRefused?.(link.bot.botId))
   )
+}
+
+/** The usage limit the thread's idle workers wait on now, read afresh for every decision. */
+export function threadStatusLimitNow(
+  deps: Pick<ThreadStatusDeps, 'usageLimitOf' | 'timeZone'>,
+  link: Pick<ExternalConversationLink, 'sessionId'>,
+  view: ConversationWorkerView | undefined,
+  now: number
+): ThreadStatusLimit | null {
+  const read = deps.usageLimitOf
+  if (!view || !read) {
+    return null
+  }
+  const workers = view.liveSessions.map((id) => (id === null ? null : read(id)))
+  const timeZone = deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  return threadStatusLimit(view, read(link.sessionId), workers, now, timeZone)
 }
 
 const TICK_MS = 60_000

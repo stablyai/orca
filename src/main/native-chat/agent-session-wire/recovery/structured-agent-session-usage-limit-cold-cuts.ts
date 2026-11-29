@@ -33,6 +33,11 @@ export class UsageLimitColdCuts {
     return this.cuts.has(id)
   }
 
+  /** The journal's cut as the sweep last read it; never reads history. */
+  peek(id: string): HostUsageLimitCut | null {
+    return this.cuts.get(id) ?? null
+  }
+
   /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
   async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     const cut = await this.readJournal(id, cold)

@@ -1,6 +1,9 @@
 // The bounded read behind a connector conversation's working state: only its workers that may still
 // run, read off the runtime's thread, then projected with the runtime's liveness evidence.
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import {
+  sessionWorkerIsRunning,
+  type OrchestrationSessionWorker
+} from '../../../../../../shared/orchestration-session-workers'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
 import type { ConnectorWorkerCandidate } from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
 import {
@@ -31,6 +34,8 @@ export type SessionWorkerActivityFacts = Pick<
 > & {
   /** Workers it started are still open: an idle lead waiting on them still has work running. */
   helpersRunning: boolean
+  /** A running local chat worker's session; null for a terminal or remote worker. */
+  chatSessionId: string | null
 }
 
 /**
@@ -96,6 +101,9 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
+      const chatSessionId = sessionWorkerIsRunning({ state })
+        ? workerChatSessionId(db, worker.dispatchId, durable)
+        : null
       facts.push({
         state,
         // Only a live worker's activity is read, and only its chat's row needs the structured identity.
@@ -104,13 +112,15 @@ export async function readConnectorWorkerActivity(
             ? sessionWorkerActivity(
                 worker,
                 worker.liveness.verdict === 'live' && worker.stage.activity === 'unknown'
-                  ? workerChatSessionId(db, worker.dispatchId, durable)
+                  ? chatSessionId
                   : null,
                 chatStatusRows
               )
             : 'unknown',
         pendingQuestion: hasPendingQuestion(worker),
-        helpersRunning: helpersOf.has(projected.dispatchId)
+        helpersRunning: helpersOf.has(projected.dispatchId),
+        // A paired server's chat publishes its usage limit there, not here.
+        chatSessionId: worker.host.kind === 'remote' ? null : chatSessionId
       })
     }
   }

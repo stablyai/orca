@@ -34,6 +34,7 @@ import { ThreadStatusWaits } from './thread-status-waits'
 import {
   idOf,
   threadStatusEligible,
+  threadStatusLimitNow,
   ThreadStatusTicks,
   type ThreadStatusDeps
 } from './thread-status-deps'
@@ -199,10 +200,9 @@ export class ThreadStatus implements ConversationWorkersWatcher {
       const eligible = !!current && threadStatusEligible(this.deps, current.link)
       const pendingMayHavePosted = this.waits.mayHavePosted(id, current?.fact.pending?.replyId)
       const input = { now: this.now(), fact: current?.fact, view, eligible, pendingMayHavePosted }
-      return {
-        current,
-        decided: decideThreadStatus({ ...input, held: !!current && held(current.link) })
-      }
+      const limit = current ? threadStatusLimitNow(this.deps, current.link, view, input.now) : null
+      const decided = decideThreadStatus({ ...input, limit, held: !!current && held(current.link) })
+      return { current, decided }
     }
     // A saved line goes again only as a new one would: unheld, still due and still the same line.
     const unheld = decide(() => false)
@@ -308,7 +308,8 @@ export class ThreadStatus implements ConversationWorkersWatcher {
       held: this.heldNow(link),
       answerClear: this.waits.answerClearFor(idOf(link), this.answerKey(link), link.paneKey),
       cloudReady: (this.deps.cloud()?.cloudFeatures() ?? null) !== null,
-      mayHavePosted
+      mayHavePosted,
+      limit: threadStatusLimitNow(this.deps, link, this.views.get(link.paneKey), this.now())
     })
     const dropped =
       fact && verdict === 'drop' ? withoutSavedLine(fact, this.now(), mayHavePosted) : undefined

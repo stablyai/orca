@@ -4,6 +4,7 @@ import type { ThreadStatusFact } from '../../../shared/connectors/external-conve
 import {
   decideThreadStatus,
   threadStatusUpdate,
+  type ThreadStatusLimit,
   type ThreadStatusView
 } from './thread-status-decide'
 import { stalePending } from './thread-status-fact'
@@ -25,6 +26,8 @@ export type SavedLineInput = {
   cloudReady: boolean
   /** The saved line may already be in the thread: any but one this process knows it never sent. */
   mayHavePosted: boolean
+  /** The usage limit a fresh decision would name now. */
+  limit?: ThreadStatusLimit | null
 }
 
 /** `send` the saved line as it is; `drop` it (stale, overtaken or no longer what the workers'
@@ -32,7 +35,7 @@ export type SavedLineInput = {
 export type SavedLineNow = 'send' | 'drop' | 'disarm' | 'wait'
 
 export function savedLineNow(input: SavedLineInput): SavedLineNow {
-  const { now, fact, view, eligible, held, mayHavePosted } = input
+  const { now, fact, view, eligible, held, mayHavePosted, limit = null } = input
   const pending = fact?.pending
   if (!fact?.armed || !pending) {
     return 'wait'
@@ -46,18 +49,19 @@ export function savedLineNow(input: SavedLineInput): SavedLineNow {
     view,
     eligible,
     held,
-    pendingMayHavePosted: mayHavePosted
+    pendingMayHavePosted: mayHavePosted,
+    limit
   })
   if (decided.kind !== 'post') {
     return decided.kind
   }
-  // The same line a fresh decision would post: a stop line, or the update for the workers' state
+  // The same line a fresh decision would post: its stop line, or the update for the workers' state
   // now at the time it was saved; one that no longer says what is true is never posted.
   const same = decided.stop
-    ? pending.stop
+    ? pending.stop && pending.text === decided.text
     : !pending.stop &&
       !!view &&
-      threadStatusUpdate(view, pending.at - fact.armed.at) === pending.text
+      threadStatusUpdate(view, pending.at - fact.armed.at, limit) === pending.text
   if (!same) {
     return 'drop'
   }

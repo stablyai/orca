@@ -33,6 +33,7 @@ type Tracked = {
   running: boolean
   activity: ConversationWorkerActivity
   helpersRunning: boolean
+  liveSessions: readonly (string | null)[]
   // An idle worker is read on: it resumes without a turn of this conversation's.
   open: boolean
   // The bot's last turn end, or the first read when none was seen; bounds a running state.
@@ -203,7 +204,9 @@ export class ConversationWorkers {
           answer === 'unread'
             ? {
                 activity: this.unreadActivity(paneKey),
-                helpersRunning: this.tracked.get(paneKey)?.helpersRunning ?? false
+                helpersRunning: this.tracked.get(paneKey)?.helpersRunning ?? false,
+                // Unread, no worker's chat is known: nothing may be said of its usage limit.
+                liveSessions: []
               }
             : answer
         if (read !== null) {
@@ -224,7 +227,7 @@ export class ConversationWorkers {
   private apply(
     paneKey: string,
     linked: LinkedConversation,
-    { activity, helpersRunning }: Exclude<ConversationWorkerAnswer, 'unread'>,
+    { activity, helpersRunning, liveSessions }: Exclude<ConversationWorkerAnswer, 'unread'>,
     { reasons, turnId }: PendingCheck
   ): void {
     const now = this.deps.now()
@@ -243,6 +246,7 @@ export class ConversationWorkers {
       running,
       activity,
       helpersRunning,
+      liveSessions,
       open,
       since,
       unverifiableSince,
@@ -311,8 +315,9 @@ export class ConversationWorkers {
 }
 
 function viewOf(tracked: Tracked): ConversationWorkerView {
-  const { activity, open, helpersRunning, since, unverifiableSince, lastTurnId } = tracked
-  return { activity, open, helpersRunning, since, unverifiableSince, lastTurnId }
+  const { activity, open, helpersRunning, since, unverifiableSince, lastTurnId, liveSessions } =
+    tracked
+  return { activity, open, helpersRunning, since, unverifiableSince, lastTurnId, liveSessions }
 }
 
 function settle(entry: PendingCheck): void {

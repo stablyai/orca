@@ -1,5 +1,6 @@
 // What a bot thread's status lines do next, from its fact, its workers' latest read and the clock:
 // nothing, stop quietly, or post one line. Pure, so every row is pinned by a test.
+import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { ThreadStatusFact } from '../../../shared/connectors/external-conversation-link'
 import type { ConversationWorkerView } from '../external-conversation-workers'
 
@@ -21,8 +22,57 @@ export const THREAD_STATUS_IDLE_LINE = (elapsed: string): string =>
   `Still open (${elapsed}), but nothing is running on it right now. Reply here to ask where it stands.`
 export const THREAD_STATUS_STOP_LINE =
   'Pausing these automatic updates for now. Reply here to ask where it stands.'
+export const THREAD_STATUS_LIMIT_IDLE_LINE = (elapsed: string, limit: string): string =>
+  `Still open (${elapsed}). ${limit}`
+export const THREAD_STATUS_LIMIT_STOP_LINE = (limit: string): string =>
+  `Pausing these automatic updates for now. ${limit}`
 
 export type ThreadStatusView = Pick<ConversationWorkerView, 'activity' | 'open' | 'helpersRunning'>
+
+/** A chat's usage limit as its agent reported it; `limitedAccount` once it moved to an account
+ *  itself out of quota. */
+export type ThreadStatusCut = { agent: string; resetsAt: number; limitedAccount?: string }
+
+/** The usage limit a line names, and the time zone its reset is told in. */
+export type ThreadStatusLimit = { agent: string; resetsAt: number; timeZone: string }
+
+/**
+ * The usage limit idle workers wait on, if any: the thread's own chat's, else the soonest of its
+ * running workers' when every one of them reported one. Only a reset still ahead and on the account
+ * that hit it counts: a switch's stand-in for an unknown reset is past or on a moved account.
+ */
+export function threadStatusLimit(
+  view: ThreadStatusView,
+  bot: ThreadStatusCut | null,
+  workers: readonly (ThreadStatusCut | null)[],
+  now: number,
+  timeZone: string
+): ThreadStatusLimit | null {
+  if (view.activity !== 'idle' || view.helpersRunning) {
+    return null
+  }
+  const usable = (cut: ThreadStatusCut | null): cut is ThreadStatusCut =>
+    !!cut && cut.resetsAt > now && cut.limitedAccount === undefined
+  const chosen = usable(bot)
+    ? bot
+    : workers.length > 0 && workers.every(usable)
+      ? workers.reduce((a, b) =>
+          b.resetsAt < a.resetsAt || (b.resetsAt === a.resetsAt && b.agent < a.agent) ? b : a
+        )
+      : null
+  return chosen && { agent: chosen.agent, resetsAt: chosen.resetsAt, timeZone }
+}
+
+/** `Claude reported a usage limit that resets Dec 5, 2:00 AM PST.` */
+export function threadStatusLimitText({ agent, resetsAt, timeZone }: ThreadStatusLimit): string {
+  const name = tuiAgentDisplayName(agent) ?? agent
+  // Date and time apart, with plain spaces: ICU versions join and space them differently.
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { ...options, timeZone }).format(resetsAt).replace(/\s/g, ' ')
+  const day = part({ month: 'short', day: 'numeric' })
+  const time = part({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+  return `${name} reported a usage limit that resets ${day}, ${time}.`
+}
 
 export type ThreadStatusInput = {
   now: number
@@ -35,6 +85,8 @@ export type ThreadStatusInput = {
   held: boolean
   /** The saved line may already be in the thread, with no answer seen for it. */
   pendingMayHavePosted?: boolean
+  /** What `threadStatusLimit` found for this view now. */
+  limit?: ThreadStatusLimit | null
 }
 
 export type ThreadStatusDecision =
@@ -65,7 +117,8 @@ export function decideThreadStatus({
   fact,
   view,
   held,
-  pendingMayHavePosted
+  pendingMayHavePosted,
+  limit = null
 }: ThreadStatusInput): ThreadStatusDecision {
   const armed = fact?.armed
   if (!fact || !armed) {
@@ -86,7 +139,7 @@ export function decideThreadStatus({
       ? DISARM
       : held
         ? WAIT
-        : { kind: 'post', text: THREAD_STATUS_STOP_LINE, stop: true }
+        : { kind: 'post', text: threadStatusStopLine(limit), stop: true }
   if (!view.open || now - armed.turnEndAt >= THREAD_STATUS_MAX_MS) {
     return stop
   }
@@ -97,14 +150,28 @@ export function decideThreadStatus({
   if (linesToday(fact, now) >= THREAD_STATUS_DAY_CAP - 1) {
     return stop
   }
-  return { kind: 'post', text: threadStatusUpdate(view, now - armed.at), stop: false }
+  return { kind: 'post', text: threadStatusUpdate(view, now - armed.at, limit), stop: false }
+}
+
+function threadStatusStopLine(limit: ThreadStatusLimit | null): string {
+  return limit
+    ? THREAD_STATUS_LIMIT_STOP_LINE(threadStatusLimitText(limit))
+    : THREAD_STATUS_STOP_LINE
 }
 
 /** The update for workers in this state, `elapsedMs` into the run. */
-export function threadStatusUpdate(view: ThreadStatusView, elapsedMs: number): string {
+export function threadStatusUpdate(
+  view: ThreadStatusView,
+  elapsedMs: number,
+  limit: ThreadStatusLimit | null = null
+): string {
   const elapsed = threadStatusElapsed(elapsedMs)
-  const working = view.activity !== 'idle' || view.helpersRunning
-  return working ? THREAD_STATUS_WORKING_LINE(elapsed) : THREAD_STATUS_IDLE_LINE(elapsed)
+  if (view.activity !== 'idle' || view.helpersRunning) {
+    return THREAD_STATUS_WORKING_LINE(elapsed)
+  }
+  return limit
+    ? THREAD_STATUS_LIMIT_IDLE_LINE(elapsed, threadStatusLimitText(limit))
+    : THREAD_STATUS_IDLE_LINE(elapsed)
 }
 
 /** `35 min`, `1 h 30 min`, `5 h`. */
