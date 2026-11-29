@@ -11,7 +11,7 @@ import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
-import { progressNoteText } from '../../../../../../../shared/orchestration/progress-note-age'
+import { localizedProgressNote } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
   type NativeChatEventBadge
@@ -104,6 +104,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           'Stop or clear this from the computer it runs on'
         )
       : ''
+  const intlLocale = useIntlLocale()
   const now = useNow(60_000, visible && Boolean(row?.progressNote))
   const progress =
     row &&
@@ -112,7 +113,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
     row.progressNote
-      ? progressNoteText({
+      ? localizedProgressNote(t, intlLocale, {
           note: row.progressNote,
           updatedAt: row.progressUpdatedAt,
           midTurn: row.state === 'running',

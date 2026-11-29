@@ -3,10 +3,9 @@ import { formatShortTimeAgo } from '../time-format/short-time-ago'
 /** A `task-update --note` older than this reads as a past note, even mid-turn. */
 export const PROGRESS_NOTE_FRESH_MS = 15 * 60_000
 
-/** A worker's progress note as every surface prints it: plain only when written during the turn
- *  running now and recently; otherwise labeled with when it was written, so it never reads as live. */
-export function progressNoteText(params: {
-  note: string
+const DAY_MS = 24 * 60 * 60_000
+
+export type ProgressNoteAgeParams = {
   /** Epoch ms or an ISO timestamp; absent from older hosts. */
   updatedAt: number | string | null | undefined
   /** The worker's agent is mid-turn now. */
@@ -14,10 +13,14 @@ export function progressNoteText(params: {
   /** When the running turn started, when the surface knows it. */
   turnStartedAt?: number | null
   now: number
-}): string {
+}
+
+/** When a note must carry its age so it never reads as live: its epoch ms, `unknown` when an older
+ *  host sent no time, or null while its agent is mid-turn and wrote it in this turn, recently. */
+export function progressNoteAge(params: ProgressNoteAgeParams): number | 'unknown' | null {
   const at = typeof params.updatedAt === 'string' ? Date.parse(params.updatedAt) : params.updatedAt
   if (at === null || at === undefined || !Number.isFinite(at)) {
-    return params.midTurn ? params.note : `${params.note} (earlier note)`
+    return params.midTurn ? null : 'unknown'
   }
   const current =
     params.midTurn &&
@@ -25,17 +28,31 @@ export function progressNoteText(params: {
     (params.turnStartedAt === null ||
       params.turnStartedAt === undefined ||
       at >= params.turnStartedAt)
-  if (current) {
-    return params.note
-  }
-  const ago = formatShortTimeAgo(at, params.now)
-  return `${params.note} (note from ${noteClock(at, params.now)}, ${ago === 'now' ? 'just now' : `${ago} ago`})`
+  return current ? null : at
 }
 
-function noteClock(at: number, now: number): string {
+/** The note's clock time, with its date once it is a day old. */
+export function progressNoteClock(at: number, now: number, locale?: string): string {
   const date = new Date(at)
-  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-  return now - at < 24 * 60 * 60_000
+  const time = date.toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  })
+  return now - at < DAY_MS
     ? time
-    : `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`
+    : `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} ${time}`
+}
+
+/** The note as the CLI prints it, e.g. `running checks (note from 08:13, 11h ago)`. */
+export function progressNoteText(params: ProgressNoteAgeParams & { note: string }): string {
+  const at = progressNoteAge(params)
+  if (at === null) {
+    return params.note
+  }
+  if (at === 'unknown') {
+    return `${params.note} (earlier note)`
+  }
+  const ago = formatShortTimeAgo(at, params.now)
+  return `${params.note} (note from ${progressNoteClock(at, params.now)}, ${ago === 'now' ? 'just now' : `${ago} ago`})`
 }

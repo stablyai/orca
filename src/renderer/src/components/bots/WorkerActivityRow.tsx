@@ -8,7 +8,7 @@ import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
@@ -26,7 +26,7 @@ import {
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
-import { progressNoteText } from '../../../../shared/orchestration/progress-note-age'
+import { localizedProgressNote } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -116,10 +116,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   )
   const look = worker ? sessionWorkerLook(worker) : null
   const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
+  const intlLocale = useIntlLocale()
   const now = useNow(60_000, showsNote)
   const progressNote =
     worker?.progressNote && showsNote
-      ? progressNoteText({
+      ? localizedProgressNote(t, intlLocale, {
           note: worker.progressNote,
           updatedAt: worker.progressUpdatedAt,
           midTurn: sessionWorkerIsWorking(worker),

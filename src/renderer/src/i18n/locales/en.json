@@ -31614,5 +31614,11 @@
     "itemNeedsYou": "Needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do"
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlier": "{{note}} (earlier note)",
+      "aged": "{{note}} (note from {{clock}}, {{ago}})"
+    }
   }
 }
