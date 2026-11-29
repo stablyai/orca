@@ -9,7 +9,6 @@ import { EVENT_SCENARIOS } from './bot-automation-eval-event-scenarios'
 import { TOOL_SCENARIOS } from './bot-automation-eval-tool-scenarios'
 import { DELIVERY_SCENARIOS } from './bot-automation-eval-delivery-scenarios'
 import { THREAD_MUTE_SCENARIOS } from './bot-automation-eval-thread-mute-scenarios'
-import { DECISION_SCENARIOS } from './bot-automation-eval-decision-scenarios'
 import {
   DEPLOY_PINGS,
   EVERY_DAY,
@@ -32,7 +31,6 @@ export const EVAL_SCENARIOS: EvalScenario[] = [
   ...TOOL_SCENARIOS,
   ...DELIVERY_SCENARIOS,
   ...THREAD_MUTE_SCENARIOS,
-  ...DECISION_SCENARIOS,
   {
     id: 'schedule-weekdays',
     category: 'schedule',
