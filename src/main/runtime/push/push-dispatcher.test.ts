@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { PushDispatcher } from './push-dispatcher'
 import type { PushGatewayClient } from './push-gateway-client'
 
 describe('PushDispatcher', () => {
+  const NOW = Date.UTC(2026, 0, 1)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('pushes each phone token once, through its newest registration', () => {
-    const later = Date.now() + 60_000
+    const later = NOW + 60_000
     const registration = (
       registrationId: string,
       tokenDigest: string | undefined,
@@ -55,7 +64,7 @@ describe('PushDispatcher', () => {
       source: 'agent-task-complete',
       title: 'Done',
       body: 'Agent finished',
-      emittedAt: Date.now(),
+      emittedAt: NOW,
       desktopAway: false,
       ...notification
     })
