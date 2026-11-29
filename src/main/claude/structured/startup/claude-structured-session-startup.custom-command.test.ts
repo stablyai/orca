@@ -49,9 +49,11 @@ async function publishedStart(lateStderr?: string) {
   expect(real.pid).toBe(9_999_998)
   const rejected = Promise.withResolvers<never>()
   void rejected.promise.catch(() => {})
-  const connection = Object.create(real, {
-    initializationResult: { value: () => rejected.promise }
-  }) as ClaudeStreamJsonConnection
+  // The real connection, except that the SDK rejects its initialize.
+  const connection = new Proxy(real, {
+    get: (target, key, receiver) =>
+      key === 'initializationResult' ? () => rejected.promise : Reflect.get(target, key, receiver)
+  })
   const startup = createClaudeStartupOutcome()
   const facts = readClaudeStartupFacts({
     connection,
@@ -69,8 +71,8 @@ async function publishedStart(lateStderr?: string) {
   child.stderr.write("clang: error: unknown argument: '--output-format'\n")
   child.emit('exit', 1, null)
   rejected.reject(new Error('Query closed before response received'))
-  // The pipes drain well after initialize was rejected.
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  // The pipes drain only after the rejected initialize has reached the drained verdict's wait.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   if (lateStderr) {
     child.stderr.write(lateStderr)
   }

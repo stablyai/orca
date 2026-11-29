@@ -44,7 +44,7 @@ const stopped = [
       text: 'Orca restarted to update.',
       tone: 'warning',
       orcaStop: { cause: 'update' }
-    } as AgentJournalRenderItem['body'],
+    },
     'turn-1'
   ),
   row(agentJournalSubmissionKey('continue-1'), 3, {

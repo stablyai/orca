@@ -15,12 +15,13 @@ function apply(settings: AgentLaunchSettingsSource, mutation: AgentLaunchSetting
 
 describe("a host clearing a chat's failed custom Command", () => {
   it('clears it only while the saved Command is still the one that failed', () => {
-    const reset = MutationParams.parse({
+    const reset: AgentLaunchSettingsMutation = {
       type: 'command',
       agent: 'claude',
       value: '',
       expected: 'cc'
-    }) as AgentLaunchSettingsMutation
+    }
+    expect(MutationParams.safeParse(reset).success).toBe(true)
     expect(apply(SAVED, reset).agentCmdOverrides).toEqual({ codex: 'cx' })
     const newer: AgentLaunchSettingsSource = { agentCmdOverrides: { claude: 'cc --fixed' } }
     expect(apply(newer, reset).agentCmdOverrides).toEqual({ claude: 'cc --fixed' })
