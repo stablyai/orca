@@ -1,6 +1,6 @@
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { stubBots, type StubBotCalls } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -43,33 +43,26 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 const sentRpcs: { method: string; params: unknown }[] = []
 let runtimeBeforeCase: PropertyDescriptor | undefined
 
-function recordBotRpcs(): void {
+function recordBotRpcs(held?: StubBotCalls['held']): void {
   sentRpcs.length = 0
   runtimeBeforeCase = Object.getOwnPropertyDescriptor(window.api, 'runtime')
   stubBots([bot], undefined, {
     results: { 'bots.session.start': { sessionId: 'side-chat' } },
-    record: (call) => sentRpcs.push({ method: call.method, params: call.params })
+    record: (call) => sentRpcs.push({ method: call.method, params: call.params }),
+    held
   })
 }
 
 // A slow host: the side chat's start waits until `releaseStart`, so the pending state can be seen.
 let releaseStart = (): void => {}
 function holdChatStarts(): void {
-  recordBotRpcs()
-  // stubBots just put its own bridge here; this wraps its answers.
-  const runtime = window.api.runtime as unknown as {
-    call: (args: { method: string }) => Promise<unknown>
-  }
-  const answer = runtime.call
-  Reflect.set(window.api, 'runtime', {
-    ...runtime,
-    call: (args: { method: string }) =>
-      args.method === 'bots.session.start'
-        ? new Promise((resolve) => {
-            releaseStart = () => resolve(answer(args))
-          })
-        : answer(args)
-  })
+  recordBotRpcs((method) =>
+    method === 'bots.session.start'
+      ? new Promise<void>((resolve) => {
+          releaseStart = resolve
+        })
+      : null
+  )
 }
 
 // Put back the bridge's own property as it was, so cases never stack stubs on each other.

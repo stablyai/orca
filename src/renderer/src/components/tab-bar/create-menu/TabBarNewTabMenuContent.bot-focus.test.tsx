@@ -7,6 +7,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
+import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 
 const launch = vi.hoisted(() => ({ startSideChat: vi.fn(), newHomeChat: vi.fn() }))
 
@@ -55,32 +56,101 @@ vi.mock('../../../../../shared/bots/bot-agent-choices', () => ({
 import { useTabBarCreateMenuController } from './use-tab-bar-create-menu-controller'
 import { TabBarNewTabMenuContent } from './TabBarNewTabMenuContent'
 
-const bot = { id: 'release-helper', name: 'Release helper', agent: 'claude' } as Bot
+const bot: Bot = {
+  id: 'release-helper',
+  name: 'Release helper',
+  hostId: 'local',
+  folder: 'release-helper',
+  folderWorkspaceId: 'fw-release-helper',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: 'release-helper-chat',
+  createdAt: 0,
+  updatedAt: 0
+}
+const WORKSPACE_ID = 'folder:fw-release-helper'
+const noop = (): void => {}
+const windowsTerminalCapabilities: WindowsTerminalCapabilities = {
+  pwshAvailable: false,
+  gitBashAvailable: false,
+  wslAvailable: false,
+  wslDistros: [],
+  hostPlatform: 'darwin',
+  isLoading: false
+}
+const tabBarProps: TabBarProps = {
+  tabs: [],
+  activeTabId: null,
+  worktreeId: WORKSPACE_ID,
+  expandedPaneByTabId: {},
+  onActivate: noop,
+  onClose: noop,
+  onCloseOthers: noop,
+  onCloseToRight: noop,
+  onCloseToLeft: noop,
+  onNewTerminalTab: noop,
+  onNewBrowserTab: noop,
+  onSetCustomTitle: noop,
+  onSetTabColor: noop,
+  onTogglePaneExpand: noop
+}
+const runtime: TabBarRuntimeModel = {
+  generatedTabTitlesEnabled: false,
+  mobileEmulatorEnabled: false,
+  showMobileEmulatorIntroCallout: false,
+  unifiedTabs: [],
+  pinTab: noop,
+  unpinTab: noop,
+  defaultWindowsShell: 'powershell.exe',
+  agentDetectionTarget: undefined,
+  defaultWindowsPowerShellImplementation: 'auto',
+  windowsTerminalCapabilities,
+  showWindowsShellMenu: false,
+  projectRuntimeShellMenuMode: null,
+  resolvedGroupId: 'group-1',
+  statusByRelativePath: new Map(),
+  unifiedTabByVisibleId: new Map(),
+  workspaceHasSimulatorTab: false,
+  toggleTabViewMode: noop,
+  nativeChatTranscriptIsLocalReadable: true,
+  managedBrowserCreationEnabled: false,
+  mobileEmulatorCreationEnabled: false,
+  tabAgentTypesByTabId: {},
+  nativeChatTabWideFallbackUnsafeTabsById: {}
+}
+const itemProjection: TabBarItemProjection = {
+  orderedItems: [],
+  sortableIds: [],
+  dropIndicatorByVisibleId: new Map(),
+  hoveredInsertion: null,
+  activeVisibleTabId: null,
+  activeUnifiedTabId: null,
+  tabStripLayoutKey: ''
+}
 
 function BotHomePlusMenu(): React.JSX.Element {
   const createMenu = useTabBarCreateMenuController({
-    worktreeId: 'folder:fw-release-helper',
-    resolvedGroupId: 'group-1',
+    worktreeId: WORKSPACE_ID,
+    resolvedGroupId: runtime.resolvedGroupId,
     terminalOnly: false,
     mobileEmulatorEnabled: false,
     managedBrowserCreationEnabled: false,
     mobileEmulatorCreationEnabled: false,
     workspaceHasSimulatorTab: false,
     showWindowsShellMenu: false,
-    projectRuntimeShellMenuMode: 'hidden' as never,
-    defaultWindowsShell: 'powershell.exe',
-    defaultWindowsPowerShellImplementation: 'auto' as never,
+    projectRuntimeShellMenuMode: null,
+    defaultWindowsShell: runtime.defaultWindowsShell,
+    defaultWindowsPowerShellImplementation: 'auto',
     agentDetectionTarget: undefined,
-    windowsTerminalCapabilities: {
-      pwshAvailable: false,
-      gitBashAvailable: false,
-      wslAvailable: false,
-      wslDistros: [],
-      hostPlatform: 'darwin',
-      isLoading: false
-    },
-    onNewTerminalTab: () => {},
-    onNewBrowserTab: () => {}
+    windowsTerminalCapabilities,
+    onNewTerminalTab: noop,
+    onNewBrowserTab: noop
   })
   return (
     <DropdownMenu
@@ -92,12 +162,10 @@ function BotHomePlusMenu(): React.JSX.Element {
         <button aria-label="New tab">+</button>
       </DropdownMenuTrigger>
       <TabBarNewTabMenuContent
-        props={
-          { worktreeId: 'folder:fw-release-helper', onNewTerminalTab: () => {} } as TabBarProps
-        }
-        runtime={{ windowsTerminalCapabilities: {} } as TabBarRuntimeModel}
+        props={tabBarProps}
+        runtime={runtime}
         createMenu={createMenu}
-        itemProjection={{ activeUnifiedTabId: null } as TabBarItemProjection}
+        itemProjection={itemProjection}
         activeClientHostedBrowserRowId={null}
         bot={bot}
         botGroup={null}

@@ -17,6 +17,8 @@ function rosterResult(bots: Bot[], purposes?: Record<string, string>): Record<st
 export type StubBotCalls = {
   results?: Record<string, unknown>
   record?: (call: { method: string; params?: unknown }) => void
+  /** A slow host: a method's answer waits until the returned promise settles; null answers now. */
+  held?: (method: string) => Promise<void> | null
 }
 
 // The bot reads a mounted bot list makes, answered without a runtime: these bots, no groups, nothing new.
@@ -40,6 +42,7 @@ export function stubBots(
     ...(typeof runtime === 'object' ? runtime : {}),
     call: async ({ method, params }: { method: string; params?: unknown }) => {
       calls.record?.({ method, params })
+      await calls.held?.(method)
       return method in results
         ? { ok: true, result: results[method] }
         : { ok: false, error: { code: 'runtime_error', message: method } }
