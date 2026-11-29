@@ -126,11 +126,11 @@ export function createClaudeUsageLimitNotices(deps: {
         continue
       }
       const id = `claude-usage-limit:${account}:${key}`
-      // A kept snapshot past its reset is an old window, not this one.
+      // A kept snapshot past its reset is an old window, not this one, so it must not touch the hold either.
       if (
+        (window.resetsAt !== null && window.resetsAt <= now) ||
         quietDeadline(quietUntil, id, window) > now ||
-        window.usedPercent < percent ||
-        (window.resetsAt !== null && window.resetsAt <= now)
+        window.usedPercent < percent
       ) {
         continue
       }

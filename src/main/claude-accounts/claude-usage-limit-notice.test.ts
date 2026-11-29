@@ -101,6 +101,9 @@ describe('createClaudeUsageLimitNotices', () => {
     // An idle session's older report reads lower in the same window; it doesn't end the hold.
     onState(state({ session: window(89, null) }))
     onState(state({ session: window(95, null) }))
+    // Neither does a snapshot of an earlier window whose reset already passed.
+    onState(state({ session: window(99, NOW - 1) }))
+    onState(state({ session: window(95, null) }))
     expect(notify).toHaveBeenCalledTimes(1)
 
     // A reset time inside the 5-hour guess is that same window, so the hold now ends then.
