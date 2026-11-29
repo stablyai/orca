@@ -241,29 +241,44 @@ describe.runIf(workerSqliteSupported)('row-cache checkpoint worker', { timeout: 
     const path = tempPath()
     const worker = realWorker(path)
     const cache = openCache(path, worker.checkpoints)
-    cache.write([row('seed', 'seed')])
+    const rows = rowsOf(6000)
+    cache.write(rows)
+    // Dropping the last thousand rows leaves free pages the pre-fix worker would reclaim.
+    const kept = rows.slice(0, 5000)
+    cache.write(kept)
     await worker.settle()
+    const before = inspect(path)
 
     const reader = new SyncDatabase(path)
     cleanups.push(() => reader.close())
     reader.exec('BEGIN')
     reader.prepare('SELECT count(*) AS n FROM rows').get()
-    const rows = rowsOf(5000)
-    cache.write(rows)
+    // Same-size values rewrite every kept row in place: over a thousand WAL frames, no new pages.
+    const rewritten = kept.map(({ key }, i) => row(key, `${i}:${'y'.repeat(1000)}`))
+    const full = vi.fn(() => rewritten)
+    cache.patch(new Map(rewritten.map(({ key, json }) => [key, json])), full)
     await worker.settle()
-
     // The reader pins the tail: one checkpoint plus one forced catch-up that cannot progress.
-    expect(worker.replies.slice(-2).map(({ catchUp }) => catchUp)).toEqual([true, false])
-    expect(inspect(path).walPending).toBeGreaterThan(0)
+    const pinned = {
+      catchUps: worker.replies.slice(-2).map(({ catchUp }) => catchUp),
+      walPending: inspect(path).walPending
+    }
 
     reader.exec('ROLLBACK')
-    cache.patch(new Map([['k0', JSON.stringify('after reader')]]), () => rows)
+    cache.patch(new Map([['k0', JSON.stringify('after reader')]]), full)
     await worker.settle()
+
+    // A reclaim from the worker's connection would change data_version: a full main-thread rescan.
+    expect(full).not.toHaveBeenCalled()
+    expect(before.autoVacuum).toBe(2)
+    expect(before.free).toBeGreaterThanOrEqual(64)
+    expect(inspect(path)).toEqual({ ...before, walFrames: expect.any(Number), walPending: 0 })
+    expect(pinned.catchUps).toEqual([true, false])
+    expect(pinned.walPending).toBeGreaterThan(0)
     worker.expectAdmitted()
-    expect(inspect(path).walPending).toBe(0)
     expect(storedValues(path)).toEqual([
       'after reader',
-      ...rows.slice(1).map(({ json }) => JSON.parse(json))
+      ...rewritten.slice(1).map(({ json }) => JSON.parse(json))
     ])
   })
 })
