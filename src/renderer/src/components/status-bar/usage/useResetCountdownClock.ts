@@ -40,17 +40,16 @@ export function useResetCountdownClock(
   }, [key])
 
   useEffect(() => {
-    let delayMs = getResetCountdownNextTickDelay(scheduledNow, times)
-    for (const wakeAt of extraTimes) {
-      if (wakeAt <= scheduledNow) {
-        continue
-      }
-      const extraDelayMs = wakeAt - scheduledNow
-      delayMs = delayMs === null ? extraDelayMs : Math.min(delayMs, extraDelayMs)
+    const tickDelayMs = getResetCountdownNextTickDelay(scheduledNow, times)
+    const wakeTimes = extraTimes.filter((wakeAt) => wakeAt > scheduledNow)
+    if (tickDelayMs !== null) {
+      wakeTimes.push(scheduledNow + tickDelayMs)
     }
-    if (delayMs === null) {
+    if (wakeTimes.length === 0) {
       return
     }
+    // Why: a usage refresh re-arms this between ticks, so count from now, not the last tick.
+    const delayMs = Math.max(0, Math.min(...wakeTimes) - Date.now())
     const timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
     return () => window.clearTimeout(timeout)
   }, [scheduledNow, times, extraTimes])

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type { UsagePace } from '../../../../../shared/agent-usage/display/usage-pace'
+import { formatLocalizedDuration } from './usage-reset-caption'
 
 /** "On pace" / "19% in reserve" / "21% in deficit". */
 export function formatUsagePaceDelta(pace: UsagePace, t: Translate = translate): string {
@@ -19,7 +19,11 @@ export function formatUsagePaceDelta(pace: UsagePace, t: Translate = translate):
 }
 
 /** "Lasts until reset" / "Runs out in 2h 10m" — what this burn rate implies. */
-export function formatUsagePaceOutlook(pace: UsagePace, t: Translate = translate): string {
+export function formatUsagePaceOutlook(
+  pace: UsagePace,
+  intlLocale: string,
+  t: Translate = translate
+): string {
   if (pace.willLastToReset) {
     return t('auto.components.status.bar.usage.pace.lasts', 'Lasts until reset')
   }
@@ -27,11 +31,15 @@ export function formatUsagePaceOutlook(pace: UsagePace, t: Translate = translate
     return t('auto.components.status.bar.usage.pace.runsOutNow', 'Runs out now')
   }
   return t('auto.components.status.bar.usage.pace.runsOut', 'Runs out in {{value0}}', {
-    value0: formatResetDuration(pace.runsOutInMs)
+    value0: formatLocalizedDuration(pace.runsOutInMs, intlLocale)
   })
 }
 
 /** Both halves as one line: "19% in reserve · Lasts until reset". */
-export function formatUsagePaceLine(pace: UsagePace, t: Translate = translate): string {
-  return `${formatUsagePaceDelta(pace, t)} · ${formatUsagePaceOutlook(pace, t)}`
+export function formatUsagePaceLine(
+  pace: UsagePace,
+  intlLocale: string,
+  t: Translate = translate
+): string {
+  return `${formatUsagePaceDelta(pace, t)} · ${formatUsagePaceOutlook(pace, intlLocale, t)}`
 }

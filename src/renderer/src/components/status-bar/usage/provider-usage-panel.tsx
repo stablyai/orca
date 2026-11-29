@@ -223,7 +223,7 @@ function ProviderRateLimitWindowSection({
       </div>
       {pace ? (
         <div data-usage-pace={pace.stage} className={mutedClass}>
-          {formatUsagePaceLine(pace, t)}
+          {formatUsagePaceLine(pace, intlLocale, t)}
         </div>
       ) : null}
     </div>

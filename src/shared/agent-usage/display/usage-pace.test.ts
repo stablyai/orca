@@ -114,6 +114,28 @@ describe('getUsagePace', () => {
     expect(pace?.runsOutInMs).toBe(0)
   })
 
+  it('projects run-out from unrounded usage, so a window printed as 100% still has time left', () => {
+    // 6 of 7 days at 99.6% → the last 0.4% lasts 0.4/99.6 of six days, about 35 minutes.
+    const pace = getUsagePace(weekly(99.6, 6 / 7), NOW)
+    expect(pace?.usedPercent).toBe(100)
+    expect(pace?.runsOutInMs).toBeCloseTo((0.4 / 99.6) * 6 * 24 * 60 * 60_000, 0)
+  })
+
+  it('measures a flat-30-day monthly window by the calendar month ending at its reset', () => {
+    // Halfway through February 2027 (28 days): 50% used is on pace, not 3% in reserve.
+    const pace = getUsagePace(
+      {
+        usedPercent: 50,
+        windowMinutes: 43_200,
+        resetsAt: Date.UTC(2027, 2, 1),
+        resetDescription: null
+      },
+      Date.UTC(2027, 1, 15)
+    )
+    expect(pace?.expectedUsedPercent).toBe(50)
+    expect(pace?.stage).toBe('on-pace')
+  })
+
   it('lasts to reset on an untouched window', () => {
     const pace = getUsagePace(weekly(0, 0.5), NOW)
     expect(pace?.willLastToReset).toBe(true)
