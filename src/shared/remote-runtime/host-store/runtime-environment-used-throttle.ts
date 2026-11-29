@@ -128,38 +128,63 @@ function isSnapshotCovering(snapshot: ThrottleSnapshot | null, incoming: Normali
   return runtimeIdCovered && pairedDeviceCovered
 }
 
-function foldUpdates(
+function staysCoveredAcrossPending(
   base: ThrottleSnapshot | null,
-  dispatches: readonly PendingDispatch[]
-): ThrottleSnapshot | null {
+  dispatches: readonly PendingDispatch[],
+  incoming: NormalizedArgs
+): boolean {
   let current = base
+  if (!isSnapshotCovering(current, incoming)) {
+    return false
+  }
   for (const dispatch of dispatches) {
     current = applyUpdate(current, dispatch.args)
+    if (!isSnapshotCovering(current, incoming)) {
+      return false
+    }
   }
-  return current
+  return true
+}
+
+function intersectSnapshots(
+  a: ThrottleSnapshot | null,
+  b: ThrottleSnapshot | null
+): ThrottleSnapshot | null {
+  if (a === null || b === null) {
+    return null
+  }
+  const samePair =
+    a.pairedDeviceId === b.pairedDeviceId && a.pairingDeviceToken === b.pairingDeviceToken
+  return {
+    lastMarkedAt: Math.min(a.lastMarkedAt, b.lastMarkedAt),
+    runtimeId: a.runtimeId === b.runtimeId ? a.runtimeId : null,
+    tokenizedRuntimeId:
+      a.tokenizedRuntimeId === b.tokenizedRuntimeId && a.pairingDeviceToken === b.pairingDeviceToken
+        ? a.tokenizedRuntimeId
+        : null,
+    pairedDeviceId: samePair ? a.pairedDeviceId : undefined,
+    pairingDeviceToken:
+      a.pairingDeviceToken === b.pairingDeviceToken ? a.pairingDeviceToken : undefined
+  }
 }
 
 function findCoalescedResult(
   entry: ThrottleEntry,
   incoming: NormalizedArgs
 ): Promise<EnvironmentStoreSuccess> | null {
-  if (
-    isSnapshotCovering(entry.confirmed, incoming) &&
-    isSnapshotCovering(foldUpdates(entry.confirmed, entry.pending), incoming)
-  ) {
+  if (staysCoveredAcrossPending(entry.confirmed, entry.pending, incoming)) {
     return Promise.resolve(MARK_USED_SUCCESS)
   }
-  // Only an individual in-flight command (plus confirmed state) may cover an overlapping call;
-  // never merge unconfirmed fields from separate pending commands.
-  for (let i = entry.pending.length - 1; i >= 0; i -= 1) {
+  // Only a single in-flight command (plus confirmed fields untouched by earlier pending ones)
+  // may cover an overlapping call; never merge unconfirmed fields across pending commands.
+  let safeBase = entry.confirmed
+  for (let i = 0; i < entry.pending.length; i += 1) {
     const candidate = entry.pending[i]!
-    const withCandidate = applyUpdate(entry.confirmed, candidate.args)
-    if (
-      isSnapshotCovering(withCandidate, incoming) &&
-      isSnapshotCovering(foldUpdates(withCandidate, entry.pending.slice(i + 1)), incoming)
-    ) {
+    const withCandidate = applyUpdate(safeBase, candidate.args)
+    if (staysCoveredAcrossPending(withCandidate, entry.pending.slice(i + 1), incoming)) {
       return candidate.promise.then(() => MARK_USED_SUCCESS)
     }
+    safeBase = intersectSnapshots(safeBase, withCandidate)
   }
   return null
 }
