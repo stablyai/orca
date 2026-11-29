@@ -96,8 +96,9 @@ export async function runGenerationRequest(input: {
           })
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
+    canOmitEffort: Boolean(params.thinkingLevel),
     run: (attempt): Promise<InternalTextGenerationResult> => {
-      if (attempt.strictMcp && !attempt.legacyToolPolicy) {
+      if (attempt.strictMcp && !attempt.legacyToolPolicy && !attempt.omitEffort) {
         return execute(plan)
       }
       // Old CLIs can't deny MCP tools by pattern, so a tool-free task stops rather than load them.
@@ -107,7 +108,11 @@ export async function runGenerationRequest(input: {
           error: 'This Claude CLI can’t run without tools under its MCP policy. Update Claude Code.'
         })
       }
-      const retry = planCommitMessageGeneration(params, prompt, attempt)
+      const retry = planCommitMessageGeneration(
+        attempt.omitEffort ? { ...params, thinkingLevel: undefined } : params,
+        prompt,
+        attempt
+      )
       return retry.ok
         ? execute(localPlan(retry))
         : Promise.resolve({

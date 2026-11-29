@@ -14,8 +14,7 @@ const NOW = Date.UTC(2026, 10, 22, 12)
 /** The store as the host reaches it: every call async; `down` fails its writes, as a busy file would. */
 function remote(store: BotItemsStore, down: { writes: boolean }): BotItemUsageLimitStore {
   return {
-    linkedDispatchRefs: async () => store.linkedDispatchRefs(),
-    linksTo: async (kind, refs) => store.linksTo(kind, refs),
+    workingDispatchItemUids: async () => store.workingDispatchItemUids(),
     viewRows: async (uids) => store.viewRows(uids),
     usageLimitWait: async (uid, text) => {
       if (down.writes) {
