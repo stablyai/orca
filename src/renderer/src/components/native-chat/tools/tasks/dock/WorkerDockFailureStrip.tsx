@@ -80,16 +80,19 @@ export function WorkerDockFailureStrip({
   // The attempt this line continues when it leaves; none once it is dismissed, since that ends it.
   // A line can stay mounted while a same-text failure of another attempt replaces its own.
   const attempt = useRef(failure.attempt)
+  // Claimed on mount and again whenever the line takes another attempt's failure, so an attempt
+  // whose next line reuses this one still gets its focus back.
   useLayoutEffect(() => {
     attempt.current = failure.attempt
-  }, [failure.attempt])
+    const line = root.current
+    if (line && focusHandoff?.claim(failure.attempt)) {
+      line.querySelector<HTMLElement>('button')?.focus()
+    }
+  }, [focusHandoff, failure.attempt])
   // Layout timing: the unmount cleanup runs while the line is still in the document, so it can
   // see that focus is inside and park it before the page would get it.
   useLayoutEffect(() => {
     const line = root.current
-    if (line && focusHandoff?.claim(attempt.current)) {
-      line.querySelector<HTMLElement>('button')?.focus()
-    }
     return () => {
       if (focusHandoff && line?.contains(document.activeElement)) {
         focusHandoff.park(

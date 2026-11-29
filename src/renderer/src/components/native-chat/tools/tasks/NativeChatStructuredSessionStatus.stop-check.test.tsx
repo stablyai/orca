@@ -586,6 +586,15 @@ it("keeps another dispatch's failure from taking focus parked for a pending Retr
   expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
 })
 
+it('hands focus back to a pending Retry whose failure reuses the line another dispatch showed', async () => {
+  const { toggle, fail } = await twoAttemptsHeldOpen()
+  // The same text and Retry state keep the line mounted, now holding the parked attempt's failure.
+  await fail(builder.dispatchId, 'Connection dropped')
+  expect(toggle).toHaveFocus()
+  await fail(worker.dispatchId, 'Connection dropped')
+  expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+})
+
 it("leaves focus on the toggle after a Dismiss, even when another dispatch's Retry fails later", async () => {
   const { toggle, fail } = await twoAttemptsHeldOpen()
   await fail(builder.dispatchId, 'Host busy')
@@ -603,12 +612,15 @@ it('leaves no window release listener when the row unmounts during a held pointe
   // Call-through spies: the window keeps its own listener store, so only the calls are counted.
   const add = vi.spyOn(window, 'addEventListener')
   const remove = vi.spyOn(window, 'removeEventListener')
+  // Counted per event type, so one type leaking is caught even if the other was removed.
   const releaseListeners = (calls: readonly (readonly unknown[])[]) =>
-    calls.filter(([type]) => type === 'pointerup' || type === 'pointercancel').map(([, fn]) => fn)
+    calls.filter(([type]) => type === 'pointerup' || type === 'pointercancel')
   const live = {
     get size() {
       const removed = releaseListeners(remove.mock.calls)
-      return releaseListeners(add.mock.calls).filter((fn) => !removed.includes(fn)).length
+      return releaseListeners(add.mock.calls).filter(
+        ([type, fn]) => !removed.some(([gone, goneFn]) => gone === type && goneFn === fn)
+      ).length
     }
   }
   try {
