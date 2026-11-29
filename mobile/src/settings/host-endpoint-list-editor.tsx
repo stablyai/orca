@@ -6,6 +6,7 @@ import { TextField } from '../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import {
   HOST_ENDPOINT_KIND_PRIORITY,
+  HOST_ENDPOINT_LIMIT,
   classifyHostEndpointKind,
   hostEndpoints,
   type HostEndpoint,
@@ -85,6 +86,7 @@ export function HostEndpointListEditor({
     }))
   )
   const [newEndpoint, setNewEndpoint] = useState('')
+  const atEndpointLimit = drafts.length >= HOST_ENDPOINT_LIMIT
   const [addError, setAddError] = useState<string | undefined>()
   const endpointIdRef = useRef(savedEndpoints.length)
 
@@ -163,6 +165,9 @@ export function HostEndpointListEditor({
   }
 
   function handleAddEndpoint(): void {
+    if (atEndpointLimit) {
+      return
+    }
     const primary = drafts[0]
     if (!primary) {
       return
@@ -183,8 +188,10 @@ export function HostEndpointListEditor({
       return
     }
     const kind = classifyHostEndpointKind(resolved.endpoint)
+    const id = endpointIdRef.current
+    endpointIdRef.current += 1
     const draft: EndpointDraft = {
-      id: endpointIdRef.current++,
+      id,
       stored: resolved.endpoint,
       text: displayHostEndpoint(resolved.endpoint),
       kind
@@ -208,10 +215,14 @@ export function HostEndpointListEditor({
       footer={
         <SettingsNote error={shownError !== undefined}>
           {shownError ??
-            t(
-              'host.edit.endpointsHint',
-              'Tried in this order. Move an address up to try it first.'
-            )}
+            (atEndpointLimit
+              ? t('host.edit.endpointLimit', 'You can save up to {{limit}} addresses.', {
+                  limit: HOST_ENDPOINT_LIMIT
+                })
+              : t(
+                  'host.edit.endpointsHint',
+                  'Tried in this order. Move an address up to try it first.'
+                ))}
         </SettingsNote>
       }
     >
@@ -286,7 +297,7 @@ export function HostEndpointListEditor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('host.edit.addEndpointAction', 'Add')}
-            disabled={newEndpoint.trim().length === 0}
+            disabled={atEndpointLimit || newEndpoint.trim().length === 0}
             hitSlop={8}
             onPress={handleAddEndpoint}
             style={({ pressed }) => [styles.endpointAction, pressed && pressedStyle]}
@@ -294,7 +305,8 @@ export function HostEndpointListEditor({
             <Text
               style={[
                 styles.addEndpointText,
-                newEndpoint.trim().length === 0 && styles.addEndpointTextDisabled
+                (atEndpointLimit || newEndpoint.trim().length === 0) &&
+                  styles.addEndpointTextDisabled
               ]}
             >
               {t('host.edit.addEndpointAction', 'Add')}

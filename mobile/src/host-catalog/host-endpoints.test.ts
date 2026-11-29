@@ -4,10 +4,10 @@ import {
   appendHostEndpoint,
   classifyHostEndpointKind,
   hostEndpoints,
-  mergePairedHostEndpoint,
+  mergePairedHostProfile,
   normalizeHostEndpoints,
   replacePrimaryHostEndpoint,
-  withPrimaryHostEndpoint
+  HOST_ENDPOINT_LIMIT
 } from './host-endpoints'
 
 const LAN = 'ws://192.168.1.5:6768'
@@ -69,14 +69,29 @@ describe('host endpoints', () => {
       endpoint: TAILNET
     })
 
-    const merged = withPrimaryHostEndpoint(
-      incoming,
-      mergePairedHostEndpoint(existing, incoming.endpoint)
-    )
+    const merged = mergePairedHostProfile(incoming, existing)
 
     expect(merged.id).toBe(existing.id)
     expect(merged.endpoint).toBe(LAN)
     expect(merged.endpoints?.map((endpoint) => endpoint.address)).toEqual([LAN, TAILNET])
+  })
+
+  it('keeps the existing origin and the proven address when the list is full', () => {
+    const endpoints = Array.from({ length: HOST_ENDPOINT_LIMIT }, (_, index) => ({
+      address: `ws://192.168.1.${10 + index}:6768`,
+      kind: 'lan' as const
+    }))
+    const existing = StoredHostProfileSchema.parse(
+      storedHost({ directEndpointOrigin: 'manual', endpoints })
+    )
+    const incoming = StoredHostProfileSchema.parse(storedHost({ endpoint: TAILNET }))
+
+    const merged = mergePairedHostProfile(incoming, existing)
+
+    expect(merged.directEndpointOrigin).toBe('manual')
+    expect(merged.endpoint).toBe(LAN)
+    expect(merged.endpoints).toHaveLength(HOST_ENDPOINT_LIMIT)
+    expect(merged.endpoints?.some((endpoint) => endpoint.address === TAILNET)).toBe(true)
   })
 
   it('promotes a saved address without losing the others', () => {

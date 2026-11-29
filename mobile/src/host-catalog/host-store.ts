@@ -5,7 +5,7 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
 import {
-  mergePairedHostEndpoint,
+  mergePairedHostProfile,
   replacePrimaryHostEndpoint,
   withPrimaryHostEndpoint,
   type HostEndpoint
@@ -191,11 +191,8 @@ export async function savePairedHost(host: HostProfile): Promise<void> {
       if (index !== -1) {
         updatedExistingHost = true
         const existing = hosts[index]!
-        // Pairing just proved this address reachable: keep the saved routes and make this one primary.
-        const repaired = withPrimaryHostEndpoint(
-          stored,
-          mergePairedHostEndpoint(existing, stored.endpoint)
-        )
+        // Pairing just proved this address reachable: keep the saved primary and add the new route.
+        const repaired = mergePairedHostProfile(stored, existing)
         // Deduplicate same-key rows only during authoritative save while preserving host identity.
         next = hosts
           .filter(({ id }) => !duplicateHostIds.has(id))

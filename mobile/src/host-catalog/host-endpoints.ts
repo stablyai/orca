@@ -114,7 +114,28 @@ export function withPrimaryHostEndpoint<T extends EndpointFields>(
 
 /** A newly paired address joins the saved routes; the current primary keeps its place. */
 export function mergePairedHostEndpoint(host: EndpointFields, endpoint: string): HostEndpoint[] {
-  return appendHostEndpoint(host, endpoint)
+  const current = hostEndpoints(host)
+  if (current.some((candidate) => candidate.address === endpoint)) {
+    return current
+  }
+  // Pairing proved this address reachable now, so make room for it instead of losing it to the cap.
+  const kept =
+    current.length >= HOST_ENDPOINT_LIMIT ? current.slice(0, HOST_ENDPOINT_LIMIT - 1) : current
+  return appendHostEndpoint({ endpoint: kept[0]!.address, endpoints: kept }, endpoint)
+}
+
+/**
+ * Keep the existing host's primary and its address ownership when pairing adds a route.
+ * The incoming profile is the freshly proven one; only the route list and origin come from the old row.
+ */
+export function mergePairedHostProfile<
+  T extends EndpointFields & { directEndpointOrigin?: 'host' | 'manual' }
+>(incoming: T, existing: T): T {
+  const origin = existing.directEndpointOrigin
+  return withPrimaryHostEndpoint(
+    { ...incoming, ...(origin !== undefined ? { directEndpointOrigin: origin } : {}) },
+    mergePairedHostEndpoint(existing, incoming.endpoint)
+  )
 }
 
 /** Insert by route kind after the active address, keeping the existing primary. */

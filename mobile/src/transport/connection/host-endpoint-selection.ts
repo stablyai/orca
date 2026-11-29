@@ -10,6 +10,19 @@ export function hostEndpointProbeTimeoutMs(endpoint: HostEndpoint): number {
 }
 
 /**
+ * Share the remaining selection budget across the routes still to try, so a slow early address
+ * cannot consume the whole budget and leave a working later address untried.
+ */
+export function shareHostEndpointProbeBudget(
+  endpoint: HostEndpoint,
+  remainingMs: number,
+  remainingCandidates: number
+): number {
+  const share = Math.floor(remainingMs / Math.max(remainingCandidates, 1))
+  return Math.max(1, Math.min(hostEndpointProbeTimeoutMs(endpoint), share))
+}
+
+/**
  * Addresses to try while the active one is not connected: the last good route on this network first,
  * then the saved order. The active address is excluded because its physical session is already dialing.
  */
@@ -43,13 +56,13 @@ export async function openFirstReachableHostEndpoint(args: {
 }): Promise<ReachableHostEndpoint | null> {
   const now = args.now ?? Date.now
   const deadline = now() + args.budgetMs
-  for (const endpoint of args.candidates) {
+  for (const [index, endpoint] of args.candidates.entries()) {
     if (args.signal.aborted || now() >= deadline) {
       return null
     }
     const client = await openAuthenticatedDirectEndpoint(
       () => args.openDirect(endpoint.address),
-      Math.min(hostEndpointProbeTimeoutMs(endpoint), deadline - now()),
+      shareHostEndpointProbeBudget(endpoint, deadline - now(), args.candidates.length - index),
       args.signal
     )
     if (!client) {

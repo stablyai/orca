@@ -4,7 +4,8 @@ import type { HostEndpoint } from '../../host-catalog/host-endpoints'
 import {
   hostEndpointCandidates,
   hostEndpointProbeTimeoutMs,
-  openFirstReachableHostEndpoint
+  openFirstReachableHostEndpoint,
+  shareHostEndpointProbeBudget
 } from './host-endpoint-selection'
 
 const LAN: HostEndpoint = { address: 'ws://192.168.1.5:6768', kind: 'lan' }
@@ -29,6 +30,12 @@ describe('host endpoint selection', () => {
   it('gives LAN routes a shorter probe than off-LAN routes', () => {
     expect(hostEndpointProbeTimeoutMs(LAN)).toBe(3_000)
     expect(hostEndpointProbeTimeoutMs(TAILNET)).toBe(6_000)
+  })
+
+  it('shares the budget so every saved route gets a turn', () => {
+    expect(shareHostEndpointProbeBudget(LAN, 12_000, 3)).toBe(3_000)
+    expect(shareHostEndpointProbeBudget(TAILNET, 12_000, 3)).toBe(4_000)
+    expect(shareHostEndpointProbeBudget(TAILNET, 1, 3)).toBe(1)
   })
 
   it('falls back past dead routes to the first authenticated endpoint', async () => {
