@@ -1,4 +1,5 @@
 import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
+import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-pending-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import { useCallback, useRef } from 'react'
@@ -139,6 +140,7 @@ export function useRemoteBrowserPageNavigation({
     if (!target || stagedPage) {
       return
     }
+    clearRemoteBrowserPendingInitialOpen(browserTab.id)
     abandonRemoteNavigation()
     // Only a page the host already has can be stopped; resolving one here could create it.
     const pageId = lifecycle.tokens.remotePage
@@ -170,6 +172,7 @@ export function useRemoteBrowserPageNavigation({
     }
   }, [
     abandonRemoteNavigation,
+    browserTab.id,
     closeMissingRemotePage,
     createRemoteOperationToken,
     isCurrentRemoteOperationToken,

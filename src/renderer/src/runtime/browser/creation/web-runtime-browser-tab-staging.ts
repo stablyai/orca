@@ -5,6 +5,11 @@ import {
   forgetDesktopCreatedServerTab,
   noteDesktopCreatedServerTab
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  clearRemoteBrowserPendingInitialOpen,
+  isRemoteBrowserInitialOpenUrl,
+  markRemoteBrowserPendingInitialOpen
+} from '@/components/browser-pane/stream-remote/remote-browser-pending-initial-open'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -53,6 +58,10 @@ export function stageWebRuntimeBrowserTab(args: {
       staged: true,
       ...(args.clientHosted ? { stagedClientHosted: true } : {})
     })
+    // Marked whatever the predicted placement: only the streamed viewport reads it, and a live restage can still pick the server.
+    if (isRemoteBrowserInitialOpenUrl(args.url)) {
+      markRemoteBrowserPendingInitialOpen(pageId)
+    }
     const tabId = useAppStore
       .getState()
       .unifiedTabsByWorktree[args.worktreeId]?.find(
@@ -226,6 +235,7 @@ export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowse
   if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged !== true) {
     return
   }
+  clearRemoteBrowserPendingInitialOpen(staged.pageId)
   // Drop handle first to prevent cleanup dispatching a duplicate browser.tabClose.
   state.removeRemoteBrowserPageHandle(staged.pageId)
   useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup' })

@@ -8,6 +8,7 @@ import type {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
+import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-pending-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 
 type RemoteBrowserNavigationCommandOptions = Pick<
@@ -55,6 +56,7 @@ export async function runRemoteBrowserNavigationCommand(
   if (stagedPage) {
     // No staged host page exists yet: park goto until adoption; history/reload cannot replay against an uncreated page.
     if (method === 'browser.goto' && url) {
+      clearRemoteBrowserPendingInitialOpen(browserTab.id)
       deferBrowserPageNavigation(browserTab.id, url)
       onUpdatePageState(browserTab.id, { loading: true, loadError: null })
     }
@@ -63,6 +65,10 @@ export async function runRemoteBrowserNavigationCommand(
   const operationToken = createRemoteOperationToken()
   if (!operationToken || !isCurrentRemoteOperationToken(operationToken)) {
     return
+  }
+  // A reload re-requests the opening page; any other command replaces it.
+  if (method !== 'browser.reload') {
+    clearRemoteBrowserPendingInitialOpen(browserTab.id)
   }
   const sequence = ++navigationSequence.current
   lifecycle.session.invalidateTabInfoReads()
