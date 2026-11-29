@@ -50,6 +50,7 @@ const BAR_BUTTON_HEIGHT = 48
 function navTitle(item: ActionableTaskItem): string {
   switch (item.provider) {
     case 'github':
+    case 'gitea':
       return `#${item.source.number}`
     case 'gitlab':
       return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`

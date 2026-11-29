@@ -74,7 +74,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     tasksSupported
   } = model
   useEffect(() => {
-    if (!tasksSupported || !actionItem || !client) {
+    // Gitea has no phone detail read yet; its rows open the workspace form instead.
+    if (!tasksSupported || !actionItem || !client || actionItem.provider === 'gitea') {
       setDetailPayload(null)
       setDetailLoading(false)
       setDetailError('')

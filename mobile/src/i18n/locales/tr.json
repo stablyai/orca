@@ -5224,7 +5224,12 @@
       "team": "Takım",
       "updated": "Güncellenme",
       "updatedSortDescription": "En yeni etkinlik önce",
-      "pullRequestsKind": "Pull request'ler"
+      "pullRequestsKind": "Pull request'ler",
+      "giteaOpenDescription": "Açık sorunlar ve pull request'ler",
+      "giteaAssignedDescription": "Size atanan açık sorunlar ve pull request'ler",
+      "giteaCreatedDescription": "Oluşturduğunuz açık sorunlar ve pull request'ler",
+      "giteaClosedDescription": "Kapatılan sorunlar ve pull request'ler",
+      "giteaDescription": "Sorunlar ve pull request'ler"
     },
     "pickerProjection": {
       "allRepos": "Tüm repolar",
@@ -5390,7 +5395,8 @@
       "noGitLabTasks": "GitLab görevi yok",
       "noJiraTasks": "Jira görevi yok",
       "noLinearTasks": "Linear görevi yok",
-      "reportedSubtitle": "Bildirdiğiniz çözülmemiş sorunlar"
+      "reportedSubtitle": "Bildirdiğiniz çözülmemiş sorunlar",
+      "noGiteaTasks": "Gitea görevi yok"
     },
     "tasksCreateDrawers": {
       "connect": "Bağlan",
@@ -5558,6 +5564,9 @@
     "trackerAccount": {
       "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
       "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea görevleri yüklenemedi"
     }
   },
   "terminal": {

@@ -422,6 +422,13 @@
   {
     "filePath": "mobile/src/tasks/task-list/mobile-tasks-options.tsx",
     "kind": "object-property:label",
+    "text": "Gitea",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/tasks/task-list/mobile-tasks-options.tsx",
+    "kind": "object-property:label",
     "text": "Jira",
     "dynamic": false,
     "count": 1

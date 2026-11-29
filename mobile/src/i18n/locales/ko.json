@@ -5297,7 +5297,12 @@
       "status": "상태",
       "team": "팀",
       "updated": "업데이트됨",
-      "updatedSortDescription": "최근 활동순"
+      "updatedSortDescription": "최근 활동순",
+      "giteaOpenDescription": "열린 이슈 및 PR",
+      "giteaAssignedDescription": "나에게 할당된 열린 이슈 및 PR",
+      "giteaCreatedDescription": "직접 생성한 열린 이슈 및 PR",
+      "giteaClosedDescription": "닫힌 이슈 및 PR",
+      "giteaDescription": "이슈 및 PR"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -5463,7 +5468,8 @@
       "noGitLabTasks": "GitLab 작업 없음",
       "noJiraTasks": "Jira 작업 없음",
       "noLinearTasks": "Linear 작업 없음",
-      "reportedSubtitle": "내가 보고한 미해결 이슈"
+      "reportedSubtitle": "내가 보고한 미해결 이슈",
+      "noGiteaTasks": "Gitea 작업 없음"
     },
     "tasksCreateDrawers": {
       "connect": "연결",
@@ -5567,6 +5573,9 @@
     "trackerAccount": {
       "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea 작업을 불러오지 못했습니다."
     }
   },
   "terminal": {
