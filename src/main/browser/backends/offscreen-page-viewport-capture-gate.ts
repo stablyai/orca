@@ -13,7 +13,6 @@ const CAPTURE_SETTLE_LIMIT_MS = 1_000
 const NEW_SIZE_FRAME_LIMIT_MS = 500
 // Covers both waits plus a slow viewport reply.
 const VIEWPORT_CHANGE_HOLD_LIMIT_MS = 5_000
-const FRAME_WAIT_WORLD_ID = 1_207
 // The second frame starts only after the first, at the new size, was submitted.
 const TWO_FRAMES_SCRIPT =
   'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
@@ -68,9 +67,14 @@ export async function changeOffscreenPageViewport<T>(
       gate.captures.delete(capture)
     }
     const result = await change()
-    if (!page.isDestroyed()) {
+    if (!page.isDestroyed() && page.debugger.isAttached()) {
+      // CDP, not executeJavaScript: Electron holds that until the page stops loading.
       await settleWithin(
-        page.executeJavaScriptInIsolatedWorld(FRAME_WAIT_WORLD_ID, [{ code: TWO_FRAMES_SCRIPT }]),
+        page.debugger.sendCommand('Runtime.evaluate', {
+          expression: TWO_FRAMES_SCRIPT,
+          awaitPromise: true,
+          returnByValue: true
+        }),
         NEW_SIZE_FRAME_LIMIT_MS
       )
     }
