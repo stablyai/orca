@@ -85,7 +85,8 @@ export function applyLayoutCommand(
     clientLayoutCommand(model, command, context.visibility),
     context
   )
-  if (!result.ok) {
+  // An unchanged model stays the same object, so callers can tell a no-op from a write.
+  if (!result.ok || result.model === model) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)
