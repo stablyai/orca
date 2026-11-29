@@ -120,11 +120,13 @@ describe('mobile Cancel while the host has not answered its marker', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('refuses while awaiting when the state read was reduced for another chat key', async () => {
-    const request = vi.fn()
-    const current = keyedStructuredState(state('awaiting'), 'key-other-host')
-    const sent = await requestMobileStructuredAgentSessionCancel({
-      client: { sendRequest: request } as unknown as RpcClient,
+  // One client connection for each case below; a state is recorded against the chat key and client it was reduced for.
+  function keyed(key: string, client: unknown) {
+    return keyedStructuredState(state('awaiting'), key, client)
+  }
+  function cancelOn(client: RpcClient, current: StructuredAgentSessionState) {
+    return requestMobileStructuredAgentSessionCancel({
+      client,
       sessionId: 'session-a',
       sessionKey: 'key-this-host',
       enabled: true,
@@ -136,26 +138,27 @@ describe('mobile Cancel while the host has not answered its marker', () => {
       inFlight: new Map(),
       onSendError: () => {}
     })
-    expect(sent).toBe(false)
+  }
+
+  it('refuses while awaiting when the state read was reduced for another chat key', async () => {
+    const request = vi.fn()
+    const client = { sendRequest: request } as unknown as RpcClient
+    expect(await cancelOn(client, keyed('key-other-host', client))).toBe(false)
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('control: the same state keyed for the pressed chat sends the prompt cancel', async () => {
+  it('refuses while awaiting when the same chat key was reduced over another client connection', async () => {
+    const request = vi.fn()
+    const pressed = { sendRequest: request } as unknown as RpcClient
+    const earlier = { sendRequest: vi.fn() } as unknown as RpcClient
+    expect(await cancelOn(pressed, keyed('key-this-host', earlier))).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('control: a state reduced for the pressed chat over the pressed client sends the prompt cancel', async () => {
     const request = unsent()
-    const current = keyedStructuredState(state('awaiting'), 'key-this-host')
-    await requestMobileStructuredAgentSessionCancel({
-      client: { sendRequest: request } as unknown as RpcClient,
-      sessionId: 'session-a',
-      sessionKey: 'key-this-host',
-      enabled: true,
-      stateRef: { current },
-      promptCancelSupported: true,
-      prompt: { itemId: 'a1', expectedRevision: 1 },
-      hostAnswersRepeatedStops: true,
-      hostStopsConversation: false,
-      inFlight: new Map(),
-      onSendError: () => {}
-    })
+    const client = { sendRequest: request } as unknown as RpcClient
+    await cancelOn(client, keyed('key-this-host', client))
     expect(request).toHaveBeenCalled()
   })
 })

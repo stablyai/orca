@@ -73,26 +73,12 @@ const hydrated = run(EMPTY_STRUCTURED_AGENT_SESSION, {
 })
 const held = run(hydrated, opening(frame(2, { marker: v1 })))
 
+// Every frame here carries a qualified marker (this session, the frame's own epoch, a supported
+// contract) or none, as the live read lets through; unqualified ones are checked apart below.
 describe('opening frames and markers, in the orders a host can send them', () => {
   it('the baseline: a whole listed card on the same journal is kept through the marker', () => {
     expect(retained(held)).toBe(true)
     expect(shownPromptIds(held)).toEqual(['a1'])
-  })
-
-  it('an opening batch whose marker is in an unsupported contract opens as markerless', () => {
-    const foreign = { ...v1, contract: 'agent-session.current-requests.v0' } as never
-    const next = run(hydrated, opening(frame(2, { marker: foreign })))
-    expect(next.requestMarker).toBeUndefined()
-    expect(next.requestAuthority).toBeUndefined()
-    expect(next.currentRequests).toBeUndefined()
-    // Markerless is today's older-host path: history decides, as before any marker.
-    expect(shownPromptIds(next)).toEqual(['a1'])
-  })
-
-  it('a marker whose epoch differs from the frame and journal keeps no history', () => {
-    const next = run(hydrated, opening(frame(2, { marker: marker(S, 'v1', { epoch: 'epoch-z' }) })))
-    expect(next.currentRequests).toEqual([])
-    expect(shownPromptIds(next)).toEqual([])
   })
 
   it('a duplicate or older revision of the same publisher changes nothing', () => {
@@ -141,6 +127,26 @@ describe('opening frames and markers, in the orders a host can send them', () =>
     const next = run(markerless, live(frame(3, { marker: v1 })))
     expect(retained(next)).toBe(true)
     expect(shownPromptIds(next)).toEqual(['a1'])
+  })
+})
+
+// The live read drops these markers before the reducer (see the transport tests); the reducer still
+// keeps no history for them on its own, as defence in depth.
+describe('the reducer alone, given markers the live read would drop', () => {
+  it('an opening batch whose marker is in an unsupported contract opens as markerless', () => {
+    const foreign = { ...v1, contract: 'agent-session.current-requests.v0' } as never
+    const next = run(hydrated, opening(frame(2, { marker: foreign })))
+    expect(next.requestMarker).toBeUndefined()
+    expect(next.requestAuthority).toBeUndefined()
+    expect(next.currentRequests).toBeUndefined()
+    // Markerless is today's older-host path: history decides, as before any marker.
+    expect(shownPromptIds(next)).toEqual(['a1'])
+  })
+
+  it('a marker whose epoch differs from the frame and journal keeps no history', () => {
+    const next = run(hydrated, opening(frame(2, { marker: marker(S, 'v1', { epoch: 'epoch-z' }) })))
+    expect(next.currentRequests).toEqual([])
+    expect(shownPromptIds(next)).toEqual([])
   })
 
   it('a first marker on a later frame from another epoch keeps none', () => {
