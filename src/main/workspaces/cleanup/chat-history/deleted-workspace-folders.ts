@@ -118,6 +118,8 @@ export type ListedFolders = {
   complete: boolean
   /** Where each listed path that goes through a symlink led, to notice a link retargeted later. */
   links: Map<string, string>
+  /** Symlinked folders a listed path passes through, by what each points at: retargeting one moves its claims. */
+  ancestorLinks: Map<string, string>
 }
 
 const MAX_LINK_HOPS = 8
@@ -166,7 +168,20 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
     present: new Set(),
     claims: new Set(),
     complete: true,
-    links: new Map()
+    links: new Map(),
+    ancestorLinks: new Map()
+  }
+  // Each folder once: thousands of listed paths share a few ancestors, such as a symlinked home.
+  const checkedAncestors = new Set<string>()
+  const noteAncestorLink = async (folder: string): Promise<void> => {
+    if (checkedAncestors.has(folder)) {
+      return
+    }
+    checkedAncestors.add(folder)
+    const link = await readAncestorLink(folder)
+    if (link !== null) {
+      listed.ancestorLinks.set(folder, link)
+    }
   }
   const identities = new Map<string, Promise<Identity | null | undefined>>()
   const cachedIdentity = async (path: string): Promise<Identity | null> => {
@@ -200,6 +215,7 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
         parent !== child;
         child = parent, parent = dirname(parent)
       ) {
+        await noteAncestorLink(parent)
         const parentId = await cachedIdentity(parent)
         if (parentId) {
           listed.claims.add(`${parentId}/${foldName(basename(child))}`)
@@ -310,6 +326,11 @@ export async function isStillGone(
 
 /** Whether every listed symlink still leads where it did when `listed` was read. */
 export async function listedLinksUnchanged(listed: ListedFolders): Promise<boolean> {
+  for (const [folder, recorded] of listed.ancestorLinks) {
+    if ((await readAncestorLink(folder)) !== recorded) {
+      return false
+    }
+  }
   for (const [listedPath, recorded] of listed.links) {
     const { targets, complete } = await linkTargets(listedPath)
     if (!complete || targets.join('\0') !== recorded) {
@@ -317,4 +338,10 @@ export async function listedLinksUnchanged(listed: ListedFolders): Promise<boole
     }
   }
   return true
+}
+
+/** What a symlinked folder points at; null for a folder that isn't a link or can't be read. */
+async function readAncestorLink(folder: string): Promise<string | null> {
+  const stats = await lstat(folder).catch(() => null)
+  return stats?.isSymbolicLink() ? await readlink(folder).catch(() => null) : null
 }

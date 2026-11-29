@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, utimesSync } from 'node:fs'
 import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -89,4 +89,27 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   expect(fingerprints.mock.calls.length).toBe(2)
   // While the folder stays settled its 400 checks list it once.
   expect(settledListings).toBe(1)
+})
+
+it('notices a symlinked folder above a listed path being retargeted', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-listed-links-'))
+  for (const folder of ['a/child', 'b/child']) {
+    mkdirSync(join(root, folder), { recursive: true })
+  }
+  const current = join(root, 'current')
+  // Junctions need no privilege on Windows; elsewhere the type is ignored.
+  symlinkSync(join(root, 'a'), current, 'junction')
+  const raw = {
+    getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: true }),
+    getRepos: () => [],
+    getFolderWorkspaces: () => [{ folderPath: join(current, 'child') }],
+    getAllWorktreeMeta: () => ({}),
+    getAllWorktreeMetaForHost: () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double with only the catalog reads the listed-folder proof uses.
+  const listed = await folders.readListedFolders(raw as unknown as RuntimeStore)
+  expect(await folders.listedLinksUnchanged(listed)).toBe(true)
+  unlinkSync(current)
+  symlinkSync(join(root, 'b'), current, 'junction')
+  expect(await folders.listedLinksUnchanged(listed)).toBe(false)
 })
