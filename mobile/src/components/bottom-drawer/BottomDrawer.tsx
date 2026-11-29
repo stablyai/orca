@@ -104,7 +104,16 @@ export function useOptionPager<Key extends string>() {
     setPage(null)
   }, [slide])
 
-  return { page, open, close, closeThen, forget, slide, reducedMotion }
+  /** Open without the slide, e.g. a page a deep link lands on. */
+  const show = useCallback(
+    (key: Key) => {
+      slide.value = 0
+      setPage(key)
+    },
+    [slide]
+  )
+
+  return { page, open, close, closeThen, forget, show, slide, reducedMotion }
 }
 
 export type OptionPagerControls<Key extends string> = ReturnType<typeof useOptionPager<Key>>

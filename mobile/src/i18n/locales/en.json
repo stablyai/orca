@@ -541,7 +541,7 @@
       "resumeFailed": "Failed to resume session.",
       "title": "Agent history",
       "refreshSessions": "Refresh agent sessions",
-      "placeholder": "Search sessions, repo:, path:",
+      "placeholder": "Search",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
       "noSessions": "No agent sessions",
@@ -591,7 +591,8 @@
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
       "done": "Done",
-      "sortBy": "Sort by"
+      "sortBy": "Sort by",
+      "scope": "Sessions from"
     },
     "actions": {
       "resume": "Resume"
@@ -8166,8 +8167,7 @@
       "trigger": "Trigger",
       "output": "Output",
       "noOutput": "No output content available.",
-      "capturedTruncated": "Captured {{date}} · Output truncated by host",
-      "capturedDate": "Captured {{date}}",
+      "outputTruncated": "Output truncated by host",
       "openAgent": "Open agent",
       "retryHistory": "Retry history",
       "fullOutputUnavailable": "Couldn't load the full output.",
@@ -8373,9 +8373,9 @@
               "086a5a9fe2": "Invalid schedule",
               "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
-              "280ccd2701": "Daily at {{time}}",
-              "3f1422adc1": "Weekdays at {{time}}",
-              "cc71e252ba": "{{day}}s at {{time}}"
+              "280ccd2701": "Daily {{time}}",
+              "3f1422adc1": "Weekdays {{time}}",
+              "cc71e252ba": "{{day}}s {{time}}"
             }
           }
         }

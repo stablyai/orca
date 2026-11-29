@@ -7,7 +7,6 @@ import type { BotToolProblem } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -141,21 +140,15 @@ function McpServerRow(props: {
       subtitleColor={failed ? colors.statusRed : undefined}
       subtitleLines={1}
       leading={<McpServerMark server={server} />}
+      // Sign in is the row's own value, in the accent, and the whole row starts it.
       value={
-        needsSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        needsSignIn
+          ? t('mcpServers.signIn', 'Sign in')
+          : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      accessory={
-        needsSignIn ? (
-          <MobileStateButton
-            inRow
-            label={t('mcpServers.signIn', 'Sign in')}
-            disabled={!props.online}
-            onPress={props.onSignIn}
-          />
-        ) : undefined
-      }
+      valueColor={needsSignIn && props.online ? colors.accentBlue : undefined}
       navigates={!needsSignIn}
-      onPress={props.onOpen}
+      onPress={needsSignIn && props.online ? props.onSignIn : props.onOpen}
     />
   )
 }
