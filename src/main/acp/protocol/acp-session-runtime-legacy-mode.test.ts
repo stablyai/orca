@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { acpWithKeptMode } from '../options/acp-select-choices'
+import { keepAcpMode } from '../options/acp-kept-mode'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from './acp-session-runtime'
@@ -66,6 +66,26 @@ describe('legacy session modes', () => {
     agent.close()
   })
 
+  it('keeps the settings reported at startup through the mode write that starts the chat', async () => {
+    const agent = legacyAgent((_modeId, frame) => agent.reply(frame, {}))
+    const runtime = new AcpSessionRuntime(agent.stdout, agent.stdin)
+    const started = await runtime.start({ cwd: '/tmp', mcpServers: [] })
+    const options = new AcpStructuredOptions()
+    options.adoptSession(started.response)
+
+    await runtime.setConfigOption('mode', 'default', undefined, ({ configOptions }) =>
+      options.adoptConfigOptions(configOptions)
+    )
+
+    expect(options.configOptions.map((option) => option.id)).toEqual(['model', 'mode'])
+    expect(options.write('model', 'sonnet')).toEqual({
+      method: 'config',
+      configId: 'model',
+      value: 'sonnet'
+    })
+    agent.close()
+  })
+
   it('gives up on an unanswered mode write at the caller deadline', async () => {
     const agent = legacyAgent(() => {})
     const runtime = new AcpSessionRuntime(agent.stdout, agent.stdin)
@@ -99,7 +119,7 @@ describe('config options with a derived mode', () => {
 
   it('keeps every reported setting when the chat’s own mode write names only the mode', () => {
     const moved = { ...derivedMode, currentValue: 'bypass' }
-    const merged = acpWithKeptMode([model('sonnet'), derivedMode], [moved])
+    const merged = keepAcpMode([model('sonnet'), derivedMode], [moved])
 
     expect(merged.map((option) => [option.id, option.currentValue])).toEqual([
       ['model', 'sonnet'],
@@ -123,7 +143,7 @@ describe('config options with a derived mode', () => {
       ]
     })
     options.adoptConfigOptions(
-      acpWithKeptMode(options.configOptions, [{ ...derivedMode, currentValue: 'bypass' }])
+      keepAcpMode(options.configOptions, [{ ...derivedMode, currentValue: 'bypass' }])
     )
 
     expect(options.write('effort', 'high')).toEqual({
@@ -135,7 +155,7 @@ describe('config options with a derived mode', () => {
   })
 
   it('keeps the derived mode when an update names no mode, and drops what it left out', () => {
-    const merged = acpWithKeptMode([model('deepseek'), derivedMode], [model('sonnet')])
+    const merged = keepAcpMode([model('deepseek'), derivedMode], [model('sonnet')])
 
     expect(merged.map((option) => [option.id, option.currentValue])).toEqual([
       ['model', 'sonnet'],
@@ -145,7 +165,7 @@ describe('config options with a derived mode', () => {
 
   it("lets an agent's own mode select replace the derived one", () => {
     const own = { ...derivedMode, _meta: undefined }
-    const merged = acpWithKeptMode([derivedMode], [own])
+    const merged = keepAcpMode([derivedMode], [own])
 
     expect(merged).toHaveLength(1)
     expect(merged[0]).toBe(own)

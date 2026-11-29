@@ -1,7 +1,6 @@
 import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
-import { acpWithKeptMode } from './acp-select-choices'
 
 export type AcpOptionWriteBound = {
   agent: string
@@ -22,12 +21,7 @@ export function writeAcpSessionOption(
     write.method === 'config'
       ? connection
           .setConfigOption(write.configId, write.value, undefined, undefined, timeoutMs)
-          .then(
-            (result) => () =>
-              options.adoptConfigOptions(
-                acpWithKeptMode(options.configOptions, result.configOptions)
-              )
-          )
+          .then((result) => () => options.adoptConfigOptions(result.configOptions))
       : connection
           .setModel(write.modelId, undefined, timeoutMs)
           .then(() => () => options.adoptModel(write.modelId))
