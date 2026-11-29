@@ -398,6 +398,42 @@ it('keeps a neighbour seen removed closed after its member’s computer goes off
   expect(pane()).toBeNull()
 })
 
+// A landed read of the paired member whose Closed rows stop at `cursor` (a Closed page below failed, or
+// isn't read again yet): it says nothing of a row below that place.
+const stopsAt = (items: BotItem[], cursor: string): Read => ({
+  read: { ...listOf(items), nextClosedCursor: cursor },
+  state: 'ready',
+  landed: true
+})
+
+it('keeps a neighbour a read held when a later read stops above it, then its computer goes offline', () => {
+  reopenDeepRows()
+  // Its member's read reaches it, then a refresh's Closed page fails: the read stands with the first
+  // page only, ending above the row (activity 15, the row's is 10). That isn't proof it was removed.
+  reads(() => read(paired('env-1'), landed([pairedItem, older])))
+  reads(() => read(paired('env-1'), stopsAt([pairedItem], '15:1')))
+  reads(() => {
+    hosts('offline')
+    read(paired('env-1'), evicted)
+  })
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()?.dataset.uid).toBe(older.uid)
+  expect(pane()?.dataset.bot).toBe('p')
+})
+
+it('closes a neighbour a later read leaves out while reading past its place', () => {
+  reopenDeepRows()
+  // This read's Closed rows go on below the row's place (activity 5) without it: removed.
+  reads(() => read(paired('env-1'), landed([pairedItem, older])))
+  reads(() => read(paired('env-1'), stopsAt([pairedItem], '5:1')))
+  reads(() => {
+    hosts('offline')
+    read(paired('env-1'), evicted)
+  })
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()).toBeNull()
+})
+
 it('closes a reopened item whose member moved computers once every read lands, for good', () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
