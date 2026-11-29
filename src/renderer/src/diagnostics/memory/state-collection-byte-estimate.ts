@@ -45,7 +45,8 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
         nodesLeft: NODE_BUDGET_PER_SLICE,
         entriesLeft: ENTRY_SCAN_BUDGET_PER_SLICE + ENTRY_DESCENT_RESERVE,
         budgetHit: false,
-        seen: new WeakSet()
+        // Prevent slices holding a back-reference to the root store (e.g. projection.data.inputs) from re-walking all other slices.
+        seen: new WeakSet<object>([state])
       }
       const bytes = estimateValueBytes((state as Record<string, unknown>)[key], 0, ctx)
       totalBytes += bytes

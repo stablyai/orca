@@ -208,6 +208,7 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalPet',
   'browserExtensionsEnabled',
   'experimentalActivity',
+  'experimentalActivityCenter',
   'experimentalAgentDashboardPopout',
   'experimentalTerminalAttention',
   'experimentalAgentHibernation',
