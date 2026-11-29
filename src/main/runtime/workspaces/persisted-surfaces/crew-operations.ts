@@ -7,6 +7,7 @@ import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { watchWorkerDockBackfillHost } from '../../orchestration/dock/worker-dock-delegation-wake'
 import { workerDockSourceSessions } from '../../orchestration/dock/worker-dock-source'
 
 export type RuntimeCrewReadModelHost = {
@@ -55,6 +56,8 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       })
     }
     const unwatchSources = db.workerDockSources.watch(publishSources)
+    // Earlier bot handoffs are backfilled once the chats' lineage is loaded, then their islands look again.
+    const unwatchBackfill = watchWorkerDockBackfillHost(db)
     const unwatchDb = db.crewChanges.subscribe((facets) => {
       publishSources()
       this.orchestrationDbChanges.notify(facets)
@@ -63,6 +66,7 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
     this.unwatchCrewDb = () => {
       unwatchSources()
       unwatchDb()
+      unwatchBackfill()
     }
     this.orchestrationDbChanges.notify()
     this.crewChanges.notify()

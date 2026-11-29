@@ -23,6 +23,7 @@ import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-s
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
+import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
 
@@ -121,9 +122,11 @@ export function useWorkspaceRowMenuActions(args: {
         ]
   const statuses = state.view.workspaceStatuses
   const statusId = getWorkspaceStatus(row, statuses)
-  const status = server.server
-    ? null
-    : (statuses.find((definition) => definition.id === statusId)?.label ?? '')
+  let status: string | null = null
+  if (!server.server) {
+    const statusDefinition = statuses.find((definition) => definition.id === statusId)
+    status = statusDefinition ? translateWorkspaceStatusLabel(statusDefinition, t) : ''
+  }
   const menu: ActionSheetAction[] = [
     ...navigation
       .filter((action) => action.id !== 'handoffAgentSession')

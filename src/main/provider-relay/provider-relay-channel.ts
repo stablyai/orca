@@ -60,6 +60,10 @@ export class ProviderRelayChannel {
     this.acks = new ProviderRelayAckBatch(client)
   }
 
+  get bound(): boolean {
+    return this.sinks.size > 0
+  }
+
   get daemonPid(): number | null {
     return this.rememberDaemon()
   }
@@ -231,6 +235,11 @@ export class ProviderRelayChannel {
 }
 
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
+
+/** Some relay is bound on this client's channel: an attached agent reads through it. */
+export function providerRelayChannelBound(client: DaemonClient): boolean {
+  return channels.get(client)?.bound === true
+}
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
   let channel = channels.get(client)

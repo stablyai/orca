@@ -2,8 +2,6 @@ import { useMobileNativeChatGeneratedImageAnswers } from '../message-content/use
 import { useMobileNativeChatTurnDiffs } from './use-mobile-native-chat-turn-diffs'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 import { useCallback, useMemo } from 'react'
-import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatActingTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -32,6 +30,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { mobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
+import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 
 const NO_TURN_KEYS: readonly undefined[] = []
@@ -158,11 +157,6 @@ export function useMobileNativeChatTurnDisclosure({
   const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => nativeChatTurnBarRows(rows, turnKeys), [rows, turnKeys])
-  const automationTurns = useMemo(
-    () => nativeChatAutomationTurnKeys(rows, turnKeys),
-    [rows, turnKeys]
-  )
-  const actingTurns = useMemo(() => nativeChatActingTurnKeys(rows, turnKeys), [rows, turnKeys])
 
   const inLiveWorkingTurn = useCallback(
     (index: number) =>
@@ -174,6 +168,7 @@ export function useMobileNativeChatTurnDisclosure({
       ),
     [enabled, isWorking, liveTurnKey, turnKeys, unresolvedRowIds, rows]
   )
+  const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const line = useMemo(
     () =>
@@ -203,6 +198,7 @@ export function useMobileNativeChatTurnDisclosure({
     rows,
     turnKeys,
     receipts,
+    undrawnRows: answers.undrawnRows,
     completedByTurn,
     expandedTurnKeys: expandedTurnIds,
     liveReasoningId,
@@ -236,13 +232,16 @@ export function useMobileNativeChatTurnDisclosure({
         // Pass row keys to one stable handler; per-row closures defeat memoization and render-time ref caches can leak discarded state.
         turnKey: turnKey && fold.foldableTurnKeys.has(turnKey) ? turnKey : undefined,
         ...(turnKey === message.id ? { opensTurn: true as const } : {}),
-        ...(turnKey !== undefined && automationTurns.has(turnKey)
+        ...(turnKey !== undefined && answers.automationTurns.has(turnKey)
           ? { inAutomationTurn: true as const }
           : {}),
-        ...(turnKey !== undefined && actingTurns.has(turnKey)
+        ...(turnKey !== undefined && answers.actingTurns.has(turnKey)
           ? { inActingTurn: true as const }
           : {}),
-        ...(fold.foldedRows.has(index) ? { foldedAway: true } : {}),
+        // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
+        ...(fold.foldedRows.has(index) || answers.undrawnRows.has(index)
+          ? { foldedAway: true }
+          : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
@@ -267,8 +266,7 @@ export function useMobileNativeChatTurnDisclosure({
     },
     [
       turnKeys,
-      automationTurns,
-      actingTurns,
+      answers,
       summaries,
       waiting,
       quiet,
