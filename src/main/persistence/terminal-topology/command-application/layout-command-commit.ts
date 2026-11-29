@@ -176,6 +176,10 @@ function written(
       change.workspaces ? [[hostId, change.workspaces] as const] : []
     )
   )
+  // A command that changed nothing (a pane's same grid again) names no workspace, so readers reload nothing.
+  if (sessionRestores.length === 0 && viewRestores.length === 0) {
+    return { value, persist: false }
+  }
   if (sessionRestores.length === 0) {
     return { value, persist: false, writtenWorkspaces }
   }

@@ -23,6 +23,8 @@ class MainSurfacePublisher {
   private scheduled = false
   private forceNext = false
   private refreshNext: 'all' | 'changed' | null = null
+  /** Workspaces to re-row in full whatever else the next refresh skips. */
+  private refreshAlso = new Set<string>()
   private readonly ownedRows: MainOwnedSessionRows
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
@@ -174,16 +176,28 @@ class MainSurfacePublisher {
     this.republish({ force: this.findPaneForPty(ptyId) !== null })
   }
 
-  /** Whether any pane main's layout holds binds the id, whichever terminal holds it now. */
-  bindsTerminal(ptyId: string): boolean {
-    return this.index.surfaces().leaves.some((leaf) => leaf.ptyId === ptyId)
+  /** The workspaces whose panes main's layout binds the terminal in. */
+  workspacesBinding(ptyId: string): Set<string> {
+    return new Set(
+      this.index
+        .surfaces()
+        .leaves.flatMap((leaf) => (leaf.ptyId === ptyId ? [leaf.worktreeId] : []))
+    )
   }
 
-  /** A pane's terminal came or went: its record changes with no layout change, so reinstall. */
-  terminalChanged(): void {
+  /** A pane's terminal came or went: its record changes with no layout change, so reinstall.
+   *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
+  terminalChanged(worktreeIds?: Iterable<string>): void {
     this.index.invalidateRouting()
     // A binding main made before its terminal connected reaches the held rows now.
-    this.schedule({ force: true, refresh: 'all' })
+    if (!worktreeIds) {
+      this.schedule({ force: true, refresh: 'all' })
+      return
+    }
+    for (const worktreeId of worktreeIds) {
+      this.refreshAlso.add(worktreeId)
+    }
+    this.schedule({ force: true })
   }
 
   /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
@@ -196,13 +210,17 @@ class MainSurfacePublisher {
     }
     this.scheduled = true
     queueMicrotask(() => {
-      const { forceNext: force, refreshNext: refresh } = this
+      const { forceNext: force, refreshNext: refresh, refreshAlso: also } = this
       this.scheduled = false
       this.forceNext = false
       this.refreshNext = null
+      this.refreshAlso = new Set()
       // Rows first: the republished graph's status members and title authority read them.
       if (refresh) {
         this.refreshOwnedRows(undefined, refresh === 'changed')
+      }
+      if (also.size > 0 && refresh !== 'all') {
+        this.refreshOwnedRows(also)
       }
       this.republish({ force })
     })
@@ -301,8 +319,9 @@ export function noteMainPaneRecordChange(
     return
   }
   const surfaces = startedMainTerminalSurfaces(runtime)
-  if (surfaces?.bindsTerminal(next.ptyId)) {
-    surfaces.terminalChanged()
+  const bound = surfaces?.workspacesBinding(next.ptyId)
+  if (surfaces && bound?.size) {
+    surfaces.terminalChanged(prior ? [...bound, prior.worktreeId, next.worktreeId] : bound)
   }
 }
 
