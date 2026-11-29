@@ -6,6 +6,7 @@ import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-comp
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import {
   readStoredNativeChatReplyTargets,
+  subscribeToStoredNativeChatReplyTargets,
   writeStoredNativeChatReplyTargets
 } from './native-chat-reply-target-storage'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
@@ -49,6 +50,8 @@ export function nativeChatReplyCustody(scopeKey: string): number {
 let loaded = false
 /** Old-format replies loaded but not yet confirmed written under the current key. */
 let legacyPending = false
+/** Stops taking other windows' saved replies; set on the first read. */
+let stopAdopting: (() => void) | null = null
 let sequence = 0
 
 function load(): void {
@@ -56,6 +59,7 @@ function load(): void {
     return
   }
   loaded = true
+  stopAdopting ??= subscribeToStoredNativeChatReplyTargets(adoptStored)
   const stored = readStoredNativeChatReplyTargets()
   for (const [scopeKey, target] of stored.entries) {
     targets.set(scopeKey, target)
@@ -72,17 +76,59 @@ function load(): void {
   }
 }
 
-function save(): void {
-  const kept = [...targets].filter(([scopeKey]) => !ephemeral.has(scopeKey))
-  // Quota or blocked storage: the targets still work for this session.
-  const done = writeStoredNativeChatReplyTargets(kept, legacyPending)
-  legacyPending = legacyPending && !done
+/** Writes these scopes' replies (every one when omitted) over what storage holds, so another
+ *  window's replies stay; a scope with no reply here is removed there. Quota or blocked storage: the targets still work for this session. */
+function save(scopeKeys?: readonly string[]): void {
+  // While old-format replies still wait to move, every chat is written so dropping that record loses none.
+  const all = !scopeKeys || legacyPending ? [...targets.keys(), ...(scopeKeys ?? [])] : scopeKeys
+  const keys = all.filter((key) => !ephemeral.has(key))
+  const set = keys.flatMap((key) => {
+    const target = targets.get(key)
+    return target ? [[key, target] as const] : []
+  })
+  const remove = keys.filter((key) => !targets.has(key))
+  const max = NATIVE_CHAT_REPLY_TARGETS_MAX
+  legacyPending =
+    !writeStoredNativeChatReplyTargets({ set, remove }, max, legacyPending) && legacyPending
 }
 
 /** Saves after a change to these scopes, unless they are all editor-only and so never stored. */
 function saveFor(scopeKeys: readonly string[]): void {
   if (scopeKeys.some((key) => !ephemeral.has(key))) {
-    save()
+    save(scopeKeys)
+  }
+}
+
+/** Another window saved: take its picks, cancels and sends for the chats this window stores. Each is a
+ *  decision, so a send here still in flight never puts its own reply back over it. */
+function adoptStored(entries: readonly [string, NativeChatReplyTarget][]): void {
+  const stored = new Map(entries)
+  const changed: string[] = []
+  for (const [key, target] of stored) {
+    const current = targets.get(key)
+    if (
+      ephemeral.has(key) ||
+      (current?.id === target.id && current.messageId === target.messageId)
+    ) {
+      continue
+    }
+    targets.delete(key)
+    targets.set(key, target)
+    if (target.owner) {
+      custodyOwners.set(key, target.owner)
+    }
+    changed.push(key)
+  }
+  for (const key of targets.keys()) {
+    if (!ephemeral.has(key) && !stored.has(key)) {
+      targets.delete(key)
+      changed.push(key)
+    }
+  }
+  for (const key of changed) {
+    decide(key)
+    cancelled.delete(key)
+    notify(key)
   }
 }
 
@@ -321,4 +367,6 @@ export function resetNativeChatReplyTargetsForTests(): void {
   listeners.clear()
   loaded = false
   legacyPending = false
+  stopAdopting?.()
+  stopAdopting = null
 }

@@ -86,14 +86,28 @@ export function readStoredNativeChatReplyTargets(): {
   }
 }
 
-/** Writes the current replies; with `dropLegacy`, removes the old key only once that write succeeds.
- *  Whether everything asked for was done, so a failed move is tried again on the next save. */
+/** Writes this window's changes over what storage holds now, so replies another window saved stay:
+ *  `set` puts a chat's reply in as the newest, `remove` drops one; the newest `max` are kept. With
+ *  `dropLegacy`, removes the old key only once that write succeeds. Whether everything asked for was
+ *  done, so a failed move is tried again on the next save. */
 export function writeStoredNativeChatReplyTargets(
-  kept: readonly (readonly [string, NativeChatReplyTarget])[],
+  change: {
+    set: readonly (readonly [string, NativeChatReplyTarget])[]
+    remove: readonly string[]
+  },
+  max: number,
   dropLegacy: boolean
 ): boolean {
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(kept))
+    const merged = new Map(decode(read(STORAGE_KEY), false))
+    for (const scopeKey of change.remove) {
+      merged.delete(scopeKey)
+    }
+    for (const [scopeKey, target] of change.set) {
+      merged.delete(scopeKey)
+      merged.set(scopeKey, target)
+    }
+    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify([...merged].slice(-max)))
     if (dropLegacy) {
       globalThis.localStorage?.removeItem(LEGACY_STORAGE_KEY)
     }
@@ -101,4 +115,22 @@ export function writeStoredNativeChatReplyTargets(
   } catch {
     return false
   }
+}
+
+/** Calls `adopt` with every saved reply whenever another window saves; returns the unsubscribe.
+ *  Storage fires this only in the other windows, never in the one that wrote. */
+export function subscribeToStoredNativeChatReplyTargets(
+  adopt: (entries: [string, NativeChatReplyTarget][]) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {}
+  }
+  const onStorage = (event: StorageEvent): void => {
+    // A null key means that window cleared all of storage.
+    if (event.key === STORAGE_KEY || event.key === null) {
+      adopt(decode(event.key === null ? null : event.newValue, false))
+    }
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
 }
