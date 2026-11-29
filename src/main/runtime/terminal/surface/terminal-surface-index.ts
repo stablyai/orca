@@ -24,6 +24,7 @@ import {
   projectSessionTabs,
   type ProjectedSessionTabs
 } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -32,10 +33,18 @@ import {
   projectedWorkspacesByWorktree,
   type ProjectedWorkspace
 } from './projected-workspaces-by-worktree'
+import {
+  assembleWorkspaceSurfaces,
+  sameItems,
+  sessionRowInputs,
+  sameRoutes,
+  spilledTerminalTab,
+  WorkspaceSurfaceCache,
+  type MainPaneFacts,
+  type WorkspaceSurfaces
+} from './terminal-surface-workspaces'
 
 type LoadedPartition = LoadedWorkspaceLayoutRead
-
-export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
 
 /** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
 export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
@@ -58,13 +67,16 @@ export class TerminalSurfaceIndex {
   private currentJson = ''
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
-  private projectedHomes = ''
+  private projectedHomes: ReadonlyMap<string, ExecutionHostId | null> = new Map()
   private projectedTitles: boolean | null = null
   /** Workspace key → its home partition, as of the last projection. */
   private routes = new Map<string, ExecutionHostId | null>()
   /** Worktree id → the first workspace its home partition holds for it in the last projection. */
   private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
   private routesStale = true
+  private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
+  /** The per-workspace surfaces `current` was assembled from, when it was assembled from them. */
+  private assembledFrom: readonly WorkspaceSurfaces[] | null = null
 
   constructor(
     private readonly deps: {
@@ -123,11 +135,11 @@ export class TerminalSurfaceIndex {
       )
     )
     this.routesStale = false
-    const homes = JSON.stringify([...this.routes])
+    const homes = this.routes
     if (
       this.current &&
       samePartitions &&
-      homes === this.projectedHomes &&
+      sameRoutes(homes, this.projectedHomes) &&
       titles === this.projectedTitles
     ) {
       return this.current
@@ -136,17 +148,36 @@ export class TerminalSurfaceIndex {
     this.projectedFrom = loaded
     this.projectedHomes = homes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
+    const assembled = this.assemble(hostIds, loaded, titles)
+    if (assembled) {
+      return assembled
+    }
+    this.assembledFrom = null
     const next = this.project(hostIds, loaded)
-    const json = JSON.stringify({
-      tabs: next.tabs,
-      leaves: next.leaves,
-      paneFacts: [...next.paneFacts]
-    })
+    // The workspaces count too: one that holds no terminal is still main's.
+    const key = [[...next.worktreeIds], next.tabs, next.leaves, [...next.paneFacts]]
+    const json = JSON.stringify(key)
     // The same object when nothing changed, so a write that moves no pane installs nothing.
     if (!this.current || json !== this.currentJson) {
       this.current = next
       this.currentJson = json
     }
+    return this.current
+  }
+
+  /** Main's surfaces from each workspace's cached share; null when only the whole projection is exact. */
+  private assemble(
+    hostIds: readonly ExecutionHostId[],
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+    titles: boolean
+  ): MainTerminalSurfaces | null {
+    const shares = this.workspaceSurfaces.shares(hostIds, loaded, this.routes, titles)
+    if (!shares || (this.current && sameItems(this.assembledFrom, shares))) {
+      return shares && this.current
+    }
+    this.assembledFrom = shares
+    this.current = assembleWorkspaceSurfaces(shares)
+    this.currentJson = ''
     return this.current
   }
 
@@ -208,7 +239,14 @@ export class TerminalSurfaceIndex {
     })
     // After every owner: a tab or terminal the local partition also holds is indexed once, there.
     for (const [partition, workspace] of spills) {
-      const tabs = workspace.tabs.filter((tab) => spilledTerminalTab(workspace, tab, held))
+      const tabs = workspace.tabs.filter((tab) =>
+        spilledTerminalTab(
+          workspace,
+          tab,
+          held,
+          (ptyId) => pairedRuntimeHostOfBinding(ptyId) !== null
+        )
+      )
       if (tabs.length > 0) {
         index(partition, { [workspace.worktreeId]: { ...workspace, tabs } })
       }
@@ -242,14 +280,26 @@ export class TerminalSurfaceIndex {
     return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
   }
 
+  /** A workspace main owned at the last projection. */
+  lastOwnedProjectionOf(worktreeId: string): ProjectedWorkspace | undefined {
+    return this.current?.worktreeIds.has(worktreeId)
+      ? this.projectedWorkspaces.get(worktreeId)
+      : undefined
+  }
+
+  /** Any tab main's last owned projection holds, named by tab id or published session row id. */
+  ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
+    const workspace = this.lastOwnedProjectionOf(worktreeId)?.workspace
+    return workspace ? (resolveSessionTabRow(workspace, tabId)?.tab ?? null) : null
+  }
+
   /** Main-owned rows from the partitions last projected: reads no session. */
   lastSessionTabsOf(
     worktreeId: string,
-    reported?: ReportedWorkspaceView
+    reported?: ReportedWorkspaceView,
+    shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
-    const found = this.current?.worktreeIds.has(worktreeId)
-      ? this.projectedWorkspaces.get(worktreeId)
-      : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found
       ? projectSessionTabs(
           found.key,
@@ -257,9 +307,16 @@ export class TerminalSurfaceIndex {
           found.desktopView,
           found.facts,
           this.deps.generatedTitlesEnabled(),
-          reported
+          reported,
+          shown
         )
       : null
+  }
+
+  /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
+  rowInputsOf(worktreeId: string): unknown[] | null {
+    const found = this.lastOwnedProjectionOf(worktreeId)
+    return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 
   private homeOf(key: string): ExecutionHostId | null {
@@ -270,26 +327,6 @@ export class TerminalSurfaceIndex {
       return null
     }
   }
-}
-
-/** A local workspace's terminal tab left in a server's partition that no owner partition holds. */
-function spilledTerminalTab(
-  workspace: WorkspaceLayout,
-  tab: LayoutTab,
-  held: { tabIds: ReadonlySet<string>; ptyIds: ReadonlySet<string> }
-): boolean {
-  return (
-    tab.kind === 'terminal' &&
-    !held.tabIds.has(tab.entityId) &&
-    !collectLayoutLeafIdsInOrder(tab.panes.root).some((leafId) => {
-      const ptyId = workspace.leaves?.[leafId]?.ptyId
-      // A terminal a paired server runs is that server's, not a local tab an older build spilled.
-      return (
-        ptyId !== undefined &&
-        (held.ptyIds.has(ptyId) || pairedRuntimeHostOfBinding(ptyId) !== null)
-      )
-    })
-  )
 }
 
 /** Paired-runtime ids name a foreign host whose terminals never register here; their saved binding stands without a local record. */
