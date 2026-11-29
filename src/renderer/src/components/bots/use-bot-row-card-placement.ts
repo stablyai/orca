@@ -48,7 +48,7 @@ export function botRowCardPlace(
   }
 }
 
-function overAnotherTrigger(target: EventTarget | null, row: HTMLElement): boolean {
+function overAnotherTrigger(target: EventTarget | null, row: Element | null): boolean {
   const trigger = target instanceof Element && target.closest('[data-slot=hover-card-trigger]')
   return Boolean(trigger && trigger !== row)
 }
@@ -123,7 +123,18 @@ export function useBotRowCardPlacement() {
       return
     }
     row.addEventListener('pointerdown', close, true)
-    return () => row.removeEventListener('pointerdown', close, true)
+    // A card keyboard focus opened has no pointer on its row to leave: the pointer reaching another row
+    // closes it, so that row's card never opens beside this one.
+    const onOver = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch' && overAnotherTrigger(event.target, triggerNode.current)) {
+        close()
+      }
+    }
+    document.addEventListener('pointerover', onOver, true)
+    return () => {
+      row.removeEventListener('pointerdown', close, true)
+      document.removeEventListener('pointerover', onOver, true)
+    }
   }, [open, close])
 
   const onPointerLeave = useCallback(

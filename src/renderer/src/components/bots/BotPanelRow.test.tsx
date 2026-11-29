@@ -269,6 +269,18 @@ it('closes the row card when the row is pressed, so a menu never opens beside it
   expect(openCard()).toBeNull()
 })
 
+it('closes a card keyboard focus opened when the pointer reaches another row', () => {
+  vi.useFakeTimers()
+  render(<List rows={rowsOf('Digest', 'Changelog')} />)
+  keyboardFocus(title('Digest'))
+  wait(500)
+  expect(openCard()?.textContent).toContain('Digest runs daily')
+  fireEvent.pointerOver(title('Changelog'), { pointerType: 'mouse' })
+  wait(50)
+  expect(openCard()).toBeNull()
+  expect(document.activeElement).toBe(title('Digest'))
+})
+
 it('closes the row card with Escape and leaves focus on the row', () => {
   vi.useFakeTimers()
   render(<List rows={rowsOf('Digest')} />)
