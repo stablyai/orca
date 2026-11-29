@@ -22,7 +22,7 @@ const RELEASE_BOUND_MS = 15_000
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'orca-holder-script-'))
-  mkdirSync(join(home, '.orca'))
+  mkdirSync(join(home, '.kairo'))
   proc = join(home, 'proc')
   mkdirSync(proc)
   children = []
@@ -46,7 +46,7 @@ function fakeProcess(pid: number, fields: { name: string; ppid?: number; uid?: n
   )
 }
 
-const blockedPath = (): string => join(home, '.orca', ORCAD_WSL_HOLDER_BLOCKED_FILENAME)
+const blockedPath = (): string => join(home, '.kairo', ORCAD_WSL_HOLDER_BLOCKED_FILENAME)
 const readBlocked = (): string =>
   existsSync(blockedPath()) ? readFileSync(blockedPath(), 'utf8') : ''
 
@@ -67,7 +67,7 @@ async function holderWithRequest(): Promise<{ exited: Promise<number | null> }> 
   await expect.poll(() => existsSync(started), { timeout: RELEASE_BOUND_MS }).toBe(false)
   const orcad = spawn('/bin/sh', ['-c', 'exit 0'], { stdio: 'ignore' })
   await new Promise((resolve) => orcad.once('exit', resolve))
-  writeFileSync(join(home, '.orca', ORCAD_WSL_HOLDER_RELEASE_FILENAME), `${orcad.pid}\n`)
+  writeFileSync(join(home, '.kairo', ORCAD_WSL_HOLDER_RELEASE_FILENAME), `${orcad.pid}\n`)
   return { exited }
 }
 

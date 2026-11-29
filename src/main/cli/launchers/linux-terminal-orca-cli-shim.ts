@@ -14,6 +14,7 @@ import {
 } from '../appimage/appimage-stable-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
+import { CLI_COMMAND_NAME } from '../../../shared/app-lifecycle/identity/product-identity'
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
@@ -170,7 +171,7 @@ function ensureShimForLauncher(userDataPath: string, launcherPath: string): stri
 
 function ensureShimForScript(userDataPath: string, script: string): string | null {
   const shimDir = join(userDataPath, SHIM_DIR_NAME)
-  const shimPath = join(shimDir, 'orca')
+  const shimPath = join(shimDir, CLI_COMMAND_NAME)
   try {
     if (readShim(shimPath) !== script) {
       mkdirSync(shimDir, { recursive: true })

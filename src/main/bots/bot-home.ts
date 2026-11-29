@@ -3,6 +3,11 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import {
+  CLI_COMMAND_NAME,
+  DEV_SHARED_PROFILE_DIRECTORY_NAME,
+  PRODUCT_NAME
+} from '../../shared/app-lifecycle/identity/product-identity'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
@@ -90,10 +95,10 @@ export type BotsRootPaths = {
   xdgDataHome?: string
 }
 
-// A shared-home SSH server's per-machine data root, `~/.orca-<machine key prefix>`.
-const MACHINE_DATA_ROOT = /^\.orca-[a-f0-9]{8}$/u
+// A shared-home SSH server's per-machine data root, `~/.kairo-<machine key prefix>`.
+const MACHINE_DATA_ROOT = /^\.kairo-[a-f0-9]{8}$/u
 
-/** The hidden Bots project group's folder: `~/.orca/bots` for every profile a real setup runs on
+/** The hidden Bots project group's folder: `~/.kairo/bots` for every profile a real setup runs on
  *  (desktop, shared dev, orcad's defaults, shared-home servers), `<userData>/bots` for any other
  *  data folder, so isolated runs never write into the real setup. */
 export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): string {
@@ -101,16 +106,17 @@ export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): s
   const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
   const userData = comparable(paths.userData)
   const standardProfiles = [
-    join(paths.appData, 'orca'),
-    join(paths.appData, 'orca-dev'),
-    join(paths.home, '.orca'),
-    ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
+    join(paths.appData, PRODUCT_NAME),
+    join(paths.appData, `${PRODUCT_NAME} Dev`),
+    join(paths.appData, DEV_SHARED_PROFILE_DIRECTORY_NAME),
+    join(paths.home, `.${CLI_COMMAND_NAME}`),
+    ...(paths.xdgDataHome ? [join(paths.xdgDataHome, PRODUCT_NAME)] : [])
   ].map(comparable)
   const machineDataRoot =
     comparable(dirname(paths.userData)) === comparable(paths.home) &&
     MACHINE_DATA_ROOT.test(basename(userData))
   return standardProfiles.includes(userData) || machineDataRoot
-    ? join(paths.home, '.orca', 'bots')
+    ? join(paths.home, `.${CLI_COMMAND_NAME}`, 'bots')
     : join(paths.userData, 'bots')
 }
 

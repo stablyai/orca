@@ -273,7 +273,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 module.exports = {
   appId,
   productName: desktopIdentity.productName,
-  protocols: [{ name: desktopIdentity.productName, schemes: ['orca'] }],
+  protocols: [{ name: desktopIdentity.productName, schemes: ['kairo'] }],
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
     ? { extraMetadata: { version: devChannelBuildVersion } }

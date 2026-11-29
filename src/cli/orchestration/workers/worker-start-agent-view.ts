@@ -3,6 +3,7 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
+import { CLI_COMMAND_NAME } from '../../../shared/app-lifecycle/identity/product-identity'
 import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
 
 type LaunchChoice = {
@@ -119,7 +120,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         reminder: value.openQuestion,
         terminals: value.terminals,
         next: unobserved
-          ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
+          ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv([CLI_COMMAND_NAME, 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
           : value.recovery
             ? value.recovery
             : value.next

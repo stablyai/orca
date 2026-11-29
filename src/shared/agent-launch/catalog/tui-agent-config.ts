@@ -3,6 +3,10 @@ import {
   getOrcaCliCommandNameForPlatform,
   skipsLinuxOrcaCliRename
 } from '../../cli/orca-cli-command-name'
+import {
+  CLI_COMMAND_NAME,
+  CLI_DEV_COMMAND_NAME
+} from '../../app-lifecycle/identity/product-identity'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
@@ -30,14 +34,14 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     ctrlEnterEncoding: 'csi-u'
   },
   'claude-agent-teams': {
-    // This launch mode uses Orca’s CLI wrapper rather than a separate agent binary.
-    detectCmd: 'orca',
-    detectCmdAliases: ['orca-dev', 'orca-ide'],
-    // Orca’s always-present shim alone must not report installed Agent Teams without Claude.
+    // This launch mode uses Kairo’s CLI wrapper rather than a separate agent binary.
+    detectCmd: CLI_COMMAND_NAME,
+    detectCmdAliases: [CLI_DEV_COMMAND_NAME],
+    // Kairo’s always-present shim alone must not report installed Agent Teams without Claude.
     detectRequiredCommands: ['claude'],
     // Windows/WSL use Claude’s in-process fallback, not this native-pane/tmux wrapper.
     detectUnsupportedRuntimes: ['win32', 'wsl'],
-    launchCmd: 'orca claude-teams',
+    launchCmd: `${CLI_COMMAND_NAME} claude-teams`,
     launchCmdByPlatform: {
       linux: `${getOrcaCliCommandNameForPlatform('linux')} claude-teams`,
       win32: `${getOrcaCliCommandNameForPlatform('win32')} claude-teams`

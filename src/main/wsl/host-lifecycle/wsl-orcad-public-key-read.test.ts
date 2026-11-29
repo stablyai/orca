@@ -25,8 +25,8 @@ describe.skipIf(process.platform === 'win32')('reading an orcad key file in the 
   function home(contents: string): string {
     const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-key-'))
     dirs.push(dir)
-    mkdirSync(join(dir, '.orca'))
-    writeFileSync(join(dir, '.orca', E2EE_KEYPAIR_FILENAME), contents)
+    mkdirSync(join(dir, '.kairo'))
+    writeFileSync(join(dir, '.kairo', E2EE_KEYPAIR_FILENAME), contents)
     return dir
   }
 

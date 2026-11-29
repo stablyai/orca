@@ -1,5 +1,6 @@
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import { CLI_COMMAND_NAME } from '../../../shared/app-lifecycle/identity/product-identity'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -227,7 +228,7 @@ export function renderResolvedOrchestrationCommand(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   const parts = parseCommandLine(command)
-  if (parts?.[0] !== 'orca') {
+  if (parts?.[0] !== CLI_COMMAND_NAME) {
     return command
   }
   return renderCommand([executable, ...parts.slice(1)], platform, env)
