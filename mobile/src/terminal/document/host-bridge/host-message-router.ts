@@ -40,6 +40,7 @@ export type TerminalHostMessage = {
   query?: unknown
   direction?: unknown
   incremental?: unknown
+  search?: unknown
 }
 
 function hostFrameOf(msg: TerminalHostMessage) {
