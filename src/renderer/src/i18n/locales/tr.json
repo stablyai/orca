@@ -11653,7 +11653,7 @@
               "2fb24d17db": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
               "cee44fb442": "otomasyon",
               "a57c2172dc": "agent-browser",
-              "f5b8fdddf5": "orca-cli",
+              "f5b8fdddf5": "kairo-cli",
               "e5a784bc54": "kur",
               "9d97446873": "ajan",
               "a2d489263e": "beceri",
@@ -13437,7 +13437,7 @@
                 "tickets": "biletler",
                 "issues": "issue'lar",
                 "skill": "beceri",
-                "orcaLinear": "orca-linear"
+                "orcaLinear": "kairo-linear"
               }
             }
           }
@@ -13514,7 +13514,7 @@
         },
         "LinearAgentSkillPane": {
           "title": "Linear",
-          "description": "Linear'ın Orca'daki işleyişi: sorunlara göz atın, bağlantılı çalışma alanları başlatın ve ajanların /orca-linear ile sorunları güncellemesine izin verin.",
+          "description": "Linear'ın Orca'daki işleyişi: sorunlara göz atın, bağlantılı çalışma alanları başlatın ve ajanların /kairo-linear ile sorunları güncellemesine izin verin.",
           "skillTitle": "Linear becerisi",
           "howToUse": "Örnek istemler",
           "howToUseDescription": "Bir istemi kopyalamak için karta tıklayın. Beceri yüklendikten sonra bunları Linear'a bağlı bir worktree'de kullanın.",
@@ -13821,7 +13821,7 @@
           "manageKeys": "Anahtarları yönet",
           "addAccess": "Erişim ekle",
           "setupSkillTitle": "2. Ajan becerisini yükleyin",
-          "setupSkillBody": "Kodlama ajanlarına okuma, güncelleme paylaşma, triyaj yapma ve pull veya merge request ekleme için /orca-linear sağlar.",
+          "setupSkillBody": "Kodlama ajanlarına okuma, güncelleme paylaşma, triyaj yapma ve pull veya merge request ekleme için /kairo-linear sağlar.",
           "setupVisibleTitle": "3. Linear'ı Görevler'de gösterin",
           "setupVisibleBody": "Linear'ı Görevler kaynak seçicisinde ve kenar çubuğu kısayollarında tutar.",
           "setupTitle": "Kurulum kontrol listesi",
@@ -13832,8 +13832,8 @@
           "notesIntro": "Linear bağlandıktan ve beceri yüklendikten sonra hızlı hatırlatmalar.",
           "noteLinkedTitle": "Bir Linear sorunundan başlayın",
           "noteLinkedBody": "Bilet işlemleri, sorunun bağlam olarak kalması için Görevler'den oluşturulan bir worktree'de en iyi şekilde çalışır.",
-          "noteSlashTitle": "/orca-linear'ı belirtin",
-          "noteSlashBody": "Sohbette /orca-linear kullanın (veya sade bir dille isteyin); böylece ajan o tur için beceriyi yükler.",
+          "noteSlashTitle": "/kairo-linear'ı belirtin",
+          "noteSlashBody": "Sohbette /kairo-linear kullanın (veya sade bir dille isteyin); böylece ajan o tur için beceriyi yükler.",
           "noteKeysTitle": "Anahtarlar çalışma zamanını izler",
           "noteKeysBody": "API anahtarları ve çalışma alanları etkin çalışma zamanı için saklanır.",
           "noteVisibilityTitle": "Gizlemek bağlantıyı kesmek değildir",
@@ -13850,7 +13850,7 @@
           "connectedHint": "Çalışma alanları ve anahtarlar etkin çalışma zamanı için saklanır. İstediğiniz zaman daha fazla erişim ekleyebilirsiniz.",
           "recheck": "Bağlantıyı yeniden kontrol et",
           "skillTitle": "Linear ajan becerisini yükle",
-          "skillDescription": "Ajanlara biletleri okuma, güncelleme paylaşma, durum değiştirme ve pull veya merge request ekleme için /orca-linear sağlar.",
+          "skillDescription": "Ajanlara biletleri okuma, güncelleme paylaşma, durum değiştirme ve pull veya merge request ekleme için /kairo-linear sağlar.",
           "skillBlocked": "Önce Linear'ı bağlayın, ardından ajanlar için beceriyi yükleyin.",
           "skillPanelTitle": "Linear becerisi",
           "showDescription": "Linear'ı Görevler sayfası kaynak seçicisine ve kenar çubuğu kısayollarına dahil edin."

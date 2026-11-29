@@ -1,4 +1,4 @@
-import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
+import { KAIRO_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { StepBadge } from '../../setup-guide/SetupStepBadge'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,7 +40,7 @@ export function BrowserUseSkillStep({
         'auto.components.settings.BrowserUseSkillStep.0871b6998d',
         "Enables agents to navigate and verify pages in Orca's browser."
       )}
-      skillNames={[ORCA_CLI_SKILL_NAME]}
+      skillNames={[KAIRO_CLI_SKILL_NAME]}
       target={target}
       terminalRuntime={terminalRuntime}
       installed={skillDetected}

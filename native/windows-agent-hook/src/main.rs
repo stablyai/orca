@@ -37,6 +37,14 @@ const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
 // so the script falls back to its Node reader. Matches src/main/antigravity/hook-script.ts.
 const ANTIGRAVITY_HANDLED_EXIT_CODE: i32 = 17;
 
+// Same exact-value guard as the generated POSIX and Windows wrappers.
+const KAIRO_AGENT_HOOK_ENV: &str = "KAIRO_AGENT_HOOK";
+
+/// Only a Kairo-started session may post hook events, whatever the wrapper asked for.
+fn hook_enabled(value: Option<&str>) -> bool {
+    value == Some("1")
+}
+
 /// What one agent's hooks report under, and which of its env vars veto reporting.
 struct Agent {
     source: &'static str,
@@ -97,6 +105,11 @@ fn main() {
 }
 
 fn run(agent: &Agent) {
+    // Why: the executable is reachable from a user hook file, so enforce Kairo ownership here,
+    // not only in the wrapper command a stale settings file may have replaced.
+    if !hook_enabled(env::var(KAIRO_AGENT_HOOK_ENV).ok().as_deref()) {
+        return;
+    }
     // Why: refresh the listener coordinates for terminals that survived an Orca restart.
     let endpoint = read_endpoint_file();
     let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
@@ -238,7 +251,17 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_form_field, REQUEST_BYTE_LIMIT};
+    use super::{append_form_field, hook_enabled, REQUEST_BYTE_LIMIT};
+
+    #[test]
+    fn requires_the_exact_kairo_agent_hook_value() {
+        assert!(!hook_enabled(None));
+        assert!(!hook_enabled(Some("")));
+        assert!(!hook_enabled(Some("0")));
+        assert!(!hook_enabled(Some("true")));
+        assert!(!hook_enabled(Some("1 ")));
+        assert!(hook_enabled(Some("1")));
+    }
 
     #[test]
     fn encodes_spaces_as_plus_and_percent_encodes_plus() {

@@ -5289,7 +5289,7 @@
     "ko": "Linear"
   },
   "auto.components.settings.linear.agent.skill.search.orcaLinear": {
-    "ko": "orca-linear"
+    "ko": "kairo-linear"
   },
   "auto.components.settings.bitbucket.integration.card.accountUnknown": {
     "ko": "Bitbucket Cloud"

@@ -112,7 +112,7 @@ declare module 'orca/worker' {
     readonly secrets: SecretsApi
     /** Consented capability kinds; informational, the host re-checks every call. */
     readonly grantedCapabilities: readonly string[]
-    /** Lands in `orca plugin logs`. */
+    /** Lands in `kairo plugin logs`. */
     log(message: string): void
   }
   /** A worker's `main` must export it as the DEFAULT export (`export default function

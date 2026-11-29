@@ -160,6 +160,9 @@ describe('createManagedCommandMatcher ownership across Kairo hook builders', () 
       )
     ).toBe(true)
     expect(matchesClaude(wrapRuntimeHomePosixHookCommand('kairo-claude-hook'))).toBe(true)
+    const nativeClaude = 'C:/Users/dev/.kairo/agent-hooks/kairo-agent-hook.exe claude'
+    expect(matchesClaude(`if "%KAIRO_AGENT_HOOK%"=="1" ${nativeClaude}`)).toBe(true)
+    expect(matchesClaude(`if defined KAIRO_AGENT_HOOK ${nativeClaude}`)).toBe(true)
 
     const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
     const agyInner = wrapPosixHookCommand(

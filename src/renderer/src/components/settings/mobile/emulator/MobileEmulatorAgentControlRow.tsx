@@ -1,5 +1,5 @@
 import { Import } from 'lucide-react'
-import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
+import { KAIRO_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { useMobileEmulatorAgentSetupState } from '../../../emulator-pane/agent-setup/use-mobile-emulator-agent-setup-state'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { MobileEmulatorExamples } from './MobileEmulatorExamples'
@@ -41,7 +41,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
               'auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623',
               'Enables agents to use Orca CLI commands, including mobile emulator control.'
             )}
-            skillNames={[ORCA_CLI_SKILL_NAME]}
+            skillNames={[KAIRO_CLI_SKILL_NAME]}
             target={activeSkillRuntime.bundledSkillTarget}
             terminalRuntime={activeSkillRuntime.agentRuntime}
             installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
@@ -50,7 +50,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
             error={setup.cliSkillError}
             onRecheck={setup.refreshCliSkill}
             freshnessSkillName={
-              activeSkillRuntime.canUseSkillFreshness ? ORCA_CLI_SKILL_NAME : undefined
+              activeSkillRuntime.canUseSkillFreshness ? KAIRO_CLI_SKILL_NAME : undefined
             }
           />
         </div>

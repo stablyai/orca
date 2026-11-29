@@ -193,14 +193,44 @@ function tryGit(args, options) {
 }
 
 const SKILL_FILE_RAW_LINE = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [A-Z]\d*\tskills\/([^/]+)\/SKILL\.md$/u
+const KAIRO_SKILL_OWNERSHIP_MARKER = 'src/shared/skills/bundled/kairo-skill-ownership.md'
 
-/** Every `skills/<name>/SKILL.md` blob reachable from HEAD or a release tag; empty outside a git checkout. */
+/** The commit that began Kairo's own bundled-skill history, or null when the checkout lacks it. */
+function kairoSkillOwnershipBaseline() {
+  const log = tryGit([
+    'log',
+    '--reverse',
+    '--diff-filter=A',
+    '--format=%H',
+    '--',
+    KAIRO_SKILL_OWNERSHIP_MARKER
+  ])
+  return log?.trim().split('\n')[0] || null
+}
+
+/** Every Kairo `skills/<name>/SKILL.md` blob since ownership began; empty outside a git checkout. */
 function historicalSkillDigests() {
+  const baseline = kairoSkillOwnershipBaseline()
+  if (!baseline) {
+    return []
+  }
+  // Why exclude ancestors: Orca's digests are provenance, never a Kairo ownership claim.
+  const range = `${baseline}^..HEAD`
   // One path-limited log plus one batched read: never a per-commit or per-ref fan-out.
   const logFrom = (refs) =>
-    tryGit(['log', '--format=', '--raw', '--no-abbrev', '--no-renames', ...refs, '--', 'skills'])
-  // Why tags: a release cut off a branch ships bytes HEAD may never contain; shallow CI simply has none.
-  const log = logFrom(['HEAD', '--tags=v*']) ?? logFrom(['HEAD'])
+    tryGit([
+      'log',
+      '--format=',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      range,
+      ...refs,
+      '--',
+      'skills'
+    ])
+  // Why HEAD only: an old Orca release tag on an unmerged branch must not re-enter Kairo's ledger.
+  const log = logFrom([])
   if (log === null) {
     return []
   }
@@ -238,18 +268,31 @@ function withDigests(ledger, additions) {
   return { schemaVersion: 1, skills: Object.fromEntries(names.map((name) => [name, skills[name]])) }
 }
 
-/** Digests a base ledger listed that this one lost. */
+// Kairo owns only its own names; earlier Orca digests must never become install ownership claims.
+function isKairoSkillName(name) {
+  return name.startsWith('kairo-')
+}
+
+/** Kairo-owned digests a base ledger listed that this one lost. */
 function findDroppedReleasedDigests(baseLedger, ledger) {
   return Object.entries(baseLedger.skills ?? {}).flatMap(([name, digests]) =>
-    digests
-      .filter((digest) => !(ledger.skills[name] ?? []).includes(digest))
-      .map((digest) => `${name}:${digest}`)
+    isKairoSkillName(name)
+      ? digests
+          .filter((digest) => !(ledger.skills[name] ?? []).includes(digest))
+          .map((digest) => `${name}:${digest}`)
+      : []
   )
 }
 
 async function readReleasedDigests() {
   const text = await readFile(RELEASED_DIGESTS_PATH, 'utf8').catch(() => null)
-  return text === null ? { schemaVersion: 1, skills: {} } : JSON.parse(text)
+  const ledger = text === null ? { schemaVersion: 1, skills: {} } : JSON.parse(text)
+  return {
+    schemaVersion: 1,
+    skills: Object.fromEntries(
+      Object.entries(ledger.skills ?? {}).filter(([name]) => isKairoSkillName(name))
+    )
+  }
 }
 
 async function buildReleasedDigests(manifest) {
@@ -265,6 +308,14 @@ async function buildReleasedDigests(manifest) {
 async function buildBundledSources(manifest, ledger) {
   const sources = []
   for (const skill of manifest.skills) {
+    // Kairo bundles only its own namespace; an Orca-named folder would claim a foreign install.
+    if (!isKairoSkillName(skill.name)) {
+      throw new Error(`Bundled skills must be Kairo-owned: ${skill.name}`)
+    }
+    const aliases = skillRenames[skill.name] ?? []
+    if (aliases.some((alias) => !isKairoSkillName(alias))) {
+      throw new Error(`Bundled skill aliases must be Kairo-owned: ${skill.name}`)
+    }
     // The installer's untouched-copy rule is "the folder holds exactly SKILL.md".
     if (skill.files.length !== 1 || skill.files[0].classification !== 'text') {
       throw new Error(`Bundled skills ship a single text SKILL.md: ${skill.name}`)
@@ -273,13 +324,9 @@ async function buildBundledSources(manifest, ledger) {
     sources.push({
       name: skill.name,
       text: normalizeText(bytes).toString('utf8'),
-      ...(skillRenames[skill.name] ? { aliases: skillRenames[skill.name] } : {}),
+      ...(aliases.length ? { aliases } : {}),
       releasedDigests: [
-        ...new Set(
-          [skill.name, ...(skillRenames[skill.name] ?? [])].flatMap(
-            (name) => ledger.skills[name] ?? []
-          )
-        )
+        ...new Set([skill.name, ...aliases].flatMap((name) => ledger.skills[name] ?? []))
       ].sort(compareCodeUnits)
     })
   }

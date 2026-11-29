@@ -60,17 +60,17 @@ try {
   ] = await Promise.all([
     run(['--help']),
     run(['skills', 'list', '--json']),
-    run(['skills', 'get', 'orca-cli']),
-    run(['skills', 'get', 'orca-computer-use']),
+    run(['skills', 'get', 'kairo-cli']),
+    run(['skills', 'get', 'kairo-computer-use']),
     run(['skills', 'get', 'computer-use']),
-    run(['skills', 'install', '--skill', 'orca-cli', '--agent', 'codex', '--dry-run', '--json']),
-    run(['skills', 'update', '--skill', 'orca-cli', '--dry-run', '--json'])
+    run(['skills', 'install', '--skill', 'kairo-cli', '--agent', 'codex', '--dry-run', '--json']),
+    run(['skills', 'update', '--skill', 'kairo-cli', '--dry-run', '--json'])
   ])
   const list = JSON.parse(listResult.stdout)
-  assert(list.topics.some((topic) => topic.name === 'orca-cli'))
-  assert.match(orcaCliResult.stdout, /name: orca-cli/)
-  assert.match(orcaComputerUseResult.stdout, /name: orca-computer-use/)
-  assert.match(computerUseResult.stdout, /name: orca-computer-use/)
+  assert(list.topics.some((topic) => topic.name === 'kairo-cli'))
+  assert.match(orcaCliResult.stdout, /name: kairo-cli/)
+  assert.match(orcaComputerUseResult.stdout, /name: kairo-computer-use/)
+  assert.match(computerUseResult.stdout, /name: kairo-computer-use/)
   const install = JSON.parse(installResult.stdout)
   const update = JSON.parse(updateResult.stdout)
   assert.equal(install.executed, false)

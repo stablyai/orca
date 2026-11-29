@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
-import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-feature-skill-names'
-import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
+import {
+  KAIRO_LINEAR_SKILL_NAME,
+  LINEAR_AGENT_SKILL_NAMES
+} from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
@@ -8,7 +9,6 @@ import {
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 
 export function useLinearAgentSkillSetup(): {
-  // Legacy-only installs update the legacy name.
   updateSkillName: string
   freshnessSkillName: string | undefined
   skillInstalled: boolean
@@ -28,26 +28,21 @@ export function useLinearAgentSkillSetup(): {
     settled: skillSettled,
     installedUnverifiable: skillUnverifiable,
     error: skillError,
-    skills: linearSkills,
     refresh: refreshSkill
   } = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
     discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
-  const updateTarget = useMemo(
-    () => getLinearAgentSkillUpdateTarget(linearSkills, skillInstalled),
-    [linearSkills, skillInstalled]
-  )
   // Freshness cannot verify WSL, so report presence there.
   const freshnessSkillName = activeSkillRuntime.canUseSkillFreshness
-    ? updateTarget.skillName
+    ? KAIRO_LINEAR_SKILL_NAME
     : undefined
 
   const installDisabled = Boolean(activeSkillRuntime.installDisabledReason)
 
   return {
-    updateSkillName: updateTarget.skillName,
+    updateSkillName: KAIRO_LINEAR_SKILL_NAME,
     freshnessSkillName,
     skillInstalled,
     skillLoading,

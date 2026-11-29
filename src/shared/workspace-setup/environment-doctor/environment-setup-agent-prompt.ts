@@ -27,7 +27,7 @@ export function buildEnvironmentSetupAgentPrompt(args: {
       ? `\`orca vm recipe doctor ${args.recipeId} --json\``
       : '`orca vm recipe doctor <recipe-id> --json`'
   const lines = [
-    'Use the orca-per-workspace-env skill to make this repo run in a per-workspace environment. If the skill is not installed, load it with `orca skills get orca-per-workspace-env`.',
+    'Use the kairo-per-workspace-env skill to make this repo run in a per-workspace environment. If the skill is not installed, load it with `kairo skills get kairo-per-workspace-env`.',
     '',
     'Goal: write or repair `environmentRecipes` and `scripts.setup` in orca.yaml, plus any scripts they call.',
     `- Run ${recipeDoctor} and fix every failing check.`,

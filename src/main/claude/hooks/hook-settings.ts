@@ -131,7 +131,7 @@ export function getManagedLifecycleHook(
     const agent = getWindowsNativeHookAgent(scriptPath)
     return {
       type: 'command',
-      command: `if defined KAIRO_AGENT_HOOK ${nativeCommand} ${agent}`,
+      command: `if "%KAIRO_AGENT_HOOK%"=="1" ${nativeCommand} ${agent}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }

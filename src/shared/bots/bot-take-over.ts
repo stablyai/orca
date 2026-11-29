@@ -63,7 +63,7 @@ export function botTakeOverKickoff(takeOver: BotTakeOver): string {
   lines.push(
     agents.length === 0
       ? 'With no agent to ask, read its pull request and commits to see where things stand.'
-      : 'Ask each of its agents where things stand, as step 2 of "Take over a workspace" in `kairo skills get orca-cli --reference bots` says.',
+      : 'Ask each of its agents where things stand, as step 2 of "Take over a workspace" in `kairo skills get kairo-cli --reference bots` says.',
     'Then tell your owner in a few lines where things stand, and start on what they asked.',
     `${TOOK_OVER_GOAL_HEADING}${goal}`
   )

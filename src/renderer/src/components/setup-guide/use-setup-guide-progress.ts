@@ -10,7 +10,7 @@ import { hasEffectiveSetupCommand } from '@/runtime/repo-hooks/setup-script-stat
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import {
   COMPUTER_USE_SKILL_NAME,
-  ORCA_CLI_SKILL_NAME,
+  KAIRO_CLI_SKILL_NAME,
   ORCHESTRATION_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
@@ -81,7 +81,7 @@ export function useSetupGuideProgress(
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   }
   const { installed: detectedBrowserUseSkillInstalled, loading: detectedBrowserUseSkillLoading } =
-    useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
+    useInstalledAgentSkill(KAIRO_CLI_SKILL_NAME, {
       ...skillOptions,
       enabled: skillOptions.enabled && !browserUseBlocked
     })

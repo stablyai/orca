@@ -6,8 +6,10 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-feature-skill-names'
-import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
+import {
+  KAIRO_LINEAR_SKILL_NAME,
+  LINEAR_AGENT_SKILL_NAMES
+} from '@/lib/skills/installation/agent-feature-skill-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
 import {
@@ -95,10 +97,7 @@ export function LinearAgentSkillSetupPrompt({
     discoveryTarget: skillDiscoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
-  const updateSkillName = useMemo(
-    () => getLinearAgentSkillUpdateTarget(skill.skills, skill.installed).skillName,
-    [skill.installed, skill.skills]
-  )
+  const updateSkillName = KAIRO_LINEAR_SKILL_NAME
   const setupReady = linked && !skill.loading && skill.installed
   const missingSetup = linked && !localDismissed && !skill.loading && !setupReady
   const explicitCheckMatchesContext = activeSetupCheckIdentity === setupCheckIdentity

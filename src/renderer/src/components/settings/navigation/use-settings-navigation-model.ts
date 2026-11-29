@@ -5,12 +5,10 @@ import { useSettingsNavigationMetadata } from '@/components/settings/navigation/
 import type { SettingsNavInstallStatus } from '@/components/settings/navigation/settings-navigation-types'
 import {
   COMPUTER_USE_SKILL_NAME,
+  KAIRO_LINEAR_SKILL_NAME,
   ORCHESTRATION_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
-import {
-  getAgentSkillNavInstallStatus,
-  getLinearAgentSkillNavInstallStatus
-} from '@/components/settings/navigation/agent-skill-nav-install-status'
+import { getAgentSkillNavInstallStatus } from '@/components/settings/navigation/agent-skill-nav-install-status'
 import { getProjectHostSetupProjectionFromState } from '../../../store/projects/project-host-setup-selector'
 import { getSettingsSectionSearchEntries, rankSettingsSearchItems } from '../search/settings-search'
 import { deriveNeededSectionIds } from '../page/settings-load-performance'
@@ -58,11 +56,7 @@ export function useSettingsNavigationModel(
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
-  const {
-    installed: linearSkillInstalled,
-    loading: linearSkillLoading,
-    skills: linearSkills
-  } = model.linearSkill
+  const { installed: linearSkillInstalled, loading: linearSkillLoading } = model.linearSkill
   const { installed: computerUseSkillInstalled, loading: computerUseSkillLoading } =
     model.computerUseSkill
   const capabilityInstallStatusBySectionId = useMemo(() => {
@@ -81,8 +75,8 @@ export function useSettingsNavigationModel(
     if (model.linearConnected) {
       next.set(
         'linear',
-        getLinearAgentSkillNavInstallStatus({
-          skills: linearSkills,
+        getAgentSkillNavInstallStatus({
+          name: KAIRO_LINEAR_SKILL_NAME,
           installed: linearSkillInstalled,
           loading: linearSkillLoading,
           plan: applicableSkillPlan
@@ -116,7 +110,6 @@ export function useSettingsNavigationModel(
     computerUseSkillLoading,
     linearSkillInstalled,
     linearSkillLoading,
-    linearSkills,
     model.linearConnected,
     model.modelStates,
     model.settings,
