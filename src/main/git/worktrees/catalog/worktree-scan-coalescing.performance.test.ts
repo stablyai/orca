@@ -149,105 +149,124 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
   })
 
   it('patches cached catalog heads in place without triggering a rescan and lets desktop reuse runtime scans for hygiene', async () => {
-    const repo: Repo = {
-      id: 'patch-and-hygiene-repo',
-      path: '/repos/patch-and-hygiene',
-      displayName: 'patch',
-      badgeColor: 'blue',
-      addedAt: 0,
-      kind: 'git'
-    }
-    invalidateWorktreeCatalogForRepo(repo.id)
-    forgetLocalWorktreeMetadataPruneGate(repo.id)
-    expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
-
-    const fakeExpectation = { repoId: repo.id, candidateIds: new Set<string>() }
-    const store = {
-      getSettings: () => ({}),
-      getRepos: () => [repo],
-      getAllWorktreeMeta: () => ({}),
-      getWorktreeMeta: () => undefined,
-      captureNativeLocalWorktreeMetadataScanExpectation: () => fakeExpectation
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktreeCatalogHygienePlan only calls optional expectation capture on store.
-    const typedStore = store as unknown as Store
-
-    let scanCount = 0
-    const runtimeScan = async () => {
-      scanCount += 1
-      return {
-        kind: 'rows' as const,
-        worktrees: [
-          {
-            path: repo.path,
-            head: '1'.repeat(40),
-            branch: 'refs/heads/main',
-            isBare: false,
-            isMainWorktree: true
-          }
-        ]
-      }
-    }
-
-    // 1. Runtime reader runs first with claimsHygiene=false.
-    await readWorktreeCatalog(
-      repo,
-      'local:default',
-      { kind: 'runtime', maxAgeMs: 60_000 },
-      { scan: runtimeScan, ...worktreeCatalogHygienePlan(typedStore, repo, {}, false) }
-    )
-    expect(scanCount).toBe(1)
-    expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
-
-    // 2. Desktop reader arrives while hygiene is due and reuses runtime's fresh observation (0 second scan).
-    const desktopRead = await readWorktreeCatalog(
-      repo,
-      'local:default',
-      {
-        kind: 'desktop',
-        maxAgeMs: 60_000,
-        needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo)
-      },
-      { scan: runtimeScan, ...worktreeCatalogHygienePlan(typedStore, repo, {}, true) }
-    )
-    expect(scanCount).toBe(1)
-    const claim = desktopRead.observation
-      ? claimWorktreeCatalogHygiene(desktopRead.observation)
-      : null
-    expect(claim?.hygieneDue).toBe(true)
-    expect(claim?.expectation).toBe(fakeExpectation)
-    expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
-
-    // 3. HEAD-only move patches cached rows in place without forcing a rescan.
-    const patchedRepos: string[] = []
-    const unsub = onWorktreeCatalogHeadsPatched((id) => patchedRepos.push(id))
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-29T00:00:00Z'))
     try {
-      const ok = patchWorktreeCatalogHeads(repo.id, [
-        { worktreePath: repo.path, head: '9'.repeat(40), branch: 'refs/heads/feature' }
-      ])
-      expect(ok).toBe(true)
-      expect(patchedRepos).toEqual([repo.id])
+      const repo: Repo = {
+        id: 'patch-and-hygiene-repo',
+        path: '/repos/patch-and-hygiene',
+        displayName: 'patch',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
+      }
+      invalidateWorktreeCatalogForRepo(repo.id)
+      forgetLocalWorktreeMetadataPruneGate(repo.id)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
 
-      const afterPatch = await readWorktreeCatalog(
+      const fakeExpectation = { repoId: repo.id, candidateIds: new Set<string>() }
+      let expectationCaptures = 0
+      const store = {
+        getSettings: () => ({}),
+        getRepos: () => [repo],
+        getAllWorktreeMeta: () => ({}),
+        getWorktreeMeta: () => undefined,
+        captureNativeLocalWorktreeMetadataScanExpectation: () => {
+          expectationCaptures += 1
+          return fakeExpectation
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktreeCatalogHygienePlan only calls optional expectation capture on store.
+      const typedStore = store as unknown as Store
+
+      let scanCount = 0
+      const runtimeScan = async () => {
+        scanCount += 1
+        return {
+          kind: 'rows' as const,
+          worktrees: [
+            {
+              path: repo.path,
+              head: '1'.repeat(40),
+              branch: 'refs/heads/main',
+              isBare: false,
+              isMainWorktree: true
+            }
+          ]
+        }
+      }
+
+      // 1. Runtime reader runs first with claimsHygiene=false; a second runtime scan reuses the
+      //    unclaimed expectation rather than rebuilding worktreeMeta snapshots every poll.
+      await readWorktreeCatalog(
         repo,
         'local:default',
         { kind: 'runtime', maxAgeMs: 60_000 },
-        { scan: runtimeScan }
+        { scan: runtimeScan, ...worktreeCatalogHygienePlan(typedStore, repo, {}, false) }
       )
-      expect(scanCount).toBe(1)
-      expect(afterPatch.observation?.outcome).toMatchObject({
-        kind: 'rows',
-        worktrees: [{ path: repo.path, head: '9'.repeat(40), branch: 'refs/heads/feature' }]
-      })
+      vi.advanceTimersByTime(61_000)
+      await readWorktreeCatalog(
+        repo,
+        'local:default',
+        { kind: 'runtime', maxAgeMs: 60_000 },
+        { scan: runtimeScan, ...worktreeCatalogHygienePlan(typedStore, repo, {}, false) }
+      )
+      expect(scanCount).toBe(2)
+      expect(expectationCaptures).toBe(1)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
 
-      // 4. Unknown worktree path cannot be patched in place; returns false for fallback invalidation.
-      expect(
-        patchWorktreeCatalogHeads(repo.id, [
-          { worktreePath: '/repos/unknown-wt', head: '8'.repeat(40), branch: 'refs/heads/new' }
+      // 2. Desktop reader arrives while hygiene is due and reuses runtime's fresh observation (0 extra scan).
+      const desktopRead = await readWorktreeCatalog(
+        repo,
+        'local:default',
+        {
+          kind: 'desktop',
+          maxAgeMs: 60_000,
+          needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo)
+        },
+        { scan: runtimeScan, ...worktreeCatalogHygienePlan(typedStore, repo, {}, true) }
+      )
+      expect(scanCount).toBe(2)
+      const claim = desktopRead.observation
+        ? claimWorktreeCatalogHygiene(desktopRead.observation)
+        : null
+      expect(claim?.hygieneDue).toBe(true)
+      expect(claim?.expectation).toBe(fakeExpectation)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+
+      // 3. HEAD-only move patches cached rows in place without forcing a rescan.
+      const patchedRepos: string[] = []
+      const unsub = onWorktreeCatalogHeadsPatched((id) => patchedRepos.push(id))
+      try {
+        const ok = patchWorktreeCatalogHeads(repo.id, [
+          { worktreePath: repo.path, head: '9'.repeat(40), branch: 'refs/heads/feature' }
         ])
-      ).toBe(false)
+        expect(ok).toBe(true)
+        expect(patchedRepos).toEqual([repo.id])
+
+        const afterPatch = await readWorktreeCatalog(
+          repo,
+          'local:default',
+          { kind: 'runtime', maxAgeMs: 60_000 },
+          { scan: runtimeScan }
+        )
+        expect(scanCount).toBe(2)
+        expect(afterPatch.observation?.outcome).toMatchObject({
+          kind: 'rows',
+          worktrees: [{ path: repo.path, head: '9'.repeat(40), branch: 'refs/heads/feature' }]
+        })
+
+        // 4. Unknown worktree path cannot be patched in place; returns false for fallback invalidation.
+        expect(
+          patchWorktreeCatalogHeads(repo.id, [
+            { worktreePath: '/repos/unknown-wt', head: '8'.repeat(40), branch: 'refs/heads/new' }
+          ])
+        ).toBe(false)
+      } finally {
+        unsub()
+      }
     } finally {
-      unsub()
+      vi.useRealTimers()
     }
   })
 })

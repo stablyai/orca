@@ -11,6 +11,7 @@ import type {
   WorktreeCatalogWitness
 } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import {
+  getLocalWorktreeMetadataPruneInputsGeneration,
   isLocalWorktreeMetadataPruneDue,
   markLocalWorktreeMetadataPruneStarted,
   recordLocalWorktreeListingForPruneGate,
@@ -28,6 +29,16 @@ export type WorktreeCatalogHygieneClaim = Readonly<{
   expectation?: NativeLocalWorktreeMetadataScanExpectation
 }>
 
+type UnclaimedExpectationCacheEntry = {
+  generation: number
+  store: Store
+  expectation: NativeLocalWorktreeMetadataScanExpectation
+}
+
+// Reuse an unclaimed metadata expectation across repeated runtime scans while prune inputs remain
+// unchanged so large profiles do not rebuild `worktreeMeta` snapshots on every runtime poll.
+const unclaimedExpectationByRepo = new Map<string, UnclaimedExpectationCacheEntry>()
+
 /** Pre-scan facts for every flight; only readers that prune claim the evidence gate (#17775). */
 export function worktreeCatalogHygienePlan(
   store: Store,
@@ -42,15 +53,29 @@ export function worktreeCatalogHygienePlan(
       // so desktop readers can reuse fresh runtime observations without launching a second Git scan.
       // Only mark prune started immediately when this caller owns hygiene; otherwise claimWorktreeCatalogHygiene marks it on claim.
       const hygieneDue = isLocalWorktreeMetadataPruneDue(repo.id)
+      const capturedGeneration = getLocalWorktreeMetadataPruneInputsGeneration()
       const markedStarted = claimsHygiene && hygieneDue
       if (markedStarted) {
-        markLocalWorktreeMetadataPruneStarted(repo.id)
+        unclaimedExpectationByRepo.delete(repo.id)
+        markLocalWorktreeMetadataPruneStarted(repo.id, capturedGeneration)
       }
       // WSL/UNC aliases cannot establish native destructive expectations.
-      const expectation =
-        hygieneDue && !gitOptions.wslDistro
-          ? store.captureNativeLocalWorktreeMetadataScanExpectation?.(repo)
-          : undefined
+      let expectation: NativeLocalWorktreeMetadataScanExpectation | undefined
+      if (hygieneDue && !gitOptions.wslDistro) {
+        const cached = !claimsHygiene ? unclaimedExpectationByRepo.get(repo.id) : undefined
+        if (cached && cached.generation === capturedGeneration && cached.store === store) {
+          expectation = cached.expectation
+        } else {
+          expectation = store.captureNativeLocalWorktreeMetadataScanExpectation?.(repo)
+          if (!claimsHygiene && expectation) {
+            unclaimedExpectationByRepo.set(repo.id, {
+              generation: capturedGeneration,
+              store,
+              expectation
+            })
+          }
+        }
+      }
       const witness: WorktreeCatalogWitness = {
         authorizedRootsRevision,
         hygieneDue,
@@ -58,7 +83,10 @@ export function worktreeCatalogHygienePlan(
         rootsRevision: authorizedRootsRevision,
         claimPruneStart:
           hygieneDue && !markedStarted
-            ? () => markLocalWorktreeMetadataPruneStarted(repo.id)
+            ? () => {
+                unclaimedExpectationByRepo.delete(repo.id)
+                markLocalWorktreeMetadataPruneStarted(repo.id, capturedGeneration)
+              }
             : undefined,
         release: () => {
           if (markedStarted) {

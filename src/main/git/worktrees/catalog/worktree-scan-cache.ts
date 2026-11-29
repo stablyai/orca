@@ -61,31 +61,11 @@ export function _resetWorktreeScanCacheForTests(): void {
   worktreeScanGenerations.clear()
 }
 
-function withCallerTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([
-    work,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(
-          Object.assign(new Error(`git worktree list timed out after ${timeoutMs}ms`), {
-            code: 'ETIMEDOUT'
-          })
-        )
-      }, timeoutMs)
-      timer.unref?.()
-    })
-  ]).finally(() => {
-    if (timer !== undefined) {
-      clearTimeout(timer)
-    }
-  })
-}
-
 /**
  * Coalesce the underlying raw `git worktree list --porcelain` subprocess across lenient, strict,
  * graph, and catalog callers regardless of `includeCreatePreparations` or per-caller `AbortSignal`.
- * Each caller still observes its own abort signal, shorter custom timeout, filter, and error contract.
+ * Callers with different timeout budgets or admission tiers stay in separate flights so a shorter
+ * timeout never fails a longer-budget caller and interactive calls never wait behind background ones.
  */
 function readSharedRawWorktreeGraph(
   repoPath: string,
@@ -97,19 +77,15 @@ function readSharedRawWorktreeGraph(
   const canonicalRepo = canonicalWorktreePath(repoPath)
   const generation = worktreeScanGenerations.get(canonicalRepo) ?? 0
   const admissionTier = resolveGitAdmissionTier(options.admissionTier)
-  const sharedTimeout = Math.max(
-    options.timeout ?? WORKTREE_LIST_TIMEOUT_MS,
-    WORKTREE_LIST_TIMEOUT_MS
-  )
-  // Separate admission tiers so interactive callers never wait behind background scans;
-  // strip per-caller signals so one caller aborting never cancels or splits the shared Git scan.
-  const key = `${canonicalRepo}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}`
+  const effectiveTimeout = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
+  // Strip per-caller signals so one caller aborting never cancels or splits the shared Git scan.
+  const key = `${canonicalRepo}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}`
   let scan = inFlightRawWorktreeGraphs.get(key)
   if (!scan) {
     const sharedOptions: GitWorktreeExecOptions = {
       ...(options.wslDistro !== undefined ? { wslDistro: options.wslDistro } : {}),
       ...(options.admissionTier !== undefined ? { admissionTier: options.admissionTier } : {}),
-      timeout: sharedTimeout
+      timeout: effectiveTimeout
     }
     const created = withRepositoryGitCause(
       repoPath,
@@ -125,11 +101,7 @@ function readSharedRawWorktreeGraph(
     inFlightRawWorktreeGraphs.set(key, created)
     scan = created
   }
-  let awaited = options.signal ? waitForPromiseWithSignal(scan, options.signal) : scan
-  if (options.timeout !== undefined && options.timeout < sharedTimeout) {
-    awaited = withCallerTimeout(awaited, options.timeout)
-  }
-  return awaited
+  return options.signal ? waitForPromiseWithSignal(scan, options.signal) : scan
 }
 
 function filterVisibleWorktrees(

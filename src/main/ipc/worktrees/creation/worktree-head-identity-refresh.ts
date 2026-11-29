@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
@@ -24,8 +25,11 @@ type HeadIdentityWatchHost = {
 // Keys stay with the callback: merging into a full scope drops entry names.
 type UnverifiedHeadFallback = {
   entryKeys: ReadonlySet<string>
+  primary: boolean
   run: () => void
   onVerified?: (changed: readonly WorktreeHeadIdentity[]) => void
+  /** Changes already committed to `state.baseline` by an overlapping earlier pass while this callback waited. */
+  absorbedChanged?: Map<string, WorktreeHeadIdentity>
 }
 
 export type WorktreeHeadIdentityRefreshState = {
@@ -117,7 +121,12 @@ export async function refreshWorktreeHeadIdentities(
     return
   }
   if (onUnverified) {
-    state.queuedUnverified.push({ entryKeys: scope.entryNames, run: onUnverified, onVerified })
+    state.queuedUnverified.push({
+      entryKeys: scope.entryNames,
+      primary: scope.primary || scope.all,
+      run: onUnverified,
+      onVerified
+    })
   }
   if (state.inFlight) {
     state.queuedScope = mergeHeadIdentityScopes(
@@ -139,6 +148,7 @@ export async function refreshWorktreeHeadIdentities(
   let read: {
     complete: boolean
     headlessEntryKeys: ReadonlySet<string>
+    primaryHeadless: boolean
     changed: readonly WorktreeHeadIdentity[]
   } | null = null
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
@@ -181,11 +191,21 @@ export async function refreshWorktreeHeadIdentities(
     if (baseline === null) {
       // This first baseline absorbs moves queued mid-read, so their next pass cannot publish them either.
       unverifiedCallbacks.push(...state.queuedUnverified.splice(0))
+    } else if (changed.length > 0 && state.queuedUnverified.length > 0) {
+      // Carry moves committed to `state.baseline` by this pass into callbacks queued mid-pass so
+      // their follow-up pass does not observe `changed = []` and drop the catalog patch.
+      for (const queued of state.queuedUnverified) {
+        queued.absorbedChanged ??= new Map()
+        for (const identity of changed) {
+          queued.absorbedChanged.set(identity.worktreePath, identity)
+        }
+      }
     }
     // Commit baseline after notification so a partial send failure retries instead of burying the move.
     state.baseline = nextBaseline
     // Without a prior baseline nothing was diffed, so no move could have been published.
-    read = baseline === null ? null : { complete, headlessEntryKeys, changed }
+    const primaryHeadless = basename(host.path) === '.git' && state.cache.primary === null
+    read = baseline === null ? null : { complete, headlessEntryKeys, primaryHeadless, changed }
   } catch (error) {
     console.warn(`[worktree-base-watcher] head identity read failed for ${host.path}:`, error)
     // Failed reads invalidate partial memo state; force a full refresh next time.
@@ -195,14 +215,23 @@ export async function refreshWorktreeHeadIdentities(
     state.inFlight = false
     if (!host.disposed && !host.mainWindow.isDestroyed()) {
       for (const fallback of unverifiedCallbacks) {
-        // A headless entry (orphan branch) has no identity to publish.
+        // A headless entry or unborn primary checkout has no identity to publish.
         if (
           !read?.complete ||
+          (fallback.primary && read.primaryHeadless) ||
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()
         } else {
-          fallback.onVerified?.(read.changed)
+          let verifiedChanged = read.changed
+          if (fallback.absorbedChanged && fallback.absorbedChanged.size > 0) {
+            const merged = new Map(fallback.absorbedChanged)
+            for (const identity of read.changed) {
+              merged.set(identity.worktreePath, identity)
+            }
+            verifiedChanged = [...merged.values()]
+          }
+          fallback.onVerified?.(verifiedChanged)
         }
       }
     }
