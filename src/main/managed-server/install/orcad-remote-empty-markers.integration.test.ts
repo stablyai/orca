@@ -118,28 +118,42 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
-  it.each(['nohup', 'setsid'] as const)(
-    'the %s launch drops the old PID first and records the new one atomically',
-    (detach) => {
-      const command = orcadLaunchCommand(
-        host,
-        {
-          remoteInstallDir: versionDir,
-          nodePath: '/usr/bin/node',
-          fullVersion: '0.1.0+old',
-          userDataDir: join(root, '.orca'),
-          bindHost: '127.0.0.1',
-          port: 0,
-          activationRoot: join(root, '.orca-remote')
-        },
-        detach
+  // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
+  it('a nohup launch keeps the PID file that names its process', async () => {
+    writeFileSync(
+      join(versionDir, 'orcad.js'),
+      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
+    )
+    writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '1')
+    const command = orcadLaunchCommand(
+      host,
+      {
+        remoteInstallDir: versionDir,
+        nodePath: process.execPath,
+        fullVersion: '0.1.0+old',
+        userDataDir: join(root, '.orca'),
+        bindHost: '127.0.0.1',
+        port: 0,
+        activationRoot: join(root, '.orca-remote')
+      },
+      'nohup'
+    )
+    const launched = Number(
+      execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
+    )
+    try {
+      // The slot prints readiness only after exec, so every launch step has run by then.
+      await expect
+        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
+          timeout: 10_000
+        })
+        .toContain('orca_server_ready')
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        String(launched)
       )
-      expect(command).toContain('rm -f "$orcad_pid" &&')
-      expect(command).toContain(
-        detach === 'nohup'
-          ? writeOrcadPidAtomicallyCommand('$!', '$orcad_pid')
-          : writeOrcadPidAtomicallyCommand('$$', '$1')
-      )
+      expect(probe()).toBe('LIVE')
+    } finally {
+      process.kill(launched, 'SIGKILL')
     }
-  )
+  })
 })
