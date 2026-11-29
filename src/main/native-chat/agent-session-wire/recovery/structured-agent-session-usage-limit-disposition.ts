@@ -6,7 +6,7 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
  *  (Phase 1 §1.5). */
 export type UsageLimitCutDisposition = 'pending' | 'ended' | 'ambiguous'
 
-type OpenChats = {
+export type OpenUsageLimitChats = {
   listVisibleSessionIds(): string[]
   listBackgroundSessionIds(): string[]
   isSessionTabVisible(id: string): boolean
@@ -14,12 +14,14 @@ type OpenChats = {
 }
 
 /** Chats still open: those with a tab, and tabless ones nobody closed (bot and worker chats). */
-export const openUsageLimitChats = (store: OpenChats): string[] => [
+export const openUsageLimitChats = (store: OpenUsageLimitChats): string[] => [
   ...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])
 ]
 
-export const isUsageLimitChatOpen = (store: OpenChats, id: string): boolean =>
-  store.isSessionTabVisible(id) || store.isSessionInBackground(id)
+export const isUsageLimitChatOpen = (
+  store: Pick<OpenUsageLimitChats, 'isSessionTabVisible' | 'isSessionInBackground'>,
+  id: string
+): boolean => store.isSessionTabVisible(id) || store.isSessionInBackground(id)
 
 /** Everything but a reset to wait for: Orca would continue this cut once it has one. */
 export function usageLimitCutContinuable(

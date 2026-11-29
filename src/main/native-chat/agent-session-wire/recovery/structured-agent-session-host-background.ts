@@ -6,8 +6,12 @@ import {
   readSavedUsageLimitCut,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
+import {
+  isUsageLimitChatOpen,
+  type OpenUsageLimitChats
+} from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { clearSuccessor } from '../../../runtime/agent-session/records/agent-session-sender-identity-revision'
 
 export function start(
@@ -42,7 +46,7 @@ export function opened(
 /** What the status feed says of a cut: a republish of a chat that isn't open (a bot's replaced Home
  *  Chat, loaded again to move its queue) carries no usage-limit stop; reopened, it says its state. */
 export function published(
-  host: Pick<StructuredAgentSessionHost, 'deps'> & {
+  host: { deps: { store: OpenChat } } & {
     usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState'>
   },
   id: string,
@@ -57,6 +61,25 @@ export function published(
  *  itself out of quota. */
 export type ChatUsageLimit = { agent: string; resetsAt: number; limitedAccount?: string }
 
+type OpenChat = Pick<OpenUsageLimitChats, 'isSessionTabVisible' | 'isSessionInBackground'>
+
+/** All usageLimitOf reads of the host. */
+export type UsageLimitHost = {
+  deps: {
+    store: OpenChat & {
+      getRecord(id: string): Pick<AgentSessionRecord, 'provider' | 'conversationCommand'> | null
+    }
+  }
+  hasSession(id: string): boolean
+  readStatusSummary(
+    id: string
+  ): Pick<AgentSessionStatusSummary, 'agent' | 'usageLimitContinue'> | undefined
+  usageLimitContinue?: Pick<
+    StructuredAgentSessionUsageLimitContinue,
+    'readState' | 'peekCold' | 'heldWhereHit'
+  >
+}
+
 /**
  * A chat's usage limit while it still holds where the chat would run now, with no I/O: a loaded
  * chat's as published, an unloaded one's as the sweep last read its journal (its published summary
@@ -66,17 +89,11 @@ export type ChatUsageLimit = { agent: string; resetsAt: number; limitedAccount?:
  * continue before the reported reset; nor for a chat a /clear continued in another session, which
  * no longer runs there (its successor is not looked for).
  */
-export function usageLimitOf(
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'hasSession' | 'readStatusSummary'> & {
-    usageLimitContinue?: Pick<
-      StructuredAgentSessionUsageLimitContinue,
-      'readState' | 'peekCold' | 'heldWhereHit'
-    >
-  },
-  id: string
-): ChatUsageLimit | null {
+export function usageLimitOf(host: UsageLimitHost, id: string): ChatUsageLimit | null {
   const scheduler = host.usageLimitContinue
-  if (!scheduler || clearSuccessor(host.deps.store.getConversation(id)) !== null) {
+  const record = host.deps.store.getRecord(id)
+  // No record: the sweep's attribution never holds either.
+  if (!scheduler || !record || clearSuccessor(record) !== null) {
     return null
   }
   let agent: string | undefined
@@ -87,7 +104,7 @@ export function usageLimitOf(
     cut = summary?.usageLimitContinue
   } else {
     const cold = scheduler.peekCold(id)
-    agent = cold ? host.deps.store.getRecord(id)?.provider : undefined
+    agent = cold ? record.provider : undefined
     cut = agent ? published(host, id, cold) : undefined
   }
   if (

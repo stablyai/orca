@@ -135,7 +135,12 @@ export async function readConnectorWorkerActivity(
         durable
       }
       facts.push(read.facts)
-      reads.set(facts, [...(reads.get(facts) ?? []), read])
+      const group = reads.get(facts)
+      if (group) {
+        group.push(read)
+      } else {
+        reads.set(facts, [read])
+      }
     }
   }
   for (const group of reads.values()) {

@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { usageLimitOf } from '../../recovery/structured-agent-session-host-background'
+import type { AgentSessionConversationCommandRecord } from '../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -55,23 +56,35 @@ it("reads a tabless chat's usage limit after an idle close, once the sweep reads
 // The thread names the chat its link was made for; once a /clear moves that chat on, the session
 // named no longer runs it and its successor is not looked for, so nothing is said.
 it('names no limit for a chat a /clear continued in another session', () => {
-  const cleared = { command: 'clear', phase: 'committed', replacementSessionId: 'successor' }
-  const read = (conversationCommand: unknown) =>
+  const cleared: AgentSessionConversationCommandRecord = {
+    command: 'clear',
+    state: 'completed',
+    phase: 'committed',
+    replacementSessionId: 'successor',
+    operationId: 'op',
+    callerKey: 'caller'
+  }
+  const read = (conversationCommand?: AgentSessionConversationCommandRecord) =>
     usageLimitOf(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: usageLimitOf reads only these
       {
-        deps: { store: { getConversation: () => ({ conversationCommand }) } },
+        deps: {
+          store: {
+            getRecord: () => ({ provider: 'claude', conversationCommand }),
+            isSessionTabVisible: () => false,
+            isSessionInBackground: () => true
+          }
+        },
         hasSession: () => true,
         readStatusSummary: () => ({
           agent: 'claude',
-          usageLimitContinue: { resetsAt: RESET, turnItemId: 'turn' }
+          usageLimitContinue: { resetsAt: RESET, turnItemId: 'turn', state: 'off' }
         }),
         usageLimitContinue: {
           readState: () => undefined,
           peekCold: () => null,
           heldWhereHit: () => true
         }
-      } as unknown as Parameters<typeof usageLimitOf>[0],
+      },
       SESSION
     )
   expect(read(undefined)).toEqual({ agent: 'claude', resetsAt: RESET })

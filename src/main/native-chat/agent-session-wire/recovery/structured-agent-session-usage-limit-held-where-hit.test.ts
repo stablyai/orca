@@ -4,7 +4,8 @@ import { expect, it } from 'vitest'
 import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import { usageLimitOf } from './structured-agent-session-host-background'
+import { usageLimitOf, type UsageLimitHost } from './structured-agent-session-host-background'
+import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 
 const HIT: LegacyAgentSessionAccountHome = { variable: 'CODEX_HOME', path: '/homes/spent' }
 const NEXT: LegacyAgentSessionAccountHome = { variable: 'CODEX_HOME', path: '/homes/next' }
@@ -151,16 +152,13 @@ it('stops holding the moment the account selection changes, until attributed aga
   expect(heldWhereHit(holds, host, CUT)).toBe(true)
 })
 
-type LimitHost = Parameters<typeof usageLimitOf>[0]
-
 function limitHost(options: {
   loaded: boolean
-  summary?: { agent: string; usageLimitContinue?: Record<string, unknown> }
+  summary?: { agent: string; usageLimitContinue?: AgentSessionUsageLimitContinue }
   cold?: typeof CUT | null
   held?: boolean
-}): LimitHost {
+}): UsageLimitHost {
   const published = { turnItemId: CUT.turnItemId, resetsAt: RESET, state: 'off' as const }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: usageLimitOf reads only these fields
   return {
     deps: {
       store: {
@@ -173,16 +171,16 @@ function limitHost(options: {
     hasSession: () => options.loaded,
     readStatusSummary: () => options.summary,
     usageLimitContinue: {
-      peekCold: () => options.cold ?? null,
+      peekCold: () => (options.cold ? { ...options.cold, chain: 0 } : null),
       readState: () => published,
       heldWhereHit: () => options.held ?? true
     }
-  } as unknown as LimitHost
+  }
 }
 
 it("names a loaded chat's limit only while it holds where the chat runs and Orca waits for it", () => {
-  const cut = { turnItemId: CUT.turnItemId, resetsAt: RESET, state: 'off' }
-  const summary = (extra: Record<string, unknown> = {}) => ({
+  const cut = { turnItemId: CUT.turnItemId, resetsAt: RESET, state: 'off' as const }
+  const summary = (extra: Partial<AgentSessionUsageLimitContinue> = {}) => ({
     agent: 'codex',
     usageLimitContinue: { ...cut, ...extra }
   })
@@ -210,7 +208,7 @@ it("names a loaded chat's limit only while it holds where the chat runs and Orca
 it("never reads an unloaded chat's retained summary, only the sweep's cut", () => {
   const stale = {
     agent: 'codex',
-    usageLimitContinue: { turnItemId: CUT.turnItemId, resetsAt: RESET, state: 'off' }
+    usageLimitContinue: { turnItemId: CUT.turnItemId, resetsAt: RESET, state: 'off' as const }
   }
   expect(usageLimitOf(limitHost({ loaded: false, summary: stale }), 'chat')).toBeNull()
   expect(usageLimitOf(limitHost({ loaded: false, summary: stale, cold: CUT }), 'chat')).toEqual({
