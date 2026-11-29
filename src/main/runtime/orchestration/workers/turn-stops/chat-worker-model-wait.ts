@@ -144,23 +144,23 @@ export class ChatWorkerModelWait {
     }
   }
 
-  /** A restarted app's watch starts at the newest row's time, not its own: the same quiet stays one
-   *  stretch, and a stall already told keeps its key. */
+  /** A watch begun after a finished tool call (an app restart) starts from it: a turn never ends
+   *  on one, so nothing came since, and a stall already told keeps its key. */
   private seed(sessionId: string, watch: Watch): void {
     const { generation } = watch
     void this.journal
       .newest(sessionId)
       .then((item) => {
         if (
-          !item ||
-          watch.changed ||
-          this.watches.get(sessionId) !== watch ||
-          watch.generation !== generation ||
-          (item.body.kind === 'status' && item.body.failure?.kind === 'providerRetrying')
+          item?.body.kind === 'tool-call' &&
+          item.body.state !== 'running' &&
+          isRootAgentJournalItem(item) &&
+          !watch.changed &&
+          this.watches.get(sessionId) === watch &&
+          watch.generation === generation
         ) {
-          return
+          this.classify(sessionId, watch, item, Math.min(item.observedAt, watch.activityAt))
         }
-        this.classify(sessionId, watch, item, Math.min(item.observedAt, watch.activityAt))
       })
       .catch((error: unknown) => {
         console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
