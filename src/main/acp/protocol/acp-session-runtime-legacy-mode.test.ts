@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpWithKeptMode } from '../options/acp-select-choices'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from './acp-session-runtime'
 
@@ -94,6 +95,43 @@ describe('config options with a derived mode', () => {
     type: 'select',
     currentValue,
     options: []
+  })
+
+  it('keeps every reported setting when the chat’s own mode write names only the mode', () => {
+    const moved = { ...derivedMode, currentValue: 'bypass' }
+    const merged = acpWithKeptMode([model('sonnet'), derivedMode], [moved])
+
+    expect(merged.map((option) => [option.id, option.currentValue])).toEqual([
+      ['model', 'sonnet'],
+      ['mode', 'bypass']
+    ])
+  })
+
+  it('still offers a model write after the chat adopts a legacy mode reply', () => {
+    const options = new AcpStructuredOptions()
+    options.adoptSession({
+      configOptions: [
+        model('deepseek'),
+        {
+          id: 'effort',
+          name: 'Effort',
+          category: 'thought_level',
+          type: 'select',
+          currentValue: 'default',
+          options: []
+        }
+      ]
+    })
+    options.adoptConfigOptions(
+      acpWithKeptMode(options.configOptions, [{ ...derivedMode, currentValue: 'bypass' }])
+    )
+
+    expect(options.write('effort', 'high')).toEqual({
+      method: 'config',
+      configId: 'effort',
+      value: 'high'
+    })
+    expect(options.configOptions.map((option) => option.id)).toEqual(['model', 'effort', 'mode'])
   })
 
   it('keeps the derived mode when an update names no mode, and drops what it left out', () => {

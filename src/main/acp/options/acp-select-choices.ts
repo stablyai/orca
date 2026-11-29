@@ -56,18 +56,22 @@ export function acpWithCurrentMode(
     : null
 }
 
-/** The mode Orca derived from a legacy `modes` list survives updates, which never name it. */
-/** The options a report named, plus the mode Orca derived from a legacy `modes` list: no report
- *  names it, and an agent's own mode select replaces it. */
+/** The mode Orca derived from a legacy `modes` list, which agents never report as an option. */
+const isDerivedMode = (option: SessionConfigOption): boolean =>
+  option.category === 'mode' && option._meta?.orcaLegacyMode === true
+
+/** A report naming only the derived mode is the chat's own legacy mode write: every other setting
+ *  stays. Any other report is the agent's, which replaces them and keeps an unnamed derived mode. */
 export function acpWithKeptMode(
   previous: readonly SessionConfigOption[],
   options: SessionConfigOption[]
 ): SessionConfigOption[] {
+  if (options.length > 0 && options.every(isDerivedMode)) {
+    const named = new Set(options.map((option) => option.id))
+    return [...previous.filter((option) => !named.has(option.id)), ...options]
+  }
   const derived = previous.filter(
-    (option) =>
-      option.category === 'mode' &&
-      option._meta?.orcaLegacyMode === true &&
-      !options.some((named) => named.id === option.id)
+    (option) => isDerivedMode(option) && !options.some((named) => named.id === option.id)
   )
   return derived.length === 0 ? options : [...options, ...derived]
 }
