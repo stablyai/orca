@@ -22,7 +22,7 @@ afterEach(() => {
   tree = null
 })
 
-const controller = {
+const fake = {
   activeHandle: 'term-1',
   activeSessionTab: null,
   customKeys: [],
@@ -38,7 +38,16 @@ const controller = {
   handleAccessoryKey: vi.fn(),
   dockKeys: { sendKey: vi.fn() },
   handlePaste: vi.fn()
-} as unknown as MobileSessionController
+}
+
+// The sheet wrapper reads only the fields above; check those rather than assert the whole controller.
+function isSheetController(value: object): value is MobileSessionController {
+  return 'visibleBuiltInAccessoryKeys' in value && 'dockKeys' in value && 'handlePaste' in value
+}
+if (!isSheetController(fake)) {
+  throw new Error('the fake controller is missing fields the sheet reads')
+}
+const controller = fake
 
 function sheetProps(besideRail: boolean, phoneBar: boolean) {
   act(() => {
@@ -52,7 +61,7 @@ function sheetProps(besideRail: boolean, phoneBar: boolean) {
       })
     )
   })
-  return tree!.root.findByType('Sheet' as never).props
+  return tree!.root.find((node) => node.type === 'Sheet').props
 }
 
 it('keeps the sheet as it was for tablets and the page build', () => {

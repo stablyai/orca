@@ -44,7 +44,7 @@ function fakeController(
   modifiers: StickyModifiers = NO_STICKY_MODIFIERS
 ) {
   const sent: string[] = []
-  const controller = {
+  const fake = {
     customKeys: [{ id: 'k1', label: 'ls', bytes: 'ls\r', visible: true }],
     setDeleteKeyTarget: vi.fn(),
     canPaste: true,
@@ -71,8 +71,16 @@ function fakeController(
     smartRailEnabled: false,
     activeHandleRef: { current: 'term-1' },
     ...overrides
-  } as unknown as MobileSessionController
-  return { controller, sent }
+  }
+  if (!isKeyRowController(fake)) {
+    throw new Error('the fake controller is missing fields the key row reads')
+  }
+  return { controller: fake, sent }
+}
+
+// The key row reads only the fields fakeController sets; check those rather than assert the whole controller.
+function isKeyRowController(value: object): value is MobileSessionController {
+  return 'dockKeys' in value && 'prepareAccessoryPress' in value && 'canSend' in value
 }
 
 function render(controller: MobileSessionController, variant: TerminalAccessoryKeysVariant) {
