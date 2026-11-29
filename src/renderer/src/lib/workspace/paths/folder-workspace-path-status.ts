@@ -209,15 +209,14 @@ function botOfBlockedHome(
   )
 }
 
-/** A bot's Home is not a workspace the user imported, so its notice names the bot and leaves out the
- *  folder path and the re-import advice: one short line the toast fits without wrapping. */
-function botHomePathStatusCopy(
-  bot: Pick<Bot, 'name'>,
-  status: FolderWorkspacePathStatus | null | undefined
-): { title: string; description: string } {
-  const title = translate('bots.homePathBlocked.title', "Can't open {{name}}'s Home", {
-    name: bot.name
-  })
+/** A bot's Home is not a workspace the user imported, so its notice leaves out the folder path and
+ *  the re-import advice: one short line the toast fits without wrapping. */
+function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefined): {
+  title: string
+  description: string
+} {
+  // No bot name: the user just picked that bot, and a long name would wrap the title.
+  const title = translate('bots.homePathBlocked.title', "Couldn't open Home")
   const reason = status && isHandledPathStatusReason(status.reason) ? status.reason : null
   switch (reason) {
     case 'missing':
@@ -254,7 +253,7 @@ export function notifyBlockedFolderWorkspacePath(
 ): void {
   const bot = botOfBlockedHome(folderWorkspace.id, executionHostId)
   const copy = bot
-    ? botHomePathStatusCopy(bot, status)
+    ? botHomePathStatusCopy(status)
     : {
         title:
           getFolderWorkspacePathStatusTitle(status) ??

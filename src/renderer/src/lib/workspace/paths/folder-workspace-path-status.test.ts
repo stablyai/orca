@@ -23,10 +23,10 @@ afterEach(() => {
 })
 
 describe('notifyBlockedFolderWorkspacePath', () => {
-  it("names a bot's Home in one line, without its path or re-import advice", () => {
+  it("says a bot's Home didn't open in one line, without its path or re-import advice", () => {
     withBot()
     notifyBlockedFolderWorkspacePath(missing, folder, 'local')
-    expect(toast.error).toHaveBeenCalledWith("Can't open Scout's Home", {
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open Home", {
       id: 'folder-path-blocked:local:fw-scout',
       description: 'Its folder was moved or deleted.'
     })

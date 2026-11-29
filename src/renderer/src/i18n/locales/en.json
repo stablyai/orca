@@ -28305,7 +28305,7 @@
       "homeDidNotLoad": "Bot's Home didn't load."
     },
     "homePathBlocked": {
-      "title": "Can't open {{name}}'s Home",
+      "title": "Couldn't open Home",
       "missing": "Its folder was moved or deleted.",
       "notDirectory": "Its folder path no longer points to a folder.",
       "unavailable": "Orca can't check its folder right now."
