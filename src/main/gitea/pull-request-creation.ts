@@ -16,19 +16,16 @@ import { readHostedPullRequestTemplate } from '../source-control/pull-request-te
 import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
 import { mapGiteaPullRequest, type RawGiteaPullRequest } from './pull-request-mappers'
 import { getGiteaRepoRef, type GiteaLocalGitOptions, type GiteaRepoRef } from './repository-ref'
-import { getEnvGiteaAuth, giteaApiUrl, resolveGiteaAuth } from './requests/gitea-request'
+import { giteaApiUrl, resolveGiteaAuth } from './requests/gitea-request'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
-/** True when this repo's Gitea host has a token: ORCA_GITEA_TOKEN or a server saved in Settings. */
+/** True when creation would send a token for this repo's host: a scoped ORCA_GITEA_TOKEN or a saved server. */
 export async function isGiteaReviewCreationAuthenticated(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: GiteaLocalGitOptions = {}
 ): Promise<boolean> {
-  if (getEnvGiteaAuth().token) {
-    return true
-  }
   const repo = await getGiteaRepoRef(repoPath, connectionId, localGitOptions)
   return repo ? (await resolveGiteaAuth(repo)).token !== null : false
 }
