@@ -1,9 +1,12 @@
-// Chromium's critical thresholds on available physical memory: 400 MiB on Windows, 800 MiB on macOS
-// (where available includes file-backed cache). Linux has no Chromium default; it takes Windows' figure.
-const CRITICAL_AVAILABLE_KB: Partial<Record<NodeJS.Platform, number>> = {
-  win32: 400 * 1024,
-  darwin: 800 * 1024,
-  linux: 400 * 1024
+export type SystemMemoryLevel = 'none' | 'moderate' | 'critical'
+
+// Available physical memory thresholds in KiB, from Chromium's threshold evaluator: Windows 1000/400 MiB,
+// macOS 1200/800 MiB (that count includes file cache). Chromium's macOS default reads the kernel's pressure
+// level instead, which Electron doesn't expose. Linux has no Chromium desktop default; it takes Windows'.
+const THRESHOLDS_KB: Partial<Record<NodeJS.Platform, { moderate: number; critical: number }>> = {
+  win32: { moderate: 1000 * 1024, critical: 400 * 1024 },
+  darwin: { moderate: 1200 * 1024, critical: 800 * 1024 },
+  linux: { moderate: 1000 * 1024, critical: 400 * 1024 }
 }
 
 type MemoryInfo = Partial<Record<'total' | 'free' | 'available' | 'fileBacked', number>>
@@ -19,18 +22,23 @@ export function availablePhysicalKB(platform: NodeJS.Platform, info: MemoryInfo)
   return Number.isFinite(kb) && kb >= 0 ? kb : null
 }
 
-export function isSystemMemoryCritical(
+/** An unknown platform or a failed reading never counts as pressure. */
+export function readSystemMemoryLevel(
   platform: NodeJS.Platform = process.platform,
   read: () => MemoryInfo = () => process.getSystemMemoryInfo()
-): boolean {
-  const threshold = CRITICAL_AVAILABLE_KB[platform]
-  if (threshold === undefined) {
-    return false
+): SystemMemoryLevel {
+  const thresholds = THRESHOLDS_KB[platform]
+  if (!thresholds) {
+    return 'none'
   }
   try {
     const kb = availablePhysicalKB(platform, read())
-    return kb !== null && kb <= threshold
+    return kb === null || kb > thresholds.moderate
+      ? 'none'
+      : kb > thresholds.critical
+        ? 'moderate'
+        : 'critical'
   } catch {
-    return false
+    return 'none'
   }
 }
