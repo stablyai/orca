@@ -7,6 +7,7 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../../sha
 import type { WorkerDockSnapshot } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import { NativeChatWorkerDockFrame } from './dock/NativeChatWorkerDockFrame'
+import { WorkerDockRowAction } from './dock/WorkerDockRowAction'
 import { NativeChatStructuredSessionStatus } from './NativeChatStructuredSessionStatus'
 
 const hoisted = vi.hoisted(() => {
@@ -672,11 +673,22 @@ function recordListeners(target: EventTarget, types: readonly string[]) {
   }
 }
 
-it('removes the window release listeners of a held press when only its row unmounts', () => {
+/** One row action under a host that outlives it, so its own unmount is tested apart from any
+ *  dock or frame teardown. */
+function ActionHost({ shown }: { shown: boolean }) {
+  return (
+    <TooltipProvider>
+      <div data-testid="action-host">
+        {shown ? <WorkerDockRowAction row={worker} pending={false} onAction={vi.fn()} /> : null}
+      </div>
+    </TooltipProvider>
+  )
+}
+
+it('removes the window release listeners of a held press when only its row action unmounts', () => {
   const release = recordListeners(window, ['pointerup', 'pointercancel'])
   try {
-    hoisted.rows = [worker, builder]
-    const dock = renderDock()
+    const view = render(<ActionHost shown />)
     const before = release.live()
     fireEvent.pointerDown(screen.getByRole('button', { name: STOP }), { button: 0, pointerId: 1 })
     const held = release.since(before)
@@ -691,11 +703,10 @@ it('removes the window release listeners of a held press when only its row unmou
         { type: 'pointercancel', listener: callback, capture: true }
       ])
     }
-    // The worker leaves the feed mid-press; the dock and the other row stay mounted.
-    hoisted.rows = [builder]
-    dock.update()
+    // The action unmounts mid-press; its host stays mounted.
+    view.rerender(<ActionHost shown={false} />)
     expect(screen.queryByRole('button', { name: STOP })).toBeNull()
-    expect(screen.getByRole('button', { name: STOP_BUILDER })).toBeInTheDocument()
+    expect(screen.getByTestId('action-host')).toBeInTheDocument()
     expect(release.since(before)).toEqual([])
   } finally {
     release.restore()
