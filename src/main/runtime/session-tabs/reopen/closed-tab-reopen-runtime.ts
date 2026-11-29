@@ -1,0 +1,111 @@
+// The runtime layer that keeps main's closed-tab stack: user closes record, session.tabs.reopenClosed pops.
+
+import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
+import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
+import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
+import {
+  recordingLayoutClose,
+  recordingUserClose,
+  reopenClosedTab,
+  type ClosedTabReopenHost
+} from './closed-tab-reopen'
+
+export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
+  abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
+  abstract override applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+
+  /** User-closed tabs of main-owned workspaces, for reopen. In memory only. */
+  private readonly closedTabs = new ClosedTabReopenStack()
+
+  override async closeMobileSessionTab(
+    ...args: Parameters<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']>
+  ): ReturnType<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']> {
+    const [worktree, tabId, options] = args
+    const close = () => super.closeMobileSessionTab(...args)
+    // Switch point: only main-owned layouts keep a reopen stack; the window keeps its own.
+    return ORCA_LAYOUT_OWNER_IS_MAIN && (options?.reason ?? 'user') === 'user'
+      ? recordingUserClose(this.closedTabReopenHost(), worktree, tabId, close)
+      : close()
+  }
+
+  /** Main's closeTabs, recording the tabs a user close takes. */
+  protected recordingLayoutClose(
+    command: WindowLayoutCommand,
+    apply: () => Promise<LayoutApplyReply>
+  ): Promise<LayoutApplyReply> {
+    // Switch point: only main-owned layouts keep a reopen stack.
+    return ORCA_LAYOUT_OWNER_IS_MAIN
+      ? recordingLayoutClose(this.closedTabReopenHost(), command, apply)
+      : apply()
+  }
+
+  /** Reopens the newest user-closed tab main recorded for the workspace. */
+  async reopenClosedSessionTab(worktree: string): Promise<RuntimeSessionTabsReopenClosedResult> {
+    return ORCA_LAYOUT_OWNER_IS_MAIN
+      ? reopenClosedTab(this.closedTabReopenHost(), worktree)
+      : { reopened: false }
+  }
+
+  private closedTabReopenHost(): ClosedTabReopenHost {
+    const unifiedTabs = (worktreeId: string) =>
+      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId] ?? []
+    return {
+      stack: this.closedTabs,
+      resolveWorktreeId: async (selector) =>
+        this.getExplicitSessionWorktreeIdSelector(selector) ??
+        (await this.resolveWorkspaceSelector(selector)).id,
+      layoutWorkspace: (worktreeId) => {
+        const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+        return hostId
+          ? this.workspaceLayoutReads.readPartition(hostId)?.layout.workspaces[worktreeId]
+          : undefined
+      },
+      tabIdOf: (worktreeId, kind, entityId) =>
+        unifiedTabs(worktreeId).find((tab) => tab.contentType === kind && tab.entityId === entityId)
+          ?.id ?? null,
+      browserPageOf: (worktreeId, browserTabId) => {
+        const row = this.mobileSessionTabsByWorktree
+          .get(worktreeId)
+          ?.tabs.find((tab) => tab.type === 'browser' && tab.browserWorkspaceId === browserTabId)
+        return row?.type === 'browser'
+          ? { url: row.url, ...(row.browserProfileId ? { profileId: row.browserProfileId } : {}) }
+          : undefined
+      },
+      applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+      createTerminal: async (worktreeId, terminal) => {
+        const created = await this.createMobileSessionTerminal(`id:${worktreeId}`, {
+          ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
+          ...(terminal.shellOverride ? { shellOverride: terminal.shellOverride } : {}),
+          ...(terminal.groupId ? { targetGroupId: terminal.groupId } : {}),
+          activate: true
+        })
+        return created.tab.parentTabId
+      },
+      createBrowser: async (worktreeId, page) => {
+        const { browserPageId } = await this.browserTabCreate({
+          url: page.url,
+          worktree: `id:${worktreeId}`,
+          ...(page.profileId ? { profileId: page.profileId } : {}),
+          ...(page.groupId ? { targetGroupId: page.groupId } : {}),
+          activate: true
+        })
+        const session = this.getWorkspaceSessionForWorktree(worktreeId)
+        return (
+          (session && findSavedBrowserPage(session, worktreeId, browserPageId)?.tabId) ??
+          browserPageId
+        )
+      },
+      publishRows: (worktreeId) => {
+        if (!this.hasAuthoritativeWindow()) {
+          this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+          this.notifyMobileSessionTabsChanged(worktreeId)
+        }
+      }
+    }
+  }
+}

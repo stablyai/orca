@@ -1,0 +1,218 @@
+// Records user-closed tabs of main-owned workspaces and reopens them through the existing create/open paths.
+
+import { randomUUID } from 'node:crypto'
+import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import type {
+  RuntimeMobileSessionTabCloseResult,
+  RuntimeSessionTabsReopenClosedResult
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  closedTabRecordOf,
+  type ClosedTabPlace,
+  type ClosedTabRecord,
+  type ClosedTabReopenStack
+} from './closed-tab-reopen-stack'
+
+export type ClosedTabReopenHost = {
+  stack: ClosedTabReopenStack
+  resolveWorktreeId: (selector: string) => Promise<string>
+  /** Main's layout of the workspace; undefined when main does not own it. */
+  layoutWorkspace: (worktreeId: string) => WorkspaceLayout | undefined
+  /** The saved tab-bar id of a tab by its kind and entity, read fresh after a write. */
+  tabIdOf: (worktreeId: string, kind: 'terminal' | 'browser', entityId: string) => string | null
+  browserPageOf: (
+    worktreeId: string,
+    browserTabId: string
+  ) => { url: string; profileId?: string } | undefined
+  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  /** Starts a shell through main's pane start; answers its terminal tab's entity id. */
+  createTerminal: (
+    worktreeId: string,
+    terminal: { cwd?: string; shellOverride?: string; groupId?: string }
+  ) => Promise<string>
+  /** Opens a page; answers its browser tab's entity id. */
+  createBrowser: (
+    worktreeId: string,
+    page: { url: string; profileId?: string; groupId?: string }
+  ) => Promise<string | null>
+  publishRows: (worktreeId: string) => void
+}
+
+function closingRecord(
+  host: ClosedTabReopenHost,
+  worktreeId: string,
+  workspace: WorkspaceLayout,
+  tabId: string
+): ClosedTabRecord | null {
+  const tab = workspace.tabs.find((entry) => entry.id === tabId)
+  return tab
+    ? closedTabRecordOf(
+        workspace,
+        tab.id,
+        tab.kind === 'browser' ? host.browserPageOf(worktreeId, tab.entityId) : undefined
+      )
+    : null
+}
+
+/** Runs main's closeTabs and records each tab a user close took (terminal closes from any client end here). */
+export async function recordingLayoutClose(
+  host: ClosedTabReopenHost,
+  command: WindowLayoutCommand,
+  apply: () => Promise<LayoutApplyReply>
+): Promise<LayoutApplyReply> {
+  if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
+    return apply()
+  }
+  const workspace = host.layoutWorkspace(command.workspace)
+  const records = workspace
+    ? command.tabIds.map((tabId) => closingRecord(host, command.workspace, workspace, tabId))
+    : []
+  const reply = await apply()
+  if (reply.ok && !reply.result.alreadyClosed) {
+    for (const record of records) {
+      if (record && reply.result.closed?.includes(record.closedTabId)) {
+        host.stack.push(command.workspace, record)
+      }
+    }
+  }
+  return reply
+}
+
+/** Runs a session-tab close and records the tab when it left main's layout by a path other than closeTabs (headless editors and pages). */
+export async function recordingUserClose<T extends RuntimeMobileSessionTabCloseResult>(
+  host: ClosedTabReopenHost,
+  worktreeSelector: string,
+  rowId: string,
+  close: () => Promise<T>
+): Promise<T> {
+  const worktreeId = await host.resolveWorktreeId(worktreeSelector)
+  const workspace = host.layoutWorkspace(worktreeId)
+  const tab = workspace ? resolveSessionTabRow(workspace, rowId)?.tab : undefined
+  const record = workspace && tab ? closingRecord(host, worktreeId, workspace, tab.id) : null
+  const outcome = await close()
+  // Terminals (and their pane closes) record in closeTabs; a refusal or a close the window may still decline records nothing.
+  if (
+    tab?.kind !== 'terminal' &&
+    record &&
+    outcome.retirementConfirmed &&
+    !outcome.refused &&
+    !host.stack.newestIs(worktreeId, record.closedTabId)
+  ) {
+    host.stack.push(worktreeId, record)
+  }
+  return outcome
+}
+
+export async function reopenClosedTab(
+  host: ClosedTabReopenHost,
+  worktreeSelector: string
+): Promise<RuntimeSessionTabsReopenClosedResult> {
+  const worktreeId = await host.resolveWorktreeId(worktreeSelector)
+  const record = host.stack.pop(worktreeId)
+  if (!record) {
+    return { reopened: false }
+  }
+  const workspace = host.layoutWorkspace(worktreeId)
+  // A closed group's tab takes main's fallback placement.
+  const place =
+    record.place && workspace?.groups.some((group) => group.id === record.place?.groupId)
+      ? record.place
+      : undefined
+  const tabId = await createFor(host, worktreeId, record, place)
+  if (!tabId) {
+    return { reopened: false }
+  }
+  await restoreTabFields(host, worktreeId, tabId, record, place)
+  host.publishRows(worktreeId)
+  return { reopened: true, tabId }
+}
+
+async function createFor(
+  host: ClosedTabReopenHost,
+  worktreeId: string,
+  record: ClosedTabRecord,
+  place: ClosedTabPlace | undefined
+): Promise<string | null> {
+  // The group only: moveTab then puts the tab at its index.
+  const at = place ? { groupId: place.groupId } : {}
+  if (record.kind === 'terminal') {
+    const entityId = await host.createTerminal(worktreeId, {
+      ...at,
+      ...(record.startupCwd ? { cwd: record.startupCwd } : {}),
+      ...(record.shellOverride ? { shellOverride: record.shellOverride } : {})
+    })
+    return host.tabIdOf(worktreeId, 'terminal', entityId)
+  }
+  if (record.kind === 'browser') {
+    const entityId = await host.createBrowser(worktreeId, {
+      ...at,
+      url: record.url,
+      ...(record.profileId ? { profileId: record.profileId } : {})
+    })
+    return entityId ? host.tabIdOf(worktreeId, 'browser', entityId) : null
+  }
+  const reply = await host.applyLayoutCommand({
+    type: 'openEditorTab',
+    workspace: worktreeId,
+    tabId: randomUUID(),
+    contentType: record.contentType,
+    fileId: record.fileId,
+    ...(record.file ? { file: record.file } : {}),
+    ...(record.view ? { view: record.view } : {}),
+    ...(place ? { groupId: place.groupId, index: place.index } : {})
+  })
+  if (!reply.ok) {
+    throw new Error(reply.code)
+  }
+  return reply.result.tabId ?? null
+}
+
+/** Puts the new tab back at its index and gives it its old name, color and pin. */
+async function restoreTabFields(
+  host: ClosedTabReopenHost,
+  workspace: string,
+  tabId: string,
+  record: ClosedTabRecord,
+  place: ClosedTabPlace | undefined
+): Promise<void> {
+  const commands: WindowLayoutCommand[] = []
+  if (place) {
+    commands.push({
+      type: 'moveTab',
+      workspace,
+      tabId,
+      toGroupId: place.groupId,
+      index: place.index,
+      afterTabId: place.afterTabId,
+      ...(record.isPinned ? { isPinned: true } : {})
+    })
+  }
+  if (record.color || (record.isPinned && !place)) {
+    commands.push({
+      type: 'setTabProps',
+      workspace,
+      tabId,
+      ...(record.color ? { color: record.color } : {}),
+      ...(record.isPinned && !place ? { isPinned: true } : {})
+    })
+  }
+  if (record.customTitle) {
+    commands.push({
+      type: 'renameTab',
+      workspace,
+      tabId,
+      kind: 'custom',
+      title: record.customTitle
+    })
+  }
+  for (const command of commands) {
+    const reply = await host.applyLayoutCommand(command)
+    if (!reply.ok) {
+      // The tab is back; a lost position or name is not worth failing the reopen.
+      console.warn(`[closed-tab-reopen] ${command.type} refused:`, reply.code)
+    }
+  }
+}

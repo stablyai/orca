@@ -1,0 +1,141 @@
+// Main's closed-tab stack for reopen: in memory only, never saved, no TTL (closed-tab tombstones are a different record).
+
+import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
+import { editorTabFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type {
+  LayoutEditorFile,
+  LayoutTab,
+  WorkspaceLayout
+} from '../../../../shared/workspace-layout/workspace-layout-model'
+
+/** Where the tab sat: its group and index, and the tab before it (null: first). */
+export type ClosedTabPlace = { groupId: string; index: number; afterTabId: string | null }
+
+type ClosedTabFields = {
+  /** The id the tab had, so one close is recorded once whichever path took it. */
+  closedTabId: string
+  place?: ClosedTabPlace
+  customTitle?: string
+  color?: string
+  isPinned?: true
+}
+
+/** Terminals reopen as a fresh shell at their old folder, never the old terminal or its output. */
+export type ClosedTabRecord = ClosedTabFields &
+  (
+    | { kind: 'terminal'; startupCwd?: string; shellOverride?: string }
+    | {
+        kind: 'editor'
+        contentType: CommandOf<'openEditorTab'>['contentType']
+        fileId: string
+        file?: LayoutEditorFile
+        view?: LayoutEditorView
+      }
+    | { kind: 'browser'; url: string; profileId?: string }
+  )
+
+// The window's caps: 10 per kind, 30 in all.
+const MAX_PER_KIND = 10
+const MAX_PER_WORKSPACE = 30
+
+type ClosedTabEditorKind = CommandOf<'openEditorTab'>['contentType']
+
+const EDITOR_KINDS: ReadonlySet<string> = new Set<ClosedTabEditorKind>([
+  'editor',
+  'diff',
+  'conflict-review',
+  'check-details',
+  'git-graph'
+])
+
+function isEditorKind(kind: LayoutTab['kind']): kind is ClosedTabEditorKind {
+  return EDITOR_KINDS.has(kind)
+}
+
+/** A closing tab's reopen record, or null for tabs that do not reopen (chats, simulators, rooms, previews). */
+export function closedTabRecordOf(
+  workspace: WorkspaceLayout,
+  tabId: string,
+  browserPage?: { url: string; profileId?: string }
+): ClosedTabRecord | null {
+  const tab = workspace.tabs.find((entry) => entry.id === tabId)
+  if (!tab) {
+    return null
+  }
+  const fields: ClosedTabFields = {
+    closedTabId: tab.id,
+    ...placeOf(workspace, tab.id),
+    ...(tab.customTitle ? { customTitle: tab.customTitle } : {}),
+    ...(tab.color ? { color: tab.color } : {}),
+    ...(tab.isPinned ? { isPinned: true as const } : {})
+  }
+  if (tab.kind === 'terminal') {
+    const { startupCwd, shellOverride } = tab.terminal
+    return {
+      ...fields,
+      kind: 'terminal',
+      ...(startupCwd ? { startupCwd } : {}),
+      ...(shellOverride ? { shellOverride } : {})
+    }
+  }
+  if (tab.kind === 'browser') {
+    return browserPage ? { ...fields, kind: 'browser', ...browserPage } : null
+  }
+  if (!isEditorKind(tab.kind) || tab.isPreview) {
+    return null
+  }
+  const view = workspace.editorViews?.[tab.id]
+  // A rendered preview is a throwaway view of another file, as the window's stack skips it.
+  if (view?.view.mode === 'markdown-preview') {
+    return null
+  }
+  const file = editorTabFile(workspace, tab.entityId)
+  if (!file && !view) {
+    return null
+  }
+  return {
+    ...fields,
+    kind: 'editor',
+    contentType: tab.kind,
+    fileId: tab.entityId,
+    ...(file ? { file } : {}),
+    ...(view ? { view } : {})
+  }
+}
+
+function placeOf(workspace: WorkspaceLayout, tabId: string): { place?: ClosedTabPlace } {
+  for (const group of workspace.groups) {
+    const index = group.tabOrder.indexOf(tabId)
+    if (index !== -1) {
+      return { place: { groupId: group.id, index, afterTabId: group.tabOrder[index - 1] ?? null } }
+    }
+  }
+  return {}
+}
+
+/** Newest first per workspace. */
+export class ClosedTabReopenStack {
+  private readonly byWorkspace = new Map<string, ClosedTabRecord[]>()
+
+  push(workspaceId: string, record: ClosedTabRecord): void {
+    const stack = [record, ...(this.byWorkspace.get(workspaceId) ?? [])]
+    let sameKind = 0
+    const kept = stack.filter((entry) => entry.kind !== record.kind || ++sameKind <= MAX_PER_KIND)
+    this.byWorkspace.set(workspaceId, kept.slice(0, MAX_PER_WORKSPACE))
+  }
+
+  /** Whether the newest record is of this tab. */
+  newestIs(workspaceId: string, tabId: string): boolean {
+    return this.byWorkspace.get(workspaceId)?.[0]?.closedTabId === tabId
+  }
+
+  pop(workspaceId: string): ClosedTabRecord | undefined {
+    const stack = this.byWorkspace.get(workspaceId)
+    const record = stack?.shift()
+    if (stack?.length === 0) {
+      this.byWorkspace.delete(workspaceId)
+    }
+    return record
+  }
+}

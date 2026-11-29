@@ -4,7 +4,8 @@ import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shar
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CloseLifecycleTab,
-  CloseTab
+  CloseTab,
+  WorktreeTabSelector
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
@@ -156,5 +157,12 @@ export const SESSION_TAB_CLOSE_METHODS = [
         }
       )
     }
+  }),
+  // Main-owned workspaces only; others answer reopened: false and keep the window's own stack.
+  defineLayoutWriteMethod({
+    name: 'session.tabs.reopenClosed',
+    permission: 'workspace',
+    params: WorktreeTabSelector,
+    handler: async (params, { runtime }) => runtime.reopenClosedSessionTab(params.worktree)
   })
 ]

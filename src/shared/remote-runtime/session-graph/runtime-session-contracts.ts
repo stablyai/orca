@@ -232,6 +232,11 @@ export type RuntimeMobileSessionTabMove =
 
 export type RuntimeMobileSessionTabMoveResult = { moved: true }
 
+/** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left. */
+export type RuntimeSessionTabsReopenClosedResult =
+  | { reopened: true; tabId: string }
+  | { reopened: false }
+
 export type RuntimeMobileSessionTabCloseResult = {
   closed: true
   /** Proven host retirement; delegated and legacy replies omit this receipt. */
