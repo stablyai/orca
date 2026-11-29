@@ -114,6 +114,29 @@ export const longTitle360 = opened(360, { messages: ACROSS, long: true }, 'step-
 export const longTitle640 = opened(640, { messages: ACROSS, long: true }, 'step-2.png')
 export const oneMessage640 = opened(640, { messages: [[0, 1, 2]] }, 'step-2.png')
 
+/** Thumbnails stay previewed after loading: the observed tile must survive its own state change. */
+export const thumbnailsStayLoaded640 = defineFixture({
+  width: 640,
+  render: () => <Chat messages={ACROSS} />,
+  interact: async () => {
+    const deadline = performance.now() + 3000
+    while (
+      !document.querySelector('button[aria-label$="step-4.png"]') &&
+      performance.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    await settle()
+    await settle()
+    const previews = document.querySelectorAll('button[data-native-chat-copy-image-src]').length
+    if (previews < 4) {
+      throw new Error(
+        `Thumbnails fell back to placeholders after loading: ${previews} of 4 previewed`
+      )
+    }
+  }
+})
+
 /** The last image, reached with the Next arrow: focus moves to Previous. */
 export const lastImage640 = defineFixture({
   width: 640,

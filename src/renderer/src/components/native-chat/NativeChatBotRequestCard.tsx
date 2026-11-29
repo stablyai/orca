@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 // The row Orca leaves in the owner's chat when its bot asks or hands work to another bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
@@ -160,26 +161,27 @@ function KnownBotRequestCard({
     >
       <span className="shrink-0">{view.heading}</span>
       {view.sent ? (
-        <button
-          type="button"
-          onClick={openChat}
-          title={bot.name}
-          className={cn(
-            NATIVE_CHAT_INLINE_NAME,
-            'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          )}
-        >
-          {bot.name}
-        </button>
+        <TooltipLabel label={bot.name}>
+          <button
+            type="button"
+            onClick={openChat}
+            className={cn(
+              NATIVE_CHAT_INLINE_NAME,
+              'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            {bot.name}
+          </button>
+        </TooltipLabel>
       ) : (
-        <span className={NATIVE_CHAT_INLINE_NAME} title={bot.name}>
-          {bot.name}
-        </span>
+        <TooltipLabel label={bot.name}>
+          <span className={NATIVE_CHAT_INLINE_NAME}>{bot.name}</span>
+        </TooltipLabel>
       )}
       {subject ? (
-        <span className={NATIVE_CHAT_ROW_SHARE} title={subject}>
-          · {subject}
-        </span>
+        <TooltipLabel label={subject}>
+          <span className={NATIVE_CHAT_ROW_SHARE}>· {subject}</span>
+        </TooltipLabel>
       ) : null}
     </NativeChatEventRow>
   )

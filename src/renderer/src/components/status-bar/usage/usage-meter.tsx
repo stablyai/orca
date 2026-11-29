@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import React from 'react'
 import { ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -87,19 +88,20 @@ export function UsageDisplayToggle({
       ? t('auto.components.status.bar.UsageDisplayToggle.showRemaining', 'Show remaining usage')
       : t('auto.components.status.bar.UsageDisplayToggle.showUsed', 'Show used usage')
   const button = (
-    <Button
-      type="button"
-      variant="muted-field-icon"
-      size="xs"
-      title={actionLabel}
-      // Why not aria-label: the accessible name must contain the visible "Used"/"Left" (WCAG 2.5.3).
-      aria-description={actionLabel}
-      data-usage-display-toggle={display}
-      onClick={asMenuItem ? undefined : () => setDisplay(next)}
-    >
-      {label}
-      <ArrowUpDown aria-hidden="true" className="size-3" />
-    </Button>
+    <TooltipLabel label={actionLabel}>
+      <Button
+        type="button"
+        variant="muted-field-icon"
+        size="xs"
+        // Why not aria-label: the accessible name must contain the visible "Used"/"Left" (WCAG 2.5.3).
+        aria-description={actionLabel}
+        data-usage-display-toggle={display}
+        onClick={asMenuItem ? undefined : () => setDisplay(next)}
+      >
+        {label}
+        <ArrowUpDown aria-hidden="true" className="size-3" />
+      </Button>
+    </TooltipLabel>
   )
   if (!asMenuItem) {
     return button

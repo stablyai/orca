@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useMemo } from 'react'
 import { Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
@@ -163,32 +164,32 @@ export function WorkspaceSpaceTreemap({
 
           if (isZoomed) {
             return (
-              <div
-                key={rect.id}
-                title={`${rect.label} • ${formatBytes(rect.sizeBytes)}`}
-                className="absolute overflow-hidden border border-background/90 p-2 text-left"
-                style={rectStyle}
-              >
-                {rectContent}
-              </div>
+              <TooltipLabel label={`${rect.label} • ${formatBytes(rect.sizeBytes)}`} key={rect.id}>
+                <div
+                  className="absolute overflow-hidden border border-background/90 p-2 text-left"
+                  style={rectStyle}
+                >
+                  {rectContent}
+                </div>
+              </TooltipLabel>
             )
           }
 
           return (
-            <button
-              key={rect.id}
-              type="button"
-              aria-label={`${rect.label}, ${formatBytes(rect.sizeBytes)}`}
-              title={`${rect.label} • ${formatBytes(rect.sizeBytes)}`}
-              onClick={() => inspectWorkspace(rect.id)}
-              className={cn(
-                'absolute overflow-hidden border border-background/90 p-2 text-left transition-[filter,outline] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background'
-              )}
-              style={rectStyle}
-            >
-              {rectContent}
-            </button>
+            <TooltipLabel label={`${rect.label} • ${formatBytes(rect.sizeBytes)}`} key={rect.id}>
+              <button
+                type="button"
+                aria-label={`${rect.label}, ${formatBytes(rect.sizeBytes)}`}
+                onClick={() => inspectWorkspace(rect.id)}
+                className={cn(
+                  'absolute overflow-hidden border border-background/90 p-2 text-left transition-[filter,outline] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background'
+                )}
+                style={rectStyle}
+              >
+                {rectContent}
+              </button>
+            </TooltipLabel>
           )
         })}
       </div>

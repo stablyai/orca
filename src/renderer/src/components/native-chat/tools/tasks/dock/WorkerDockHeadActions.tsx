@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useId } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -30,22 +31,23 @@ function WorkerDockStopAll({
       : t('components.native-chat.workerDock.workersKeepRunning', 'Workers keep running')
   return (
     <>
-      <Button
-        variant="ghost"
-        size="xs"
-        // Never cut: a long translation in a narrow pane wraps inside the button, right-aligned.
-        className="my-1 h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
-        title={note ?? undefined}
-        aria-describedby={note ? noteId : undefined}
-        aria-disabled={stopAll.pending}
-        onClick={() => {
-          if (!stopAll.pending) {
-            stopAll.onStop()
-          }
-        }}
-      >
-        {stopAll.pending ? t('components.native-chat.workerDock.stopping', 'Stopping…') : label}
-      </Button>
+      <TooltipLabel label={note ?? undefined}>
+        <Button
+          variant="ghost"
+          size="xs"
+          // Never cut: a long translation in a narrow pane wraps inside the button, right-aligned.
+          className="my-1 h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
+          aria-describedby={note ? noteId : undefined}
+          aria-disabled={stopAll.pending}
+          onClick={() => {
+            if (!stopAll.pending) {
+              stopAll.onStop()
+            }
+          }}
+        >
+          {stopAll.pending ? t('components.native-chat.workerDock.stopping', 'Stopping…') : label}
+        </Button>
+      </TooltipLabel>
       {note ? (
         <span id={noteId} className="sr-only">
           {note}

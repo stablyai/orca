@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useCardBot } from '@/lib/bot-catalog'
 import { Wrench } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -103,13 +104,15 @@ export function NativeChatToolAddedCard({
         }
       >
         <span className="shrink-0">{lead}</span>
-        <span className={NATIVE_CHAT_INLINE_NAME} title={title}>
-          {title}
-        </span>
+        <TooltipLabel label={title}>
+          <span className={NATIVE_CHAT_INLINE_NAME}>{title}</span>
+        </TooltipLabel>
         {after.length > 0 ? (
-          <span className={NATIVE_CHAT_ROW_SHARE} title={after.join(' · ')}>
-            {after.map((part) => `· ${part}`).join(' ')}
-          </span>
+          <TooltipLabel label={after.join(' · ')}>
+            <span className={NATIVE_CHAT_ROW_SHARE}>
+              {after.map((part) => `· ${part}`).join(' ')}
+            </span>
+          </TooltipLabel>
         ) : null}
       </NativeChatEventRow>
       {present && signIn.pasteBack ? (

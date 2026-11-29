@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -42,22 +43,23 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   const { open, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   return (
     <div>
-      <Button
-        variant="ghost"
-        size="xs"
-        className="w-full min-w-0 justify-start"
-        aria-expanded={open}
-        aria-label={`${file.path} +${file.added} -${file.removed}`}
-        title={file.path}
-        onClick={() => setOpen(!open)}
-      >
-        <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
-        <span className="max-w-2/3 shrink-0 truncate font-mono text-chat-foreground">{name}</span>
-        <span aria-hidden className="min-w-0 flex-1 truncate text-right font-mono">
-          {file.path.slice(0, -name.length)}
-        </span>
-        <DiffLineCounts added={file.added} removed={file.removed} />
-      </Button>
+      <TooltipLabel label={file.path}>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="w-full min-w-0 justify-start"
+          aria-expanded={open}
+          aria-label={`${file.path} +${file.added} -${file.removed}`}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+          <span className="max-w-2/3 shrink-0 truncate font-mono text-chat-foreground">{name}</span>
+          <span aria-hidden className="min-w-0 flex-1 truncate text-right font-mono">
+            {file.path.slice(0, -name.length)}
+          </span>
+          <DiffLineCounts added={file.added} removed={file.removed} />
+        </Button>
+      </TooltipLabel>
       <NativeChatExpandable open={open}>
         <TurnDiffFilePatches file={file} />
       </NativeChatExpandable>

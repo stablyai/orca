@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useEffect, useRef, useState } from 'react'
 import './native-chat-find.css'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
@@ -87,42 +88,45 @@ export function NativeChatFindBar({
         {status}
       </span>
       <div className="mx-0.5 h-4 w-px bg-border" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={() => step(-1)}
-        disabled={matchCount === 0}
-        className="shrink-0"
-        title={previousLabel}
-        aria-label={previousLabel}
-      >
-        <ChevronUp size={14} />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={() => step(1)}
-        disabled={matchCount === 0}
-        className="shrink-0"
-        title={nextLabel}
-        aria-label={nextLabel}
-      >
-        <ChevronDown size={14} />
-      </Button>
+      <TooltipLabel label={previousLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => step(-1)}
+          disabled={matchCount === 0}
+          className="shrink-0"
+          aria-label={previousLabel}
+        >
+          <ChevronUp size={14} />
+        </Button>
+      </TooltipLabel>
+      <TooltipLabel label={nextLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => step(1)}
+          disabled={matchCount === 0}
+          className="shrink-0"
+          aria-label={nextLabel}
+        >
+          <ChevronDown size={14} />
+        </Button>
+      </TooltipLabel>
       <div className="mx-0.5 h-4 w-px bg-border" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={close}
-        className="shrink-0"
-        title={closeLabel}
-        aria-label={closeLabel}
-      >
-        <X size={14} />
-      </Button>
+      <TooltipLabel label={closeLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={close}
+          className="shrink-0"
+          aria-label={closeLabel}
+        >
+          <X size={14} />
+        </Button>
+      </TooltipLabel>
     </div>
   )
 }

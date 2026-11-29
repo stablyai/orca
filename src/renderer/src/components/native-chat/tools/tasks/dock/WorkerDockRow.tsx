@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   workerDockKindLabel,
@@ -61,9 +62,9 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
     visible && at !== null
   )
   return at === null ? null : (
-    <span className="tabular-nums" title={new Date(at).toLocaleString(locale)}>
-      {label}
-    </span>
+    <TooltipLabel label={new Date(at).toLocaleString(locale)}>
+      <span className="tabular-nums">{label}</span>
+    </TooltipLabel>
   )
 }
 

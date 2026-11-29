@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
@@ -155,28 +156,29 @@ function BrowserPageButton({
   }
   const title = page.title || page.url
   return (
-    <button
-      type="button"
-      className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      title={title}
-      aria-label={t('components.native-chat.tool.showBrowserPageLabel', 'Show {{value0}}', {
-        value0: title
-      })}
-      onClick={() => {
-        const activation = activateBrowserPagePaletteResult({
-          pageId: page.id,
-          workspaceId: page.workspaceId,
-          worktreeId: page.worktreeId
-        })
-        // A blocked activation already told the user why.
-        if (activation.status !== 'failed') {
-          return
-        }
-        toast.error(browserPageActivationFailureMessage(activation.reason))
-      }}
-    >
-      <BrowserFavicon faviconUrl={page.faviconUrl} className="size-3.5" />
-      {t('components.native-chat.tool.showBrowserPage', 'Show')}
-    </button>
+    <TooltipLabel label={title}>
+      <button
+        type="button"
+        className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={t('components.native-chat.tool.showBrowserPageLabel', 'Show {{value0}}', {
+          value0: title
+        })}
+        onClick={() => {
+          const activation = activateBrowserPagePaletteResult({
+            pageId: page.id,
+            workspaceId: page.workspaceId,
+            worktreeId: page.worktreeId
+          })
+          // A blocked activation already told the user why.
+          if (activation.status !== 'failed') {
+            return
+          }
+          toast.error(browserPageActivationFailureMessage(activation.reason))
+        }}
+      >
+        <BrowserFavicon faviconUrl={page.faviconUrl} className="size-3.5" />
+        {t('components.native-chat.tool.showBrowserPage', 'Show')}
+      </button>
+    </TooltipLabel>
   )
 }

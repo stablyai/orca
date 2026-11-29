@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 // The bot-request card for an ask to an agent on a computer paired to the chat's host: the same row,
 // naming that computer, its state read from the chat's host as its mail lands.
 import { useEffect, useState } from 'react'
@@ -118,14 +119,14 @@ export function NativeChatClientAskRequestCard({
       }
     >
       <span className="shrink-0">{heading}</span>
-      <span className={NATIVE_CHAT_INLINE_NAME} title={card.toBotName}>
-        {card.toBotName}
-      </span>
+      <TooltipLabel label={card.toBotName}>
+        <span className={NATIVE_CHAT_INLINE_NAME}>{card.toBotName}</span>
+      </TooltipLabel>
       <BotMentionHostText label={computer} />
       {card.subject ? (
-        <span className={NATIVE_CHAT_ROW_SHARE} title={card.subject}>
-          · {card.subject}
-        </span>
+        <TooltipLabel label={card.subject}>
+          <span className={NATIVE_CHAT_ROW_SHARE}>· {card.subject}</span>
+        </TooltipLabel>
       ) : null}
       {state ? <span className="shrink-0 text-chat-foreground-faint">· {state}</span> : null}
     </NativeChatEventRow>

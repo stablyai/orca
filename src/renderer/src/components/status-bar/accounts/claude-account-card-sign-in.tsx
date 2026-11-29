@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useRef, useState } from 'react'
 import type React from 'react'
 import { useAppStore } from '../../../store/index'
@@ -117,13 +118,15 @@ function ClaudeAccountCardSignedOut({
   )
   return (
     <div className="flex items-center justify-between gap-3">
-      <div role="status" className="flex min-w-0 items-center gap-1.5" title={message}>
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
-        <span className="truncate text-[13px] font-medium">
-          {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-        </span>
-        <span className="sr-only">{message}</span>
-      </div>
+      <TooltipLabel label={message}>
+        <div role="status" className="flex min-w-0 items-center gap-1.5">
+          <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
+          <span className="truncate text-[13px] font-medium">
+            {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
+          </span>
+          <span className="sr-only">{message}</span>
+        </div>
+      </TooltipLabel>
       <InlineUsageSignInAction
         accountLabel={accountLabel}
         isSigningIn={isSigningIn}

@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { AlertCircle, Paperclip, ServerOff, Smartphone, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -126,16 +127,17 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
         </p>
         {notice.action ? <NoticeAction {...notice.action} /> : null}
         {notice.onDismiss ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={dismissLabel}
-            title={dismissLabel}
-            onClick={notice.onDismiss}
-          >
-            <X />
-          </Button>
+          <TooltipLabel label={dismissLabel}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={dismissLabel}
+              onClick={notice.onDismiss}
+            >
+              <X />
+            </Button>
+          </TooltipLabel>
         ) : null}
       </div>
       {notice.errorText ? (

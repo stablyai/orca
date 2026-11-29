@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import {
   Bot,
   ExternalLink,
@@ -51,9 +52,9 @@ function DecisionLine({
         <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
           {label}
         </div>
-        <div className="mt-0.5 truncate text-xs" title={value}>
-          {value}
-        </div>
+        <TooltipLabel label={value}>
+          <div className="mt-0.5 truncate text-xs">{value}</div>
+        </TooltipLabel>
       </div>
     </div>
   )

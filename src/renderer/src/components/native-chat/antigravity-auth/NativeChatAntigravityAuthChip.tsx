@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { ChevronDown, Cloud, KeyRound, LogIn, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -52,31 +53,34 @@ export function NativeChatAntigravityAuthChip({
   return (
     <DropdownMenu onOpenChange={(open) => open && auth.refresh()}>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          data-antigravity-auth-chip=""
-          className="h-5.5 min-w-0 max-w-56 shrink justify-start"
-          aria-label={t(
-            'components.native-chat.antigravityAuth.chipLabel',
-            'Antigravity signs in with {{method}}. Change',
-            { method: shown }
-          )}
-          title={t(
+        <TooltipLabel
+          label={t(
             'components.native-chat.antigravityAuth.chipTitle',
             'Antigravity signs in with {{method}}',
             { method: shown }
           )}
         >
-          {auth.switching ? (
-            <LoadingSpinner className="size-3" />
-          ) : (
-            <Icon className="size-3" aria-hidden />
-          )}
-          <span className={textClassName}>{shown}</span>
-          <ChevronDown className="size-3 shrink-0" aria-hidden />
-        </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-antigravity-auth-chip=""
+            className="h-5.5 min-w-0 max-w-56 shrink justify-start"
+            aria-label={t(
+              'components.native-chat.antigravityAuth.chipLabel',
+              'Antigravity signs in with {{method}}. Change',
+              { method: shown }
+            )}
+          >
+            {auth.switching ? (
+              <LoadingSpinner className="size-3" />
+            ) : (
+              <Icon className="size-3" aria-hidden />
+            )}
+            <span className={textClassName}>{shown}</span>
+            <ChevronDown className="size-3 shrink-0" aria-hidden />
+          </Button>
+        </TooltipLabel>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="w-72">
         <DropdownMenuLabel>

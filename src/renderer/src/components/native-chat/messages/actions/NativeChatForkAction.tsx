@@ -41,7 +41,7 @@ export function NativeChatForkAction({
           )}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
+      <TooltipContent side="top" sideOffset={4} variant="single-line">
         {disabledReason ??
           t(
             'components.native-chat.fork.tooltip',

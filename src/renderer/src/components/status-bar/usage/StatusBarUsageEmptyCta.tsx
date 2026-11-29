@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import React, { useCallback } from 'react'
 import { BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -78,12 +79,11 @@ export function StatusBarUsageEmptyCta({
           // Why this short: the bar already says the workspace is remote; the card names the host and the fix.
           <div className="text-xs leading-[1.45]">
             <div className="flex items-center gap-2">
-              <div
-                className="min-w-0 flex-1 truncate font-semibold text-foreground"
-                title={remoteOwner.label}
-              >
-                {remoteOwner.label}
-              </div>
+              <TooltipLabel label={remoteOwner.label}>
+                <div className="min-w-0 flex-1 truncate font-semibold text-foreground">
+                  {remoteOwner.label}
+                </div>
+              </TooltipLabel>
               {hideButton}
             </div>
             <p className="mt-1 text-muted-foreground">

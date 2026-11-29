@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useEffect, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -32,16 +33,18 @@ export function Metric({
           label
         )}
       </div>
-      <div className="shrink-0 text-sm font-semibold tabular-nums" title={title}>
-        {shortValue ? (
-          <>
-            <span className="md:hidden">{shortValue}</span>
-            <span className="hidden md:inline">{value}</span>
-          </>
-        ) : (
-          value
-        )}
-      </div>
+      <TooltipLabel label={title}>
+        <div className="shrink-0 text-sm font-semibold tabular-nums">
+          {shortValue ? (
+            <>
+              <span className="md:hidden">{shortValue}</span>
+              <span className="hidden md:inline">{value}</span>
+            </>
+          ) : (
+            value
+          )}
+        </div>
+      </TooltipLabel>
     </div>
   )
 }

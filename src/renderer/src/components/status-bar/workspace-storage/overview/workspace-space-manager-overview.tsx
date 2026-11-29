@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { AlertTriangle, HardDrive, Loader2, RefreshCw, X } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
@@ -155,9 +156,11 @@ export function WorkspaceSpaceManagerOverview({
           {repoErrors.slice(0, 1).map((repo) => (
             <div key={repo.repoId} className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              <span className="min-w-0 truncate" title={`${repo.displayName}: ${repo.error}`}>
-                {repo.displayName}: {repo.error}
-              </span>
+              <TooltipLabel label={`${repo.displayName}: ${repo.error}`}>
+                <span className="min-w-0 truncate">
+                  {repo.displayName}: {repo.error}
+                </span>
+              </TooltipLabel>
               {repoErrors.length > 1 ? (
                 <Popover>
                   <PopoverTrigger asChild>

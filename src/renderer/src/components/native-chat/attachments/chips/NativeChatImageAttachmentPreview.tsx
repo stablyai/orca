@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -122,19 +123,20 @@ function NativeChatUnavailableImageChip({
     : t('components.native-chat.composer.imageAttachAgainLabel', 'Attach again')
   return (
     <div className="relative h-14 max-w-40 shrink-0">
-      <div
-        role="img"
-        aria-label={numberedLabel(number, explanation, t)}
-        title={explanation}
-        className="flex h-full items-center gap-2 rounded-md border border-dashed border-border bg-background px-2"
-      >
-        <ImageOff className="size-4 shrink-0 text-muted-foreground" />
-        <div className="flex min-w-0 flex-col text-xs">
-          <span className="truncate text-foreground">{label}</span>
-          <span className="truncate text-muted-foreground">{hint}</span>
+      <TooltipLabel label={explanation}>
+        <div
+          role="img"
+          aria-label={numberedLabel(number, explanation, t)}
+          className="flex h-full items-center gap-2 rounded-md border border-dashed border-border bg-background px-2"
+        >
+          <ImageOff className="size-4 shrink-0 text-muted-foreground" />
+          <div className="flex min-w-0 flex-col text-xs">
+            <span className="truncate text-foreground">{label}</span>
+            <span className="truncate text-muted-foreground">{hint}</span>
+          </div>
+          <ImageNumberBadge number={number} />
         </div>
-        <ImageNumberBadge number={number} />
-      </div>
+      </TooltipLabel>
       {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(id)} /> : null}
     </div>
   )
@@ -216,40 +218,41 @@ function NativeChatImageThumbnail({
   return (
     <>
       <div ref={thumbnailRef} className="relative size-14 shrink-0">
-        <button
-          type="button"
-          aria-label={numberedLabel(
-            number,
-            isPending
-              ? pendingLabel
-              : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
-            t
-          )}
-          aria-busy={isPending}
-          title={label}
-          data-native-chat-copy-image-src={copySrc}
-          onClick={() => setIsOpen(true)}
-          className="flex size-full items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {thumbnailSrc ? (
-            <img
-              src={thumbnailSrc}
-              alt={label}
-              className={`size-full object-cover${isPending ? ' opacity-50' : ''}`}
-            />
-          ) : isPending ? (
-            <span className="flex max-w-full flex-col items-center gap-1 px-1">
-              <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName ? (
-                <span className="max-w-full truncate text-xs text-muted-foreground">
-                  {attachment.pendingName}
-                </span>
-              ) : null}
-            </span>
-          ) : (
-            <KindIcon className="size-5 text-muted-foreground" />
-          )}
-        </button>
+        <TooltipLabel label={label}>
+          <button
+            type="button"
+            aria-label={numberedLabel(
+              number,
+              isPending
+                ? pendingLabel
+                : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
+              t
+            )}
+            aria-busy={isPending}
+            data-native-chat-copy-image-src={copySrc}
+            onClick={() => setIsOpen(true)}
+            className="flex size-full items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {thumbnailSrc ? (
+              <img
+                src={thumbnailSrc}
+                alt={label}
+                className={`size-full object-cover${isPending ? ' opacity-50' : ''}`}
+              />
+            ) : isPending ? (
+              <span className="flex max-w-full flex-col items-center gap-1 px-1">
+                <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
+                {attachment.pendingName ? (
+                  <span className="max-w-full truncate text-xs text-muted-foreground">
+                    {attachment.pendingName}
+                  </span>
+                ) : null}
+              </span>
+            ) : (
+              <KindIcon className="size-5 text-muted-foreground" />
+            )}
+          </button>
+        </TooltipLabel>
         {isPending && thumbnailSrc ? (
           <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
             <LoadingSpinner className="size-3 text-muted-foreground" />

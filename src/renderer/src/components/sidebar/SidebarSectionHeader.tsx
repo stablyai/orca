@@ -95,7 +95,13 @@ export function SidebarSectionHeader({
                 }}
               />
             </TooltipTrigger>
-            <TooltipContent side="bottom" align="start" sideOffset={6}>
+            <TooltipContent
+              side="top"
+              align="start"
+              sideOffset={4}
+              showArrow={false}
+              variant="single-line"
+            >
               {fold.tooltip ?? fold.label}
             </TooltipContent>
           </Tooltip>

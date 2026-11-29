@@ -1,3 +1,4 @@
+import { TooltipLabel } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { FilenameFirstPath } from '@/components/file-actions/file-path-cursor-tooltip'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -80,12 +81,11 @@ export function NativeChatMentionOption({
             <span className="flex shrink-0 self-center">{member.noteIcon}</span>
           ) : null}
           {member.note ? (
-            <span
-              title={member.note}
-              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-            >
-              {member.note}
-            </span>
+            <TooltipLabel label={member.note}>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {member.note}
+              </span>
+            </TooltipLabel>
           ) : null}
         </span>
         {member.unavailable ? (
@@ -123,20 +123,20 @@ export function NativeChatUnavailableMentions({
   return (
     <>
       {room.unavailable.map((value) => (
-        <div
-          key={value}
-          role="option"
-          aria-selected={false}
-          title={nativeChatMentionTitle(value, room.mentions)}
-          aria-disabled
-          className="flex w-full items-center gap-2 px-2 py-1.5 text-sm"
-        >
-          <NativeChatMentionOption
-            value={value}
-            member={room.mentions.find((mention) => nativeChatMentionValue(mention) === value)}
-            match={room.matches?.find((match) => match.value === value)}
-          />
-        </div>
+        <TooltipLabel label={nativeChatMentionTitle(value, room.mentions)} key={value}>
+          <div
+            role="option"
+            aria-selected={false}
+            aria-disabled
+            className="flex w-full items-center gap-2 px-2 py-1.5 text-sm"
+          >
+            <NativeChatMentionOption
+              value={value}
+              member={room.mentions.find((mention) => nativeChatMentionValue(mention) === value)}
+              match={room.matches?.find((match) => match.value === value)}
+            />
+          </div>
+        </TooltipLabel>
       ))}
     </>
   )
