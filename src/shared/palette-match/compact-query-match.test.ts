@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  matchPaletteDocumentCompactQuery,
-  matchPaletteDocumentTypoQuery,
-  prepareCompactPaletteQuery
-} from './compact-query-match'
+import { prepareCompactPaletteQuery } from './compact-query-match'
 import { matchPaletteDocument } from './match-document'
 import {
   buildPaletteDocument,
@@ -11,6 +7,10 @@ import {
   type PaletteDocument,
   type PaletteDocumentMatch
 } from './palette-document'
+import {
+  matchPaletteDocumentWholeQuery,
+  matchPaletteDocumentWholeQueryTypo
+} from './palette-whole-query-fallbacks'
 import { preparePaletteQuery } from './palette-query'
 
 const NAMES = [
@@ -55,10 +55,10 @@ function search(query: string): string[] {
         document,
         tokens: prepared.tokens,
         normalizedQuery: prepared.normalized
-      }) ?? (compact ? matchPaletteDocumentCompactQuery(document, compact) : null)
+      }) ?? (compact ? matchPaletteDocumentWholeQuery(document, compact) : null)
   )
   if (!hits.length && compact) {
-    hits = collect((document) => matchPaletteDocumentTypoQuery(document, compact))
+    hits = collect((document) => matchPaletteDocumentWholeQueryTypo(document, compact))
   }
   return hits
     .sort((a, b) => comparePaletteSemanticRank(a.match.rank, b.match.rank))
@@ -93,7 +93,7 @@ describe('palette whole-query compact and typo fallback', () => {
       'Garden-Relay:typo',
       'Garden-Relay-2:typo'
     ])
-    expect(search('orchardmirrr')).toEqual(['Orchard Mirror:typo'])
+    expect(search('orchardmirrr')).toEqual(['Orchard Mirror:typo', 'OrchardStone-Mirror:typo'])
   })
 
   it('matches word prefixes in order, skipping words between them', () => {
@@ -113,5 +113,6 @@ describe('palette whole-query compact and typo fallback', () => {
     expect(search('gzzd')).toEqual([])
     expect(search('orchxxxd')).toEqual([])
     expect(search('relay3')).toEqual([])
+    expect(search('xardenrelay')).toEqual([])
   })
 })
