@@ -9,7 +9,7 @@ import {
 
 /** A slept agent the start woke: the process Agent Sleep stopped, and the one the wake resumed,
  *  read as the wake settled. */
-export type SleptAgentResume = { sleptIncarnation: string; resumedIncarnation: string | null }
+export type SleptAgentResume = { sleptIncarnation: string; resumedIncarnation: string }
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,

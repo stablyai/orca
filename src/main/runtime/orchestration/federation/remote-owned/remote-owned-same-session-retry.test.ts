@@ -458,17 +458,38 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
   })
 
   /** The session's agent was put to sleep; the start's wake resumes it in the pane as `RESUMED`. */
-  function asleepThenResumed(): void {
+  /** The session's agent was put to sleep; the start's wake resumes it in the pane as `RESUMED`,
+   *  or, for `foreign`, a process the wake did not launch connects there instead. The real wake,
+   *  with its launch-token proof, is covered against a real slept pane in slept-agent-wake.test.ts;
+   *  this pane's identity is the fixture's, so its outcome is supplied here. */
+  function asleepThenResumed(woken: 'resumed' | 'foreign' = 'resumed'): void {
     let asleep = true
     vi.spyOn(server.runtime, 'sleptAgentProcessIncarnation').mockImplementation((handle) =>
       asleep && handle === 'term_worker' ? paneProcess : null
     )
-    vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementationOnce(async () => {
+    vi.spyOn(server.runtime, 'wakeSleptAgentProcess').mockImplementationOnce(async () => {
       asleep = false
-      paneProcess = RESUMED
-      return 'term_worker'
+      paneProcess = woken === 'resumed' ? RESUMED : REPLACEMENT
+      return woken === 'resumed' ? RESUMED : null
     })
   }
+
+  it('hands nothing to a process the wake did not launch, and keeps the session row', async () => {
+    const failed = await failedOnServer()
+    asleepThenResumed('foreign')
+
+    await expect(retry(failed, 'req_foreign_wake')).resolves.toMatchObject({
+      state: 'failed',
+      lastError: expect.stringContaining('was not resumed by this start')
+    })
+    const latest = latestOnServer(failed.taskId)
+    expect(server.db.getWorkerTerminalResource(failed.resourceId)).toMatchObject({
+      owner_dispatch_id: latest.id,
+      process_incarnation: workerIncarnation
+    })
+    expect(latest.process_incarnation).not.toBe(REPLACEMENT)
+    expect(writes).toEqual([])
+  })
 
   it('writes the brief to the agent Agent Sleep resumed in the session', async () => {
     const failed = await failedOnServer()

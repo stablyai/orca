@@ -10,6 +10,7 @@ import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../../rpc/methods/terminal/terminal-send-method'
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { waitForWorkerAgentReady } from '../../../terminal/wait/launched-agent-composer-readiness'
+import { wakeReusedSleptAgent } from '../../../rpc/methods/orchestration/worker/start/readiness/placed-worker-readiness'
 import {
   createDatabase,
   createRuntime,
@@ -482,7 +483,71 @@ describe('Agent-slept window pane wake', () => {
     expect(runtime.sleptAgentHandleForPane(`${MOVED_TAB_ID}:${LEAF_ID}`)).toBe(handle)
     db.close()
   })
+
+  it('gives a worker start custody of the agent its wake resumed', async () => {
+    const woken = await wakeForWorkerStart('carries the token')
+
+    await expect(woken.resume).resolves.toEqual({
+      sleptIncarnation: woken.stopped,
+      resumedIncarnation: `${WOKEN_PTY_ID}:woken-incarnation`
+    })
+    expect(woken.writes).toEqual([])
+    woken.db.close()
+  })
+
+  it('gives a worker start no custody of a foreign process that connected in the pane', async () => {
+    const woken = await wakeForWorkerStart('lacks the token')
+
+    await expect(woken.resume).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    // Refused before any bind, so the start writes no brief there.
+    expect(woken.writes).toEqual([])
+    woken.db.close()
+  })
 })
+
+/** A worker start's wake of a reused slept agent, through the real wake. The pane's resume either
+ *  launches under the wake's launch token or, for `lacks the token`, a process the wake did not
+ *  launch connects there instead. Every PTY write is recorded with the PTY it reached. */
+async function wakeForWorkerStart(resumed: 'carries the token' | 'lacks the token') {
+  const slept = await sleptPane()
+  const { runtime, handle } = slept
+  const writes: { ptyId: string; data: string }[] = []
+  runtime.setPtyController({
+    write: (ptyId: string, data: string) => {
+      writes.push({ ptyId, data })
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => null
+  })
+  runtime.setNotifier(
+    wakeNotifier(async (_worktreeId, _paneKey, _prepareOnly, launchToken) => {
+      const launch =
+        resumed === 'carries the token' && launchToken
+          ? { agentLaunchAuthority: { launchToken, launchAgent: 'codex' } }
+          : {}
+      registerBoundPty(runtime, WOKEN_PTY_ID, WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        incarnationId: 'woken-incarnation',
+        ...launch
+      })
+      slept.rows = [statusRow({ receivedAt: 2 })]
+      await runtime.syncWindowGraph(1, graph(WOKEN_PTY_ID))
+      runtime.onPtyData(WOKEN_PTY_ID, '\x1b]0;Codex done\x07', 1)
+      await runtime.serializeMainTerminalBuffer(WOKEN_PTY_ID)
+      return true
+    })
+  )
+  const stopped = runtime.getTerminalProcessIncarnation(handle)
+  const resume = wakeReusedSleptAgent(
+    runtime,
+    { structuredSession: null, terminalHandle: handle },
+    false,
+    5_000
+  )
+  return { db: slept.db, stopped, resume, writes }
+}
 
 /** An idle agent pane that Agent Sleep stopped: main marked the exact process, and the pane has none. */
 async function sleptPane(outputBeforeSleep?: string) {
