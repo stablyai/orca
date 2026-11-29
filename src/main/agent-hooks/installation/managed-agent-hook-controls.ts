@@ -12,7 +12,8 @@ import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isAgentHookConsentGranted } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+// oxfmt-ignore
+import { isAgentHookConsentGranted, readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -121,18 +122,19 @@ async function runInstaller(
   }
 }
 
-// Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
+// Before CLI gating, and for undecided agents: it only rewrites entries Orca owns, migrating legacy forms adoption can't see.
 async function refreshExistingManagedScripts(
   settings: ManagedHookSettings,
   options: InstallOptions
 ): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    if ((allowed !== null && !allowed.has(agent)) || !isAgentHookConsentGranted(settings, agent)) {
+    const consent = readAgentHookConsent(settings, agent)
+    if ((allowed !== null && !allowed.has(agent)) || consent === 'declined') {
       continue
     }
     // Live check: a decline can land while an earlier refresher awaits file I/O.
-    if (options.shouldContinue && !options.shouldContinue(agent)) {
+    if (consent === 'granted' && options.shouldContinue && !options.shouldContinue(agent)) {
       continue
     }
     try {

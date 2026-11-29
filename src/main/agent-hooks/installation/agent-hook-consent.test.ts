@@ -86,13 +86,16 @@ const consent: AgentHookConsent = { claude: 'granted', codex: 'declined' }
 const settings = { agentStatusHooksEnabled: true, disabledTuiAgents: [], agentHookConsent: consent }
 
 describe('agent hook consent', () => {
-  it('never installs or refreshes an undecided or declined agent, on any install path', async () => {
+  it('never installs an undecided or declined agent or refreshes a declined one, on any install path', async () => {
     await installManagedAgentHooks(settings)
     await applyAgentStatusHooksEnabled(true, settings, { userInitiated: true })
     await installManagedAgentHooks(settings, { agents: [...AGENT_HOOK_TARGETS] })
 
     expect(new Set(calls.installed)).toEqual(new Set(['claude']))
-    expect(new Set(calls.refreshed)).toEqual(new Set(['claude']))
+    // Refreshers only migrate entries Orca already owns, so undecided agents' old forms still update.
+    expect(new Set(calls.refreshed)).toEqual(
+      new Set(AGENT_HOOK_TARGETS.filter((agent) => agent !== 'codex'))
+    )
     expect(calls.removed).toEqual([])
   })
 
