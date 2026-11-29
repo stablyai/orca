@@ -18,10 +18,12 @@ import {
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../src/shared/workspace-view/workspace-view-options'
-import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import {
+  getTranslatedHostContextLabel,
+  resolveWorktreeHostId
+} from '../../worktree/row-presentation/worktree-host-context-labels'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -94,20 +96,14 @@ function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOpt
       state.serverWorkspaces.hosts,
       (host) => host.label
     )
-    return [...ids].map((id) => {
-      let label = getHostContextLabel(id, { hostLabelById, hostPlatform: state.hostPlatform })
-      if (!hostLabelById.get(id)?.trim() && parseExecutionHostId(id)?.kind === 'local') {
-        label =
-          state.hostPlatform === 'darwin'
-            ? t('hostScreen.workspaceOptionsSheet.localMac', 'Local Mac')
-            : state.hostPlatform === 'win32'
-              ? t('hostScreen.workspaceOptionsSheet.localWindows', 'Local Windows')
-              : state.hostPlatform === 'linux'
-                ? t('hostScreen.workspaceOptionsSheet.localLinux', 'Local Linux')
-                : t('hostScreen.workspaceOptionsSheet.thisComputer', 'This computer')
-      }
-      return { id, label }
-    })
+    return [...ids].map((id) => ({
+      id,
+      label: getTranslatedHostContextLabel(
+        id,
+        { hostLabelById, hostPlatform: state.hostPlatform },
+        t
+      )
+    }))
   }, [
     displayWorktrees,
     state.repoHostIdByRepoId,

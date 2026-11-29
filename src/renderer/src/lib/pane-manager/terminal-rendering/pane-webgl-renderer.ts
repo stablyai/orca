@@ -19,6 +19,7 @@ import {
   releaseWebglCanvasBackingWhileHidden,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
+import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
 
 import {
   getTerminalWebglAddonConstructor,
@@ -304,10 +305,13 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
-      // Why: panes of a hidden worktree surface keep their backing so switching worktrees never pays a reallocation.
+      // Why: recent hidden worktrees keep their backing; cold ones outside the warm LRU cap release GPU surfaces.
       releaseWebglCanvasBackingWhileHidden(
         canvas,
-        () => pane.container.closest('[data-worktree-surface-hidden]') === null,
+        () => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
+        },
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize)
       )
     }

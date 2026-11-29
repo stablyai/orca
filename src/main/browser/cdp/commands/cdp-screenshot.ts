@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import {
   holdPaintUntilCdpCaptureSettles,
   holdPaintUntilSettled,
@@ -260,7 +261,9 @@ export async function captureScreenshot(
     }
     const fallback = await readRemoteCliAdmittedPage(webContents.id, () =>
       withTimeout(
-        holdPaintUntilSettled(holdPaint, () => webContents.capturePage()),
+        holdPaintUntilSettled(holdPaint, () =>
+          captureOffscreenPage(webContents, () => webContents.capturePage())
+        ),
         FALLBACK_CAPTURE_TIMEOUT_MS,
         SCREENSHOT_TIMEOUT_MESSAGE
       )

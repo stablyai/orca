@@ -1,4 +1,5 @@
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage, botFailureOutdatedPeer } from './bot-failure-message'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
 import { LayoutAnimation, Pressable, Text, View } from 'react-native'
@@ -62,6 +63,7 @@ export function MobileBotGroupMembers({
   const [name, setName] = useState(group?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
   const purposes = useBotPurposes(client)
   const savedIds = group?.members.map((member) => member.botId) ?? []
   const picked = botGroupPickOrder(savedIds, selected).flatMap(
@@ -123,6 +125,7 @@ export function MobileBotGroupMembers({
       onSaved(result.group)
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
+      setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
   }
@@ -236,7 +239,20 @@ export function MobileBotGroupMembers({
           )}
         </Text>
       ) : null}
-      {error ? <Text style={styles.notice}>{error}</Text> : null}
+      {outdatedPeer ? (
+        <ListGroup>
+          <HostUpdateNotice
+            variant="row"
+            serverName={outdatedPeer}
+            feature={t(
+              'bots.groups.peerNeedsNewerOrca',
+              'Adding its bots to a group needs a newer version.'
+            )}
+          />
+        </ListGroup>
+      ) : error ? (
+        <Text style={styles.notice}>{error}</Text>
+      ) : null}
     </BottomDrawer>
   )
 }
