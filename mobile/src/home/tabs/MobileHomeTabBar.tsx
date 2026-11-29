@@ -35,6 +35,10 @@ export function MobileHomeTabBar(props: {
     usage: t('home.tabs.usage', 'Usage'),
     automations: t('home.tabs.automations', 'Automations')
   }
+  const compactLabels: Partial<Record<HomeTabId, string>> = {
+    usage: t('home.tabBar.usage', 'Usage'),
+    automations: t('home.tabBar.automations', 'Automate')
+  }
   const badges: Partial<Record<HomeTabId, number>> = {
     agents: props.agentsBadge,
     bots: props.botsBadge
@@ -50,7 +54,8 @@ export function MobileHomeTabBar(props: {
         <TabButton
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
-          label={labels[tab]}
+          label={compactLabels[tab] ?? labels[tab]}
+          accessibilityLabel={labels[tab]}
           selected={tab === props.active}
           badge={badges[tab] ?? 0}
           onPress={() => props.onSelect(tab)}
@@ -63,6 +68,7 @@ export function MobileHomeTabBar(props: {
 function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
+  accessibilityLabel: string
   selected: boolean
   badge: number
   onPress: () => void
@@ -76,7 +82,9 @@ function TabButton(props: {
     <Pressable
       style={styles.tab}
       accessibilityRole="tab"
-      accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
+      accessibilityLabel={
+        props.badge > 0 ? `${props.accessibilityLabel}, ${props.badge}` : props.accessibilityLabel
+      }
       accessibilityState={{ selected: props.selected }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
@@ -144,13 +152,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   tab: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
+    paddingHorizontal: spacing.xs,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 10.5, fontWeight: '500', letterSpacing: 0.1 },
+  label: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    fontSize: 10.5,
+    fontWeight: '500',
+    letterSpacing: 0.1
+  },
   badge: {
     position: 'absolute',
     top: -4,
