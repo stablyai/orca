@@ -24,9 +24,8 @@ export function tasksLinearWorkspaceMountAdapters(
           client,
           // A desktop that predates per-host tracker accounts: the switch re-reads settings, then sends untagged.
           linearAccountBindingRef: {
-            current: { destination: Promise.resolve({ kind: 'legacy' }) }
+            current: { destination: Promise.resolve({ kind: 'legacy' }), hostCapabilities: [] }
           },
-          hostCapabilities: [],
           linearWorkspaceOptions: [
             { value: 'workspace-a', label: 'Acme' },
             { value: 'workspace-b', label: 'Beta' }

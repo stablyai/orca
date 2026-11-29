@@ -38,10 +38,16 @@ export async function readTrackerAccountDestination(
 }
 
 /** Taken as setup opens, so a later change of the desktop's default cannot move the account. */
-export type TrackerAccountBinding = { destination: Promise<TrackerAccountDestination> }
+export type TrackerAccountBinding = {
+  destination: Promise<TrackerAccountDestination>
+  hostCapabilities: readonly string[]
+}
 
-export function bindTrackerAccount(client: RpcClient): TrackerAccountBinding {
-  return { destination: readTrackerAccountDestination(client) }
+export function bindTrackerAccount(
+  client: RpcClient,
+  hostCapabilities: readonly string[]
+): TrackerAccountBinding {
+  return { destination: readTrackerAccountDestination(client), hostCapabilities }
 }
 
 export class TrackerAccountDestinationError extends Error {
@@ -69,12 +75,11 @@ function clientOnHost(
 /** Account reads follow the bound host when it is known; otherwise the desktop answers, as before. */
 export async function trackerAccountReadClient(
   binding: TrackerAccountBinding | null,
-  client: RpcClient,
-  hostCapabilities: readonly string[]
+  client: RpcClient
 ): Promise<RpcClient> {
   const destination = await binding?.destination
-  return destination?.kind === 'host'
-    ? (clientOnHost(client, hostCapabilities, destination.host) ?? client)
+  return binding && destination?.kind === 'host'
+    ? (clientOnHost(client, binding.hostCapabilities, destination.host) ?? client)
     : client
 }
 
@@ -83,9 +88,9 @@ export async function trackerAccountReadClient(
  *  rebinds to the current destination, so trying again in the same sheet checks against it. */
 export async function trackerAccountWriteClient(
   binding: { current: TrackerAccountBinding | null },
-  client: RpcClient,
-  hostCapabilities: readonly string[]
+  client: RpcClient
 ): Promise<RpcClient> {
+  const hostCapabilities = binding.current?.hostCapabilities ?? []
   const bound = await binding.current?.destination
   const current = await readTrackerAccountDestination(client)
   if (
@@ -94,7 +99,10 @@ export async function trackerAccountWriteClient(
     current.kind === 'unconfirmed' ||
     !sameDestination(bound, current)
   ) {
-    binding.current = { destination: Promise.resolve(current) }
+    // A confirmed new destination becomes the one the next attempt checks; a failed read keeps the old.
+    if (current.kind !== 'unconfirmed') {
+      binding.current = { destination: Promise.resolve(current), hostCapabilities }
+    }
     throw new TrackerAccountDestinationError()
   }
   // Untagged, the desktop pins account setup to its tracker host, just confirmed as the bound one.

@@ -45,7 +45,6 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     githubCountedTotalPages,
     hostId,
     linearAccountBindingRef,
-    hostCapabilities,
     linearApiKeyDraft,
     linearConnectState,
     loadGenerationRef,
@@ -82,11 +81,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectState('connecting')
     setLinearConnectError('')
     try {
-      const target = await trackerAccountWriteClient(
-        linearAccountBindingRef,
-        client,
-        hostCapabilities
-      )
+      const target = await trackerAccountWriteClient(linearAccountBindingRef, client)
       const reply = await linearAccountConnect.request(target, { apiKey })
       const result = linearAccountConnect.interpret(reply)
       if (result.ok === false) {
@@ -109,7 +104,6 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
   }, [
     client,
     connState,
-    hostCapabilities,
     hostId,
     linearApiKeyDraft,
     linearConnectState,

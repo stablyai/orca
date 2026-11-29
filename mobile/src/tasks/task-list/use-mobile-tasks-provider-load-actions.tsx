@@ -57,7 +57,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'keepSettings'
   | 'linearAccountBindingRef'
   | 'jiraAccountBindingRef'
-  | 'hostCapabilities'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
   | 'setLinearConnected'
@@ -82,7 +81,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     keepSettings,
     linearAccountBindingRef,
     jiraAccountBindingRef,
-    hostCapabilities,
     setJiraConnection,
     jiraStatusRequestIdRef,
     setLinearConnected,
@@ -115,11 +113,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
-      const target = await trackerAccountWriteClient(
-        jiraAccountBindingRef,
-        client,
-        hostCapabilities
-      )
+      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client)
       const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
       // An older tracker server refuses phone setup even when this desktop allows it.
       if (!reply.ok && reply.error.code === 'forbidden') {
@@ -132,7 +126,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
       await refreshJiraConnection(target)
     },
-    [client, connState, hostCapabilities, refreshJiraConnection]
+    [client, connState, refreshJiraConnection]
   )
 
   const loadLinearContext = useCallback(async (): Promise<void> => {
@@ -140,7 +134,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       return
     }
     const statusReply = await linearAccountStatusRead.request(
-      await trackerAccountReadClient(linearAccountBindingRef.current, client, hostCapabilities)
+      await trackerAccountReadClient(linearAccountBindingRef.current, client)
     )
     const status = linearAccountStatusRead.interpret(statusReply)
     setLinearConnected(status.connected === true)
@@ -163,7 +157,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
     setLinearTeams(teams)
     setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, hostCapabilities, tasksSupported])
+  }, [client, connState, tasksSupported])
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {

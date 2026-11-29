@@ -155,13 +155,13 @@ export function selectMobileTasksLinearWorkspace(
   model: ConnectionPresentationModel,
   workspaceId: string
 ) {
-  const { client, hostCapabilities, linearAccountBindingRef, loadLinearContext, setError } = model
+  const { client, linearAccountBindingRef, loadLinearContext, setError } = model
   model.setSelectedLinearWorkspaceId(workspaceId)
   model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  void trackerAccountWriteClient(linearAccountBindingRef, client, hostCapabilities)
+  void trackerAccountWriteClient(linearAccountBindingRef, client)
     .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
     .then(() => loadLinearContext())
     .catch((err) => {
