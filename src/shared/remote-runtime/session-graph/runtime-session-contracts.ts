@@ -246,6 +246,9 @@ export type RuntimeReopenedClientBrowserTab = {
   profileId?: string
   groupId?: string
   index?: number
+  customTitle?: string
+  color?: string
+  isPinned?: true
 }
 
 export type RuntimeMobileSessionTabCloseResult = {

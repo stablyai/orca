@@ -148,7 +148,10 @@ export async function reopenClosedTab(
         browserTabId: record.browserTabId,
         url: record.url,
         ...(record.profileId ? { profileId: record.profileId } : {}),
-        ...(place ? { groupId: place.groupId, index: place.index } : {})
+        ...(place ? { groupId: place.groupId, index: place.index } : {}),
+        ...(record.customTitle ? { customTitle: record.customTitle } : {}),
+        ...(record.color ? { color: record.color } : {}),
+        ...(record.isPinned ? { isPinned: true as const } : {})
       }
     }
   }

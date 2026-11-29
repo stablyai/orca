@@ -16,6 +16,8 @@ import {
   isWebRuntimeSessionActive
 } from '../identity/web-runtime-session-environment'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
+import { afterPendingEntityTabs } from '../../workspace-layout/intents/layout-owner-pending-tabs'
+import { restoreRecentlyClosedTabPosition } from '@/store/slices/tabs/recently-closed-tab-position'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
 export type ServerClosedTabReopen = 'reopened' | 'none' | 'unsupported'
@@ -90,12 +92,34 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
   if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId) || !tab.url) {
     return
   }
-  // This window's own list lost it (a relaunch): open its page again in its group.
-  state.createBrowserTab(worktreeId, tab.url, {
+  // This window's own list lost it (a relaunch): open its page again with what main kept.
+  const created = state.createBrowserTab(worktreeId, tab.url, {
     activate: true,
     browserRuntimeEnvironmentId: null,
     sessionProfileId: tab.profileId ?? null,
     ...(tab.groupId ? { targetGroupId: tab.groupId } : {})
+  })
+  afterPendingEntityTabs(worktreeId, created.id, () => {
+    const latest = useAppStore.getState()
+    const entry = (latest.unifiedTabsByWorktree[worktreeId] ?? []).find(
+      (candidate) => candidate.contentType === 'browser' && candidate.entityId === created.id
+    )
+    if (!entry) {
+      return
+    }
+    if (tab.customTitle) {
+      latest.setTabCustomLabel(entry.id, tab.customTitle)
+    }
+    if (tab.color) {
+      latest.setUnifiedTabColor(entry.id, tab.color)
+    }
+    if (tab.isPinned) {
+      latest.pinTab(entry.id)
+    }
+    restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, created.id, {
+      ...(tab.groupId ? { groupId: tab.groupId } : {}),
+      ...(tab.index !== undefined ? { groupIndex: tab.index } : {})
+    })
   })
 }
 
@@ -124,7 +148,17 @@ function clientBrowserTabOf(result: unknown): RuntimeReopenedClientBrowserTab | 
           : {}),
         ...('groupId' in browser && typeof browser.groupId === 'string'
           ? { groupId: browser.groupId }
-          : {})
+          : {}),
+        ...('index' in browser && typeof browser.index === 'number'
+          ? { index: browser.index }
+          : {}),
+        ...('customTitle' in browser && typeof browser.customTitle === 'string'
+          ? { customTitle: browser.customTitle }
+          : {}),
+        ...('color' in browser && typeof browser.color === 'string'
+          ? { color: browser.color }
+          : {}),
+        ...('isPinned' in browser && browser.isPinned === true ? { isPinned: true as const } : {})
       }
     : null
 }
