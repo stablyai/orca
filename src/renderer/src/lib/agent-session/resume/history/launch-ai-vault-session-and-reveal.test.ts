@@ -114,7 +114,7 @@ describe('retireAiVaultSessionLaunch', () => {
     await retireAiVaultSessionLaunch(
       {
         kind: 'remote',
-        tabId: null,
+        tabId: 'remote-tab',
         hostTabId: 'host-tab',
         environmentId: 'environment'
       },
@@ -127,14 +127,24 @@ describe('retireAiVaultSessionLaunch', () => {
       reason: 'user',
       force: true
     })
+    expect(closeUnifiedTab).not.toHaveBeenCalled()
   })
 
-  it('retires a mirrored destination through its local tab', async () => {
+  it('falls back to the mirrored tab when the host close fails', async () => {
+    closeRemoteTab.mockResolvedValue('failed')
     await retireAiVaultSessionLaunch(
       { kind: 'remote', tabId: 'remote-tab', hostTabId: 'host-tab' },
       'worktree'
     )
     expect(closeUnifiedTab).toHaveBeenCalledWith('remote-tab', {
+      recordInteraction: false,
+      preserveWorktreeSelection: true
+    })
+  })
+
+  it('retires a local destination through its tab', async () => {
+    await retireAiVaultSessionLaunch({ kind: 'local', tabId: 'local-tab' }, 'worktree')
+    expect(closeUnifiedTab).toHaveBeenCalledWith('local-tab', {
       recordInteraction: false,
       preserveWorktreeSelection: true
     })

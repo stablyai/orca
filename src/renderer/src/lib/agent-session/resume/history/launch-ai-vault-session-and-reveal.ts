@@ -72,21 +72,24 @@ export async function retireAiVaultSessionLaunch(
   if (launched.kind === 'failed') {
     return
   }
-  if (launched.tabId) {
-    useAppStore.getState().closeUnifiedTab(launched.tabId, {
-      recordInteraction: false,
-      preserveWorktreeSelection: true
-    })
-    return
-  }
   if (launched.kind === 'remote' && launched.hostTabId) {
-    await closeWebRuntimeSessionTab({
+    const outcome = await closeWebRuntimeSessionTab({
       worktreeId,
       tabId: launched.hostTabId,
       ...(launched.environmentId ? { environmentId: launched.environmentId } : {}),
       reason: 'user',
       force: true
-    }).catch(() => undefined)
+    }).catch(() => 'failed' as const)
+    // A failed host close may still have a local mirror to retire.
+    if (outcome !== 'failed' || !launched.tabId) {
+      return
+    }
+  }
+  if (launched.tabId) {
+    useAppStore.getState().closeUnifiedTab(launched.tabId, {
+      recordInteraction: false,
+      preserveWorktreeSelection: true
+    })
   }
 }
 
