@@ -2,32 +2,35 @@ import { createHash } from 'node:crypto'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { AGENT_TURN_OUTCOMES } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { AGENT_SESSION_TURN_PREVIEW_CHARS } from '../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import type { RecoveryRecord } from './commander-recovery-observation'
 import { writeRecoveryJson } from './commander-recovery-outbox'
 
-const preview = z.string().max(AGENT_SESSION_TURN_PREVIEW_CHARS)
-const sourceTurn = z.object({
-  sessionId: z.string().min(1).max(256),
-  provider: z.enum(['codex', 'claude']),
-  location: z.object({
-    workspaceId: z.string().min(1).max(32768),
-    executionHostId: z.literal('local'),
-    workspaceKind: z.literal('git-worktree'),
-    wslDistro: z.null()
-  }),
-  lastTurn: z.object({
-    state: z.enum(['open', 'settled']),
-    at: z.number().int().nonnegative(),
-    outcome: z.enum(AGENT_TURN_OUTCOMES).optional(),
-    prompt: preview.refine((text) => text.trim().length > 0),
-    reply: preview.optional()
+const preview = lazyZodSchema(() => z.string().max(AGENT_SESSION_TURN_PREVIEW_CHARS))
+const sourceTurn = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1).max(256),
+    provider: z.enum(['codex', 'claude']),
+    location: z.object({
+      workspaceId: z.string().min(1).max(32768),
+      executionHostId: z.literal('local'),
+      workspaceKind: z.literal('git-worktree'),
+      wslDistro: z.null()
+    }),
+    lastTurn: z.object({
+      state: z.enum(['open', 'settled']),
+      at: z.number().int().nonnegative(),
+      outcome: z.enum(AGENT_TURN_OUTCOMES).optional(),
+      prompt: preview.refine((text) => text.trim().length > 0),
+      reply: preview.optional()
+    })
   })
-})
+)
 
-const intent = sourceTurn.extend({ initialGoal: preview.optional() })
+const intent = lazyZodSchema(() => sourceTurn.extend({ initialGoal: preview.optional() }))
 
 const nameOf = (id: string): string => createHash('sha256').update(id).digest('hex')
 

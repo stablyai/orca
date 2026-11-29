@@ -136,7 +136,7 @@ export function CommanderTalkButton({
           value: host.id,
           label: host.name,
           disabled: !connected(host.id),
-          subtitle: connected(host.id) ? undefined : t('agents.desktops.offline', 'Offline')
+          subtitle: connected(host.id) ? undefined : t('bots.list.offline', 'Offline')
         }))}
         onSelect={(id) => void open(id)}
         onClose={() => setSelecting(false)}

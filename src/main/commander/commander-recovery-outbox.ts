@@ -1,16 +1,19 @@
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import type { RecoveryEntry } from './commander-recovery-entry'
 
-const entrySchema = z.object({
-  pageId: z.string().regex(/^handoff-[0-9a-f-]{36}$/),
-  projectId: z.string().min(1),
-  title: z.string().min(1).max(240),
-  body: z.string().max(16384)
-})
+const entrySchema = lazyZodSchema(() =>
+  z.object({
+    pageId: z.string().regex(/^handoff-[0-9a-f-]{36}$/),
+    projectId: z.string().min(1),
+    title: z.string().min(1).max(240),
+    body: z.string().max(16384)
+  })
+)
 export async function writeRecoveryJson(
   path: string,
   value: unknown,
