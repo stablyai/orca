@@ -19,6 +19,8 @@ import {
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
+import { diffReviewLaunchFeedback } from './diff-review-launch-feedback'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -44,6 +46,8 @@ type SendActionsInput = {
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
+  // The review's computer: one too old to start an agent from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
   // Use the clipboard seam: iOS custom-scheme pages lack the secure context their own clipboard needs.
   const clipboard = useClipboardWriter()
   const {
@@ -184,36 +188,23 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       } finally {
         agentLaunchInFlightRef.current = false
       }
-      if (result.kind === 'not-started' || result.kind === 'unconfirmed') {
-        setActionError(result.message)
-        return
+      const feedback = diffReviewLaunchFeedback(result, hostUpdateLine)
+      if (feedback.sent) {
+        await markNotesSent(comments)
+        triggerSuccess()
       }
-      if (result.kind === 'prompt-not-sent') {
-        // Notes stay unsent so Copy Notes and a later send still carry them.
-        setActionError(
-          translate(
-            'session.useDiffReviewSendActions.promptNotSent',
-            "The agent started, but the notes weren't sent. Use Copy Notes to paste them."
-          )
-        )
-        return
-      }
-      await markNotesSent(comments)
-      triggerSuccess()
-      // Warnings describe successful launches, so append them to success feedback.
-      setActionError(
-        result.warning
-          ? translate(
-              'session.useDiffReviewSendActions.notesSentWithWarning',
-              'Review notes sent. {{warning}}',
-              {
-                warning: result.warning
-              }
-            )
-          : translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent')
-      )
+      setActionError(feedback.message)
     },
-    [client, closeSheet, connState, hostCapabilities, markNotesSent, setActionError, worktreeId]
+    [
+      client,
+      closeSheet,
+      connState,
+      hostCapabilities,
+      hostUpdateLine,
+      markNotesSent,
+      setActionError,
+      worktreeId
+    ]
   )
 
   const openSendSheet = useCallback(async () => {

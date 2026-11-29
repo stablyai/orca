@@ -189,11 +189,9 @@ export function installNotchStatus(options: { openMainWindow: () => Promise<Brow
 /** First macOS presence once the main window is up: the menu-bar icon, then the notch. */
 export function startMacSystemPresence(
   settings: { showMenuBarIcon?: boolean; showNotchStatus?: boolean },
-  syncMenuBarIcon: (visible: boolean) => unknown,
+  syncMenuBarIcon: (visible: boolean, onCreated?: () => void) => void,
   onMenuBarIconCreated?: () => void
 ): void {
-  if (syncMenuBarIcon(settings.showMenuBarIcon !== false)) {
-    onMenuBarIconCreated?.()
-  }
+  syncMenuBarIcon(settings.showMenuBarIcon !== false, onMenuBarIconCreated)
   syncNotchStatus(settings.showNotchStatus === true)
 }

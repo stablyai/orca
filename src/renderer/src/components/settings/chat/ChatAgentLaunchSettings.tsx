@@ -89,7 +89,9 @@ export function ChatAgentLaunchSettings({
   return (
     <SettingsGroup title={entry.title} description={entry.description}>
       {/* Why: one row per agent; past five the card scrolls. */}
-      <SettingsGroupScrollRows rowCount={rows.length}>{rows}</SettingsGroupScrollRows>
+      <SettingsGroupScrollRows rowCount={rows.length} label={entry.title}>
+        {rows}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
 }

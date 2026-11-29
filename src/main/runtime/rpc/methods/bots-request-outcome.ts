@@ -1,4 +1,4 @@
-// How a bot request a card in the owner's chat names has ended, and its answer, from Orca's record.
+// How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
 import { BotRequestOutcomeParams } from '../../../../shared/rpc-contract/bots-look-around-params'
 import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
@@ -20,18 +20,20 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     if (context.caller?.kind === 'paired-device' && context.caller.agent) {
       throw new InvalidArgumentError('Bot requests are read in Orca.')
     }
-    const request = db.getBotRequest(messageId) ? db.getMessageById(messageId) : undefined
-    if (!request) {
+    const botRequest = db.getBotRequest(messageId)
+    const request = botRequest ? db.getMessageById(messageId) : undefined
+    if (!botRequest || !request) {
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
-    // The mail notice in the sender's chat only points at the mail; the card shows the answer itself,
-    // and names the mail so the chat folds those notices into it.
     const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
-    const answer = replies.find((reply) => isBotAnswerTo(reply.payload, messageId))
+    // The newest answer: an acceptance first, then the result, which the card shows once it lands.
+    const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
     return {
       outcome: db.getBotRequestOutcome(messageId),
       answer: answer?.body ?? null,
-      mailIds: replies.map((reply) => reply.id),
+      // Only a bot's chat (from_bot_id set, see botRequestSender) folds the reply mail into the card; a
+      // project chat keeps it as the rows its agent was woken by, so a late answer lands at the bottom.
+      mailIds: botRequest.from_bot_id ? replies.map((reply) => reply.id) : [],
       // A request is mailed to the chat it runs in: the bot's Chat, a named one, or one made for it.
       chatId: parseOrcaSessionAddress(request.to_handle)
     }
