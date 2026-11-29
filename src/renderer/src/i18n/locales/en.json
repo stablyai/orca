@@ -11229,8 +11229,6 @@
         "appearance": {
           "search": {
             "4d5b9427b5": "When enabled, closing the window keeps Kairo running in the system tray instead of quitting.",
-            "468448bba4": "watercolor",
-            "f586abfa35": "blue",
             "651f35b2c6": "switcher",
             "e5bc35d59e": "window",
             "d18b54ca90": "dock",

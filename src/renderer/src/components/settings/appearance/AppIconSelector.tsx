@@ -3,8 +3,6 @@ import type React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import classicIconUrl from '../../../../../../resources/icon.png?url'
-import watercolorIconUrl from '../../../../../../resources/app-icons/orca-watercolor.png?url'
-import blueIconUrl from '../../../../../../resources/app-icons/orca-blue.png?url'
 import {
   APP_ICON_OPTIONS,
   CUSTOM_APP_ICON_ID,
@@ -23,9 +21,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 const APP_ICON_URLS = {
-  classic: classicIconUrl,
-  watercolor: watercolorIconUrl,
-  blue: blueIconUrl
+  classic: classicIconUrl
 } satisfies Record<BuiltInAppIconId, string>
 
 const BUILT_IN_APP_ICON_IDS: readonly AppIconId[] = APP_ICON_OPTIONS.map((option) => option.id)
