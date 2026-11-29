@@ -22,7 +22,6 @@ import { TransientToast } from '../components/feedback/TransientToast'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
-import { useSharedNowSnapshot } from '../hooks/use-now'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
 import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
@@ -31,9 +30,6 @@ import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useThemedStyles } from '../theme/themed-styles'
-
-// Midnight of the day `now` falls in: one value per day, so a shared clock tick that stays inside it is a no-op.
-const localDay = (now: number): number => new Date(now).setHours(0, 0, 0, 0)
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -50,8 +46,9 @@ export function AutomationRunDetails(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  // The label changes by the day, so the page re-renders only when the day does.
-  const today = useSharedNowSnapshot(60_000, localDay)
+  // Read once, as the row that opened the page just did; a clock here would wake every minute for a label
+  // that changes about once a day.
+  const [openedAt] = useState(() => Date.now())
   const history = props.history
   const full = useFullAutomationRun(
     props.client,
@@ -196,7 +193,7 @@ export function AutomationRunDetails(props: {
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, today, intlLocale)}
+            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (

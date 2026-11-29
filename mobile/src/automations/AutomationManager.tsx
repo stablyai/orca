@@ -7,8 +7,8 @@ import { ScrollView, View } from 'react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { OptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useAutomationPageStack } from './use-automation-page-stack'
+import { AutomationPages } from './AutomationPages'
 import {
   AutomationCatalogNotes,
   AutomationNewButton,
@@ -367,23 +367,7 @@ export function AutomationManager(props: {
   ) : null
   return (
     <>
-      <OptionPager
-        pager={pager}
-        fill
-        main={listPage}
-        page={
-          pager.page === 'run' ? (
-            runPage
-          ) : pager.page === 'detail' ? (
-            <OptionPager
-              pager={runPager}
-              fill
-              main={detailPage}
-              page={runPager.page ? runPage : null}
-            />
-          ) : null
-        }
-      />
+      <AutomationPages stack={stack} list={listPage} detail={detailPage} run={runPage} />
       <AutomationEditorSheet
         request={editor}
         open={editorOpen}
