@@ -212,9 +212,6 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.330
         version: 0.3.330(@anthropic-ai/sdk@0.122.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.1(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
-      '@floating-ui/dom':
-        specifier: 1.8.0
-        version: 1.8.0
       '@linear/sdk':
         specifier: ^97.0.0
         version: 97.0.0(graphql@16.14.2)
@@ -224,30 +221,15 @@ importers:
       '@parcel/watcher':
         specifier: ^2.5.6
         version: 2.5.6
-      '@xterm/addon-serialize':
-        specifier: 0.15.0-beta.334
-        version: 0.15.0-beta.334(patch_hash=17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e)(@xterm/xterm@6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac))
-      '@xterm/headless':
-        specifier: 6.1.0-beta.338
-        version: 6.1.0-beta.338(patch_hash=dd7c294f6fe6f5b0bd1659f8e7dcc23c88b58e3923fd360def6eff766b6ae84e)
-      agent-browser:
-        specifier: ~0.43.0
-        version: 0.43.0
       electron-updater:
         specifier: ^6.8.12
         version: 6.8.12(patch_hash=5e01677b17eecf18d8b3153551a3293e1c8768490b29078b1bd20540467a1a6b)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)
-      fflate:
-        specifier: 0.8.3
-        version: 0.8.3
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
-      mime-types:
-        specifier: 3.0.2
-        version: 3.0.2
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73)
@@ -260,12 +242,6 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
-      react-i18next:
-        specifier: 17.0.19
-        version: 17.0.19(@types/react@19.2.18)(i18next@26.7.2(typescript@7.0.2))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)(typescript@7.0.2)
-      semver:
-        specifier: 7.8.6
-        version: 7.8.6
       serve-sim:
         specifier: 0.1.47
         version: 0.1.47(patch_hash=35fbf11ff1b4c94f4b1253d9922fed45f9f170bd7f19d4a0999df7c8c2316bc0)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)(typescript@7.0.2)
@@ -275,15 +251,6 @@ importers:
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0(patch_hash=def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf)
-      stream-chain:
-        specifier: 4.2.6
-        version: 4.2.6
-      stream-json:
-        specifier: 3.7.0
-        version: 3.7.0
-      tldts:
-        specifier: 7.4.19
-        version: 7.4.19
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
@@ -318,6 +285,9 @@ importers:
       '@electron/rebuild':
         specifier: ^4.2.1
         version: 4.2.1(supports-color@7.2.0)
+      '@floating-ui/dom':
+        specifier: 1.8.0
+        version: 1.8.0
       '@modelcontextprotocol/sdk':
         specifier: 1.32.1
         version: 1.32.1(supports-color@7.2.0)(zod@4.6.7)
@@ -447,6 +417,9 @@ importers:
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
         version: 0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac))
+      '@xterm/addon-serialize':
+        specifier: 0.15.0-beta.334
+        version: 0.15.0-beta.334(patch_hash=17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e)(@xterm/xterm@6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac))
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac))
@@ -456,9 +429,15 @@ importers:
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
         version: 0.20.0-beta.333(patch_hash=6dc5949b6afef7d5e9197f2b783ca94b108e85b3f9892be44c01d2c34722a01c)(@xterm/xterm@6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac))
+      '@xterm/headless':
+        specifier: 6.1.0-beta.338
+        version: 6.1.0-beta.338(patch_hash=dd7c294f6fe6f5b0bd1659f8e7dcc23c88b58e3923fd360def6eff766b6ae84e)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340(patch_hash=49036cde3c6527530b7bcaa482683e17acaec9b5bdd4bd611365aa3f1bdf48ac)
+      agent-browser:
+        specifier: ~0.43.0
+        version: 0.43.0
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -504,6 +483,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       github-slugger:
         specifier: 2.0.0
         version: 2.0.0
@@ -555,6 +537,9 @@ importers:
       mermaid:
         specifier: ^11.17.2
         version: 11.17.2(patch_hash=eca98bdc7624d4074bc520d90046001ab0fd9e2446da76893b2a91b651430c8c)
+      mime-types:
+        specifier: 3.0.2
+        version: 3.0.2
       monaco-editor:
         specifier: ^0.55.1
         version: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
@@ -603,6 +588,9 @@ importers:
       react-grab:
         specifier: ^0.1.33
         version: 0.1.34(@types/react@19.2.18)(react@19.2.9)
+      react-i18next:
+        specifier: 17.0.19
+        version: 17.0.19(@types/react@19.2.18)(i18next@26.7.2(typescript@7.0.2))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)(typescript@7.0.2)
       react-markdown:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.18)(react@19.2.9)(supports-color@7.2.0)
@@ -645,6 +633,9 @@ importers:
       remend:
         specifier: 1.4.0
         version: 1.4.0
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
       shiki:
         specifier: 4.6.0
         version: 4.6.0
@@ -654,6 +645,12 @@ importers:
       std-env:
         specifier: 4.3.0
         version: 4.3.0
+      stream-chain:
+        specifier: 4.2.6
+        version: 4.2.6
+      stream-json:
+        specifier: 3.7.0
+        version: 3.7.0
       sucrase:
         specifier: 3.35.1
         version: 3.35.1
@@ -666,6 +663,9 @@ importers:
       tar:
         specifier: 7.5.22
         version: 7.5.22
+      tldts:
+        specifier: 7.4.19
+        version: 7.4.19
       tsrs:
         specifier: 0.23.0-ts7.1.0-beta
         version: 0.23.0-ts7.1.0-beta

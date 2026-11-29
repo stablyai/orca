@@ -561,9 +561,19 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(koffiDir, entry), { recursive: true, force: true })
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; pngjs/browser.js is a browserify bundle.
+  // node-addon-api contains only C++ headers for node-gyp builds; pngjs ships browserify bundle + HTML lcov coverage reports.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'pngjs', 'browser.js'), { force: true })
+  rmSync(join(nodeModulesDir, 'pngjs', 'coverage'), { recursive: true, force: true })
+  // yaml/browser and js-yaml/dist are browser-only bundles; Node runtime resolves dist/ and lib/.
+  rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
+  // ssh2 native crypto C++ source and README are compile-only/docs.
+  rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
+    recursive: true,
+    force: true
+  })
+  rmSync(join(nodeModulesDir, 'ssh2', 'README.md'), { force: true })
   // Browser-only SDK entry; desktop/Node runtime only imports sdk.mjs/core.mjs/bridge.mjs.
   rmSync(join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'), {
     force: true
