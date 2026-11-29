@@ -159,7 +159,7 @@ export async function forceDeleteLocalBranch(
     )
   }
   try {
-    if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
+    if (await isLocalBranchCheckedOut(repoPath, branchName, execGit, options)) {
       throw new Error(`Local branch "${branchName}" is checked out in another worktree.`)
     }
   } catch (error) {

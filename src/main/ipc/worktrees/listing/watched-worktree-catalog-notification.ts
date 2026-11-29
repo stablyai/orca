@@ -1,7 +1,10 @@
 import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { notifyWorktreesChanged } from '../worktree-remote'
+import { onWorktreeCatalogHeadPatchMismatch } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+
+onWorktreeCatalogHeadPatchMismatch((repoId) => notifyWatchedWorktreeHeadsMoved(repoId))
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,

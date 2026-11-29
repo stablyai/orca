@@ -7,7 +7,9 @@ import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-pat
 import {
   applyPendingFlightHeadPatches,
   isWorktreeObservationAcceptable,
+  notifyWorktreeCatalogHeadPatchMismatch,
   notifyWorktreeCatalogHeadsPatched,
+  onWorktreeCatalogHeadPatchMismatch,
   onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
   publishWorktreeCatalogObservation,
@@ -20,7 +22,7 @@ import {
   type WorktreeCatalogRead,
   type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
-export { onWorktreeCatalogHeadsPatched }
+export { onWorktreeCatalogHeadPatchMismatch, onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -158,11 +160,13 @@ function startFlight(
           // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.
           confirmedAt: adminFingerprint ? startedAt : completedAt
         }
+        let mismatched = false
         const { observation, patched } = applyPendingFlightHeadPatches(
           raw,
           pendingHeadPatches,
           isCurrent(entry, raw),
           () => {
+            mismatched = true
             entry.revision += 1
           }
         )
@@ -177,7 +181,9 @@ function startFlight(
           isLive(entry),
           isCurrent(entry, observation)
         )
-        if (patched && entry.success === observation) {
+        if (mismatched) {
+          notifyWorktreeCatalogHeadPatchMismatch(entry.repoId)
+        } else if (patched && entry.success === observation) {
           notifyWorktreeCatalogHeadsPatched(entry.repoId)
         }
         return observation

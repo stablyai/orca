@@ -146,6 +146,7 @@ export type PendingWorktreeHeadPatch = {
 }
 
 const headsPatchedListeners = new Set<(repoId: string) => void>()
+const headPatchMismatchListeners = new Set<(repoId: string) => void>()
 
 export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
   headsPatchedListeners.add(listener)
@@ -154,6 +155,17 @@ export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void
 
 export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
   for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
+}
+
+export function onWorktreeCatalogHeadPatchMismatch(listener: (repoId: string) => void): () => void {
+  headPatchMismatchListeners.add(listener)
+  return () => headPatchMismatchListeners.delete(listener)
+}
+
+export function notifyWorktreeCatalogHeadPatchMismatch(repoId: string): void {
+  for (const listener of headPatchMismatchListeners) {
     listener(repoId)
   }
 }

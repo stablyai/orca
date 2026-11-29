@@ -62,20 +62,21 @@ describe('worktree-branch-removal', () => {
     expect(mocks.listWorktreeGraphSharedStrict).toHaveBeenCalledWith('/repo', {})
   })
 
-  it('uses coalesced listWorktreeGraphSharedStrict when forceDeleteLocalBranch omits runGit', async () => {
+  it('uses coalesced listWorktreeGraphSharedStrict pre-delete and fresh read post-delete when runGit is omitted', async () => {
     mocks.gitExecFileAsync.mockResolvedValue({ stdout: '', stderr: '' })
 
     await forceDeleteLocalBranch('/repo', 'feature', 'b'.repeat(40), undefined, {
       wslDistro: 'Ubuntu'
     })
 
+    expect(mocks.listWorktreeGraphSharedStrict).toHaveBeenCalledTimes(1)
     expect(mocks.listWorktreeGraphSharedStrict).toHaveBeenCalledWith('/repo', {
       wslDistro: 'Ubuntu'
     })
     expect(
-      mocks.gitExecFileAsync.mock.calls.some(
+      mocks.gitExecFileAsync.mock.calls.filter(
         ([args]) => Array.isArray(args) && args[0] === 'worktree' && args[1] === 'list'
       )
-    ).toBe(false)
+    ).toHaveLength(1)
   })
 })
