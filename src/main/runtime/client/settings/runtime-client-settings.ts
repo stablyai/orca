@@ -1,3 +1,4 @@
+import { comparedAgentLaunchUpdates } from '../../../native-chat/agent-launch/agent-command-fingerprint'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -28,7 +29,6 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
-  agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
@@ -227,7 +227,7 @@ export class RuntimeClientSettingsController {
     const applySettings = store.updateSettings.bind(store)
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
-      const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      const updates = comparedAgentLaunchUpdates(before, mutation)
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
       return {

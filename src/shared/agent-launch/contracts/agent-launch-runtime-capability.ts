@@ -41,6 +41,11 @@ export const AGENT_LAUNCH_CHOICES_CAPABILITY = 'settings.agent-launch.choices.v1
 
 export const AGENT_LAUNCH_SETTINGS_CAPABILITY = 'settings.agent-launch.v1' as const
 
+// Host accepts `expectedFingerprint` on a `command` mutation and changes the Command only while its
+// fingerprint of the saved one matches. Older hosts refuse the field, and never send fingerprints.
+export const AGENT_LAUNCH_COMMAND_COMPARE_CAPABILITY =
+  'settings.agent-launch.command-compare.v1' as const
+
 // Host applies `chatOptions` to whichever surface it opens: seeded on a chat, flags on a terminal.
 export const AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY = 'agent.launch.chat-options.v1' as const
 
@@ -87,6 +92,7 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
+  AGENT_LAUNCH_COMMAND_COMPARE_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY,
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,

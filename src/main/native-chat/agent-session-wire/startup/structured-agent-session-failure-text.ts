@@ -20,6 +20,7 @@ import {
 import '../providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionRefusal,
+  commandFingerprintOf,
   isAgentSessionPreSpawnError
 } from '../providers/structured-agent-session-adapter-errors'
 import {
@@ -153,6 +154,7 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(cause instanceof AgentSessionAcquisitionRefusal ? { account: cause.account } : {}),
+      commandFingerprint: commandFingerprintOf(cause),
       detail: providerDiagnosticOf(cause)
     })
   }
@@ -200,7 +202,10 @@ function refusedStartFailureFact(
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(refusal.code === 'agent_session_operation_invalid'
-        ? { account: refusal.details?.account }
+        ? {
+            account: refusal.details?.account,
+            commandFingerprint: refusal.details?.commandFingerprint
+          }
         : {}),
       detail: diagnostic
     })

@@ -1,5 +1,6 @@
 import {
   readAgentUpdate,
+  commandFingerprintField,
   readAttachmentProblem,
   type AgentSessionAttachmentProblem
 } from './agent-session-failure-details'
@@ -205,6 +206,9 @@ export type AgentSessionFailureFact = {
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
+  /** On `agentCommandNotRunnable`: the host's fingerprint of the saved Command that failed, so its
+   *  reset clears that Command only. Never the Command itself. */
+  commandFingerprint?: string
 }
 
 export type AgentSessionBackgroundStop = 'task' | 'all'
@@ -243,6 +247,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     backgroundStop?: AgentSessionBackgroundStop
     requestTimeout?: AgentSessionRequestTimeout
     agentUpdate?: string
+    commandFingerprint?: string
   } = {}
 ): AgentSessionFailureFact & { kind: TKind } {
   // Re-bounded here, so no writer can store more than the cap however it built the detail.
@@ -263,7 +268,8 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
-      : {})
+      : {}),
+    ...commandFingerprintField(kind, extra.commandFingerprint)
   }
 }
 
@@ -334,7 +340,8 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       ? { backgroundStop: value.backgroundStop }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
-    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {})
+    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
+    ...commandFingerprintField(value.kind, value.commandFingerprint)
   })
 }
 

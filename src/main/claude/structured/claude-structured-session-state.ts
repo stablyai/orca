@@ -1,4 +1,5 @@
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ClaudeConfiguredCommand } from './startup/claude-command-start-failure'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
@@ -237,10 +238,8 @@ export type ClaudeAcquisitionAttempt = {
   finished: Promise<void>
   finish: () => void
   /** The resolved launch: its account words a sign-in failure, its Command a start that exited. */
-  launch?: Pick<
-    ClaudeStructuredLaunch,
-    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs'
-  >
+  launch?: Pick<ClaudeStructuredLaunch, 'account' | 'pathToClaudeCodeExecutable'> &
+    ClaudeConfiguredCommand
 }
 
 export function createClaudeAcquisitionAttempt(

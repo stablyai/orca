@@ -60,6 +60,8 @@ export function useNativeChatBotKickoffView(
   const refusedKind = refusal?.kind
   const refusedSignedOut = refusal?.notSignedIn !== undefined
   const refusedAccount = refusal?.notSignedIn?.account
+  const refusedSubmission = refusal?.submissionId
+  const refusedFingerprint = refusal?.commandFingerprint
   const firstScreen = useMemo(
     () =>
       live
@@ -75,7 +77,10 @@ export function useNativeChatBotKickoffView(
                   // The setup card offers this sign-in.
                   ...(refusedSignedOut
                     ? { notSignedIn: refusedAccount ? { account: refusedAccount } : {} }
-                    : {})
+                    : {}),
+                  // Its Command reset is keyed by the refused send and compares this fingerprint.
+                  ...(refusedSubmission ? { submissionId: refusedSubmission } : {}),
+                  ...(refusedFingerprint ? { commandFingerprint: refusedFingerprint } : {})
                 }
           )
         : null,
@@ -87,7 +92,9 @@ export function useNativeChatBotKickoffView(
       refusedDetail,
       refusedKind,
       refusedSignedOut,
-      refusedAccount
+      refusedAccount,
+      refusedSubmission,
+      refusedFingerprint
     ]
   )
   const firstKickoffId = useMemo(

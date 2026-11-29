@@ -264,7 +264,11 @@ function NativeChatDeliveryLine({
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
-      <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
+      <NativeChatSetupButton
+        failureKind={notice.failureKind}
+        fingerprint={notice.fingerprint}
+        rowId={rowId}
+      />
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}

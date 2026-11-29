@@ -1,6 +1,7 @@
 // Codes span situations with different next steps (cleared chat versus busy command). Name only a listed reason; otherwise omit it for the code fallback, as older hosts do.
 
 import type { AgentSessionAccountKind } from './agent-session-availability'
+import { readCommandFingerprint } from './agent-session-failure-details'
 import type { AgentJournalResolution } from '../journal/agent-session-journal-types'
 import {
   readAgentCliInstallationProblem,
@@ -205,6 +206,8 @@ type ConversationOwnerFacts = { owner?: AgentSessionConversationOwner }
 type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
+    /** On `agentCommandNotRunnable`: the host's fingerprint of the saved Command that failed. */
+    commandFingerprint?: string
     argumentProblem?: AgentSessionArgumentProblem
     /** The chat's agent a `stopFailed` Stop could not stop. */
     agent?: TuiAgent
@@ -317,6 +320,11 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     ...(isAgentSessionRefusalReason(code, value.reason) ? { reason: value.reason } : {}),
     ...facts,
     ...(owner ? { owner } : {}),
+    ...(code === 'agent_session_operation_invalid' &&
+    value.reason === 'agentCommandNotRunnable' &&
+    readCommandFingerprint(value.commandFingerprint)
+      ? { commandFingerprint: value.commandFingerprint }
+      : {}),
     ...(code === 'agent_session_operation_invalid' &&
     value.reason === 'notSignedIn' &&
     (value.account === 'managed' || value.account === 'system')

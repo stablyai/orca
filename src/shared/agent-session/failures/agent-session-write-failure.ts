@@ -83,6 +83,8 @@ type DurableRefusalFacts = {
     rewindReason?: AgentSessionRewindReason
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    /** On `agentCommandNotRunnable`: the fingerprint its reset compares, never the Command. */
+    commandFingerprint?: string
     agent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
     codexInstallation?: CodexInstallationProblem
@@ -100,6 +102,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'rewindReason',
     'account',
     'argumentProblem',
+    'commandFingerprint',
     'agent',
     'agentInstallation',
     'codexInstallation',

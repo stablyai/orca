@@ -76,3 +76,23 @@ export function launchPreparationFailure(error: unknown): AgentSessionPreSpawnEr
     ? error
     : new AgentSessionPreSpawnError(error, { reason: 'launchPreparationFailed' })
 }
+
+/** The saved Command's fingerprint a refused start carries, from any error in its chain: the
+ *  resolution or exit that named the Command marks it, wrappers only keep it as their cause. */
+export function commandFingerprintOf(error: unknown, depth = 0): string | undefined {
+  if (depth >= 6 || !(error instanceof Error)) {
+    return undefined
+  }
+  if ('commandFingerprint' in error && typeof error.commandFingerprint === 'string') {
+    return error.commandFingerprint
+  }
+  return commandFingerprintOf(error.cause, depth + 1)
+}
+
+/** Marks a refusal about the saved Command with that Command's fingerprint. */
+export function withCommandFingerprint<TError extends Error>(
+  error: TError,
+  fingerprint: string | undefined
+): TError {
+  return fingerprint ? Object.assign(error, { commandFingerprint: fingerprint }) : error
+}

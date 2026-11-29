@@ -23047,6 +23047,12 @@
       "signIn": {
         "title": "Sign in to {{agent}} to start chatting"
       },
+      "commandReset": {
+        "useDefault": "Use default command",
+        "done": "Command reset. Choose Retry, Continue or Try again to start it again, or send your message again.",
+        "changed": "That Command is no longer set in Settings → Agents, so nothing changed. Choose Retry, Continue or Try again to start it again.",
+        "failed": "Could not reset the Command in Settings → Agents. Try again."
+      },
       "claudeSignIn": {
         "signingIn": "Signing in…"
       },

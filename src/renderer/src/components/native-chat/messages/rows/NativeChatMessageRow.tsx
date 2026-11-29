@@ -53,6 +53,7 @@ export type NativeChatDeliveryNotice =
       waiting?: never
       detail?: never
       failureKind?: never
+      fingerprint?: never
       signIn?: never
     }
   | {
@@ -60,6 +61,8 @@ export type NativeChatDeliveryNotice =
       text: string
       detail?: string
       failureKind?: string
+      /** A refused start's fingerprint of the Command that failed, for its reset. */
+      fingerprint?: string
       /** A not-signed-in rejection, for the line's Sign in. */
       signIn?: { agentName: string; account?: AgentSessionAccountKind }
       onDismiss?: () => void
