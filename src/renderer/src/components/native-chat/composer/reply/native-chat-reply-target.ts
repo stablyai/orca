@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import {
+  adoptableNativeChatReplyChanges,
   readStoredNativeChatReplyTargets,
   subscribeToStoredNativeChatReplyTargets,
   writeStoredNativeChatReplyTargets
@@ -60,7 +61,7 @@ function load(): void {
   }
   loaded = true
   stopAdopting ??= subscribeToStoredNativeChatReplyTargets(adoptStored)
-  const stored = readStoredNativeChatReplyTargets()
+  const stored = readStoredNativeChatReplyTargets(NATIVE_CHAT_REPLY_TARGETS_MAX)
   for (const [scopeKey, target] of stored.entries) {
     targets.set(scopeKey, target)
     // Tracked like a reply picked this session, so deleting its chat still fences a pending send.
@@ -79,17 +80,16 @@ function load(): void {
 /** Writes these scopes' replies (every one when omitted) over what storage holds, so another
  *  window's replies stay; a scope with no reply here is removed there. Quota or blocked storage: the targets still work for this session. */
 function save(scopeKeys?: readonly string[]): void {
-  // While old-format replies still wait to move, every chat is written so dropping that record loses none.
-  const all = !scopeKeys || legacyPending ? [...targets.keys(), ...(scopeKeys ?? [])] : scopeKeys
-  const keys = all.filter((key) => !ephemeral.has(key))
-  const set = keys.flatMap((key) => {
-    const target = targets.get(key)
-    return target ? [[key, target] as const] : []
-  })
-  const remove = keys.filter((key) => !targets.has(key))
+  const changed = (scopeKeys ?? []).filter((key) => !ephemeral.has(key))
+  // A full save, or one while old-format replies wait to move, also writes the other chats, but only
+  // where storage has none, so dropping that record loses none and another window's newer choice stays.
+  const fill =
+    !scopeKeys || legacyPending
+      ? [...targets.keys()].filter((key) => !ephemeral.has(key) && !changed.includes(key))
+      : []
   const max = NATIVE_CHAT_REPLY_TARGETS_MAX
-  legacyPending =
-    !writeStoredNativeChatReplyTargets({ set, remove }, max, legacyPending) && legacyPending
+  const done = writeStoredNativeChatReplyTargets(targets, { changed, fill }, max, legacyPending)
+  legacyPending = legacyPending && !done
 }
 
 /** Saves after a change to these scopes, unless they are all editor-only and so never stored. */
@@ -99,33 +99,28 @@ function saveFor(scopeKeys: readonly string[]): void {
   }
 }
 
-/** Another window saved: take its picks, cancels and sends for the chats this window stores. Each is a
- *  decision, so a send here still in flight never puts its own reply back over it. */
-function adoptStored(entries: readonly [string, NativeChatReplyTarget][]): void {
-  const stored = new Map(entries)
-  const changed: string[] = []
-  for (const [key, target] of stored) {
-    const current = targets.get(key)
-    if (
-      ephemeral.has(key) ||
-      (current?.id === target.id && current.messageId === target.messageId)
-    ) {
+/** Another window saved: take its picks, cancels and sends for each chat that save changed, but only
+ *  while this window still holds what that save replaced. Each change taken is a decision, so a send in
+ *  flight never puts its reply back over it. `before` null: that window cleared storage. */
+function adoptStored(
+  before: readonly [string, NativeChatReplyTarget][] | null,
+  after: readonly [string, NativeChatReplyTarget][]
+): void {
+  for (const [key, next] of adoptableNativeChatReplyChanges(
+    before ?? [...targets],
+    after,
+    targets
+  )) {
+    if (ephemeral.has(key)) {
       continue
     }
     targets.delete(key)
-    targets.set(key, target)
-    if (target.owner) {
-      custodyOwners.set(key, target.owner)
+    if (next) {
+      targets.set(key, next)
+      if (next.owner) {
+        custodyOwners.set(key, next.owner)
+      }
     }
-    changed.push(key)
-  }
-  for (const key of targets.keys()) {
-    if (!ephemeral.has(key) && !stored.has(key)) {
-      targets.delete(key)
-      changed.push(key)
-    }
-  }
-  for (const key of changed) {
     decide(key)
     cancelled.delete(key)
     notify(key)

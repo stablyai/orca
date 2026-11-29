@@ -220,3 +220,55 @@ it('the current format wins for a chat saved in both', () => {
   resetNativeChatReplyTargetsForTests()
   expect(readNativeChatReplyTarget('agent-session:both')?.messageId).toBe('m-new')
 })
+
+it('loads at most the newest 30 chats across both formats, the current one last', () => {
+  const entry = (scope: string) => [
+    scope,
+    { id: scope, messageId: `m-${scope}`, author: 'agent', excerpt: 'Done.' }
+  ]
+  localStorage.setItem(
+    V1,
+    JSON.stringify(Array.from({ length: 20 }, (_, index) => entry(`old-${index}`)))
+  )
+  localStorage.setItem(
+    V2,
+    JSON.stringify(Array.from({ length: 20 }, (_, index) => entry(`new-${index}`)))
+  )
+  expect(readNativeChatReplyTarget('old-9')).toBeNull()
+  expect(readNativeChatReplyTarget('old-10')?.messageId).toBe('')
+  expect(readNativeChatReplyTarget('new-0')?.messageId).toBe('m-new-0')
+  // A cold reload reads the same chats the first read showed.
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('old-9')).toBeNull()
+  expect(readNativeChatReplyTarget('old-10')?.excerpt).toBe('Done.')
+  expect(readNativeChatReplyTarget('new-19')?.messageId).toBe('m-new-19')
+})
+
+it('a retried move never writes an old-format reply over one another window saved meanwhile', () => {
+  const real = localStorage
+  real.setItem(
+    V1,
+    JSON.stringify([
+      ['agent-session:both', { id: 'old', messageId: 'm-old', author: 'agent', excerpt: 'Old.' }]
+    ])
+  )
+  failingCurrentWrites()
+  expect(readNativeChatReplyTarget('agent-session:both')?.id).toBe('old')
+  // Another window, whose writes succeed, picks a newer reply in the same chat.
+  real.setItem(
+    V2,
+    JSON.stringify([
+      ['agent-session:both', { id: 'new', messageId: 'm-new', author: 'agent', excerpt: 'New.' }]
+    ])
+  )
+  vi.unstubAllGlobals()
+  // This window's next save retries the move.
+  setNativeChatReplyTarget('agent-session:mine', reply('m'))
+  expect(localStorage.getItem(V1)).toBeNull()
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:both')).toMatchObject({
+    id: 'new',
+    messageId: 'm-new'
+  })
+  expect(readNativeChatReplyTarget('agent-session:mine')?.messageId).toBe('m-m')
+})

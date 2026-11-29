@@ -68,7 +68,7 @@ function decode(raw: string | null, quoteOnly: boolean): [string, NativeChatRepl
 /** Saved replies, oldest format first so the current one wins for a chat saved in both. Each key is
  *  read on its own, so an unreadable one never keeps the other's replies from loading.
  *  `legacyFound`: old-format replies are still stored and should move to the current key. */
-export function readStoredNativeChatReplyTargets(): {
+export function readStoredNativeChatReplyTargets(max: number): {
   entries: [string, NativeChatReplyTarget][]
   legacyFound: boolean
 } {
@@ -80,31 +80,34 @@ export function readStoredNativeChatReplyTargets(): {
     // Blocked storage: nothing to clean up this session.
   }
   const legacy = read(LEGACY_STORAGE_KEY)
-  return {
-    entries: [...decode(legacy, true), ...decode(read(STORAGE_KEY), false)],
-    legacyFound: legacy !== null
-  }
+  // One per chat, the current format last so it wins; only the newest `max`, as a save keeps.
+  const entries = new Map([...decode(legacy, true), ...decode(read(STORAGE_KEY), false)])
+  return { entries: [...entries].slice(-max), legacyFound: legacy !== null }
 }
 
-/** Writes this window's changes over what storage holds now, so replies another window saved stay:
- *  `set` puts a chat's reply in as the newest, `remove` drops one; the newest `max` are kept. With
- *  `dropLegacy`, removes the old key only once that write succeeds. Whether everything asked for was
- *  done, so a failed move is tried again on the next save. */
+/** Writes this window's replies over what storage holds now, so replies another window saved stay:
+ *  each `changed` chat goes in from `targets` as the newest, or is dropped when `targets` has none,
+ *  and each `fill` chat goes in only where storage has none, as the oldest; the newest `max` are kept.
+ *  With `dropLegacy`, removes the old key only once that write succeeds. Whether everything asked for
+ *  was done, so a failed move is tried again on the next save. */
 export function writeStoredNativeChatReplyTargets(
-  change: {
-    set: readonly (readonly [string, NativeChatReplyTarget])[]
-    remove: readonly string[]
-  },
+  targets: ReadonlyMap<string, NativeChatReplyTarget>,
+  scopes: { changed: readonly string[]; fill: readonly string[] },
   max: number,
   dropLegacy: boolean
 ): boolean {
+  const entries = (keys: readonly string[]): [string, NativeChatReplyTarget][] =>
+    keys.flatMap((key) => {
+      const target = targets.get(key)
+      return target ? [[key, target]] : []
+    })
   try {
-    const merged = new Map(decode(read(STORAGE_KEY), false))
-    for (const scopeKey of change.remove) {
+    const stored = new Map(decode(read(STORAGE_KEY), false))
+    const merged = new Map([...entries(scopes.fill).filter(([key]) => !stored.has(key)), ...stored])
+    for (const scopeKey of scopes.changed) {
       merged.delete(scopeKey)
     }
-    for (const [scopeKey, target] of change.set) {
-      merged.delete(scopeKey)
+    for (const [scopeKey, target] of entries(scopes.changed)) {
       merged.set(scopeKey, target)
     }
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify([...merged].slice(-max)))
@@ -117,18 +120,46 @@ export function writeStoredNativeChatReplyTargets(
   }
 }
 
-/** Calls `adopt` with every saved reply whenever another window saves; returns the unsubscribe.
- *  Storage fires this only in the other windows, never in the one that wrote. */
+type StoredEntries = readonly (readonly [string, NativeChatReplyTarget])[]
+
+/** The chats a save in another window changed (`before` to `after`), each with its new reply or
+ *  undefined when removed, kept only where `current` still holds what that save replaced: a later
+ *  choice made here, or a chat that save did not touch, is left alone. */
+export function adoptableNativeChatReplyChanges(
+  before: StoredEntries,
+  after: StoredEntries,
+  current: ReadonlyMap<string, NativeChatReplyTarget>
+): [string, NativeChatReplyTarget | undefined][] {
+  const was = new Map(before)
+  const now = new Map(after)
+  return [...new Set([...was.keys(), ...now.keys()])].flatMap((key) =>
+    sameReply(was.get(key), now.get(key)) || !sameReply(current.get(key), was.get(key))
+      ? []
+      : [[key, now.get(key)]]
+  )
+}
+
+const sameReply = (a?: NativeChatReplyTarget, b?: NativeChatReplyTarget): boolean =>
+  a?.id === b?.id && a?.messageId === b?.messageId
+
+/** Calls `adopt` with the saved replies before and after each save another window makes, as that
+ *  window wrote them; returns the unsubscribe. Storage fires this only in the other windows, and may
+ *  deliver it after this window has saved since, so the pair says what that save changed, not what
+ *  storage holds now. `before` is null when that window cleared all of storage. */
 export function subscribeToStoredNativeChatReplyTargets(
-  adopt: (entries: [string, NativeChatReplyTarget][]) => void
+  adopt: (
+    before: [string, NativeChatReplyTarget][] | null,
+    after: [string, NativeChatReplyTarget][]
+  ) => void
 ): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return () => {}
   }
   const onStorage = (event: StorageEvent): void => {
-    // A null key means that window cleared all of storage.
-    if (event.key === STORAGE_KEY || event.key === null) {
-      adopt(decode(event.key === null ? null : event.newValue, false))
+    if (event.key === STORAGE_KEY) {
+      adopt(decode(event.oldValue, false), decode(event.newValue, false))
+    } else if (event.key === null) {
+      adopt(null, [])
     }
   }
   window.addEventListener('storage', onStorage)
