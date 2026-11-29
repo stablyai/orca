@@ -23,7 +23,13 @@ import type { AutomationRunObservation, AutomationRunScope } from './use-automat
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 
-function AutomationRunRow(props: { run: MobileAutomationRun; now: number; onPress: () => void }) {
+// On an automation's page its name would repeat on every row, so the status leads there.
+function AutomationRunRow(props: {
+  run: MobileAutomationRun
+  now: number
+  ownPage?: boolean
+  onPress: () => void
+}) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { run } = props
@@ -37,8 +43,8 @@ function AutomationRunRow(props: { run: MobileAutomationRun; now: number; onPres
         : t('automations.mobile.scheduled', 'Scheduled')
   return (
     <ListRow
-      title={run.title}
-      subtitle={`${status} · ${trigger}`}
+      title={props.ownPage ? status : run.title}
+      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
       subtitleLines={1}
       value={time}
       navigates
@@ -85,7 +91,13 @@ export function AutomationRecentRuns(props: {
           </SettingsEmptyRow>
         ) : null}
         {recent.map((run) => (
-          <AutomationRunRow key={run.id} run={run} now={now} onPress={() => props.onSelect(run)} />
+          <AutomationRunRow
+            key={run.id}
+            run={run}
+            now={now}
+            ownPage
+            onPress={() => props.onSelect(run)}
+          />
         ))}
       </ListGroup>
     </>

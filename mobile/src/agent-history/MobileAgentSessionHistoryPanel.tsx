@@ -1,11 +1,7 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
-import {
-  MobileSegmentedControl,
-  type MobileSegment
-} from '../components/controls/MobileSegmentedControl'
+import { ChevronLeft, History, MessageSquarePlus, Play } from 'lucide-react-native'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -42,7 +38,6 @@ import { useAgentHistoryRestartOffer } from './use-agent-history-restart-offer'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useNow } from '../hooks/use-now'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -59,14 +54,6 @@ export type MobileAgentSessionHistoryPanelProps = {
   name?: string
   /** `handoff`: opened from the workspace menu to pick a session to hand off. */
   origin?: string
-}
-
-function scopeSegments(t: Translate): MobileSegment<AiVault.AiVaultScope>[] {
-  return [
-    { value: 'workspace', label: t('agentHistory.panel.workspace', 'Workspace') },
-    { value: 'project', label: t('agentHistory.panel.project', 'Project') },
-    { value: 'all', label: t('agentHistory.panel.all', 'All') }
-  ]
 }
 
 export function MobileAgentSessionHistoryPanel(props: MobileAgentSessionHistoryPanelProps) {
@@ -177,24 +164,6 @@ function MobileAgentSessionHistoryPanelContent({
           }
           subtitle={worktreeLabel}
           refreshing={showRefreshLine}
-          trailing={
-            <NavBarButton
-              icon={RefreshCw}
-              onPress={() => void onRefresh()}
-              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
-            />
-          }
-          accessory={
-            screenState.kind === 'ready' ? (
-              <MobileSegmentedControl
-                segments={scopeSegments(t)}
-                selected={scope}
-                onSelect={onSelectScope}
-                fill
-                style={styles.scopeTabs}
-              />
-            ) : null
-          }
         />
       </SafeAreaView>
 
@@ -273,8 +242,10 @@ function MobileAgentSessionHistoryPanelContent({
             bottomInset={insets.bottom}
             onCoveredHeightChange={setSearchBarHeight}
             sessions={sessions}
+            scope={scope}
             agents={agents}
             sort={sort}
+            onScopeChange={onSelectScope}
             onAgentsChange={setAgents}
             onSortChange={setSort}
           />
