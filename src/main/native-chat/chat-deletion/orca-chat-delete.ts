@@ -94,7 +94,14 @@ function commitChatDeletion(
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false
       })
-    return forgotten ? 'forgotten' : 'refused'
+    if (!forgotten) {
+      return 'refused'
+    }
+    // Lists, usage-limit stops and phones read the status feed, which would keep the rows.
+    host.mutations.removeStatus(
+      records.map(({ sessionId, provider }) => ({ sessionId, agent: provider }))
+    )
+    return 'forgotten'
   })
 }
 
