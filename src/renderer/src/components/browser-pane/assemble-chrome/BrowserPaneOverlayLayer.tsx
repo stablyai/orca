@@ -279,7 +279,9 @@ function ClientHostedBrowserRowOverlaySlot({
   return (
     <div
       style={style}
-      className="flex min-h-0 flex-col"
+      // The group's terminal host is `isolate z-10`; this slot renders after it on the same tier, so
+      // a selected row paints over the terminal instead of under it.
+      className="isolate z-10 flex min-h-0 flex-col"
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
     >
       <ClientHostedBrowserHostRowPane row={selectedRow} />
