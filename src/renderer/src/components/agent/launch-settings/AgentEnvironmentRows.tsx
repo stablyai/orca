@@ -11,6 +11,41 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipbo
 
 type Draft = { previous: string | null; name: string; value: string }
 
+// Single-line inputs strip U+000A and U+000D, so a stored multiline value
+// cannot be shown or edited in the password field without silently dropping breaks.
+function strippedSingleLineInputValue(value: string): string {
+  return value.replace(/[\r\n]/g, '')
+}
+
+function cannotRoundTripSingleLineInput(value: string): boolean {
+  return /[\r\n]/.test(value)
+}
+
+function displayedEnvironmentValue(row: Draft, values?: Record<string, string>): string {
+  if (row.previous === null || !values) {
+    return row.value
+  }
+  const stored = values[row.previous]
+  if (stored !== undefined && cannotRoundTripSingleLineInput(stored) && row.value === stored) {
+    return ''
+  }
+  return row.value
+}
+
+function committedEnvironmentValue(draft: Draft, values?: Record<string, string>): string {
+  if (draft.previous === null || !values) {
+    return draft.value
+  }
+  const stored = values[draft.previous]
+  if (stored === undefined || !cannotRoundTripSingleLineInput(stored)) {
+    return draft.value
+  }
+  if (draft.value === '' || draft.value === strippedSingleLineInputValue(stored)) {
+    return stored
+  }
+  return draft.value
+}
+
 export function AgentEnvironmentRows({
   names,
   values,
@@ -63,13 +98,23 @@ export function AgentEnvironmentRows({
     }
   }
   const commit = (): void => {
-    if (draft && !error && !busy) {
-      write(
-        'save',
-        () => save(draft.previous, draft.name, draft.value),
-        () => setDraft(null)
-      )
+    if (!draft || error || busy) {
+      return
     }
+    const value = committedEnvironmentValue(draft, values)
+    if (
+      draft.previous !== null &&
+      draft.name === draft.previous &&
+      values?.[draft.previous] === value
+    ) {
+      setDraft(null)
+      return
+    }
+    write(
+      'save',
+      () => save(draft.previous, draft.name, value),
+      () => setDraft(null)
+    )
   }
   return (
     <div className="space-y-2">
@@ -103,7 +148,7 @@ export function AgentEnvironmentRows({
             key={previous === null ? 'new' : `saved-${previous}`}
             className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1"
             onBlur={(event) => {
-              if (values && active && !event.currentTarget.contains(event.relatedTarget)) {
+              if (active && !event.currentTarget.contains(event.relatedTarget)) {
                 commit()
               }
             }}
@@ -141,11 +186,14 @@ export function AgentEnvironmentRows({
                   name: row.name || nameLabel
                 })}
                 placeholder={
-                  !values && previous !== null
+                  (!values && previous !== null) ||
+                  (previous !== null &&
+                    values !== undefined &&
+                    cannotRoundTripSingleLineInput(values[previous] ?? ''))
                     ? t('settings.agents.savedEnvironment', 'Saved value · enter to replace')
                     : valueLabel
                 }
-                value={row.value}
+                value={displayedEnvironmentValue(row, values)}
                 readOnly={locked}
                 autoComplete="off"
                 spellCheck={false}
