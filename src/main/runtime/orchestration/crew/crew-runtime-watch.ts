@@ -8,6 +8,7 @@ import type {
 } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimeOrchestrationSenderNames } from '../mailbox/senders/runtime-orchestration-sender-names'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { conversationRecordReader } from '../addressing/session-lineage/structured-session-lineage'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
@@ -176,8 +177,10 @@ export type CrewRuntimeReaders = {
   getPaneKeyForTerminalHandle(handle: string, context?: TerminalIdentityReadContext): string | null
   getTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null
   getOrchestrationFleetAgentStatusSnapshot(
-    context?: TerminalIdentityReadContext
+    context?: TerminalIdentityReadContext,
+    rows?: AgentStatusIpcPayload[]
   ): CrewReadDependencies['statuses']
+  readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[]
   createTerminalIdentityRawInputs(): TerminalIdentityRawInputs
   createTerminalIdentityReadContext(inputs?: TerminalIdentityRawInputs): TerminalIdentityReadContext
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
@@ -242,6 +245,11 @@ export function readCrewRuntimeInputs(
     name,
     get statuses() {
       return runtime.getOrchestrationFleetAgentStatusSnapshot(openContext())
-    }
+    },
+    statusesOfPanes: (panes) =>
+      runtime.getOrchestrationFleetAgentStatusSnapshot(
+        openContext(),
+        runtime.readAgentStatusOfPanes([...panes]).filter((row) => panes.has(row.paneKey))
+      )
   }
 }

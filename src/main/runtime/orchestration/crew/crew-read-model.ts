@@ -1,14 +1,14 @@
-import { isDeepStrictEqual } from 'node:util'
 import {
   CrewRelevance,
   crewIdentityFingerprint,
-  crewShownBindings,
+  sameShownBindings,
   type CrewFacet,
   type CrewInvalidation
 } from './crew-changes'
 import { buildCrewSnapshot } from './crew-party-snapshot'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
 import type { CrewReadDependencies } from './crew-read-dependencies'
+import { CrewStatusPanes } from './crew-status-panes'
 import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
 import {
   patchCrewAssignmentStages,
@@ -58,6 +58,8 @@ export class CrewReadModel {
   /** A terminal record write while nobody listened, checked by the next read instead of on every notice. */
   private identityDeferred = false
   private readonly hosts = crewHostBuilder(() => this.listeners.size)
+  /** Panes whose hook status changed since the host's statuses were read, shown or not. */
+  private readonly statusPanes = new CrewStatusPanes()
 
   constructor(
     private readonly readDependencies: (previous?: CrewReadDependencies) => CrewReadDependencies,
@@ -95,6 +97,8 @@ export class CrewReadModel {
   }
 
   private invalidate = (facets: CrewInvalidation) => {
+    // Noted before admission: a skipped pane's evidence must be current when a later read patches.
+    this.statusPanes.note(facets)
     if (!this.admits(facets)) {
       return
     }
@@ -189,6 +193,7 @@ export class CrewReadModel {
     }
     this.identityDeferred = false
     this.forced = undefined
+    this.statusPanes.clear()
     this.trafficAddresses.clear()
     this.renamed.clear()
   }
@@ -229,6 +234,7 @@ export class CrewReadModel {
   /** A fresh host: nothing skipped yet, and parties that left read as new when they return. */
   private rebuilt(host: CrewHostDerivation): CrewHostDerivation {
     this.stale.clear()
+    this.statusPanes.clear()
     for (const party of this.departed) {
       this.partyRelevance.delete(party)
     }
@@ -291,20 +297,13 @@ export class CrewReadModel {
       const deps = this.readDependencies(this.identitySkipped ? undefined : previous.deps)
       this.identitySkipped = false
       if (dirty.has('status')) {
-        const { statuses, ...sources } = deps
-        const relevance = this.relevance
+        const { statuses, panes } = this.statusPanes.current(previous.deps.statuses, deps)
         previous.registry.refreshRecordNames(deps.records, renamed)
-        this.host = isDeepStrictEqual(
-          crewShownBindings(previous.deps.statuses, relevance),
-          crewShownBindings(statuses, relevance)
-        )
+        this.host = sameShownBindings(previous.deps.statuses, statuses, this.relevance, panes)
           ? refreshCrewStatuses(previous, statuses)
           : this.rebuilt(
-              this.hosts.build('status-identity', {
-                ...sources,
-                records: previous.deps.records,
-                statuses
-              })
+              // A rebuild re-reads every source, statuses too.
+              this.hosts.build('status-identity', { ...deps, records: previous.deps.records })
             )
         if (this.skipped === 'status') {
           this.skipped = undefined

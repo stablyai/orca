@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -227,6 +228,22 @@ export function crewShownBindings(
     }
   }
   return shown
+}
+
+/** Whether the shown panes keep their bindings; with `panes`, only those were read again (every other
+ *  pane's evidence is the same object), so only they are compared. */
+export function sameShownBindings(
+  held: CrewReadDependencies['statuses'],
+  next: CrewReadDependencies['statuses'],
+  relevance: CrewRelevance | undefined,
+  panes: ReadonlySet<string> | null
+): boolean {
+  const read = (all: CrewReadDependencies['statuses']) =>
+    panes ? all.filter((status) => panes.has(status.activity.paneKey)) : all
+  return isDeepStrictEqual(
+    crewShownBindings(read(held), relevance),
+    crewShownBindings(read(next), relevance)
+  )
 }
 
 /** What a crew's panes and handles resolve to now; equal before and after a write that moved none. */
