@@ -1,5 +1,6 @@
 // A paired server's frames name each pane's live terminal, so its rows show that binding before a
 // pane mounts, as the session.tabs mirror did: parking, retention and live-PTY reads all need it.
+// A row's restore flags stay: a remote binding with every pane live already settles them.
 
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
@@ -50,14 +51,9 @@ export function frameRowLiveBindingsPatch(
       }
       const activeLeafId = state.terminalLayoutsByTabId[row.id]?.activeLeafId
       const ptyId = (panes.find((pane) => pane.leafId === activeLeafId) ?? panes[0]!).ptyId
-      if (
-        row.ptyId !== ptyId ||
-        row.pendingActivationSpawn !== undefined ||
-        row.restoredFromSession !== undefined
-      ) {
-        const { pendingActivationSpawn: _pending, restoredFromSession: _restored, ...bound } = row
+      if (row.ptyId !== ptyId) {
         nextRows ??= [...rows]
-        nextRows[index] = { ...bound, ptyId }
+        nextRows[index] = { ...row, ptyId }
       }
       const ptyIds = panes.map((pane) => pane.ptyId)
       if (!sameIds(state.ptyIdsByTabId[row.id], ptyIds)) {

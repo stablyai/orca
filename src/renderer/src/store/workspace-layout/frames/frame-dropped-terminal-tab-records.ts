@@ -1,5 +1,5 @@
 // The window's own per-tab terminal state, reconciled against main's frame by identity: a tab the
-// frame dropped, or a pane it closed or rebound, takes its bindings, scrollback and startup with it.
+// frame dropped, or a pane it closed, takes its bindings, scrollback and startup with it.
 
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -18,7 +18,7 @@ export type DroppedTabRecordsState = Pick<
 
 type Retired = { ptyIds: Set<string>; leafIds: Set<string> }
 
-/** What left a tab the frame still shows: closed panes, and terminals its panes no longer name. */
+/** What left a tab the frame still shows: its closed panes and their terminals. */
 function retiredOfShownTab(
   before: DroppedTabRecordsState['terminalLayoutsByTabId'][string] | undefined,
   after: DroppedTabRecordsState['terminalLayoutsByTabId'][string] | undefined
@@ -30,14 +30,13 @@ function retiredOfShownTab(
   const retired: Retired = { ptyIds: new Set(), leafIds: new Set() }
   for (const leafId of collectLeafIds(before.root)) {
     const ptyId = before.ptyIdsByLeafId?.[leafId]
+    // A pane rebound in place keeps its records here: a server's frames rebind its rows, and a
+    // window binds its own panes before main echoes them.
     if (!shownLeafIds.has(leafId)) {
       retired.leafIds.add(leafId)
       if (ptyId) {
         retired.ptyIds.add(ptyId)
       }
-    } else if (ptyId && after.ptyIdsByLeafId?.[leafId] && after.ptyIdsByLeafId[leafId] !== ptyId) {
-      // The pane now runs another terminal; its scrollback is still the pane's.
-      retired.ptyIds.add(ptyId)
     }
   }
   return retired.ptyIds.size > 0 || retired.leafIds.size > 0 ? retired : null
