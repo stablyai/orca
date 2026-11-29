@@ -72,7 +72,7 @@ const update = (environmentId: string, phase: RemoteServerUpdateEntry['phase']) 
 
 const updates = new Map<string, RemoteServerUpdateEntry>([
   update('windows-2', 'available'),
-  update('lab', 'current')
+  update('lab', 'unverified')
 ])
 
 const open = async (): Promise<void> => {

@@ -12,33 +12,21 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
-import {
-  getUpdateCheckClickOptions,
-  getUpdateCheckHint
-} from '@/app-shell/updates/update-check-click-options'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getRemoteServerHostReportText,
   getRemoteServerManualUpdateHelp,
-  remoteServerBadgeShowsParity,
   RemoteServerUpdateStatus
 } from './RemoteServerUpdateStatus'
 
-function versionDescription(
-  entry: RemoteServerUpdateEntry,
-  t: Translate = translate
-): string | null {
+function versionDescription(entry: RemoteServerUpdateEntry, t: Translate = translate): string {
   if (entry.currentVersion && entry.targetVersion && entry.currentVersion !== entry.targetVersion) {
     return `${entry.currentVersion} → ${entry.targetVersion}`
   }
   if (entry.currentVersion) {
     return `v${entry.currentVersion}`
-  }
-  // A parity badge already reads "Version unavailable"; an offline row still needs the line.
-  if (remoteServerBadgeShowsParity(entry.phase)) {
-    return null
   }
   return t(
     'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
@@ -78,7 +66,6 @@ function ServerUpdateRow({
   const t = useTranslate()
   const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
   const help = entryHelp(entry, t)
-  const version = versionDescription(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="flex items-start gap-3">
@@ -87,7 +74,7 @@ function ServerUpdateRow({
             <span className="text-sm font-medium">{entry.name}</span>
             <RemoteServerUpdateStatus entry={entry} compact />
           </div>
-          {version ? <p className="text-xs text-muted-foreground">{version}</p> : null}
+          <p className="text-xs text-muted-foreground">{versionDescription(entry, t)}</p>
         </div>
         {canUpdate ? (
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
@@ -135,12 +122,6 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const eligible = entries.filter(
     (entry) => entry.phase === 'available' || entry.phase === 'failed'
   )
-  const allCurrent =
-    entries.length > 0 &&
-    !checking &&
-    !running &&
-    // Only a verified check counts; an update or a matching version is not one.
-    entries.every((entry) => entry.phase === 'current')
   const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
@@ -233,28 +214,10 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
               'Checking paired servers…'
             )}
           </div>
-        ) : allCurrent ? (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RemoteServerUpdateDialog.noUpdates',
-              'All servers are up to date.'
-            )}
-          </p>
         ) : null}
 
-        <DialogFooter>
-          {/* Opening the dialog only compares versions; this asks each server's own updater. */}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            title={getUpdateCheckHint()}
-            onClick={(event) => void refresh(getUpdateCheckClickOptions(event))}
-            disabled={checking || running}
-          >
-            {t('auto.components.settings.serverList.checkForUpdates', 'Check for updates')}
-          </Button>
-          {eligible.length > 1 ? (
+        {eligible.length > 1 ? (
+          <DialogFooter>
             <Button
               type="button"
               size="sm"
@@ -268,8 +231,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 { value0: eligible.length }
               )}
             </Button>
-          ) : null}
-        </DialogFooter>
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   )

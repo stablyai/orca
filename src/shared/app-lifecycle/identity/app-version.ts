@@ -36,17 +36,6 @@ export function isPrereleaseAppVersion(value: string): boolean {
   return parsed !== null && parsed.prerelease.length > 0
 }
 
-/** The release feed's perf builds (x.y.z-rc.N.perf); a perf update check offers only these. */
-export function isPerfReleaseBuildVersion(value: string): boolean {
-  const prerelease = parseVersion(value)?.prerelease ?? []
-  return (
-    prerelease.length === 3 &&
-    prerelease[0] === 'rc' &&
-    /^\d+$/.test(prerelease[1]) &&
-    prerelease[2] === 'perf'
-  )
-}
-
 export function isPerfPrereleaseAppVersion(value: string): boolean {
   const parsed = parseVersion(value)
   return parsed?.prerelease.some((identifier) => identifier.toLowerCase() === 'perf') ?? false

@@ -13544,7 +13544,6 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} paired servers",
           "availableCount": "{{value0}} ready to update",
-          "currentCount": "{{value0}} up to date",
           "manualCount": "{{value0}} manual",
           "offlineCount": "{{value0}} offline",
           "description": "Check and update paired Orca servers from this client.",
@@ -13567,7 +13566,6 @@
           "checking": "Checking paired servers…",
           "empty": "No paired Remote Orca Servers.",
           "updateAll": "Update all ({{value0}})",
-          "noUpdates": "All servers are up to date.",
           "downloadProgress": "{{value0}} download progress",
           "liveTabOne": "1 live tab",
           "liveTabs": "{{value0}} live tabs",
@@ -13578,7 +13576,6 @@
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",
           "available": "Update available",
-          "current": "Up to date",
           "manual": "Manual update",
           "offline": "Offline",
           "queued": "Queued",
@@ -13597,13 +13594,8 @@
           "matchesClient": "Matches this app",
           "olderThanClient": "Older than this app",
           "newerThanClient": "Newer than this app",
-          "noStableOffer": "No update offered when checked for stable releases.",
-          "noRcOffer": "No update offered when checked for RC releases.",
-          "noPerfOffer": "No update offered when checked for perf builds.",
           "heldReleaseHelp": "This server’s update delay holds Orca {{version}}. It becomes eligible on {{date}}.",
-          "notCheckedYet": "Not checked yet.",
-          "unsupportedSystemHelp": "Orca {{version}} requires macOS {{macos}} or later on this server.",
-          "checkNotRunHelp": "The server did not run the check. Check again later."
+          "noOfferHelp": "This server’s updater offered no update."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -21090,7 +21082,8 @@
         "requestedVersionUnavailable": "The server updater did not offer the requested Orca version.",
         "updateUnavailable": "The server did not report an available update.",
         "downloadIncomplete": "The server update did not finish downloading.",
-        "reconnectTimeout": "The server did not reconnect on the updated version."
+        "reconnectTimeout": "The server did not reconnect on the updated version.",
+        "runtimeChanged": "This server restarted after it was checked. Check it again before updating."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "The workspace is not connected to a remote Orca host.",

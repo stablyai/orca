@@ -196,7 +196,9 @@ describe('which AppImage copies can replace themselves', () => {
         appImage: '/home/u/orca.AppImage/',
         appDir: installDir()
       })
-    ]
+    ],
+    ["$APPIMAGE ends in a '.' segment", () => ({ appImage: '/home/u/orca.AppImage/.' })],
+    ["$APPIMAGE ends in a '..' segment", () => ({ appImage: '/home/u/orca.AppImage/..' })]
   ])('treats an extracted install as not replaceable when %s', async (_label, launch) => {
     const updater = await createUpdater(launch())
 
@@ -353,6 +355,23 @@ describe('explicit actions on a copy the updater cannot replace', () => {
     await settle()
     expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.280' })
+  })
+
+  it('clears a dismissed chosen build, and offers it again when chosen again', async () => {
+    const updater = await createUpdater(extracted)
+    updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.275' })
+    await settle()
+
+    updater.dismissAvailableUpdate()
+    expect(updater.getUpdateStatus()).toEqual({ state: 'idle' })
+
+    updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.275' })
+    await settle()
+    expect(updater.getUpdateStatus()).toMatchObject({
+      state: 'available',
+      version: '1.4.275',
+      externallyManagedReason: 'appimage-not-replaceable'
+    })
   })
 
   it('refuses a download requested over IPC with install-it-yourself guidance', async () => {

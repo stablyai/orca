@@ -1,4 +1,8 @@
-import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  type RemoteServerUpdaterSnapshot
+} from '../host-catalog/remote-server-update'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -7,22 +11,22 @@ import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
+  describeRemoteServerUpdateError,
   type RemoteServerUpdateEntry,
   type RemoteServerUpdateRunOptions,
   type RemoteServerUpdateTiming,
   type RemoteServerUpdateTransport
 } from './remote-server-update-entry'
 import {
-  checkServerUpdater,
   downloadRemoteServerUpdate,
-  installRemoteServerUpdate,
-  settleCheckError
+  installRemoteServerUpdate
 } from './remote-server-update-stages'
 import {
-  classifyRemoteServerCheck,
-  getCheckChannel,
-  getRemoteServerParity
-} from './remote-server-update-report'
+  getRemoteServerNewerThanClientVersion,
+  isComparableAppVersion,
+  noOfferReport
+} from './remote-server-version-skew'
+import { pollRemoteServerUpdater } from './remote-server-updater-polling'
 
 export type {
   RemoteServerUpdateEntry,
@@ -71,44 +75,88 @@ export async function inspectRemoteServerUpdate(
     }
   }
 
+  const currentVersion = status.appVersion?.trim() || null
+  const supportsRemoteUpdate = status.capabilities?.includes(REMOTE_SERVER_UPDATE_CAPABILITY)
   const support = status.remoteUpdateSupport ?? null
-  const automatic = Boolean(
-    status.capabilities?.includes(REMOTE_SERVER_UPDATE_CAPABILITY) && support?.automatic
-  )
-  const entry: RemoteServerUpdateEntry = {
-    ...base,
-    currentVersion: status.appVersion?.trim() || null,
+  const versionComparable =
+    isComparableAppVersion(currentVersion) && isComparableAppVersion(clientVersion)
+  const outdated = versionComparable && compareAppVersions(currentVersion, clientVersion) < 0
+  // A newer server is not heading to this app's version; offering it would read as a downgrade.
+  const comparedTarget =
+    getRemoteServerNewerThanClientVersion({ currentVersion, clientVersion }) === null
+      ? clientVersion
+      : currentVersion
+  const statusFields = {
+    currentVersion,
     clientVersion,
     runtimeId: status.runtimeId,
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
-    support,
+    support
+  }
+
+  if (!supportsRemoteUpdate || !support?.automatic) {
+    return {
+      ...base,
+      ...statusFields,
+      phase: versionComparable && !outdated ? 'unverified' : 'manual',
+      targetVersion: versionComparable ? comparedTarget : null
+    }
+  }
+
+  // Without a check that ran, an older server keeps its Update action and the rest state parity.
+  const passive: RemoteServerUpdateEntry = {
+    ...base,
+    ...statusFields,
+    phase: versionComparable && !outdated ? 'unverified' : 'available',
+    targetVersion: comparedTarget,
     hostReport: null
   }
-
-  // Without this request's check, only parity is known: never an offer or "up to date".
-  if (!automatic || !checkOptions) {
-    const parity = getRemoteServerParity(entry)
-    const manual = !automatic && (parity === 'older' || parity === 'unknown')
-    return {
-      ...entry,
-      phase: manual ? 'manual' : 'unverified',
-      targetVersion: manual && parity === 'older' ? clientVersion : null
-    }
+  if (!checkOptions) {
+    return passive
   }
-
   try {
-    const checked = await checkServerUpdater(environment.id, transport, checkOptions, timing)
-    return {
-      ...entry,
-      ...classifyRemoteServerCheck(checked.status, getCheckChannel(checkOptions), {
-        currentVersion: entry.currentVersion,
-        clientVersion
-      })
+    const reply = await transport.check(environment.id, checkOptions)
+    // Only a check that answered "checking" reports a result; polling ends on any other state.
+    const checked =
+      reply.status.state === 'checking'
+        ? await pollRemoteServerUpdater(
+            environment.id,
+            transport,
+            timing,
+            (snapshot) => snapshot.status.state !== 'checking',
+            () => undefined
+          )
+        : null
+    if (checked?.status.state === 'available') {
+      return { ...passive, phase: 'available', targetVersion: checked.status.version }
     }
+    if (checked?.status.state === 'not-available') {
+      // The server's own status after its check, not proof this app's version is the newest.
+      return { ...passive, phase: 'unverified', hostReport: noOfferReport(checked.status) }
+    }
+    return passive
   } catch (error) {
-    return settleCheckError(entry, error, transport)
+    return {
+      ...passive,
+      phase: 'failed',
+      targetVersion: null,
+      error: describeRemoteServerUpdateError(transport, error)
+    }
   }
+}
+
+/** A refresh without a check keeps the last report while the same server process still runs. */
+export function keepHostReport(
+  prior: RemoteServerUpdateEntry | undefined,
+  next: RemoteServerUpdateEntry
+): RemoteServerUpdateEntry {
+  return prior?.hostReport &&
+    next.phase === 'unverified' &&
+    prior.runtimeId === next.runtimeId &&
+    prior.currentVersion === next.currentVersion
+    ? { ...next, hostReport: prior.hostReport }
+    : next
 }
 
 export async function runRemoteServerUpdate(
@@ -117,10 +165,34 @@ export async function runRemoteServerUpdate(
   onProgress: (entry: RemoteServerUpdateEntry) => void,
   options: RemoteServerUpdateRunOptions = {}
 ): Promise<RemoteServerUpdateEntry> {
-  // Desktop shows what the server's updater said when it offers nothing; it is not a failure.
+  let from: RemoteServerUpdaterSnapshot
+  try {
+    from = await transport.getUpdaterStatus(entry.environmentId, 10_000)
+    // The row describes one server process; a restart since then makes its offer stale.
+    if (entry.runtimeId && from.runtimeId !== entry.runtimeId) {
+      throw new Error('remote_update_runtime_changed')
+    }
+    // Another version already downloading is the server's own work: report it, never check over it.
+    if (from.status.state === 'downloading' && from.status.version !== entry.targetVersion) {
+      throw new Error('remote_update_busy')
+    }
+  } catch (error) {
+    const failed: RemoteServerUpdateEntry = {
+      ...entry,
+      phase: 'failed',
+      progress: null,
+      error: describeRemoteServerUpdateError(transport, error)
+    }
+    onProgress(failed)
+    return failed
+  }
+  // Follow a download of exactly this row's target instead of checking over it.
+  const owned =
+    (from.status.state === 'downloading' || from.status.state === 'downloaded') &&
+    from.status.version === entry.targetVersion
   const downloaded = await downloadRemoteServerUpdate(entry, transport, onProgress, {
     ...options,
-    settleWithoutOffer: true
+    ...(owned ? { from } : {})
   })
   if (downloaded.phase !== 'downloaded') {
     return downloaded

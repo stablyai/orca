@@ -9,11 +9,11 @@ import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
+  keepHostReport,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry,
   type RemoteServerUpdateTransport
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { withClientChannel } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-report'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 
@@ -86,14 +86,17 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
     }
-    set({ remoteServerUpdatesChecking: true })
+    const checkOptions = options
+      ? {
+          includePrerelease: Boolean(options.includePrerelease),
+          includePerfPrerelease: Boolean(options.includePerfPrerelease)
+        }
+      : undefined
+    set({
+      remoteServerUpdatesChecking: true,
+      ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
+    })
     try {
-      const clientVersion = await window.api.updater.getVersion()
-      // The app's own channel is always checked, so a quiet check can mean this version too.
-      const checkOptions = options ? withClientChannel(options, clientVersion) : undefined
-      if (checkOptions) {
-        set({ remoteServerUpdateCheckOptions: checkOptions })
-      }
       const listed = await window.api.runtimeEnvironments.list()
       const environments = listed.filter(isListedRemoteServer)
       get().setRuntimeEnvironments(listed)
@@ -110,6 +113,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         })
       )
       set({ remoteServerUpdates: initial })
+      const clientVersion = await window.api.updater.getVersion()
       await Promise.allSettled(
         environments.map(async (environment) => {
           const entry = await inspectRemoteServerUpdate(
@@ -120,7 +124,10 @@ export const createRemoteServerUpdatesSlice: StateCreator<
           )
           set((state) => {
             const next = new Map(state.remoteServerUpdates)
-            next.set(environment.id, entry)
+            next.set(
+              environment.id,
+              checkOptions ? entry : keepHostReport(previous.get(environment.id), entry)
+            )
             return { remoteServerUpdates: next }
           })
         })

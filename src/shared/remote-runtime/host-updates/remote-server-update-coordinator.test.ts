@@ -4,17 +4,18 @@ import type {
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
 import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions, UpdateStatus } from '../../updater/update-status-types'
 import {
   inspectRemoteServerUpdate,
+  keepHostReport,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry,
   type RemoteServerUpdateTransport
 } from './remote-server-update-coordinator'
-import { getRemoteServerParity, withClientChannel } from './remote-server-update-report'
-import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
+import { getRemoteServerParity } from './remote-server-version-skew'
 
 const environment: PublicKnownRuntimeEnvironment = {
   id: 'env-1',
@@ -37,53 +38,42 @@ const manual: RemoteServerUpdateSupport = {
   automatic: false,
   reason: 'manual-service-update-required'
 }
-const stableCheck: UpdateCheckOptions = { includePrerelease: false, includePerfPrerelease: false }
-const perfCheck: UpdateCheckOptions = { includePrerelease: true, includePerfPrerelease: true }
+const check: UpdateCheckOptions = { includePrerelease: false, includePerfPrerelease: false }
 const timing = { operationTimeoutMs: 1_000, reconnectTimeoutMs: 1_000, pollIntervalMs: 1 }
+const checking: UpdateStatus = { state: 'checking', userInitiated: true }
 const delayedUpdate = {
   version: '1.4.281',
   releasedAt: '2026-11-25T00:00:00.000Z',
   availableAt: '2026-12-02T00:00:00.000Z',
   delayDays: 7
 }
-const checking: UpdateStatus = { state: 'checking', userInitiated: true }
 
 type FakeServer = {
   appVersion: string
-  support?: RemoteServerUpdateSupport | null
-  capabilities?: string[]
+  support?: RemoteServerUpdateSupport
   /** What `updater.check` answers at once; a check that ran answers "checking". */
   reply?: UpdateStatus
   /** Successive `updater.getStatus` answers; the last one repeats. */
   polls?: UpdateStatus[]
+  runtimeId?: string
 }
 
 function fakeServer(server: FakeServer) {
-  const support = server.support === undefined ? automatic : server.support
+  const support = server.support ?? automatic
+  const runtimeId = server.runtimeId ?? 'runtime-1'
   let installed = false
   let pollIndex = 0
-  const polls = server.polls ?? []
+  const polls = server.polls ?? [{ state: 'idle' }]
   const snapshot = (status: UpdateStatus): RemoteServerUpdaterSnapshot => ({
     appVersion: server.appVersion,
-    runtimeId: 'runtime-1',
-    support: support ?? manual,
+    runtimeId,
+    support,
     status
-  })
-  const runtimeStatus = (): RuntimeStatus => ({
-    runtimeId: installed ? 'runtime-2' : 'runtime-1',
-    rendererGraphEpoch: 1,
-    graphStatus: 'ready',
-    authoritativeWindowId: null,
-    liveTabCount: 0,
-    liveLeafCount: 0,
-    appVersion: installed ? '1.4.281' : server.appVersion,
-    capabilities: server.capabilities ?? [REMOTE_SERVER_UPDATE_CAPABILITY],
-    ...(support ? { remoteUpdateSupport: support } : {})
   })
   const calls = {
     check: vi.fn(async () => snapshot(server.reply ?? checking)),
     getUpdaterStatus: vi.fn(async () => {
-      const status = polls[Math.min(pollIndex, polls.length - 1)] ?? { state: 'idle' }
+      const status = polls[Math.min(pollIndex, polls.length - 1)]
       pollIndex += 1
       return snapshot(status)
     }),
@@ -94,12 +84,22 @@ function fakeServer(server: FakeServer) {
         accepted: true,
         fromVersion: server.appVersion,
         targetVersion: '1.4.281',
-        runtimeId: 'runtime-1'
+        runtimeId
       }
     })
   }
   const transport: RemoteServerUpdateTransport = {
-    getRuntimeStatus: async () => runtimeStatus(),
+    getRuntimeStatus: async (): Promise<RuntimeStatus> => ({
+      runtimeId: installed ? 'runtime-2' : runtimeId,
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      appVersion: installed ? '1.4.281' : server.appVersion,
+      capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: support
+    }),
     getUpdaterStatus: calls.getUpdaterStatus,
     check: calls.check,
     download: calls.download,
@@ -109,284 +109,151 @@ function fakeServer(server: FakeServer) {
   return { transport, calls }
 }
 
-function inspect(
-  server: FakeServer,
-  clientVersion: string,
-  options?: UpdateCheckOptions
-): Promise<RemoteServerUpdateEntry> {
-  return inspectRemoteServerUpdate(
-    environment,
-    clientVersion,
-    fakeServer(server).transport,
-    options,
-    timing
-  )
-}
-
-describe('opening the list without a check states parity only', () => {
+describe('no remote row claims "up to date"', () => {
   it.each([
     ['equal', '1.4.280'],
-    ['older', '1.4.261'],
     ['newer', '1.4.290']
-  ])(
-    'a self-updating %s server is neither up to date nor offered an update',
-    async (parity, version) => {
-      const { transport, calls } = fakeServer({ appVersion: version })
+  ])('an unchecked self-updating %s server states parity only', async (parity, version) => {
+    const { transport, calls } = fakeServer({ appVersion: version })
 
-      const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport)
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport)
 
-      expect(entry).toMatchObject({ phase: 'unverified', targetVersion: null, hostReport: null })
-      expect(getRemoteServerParity(entry)).toBe(parity)
-      expect(calls.check).not.toHaveBeenCalled()
-      expect(calls.getUpdaterStatus).not.toHaveBeenCalled()
-    }
-  )
+    expect(entry.phase).toBe('unverified')
+    expect(getRemoteServerParity(entry)).toBe(parity)
+    expect(calls.check).not.toHaveBeenCalled()
+  })
 
-  it('needs a manual update to this app version when a server that cannot update itself is older', async () => {
-    const entry = await inspect({ appVersion: '1.4.261', support: manual }, '1.4.280', stableCheck)
-    expect(entry).toMatchObject({ phase: 'manual', targetVersion: '1.4.280' })
+  it('keeps the Update action for an unchecked older self-updating server', async () => {
+    const { transport } = fakeServer({ appVersion: '1.4.261' })
+
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport)
+
+    expect(entry).toMatchObject({ phase: 'available', targetVersion: '1.4.280' })
   })
 
   it.each([
-    ['same version', '1.4.280'],
-    ['newer', '1.4.290']
-  ])('only states parity for a %s server that cannot update itself', async (_label, version) => {
-    const entry = await inspect({ appVersion: version, support: manual }, '1.4.280', stableCheck)
-    expect(entry).toMatchObject({ phase: 'unverified', targetVersion: null })
-  })
+    ['same version', '1.4.280', 'unverified'],
+    ['newer', '1.4.290', 'unverified'],
+    ['older', '1.4.261', 'manual']
+  ])('a %s server that cannot update itself is %s', async (_label, version, phase) => {
+    const { transport } = fakeServer({ appVersion: version, support: manual })
 
-  it('treats a server without the update capability as manual', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.261', support: null, capabilities: [] },
-      '1.4.280',
-      stableCheck
+    expect((await inspectRemoteServerUpdate(environment, '1.4.280', transport, check)).phase).toBe(
+      phase
     )
-    expect(entry.phase).toBe('manual')
   })
 
   it('treats the 0.0.0-dev placeholder as an unknown version, not an older one', async () => {
-    const entry = await inspect({ appVersion: '0.0.0-dev', support: manual }, '1.4.280')
+    const { transport } = fakeServer({ appVersion: '0.0.0-dev', support: manual })
+
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport)
+
     expect(getRemoteServerParity(entry)).toBe('unknown')
     expect(entry).toMatchObject({ phase: 'manual', targetVersion: null })
   })
+
+  it('reports a quiet check at the same version as the server’s answer, not "up to date"', async () => {
+    const { transport } = fakeServer({
+      appVersion: '1.4.280',
+      polls: [checking, { state: 'not-available' }]
+    })
+
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
+
+    expect(entry).toMatchObject({ phase: 'unverified', hostReport: { kind: 'no-offer' } })
+  })
 })
 
-describe('a check from this request', () => {
+describe('an explicit check', () => {
   it('offers exactly the version the server reported', async () => {
-    const entry = await inspect(
-      {
-        appVersion: '1.4.261',
-        polls: [checking, { state: 'available', version: '1.4.279', changelog: null }]
-      },
-      '1.4.280',
-      stableCheck
-    )
+    const { transport } = fakeServer({
+      appVersion: '1.4.261',
+      polls: [{ state: 'available', version: '1.4.279', changelog: null }]
+    })
+
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
+
     expect(entry).toMatchObject({ phase: 'available', targetVersion: '1.4.279' })
   })
 
-  it('is up to date only at this app version, on a channel covering it', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.280', polls: [{ state: 'not-available' }] },
-      '1.4.280',
-      stableCheck
-    )
-    expect(entry).toMatchObject({
-      phase: 'current',
-      hostReport: { kind: 'none', channel: 'stable', coversClient: true }
+  it('keeps the release the server holds for its delay, with its reported date', async () => {
+    const { transport } = fakeServer({
+      appVersion: '1.4.280',
+      polls: [{ state: 'not-available', delayedUpdate }]
     })
-  })
 
-  it('keeps the release a server holds for its delay, even at this app version', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.280', polls: [{ state: 'not-available', delayedUpdate }] },
-      '1.4.280',
-      stableCheck
-    )
-    expect(entry).toMatchObject({
-      phase: 'unverified',
-      hostReport: { kind: 'held', version: '1.4.281', availableAt: '2026-12-02T00:00:00.000Z' }
-    })
-  })
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
 
-  it('keeps the held release when this app is on a channel the check did not cover', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.280', polls: [{ state: 'not-available', delayedUpdate }] },
-      '1.4.281-rc.1',
-      stableCheck
-    )
-    expect(entry.hostReport).toMatchObject({ kind: 'held', version: '1.4.281' })
-  })
-
-  it('does not call a stable app up to date after a perf-only check', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.280', polls: [{ state: 'not-available' }] },
-      '1.4.280',
-      perfCheck
-    )
-    expect(entry).toMatchObject({
-      phase: 'unverified',
-      hostReport: { kind: 'none', channel: 'perf', coversClient: false }
-    })
-  })
-
-  it.each([
-    ['older', '1.4.261', true],
-    ['newer', '1.4.290', true]
-  ])(
-    'reports a quiet check on an %s server without calling it up to date',
-    async (_label, version, covers) => {
-      const entry = await inspect(
-        { appVersion: version, polls: [{ state: 'not-available' }] },
-        '1.4.280',
-        stableCheck
-      )
-      expect(entry).toMatchObject({
-        phase: 'unverified',
-        hostReport: { kind: 'none', channel: 'stable', coversClient: covers }
-      })
-    }
-  )
-
-  it('reports a release this server’s macOS is too old for', async () => {
-    const entry = await inspect(
-      {
-        appVersion: '1.4.280',
-        polls: [
-          {
-            state: 'not-available',
-            unsupportedSystemUpdate: { version: '1.4.281', minimumMacosVersion: '13' }
-          }
-        ]
-      },
-      '1.4.280',
-      stableCheck
-    )
     expect(entry.hostReport).toEqual({
-      kind: 'unsupported-system',
+      kind: 'held',
       version: '1.4.281',
-      minimumMacosVersion: '13'
+      availableAt: '2026-12-02T00:00:00.000Z'
     })
   })
 
-  it.each([
-    [
-      'with its code',
-      {
-        state: 'error',
-        message: 'Your team manages Orca updates.',
-        messageCode: 'teamUpdatePolicy'
-      } satisfies UpdateStatus
-    ],
-    [
-      'from an older server without the code',
-      { state: 'error', message: 'Your team manages Orca updates.' } satisfies UpdateStatus
-    ]
-  ])('reports a team-policy refusal %s, with no retry', async (_label, reply) => {
-    const entry = await inspect({ appVersion: '1.4.261', reply }, '1.4.280', perfCheck)
-    expect(entry).toMatchObject({
-      phase: 'unverified',
-      error: null,
-      hostReport: { kind: 'refused', message: 'Your team manages Orca updates.' }
-    })
-  })
+  it('stops polling on the first state that is not "checking"', async () => {
+    const { transport, calls } = fakeServer({ appVersion: '1.4.261', polls: [{ state: 'idle' }] })
 
-  it('keeps other check errors retryable', async () => {
-    const entry = await inspect(
-      { appVersion: '1.4.261', polls: [{ state: 'error', message: 'boom' }] },
-      '1.4.280',
-      stableCheck
-    )
-    expect(entry).toMatchObject({ phase: 'failed', error: 'boom' })
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
+
+    expect(calls.getUpdaterStatus).toHaveBeenCalledTimes(1)
+    // Nothing was reported, so the row keeps its unchecked result and Update action.
+    expect(entry).toMatchObject({ phase: 'available', targetVersion: '1.4.280', hostReport: null })
   })
 
   it.each([
     ['idle', { state: 'idle' } satisfies UpdateStatus],
-    [
-      'a stale offer',
-      { state: 'available', version: '1.4.279', changelog: null } satisfies UpdateStatus
-    ]
-  ])(
-    'reports a reply of %s as a check that did not run, without polling',
-    async (_label, reply) => {
-      const { transport, calls } = fakeServer({ appVersion: '1.4.261', reply })
-
-      const entry = await inspectRemoteServerUpdate(
-        environment,
-        '1.4.280',
-        transport,
-        stableCheck,
-        timing
-      )
-
-      expect(entry).toMatchObject({ phase: 'unverified', hostReport: { kind: 'not-run' } })
-      expect(calls.getUpdaterStatus).not.toHaveBeenCalled()
-    }
-  )
-
-  it('offers to install a download held for a team restart, without polling to a timeout', async () => {
-    const reply: UpdateStatus = {
-      state: 'downloaded',
-      version: '1.4.281',
-      teamRestart: { phase: 'ready', deadlineAt: 1 }
-    }
+    ['a standing "no update"', { state: 'not-available' } satisfies UpdateStatus]
+  ])('reports nothing and never polls when the reply is %s', async (_label, reply) => {
     const { transport, calls } = fakeServer({ appVersion: '1.4.280', reply })
 
-    const entry = await inspectRemoteServerUpdate(
-      environment,
-      '1.4.280',
-      transport,
-      stableCheck,
-      timing
-    )
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
 
-    expect(entry).toMatchObject({
-      phase: 'available',
-      targetVersion: '1.4.281',
-      hostReport: { kind: 'offer', state: 'downloaded', version: '1.4.281' }
-    })
+    expect(entry).toMatchObject({ phase: 'unverified', hostReport: null })
     expect(calls.getUpdaterStatus).not.toHaveBeenCalled()
   })
 
-  it('settles on a team-required offer that went straight to downloading', async () => {
-    const entry = await inspect(
-      {
-        appVersion: '1.4.280',
-        polls: [checking, { state: 'downloading', percent: 12, version: '1.4.281' }]
-      },
-      '1.4.280',
-      stableCheck
-    )
-    expect(entry).toMatchObject({
-      phase: 'available',
-      hostReport: { kind: 'offer', state: 'downloading', version: '1.4.281', percent: 12 }
+  it('keeps a check error retryable', async () => {
+    const { transport } = fakeServer({
+      appVersion: '1.4.261',
+      polls: [{ state: 'error', message: 'boom' }]
     })
-  })
 
-  it('offers nothing while the server is already installing', async () => {
-    const entry = await inspect(
-      {
-        appVersion: '1.4.280',
-        reply: { state: 'downloaded', version: '1.4.281', installing: true }
-      },
-      '1.4.280',
-      stableCheck
-    )
-    expect(entry).toMatchObject({
-      phase: 'unverified',
-      hostReport: { kind: 'offer', installing: true }
-    })
+    const entry = await inspectRemoteServerUpdate(environment, '1.4.280', transport, check, timing)
+
+    expect(entry).toMatchObject({ phase: 'failed', error: 'boom' })
   })
 })
 
-describe("the app's own channel is always part of a check", () => {
+describe('a refresh without a check', () => {
+  const reported: RemoteServerUpdateEntry = {
+    environmentId: 'env-1',
+    name: 'Linux box',
+    phase: 'unverified',
+    currentVersion: '1.4.280',
+    targetVersion: null,
+    progress: null,
+    runtimeId: 'runtime-1',
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    support: automatic,
+    error: null,
+    hostReport: { kind: 'held', version: '1.4.281', availableAt: '2026-12-02T00:00:00.000Z' }
+  }
+
+  it('keeps the last report while the same server process runs the same version', () => {
+    expect(keepHostReport(reported, { ...reported, hostReport: null }).hostReport).toEqual(
+      reported.hostReport
+    )
+  })
+
   it.each([
-    ['a stable app', '1.4.280', { includePrerelease: false, includePerfPrerelease: false }],
-    ['an RC app', '1.4.281-rc.1', { includePrerelease: true, includePerfPrerelease: false }],
-    ['a perf app', '1.4.281-rc.1.perf', { includePrerelease: true, includePerfPrerelease: true }]
-  ])('adds it for %s on a plain click', (_label, clientVersion, expected) => {
-    expect(
-      withClientChannel({ includePrerelease: false, includePerfPrerelease: false }, clientVersion)
-    ).toEqual(expected)
+    ['a restarted server', { runtimeId: 'runtime-2' }],
+    ['another version', { currentVersion: '1.4.281' }]
+  ])('drops it for %s', (_label, change) => {
+    expect(keepHostReport(reported, { ...reported, ...change, hostReport: null }).hostReport).toBe(
+      null
+    )
   })
 })
 
@@ -406,44 +273,19 @@ describe('an update run', () => {
     clientVersion: '1.4.281'
   }
 
-  it('settles on what the server reported, with its hold, instead of a failure to retry', async () => {
-    const { transport, calls } = fakeServer({
-      appVersion: '1.4.261',
-      polls: [{ state: 'not-available', delayedUpdate }]
-    })
+  it('refuses a server that restarted since its row was read, without checking it', async () => {
+    const { transport, calls } = fakeServer({ appVersion: '1.4.261', runtimeId: 'runtime-9' })
 
     const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
 
-    expect(result).toMatchObject({
-      phase: 'unverified',
-      error: null,
-      hostReport: { kind: 'held', version: '1.4.281', availableAt: '2026-12-02T00:00:00.000Z' }
-    })
-    expect(calls.download).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ phase: 'failed', error: 'remote_update_runtime_changed' })
+    expect(calls.check).not.toHaveBeenCalled()
   })
 
-  it('installs a download the server already holds, without downloading again', async () => {
-    const { transport, calls } = fakeServer({
-      appVersion: '1.4.261',
-      reply: {
-        state: 'downloaded',
-        version: '1.4.281',
-        teamRestart: { phase: 'ready', deadlineAt: 1 }
-      }
-    })
-
-    const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
-
-    expect(result).toMatchObject({ phase: 'updated', currentVersion: '1.4.281' })
-    expect(calls.download).not.toHaveBeenCalled()
-    expect(calls.install).toHaveBeenCalledTimes(1)
-  })
-
-  it('follows a download the server started itself, then installs it', async () => {
+  it('follows a download of this target instead of checking over it, then installs it', async () => {
     const { transport, calls } = fakeServer({
       appVersion: '1.4.261',
       polls: [
-        checking,
         { state: 'downloading', percent: 40, version: '1.4.281' },
         { state: 'downloaded', version: '1.4.281' }
       ]
@@ -452,7 +294,56 @@ describe('an update run', () => {
     const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
 
     expect(result.phase).toBe('updated')
+    expect(calls.check).not.toHaveBeenCalled()
     expect(calls.download).not.toHaveBeenCalled()
     expect(calls.install).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports another version already downloading without checking over it', async () => {
+    const { transport, calls } = fakeServer({
+      appVersion: '1.4.261',
+      polls: [{ state: 'downloading', percent: 10, version: '1.4.282' }]
+    })
+
+    const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
+
+    expect(result).toMatchObject({ phase: 'failed', error: 'remote_update_busy' })
+    expect(calls.check).not.toHaveBeenCalled()
+    expect(calls.download).not.toHaveBeenCalled()
+  })
+
+  it('does not adopt a download of another version', async () => {
+    const { transport, calls } = fakeServer({
+      appVersion: '1.4.261',
+      polls: [{ state: 'downloaded', version: '1.4.282' }]
+    })
+
+    const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
+
+    // It asks the server's updater instead, and never installs the other version.
+    expect(calls.check).toHaveBeenCalledTimes(1)
+    expect(calls.install).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ phase: 'failed', error: 'remote_update_not_available' })
+  })
+
+  it('settles at the target with the server’s answer, not "up to date"', async () => {
+    const { transport } = fakeServer({
+      appVersion: '1.4.281',
+      polls: [{ state: 'idle' }, checking, { state: 'not-available' }]
+    })
+
+    const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
+
+    expect(result).toMatchObject({ phase: 'unverified', hostReport: { kind: 'no-offer' } })
+  })
+
+  it('ends a check the server did not run without polling out the budget', async () => {
+    const { transport, calls } = fakeServer({ appVersion: '1.4.261', reply: { state: 'idle' } })
+
+    const result = await runRemoteServerUpdate(offered, transport, () => {}, { timing })
+
+    expect(result).toMatchObject({ phase: 'failed', error: 'remote_update_status_unavailable' })
+    // Only the custody read before the check.
+    expect(calls.getUpdaterStatus).toHaveBeenCalledTimes(1)
   })
 })

@@ -13523,7 +13523,6 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} eşleştirilmiş sunucu",
           "availableCount": "{{value0}} güncellemeye hazır",
-          "currentCount": "{{value0}} güncel",
           "manualCount": "{{value0}} manuel",
           "offlineCount": "{{value0}} çevrimdışı",
           "description": "Bu istemciden eşleştirilmiş Orca sunucularını kontrol edin ve güncelleyin.",
@@ -13543,7 +13542,6 @@
           "checking": "Eşleştirilmiş sunucular kontrol ediliyor…",
           "empty": "Eşleştirilmiş Uzak Orca Sunucusu yok.",
           "updateAll": "Tümünü güncelle ({{value0}})",
-          "noUpdates": "Tüm sunucular güncel.",
           "downloadProgress": "{{value0}} indirme ilerlemesi",
           "liveTabOne": "1 canlı sekme",
           "liveTabs": "{{value0}} canlı sekme",
@@ -13554,7 +13552,6 @@
         "RemoteServerUpdateStatus": {
           "checking": "Kontrol ediliyor…",
           "available": "Güncelleme mevcut",
-          "current": "Güncel",
           "manual": "Manuel güncelleme",
           "offline": "Çevrimdışı",
           "queued": "Sırada",

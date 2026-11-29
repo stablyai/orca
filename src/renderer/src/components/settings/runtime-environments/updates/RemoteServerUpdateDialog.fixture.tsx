@@ -60,7 +60,7 @@ const automaticSupport: RemoteServerUpdateSupport = {
   reason: 'available'
 }
 
-const automaticEntry = (
+const row = (
   name: string,
   overrides: Partial<RemoteServerUpdateEntry>
 ): RemoteServerUpdateEntry => ({
@@ -72,97 +72,16 @@ const automaticEntry = (
   ...overrides
 })
 
-// One row per host fact a check can report, plus an unchecked row; badges state parity.
-const hostReportEntries: RemoteServerUpdateEntry[] = [
-  automaticEntry('unchecked-older', {}),
-  automaticEntry('offered', {
+// Every resting state: parity badges, the server updater's own answers, long prerelease versions.
+const parityEntries: RemoteServerUpdateEntry[] = [
+  row('older-update', {
     phase: 'available',
-    targetVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'offer', state: 'available', version: '1.4.281-rc.12' }
+    currentVersion: '1.4.279-rc.11.perf',
+    targetVersion: '1.4.281-rc.12'
   }),
-  automaticEntry('downloaded', {
-    phase: 'available',
-    targetVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'offer', state: 'downloaded', version: '1.4.281-rc.12' }
-  }),
-  automaticEntry('held-at-parity', {
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'held', version: '1.4.281-rc.13', availableAt: '2026-12-02T12:00:00.000Z' }
-  }),
-  automaticEntry('not-offered', {
-    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
-  }),
-  automaticEntry('current', {
-    phase: 'current',
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
-  }),
-  automaticEntry('team-managed', {
-    hostReport: { kind: 'refused', message: 'Your team manages Orca updates.' }
-  }),
-  {
-    ...manual('appimage-repackage', {
-      installMode: 'interactive',
-      automatic: false,
-      reason: 'manual-service-update-required'
-    }),
-    phase: 'unverified',
-    currentVersion: '1.4.281-rc.12',
-    targetVersion: null,
-    clientVersion: '1.4.281-rc.12'
-  }
-]
-
-export const hostReports = defineFixture({
-  width: 640,
-  store: {
-    remoteServerUpdateDialogOpen: true,
-    remoteServerUpdates: new Map(hostReportEntries.map((entry) => [entry.environmentId, entry])),
-    refreshRemoteServerUpdates: async () => {}
-  },
-  render: () => <RemoteServerUpdateDialog />
-})
-
-// The main window's minimum width.
-export const hostReportsNarrow = defineFixture({ ...hostReports, width: 600 })
-
-// Every resting badge together; long prerelease versions stress the version line.
-const badgeStateEntries: RemoteServerUpdateEntry[] = [
-  automaticEntry('older-unchecked', { currentVersion: '1.4.279-rc.11.perf' }),
-  automaticEntry('matches-unchecked', { currentVersion: '1.4.281-rc.12' }),
-  automaticEntry('newer-unchecked', { currentVersion: '1.4.282-rc.3' }),
-  automaticEntry('up-to-date', {
-    phase: 'current',
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
-  }),
-  automaticEntry('version-unknown', { currentVersion: null }),
-  {
-    ...manual('manual-older', {
-      installMode: 'interactive',
-      automatic: false,
-      reason: 'manual-service-update-required'
-    }),
-    clientVersion: '1.4.281-rc.12'
-  },
-  automaticEntry('offline', { phase: 'offline', currentVersion: null, error: null })
-]
-
-export const badgeStates = defineFixture({
-  width: 640,
-  store: {
-    remoteServerUpdateDialogOpen: true,
-    remoteServerUpdates: new Map(badgeStateEntries.map((entry) => [entry.environmentId, entry])),
-    refreshRemoteServerUpdates: async () => {}
-  },
-  render: () => <RemoteServerUpdateDialog />
-})
-
-export const badgeStatesNarrow = defineFixture({ ...badgeStates, width: 600 })
-
-// The longer second lines a check can report.
-const detailLineEntries: RemoteServerUpdateEntry[] = [
-  automaticEntry('held', {
+  row('matches', { currentVersion: '1.4.281-rc.12' }),
+  row('matches-checked', { currentVersion: '1.4.281-rc.12', hostReport: { kind: 'no-offer' } }),
+  row('held', {
     currentVersion: '1.4.281-rc.12',
     hostReport: {
       kind: 'held',
@@ -170,30 +89,26 @@ const detailLineEntries: RemoteServerUpdateEntry[] = [
       availableAt: '2026-12-02T12:00:00.000Z'
     }
   }),
-  automaticEntry('old-macos', {
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'unsupported-system', version: '1.4.282', minimumMacosVersion: '13' }
-  }),
-  automaticEntry('stable-check', {
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'none', channel: 'stable', coversClient: false }
-  }),
-  automaticEntry('rc-check', {
-    currentVersion: '1.4.282-rc.3',
-    hostReport: { kind: 'none', channel: 'rc', coversClient: true }
-  }),
-  automaticEntry('perf-check', {
-    currentVersion: '1.4.281-rc.12',
-    hostReport: { kind: 'none', channel: 'perf', coversClient: false }
-  }),
-  automaticEntry('not-run', { hostReport: { kind: 'not-run' } })
+  row('older-not-offered', { currentVersion: '1.4.279-rc.11', hostReport: { kind: 'no-offer' } }),
+  row('newer', { currentVersion: '1.4.282-rc.3' }),
+  row('version-unknown', { currentVersion: '0.0.0-dev' }),
+  {
+    ...manual('manual-older', {
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'manual-service-update-required'
+    }),
+    clientVersion: '1.4.281-rc.12',
+    targetVersion: '1.4.281-rc.12'
+  },
+  row('offline', { phase: 'offline', currentVersion: null })
 ]
 
-export const detailLinesNarrow = defineFixture({
-  width: 600,
+export const parityStates = defineFixture({
+  width: 640,
   store: {
     remoteServerUpdateDialogOpen: true,
-    remoteServerUpdates: new Map(detailLineEntries.map((entry) => [entry.environmentId, entry])),
+    remoteServerUpdates: new Map(parityEntries.map((entry) => [entry.environmentId, entry])),
     refreshRemoteServerUpdates: async () => {}
   },
   render: () => <RemoteServerUpdateDialog />

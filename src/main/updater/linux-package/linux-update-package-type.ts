@@ -71,7 +71,8 @@ export function isReplaceableAppImageRuntimeIdentity(identity: {
     !isAbsolutePathString(appDirPath) ||
     !isAbsolutePathString(execPath) ||
     !isAbsolutePathString(resourcesPath) ||
-    appImagePath.endsWith(path.sep)
+    // A trailing separator or final "." / ".." segment names a directory, never the image file.
+    ['', '.', '..'].includes(appImagePath.split(path.sep).at(-1) ?? '')
   ) {
     return false
   }

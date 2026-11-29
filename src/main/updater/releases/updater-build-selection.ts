@@ -96,7 +96,11 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
   private offerPinnedBuildForManualInstall(version: string): void {
     this.restoreReleaseUpdateSource()
     this.clearAvailableUpdateContext()
+    // A fresh user-initiated cycle, like a launched selection, so choosing it again after a
+    // dismissal shows the card instead of matching the unchanged status.
+    this.sendStatus({ state: 'checking', userInitiated: true })
     this.availableVersion = version
+    this.manualPinnedOfferVersion = version
     this.publishUpdateOffer(
       {
         state: 'available',

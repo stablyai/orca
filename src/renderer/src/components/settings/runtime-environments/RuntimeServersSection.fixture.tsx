@@ -202,7 +202,7 @@ function Section({
 
 function sectionFixture({
   environments = servers,
-  phases = ['available', 'available', 'current'],
+  phases = ['available', 'available', 'unverified'],
   running = false,
   links = 0,
   width = 720,
@@ -242,11 +242,11 @@ function sectionFixture({
 
 export const twoUpdates = sectionFixture({})
 export const updating = sectionFixture({
-  phases: ['downloading', 'queued', 'current'],
+  phases: ['downloading', 'queued', 'unverified'],
   running: true
 })
-export const oneUpdate = sectionFixture({ phases: ['available', 'current', 'current'] })
-export const noUpdates = sectionFixture({ phases: ['current', 'current', 'current'] })
+export const oneUpdate = sectionFixture({ phases: ['available', 'unverified', 'unverified'] })
+export const noUpdates = sectionFixture({ phases: ['unverified', 'unverified', 'unverified'] })
 export const noServers = sectionFixture({ environments: [] })
 export const twoActiveLinks = sectionFixture({ links: 2 })
 export const unknownLinks = sectionFixture({ links: null })
@@ -264,7 +264,7 @@ const manyServers = [
 ]
 const longListOptions = {
   environments: manyServers,
-  phases: manyServers.map((_, index) => (index < 2 ? 'available' : 'current'))
+  phases: manyServers.map((_, index) => (index < 2 ? 'available' : 'unverified'))
 } satisfies Parameters<typeof sectionFixture>[0]
 export const longServerList = sectionFixture(longListOptions)
 // The 600px window has a 280px sidebar, 64px of gutters and up to 12px for the scrollbar.
@@ -282,7 +282,7 @@ export const narrow = sectionFixture({ width: 440 })
 export const compactVersionSkew = sectionFixture({
   width: 248,
   environments: servers.slice(0, 1),
-  phases: ['current'],
+  phases: ['unverified'],
   clientVersion: '1.7.0'
 })
 export const compactChippedRows = chippedRows(248)

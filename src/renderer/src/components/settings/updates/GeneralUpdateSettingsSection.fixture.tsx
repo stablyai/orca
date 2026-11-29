@@ -27,18 +27,14 @@ function server(
 }
 
 const servers = [
-  server('current', 'current', '1.4.281-rc.12'),
-  server('repackage', 'unverified', '1.4.281-rc.12'),
-  server('held', 'unverified', '1.4.279-rc.11', {
+  server('matching', 'unverified', '1.4.281-rc.12', { kind: 'no-offer' }),
+  server('held', 'unverified', '1.4.281-rc.12', {
     kind: 'held',
-    version: '1.4.281-rc.12',
+    version: '1.4.282-rc.1',
     availableAt: '2026-12-02T12:00:00.000Z'
   }),
-  server('offered', 'available', '1.4.279-rc.11', {
-    kind: 'offer',
-    state: 'available',
-    version: '1.4.281-rc.12'
-  }),
+  server('offered', 'available', '1.4.279-rc.11'),
+  server('older', 'unverified', '1.4.279-rc.11', { kind: 'no-offer' }),
   server('newer', 'unverified', '1.4.282-rc.3'),
   server('offline', 'offline', '1.4.281-rc.12')
 ]

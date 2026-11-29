@@ -38,6 +38,16 @@ export function remoteServerUpdateErrorMessage(error: unknown): string {
         'auto.runtime.remoteServerUpdateErrors.requestedVersionUnavailable',
         'The server updater did not offer the requested Orca version.'
       )
+    case 'remote_update_busy':
+      return translate(
+        'updates.remoteUpdateBusy',
+        'This server is already updating. Check again once it finishes.'
+      )
+    case 'remote_update_runtime_changed':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.runtimeChanged',
+        'This server restarted after it was checked. Check it again before updating.'
+      )
     case 'remote_update_status_unavailable':
       return translate(
         'auto.runtime.remoteServerUpdateErrors.updateUnavailable',
