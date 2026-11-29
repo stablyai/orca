@@ -103,7 +103,8 @@ export function useWorkerDockMorph({
     }
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
     wait(reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS, () =>
-      // Still moving: its end settles it; the cap covers a window hidden mid-fold.
+      // Still moving: its end settles it. The cap is fixed, so a count that keeps changing (each
+      // change re-aims the width) cannot hold the fold open; it also covers a window hidden mid-fold.
       moving ? wait(FOLD_MS * 2, settle) : settle()
     )
     return () => {
