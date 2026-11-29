@@ -199,17 +199,23 @@ export function useFileExplorerPaste({
           }),
           t
         })
-        registerPasteUndoOp(results, {
-          worktreeId,
-          worktreePath,
-          destinationDir,
-          guard,
-          refreshDir,
-          isRemote,
-          isWindows,
-          confirm,
-          t
-        })
+        // A paste whose shown scope switched away mid-import stays on disk but must not leave a stale undo entry.
+        const stillShown =
+          shownRef.current.worktreeId === worktreeId &&
+          shownRef.current.displayRootPath === displayRootPath
+        if (stillShown) {
+          registerPasteUndoOp(results, {
+            worktreeId,
+            worktreePath,
+            destinationDir,
+            guard,
+            refreshDir,
+            isRemote,
+            isWindows,
+            confirm,
+            t
+          })
+        }
       } catch (error) {
         toast.error(
           extractIpcErrorMessage(
