@@ -6,13 +6,17 @@ import { useNativeChatScrollResync } from './native-chat-scroll-resync'
 type Scroller = {
   element: HTMLDivElement
   moveTo: (offset: number) => void
+  setScrollHeight: (height: number) => void
 }
 
+const CLIENT_HEIGHT = 500
+
 /** A scroller with a movable offset, as a pane whose DOM moved leaves it. */
-function createScroller(offset: number): Scroller {
+function createScroller(offset: number, scrollHeight = 5000): Scroller {
   const element = document.createElement('div')
   document.body.appendChild(element)
   let scrollTop = offset
+  let height = scrollHeight
   Object.defineProperty(element, 'scrollTop', {
     configurable: true,
     get: () => scrollTop,
@@ -20,12 +24,16 @@ function createScroller(offset: number): Scroller {
       scrollTop = value
     }
   })
-  Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => 500 })
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, get: () => 5000 })
+  Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => CLIENT_HEIGHT })
+  Object.defineProperty(element, 'scrollHeight', { configurable: true, get: () => height })
   return {
     element,
+    // The browser keeps a scroller inside its own range.
     moveTo: (value: number) => {
-      scrollTop = value
+      scrollTop = Math.min(value, Math.max(0, height - CLIENT_HEIGHT))
+    },
+    setScrollHeight: (value: number) => {
+      height = value
     }
   }
 }
@@ -108,4 +116,27 @@ it('leaves an application write that is still owed a scroll event alone', async 
   await nextFrame()
 
   expect(scroller.element.scrollTop).toBe(0)
+})
+
+it('retries a restore that could not move the scroller once the scroll range grows', async () => {
+  // A pane with no content yet has no scroll range to move within.
+  const scroller = createScroller(0, 500)
+  const virtualOffset = { current: 4000 }
+  const { result } = renderResync({ scroller, virtualOffset })
+
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+
+  expect(scroller.element.scrollTop).toBe(0)
+
+  // The pane's content settles and the scroller can reach the offset now.
+  scroller.setScrollHeight(5000)
+  act(() => {
+    result.current()
+  })
+  await nextFrame()
+
+  expect(scroller.element.scrollTop).toBe(4000)
 })
