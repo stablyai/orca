@@ -75,7 +75,7 @@ export class DegradedDaemonOwnerRecovery {
     const alive: string[] = []
     const killed: string[] = []
     const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
-    for (const adapter of this.daemonAdapters) {
+    for (const adapter of this.daemonAdapters.slice()) {
       const result = await adapter.reconcileOnStartup(validWorktreeIds)
       for (const id of result.alive) {
         alive.push(id)

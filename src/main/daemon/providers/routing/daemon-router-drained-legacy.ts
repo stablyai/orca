@@ -58,7 +58,7 @@ export class DaemonDrainedLegacyRetirement {
       return
     }
     this.dropAlreadyRetired()
-    for (const adapter of this.legacy) {
+    for (const adapter of this.legacy.slice()) {
       if (!this.hasRoutedSession(adapter)) {
         void this.retireAdapter(adapter)
       }

@@ -116,7 +116,8 @@ export class DegradedDaemonSubscriptions {
       combineUnsubscribes(unsubscribers)()
     }
     this.providerUnsubscribers.clear()
-    combineUnsubscribes(this.trackedUnsubscribers.splice(0))()
+    combineUnsubscribes([...this.trackedUnsubscribers])()
+    this.trackedUnsubscribers.length = 0
   }
 
   private dropRetiredAdapter(adapter: DaemonPtyAdapter): void {

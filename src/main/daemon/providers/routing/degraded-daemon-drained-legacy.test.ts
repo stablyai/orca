@@ -400,4 +400,97 @@ describe('DegradedDaemonPtyProvider drained legacy daemon retirement', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(disconnectedLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
   })
+
+  it('reconciles every remaining daemon when an earlier legacy adapter drains and drops mid-loop', async () => {
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const legacyA = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-a'],
+      liveRelays: 0
+    })
+    const legacyB = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-b'],
+      liveRelays: 0
+    })
+    legacyB.reconcileResult.alive.push('pty-b')
+
+    const provider = new DegradedDaemonPtyProvider({
+      current,
+      legacy: [legacyA, legacyB],
+      fallback: createFakeFallback()
+    })
+    await provider.discoverDaemonSessions()
+    await flushMicrotasks()
+
+    legacyA.reconcileOnStartup = vi.fn(async () => {
+      legacyA.setSessions([])
+      legacyA.emitExit({ id: 'pty-a', code: 0 })
+      await flushMicrotasks()
+      return { alive: [], killed: ['pty-a'] }
+    })
+
+    const reconciled = await provider.reconcileOnStartup(new Set(['wt-1']))
+    expect(legacyB.reconcileOnStartup).toHaveBeenCalledTimes(1)
+    expect(reconciled).toEqual({ alive: ['pty-b'], killed: ['pty-a'] })
+    expect(provider.getLegacyAdapters()).toEqual([legacyB])
+    provider.dispose()
+  })
+
+  it('invokes each tracked onReplay unsubscribe exactly once on dispose or manual unsubscribe', () => {
+    const currentReplayUnsubs: ReturnType<typeof vi.fn>[] = []
+    const legacyReplayUnsubs: ReturnType<typeof vi.fn>[] = []
+    const fallbackReplayUnsubs: ReturnType<typeof vi.fn>[] = []
+
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    current.onReplay = vi.fn(() => {
+      const unsub = vi.fn()
+      currentReplayUnsubs.push(unsub)
+      return unsub
+    })
+    const legacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-1'],
+      liveRelays: 0
+    })
+    legacy.onReplay = vi.fn(() => {
+      const unsub = vi.fn()
+      legacyReplayUnsubs.push(unsub)
+      return unsub
+    })
+    const fallback = createFakeFallback()
+    fallback.onReplay = vi.fn(() => {
+      const unsub = vi.fn()
+      fallbackReplayUnsubs.push(unsub)
+      return unsub
+    })
+
+    const provider = new DegradedDaemonPtyProvider({
+      current,
+      legacy: [legacy],
+      fallback
+    })
+
+    const unsub1 = provider.onReplay(() => {})
+    const unsub2 = provider.onReplay(() => {})
+
+    unsub2()
+    expect(currentReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+    expect(legacyReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+    expect(fallbackReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+    expect(currentReplayUnsubs[0]).toHaveBeenCalledTimes(0)
+
+    provider.dispose()
+    expect(currentReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+    expect(legacyReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+    expect(fallbackReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+    expect(currentReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+    expect(legacyReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+    expect(fallbackReplayUnsubs[1]).toHaveBeenCalledTimes(1)
+
+    unsub1()
+    expect(currentReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+    expect(legacyReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+    expect(fallbackReplayUnsubs[0]).toHaveBeenCalledTimes(1)
+  })
 })
