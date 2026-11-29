@@ -4,13 +4,20 @@ import {
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
 
-let writes: Promise<void> = Promise.resolve()
+/** Choices whose write is still in flight; the store only learns a write once main confirms it. */
+const pending = new Map<PerfNoticeId, boolean>()
 
-/** Writes queue, each built from the list the previous one saved, so two quick toggles both stick. */
+/** Each write carries every unconfirmed choice, so two quick toggles both stick and none waits on another. */
 export function setPerfNoticeOff(id: PerfNoticeId, off: boolean): Promise<void> {
-  writes = writes.then(() => {
-    const { settings, updateSettings } = useAppStore.getState()
-    return updateSettings({ perfNoticesOff: withPerfNoticeOff(settings, id, off) })
+  pending.set(id, off)
+  const { settings, updateSettings } = useAppStore.getState()
+  let perfNoticesOff = settings?.perfNoticesOff
+  for (const [pendingId, pendingOff] of pending) {
+    perfNoticesOff = withPerfNoticeOff({ perfNoticesOff }, pendingId, pendingOff)
+  }
+  return Promise.resolve(updateSettings({ perfNoticesOff })).finally(() => {
+    if (pending.get(id) === off) {
+      pending.delete(id)
+    }
   })
-  return writes
 }

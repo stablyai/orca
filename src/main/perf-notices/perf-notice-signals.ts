@@ -1,5 +1,4 @@
 import { statfs } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { webContents } from 'electron'
 import {
   isDiskAlmostFull,
@@ -10,10 +9,7 @@ import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import {
-  createNormalizedPathInsideOrEqualMatcher,
-  normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -37,7 +33,6 @@ import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 const DISK_READ_INTERVAL_MS = 10 * 60_000
 const DISK_READ_DEADLINE_MS = 15_000
-const ROOT_READ_DEADLINE_MS = 5_000
 /** Calls a dead mount may hold at once; the rest of libuv's pool (4 by default) stays free. */
 const MAX_STALLED_READS = 2
 
@@ -50,9 +45,9 @@ type PerfNoticeSignalStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> 
   ) => Record<string, { archivedCheckout?: unknown }>
 }
 
-/** Roots whose filesystem call is still running, keyed to their parent folder. A stalled root is
- *  skipped, not re-read, so a dead mount holds one libuv thread while other disks keep their readings. */
-const pendingRoots = new Map<string, string>()
+/** Roots whose filesystem call is still running. A later scan skips them, so one dead mount holds
+ *  one libuv thread while other disks keep their readings. */
+const pendingRoots = new Set<string>()
 
 let disk: {
   key: string
@@ -63,8 +58,7 @@ let disk: {
 } | null = null
 
 /** The folders whose disks hold local workspaces: where each project creates new ones (resolved as
- *  creation does), then the folder of each workspace outside those, e.g. from before the workspace
- *  folder moved. One root per folder, so the reads stay flat in workspace count.
+ *  creation does), then each existing workspace itself, since one can be its own mounted volume.
  *  WSL roots are skipped: resolving or reading them can wake a distro. */
 function localWorktreeRoots(store: PerfNoticeSignalStore): string[] {
   // Why: only rows whose files provably live here, matching what local cleanup owns.
@@ -95,18 +89,18 @@ function localWorktreeRoots(store: PerfNoticeSignalStore): string[] {
       add(computeWorkspaceRoot(repo.path, pathSettings))
     }
   }
-  const insideRoot = [...roots.values()].map(createNormalizedPathInsideOrEqualMatcher)
   // Why: this machine's rows only; remote hosts can reuse a repo id for their own paths.
   const metaById = store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID)
   for (const [worktreeId, meta] of Object.entries(metaById)) {
     const parsed = splitWorktreeId(worktreeId)
     const checkout = parsed ? checkoutByRepoId.get(parsed.repoId) : undefined
-    if (!parsed || checkout === undefined || meta.archivedCheckout) {
-      continue
-    }
-    const worktreePath = normalizeRuntimePathForComparison(parsed.worktreePath)
-    if (worktreePath !== checkout && !insideRoot.some((inside) => inside(worktreePath))) {
-      add(dirname(parsed.worktreePath))
+    if (
+      parsed &&
+      checkout !== undefined &&
+      !meta.archivedCheckout &&
+      normalizeRuntimePathForComparison(parsed.worktreePath) !== checkout
+    ) {
+      add(parsed.worktreePath)
     }
   }
   return [...roots.values()]
@@ -122,22 +116,24 @@ async function statDisk(path: string): Promise<PerfNoticeDisk | null> {
   }
 }
 
-/** One root at a time; a root slower than its deadline keeps running alone while the rest are read. */
+/** One root at a time, skipping roots an earlier scan is still waiting on. */
 async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> {
   let first: PerfNoticeDisk | null = null
   for (const root of roots) {
     const key = normalizeRuntimePathForComparison(root)
-    const parent = normalizeRuntimePathForComparison(dirname(root))
-    // Why: sibling folders, e.g. each project's folder in a moved workspace folder, share its mount.
-    if (pendingRoots.has(key) || [...pendingRoots.values()].includes(parent)) {
+    if (pendingRoots.has(key)) {
       continue
     }
     if (pendingRoots.size >= MAX_STALLED_READS) {
       break
     }
-    pendingRoots.set(key, parent)
-    const read = statDisk(root).finally(() => pendingRoots.delete(key))
-    const disk = await withDeadline(read, ROOT_READ_DEADLINE_MS)
+    pendingRoots.add(key)
+    let disk: PerfNoticeDisk | null
+    try {
+      disk = await statDisk(root)
+    } finally {
+      pendingRoots.delete(key)
+    }
     if (isDiskAlmostFull(disk)) {
       return disk
     }
@@ -147,13 +143,10 @@ async function readFullestDisk(roots: string[]): Promise<PerfNoticeDisk | null> 
 }
 
 /** A hung mount answers "no reading" so the notice loop moves on. */
-function withDeadline(
-  read: Promise<PerfNoticeDisk | null>,
-  deadlineMs: number
-): Promise<PerfNoticeDisk | null> {
+function withDeadline(read: Promise<PerfNoticeDisk | null>): Promise<PerfNoticeDisk | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), deadlineMs)
+    timer = setTimeout(() => resolve(null), DISK_READ_DEADLINE_MS)
   })
   return Promise.race([read, deadline]).finally(() => clearTimeout(timer))
 }
@@ -175,7 +168,7 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
       key,
       readAt: now,
       settled: false,
-      bounded: withDeadline(scan, DISK_READ_DEADLINE_MS)
+      bounded: withDeadline(scan)
     }
     void read.bounded.finally(() => {
       read.settled = true
