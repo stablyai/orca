@@ -119,7 +119,9 @@ export function reloadWorkspaces(
   const part = loadWorkspaceLayoutParts(
     hostId,
     sliceWorkspaceSession(session, keys, worktreeIds),
-    context,
+    // A lone chooser's workspace has no saved record, so it never ties into a slice (a write naming it
+    // finds no stored refs and loads whole): the slice places none.
+    { ...context, emptyGroupKeys: () => [] },
     subsumedElsewhere
   )
   const nextRefs = new Map<string, ReadonlySet<string>>()
@@ -253,7 +255,12 @@ function mergeReloaded(
   assignOwn(facts.scrollback, part.facts.scrollback)
   const ordered = rank
     ? Object.fromEntries(
-        Object.entries(workspaces).sort(([left], [right]) => rank.get(left)! - rank.get(right)!)
+        // A lone chooser's workspace has no saved rank: it stays after the saved ones, as a whole load puts it.
+        Object.entries(workspaces).sort(
+          ([left], [right]) =>
+            (rank.get(left) ?? Number.MAX_SAFE_INTEGER) -
+            (rank.get(right) ?? Number.MAX_SAFE_INTEGER)
+        )
       )
     : workspaces
   return {

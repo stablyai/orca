@@ -5,6 +5,7 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import {
@@ -108,11 +109,12 @@ function openServerFrames(
     return added
   }
   /** The banner shows the held panes of the workspaces these frames draw, when the server can reopen them. */
-  const showHeld = (): void => {
-    const status = lastVerifiedRuntimeStatus(
+  const serverCapabilities = (): readonly string[] =>
+    lastVerifiedRuntimeStatus(
       runtimeStatusSubscriptionsFor(store).readStatuses().get(environmentId)
-    )
-    const reopens = status?.capabilities?.includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY) === true
+    )?.capabilities ?? []
+  const showHeld = (): void => {
+    const reopens = serverCapabilities().includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
     showServerLayoutHeldPanes(
       environmentId,
       live && reopens
@@ -234,7 +236,8 @@ function openServerFrames(
           environmentId,
           serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
           desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
-          redraw: () => sync.redraw([worktreeId])
+          redraw: () => sync.redraw([worktreeId]),
+          holdsEmptyGroups: serverCapabilities().includes(LAYOUT_EMPTY_GROUPS_CAPABILITY)
         }
       : null
   )

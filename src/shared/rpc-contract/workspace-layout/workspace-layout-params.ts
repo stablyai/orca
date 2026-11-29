@@ -215,6 +215,8 @@ function buildWorkspaceLayoutApplySchema() {
       pane.SetChatPaneCommand,
       pane.MoveTabCommand,
       pane.SplitGroupCommand,
+      pane.CreateEmptyGroupCommand,
+      pane.CloseEmptyGroupCommand,
       SetGroupRatiosCommand,
       pane.CloseTabsCommand,
       pane.RenameTabCommand,

@@ -1,5 +1,6 @@
 // A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
 
+import { pruneGroupLayout } from '../../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
@@ -34,12 +35,20 @@ export function withoutOtherDesktopsOwnTabs(
       tab.kind === 'browser' && hidden.has(tab.entityId) ? [tab.id] : []
     )
   )
+  // A group these tabs alone filled goes too, or this desktop draws an empty pane for it.
+  const groups = layout.groups.flatMap((group) => {
+    const kept = group.tabIds.filter((id) => !tabIds.has(id))
+    return kept.length === 0 && group.tabIds.length > 0 ? [] : [{ ...group, tabIds: kept }]
+  })
+  const { groupLayout, ...rest } = layout
+  const tree =
+    groups.length < layout.groups.length
+      ? pruneGroupLayout(groupLayout, new Set(groups.map((group) => group.id)))
+      : groupLayout
   return {
-    ...layout,
-    groups: layout.groups.map((group) => ({
-      ...group,
-      tabIds: group.tabIds.filter((id) => !tabIds.has(id))
-    })),
+    ...rest,
+    ...(tree ? { groupLayout: tree } : {}),
+    groups,
     tabs: layout.tabs.filter((tab) => !tabIds.has(tab.id)),
     browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id))
   }
