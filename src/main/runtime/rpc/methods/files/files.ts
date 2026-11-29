@@ -83,7 +83,7 @@ export const FILE_METHODS = [
         ...(params.line === undefined ? [] : [{ line: params.line, column: params.column }])
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'files.openDiff',
     permission: 'workspace',
     params: FileOpenDiff,
