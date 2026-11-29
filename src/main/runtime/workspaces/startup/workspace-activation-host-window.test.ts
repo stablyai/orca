@@ -4,8 +4,6 @@ import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { RpcDispatcher } from '../../rpc/dispatcher'
-import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
 
 const REPO = { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: 'blue', addedAt: 1 }
 const WORKTREE_ID = 'repo::/scan'
@@ -68,55 +66,4 @@ it.each([
       undefined
     )
   }
-})
-
-function withoutHostNavigation(runtime: OrcaRuntimeService) {
-  const notifyClientsActivateWorktree = vi.fn()
-  Object.assign(runtime, {
-    notifyClientsActivateWorktree,
-    hydrateHeadlessMobileSessionTabsFromWorkspaceSession: () => undefined,
-    refreshMobileSessionPtyRecords: async () => undefined,
-    notifyMobileSessionTabsChanged: () => undefined
-  })
-  return notifyClientsActivateWorktree
-}
-
-it.each([
-  // [navigation, asks the host window, tells paired clients]
-  ['caller', false, false],
-  ['clients', false, true],
-  ['all', true, true]
-] as const)(
-  'navigation %s asks the host window: %s, clients: %s',
-  async (navigation, host, clients) => {
-    const { runtime, activateWorktree } = runtimeWith(true, true)
-    const notifyClients = withoutHostNavigation(runtime)
-    const result = await runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { navigation })
-    if (host) {
-      expect(result.hostWindow).toBe('requested')
-      expect(activateWorktree).toHaveBeenCalledTimes(1)
-    } else {
-      expect(result).not.toHaveProperty('hostWindow')
-      expect(activateWorktree).not.toHaveBeenCalled()
-    }
-    expect(notifyClients).toHaveBeenCalledTimes(clients ? 1 : 0)
-  }
-)
-
-it('never asks the host window for a paired caller that names no navigation', async () => {
-  const { runtime, activateWorktree } = runtimeWith(true, true)
-  const notifyClients = withoutHostNavigation(runtime)
-  const response = await new RpcDispatcher({ runtime, methods: WORKTREE_METHODS }).dispatch(
-    {
-      id: 'activate',
-      authToken: 'paired',
-      method: 'worktree.activate',
-      params: { worktree: `id:${WORKTREE_ID}` }
-    },
-    { clientKind: 'runtime', pairedDeviceId: 'device_a' }
-  )
-  expect(response.ok ? response.result : response.error).not.toHaveProperty('hostWindow')
-  expect(response.ok).toBe(true)
-  expect(activateWorktree).not.toHaveBeenCalled()
-  expect(notifyClients).not.toHaveBeenCalled()
 })

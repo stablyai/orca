@@ -98,7 +98,8 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
             ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
           })
-          if (!ctx.isCurrent() || this.notifier !== notifier) {
+          // A notifier that answers nothing is not a confirmed reveal, as with focusTerminal.
+          if (!revealed || !ctx.isCurrent() || this.notifier !== notifier) {
             return {
               handle,
               tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
@@ -108,7 +109,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           return {
             handle,
-            tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+            tabId: revealed.tabId,
             worktreeId: live.pty.worktreeId,
             navigated: true
           }

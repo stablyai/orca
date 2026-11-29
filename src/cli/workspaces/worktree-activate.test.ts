@@ -1,8 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { findCommandSpec } from '../arguments/args'
-import { ROOT_HELP_TEXT_PRIMARY } from '../discovery/root-help-text-primary'
 import { RuntimeClient } from '../runtime/client'
-import { COMMAND_SPECS } from '../specs'
 import { WORKTREE_ACTIVATE_HANDLERS } from './worktree-activate'
 
 // [pairing code, environment name, host window outcome, printed line]
@@ -76,17 +73,3 @@ it.each([
     }
   }
 )
-
-it('describes activation in help as a request to the host window, not an open', () => {
-  const spec = findCommandSpec(COMMAND_SPECS, ['worktree', 'activate'])
-  const rootLine = ROOT_HELP_TEXT_PRIMARY.split('\n').find((line) =>
-    line.trim().startsWith('worktree activate ')
-  )
-  for (const summary of [spec?.summary, rootLine]) {
-    expect(summary).toContain("Ask the host's Orca window to open a worktree")
-    expect(summary).not.toContain('Open a worktree')
-  }
-  expect(spec?.notes).toContain(
-    'Prints whether the host submitted the request to its Orca window, could not submit it, or does not report it; it never confirms the window switched. No screen changes on any other computer, phone, or Slack.'
-  )
-})

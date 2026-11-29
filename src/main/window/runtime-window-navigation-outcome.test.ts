@@ -1,5 +1,6 @@
 // What the window's own send returned must reach the RPC result a CLI prints from.
 import { EventEmitter } from 'node:events'
+import { ipcMain } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
@@ -42,14 +43,18 @@ function navigationRuntime(): OrcaRuntimeService {
 /** A window whose renderer frame accepts sends until `gone` is set. */
 function openWindow(runtime: OrcaRuntimeService) {
   const sent: string[] = []
-  const state = { gone: false, sent }
-  const webContents = Object.assign(new EventEmitter(), {
+  const revealRequests: string[] = []
+  const state = { gone: false, sent, revealRequests, webContents: new EventEmitter() }
+  const webContents = Object.assign(state.webContents, {
     isDestroyed: () => false,
-    send: (channel: string) => {
+    send: (channel: string, payload?: { requestId?: string }) => {
       if (state.gone) {
         throw new Error('Render frame was disposed')
       }
       state.sent.push(channel)
+      if (channel === 'ui:createTerminal' && payload?.requestId) {
+        state.revealRequests.push(payload.requestId)
+      }
     },
     getURL: () => 'file:///index.html',
     isLoadingMainFrame: () => false,
@@ -123,4 +128,32 @@ it('does not report a terminal focused when the window refused the send', async 
 
   window.gone = true
   expect(await focus(runtime)).toMatchObject({ focus: { handle: 'term_scan', navigated: false } })
+})
+
+it('reports a live terminal shown only once the window answers, and fails the focus when the window refuses the reveal', async () => {
+  const runtime = navigationRuntime()
+  const window = openWindow(runtime)
+  // A terminal with a live process and no pane in the window's layout is revealed, not focused.
+  Object.assign(runtime, {
+    getLivePtyForHandle: () => ({
+      pty: { connected: true, worktreeId: WORKTREE_ID, ptyId: 'pty-scan' },
+      record: { tabId: LEAF.tabId }
+    }),
+    paneOfPty: () => ({ tabId: LEAF.tabId, paneKey: null }),
+    getPtyManualTitle: () => 'scan'
+  })
+  const shown = focus(runtime)
+  await vi.waitFor(() => expect(window.revealRequests).toHaveLength(1))
+  ipcMain.emit(
+    'terminal:tabCreateReply',
+    { sender: window.webContents },
+    { requestId: window.revealRequests[0], tabId: LEAF.tabId }
+  )
+  expect(await shown).toMatchObject({ focus: { handle: 'term_scan', navigated: true } })
+
+  // A refused reveal fails the RPC, so the CLI reports the error instead of a desktop fallback.
+  window.gone = true
+  const refused = await focus(runtime)
+  expect(refused).not.toHaveProperty('focus')
+  expect(JSON.stringify(refused)).toContain('runtime_unavailable')
 })

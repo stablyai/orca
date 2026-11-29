@@ -69,19 +69,20 @@ it.each([
   expect(focusTerminal).toHaveBeenCalledWith('tab', WORKTREE_ID, 'leaf')
 })
 
-it('reports navigated only after the window answers a live terminal reveal', async () => {
-  const revealTerminalSession = vi.fn(async () => ({ tabId: 'tab', title: 'scan' }))
-  const response = await focus(focusRuntime({ revealTerminalSession }, true))
-  expect(response.ok ? response.result : response.error).toMatchObject({
-    focus: { handle: 'term_scan', navigated: true }
-  })
-})
-
-it('fails the focus, never reporting navigated, when the window refuses a live terminal reveal', async () => {
-  const revealTerminalSession = vi.fn(async () => {
-    throw new Error('Terminal reveal timed out')
-  })
-  const response = await focus(focusRuntime({ revealTerminalSession }, true))
-  expect(response.ok).toBe(false)
-  expect(JSON.stringify(response)).not.toContain('"navigated":true')
-})
+it.each([
+  // [what the window answered to a live terminal reveal, navigated]
+  [{ tabId: 'tab', title: 'scan' }, true],
+  // A notifier that answers nothing is not a confirmed reveal.
+  [undefined, false]
+] as const)(
+  'a live terminal reveal answered %o reports navigated %s',
+  async (answer, navigated) => {
+    // The notifier contract lets a reveal answer synchronously, and only a synchronous answer may be void.
+    const revealTerminalSession = vi.fn(() => answer)
+    const response = await focus(focusRuntime({ revealTerminalSession }, true))
+    expect(response.ok ? response.result : response.error).toEqual({
+      focus: { handle: 'term_scan', tabId: 'tab', worktreeId: WORKTREE_ID, navigated }
+    })
+    expect(revealTerminalSession).toHaveBeenCalledTimes(1)
+  }
+)
