@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
@@ -13,6 +14,11 @@ import {
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
+const darkBuildSwitches: {
+  darkBuildDefines: () => Record<string, string>
+} = createRequire(import.meta.url)('./config/dark-build-switches.cjs')
+const DARK_BUILD_DEFINES = darkBuildSwitches.darkBuildDefines()
+
 export default defineConfig({
   root: resolve('src/renderer'),
   cacheDir: resolve('.cache/vite/web'),
@@ -26,8 +32,8 @@ export default defineConfig({
     createViteCacheRetentionPlugin()
   ],
   define: {
-    ORCA_FEATURE_WALL_ENABLED: 'true',
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit())
+    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    ...DARK_BUILD_DEFINES
   },
   resolve: {
     alias: {

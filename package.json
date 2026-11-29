@@ -35,7 +35,7 @@
     "lint:design-system": "oxlint --config config/oxlint-design-system.json src/renderer",
     "check:react-doctor:changed": "node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs",
     "doctor": "node config/scripts/dependency-security/audit-tools/run-audit-tool.mjs react-doctor . --no-telemetry",
-    "lint:react-doctor": "oxlint --config config/oxlint-react-doctor.json",
+    "lint:react-doctor": "oxlint --config config/oxlint-react-doctor.json src/renderer mobile",
     "lint:react-doctor:changed": "node config/scripts/static-analysis/react-doctor/lint-react-doctor-changed.mjs",
     "prepare": "husky",
     "test": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node && node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts",
@@ -117,8 +117,8 @@
     "typecheck:ci": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --compiler=bun",
     "typecheck:tsc:node": "pnpm run build:packages && node node_modules/typescript/bin/tsc --noEmit -p config/tsconfig.node.json --composite false",
     "typecheck:tsc:cli": "pnpm run build:packages && tsc --noEmit -p config/tsconfig.cli.json --composite false",
-    "typecheck:tsc:web": "pnpm run build:packages && tsc --noEmit -p config/tsconfig.web.json --composite false",
-    "typecheck:tsc": "pnpm run build:packages && tsc --noEmit -p config/tsconfig.node.json --composite false && tsc --noEmit -p config/tsconfig.cli.json --composite false && tsc --noEmit -p config/tsconfig.web.json --composite false",
+    "typecheck:tsc:web": "pnpm run build:packages && tsc --noEmit -p config/tsconfig.tc.web.json --composite false",
+    "typecheck:tsc": "pnpm run build:packages && tsc --noEmit -p config/tsconfig.node.json --composite false && tsc --noEmit -p config/tsconfig.cli.json --composite false && tsc --noEmit -p config/tsconfig.tc.web.json --composite false && tsc --noEmit -p config/tsconfig.tc.bot-evals.json --composite false",
     "ensure:electron-runtime": "node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron",
     "start": "pnpm run build:packages && pnpm run ensure:electron-runtime && electron-vite preview",
     "dev": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && node config/scripts/development/launch/run-electron-vite-dev.mjs",
@@ -413,9 +413,9 @@
   "lint-staged": {
     "{*.{ts,tsx,js,jsx,mjs,mts,cts},!(cloud)/**/*.{ts,tsx,js,jsx,mjs,mts,cts}}": [
       "oxlint --no-error-on-unmatched-pattern",
-      "oxlint --config config/oxlint-js-plugins.json",
+      "oxlint --config config/oxlint-js-plugins.json --no-error-on-unmatched-pattern",
       "ast-grep scan --config config/sgconfig.yml --min-severity warning",
-      "oxlint --config config/oxlint-react-doctor.json",
+      "oxlint --config config/oxlint-react-doctor.json --no-error-on-unmatched-pattern",
       "oxfmt --write --no-error-on-unmatched-pattern"
     ],
     "{*.{json,css,md,mdx,yml,yaml},!(cloud)/**/*.{json,css,md,mdx,yml,yaml}}": [

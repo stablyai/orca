@@ -170,79 +170,96 @@ const bunProject = {
     sequence: { groupOrder: 1 }
   }
 }
-// Files whose state the per-file reset can undo share one worker's module cache instead of
-// re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
-// Windows workers that keep native addons (process tree, ConPTY) across files die of heap
-// corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
-const runtimeProject = process.versions.bun ? bunProject : nodeProject
-const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
-const sharedWorkerFiles =
-  process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
-    ? []
-    : filesSafeToShareWorker(
-        process.cwd(),
-        globSync(UNIT_INCLUDE)
-          .map((file) => file.replaceAll('\\', '/'))
-          .filter((file) => !nodeRuntimeFiles.has(file)),
-        [
-          { find: '@renderer', replacement: resolve('src/renderer/src') },
-          { find: '@', replacement: resolve('src/renderer/src') }
-        ]
-      )
-const sharedProjects =
-  sharedWorkerFiles.length > 0
-    ? [
-        {
-          ...runtimeProject,
-          test: {
-            ...runtimeProject.test,
-            name: `${runtimeProject.test.name}-shared`,
-            include: sharedWorkerFiles,
-            isolate: false,
-            runner: resolve(
-              'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
-            ),
-            setupFiles: [
-              ...runtimeProject.test.setupFiles,
-              resolve('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
-            ]
-          }
-        }
-      ]
-    : []
-runtimeProject.test.exclude = [
-  ...(runtimeProject.test.exclude ?? testOptions.exclude),
-  ...sharedWorkerFiles
-]
-const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
-
-export default defineConfig({
+export const vitestBaseConfig = {
   ...transforms,
   test: {
     ...testOptions,
-    forceRerunTriggers: [
-      ...configDefaults.forceRerunTriggers,
-      '**/pnpm-lock.yaml',
-      '**/pnpm-workspace.yaml',
-      '**/config/**',
-      '**/patches/**',
-      '**/src/packages/**'
-    ],
-    sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
-    ...(balancedShards
-      ? {
-          reporters: ['default', resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')]
-        }
-      : {}),
-    projects,
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
-    onUnhandledError: (error) =>
-      !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
+    onUnhandledError: (error: { name?: string; message?: string }) =>
+      !(
+        error.name === 'EnvironmentTeardownError' &&
+        (error.message ?? '').includes('"onUserConsoleLog"')
+      ),
     // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
     ...(process.platform === 'win32'
       ? { maxWorkers: 4 }
       : process.env.CI
         ? {}
         : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+  }
+}
+
+export default defineConfig(() => {
+  // Files whose state the per-file reset can undo share one worker's module cache instead of
+  // re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
+  // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
+  // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
+  const runtimeProject = process.versions.bun ? bunProject : nodeProject
+  const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
+  const sharedWorkerFiles =
+    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
+      ? []
+      : filesSafeToShareWorker(
+          process.cwd(),
+          globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
+            .map((file) => file.replaceAll('\\', '/'))
+            .filter((file) => !nodeRuntimeFiles.has(file)),
+          [
+            { find: '@renderer', replacement: resolve('src/renderer/src') },
+            { find: '@', replacement: resolve('src/renderer/src') }
+          ]
+        )
+  const sharedProjects =
+    sharedWorkerFiles.length > 0
+      ? [
+          {
+            ...runtimeProject,
+            test: {
+              ...runtimeProject.test,
+              name: `${runtimeProject.test.name}-shared`,
+              include: sharedWorkerFiles,
+              isolate: false,
+              runner: resolve(
+                'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
+              ),
+              setupFiles: [
+                ...runtimeProject.test.setupFiles,
+                resolve(
+                  'config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs'
+                )
+              ]
+            }
+          }
+        ]
+      : []
+  runtimeProject.test.exclude = [
+    ...(runtimeProject.test.exclude ?? testOptions.exclude),
+    ...sharedWorkerFiles
+  ]
+  const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
+
+  return {
+    ...vitestBaseConfig,
+    test: {
+      ...vitestBaseConfig.test,
+      forceRerunTriggers: [
+        ...configDefaults.forceRerunTriggers,
+        '**/pnpm-lock.yaml',
+        '**/pnpm-workspace.yaml',
+        '**/config/**',
+        '**/patches/**',
+        '**/src/packages/**'
+      ],
+      sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
+      ...(balancedShards
+        ? {
+            reporters: [
+              'default',
+              resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')
+            ]
+          }
+        : {}),
+      projects
+    }
   }
 })

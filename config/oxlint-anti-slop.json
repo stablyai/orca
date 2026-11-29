@@ -20,9 +20,9 @@
     "**/node_modules",
     "**/dist",
     "**/out",
-    "cloud/**",
-    "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
-    "tests/e2e/.cross-version-checkouts"
+    "**/cloud/**",
+    "**/src/shared/rpc-contract/rpc-params-catalog.generated.ts",
+    "**/tests/e2e/.cross-version-checkouts"
   ],
   "rules": {
     "anti-slop/no-array-filter-map": "off",
@@ -55,7 +55,7 @@
         "**/*-test-fixture.{ts,tsx}",
         "**/*-test-fixtures.{ts,tsx}",
         "**/*.test-fixture.{ts,tsx}",
-        "tests/**/*.{ts,tsx}",
+        "**/tests/**/*.{ts,tsx}",
         "**/__mocks__/**"
       ],
       "rules": {
