@@ -88,6 +88,23 @@ it.each([
   expect(toast.error).not.toHaveBeenCalled()
 })
 
+// A local worker that finished and whose terminal Orca closed: says it finished, nothing to clear.
+it('a finished worker whose terminal was closed says it finished', async () => {
+  hosts(() => ({ location: null, lost: 'terminal' }))
+  openWorkerDockRow(
+    { ...failed, state: 'saving', reason: null, settlement: null },
+    { kind: 'local' },
+    vi.fn()
+  )
+  await vi.waitFor(() => expect(toast.custom).toHaveBeenCalled())
+  const render = vi.mocked(toast.custom).mock.calls[0]?.[0] as unknown as () => ReactElement
+  const card = render().props as { title?: string; detail?: string; action?: unknown }
+  expect(card.title).toBe('Design reviewer finished')
+  expect(card.detail).toBeUndefined()
+  expect(card.action).toBeUndefined()
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
 // A running worker its host can't place is a lookup miss and still says so.
 it("keeps the can't-find notice for a running worker", async () => {
   hosts(() => ({ location: null }))
