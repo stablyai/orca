@@ -44,6 +44,8 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  /** Paired Orca servers, for the read-only git methods; null where no relay runs (headless serve). */
+  gitHostRelay?: PluginGitHostRelay | null
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -66,14 +68,12 @@ export function bindPluginHostServices(input: {
   /** Ids of the calling plugin's `contributes.statusBarItems`, and its install's revision. */
   declaredStatusBarItemIds?: readonly string[]
   statusBarRevision?: string
-  /** Paired Orca servers, for the read-only git methods; absent where no relay runs. */
-  gitHostRelay?: PluginGitHostRelay | null
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
   const { delegate, pluginsDataDir } = input
   return {
     appearance: input.appearance ?? null,
-    gitHostRelay: input.gitHostRelay ?? null,
+    gitHostRelay: delegate.gitHostRelay ?? null,
     editorTypography: input.editorTypography ?? null,
     desktop: input.desktop ?? null,
     confirm: input.desktop?.confirm ?? null,
