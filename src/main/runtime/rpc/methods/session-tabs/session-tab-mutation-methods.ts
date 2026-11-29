@@ -4,7 +4,7 @@ import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-sessi
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { MovedPanePlacement } from '../../../session-tabs/layout/headless-pane-move-to-new-tab'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   assertProjectedSessionTabVisible,
   translateProjectedSessionTabMove
@@ -19,7 +19,7 @@ import {
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 
 export const SESSION_TAB_MUTATION_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.activate',
     permission: 'workspace',
     params: BotLinkActivateTab,
@@ -74,7 +74,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         : projected
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.move',
     permission: 'workspace',
     params: MoveTab,
@@ -109,7 +109,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       })
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.updatePaneLayout',
     permission: 'workspace',
     params: UpdatePaneLayout,
@@ -132,7 +132,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       })
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.movePaneToNewTab',
     permission: 'workspace',
     params: MovePaneToNewTab,
@@ -163,7 +163,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.setTabProps',
     permission: 'workspace',
     params: SetTabProps,

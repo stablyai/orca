@@ -1,7 +1,7 @@
 import { withSpan } from '../../../../observability/tracer'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CloseLifecycleTab,
   CloseTab
@@ -11,7 +11,7 @@ import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 
 export const SESSION_TAB_CLOSE_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.close',
     permission: 'workspace',
     params: CloseTab,
@@ -93,7 +93,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.closeLifecycle',
     permission: 'workspace',
     params: CloseLifecycleTab,

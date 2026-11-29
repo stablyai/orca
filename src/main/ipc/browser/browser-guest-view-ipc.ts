@@ -107,12 +107,32 @@ export function registerBrowserGuestViewHandlers(): void {
 
   ipcMain.handle(
     'browser:setPageAudioMuted',
-    (event, args: { browserPageId: string; muted: unknown }): boolean => {
-      const guest = pageGuest(event, args?.browserPageId)
-      if (!guest || typeof args.muted !== 'boolean') {
+    (
+      event,
+      args: { browserPageId: string; muted: unknown; browserTabId?: unknown; worktreeId?: unknown }
+    ): boolean => {
+      if (typeof args?.muted !== 'boolean') {
         return false
       }
-      guest.setAudioMuted(args.muted)
+      const guest = pageGuest(event, args.browserPageId)
+      guest?.setAudioMuted(args.muted)
+      // The tab's mute holds while its pages are freed; main-written rows read it from here.
+      if (!isTrustedBrowserRenderer(event.sender) || typeof args.browserPageId !== 'string') {
+        return false
+      }
+      // Older windows name only the page: its live registration names the tab and workspace.
+      const tabId =
+        typeof args.browserTabId === 'string'
+          ? args.browserTabId
+          : (browserManager.getWorkspaceIdForPage(args.browserPageId) ?? args.browserPageId)
+      const worktreeId =
+        typeof args.worktreeId === 'string'
+          ? args.worktreeId
+          : (browserManager.getWorktreeIdForTab(args.browserPageId) ?? null)
+      if (typeof args.browserTabId !== 'string' && !guest) {
+        return false
+      }
+      browserManager.windowPageRows.setTabMuted(tabId, args.muted, worktreeId)
       return true
     }
   )
