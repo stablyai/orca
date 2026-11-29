@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import {
   registerPtySerializer,
   registerPtyTitleSource
@@ -173,7 +175,7 @@ describe('Ctrl+Backspace bytes', () => {
     try {
       useAppStore.setState({
         runtimePaneTitlesByTabId: { 'cmd-tab': { 2: CMD_IDLE_TITLE, 3: CMD_IDLE_TITLE } },
-        agentStatusByPaneKey: {},
+        agentStatusByPaneKey: acceptedAgentStatuses(),
         paneForegroundAgentByPaneKey: {},
         agentLaunchConfigByPaneKey: {}
       })
@@ -237,13 +239,13 @@ describe('Ctrl+Backspace bytes', () => {
     const setShellSetting = (terminalWindowsShell: string) =>
       useAppStore.setState({
         settings: {
-          ...previousState.settings,
+          ...(previousState.settings ?? getDefaultSettings('/fixture-home')),
           terminalWindowsShell
-        } as typeof previousState.settings
+        }
       })
     try {
       useAppStore.setState({
-        agentStatusByPaneKey: {},
+        agentStatusByPaneKey: acceptedAgentStatuses(),
         paneForegroundAgentByPaneKey: {},
         agentLaunchConfigByPaneKey: {}
       })

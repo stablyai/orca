@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import {
   registerPtySerializer,
@@ -42,7 +43,7 @@ function holdCmdBackspace() {
   })
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows')
   useAppStore.setState({
-    agentStatusByPaneKey: {},
+    agentStatusByPaneKey: acceptedAgentStatuses(),
     paneForegroundAgentByPaneKey: {},
     agentLaunchConfigByPaneKey: {}
   })
