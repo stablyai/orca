@@ -6,6 +6,7 @@ import { activateAiVaultResumeWorkspace } from '@/components/right-sidebar/ai-va
 import { notifyAiVaultSessionQueued } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
 import '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { closeWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import {
   waitForTerminalTabStartup,
   type TerminalTabStartupState
@@ -13,7 +14,13 @@ import {
 
 export type AiVaultSessionLaunchOutcome =
   | { kind: 'local'; tabId: string }
-  | { kind: 'remote'; tabId: string | null }
+  | {
+      kind: 'remote'
+      tabId: string | null
+      /** Present before the mirror reaches this client, so an abandoned handoff can close it. */
+      hostTabId?: string
+      environmentId?: string
+    }
   | { kind: 'failed' }
 
 /** Tells a local tab, a confirmed remote creation and a failure apart; both non-local cases used to be `null`. */
@@ -24,6 +31,8 @@ export async function launchAiVaultSessionAndReveal(
   const launch = launchAiVaultSessionInNewTab(args)
   const tabId = launch.tabId
   let remoteTabId: string | null = null
+  let remoteHostTabId: string | undefined
+  let remoteEnvironmentId: string | undefined
   if (tabId === null) {
     const outcome = await launch.runtimeLaunch
     if (outcome.status === 'failed') {
@@ -38,12 +47,47 @@ export async function launchAiVaultSessionAndReveal(
       return { kind: 'failed' }
     }
     remoteTabId = outcome.mirroredTabId ?? null
+    remoteHostTabId = outcome.hostTabId
+    remoteEnvironmentId = outcome.environmentId
   }
   if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
     activateAiVaultResumeWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)
-  return tabId === null ? { kind: 'remote', tabId: remoteTabId } : { kind: 'local', tabId }
+  return tabId === null
+    ? {
+        kind: 'remote',
+        tabId: remoteTabId,
+        ...(remoteHostTabId ? { hostTabId: remoteHostTabId } : {}),
+        ...(remoteEnvironmentId ? { environmentId: remoteEnvironmentId } : {})
+      }
+    : { kind: 'local', tabId }
+}
+
+/** Retire a destination the handoff abandoned; a remote tab may predate its mirror. */
+export async function retireAiVaultSessionLaunch(
+  launched: AiVaultSessionLaunchOutcome,
+  worktreeId: string
+): Promise<void> {
+  if (launched.kind === 'failed') {
+    return
+  }
+  if (launched.tabId) {
+    useAppStore.getState().closeUnifiedTab(launched.tabId, {
+      recordInteraction: false,
+      preserveWorktreeSelection: true
+    })
+    return
+  }
+  if (launched.kind === 'remote' && launched.hostTabId) {
+    await closeWebRuntimeSessionTab({
+      worktreeId,
+      tabId: launched.hostTabId,
+      ...(launched.environmentId ? { environmentId: launched.environmentId } : {}),
+      reason: 'user',
+      force: true
+    }).catch(() => undefined)
+  }
 }
 
 /** A local tab exists before its pane owns a PTY; closing the source chat before that would lose it on a failed start. */

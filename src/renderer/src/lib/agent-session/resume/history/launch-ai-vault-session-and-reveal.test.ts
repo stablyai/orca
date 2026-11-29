@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { launchAiVaultSessionAndReveal } from './launch-ai-vault-session-and-reveal'
+import {
+  launchAiVaultSessionAndReveal,
+  retireAiVaultSessionLaunch
+} from './launch-ai-vault-session-and-reveal'
 
 const launchMock = vi.fn()
 const toastError = vi.fn()
+const closeRemoteTab = vi.fn()
+const closeUnifiedTab = vi.fn()
 
 vi.mock('./launch-ai-vault-session', () => ({
   launchAiVaultSessionInNewTab: (...args: unknown[]) => launchMock(...args)
@@ -10,9 +15,12 @@ vi.mock('./launch-ai-vault-session', () => ({
 vi.mock('sonner', () => ({ toast: { error: (...args: unknown[]) => toastError(...args) } }))
 vi.mock('@/store/index', () => ({
   useAppStore: {
-    getState: () => ({ activeWorktreeId: 'worktree' }),
+    getState: () => ({ activeWorktreeId: 'worktree', closeUnifiedTab }),
     subscribe: () => () => {}
   }
+}))
+vi.mock('@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle', () => ({
+  closeWebRuntimeSessionTab: (...args: unknown[]) => closeRemoteTab(...args)
 }))
 vi.mock(
   '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch',
@@ -33,6 +41,9 @@ const args = { agent: 'jcode' as const, worktreeId: 'worktree', command: 'jcode 
 beforeEach(() => {
   launchMock.mockReset()
   toastError.mockReset()
+  closeRemoteTab.mockReset()
+  closeRemoteTab.mockResolvedValue('applied')
+  closeUnifiedTab.mockReset()
 })
 
 describe('launchAiVaultSessionAndReveal', () => {
@@ -69,6 +80,24 @@ describe('launchAiVaultSessionAndReveal', () => {
     })
   })
 
+  it('keeps the host tab identity when the mirror has not arrived', async () => {
+    launchMock.mockReturnValue({
+      tabId: null,
+      runtimeLaunch: Promise.resolve({
+        status: 'created',
+        hostTabId: 'host-tab',
+        environmentId: 'environment'
+      })
+    })
+
+    await expect(launchAiVaultSessionAndReveal(args)).resolves.toEqual({
+      kind: 'remote',
+      tabId: null,
+      hostTabId: 'host-tab',
+      environmentId: 'environment'
+    })
+  })
+
   it('does not report a failed remote launch as a successful handoff', async () => {
     launchMock.mockReturnValue({
       tabId: null,
@@ -77,5 +106,38 @@ describe('launchAiVaultSessionAndReveal', () => {
 
     await expect(launchAiVaultSessionAndReveal(args)).resolves.toEqual({ kind: 'failed' })
     expect(toastError).toHaveBeenCalled()
+  })
+})
+
+describe('retireAiVaultSessionLaunch', () => {
+  it('retires a remote destination by host id before its mirror arrives', async () => {
+    await retireAiVaultSessionLaunch(
+      {
+        kind: 'remote',
+        tabId: null,
+        hostTabId: 'host-tab',
+        environmentId: 'environment'
+      },
+      'worktree'
+    )
+    expect(closeRemoteTab).toHaveBeenCalledWith({
+      worktreeId: 'worktree',
+      tabId: 'host-tab',
+      environmentId: 'environment',
+      reason: 'user',
+      force: true
+    })
+  })
+
+  it('retires a mirrored destination through its local tab', async () => {
+    await retireAiVaultSessionLaunch(
+      { kind: 'remote', tabId: 'remote-tab', hostTabId: 'host-tab' },
+      'worktree'
+    )
+    expect(closeUnifiedTab).toHaveBeenCalledWith('remote-tab', {
+      recordInteraction: false,
+      preserveWorktreeSelection: true
+    })
+    expect(closeRemoteTab).not.toHaveBeenCalled()
   })
 })
