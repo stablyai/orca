@@ -132,16 +132,12 @@ export async function resolveWorktreeIncludePaths(
 
     const { literals, rules, hasPattern, hasPositivePattern } = parseWorktreeIncludeFile(content)
     const existing = hasPattern
-      ? capEntries(
-          (
-            await resolvePatternIncludeCandidates(
-              repoPath,
-              rules,
-              literals,
-              hasPositivePattern,
-              options
-            )
-          ).sort()
+      ? await resolvePatternIncludeCandidates(
+          repoPath,
+          rules,
+          literals,
+          hasPositivePattern,
+          options
         )
       : await existingLiteralPaths(repoPath, literals)
     if (existing.length === 0) {
@@ -152,7 +148,10 @@ export async function resolveWorktreeIncludePaths(
     const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
     const copyable = existing.filter((relativePath) => ignored.has(relativePath))
     // Only a parent that survives the ignore filter may stand in for its children.
-    return (hasPattern ? dropPathsUnderReturnedDirectories(new Set(copyable)) : copyable).sort()
+    // Cap last so redundant children cannot crowd out other requested paths.
+    return hasPattern
+      ? capEntries(dropPathsUnderReturnedDirectories(new Set(copyable)).sort())
+      : copyable.sort()
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []
