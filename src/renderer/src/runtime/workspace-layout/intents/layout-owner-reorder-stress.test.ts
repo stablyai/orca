@@ -13,7 +13,6 @@ import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-
 import { _resetLayoutFramePositionForTests } from '../frames/layout-frame-position'
 import type { RuntimeLayoutStreamStatus } from '../frames/runtime-layout-client'
 import { isDrawnTabHeld } from './layout-owner-drawn-tab-holds'
-import { isTabPaneTreeHeld } from './layout-owner-pane-tree-holds'
 
 const WT = 'repo-1::/work/feature'
 const GROUP = 'group-1'
@@ -157,21 +156,6 @@ function publishedWorkspace(
   }
 }
 
-function splitLeafInTree(
-  node: TerminalPaneLayoutNode,
-  sourceLeafId: string,
-  newLeafId: string
-): TerminalPaneLayoutNode {
-  if (node.type === 'leaf') {
-    return node.leafId === sourceLeafId ? splitNode(node, leafNode(newLeafId)) : node
-  }
-  return {
-    ...node,
-    first: splitLeafInTree(node.first, sourceLeafId, newLeafId),
-    second: splitLeafInTree(node.second, sourceLeafId, newLeafId)
-  }
-}
-
 function sendFrame(frame: WorkspaceLayoutChangeFrame): void {
   if (!mocks.stream) {
     throw new Error('no stream')
@@ -182,36 +166,11 @@ function sendFrame(frame: WorkspaceLayoutChangeFrame): void {
   }
 }
 
+/** The window asks main to split; main's frame draws the pane. Returns the pane id the window named. */
 function triggerSplit(sourceLeafId: string): string {
-  let minted = ''
-  splitPaneInMain(
-    {
-      worktreeId: WT,
-      tabId: TAB_1,
-      sourceLeafId,
-      direction: 'vertical',
-      drawAhead: (leafId) => {
-        minted = leafId
-        const current = store.getState().terminalLayoutsByTabId[TAB_1]
-        if (!current?.root || !collectLeafIds(current.root).includes(sourceLeafId)) {
-          return false
-        }
-        store.setState({
-          terminalLayoutsByTabId: {
-            ...store.getState().terminalLayoutsByTabId,
-            [TAB_1]: {
-              ...current,
-              root: splitLeafInTree(current.root, sourceLeafId, leafId),
-              activeLeafId: leafId
-            }
-          }
-        })
-        return true
-      }
-    },
-    () => {}
-  )
-  return minted
+  splitPaneInMain({ worktreeId: WT, tabId: TAB_1, sourceLeafId, direction: 'vertical' }, () => {})
+  const rpc = mocks.rpcs.findLast((r) => r.method === 'terminal.split')
+  return String(rpc?.params.newLeafId ?? '')
 }
 
 describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () => {
@@ -257,7 +216,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () =>
     store.getState().reorderUnifiedTabs(GROUP, [TAB_2, TAB_1])
     await flush()
 
-    expect(isTabPaneTreeHeld(TAB_1)).toBe(true)
     expect(isDrawnTabHeld(WT, TAB_1)).toBe(false)
     expect(isDrawnTabHeld(WT, TAB_2)).toBe(false)
     const splitRpc = mocks.rpcs.find((r) => r.method === 'terminal.split')!
@@ -284,7 +242,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () =>
     moveRpc.reply.resolve({ ok: true, result: {}, frameSeq: 3 })
     await flush()
 
-    expect(isTabPaneTreeHeld(TAB_1)).toBe(false)
     expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([TAB_2, TAB_1])
     expect(store.getState().terminalLayoutsByTabId[TAB_1]?.ptyIdsByLeafId).toEqual({
       [LEAF_1]: 'pty-1',
@@ -312,11 +269,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () =>
     await flush()
 
     expect(isDrawnTabHeld(WT, TAB_1)).toBe(false)
-    expect(isTabPaneTreeHeld(TAB_1)).toBe(true)
-    expect(collectLeafIds(store.getState().terminalLayoutsByTabId[TAB_1]?.root)).toEqual([
-      LEAF_1,
-      leafB
-    ])
+    // Not drawn until main's frame shows it.
+    expect(collectLeafIds(store.getState().terminalLayoutsByTabId[TAB_1]?.root)).toEqual([LEAF_1])
 
     const rootAB = splitNode(leafNode(LEAF_1), leafNode(leafB))
     const t1Split = publishedTerminalTab(TAB_1, rootAB, { [LEAF_1]: 'pty-1', [leafB]: 'pty-b' })
@@ -329,7 +283,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () =>
     splitRpc.reply.resolve({ split: { leafId: leafB }, frameSeq: 3 })
     await flush()
 
-    expect(isTabPaneTreeHeld(TAB_1)).toBe(false)
     expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([TAB_2, TAB_1])
     expect(store.getState().terminalLayoutsByTabId[TAB_1]?.ptyIdsByLeafId).toEqual({
       [LEAF_1]: 'pty-1',
@@ -359,7 +312,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () =>
     moveRpc.reply.resolve({ ok: true, result: {}, frameSeq: 2 })
     await flush()
 
-    expect(isTabPaneTreeHeld(TAB_1)).toBe(false)
     expect(isDrawnTabHeld(WT, TAB_1)).toBe(false)
     expect(collectLeafIds(store.getState().terminalLayoutsByTabId[TAB_1]?.root)).toEqual([LEAF_1])
     expect(store.getState().terminalPaneStartsByPaneKey[makePaneKey(TAB_1, leafB)]).toBeUndefined()
