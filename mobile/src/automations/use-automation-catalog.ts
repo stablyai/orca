@@ -1,4 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError } from '../platform/haptics/haptics'
 import {
   useCallback,
   useEffect,
@@ -193,6 +194,7 @@ export function useAutomationCatalog(
       }
     } catch (failure) {
       if (mounted.current) {
+        triggerError()
         setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
       }
     } finally {

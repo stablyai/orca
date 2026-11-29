@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from 'react'
@@ -157,6 +158,7 @@ export function useMobileTasksGithubReplyMergeActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to reply')
       } finally {
         finish()
@@ -234,6 +236,7 @@ export function useMobileTasksGithubReplyMergeActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to merge')
       } finally {
         finish()
@@ -290,6 +293,7 @@ export function useMobileTasksGithubReplyMergeActions<
         })
         refreshList()
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update Linear issue')
       } finally {
         finish()

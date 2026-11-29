@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { KeyboardOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -72,6 +73,7 @@ export function MobileBrowserPageKeys({
   // The finger that long-pressed is still down; its release must not press the key now under it.
   const pressedSinceHoldRef = useRef(false)
   const hold = (pageKey: PageKey) => {
+    triggerMediumImpact()
     pressedSinceHoldRef.current = false
     setHeld(pageKey)
   }
