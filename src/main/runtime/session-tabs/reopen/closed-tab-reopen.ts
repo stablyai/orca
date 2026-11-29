@@ -38,6 +38,8 @@ export type ClosedTabReopenHost = {
     page: { url: string; profileId?: string; groupId?: string }
   ) => Promise<string | null>
   publishRows: (worktreeId: string) => void
+  /** Moves the asking client's own selection to a reopened tab (creates of terminals and pages do it themselves). */
+  showToCaller: (worktreeId: string, tabId: string) => Promise<void>
 }
 
 function closingRecord(
@@ -78,11 +80,11 @@ export async function recordingLayoutClose(
   const reply = await apply()
   if (reply.ok && !reply.result.alreadyClosed) {
     for (const record of records) {
-      // Overlapping closes of one tab both read it before either ran; keep one record.
+      // Overlapping closes of one tab both read it before either ran: keep one record.
       if (
         record &&
         reply.result.closed?.includes(record.closedTabId) &&
-        !host.stack.newestIs(command.workspace, record.closedTabId)
+        !host.stack.holds(command.workspace, record.closedTabId)
       ) {
         host.stack.push(command.workspace, record)
       }
@@ -113,7 +115,7 @@ export async function recordingUserClose<T extends RuntimeMobileSessionTabCloseR
     record &&
     outcome.retirementConfirmed &&
     !outcome.refused &&
-    !host.stack.newestIs(worktreeId, record.closedTabId)
+    !host.stack.holds(worktreeId, record.closedTabId)
   ) {
     host.stack.push(worktreeId, record)
   }
@@ -163,6 +165,9 @@ export async function reopenClosedTab(
   }
   await restoreTabFields(host, worktreeId, tabId, record, place)
   host.publishRows(worktreeId)
+  if (record.kind === 'editor') {
+    await host.showToCaller(worktreeId, tabId)
+  }
   return { reopened: true, tabId }
 }
 

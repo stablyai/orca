@@ -249,6 +249,23 @@ test.describe('closed-tab reopen on a server workspace', () => {
           shownBeforeClose[2 - index]!,
           `The reopened ${kind} tab is not where it was, or lost its name or color`
         )
+        // The phone that asked shows the reopened tab.
+        await expect
+          .poll(
+            async () => {
+              const listed = await phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+                worktree
+              })
+              const active = listed.tabs.find((tab) => tab.id === listed.activeTabId)
+              return active?.type === 'terminal'
+                ? active.parentTabId
+                : active?.type === 'browser'
+                  ? active.browserWorkspaceId
+                  : active?.id
+            },
+            { timeout: 15_000, message: `The phone did not show the reopened ${kind} tab` }
+          )
+          .toBe(reopened.tabId)
       }
       await expect(
         phone.call<{ reopened: boolean }>('session.tabs.reopenClosed', { worktree })
@@ -260,7 +277,7 @@ test.describe('closed-tab reopen on a server workspace', () => {
     }
   })
 
-  test('a paired desktop’s Cmd/Ctrl+Shift+T reopens, newest first, a server terminal and its own browser tab; no other client takes the tab', async ({
+  test('a paired desktop’s Cmd/Ctrl+Shift+T reopens, newest first, a server terminal, a server editor and its own browser tab; no other client takes the tab', async ({
     testRepoPath
   }, testInfo) => {
     test.setTimeout(300_000)
@@ -340,6 +357,41 @@ test.describe('closed-tab reopen on a server workspace', () => {
       })
       expect(cliReopen.result.reopened).toBe(false)
 
+      // A server editor tab the desktop closes, as its tab's close button does.
+      writeFileSync(path.join(testRepoPath, 'desktop-reopen.txt'), 'desktop\n')
+      await host.client.call('files.open', { worktree, relativePath: 'desktop-reopen.txt' })
+      const withEditor = [...before, 'editor:desktop-reopen.txt']
+      await waitForTabs(host, worktreeId, withEditor, 'The server never opened the editor')
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              (id) =>
+                (window.__store!.getState().unifiedTabsByWorktree[id] ?? []).some(
+                  (tab) => tab.contentType === 'editor'
+                ),
+              worktreeId
+            ),
+          { timeout: 30_000, message: 'The desktop never drew the server editor' }
+        )
+        .toBe(true)
+      await page.evaluate((id) => {
+        const state = window.__store!.getState()
+        const tab = (state.unifiedTabsByWorktree[id] ?? []).find(
+          (entry) => entry.contentType === 'editor'
+        )
+        if (!tab) {
+          throw new Error('the desktop does not show the editor')
+        }
+        state.closeUnifiedTab(tab.id)
+      }, worktreeId)
+      await waitForTabs(
+        host,
+        worktreeId,
+        before,
+        'The desktop editor close never reached the server'
+      )
+
       // Then the desktop closes the named terminal, as its tab's close button does.
       await page.evaluate(
         ({ worktreeId }) => {
@@ -391,6 +443,15 @@ test.describe('closed-tab reopen on a server workspace', () => {
         )
         .toBe(true)
 
+      // The next press reopens the editor the desktop closed, where it was.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
+      await waitForTabs(
+        host,
+        worktreeId,
+        withEditor,
+        'Cmd/Ctrl+Shift+T did not reopen the server editor'
+      )
+
       // The next press reopens the desktop's own tab, here, with its page.
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T')
       await expect
@@ -403,7 +464,7 @@ test.describe('closed-tab reopen on a server workspace', () => {
       await waitForTabs(
         host,
         worktreeId,
-        [...before, 'browser:|'],
+        [...before, 'browser:|', 'editor:desktop-reopen.txt'],
         'The server never recorded the reopened desktop tab where it was'
       )
       // Nothing is left: another press reopens nothing twice.

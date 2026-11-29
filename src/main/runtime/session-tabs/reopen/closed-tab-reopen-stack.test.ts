@@ -33,6 +33,59 @@ describe('ClosedTabReopenStack', () => {
     expect(stack.popFor('wt-b', undefined)?.record).toEqual(terminal('t3', '/elsewhere'))
     expect(stack.popFor('wt-b', undefined)?.record).toEqual(terminal('t2', '/repo/b/src'))
 
+    // An editor's file and view follow the folder; a view-only tab whose id named the old folder goes.
+    const editor: ClosedTabRecord = {
+      closedTabId: 'e1',
+      kind: 'editor',
+      contentType: 'editor',
+      fileId: 'editor:wt-b:local:%2Frepo%2Fb%2Fx.ts',
+      file: { filePath: '/repo/b/x.ts', relativePath: 'x.ts', language: 'typescript' },
+      view: {
+        view: { mode: 'edit' },
+        file: {
+          worktreeId: 'wt-b',
+          filePath: '/repo/b/x.ts',
+          relativePath: 'x.ts',
+          language: 'typescript'
+        }
+      }
+    }
+    const diffOnly: ClosedTabRecord = {
+      closedTabId: 'd1',
+      kind: 'editor',
+      contentType: 'diff',
+      fileId: 'diff:wt-b:/repo/b/y.ts',
+      view: {
+        view: { mode: 'diff' },
+        file: {
+          worktreeId: 'wt-b',
+          filePath: '/repo/b/y.ts',
+          relativePath: 'y.ts',
+          language: 'typescript'
+        }
+      }
+    }
+    stack.push('wt-b', diffOnly)
+    stack.push('wt-b', editor)
+    expect(stack.holds('wt-b', 'd1')).toBe(true)
+    stack.rename('wt-b', 'wt-c', (path) => path.replace(/^\/repo\/b(?=\/|$)/, '/repo/c'))
+    expect(stack.popFor('wt-c', undefined)?.record).toEqual({
+      closedTabId: 'e1',
+      kind: 'editor',
+      contentType: 'editor',
+      file: { filePath: '/repo/c/x.ts', relativePath: 'x.ts', language: 'typescript' },
+      view: {
+        view: { mode: 'edit' },
+        file: {
+          worktreeId: 'wt-c',
+          filePath: '/repo/c/x.ts',
+          relativePath: 'x.ts',
+          language: 'typescript'
+        }
+      }
+    })
+    expect(stack.popFor('wt-c', undefined)).toBeUndefined()
+
     stack.push('wt-b', terminal('t4', '/repo/b'))
     stack.drop('wt-b')
     expect(stack.popFor('wt-b', undefined)).toBeUndefined()

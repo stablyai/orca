@@ -157,9 +157,11 @@ export class ClosedTabReopenStack {
     this.byWorkspace.set(workspaceId, stack)
   }
 
-  /** Whether the newest record is of this tab. */
-  newestIs(workspaceId: string, tabId: string): boolean {
-    return this.byWorkspace.get(workspaceId)?.[0]?.closedTabId === tabId
+  /** Whether a record of this tab is kept already (overlapping closes of one tab record once). */
+  holds(workspaceId: string, tabId: string): boolean {
+    return (
+      this.byWorkspace.get(workspaceId)?.some((record) => record.closedTabId === tabId) ?? false
+    )
   }
 
   /** The newest record `viewer` may reopen: another desktop's own tab stays for that desktop. */
@@ -190,7 +192,7 @@ export class ClosedTabReopenStack {
     this.byWorkspace.delete(oldWorkspaceId)
     this.byWorkspace.set(
       newWorkspaceId,
-      stack.map((record) => rebased(record, rebase))
+      stack.flatMap((record) => rebased(record, rebase, oldWorkspaceId, newWorkspaceId) ?? [])
     )
   }
 
@@ -199,17 +201,36 @@ export class ClosedTabReopenStack {
   }
 }
 
-function rebased(record: ClosedTabRecord, rebase: (path: string) => string): ClosedTabRecord {
+function rebased(
+  record: ClosedTabRecord,
+  rebase: (path: string) => string,
+  oldWorkspaceId: string,
+  newWorkspaceId: string
+): ClosedTabRecord | null {
   if (record.kind === 'terminal') {
     return record.startupCwd ? { ...record, startupCwd: rebase(record.startupCwd) } : record
   }
-  if (record.kind !== 'editor' || !record.file) {
+  if (record.kind !== 'editor') {
     return record
   }
-  const filePath = rebase(record.file.filePath)
-  // The old file id names the old path; main derives the new one from the record.
-  const { fileId: _oldFileId, ...rest } = record
-  return filePath === record.file.filePath
-    ? record
-    : { ...rest, file: { ...record.file, filePath } }
+  const file = record.file && { ...record.file, filePath: rebase(record.file.filePath) }
+  const view = record.view && {
+    ...record.view,
+    file: {
+      ...record.view.file,
+      filePath: rebase(record.view.file.filePath),
+      ...(record.view.file.worktreeId === oldWorkspaceId ? { worktreeId: newWorkspaceId } : {})
+    }
+  }
+  // The old file id may name the old folder or workspace: main derives a new one from the file
+  // record. A tab with only its view (a diff) has no record to derive from, so a stale one goes.
+  if (file) {
+    const { fileId: _oldFileId, ...rest } = record
+    return { ...rest, file, ...(view ? { view } : {}) }
+  }
+  const stale =
+    view?.file.filePath !== record.view?.file.filePath ||
+    view?.file.worktreeId !== record.view?.file.worktreeId ||
+    (record.fileId?.includes(encodeURIComponent(oldWorkspaceId)) ?? false)
+  return stale ? null : record
 }

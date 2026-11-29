@@ -221,7 +221,8 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
         tabId: row.parentTabId,
         leafId: row.leafId,
         wholeTab: row.id !== tabId,
-        stopEnded: false
+        stopEnded: false,
+        recordClose: 'user'
       }
     )
     return { closesTab: result?.closesTab, model: next }

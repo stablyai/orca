@@ -115,6 +115,8 @@ export type TabsSlice = {
       preserveAgentSession?: boolean
       /** closeFile/close-all already own content cleanup and reopen capture. */
       editorRetirementHandled?: boolean
+      /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
+      recordClose?: 'user' | 'cleanup'
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

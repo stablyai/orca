@@ -8,7 +8,7 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import {
   recordingLayoutClose,
@@ -44,8 +44,8 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     newWorktreeId: string
   ): void {
     super.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
-    const oldRoot = splitWorktreeId(oldWorktreeId)?.worktreePath
-    const newRoot = splitWorktreeId(newWorktreeId)?.worktreePath
+    const oldRoot = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
+    const newRoot = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
     this.closedTabs.rename(oldWorktreeId, newWorktreeId, (path) =>
       oldRoot && newRoot ? (rebasePathInsideRoot(path, oldRoot, newRoot) ?? path) : path
     )
@@ -134,6 +134,17 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           (session && findSavedBrowserPage(session, worktreeId, browserPageId)?.tabId) ??
           browserPageId
         )
+      },
+      showToCaller: async (worktreeId, tabId) => {
+        if (!caller.pairedDeviceId) {
+          return
+        }
+        const snapshot = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        })
+        if (snapshot.tabs.some((tab) => tab.id === tabId)) {
+          this.applyMobileSessionTabNavigation(snapshot, tabId, 'caller', caller.pairedDeviceId)
+        }
       },
       publishRows: (worktreeId) => {
         if (!this.hasAuthoritativeWindow()) {
