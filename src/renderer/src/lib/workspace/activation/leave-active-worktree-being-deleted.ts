@@ -31,7 +31,12 @@ export function leaveActiveWorktreeBeingDeleted(
     })
   }
   const after = store.getState()
-  if (after.activeWorktreeId === active.id && after.activePendingCreationId === null) {
+  // Why: a successor with the same id on another host changes only the execution host.
+  if (
+    after.activeWorktreeId === active.id &&
+    after.activeWorkspaceExecutionHostId === state.activeWorkspaceExecutionHostId &&
+    after.activePendingCreationId === null
+  ) {
     after.setActiveWorktree(null)
   }
 }
