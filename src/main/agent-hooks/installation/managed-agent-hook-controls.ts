@@ -77,6 +77,8 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
   }
 }
 
+const NOT_APPROVED_DETAIL = 'Not approved yet. Install it from Settings › Agents in the app.'
+
 function skippedStatus(
   agent: AgentHookTarget,
   skipReason: NonNullable<AgentHookInstallStatus['skipReason']>,
@@ -177,7 +179,7 @@ export async function installManagedAgentHooks(
       continue
     }
     if (!isAgentHookConsentGranted(settings, agent)) {
-      results.push(skippedStatus(agent, 'not_consented', 'Hooks for this agent were not approved.'))
+      results.push(skippedStatus(agent, 'not_consented', NOT_APPROVED_DETAIL))
       continue
     }
     if (options.shouldContinue && !options.shouldContinue(agent)) {
@@ -207,7 +209,7 @@ export async function installManagedAgentHooks(
         : null
     // Why re-check: a decline can land while the probe runs.
     if (options.shouldContinue && !options.shouldContinue(agent)) {
-      results.push(skippedStatus(agent, 'not_consented', 'Hooks for this agent were not approved.'))
+      results.push(skippedStatus(agent, 'not_consented', NOT_APPROVED_DETAIL))
       continue
     }
     results.push(

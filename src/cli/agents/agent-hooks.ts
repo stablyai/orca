@@ -158,7 +158,8 @@ function formatAgentHookCommandResult(result: AgentHookCommandResult): string {
   // The CLI and app panes may use different homes; identify the one this status describes.
   const statusSummary = result.statuses
     .map((status) => {
-      const showDetail = status.detail && (status.state === 'partial' || status.state === 'error')
+      const showDetail =
+        status.detail && status.state !== 'installed' && status.state !== 'not_installed'
       const paths = getAgentHookConfigPaths(status)
       const path = paths.length > 0 ? ` (${paths.join(', ')})` : ''
       return `${status.agent}: ${status.state}${path}${showDetail ? ` - ${status.detail}` : ''}`

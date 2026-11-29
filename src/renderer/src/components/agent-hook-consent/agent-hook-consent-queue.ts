@@ -62,7 +62,8 @@ async function showNext(): Promise<void> {
               other === agent ||
               (detected.has(other) && !laterThisRun.has(other) && isUndecided(other))
           ),
-          configPath: offer.configPath
+          // That path is this computer's file; an agent only inside WSL keeps its hooks elsewhere.
+          configPath: detected.has(agent) ? offer.configPath : ''
         })
       }
     }

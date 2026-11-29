@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { isCompleteAgentInventoryKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 /**
@@ -16,9 +17,18 @@ export function readThisComputerDetectedAgents(
     return cachedAgents
   }
   cachedSource = state.localDetectedAgentIdsByContext
-  const lists = Object.values(state.localDetectedAgentIdsByContext ?? {}).filter(
-    (list): list is TuiAgent[] => list !== null
-  )
+  // The complete lists ignore the disabled-agents setting; a disabled agent is never asked about.
+  const lists = Object.entries(state.localDetectedAgentIdsByContext ?? {})
+    .filter(([key]) => !isCompleteAgentInventoryKey(key))
+    .map(([, list]) => list)
+    .filter((list): list is TuiAgent[] => list !== null)
   cachedAgents = lists.length === 0 ? null : [...new Set(lists.flat())]
   return cachedAgents
+}
+
+/** Agents found on the computer itself, not inside WSL; null until that list loads. */
+export function readHostDetectedAgents(
+  state: Pick<AppState, 'localDetectedAgentIdsByContext'>
+): readonly TuiAgent[] | null {
+  return state.localDetectedAgentIdsByContext?.host ?? null
 }

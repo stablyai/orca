@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { readThisComputerDetectedAgents } from '@/components/agent-hook-consent/agent-hook-consent-inventory'
+import {
+  readHostDetectedAgents,
+  readThisComputerDetectedAgents
+} from '@/components/agent-hook-consent/agent-hook-consent-inventory'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,6 +29,7 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   const detected = readThisComputerDetectedAgents({
     localDetectedAgentIdsByContext: detectedByContext
   })
+  const onHost = readHostDetectedAgents({ localDetectedAgentIdsByContext: detectedByContext })
   const settings = useAppStore((state) => state.settings)
   const ensureNativeDetectedAgents = useAppStore((state) => state.ensureNativeDetectedAgents)
   // null until the first read lands; an unknown status never offers an action.
@@ -78,8 +82,9 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
         // Disk is the truth: a failed removal still shows Installed with Remove.
         const present = status?.managedHooksPresent === true
         const approved = !present && readAgentHookConsent(settings, agent) === 'granted'
-        // Only Codex writes its hooks on its own next start rather than at Install.
-        const pending = approved && agent === 'codex'
+        // Codex, and an agent only inside WSL (disk here can't see those hooks), get them on next start.
+        const pending =
+          approved && (agent === 'codex' || (onHost !== null && !onHost.includes(agent)))
         // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
