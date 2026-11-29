@@ -22,4 +22,30 @@ describe('estimateStateCollectionKB root back-reference contract', () => {
     expect(report.heavySlice).toBeGreaterThanOrEqual(350)
     expect(report.projectedSlice ?? 0).toBeLessThan(10)
   })
+
+  it('does not double-count sibling top-level slices referenced from another slice while keeping shared roots counted', () => {
+    const heavyPayload = 'x'.repeat(20_000)
+    const heavySlice = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`k${i}`, heavyPayload])
+    )
+    const sharedSlice = Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => [`s${i}`, heavyPayload])
+    )
+    const state: Record<string, unknown> = {
+      heavySlice,
+      projectedSlice: {
+        rows: new Map([['pane-1', { state: 'working' }]]),
+        cachedInputs: { heavySlice }
+      },
+      sharedA: sharedSlice,
+      sharedB: sharedSlice
+    }
+
+    const report = estimateStateCollectionKB(state, 10)
+
+    expect(report.heavySlice).toBeGreaterThanOrEqual(350)
+    expect(report.projectedSlice ?? 0).toBeLessThan(10)
+    expect(report.sharedA).toBeGreaterThanOrEqual(175)
+    expect(report.sharedB).toBeGreaterThanOrEqual(175)
+  })
 })
