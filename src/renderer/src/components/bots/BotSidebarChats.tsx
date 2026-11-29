@@ -26,7 +26,7 @@ import type { BotChatTree } from './use-bot-chat-tree'
 import { openBotSession } from './bot-session-open'
 import { reopenBotChat } from './bot-chat-reopen'
 import { botChatCloseRowText } from './bot-chat-auto-close-copy'
-import { BotChatReopenMenu } from './BotChatReopenMenu'
+import { BotChatReopenButton, BotChatReopenMenu } from './BotChatReopenMenu'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
@@ -234,6 +234,7 @@ function BotSidebarChat({
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             className="max-w-[60%]"
           />
+          <BotChatReopenButton bot={bot} chat={chat} />
         </div>
       </BotChatReopenMenu>
       {open ? (

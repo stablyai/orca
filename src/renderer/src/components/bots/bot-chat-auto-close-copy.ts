@@ -52,7 +52,7 @@ export function botChatCloseRowText(
   now: number
 ): string | null {
   if (chat.closed && chat.autoClosedAt) {
-    return t('bots.chats.autoClose.closedByOrca', 'Closed by Orca · {{time}} · Reopen', {
+    return t('bots.chats.autoClose.closedByOrca', 'Closed by Orca · {{time}}', {
       time: botChatCloseMoment(chat.autoClosedAt, now)
     })
   }

@@ -29159,7 +29159,7 @@
         "closeNow": "Close now",
         "soon": "Closing soon",
         "paused": "Closing paused",
-        "closedByOrca": "Closed by Orca · {{time}} · Reopen",
+        "closedByOrca": "Closed by Orca · {{time}}",
         "reopen": "Reopen"
       }
     },

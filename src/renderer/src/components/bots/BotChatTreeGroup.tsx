@@ -35,7 +35,7 @@ import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { openBotSession } from './bot-session-open'
 import { reopenBotChat } from './bot-chat-reopen'
 import { botChatCloseRowText } from './bot-chat-auto-close-copy'
-import { BotChatReopenMenu } from './BotChatReopenMenu'
+import { BotChatReopenButton, BotChatReopenMenu } from './BotChatReopenMenu'
 import { useNow } from '@/lib/window-activity/use-now'
 
 const CLOSED_ROW_CLOCK_MS = 60_000
@@ -285,6 +285,7 @@ export function BotChatTreeGroup({
               <BotChatLine bot={bot} chat={chat} folded={false} />
             </span>
           </span>
+          <BotChatReopenButton bot={bot} chat={chat} />
         </div>
       </BotChatReopenMenu>
       {open ? (

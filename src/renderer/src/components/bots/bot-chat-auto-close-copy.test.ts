@@ -50,18 +50,6 @@ describe("a chat row's line", () => {
     expect(botChatCloseRowText(t, open, NOW)).toBeNull()
   })
 
-  it('tells a chat Orca closed, with Reopen, from one closed by hand', () => {
-    const byOrca = botChatCloseRowText(
-      t,
-      { closed: true, closedAt: TODAY, autoClosedAt: TODAY },
-      NOW
-    )
-    expect(byOrca).toMatch(/^Closed by Orca · .*3:42.* · Reopen$/)
-    const byHand = botChatCloseRowText(t, { closed: true, closedAt: TODAY }, NOW)
-    expect(byHand).toMatch(/^Closed · .*3:42/)
-    expect(byHand).not.toContain('Reopen')
-  })
-
   it('names the day, not the time, for a chat closed before today', () => {
     expect(botChatCloseRowText(t, { closed: true, closedAt: YESTERDAY }, NOW)).toMatch(
       /^Closed · .*20/
