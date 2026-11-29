@@ -10,6 +10,9 @@ import {
   type NativeChatTurnOptionPicks
 } from './native-chat-turn-option-picks'
 
+// Long enough for the agent to report the turn a queued message started.
+const DEFERRED_PICK_RETRY_MS = 5_000
+
 // Per chat, so a surface rebuilt mid-turn keeps the picks; leaving the chat drops them.
 const heldPicksByScope = new Map<string, NativeChatTurnOptionPicks>()
 // Counts drops per chat, so a surface still showing or sending dropped picks lets them go.
@@ -165,6 +168,7 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
         if (error instanceof NativeChatHeldPickDeferredError) {
           holdAgain(ids.slice(index), picks)
           publishShown()
+          retryUnlessTurnStarts()
           return
         }
         args.onHeldPickFailed?.(error)
@@ -185,6 +189,28 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
         }
       }
     }
+  }
+
+  const sendHeldNow = (picks: NativeChatTurnOptionPicks): void => {
+    setHeld(NO_NATIVE_CHAT_TURN_OPTION_PICKS)
+    turn.sending = new Map([...turn.sending, ...picks])
+    void sendHeld(picks)
+  }
+  // A queued message that went first may not start a turn after all (it failed, or was refused);
+  // then no turn end comes to send the picks it deferred, so they go once it is clear none began.
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  const retryUnlessTurnStarts = (): void => {
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      const picks = held()
+      if (!tookDrop() && !turn.working && picks.size > 0) {
+        sendHeldNow(picks)
+        publishShown()
+      }
+    }, DEFERRED_PICK_RETRY_MS)
   }
 
   return {
@@ -231,9 +257,7 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       }
       turn.working = next
       if (!next && picks.size > 0) {
-        setHeld(NO_NATIVE_CHAT_TURN_OPTION_PICKS)
-        turn.sending = new Map([...turn.sending, ...picks])
-        void sendHeld(picks)
+        sendHeldNow(picks)
       }
       publish()
     }
