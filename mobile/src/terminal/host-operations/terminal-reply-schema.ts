@@ -36,6 +36,20 @@ export const terminalBufferClearedSchema = z
   .looseObject({ clear: z.looseObject({ cleared: z.boolean() }) })
   .transform((reply) => reply.clear.cleared)
 
+// Only the host's own observation counts; anything unreadable is left for the probe to call unverifiable.
+export const terminalProcessInspectionSchema = z
+  .looseObject({
+    process: z.looseObject({
+      foregroundProcess: z.string().nullable(),
+      hasChildProcesses: z.boolean(),
+      childProcessEvidence: salvagedOptional(
+        'childProcessEvidence',
+        z.enum(['children', 'no-children', 'unverifiable'])
+      )
+    })
+  })
+  .transform((reply) => reply.process)
+
 // Only an exact boolean answers; a malformed reply leaves the chat's last verdict standing.
 export const terminalAgentRunningSchema = z
   .looseObject({ agentStatus: z.looseObject({ isRunningAgent: z.boolean() }) })

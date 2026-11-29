@@ -1,8 +1,9 @@
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { styles } from '../../mobile-native-chat-view-styles'
+import { stylesSheet } from '../../mobile-native-chat-view-styles'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   MobileNativeChatAgentNotice,
   MobileNativeChatAgentNoticeAction
@@ -20,6 +21,7 @@ export function MobileNativeChatInputLockStatus({
   hostOutage: MobileNativeChatHostOutage | null
   agentNotice?: MobileNativeChatAgentNotice | null
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const outage = lockReason === 'disconnected' ? hostOutage : null
   // A waiting or offline composer explains itself first; the agent's line takes any other state.
@@ -54,6 +56,7 @@ function LockStatusAction({
 }: {
   action: MobileNativeChatAgentNoticeAction
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="button"

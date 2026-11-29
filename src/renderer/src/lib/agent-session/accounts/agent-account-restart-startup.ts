@@ -139,7 +139,7 @@ export function buildPaneAgentResumeStartup(
   }
 }
 
-/** Account-switch startup: Codex can relaunch fresh; Claude requires its recorded conversation. */
+/** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */
 export function buildPaneAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
@@ -158,13 +158,38 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
-  return resume ?? (agent === 'codex' ? buildCodexAccountRestartStartup(args) : null)
+  if (resume || agent === 'claude') {
+    return resume
+  }
+  // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
+  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
+    return null
+  }
+  return buildFreshAccountRestartStartup(agent, args)
 }
 
-export function buildCodexAccountRestartStartup(
+function paneStillRunsAgent(agent: AccountRestartAgent, args: AccountRestartPane): boolean {
+  const state = useAppStore.getState()
+  const paneKey = makePaneKey(args.tabId, args.leafId)
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  if (foreground?.shellForeground || (foreground?.agent && foreground.agent !== agent)) {
+    return false
+  }
+  if (entry) {
+    return entry.agentType === agent
+  }
+  const tab = state.tabsByWorktree[args.worktreeId]?.find(
+    (candidate) => candidate.id === args.tabId
+  )
+  return foreground?.agent === agent || tab?.launchAgent === agent
+}
+
+export function buildFreshAccountRestartStartup(
+  agent: Exclude<AccountRestartAgent, 'claude'>,
   args: AccountRestartTarget
 ): AgentAccountRestartStartup {
-  return { ...buildPaneAgentFreshStartup('codex', args), launchAgent: 'codex' }
+  return { ...buildPaneAgentFreshStartup(agent, args), launchAgent: agent }
 }
 
 /** A fresh launch of `agent`, keeping the recorded launch command, arguments and env when known. */
