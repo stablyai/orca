@@ -21,6 +21,8 @@ export type CoordinatorOptions = {
   maxConcurrent?: number
   worktree?: string
   onLog?: (msg: string) => void
+  /** Whether this coordinator may take a message now; mail it may not stays unread. */
+  admits?: (messageId: string) => boolean
 }
 
 type CoordinatorState = {
@@ -39,9 +41,10 @@ export class Coordinator {
   private runtime: CoordinatorRuntime
   private state: CoordinatorState
   private stopped = false
-  private opts: Required<Omit<CoordinatorOptions, 'onLog' | 'worktree'>> & {
+  private opts: Required<Omit<CoordinatorOptions, 'onLog' | 'worktree' | 'admits'>> & {
     onLog: (msg: string) => void
     worktree?: string
+    admits?: (messageId: string) => boolean
   }
 
   constructor(db: OrchestrationDb, runtime: CoordinatorRuntime, options: CoordinatorOptions) {
@@ -53,7 +56,8 @@ export class Coordinator {
       pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
       maxConcurrent: options.maxConcurrent ?? MAX_CONCURRENT_DEFAULT,
       worktree: options.worktree,
-      onLog: options.onLog ?? (() => {})
+      onLog: options.onLog ?? (() => {}),
+      ...(options.admits ? { admits: options.admits } : {})
     }
     this.state = {
       runId: '',
@@ -164,7 +168,10 @@ export class Coordinator {
   }
 
   private processMessages(): void {
-    const messages = this.db.getUnreadMessages(this.opts.coordinatorHandle)
+    const admits = this.opts.admits ?? (() => true)
+    const messages = this.db
+      .getUnreadMessages(this.opts.coordinatorHandle)
+      .filter((message) => admits(message.id))
     if (messages.length === 0) {
       return
     }

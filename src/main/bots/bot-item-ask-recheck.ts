@@ -75,10 +75,11 @@ export class BotItemAskRechecks {
     })
   }
 
-  /** Every open wake checked before any re-check mail is handed over. Ready only once that ran
-   *  through with no read failing; until then the mail waits, and its chats redrive afterwards. */
+  /** Every open wake checked before any re-check mail is handed over. Ready once every open wake
+   *  was looked at; until then the mail waits, and its chats redrive afterwards. A wake whose read
+   *  failed, or whose Home Chat read unknown, waits alone and is checked again. */
   start(now = Date.now()): Promise<void> {
-    if (this.ready) {
+    if (this.ready && !this.custody.checking()) {
       return Promise.resolve()
     }
     this.starting ??= this.exclusive(async () => {
@@ -168,32 +169,36 @@ export class BotItemAskRechecks {
   }
 
   private async checkAtStart(store: BotItemsRemote, db: Db, now: number): Promise<void> {
-    if (
-      !this.ready &&
-      (await this.reconcile(store, db, await store.askRecheckOpenRows(null), now))
-    ) {
+    if (this.ready && !this.custody.checking()) {
+      return
+    }
+    const rows = await store.askRecheckOpenRows(null)
+    // Home Chat reads need the chat host: started first (opening nothing), so no wake is judged
+    // against a Home that only reads unknown because the host is not up yet.
+    if (rows.length > 0) {
+      await this.deps.ensureHost().catch(warn)
+    }
+    await this.reconcile(store, db, rows, now)
+    if (!this.ready) {
       this.ready = true
       this.custody.release()
     }
   }
 
-  /** True when every row was read through; a row whose read failed waits for the next check. */
+  /** Each row against its mail; a row whose read failed stays checking, and waits for the next check. */
   private async reconcile(
     store: BotItemsRemote,
     db: Db,
     rows: readonly BotItemAskRecheckRow[],
     now: number
-  ): Promise<boolean> {
-    let clean = true
+  ): Promise<void> {
     for (const row of rows) {
       try {
         await this.custody.settle(store, db, row, now)
       } catch (error) {
-        clean = false
         warn(error)
       }
     }
-    return clean
   }
 
   private async pass(now: number): Promise<void> {

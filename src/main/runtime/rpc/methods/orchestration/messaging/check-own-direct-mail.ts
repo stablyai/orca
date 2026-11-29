@@ -7,6 +7,7 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import { directMailAdmitted } from '../../../../../bots/bot-item-ask-recheck-runtime'
 import {
   exposeMessages,
   withReplyFollowUps,
@@ -52,7 +53,10 @@ export async function withOwnDirectMail(args: {
   result: unknown
 }): Promise<unknown> {
   const { db } = args
-  const selected = ownDirectMail(db, args.handle, args.runId, args.typeFilter)
+  // As a direct check does: re-check mail not proven live stays unread here.
+  const selected = ownDirectMail(db, args.handle, args.runId, args.typeFilter).filter((message) =>
+    directMailAdmitted(args.runtime, message.id)
+  )
   const run = args.result
   if (selected.length === 0 || !isAnswer(run)) {
     return run

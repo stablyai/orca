@@ -51,6 +51,11 @@ export class BotItemAskRecheckCustody {
     this.held.add(mailbox)
   }
 
+  /** Some wake still waits on a read: its mail or its Home Chat. */
+  checking(): boolean {
+    return [...this.verdicts.values()].includes('checking')
+  }
+
   /** Hands held mail on: all of it once the start check is done, else one mailbox. */
   release(mailbox?: string): void {
     const mailboxes =
@@ -161,10 +166,18 @@ export class BotItemAskRecheckCustody {
       await this.retire(store, db, recorded)
       return
     }
+    if (home === null) {
+      // Home Chat unknown (no host yet, closed, records unread): neither live nor replaced. The wake
+      // waits, its mail held, until a later check reads Home.
+      if (message) {
+        this.hold(message.to_handle)
+      }
+      return
+    }
     if (!message) {
-      // An intent whose mail never went in goes now to its recorded chat, or waits while that chat's
-      // Home is unknown, its bot paused or its mail held.
-      if (home !== null && !bot.paused && !(await this.deps.holdsMail(row.sessionId))) {
+      // An intent whose mail never went in goes now to its recorded chat, or waits while its bot is
+      // paused or its mail held.
+      if (!bot.paused && !(await this.deps.holdsMail(row.sessionId))) {
         await this.deliver(store, db, recorded, facts, staleDays, now)
       }
       return

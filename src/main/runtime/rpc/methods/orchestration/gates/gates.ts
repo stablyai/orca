@@ -2,6 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { gateCreateAccess, gateResolveAccess, inspectedRunAccess } from '../access/run-access-rules'
 import type { GateStatus } from '../../../../orchestration/db/orchestration-records'
 import { Coordinator } from '../../../../orchestration/coordinator/coordinator'
+import { directMailAdmitted } from '../../../../../bots/bot-item-ask-recheck-runtime'
 import {
   GateCreateParams,
   GateListParams,
@@ -34,7 +35,9 @@ export const ORCHESTRATION_GATE_METHODS = [
         coordinatorHandle,
         pollIntervalMs: params.pollIntervalMs,
         maxConcurrent: params.maxConcurrent,
-        worktree: params.worktree
+        worktree: params.worktree,
+        // From a bot's Home Chat address too, re-check mail not proven live stays unread.
+        admits: (messageId) => directMailAdmitted(runtime, messageId)
       })
 
       activeCoordinator = coordinator
