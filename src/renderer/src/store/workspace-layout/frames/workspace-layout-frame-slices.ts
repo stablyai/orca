@@ -126,11 +126,18 @@ function withShownTabs(
   return Object.fromEntries(
     Object.entries(groupsByWorktree).map(([key, groups]) => [
       key,
-      groups.map((group) =>
-        group.activeTabId === null && group.tabOrder.length > 0
-          ? { ...group, activeTabId: group.tabOrder[0]! }
-          : group
-      )
+      groups.map((group) => {
+        if (group.activeTabId !== null || group.tabOrder.length === 0) {
+          return group
+        }
+        const activeTabId = group.tabOrder[0]!
+        const recent = group.recentTabIds ?? []
+        const recentTabIds =
+          recent.at(-1) === activeTabId
+            ? recent
+            : [...recent.filter((id) => id !== activeTabId), activeTabId]
+        return { ...group, activeTabId, recentTabIds }
+      })
     ])
   )
 }
