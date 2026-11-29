@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
+import { frameRowLiveBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
 import {
@@ -162,6 +163,7 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     rowFieldsTaken,
     held,
     hidesHosted,
+    bindsRows,
     selectTakenMovedTabs
   } = observation
   if (Object.keys(cache).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
@@ -177,7 +179,16 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
     held
   })
-  const built = selectTakenMovedTabs(Object.assign({}, before, builtPatch))
+  const builtState = Object.assign({}, before, builtPatch)
+  const boundPatch = bindsRows
+    ? frameRowLiveBindingsPatch(
+        builtState,
+        cache,
+        keys,
+        (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
+      )
+    : {}
+  const built = selectTakenMovedTabs(Object.assign({}, builtState, boundPatch))
   // Compare pure flush output when available so synchronous store subscribers don't pollute the diff.
   const actual = applied ?? after
   const whole = fullBuilt.length === 0

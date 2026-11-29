@@ -22,6 +22,8 @@ export type LayoutFrameApplyObservation = {
   held: HeldDrawnTabs
   /** Which client-hosted browser tabs the frame source hides. */
   hidesHosted: 'desktopOnly' | 'everyHosted'
+  /** Whether the frame source binds terminal rows to live terminals before mount. */
+  bindsRows?: boolean
   /** `state` with the moved tabs selected whose selection the flush wrote with its frame (each
    *  intent is taken once), as the flush selected them. */
   selectTakenMovedTabs: (state: AppState) => AppState

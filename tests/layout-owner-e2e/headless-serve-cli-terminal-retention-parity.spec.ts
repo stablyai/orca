@@ -18,7 +18,6 @@ import {
   writeRetentionFixture,
   type RuntimeRpcCall
 } from './helpers/host-created-terminal-retention-oracle'
-import { knownSwitchOnFailure } from './helpers/layout-owner-known-failure'
 
 const scratch = createRetentionFixtureDirectory()
 const fixturePath = writeRetentionFixture(scratch)
@@ -68,7 +67,6 @@ async function waitForClientTab(page: Page, worktreeId: string, tabId: string): 
 test('keeps every host-created CLI terminal on a windowless serve host', async ({
   testRepoPath
 }, testInfo) => {
-  knownSwitchOnFailure('C3 (L313)')
   test.setTimeout(600_000)
   const host = await launchHeadlessPairedRuntimeHost()
   const client = await launchPairedElectronClient(
