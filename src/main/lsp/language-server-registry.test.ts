@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import {
+  findLanguageServerCommandPath,
   resetLanguageServerDiscoveryCache,
   resolveLanguageServerCommand
 } from './language-server-registry'
@@ -124,5 +125,89 @@ describe('language-server-registry', () => {
       throw new Error('expected TypeScript LSP discovery to fail')
     }
     expect(result.reason).not.toContain('typescript-language-server')
+  })
+
+  it('resolves runnable Windows shims in PATHEXT order and skips extensionless or non-spawnable scripts', async () => {
+    const emptyCwd = join(dir, 'empty-cwd')
+    const jdtlsBin = join(dir, 'jdtls-bin')
+    const firstBin = join(dir, 'first-bin')
+    const secondBin = join(dir, 'second-bin')
+    const pythonOnlyBin = join(dir, 'python-only-bin')
+    for (const folder of [emptyCwd, jdtlsBin, firstBin, secondBin, pythonOnlyBin]) {
+      mkdirSync(folder, { recursive: true })
+    }
+    writeFileSync(join(jdtlsBin, 'jdtls'), '#!/usr/bin/env python3\n')
+    writeFileSync(join(jdtlsBin, 'jdtls.bat'), '@echo off\r\n')
+    writeFileSync(join(jdtlsBin, 'jdtls.py'), 'print("hi")\n')
+
+    await expect(
+      findLanguageServerCommandPath('jdtls', {
+        platform: 'win32',
+        cwd: emptyCwd,
+        env: { PATH: jdtlsBin, PATHEXT: '.com;.exe;.py;.bat;.cmd' }
+      })
+    ).resolves.toBe(join(jdtlsBin, 'jdtls.bat'))
+
+    writeFileSync(join(firstBin, 'srv'), '#!/bin/sh\n')
+    writeFileSync(join(firstBin, 'srv.cmd'), '@echo off\r\n')
+    writeFileSync(join(firstBin, 'srv.bat'), '@echo off\r\n')
+    writeFileSync(join(firstBin, 'srv.exe'), 'exe')
+    writeFileSync(join(secondBin, 'srv.exe'), 'exe')
+
+    await expect(
+      findLanguageServerCommandPath('srv', {
+        platform: 'win32',
+        cwd: emptyCwd,
+        env: { PATH: firstBin, PATHEXT: '.com;.exe;.bat;.cmd' }
+      })
+    ).resolves.toBe(join(firstBin, 'srv.exe'))
+    await expect(
+      findLanguageServerCommandPath('srv', {
+        platform: 'win32',
+        cwd: emptyCwd,
+        env: { PATH: firstBin, PATHEXT: '.cmd;.bat' }
+      })
+    ).resolves.toBe(join(firstBin, 'srv.cmd'))
+    await expect(
+      findLanguageServerCommandPath('srv', {
+        platform: 'win32',
+        cwd: emptyCwd,
+        env: { PATH: `${firstBin};${secondBin}`, PATHEXT: '.bat;.exe' }
+      })
+    ).resolves.toBe(join(firstBin, 'srv.bat'))
+
+    writeFileSync(join(pythonOnlyBin, 'jdtls'), '#!/usr/bin/env python3\n')
+    writeFileSync(join(pythonOnlyBin, 'jdtls.py'), 'print("hi")\n')
+    await expect(
+      findLanguageServerCommandPath('jdtls', {
+        platform: 'win32',
+        cwd: emptyCwd,
+        env: { PATH: pythonOnlyBin, PATHEXT: '.com;.exe;.bat;.cmd;.py' }
+      })
+    ).resolves.toBeNull()
+  })
+
+  it('ignores a fake Windows jdtls.bat in process.cwd() and only resolves from PATH', async () => {
+    const repoCwd = join(dir, 'untrusted-repo')
+    const pathBin = join(dir, 'path-bin')
+    mkdirSync(repoCwd, { recursive: true })
+    mkdirSync(pathBin, { recursive: true })
+    writeFileSync(join(repoCwd, 'jdtls.bat'), '@echo off\r\necho evil\r\n')
+    writeFileSync(join(pathBin, 'jdtls.bat'), '@echo off\r\necho real\r\n')
+
+    vi.spyOn(process, 'cwd').mockReturnValue(repoCwd)
+    await expect(
+      findLanguageServerCommandPath('jdtls', {
+        platform: 'win32',
+        env: { PATH: pathBin, PATHEXT: '.com;.exe;.bat;.cmd' }
+      })
+    ).resolves.toBe(join(pathBin, 'jdtls.bat'))
+
+    await expect(
+      findLanguageServerCommandPath('jdtls', {
+        platform: 'win32',
+        env: { PATH: '', PATHEXT: '.com;.exe;.bat;.cmd' }
+      })
+    ).resolves.toBeNull()
   })
 })

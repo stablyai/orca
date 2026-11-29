@@ -1,15 +1,12 @@
-/* eslint-disable max-lines -- Why: these integration-style tests define small
-fake language servers inline so process lifecycle and JSON-RPC edge cases stay
-self-contained. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LspProcessSession } from './lsp-process-session'
 import type { LspDiagnostic } from '../../shared/lsp-types'
 
-const FAKE_LSP_SERVER = String.raw`
-const documents = new Map()
+function buildFakeLspServer(handlerSource: string): string {
+  return String.raw`
 let buffer = Buffer.alloc(0)
 
 function send(message) {
@@ -17,6 +14,34 @@ function send(message) {
   process.stdout.write('Content-Length: ' + body.length + '\r\n\r\n')
   process.stdout.write(body)
 }
+
+${handlerSource}
+
+process.stdin.on('data', chunk => {
+  buffer = Buffer.concat([buffer, chunk])
+  while (true) {
+    const headerEnd = buffer.indexOf('\r\n\r\n')
+    if (headerEnd === -1) break
+    const header = buffer.subarray(0, headerEnd).toString('utf8')
+    const match = /Content-Length:\s*(\d+)/i.exec(header)
+    if (!match) {
+      buffer = buffer.subarray(headerEnd + 4)
+      continue
+    }
+    const length = Number(match[1])
+    const start = headerEnd + 4
+    const end = start + length
+    if (buffer.length < end) break
+    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
+    buffer = buffer.subarray(end)
+    handle(message)
+  }
+})
+`
+}
+
+const FAKE_LSP_SERVER = buildFakeLspServer(String.raw`
+const documents = new Map()
 
 function diagnostics(uri) {
   const text = documents.get(uri) || ''
@@ -119,37 +144,11 @@ function handle(message) {
     send({ jsonrpc: '2.0', id: message.id, result: null })
   }
 }
+`)
 
-process.stdin.on('data', chunk => {
-  buffer = Buffer.concat([buffer, chunk])
-  while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n')
-    if (headerEnd === -1) break
-    const header = buffer.subarray(0, headerEnd).toString('utf8')
-    const match = /Content-Length:\s*(\d+)/i.exec(header)
-    if (!match) {
-      buffer = buffer.subarray(headerEnd + 4)
-      continue
-    }
-    const length = Number(match[1])
-    const start = headerEnd + 4
-    const end = start + length
-    if (buffer.length < end) break
-    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
-    buffer = buffer.subarray(end)
-    handle(message)
-  }
-})
-`
-
-const EXITING_LSP_SERVER = String.raw`
-let buffer = Buffer.alloc(0)
-
-function send(message) {
-  const body = Buffer.from(JSON.stringify(message), 'utf8')
-  process.stdout.write('Content-Length: ' + body.length + '\r\n\r\n')
-  process.stdout.write(body)
-}
+const EXITING_LSP_SERVER = buildFakeLspServer(String.raw`
+const fs = require('fs')
+fs.writeFileSync(process.argv[2], String(process.pid))
 
 function handle(message) {
   if (message.method === 'initialize') {
@@ -164,38 +163,9 @@ function handle(message) {
     process.exit(42)
   }
 }
+`)
 
-process.stdin.on('data', chunk => {
-  buffer = Buffer.concat([buffer, chunk])
-  while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n')
-    if (headerEnd === -1) break
-    const header = buffer.subarray(0, headerEnd).toString('utf8')
-    const match = /Content-Length:\s*(\d+)/i.exec(header)
-    if (!match) {
-      buffer = buffer.subarray(headerEnd + 4)
-      continue
-    }
-    const length = Number(match[1])
-    const start = headerEnd + 4
-    const end = start + length
-    if (buffer.length < end) break
-    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
-    buffer = buffer.subarray(end)
-    handle(message)
-  }
-})
-`
-
-const UNC_DIAGNOSTIC_LSP_SERVER = String.raw`
-let buffer = Buffer.alloc(0)
-
-function send(message) {
-  const body = Buffer.from(JSON.stringify(message), 'utf8')
-  process.stdout.write('Content-Length: ' + body.length + '\r\n\r\n')
-  process.stdout.write(body)
-}
-
+const UNC_DIAGNOSTIC_LSP_SERVER = buildFakeLspServer(String.raw`
 function handle(message) {
   if (message.method === 'initialize') {
     send({
@@ -219,38 +189,10 @@ function handle(message) {
     })
   }
 }
+`)
 
-process.stdin.on('data', chunk => {
-  buffer = Buffer.concat([buffer, chunk])
-  while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n')
-    if (headerEnd === -1) break
-    const header = buffer.subarray(0, headerEnd).toString('utf8')
-    const match = /Content-Length:\s*(\d+)/i.exec(header)
-    if (!match) {
-      buffer = buffer.subarray(headerEnd + 4)
-      continue
-    }
-    const length = Number(match[1])
-    const start = headerEnd + 4
-    const end = start + length
-    if (buffer.length < end) break
-    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
-    buffer = buffer.subarray(end)
-    handle(message)
-  }
-})
-`
-
-const CONFIG_REQUEST_LSP_SERVER = String.raw`
-let buffer = Buffer.alloc(0)
+const CONFIG_REQUEST_LSP_SERVER = buildFakeLspServer(String.raw`
 let documentUri = null
-
-function send(message) {
-  const body = Buffer.from(JSON.stringify(message), 'utf8')
-  process.stdout.write('Content-Length: ' + body.length + '\r\n\r\n')
-  process.stdout.write(body)
-}
 
 function handle(message) {
   if (message.method === 'initialize') {
@@ -285,39 +227,11 @@ function handle(message) {
     })
   }
 }
+`)
 
-process.stdin.on('data', chunk => {
-  buffer = Buffer.concat([buffer, chunk])
-  while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n')
-    if (headerEnd === -1) break
-    const header = buffer.subarray(0, headerEnd).toString('utf8')
-    const match = /Content-Length:\s*(\d+)/i.exec(header)
-    if (!match) {
-      buffer = buffer.subarray(headerEnd + 4)
-      continue
-    }
-    const length = Number(match[1])
-    const start = headerEnd + 4
-    const end = start + length
-    if (buffer.length < end) break
-    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
-    buffer = buffer.subarray(end)
-    handle(message)
-  }
-})
-`
-
-const STUBBORN_LSP_SERVER = String.raw`
+const STUBBORN_LSP_SERVER = buildFakeLspServer(String.raw`
 const fs = require('fs')
 fs.writeFileSync(process.argv[2], String(process.pid))
-let buffer = Buffer.alloc(0)
-
-function send(message) {
-  const body = Buffer.from(JSON.stringify(message), 'utf8')
-  process.stdout.write('Content-Length: ' + body.length + '\r\n\r\n')
-  process.stdout.write(body)
-}
 
 function handle(message) {
   if (message.method === 'initialize') {
@@ -342,52 +256,22 @@ function handle(message) {
 
 process.on('SIGTERM', () => {})
 setInterval(() => {}, 1_000)
-process.stdin.on('data', chunk => {
-  buffer = Buffer.concat([buffer, chunk])
-  while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n')
-    if (headerEnd === -1) break
-    const header = buffer.subarray(0, headerEnd).toString('utf8')
-    const match = /Content-Length:\s*(\d+)/i.exec(header)
-    if (!match) {
-      buffer = buffer.subarray(headerEnd + 4)
-      continue
-    }
-    const length = Number(match[1])
-    const start = headerEnd + 4
-    const end = start + length
-    if (buffer.length < end) break
-    const message = JSON.parse(buffer.subarray(start, end).toString('utf8'))
-    buffer = buffer.subarray(end)
-    handle(message)
-  }
-})
-`
+`)
 
 async function waitForDiagnostics(
   events: { diagnostics: LspDiagnostic[] }[],
   count: number
 ): Promise<LspDiagnostic[]> {
-  const startedAt = Date.now()
-  while (Date.now() - startedAt < 2_000) {
-    const last = events.at(-1)
-    if (last && last.diagnostics.length === count) {
+  return vi.waitFor(
+    () => {
+      const last = events.at(-1)
+      if (!last || last.diagnostics.length !== count) {
+        throw new Error(`Timed out waiting for ${count} diagnostics`)
+      }
       return last.diagnostics
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  throw new Error(`Timed out waiting for ${count} diagnostics`)
-}
-
-async function waitForCondition(assertion: () => boolean, message: string): Promise<void> {
-  const startedAt = Date.now()
-  while (Date.now() - startedAt < 2_000) {
-    if (assertion()) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  throw new Error(message)
+    },
+    { timeout: 2_000, interval: 20 }
+  )
 }
 
 function processIsRunning(pid: number): boolean {
@@ -470,20 +354,39 @@ describe('LspProcessSession', () => {
 
   it('rejects later requests without writing to a crashed server pipe', async () => {
     const serverPath = join(dir, 'exiting-lsp.cjs')
+    const pidPath = join(dir, 'exiting.pid')
     const filePath = join(dir, 'main.rs')
     writeFileSync(serverPath, EXITING_LSP_SERVER)
 
-    session = new LspProcessSession({
+    const activeSession = new LspProcessSession({
       rootPath: dir,
       languageId: 'rust',
-      server: { command: process.execPath, args: [serverPath] }
+      server: { command: process.execPath, args: [serverPath, pidPath] }
+    })
+    session = activeSession
+
+    await activeSession.openDocument(filePath, 'rust', 'fn main() {}')
+    const pid = await vi.waitFor(
+      () => {
+        expect(existsSync(pidPath)).toBe(true)
+        const value = Number(readFileSync(pidPath, 'utf-8').trim())
+        expect(Number.isInteger(value) && value > 0).toBe(true)
+        return value
+      },
+      { timeout: 2_000, interval: 20 }
+    )
+    await vi.waitFor(() => expect(processIsRunning(pid)).toBe(false), {
+      timeout: 2_000,
+      interval: 20
     })
 
-    await session.openDocument(filePath, 'rust', 'fn main() {}')
-    await new Promise((resolve) => setTimeout(resolve, 50))
-
-    await expect(session.completion(filePath, { line: 0, character: 1 })).rejects.toThrow(
-      'LSP session is not running'
+    await vi.waitFor(
+      async () => {
+        await expect(activeSession.completion(filePath, { line: 0, character: 1 })).rejects.toThrow(
+          'LSP session is not running'
+        )
+      },
+      { timeout: 2_000, interval: 20 }
     )
   })
 
@@ -539,18 +442,22 @@ describe('LspProcessSession', () => {
     })
 
     await session.openDocument(filePath, 'rust', 'fn main() {}')
-    await waitForCondition(
-      () => existsSync(pidPath) && readFileSync(pidPath, 'utf-8').trim().length > 0,
-      'missing pid'
+    const pid = await vi.waitFor(
+      () => {
+        expect(existsSync(pidPath)).toBe(true)
+        const value = Number(readFileSync(pidPath, 'utf-8').trim())
+        expect(Number.isInteger(value) && value > 0).toBe(true)
+        return value
+      },
+      { timeout: 2_000, interval: 20 }
     )
-    const pid = Number(readFileSync(pidPath, 'utf-8'))
 
     await session.dispose()
     session = null
 
-    await waitForCondition(
-      () => !processIsRunning(pid),
-      'stubborn LSP process still running after dispose'
-    )
+    await vi.waitFor(() => expect(processIsRunning(pid)).toBe(false), {
+      timeout: 2_000,
+      interval: 20
+    })
   })
 })
