@@ -40,6 +40,9 @@ export async function withManagedHost(
   const fixture: ManagedHostFixture = { host, session, app: null }
   try {
     await body(fixture)
+  } catch (error) {
+    attachHostServerLogs(host, testInfo)
+    throw error
   } finally {
     try {
       await session.dispose(fixture.app ?? undefined)
@@ -250,4 +253,19 @@ export async function expectTerminalAnswers(
   await expect(async () => {
     await echoMarker(page, tabId, 'ANSWER', 10_000)
   }).toPass({ timeout })
+}
+
+/** The host's own server files say why it did not start; the desktop only reports the verdict. */
+function attachHostServerLogs(host: OrcadConvertHost, testInfo: TestInfo): void {
+  if (!host.exec) {
+    return
+  }
+  try {
+    const logs = host.exec(
+      'for f in $(find ~/.orca-remote -maxdepth 5 -type f \\( -name "*.log" -o -name "*pid*" -o -name "*readiness*" \\) 2>/dev/null); do echo "== $f"; tail -c 6000 "$f"; echo; done; command -v ps || echo "no ps"'
+    )
+    console.error(`[host-server-logs:${testInfo.title}]\n${logs}`)
+  } catch (error) {
+    console.error(`[host-server-logs:${testInfo.title}] unreadable: ${String(error)}`)
+  }
 }
