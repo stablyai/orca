@@ -28,7 +28,10 @@ export function returnMessageToComposer(
   imageConnectionIds?: readonly (string | null)[],
   /** Uploads the host no longer stores: their chips come back asking to be attached again. */
   expiredUploadIds?: ReadonlySet<string>,
-  skills?: AgentJournalMessageItem['skills']
+  skills?: AgentJournalMessageItem['skills'],
+  /** The reply custody its send took the reply under, or null if it took none; absent when unknown
+   *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
+  replyCustody?: number | null
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -54,7 +57,11 @@ export function returnMessageToComposer(
   // answers another message, the words keep their quote so the context isn't lost.
   const sent = structuredAgentSessionMessageText({ kind: 'message', role: 'user', blocks })
   const { rest, target: reply } = nativeChatReplyTargetFromSentText(sent)
-  const sentText = reply && !restoreNativeChatReplyTarget(composerScopeKey, reply) ? sent : rest
+  const restored =
+    reply !== null &&
+    replyCustody !== null &&
+    restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
+  const sentText = reply && !restored ? sent : rest
   const text = promptMarkersToImageReferences(sentText, imageIds)
   if (text === '' && images.length === 0) {
     return true
@@ -75,7 +82,8 @@ export function handBackStructuredAgentSessionMessage(
   clientMessageId: string,
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  replyCustody?: number | null
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -83,6 +91,7 @@ export function handBackStructuredAgentSessionMessage(
     body.blocks,
     imageConnectionIds,
     expiredUploadIds,
-    body.skills
+    body.skills,
+    replyCustody
   )
 }

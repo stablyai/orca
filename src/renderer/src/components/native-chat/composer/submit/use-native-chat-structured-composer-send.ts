@@ -247,7 +247,9 @@ export function useNativeChatStructuredComposerSend({
           ...intent,
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
-            : {})
+            : {}),
+          // Read if the message comes back: only a reply this send took, still undecided since, returns.
+          ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
         },
         consume
       )

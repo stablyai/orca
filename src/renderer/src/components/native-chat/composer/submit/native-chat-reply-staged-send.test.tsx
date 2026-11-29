@@ -16,6 +16,7 @@ import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../..
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import { useNativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import {
+  cancelNativeChatReplyTarget,
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
@@ -100,7 +101,8 @@ function fixture() {
         target: { kind: 'local' },
         text,
         attachments: attachments.map(({ path }) => ({ path, previewUri: '' })),
-        ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {})
+        ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
+        ...(request?.replyCustody ? { replyCustody: request.replyCustody } : {})
       })
       if (!sent) {
         return false
@@ -320,6 +322,26 @@ describe('a staged reply while its upload is pending', () => {
       id: 'reply-new',
       messageId: 'm-picked'
     })
+    expect(storedIdentity()).toEqual([])
+  })
+
+  it('a Reply picked and cancelled while the upload runs keeps the returned quote in the words, with no strip', async () => {
+    const send = fixture()
+    await send()
+    setNativeChatReplyTarget(scope, {
+      id: 'reply-new',
+      messageId: 'm-picked',
+      author: 'agent',
+      excerpt
+    })
+    cancelNativeChatReplyTarget(scope)
+    mocks.uploads[0]!.fail()
+    await flush()
+    // The user dismissed their reply after this send took its own: neither comes back as a strip.
+    expect(readNativeChatComposerDraft(scope).text).toBe(
+      withNativeChatReplyContext(words, { author: 'agent', excerpt }, 'Codex')
+    )
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
     expect(storedIdentity()).toEqual([])
   })
 
