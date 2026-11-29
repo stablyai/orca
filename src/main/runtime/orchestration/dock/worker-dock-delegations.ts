@@ -185,7 +185,8 @@ export function workerDockDelegationsBackfillStarted(db: OrchestrationDb): boole
 
 /**
  * Backfills relations from bot handoff mail of the 30 days before the backfill started, one page of
- * at most WORKER_DOCK_BACKFILL_PAGE bot requests per call (newest first, by rowid, no index to build),
+ * at most WORKER_DOCK_BACKFILL_PAGE bot requests per call (newest first, by rowid, no index to build;
+ * every request is read once, older ones skipped, since request times need not follow rowid order),
  * as its own committed transaction; the cursor is stored with the page, so a page is never read twice
  * and the scan resumes after a restart. Mail stored after it started is recorded live. Only bot
  * requests: one is always mailed to one chat, so no group fan-out (which stores ordinary mail with no
@@ -205,7 +206,8 @@ export function backfillWorkerDockDelegations(
   ) {
     return null
   }
-  const sources = new Set<string>()
+  // The pairs this page wrote, each once: at most one page's worth.
+  const written = new Map<string, [string, string]>()
   let done = false
   runLifecycleWriteTransaction(db.db, 'worker_dock_delegations_backfill', () => {
     if (!readBackfillScan(db)) {
@@ -227,14 +229,12 @@ export function backfillWorkerDockDelegations(
       )
       .all(scan.next)
     let next = scan.next
-    let inWindow = false
     for (const row of page) {
       next = Math.min(next, Number(row.rid))
       // Both are SQLite datetime() text, so they compare in time order.
       if (String(row.requested_at) <= scan.cutoff) {
         continue
       }
-      inWindow = true
       const to = String(row.to_handle)
       if (row.purpose !== 'handoff' || row.type !== 'handoff' || to.startsWith('run:')) {
         continue
@@ -249,11 +249,12 @@ export function backfillWorkerDockDelegations(
         Number.isFinite(at) &&
         upsert(db, source, target, at, String(row.id))
       ) {
-        sources.add(source)
+        written.set(`${source}\n${target}`, [source, target])
       }
     }
-    // Requests are stored in time order, so a page wholly older than the cutoff ends the scan.
-    done = page.length < WORKER_DOCK_BACKFILL_PAGE || !inWindow
+    // Request times are wall-clock stamps, not ordered by rowid, so no page of old requests can end
+    // the scan early: it reads down to the first request (old ones are skipped above).
+    done = page.length < WORKER_DOCK_BACKFILL_PAGE
     db.db
       .prepare(
         'UPDATE worker_dock_delegation_backfill_scan SET next_rowid = ?, done = ? WHERE id = 1'
@@ -263,13 +264,15 @@ export function backfillWorkerDockDelegations(
   if (done) {
     backfilled.set(db, true)
   }
-  // Every chat with a young relation, or a counted worker (before aging), looks again: one query.
+  // A chat looks again when a pair this page wrote is young or counts a worker (before aging). Only
+  // those pairs: the chat's other relations did not change. One primary-key lookup per written pair.
   return db.db
     .prepare(
-      `SELECT DISTINCT d.source FROM json_each(?) chats
-       JOIN worker_dock_delegations d ON d.source = chats.value
+      `SELECT DISTINCT d.source FROM json_each(?) pairs
+       JOIN worker_dock_delegations d
+         ON d.source = json_extract(pairs.value, '$[0]') AND d.target = json_extract(pairs.value, '$[1]')
        WHERE d.last_at > ? OR EXISTS (${workerDockRelationWorkersSql('d')})`
     )
-    .all(JSON.stringify([...sources]), now - WORKER_DOCK_RELATION_WINDOW_MS)
+    .all(JSON.stringify([...written.values()]), now - WORKER_DOCK_RELATION_WINDOW_MS)
     .map((row) => String(row.source))
 }

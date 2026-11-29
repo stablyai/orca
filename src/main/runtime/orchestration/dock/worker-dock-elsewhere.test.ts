@@ -590,34 +590,13 @@ describe('backfilling earlier bot handoffs', () => {
     db.close()
     db = new OrchestrationDb(join(dir, 'orchestration.db'))
     try {
-      const mail = (id: string, from: string, ago: number, requestedAgo = 0) => {
-        const at = (msAgo: number) => Math.floor((Date.now() - msAgo) / 1000)
-        db.db
-          .prepare(
-            `INSERT INTO messages (id, from_handle, to_handle, subject, type)
-             VALUES (?, ?, ?, 'Earlier', 'handoff')`
-          )
-          .run(id, from, address(B))
-        db.db
-          .prepare("UPDATE messages SET created_at = datetime(?, 'unixepoch') WHERE id = ?")
-          .run(at(ago), id)
-        db.db
-          .prepare(
-            `INSERT INTO bot_requests (message_id, root_key, to_bot_id, purpose, depth, record, created_at)
-             VALUES (?, ?, 'bot-b', 'handoff', 1, '{}', datetime(?, 'unixepoch'))`
-          )
-          .run(id, `root_${id}`, at(requestedAgo || ago))
-      }
       // Over a month old: outside the window. Then one older distinct pair, then many newer repeats.
-      mail(
-        'msg_stale',
-        address(testOrcaSessionId('7a8b9cad-becf-4a0b-8c1d-6e7f8a9b0c1d')),
-        31 * DAY
-      )
-      mail('msg_older_pair', address(C), 20 * DAY)
+      const stale = address(testOrcaSessionId('7a8b9cad-becf-4a0b-8c1d-6e7f8a9b0c1d'))
+      storedBotHandoff('msg_stale', stale, 31 * DAY)
+      storedBotHandoff('msg_older_pair', address(C), 20 * DAY)
       const repeats = 4 * WORKER_DOCK_BACKFILL_PAGE + 100
       for (let i = 0; i < repeats; i++) {
-        mail(`msg_repeat_${i}`, address(A), DAY)
+        storedBotHandoff(`msg_repeat_${i}`, address(A), DAY)
       }
       expect(backfillWorkerDockDelegations(db)).not.toBeNull()
       // One bounded page per call: the scan is not done, and it survives a restart.
@@ -646,14 +625,14 @@ describe('backfilling earlier bot handoffs', () => {
   })
 
   /** A bot handoff stored straight into the tables, `ago` old (fast enough for whole pages). */
-  function storedBotHandoff(id: string, from: string, ago: number) {
+  function storedBotHandoff(id: string, from: string, ago: number, to = address(B)) {
     const at = Math.floor((Date.now() - ago) / 1000)
     db.db
       .prepare(
         `INSERT INTO messages (id, from_handle, to_handle, subject, type, created_at)
          VALUES (?, ?, ?, 'Earlier', 'handoff', datetime(?, 'unixepoch'))`
       )
-      .run(id, from, address(B), at)
+      .run(id, from, to, at)
     db.db
       .prepare(
         `INSERT INTO bot_requests (message_id, root_key, to_bot_id, purpose, depth, record, created_at)
@@ -684,8 +663,7 @@ describe('backfilling earlier bot handoffs', () => {
     )
     const afterFirst = scanCursor()
     expect(workerDockDelegationsBackfilled(db)).toBe(false)
-    // The island's re-reads and other chats' reads run no further page on this turn; each later
-    // page is the only one its timer turn runs.
+    // The island's re-reads and other chats' reads run no further page on this turn.
     await microtasks()
     read(address(C))
     await microtasks()
@@ -721,6 +699,33 @@ describe('backfilling earlier bot handoffs', () => {
     expect(workerDockDelegationsBackfilled(db)).toBe(false)
     expect(backfillWorkerDockDelegations(db)).toEqual([])
     expect(workerDockDelegationsBackfilled(db)).toBe(true)
+  })
+
+  it('looks only at the pairs a page wrote, not the chat’s other relations', () => {
+    // A's earlier relation to C counts a running worker; this page writes only an old A -> B.
+    handoff(address(A), address(C))
+    db.db
+      .prepare('UPDATE worker_dock_delegations SET last_at = ? WHERE target = ?')
+      .run(Date.now() - 2 * DAY, C)
+    settle(workerBy(C, 2 * DAY - 60_000), 'ready', 0)
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
+    storedBotHandoff('msg_old_pair', address(A), 3 * DAY)
+    expect(backfillWorkerDockDelegations(db)).toEqual([])
+    expect(relations()).toHaveLength(2)
+  })
+
+  it('reads past a full page of month-old requests to a recent one stored below it', () => {
+    db.db.prepare('DELETE FROM worker_dock_delegation_backfill_scan').run()
+    // Request times are wall-clock stamps: a recent one can sit below older ones by rowid.
+    storedBotHandoff('msg_recent_below', address(A), 60 * 60_000)
+    for (let i = 0; i < WORKER_DOCK_BACKFILL_PAGE; i++) {
+      storedBotHandoff(`msg_stale_${i}`, address(C), 31 * DAY)
+    }
+    expect(backfillWorkerDockDelegations(db)).toEqual([])
+    expect(workerDockDelegationsBackfilled(db)).toBe(false)
+    expect(backfillWorkerDockDelegations(db)).toEqual([A])
+    expect(workerDockDelegationsBackfilled(db)).toBe(true)
+    expect(relations()).toEqual([expect.objectContaining({ source: A, target: B })])
   })
 
   it('waits for the chats’ lineage, and a current read meanwhile does not count as seeded', () => {
