@@ -29,6 +29,8 @@ type TerminalPaneViewProps = {
   splitFrame?: TerminalFrame
   keyboardInset?: number
   title?: string
+  /** This pane's place in a split, which numbers it when two tabs of one workspace read alike. */
+  paneIndex?: number | null
   onFrame?: (handle: string, frame: TerminalFrame) => void
   keyboardLift: number
   terminalTheme?: RuntimeMobileTerminalTheme
@@ -64,6 +66,7 @@ export function TerminalPaneView({
   splitFrame,
   keyboardInset = 0,
   title,
+  paneIndex = null,
   onFrame,
   keyboardLift,
   terminalTheme,
@@ -120,6 +123,9 @@ export function TerminalPaneView({
   const keepsKeyboard = useKeyboardPersistingTaps('always')
 
   const [headingHeight, setHeadingHeight] = useState(PANE_HEADING_HEIGHT)
+  // The host titles a tab by path; the pane reads better as the workspace's own name.
+  const paneName = title?.replace(/^(\.\.?\/)+/, '') || null
+  const paneLabel = paneIndex === null ? paneName : `${paneIndex + 1} · ${paneName ?? ''}`
   const splitLayout =
     splitRect && splitFrame && splitFrame.height > 0
       ? terminalPaneKeyboardLayout(splitFrame, splitRect, keyboardInset)
@@ -149,10 +155,10 @@ export function TerminalPaneView({
           accessibilityLabel={
             active
               ? t('session.terminalPaneView.focusedPane', '{{title}}, focused', {
-                  title: title || t('session.terminalPaneView.terminal', 'Terminal')
+                  title: paneLabel || t('session.terminalPaneView.terminal', 'Terminal')
                 })
               : t('session.terminalPaneView.tapToFocusPane', '{{title}}, tap to focus', {
-                  title: title || t('session.terminalPaneView.terminal', 'Terminal')
+                  title: paneLabel || t('session.terminalPaneView.terminal', 'Terminal')
                 })
           }
           accessibilityState={{ selected: active }}
@@ -165,7 +171,7 @@ export function TerminalPaneView({
           onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}
         >
           <Text numberOfLines={1} style={[styles.paneTitle, active && styles.paneTitleActive]}>
-            {title || t('session.terminalPaneView.terminal', 'Terminal')}
+            {paneLabel || t('session.terminalPaneView.terminal', 'Terminal')}
           </Text>
         </Pressable>
       )}
@@ -239,7 +245,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
-  paneHeadingActive: { borderBottomColor: colors.textPrimary },
+  // The focused pane's heading is the only place a split says where the keys go.
+  paneHeadingActive: {
+    borderBottomColor: colors.textPrimary,
+    borderBottomWidth: 2,
+    backgroundColor: colors.bgRaised
+  },
   paneTitle: { color: colors.textSecondary, fontSize: typography.bodySize },
   paneTitleActive: { color: colors.textPrimary, fontWeight: '600' },
   jumpLayer: {

@@ -290,6 +290,7 @@ export function MobileSessionActiveContent({
                 splitFrame={paneFrame}
                 keyboardInset={keyboardLift}
                 title={terminal.title}
+                paneIndex={rect ? visibleTerminalHandles.indexOf(terminal.handle) : null}
                 onFrame={notifyTerminalPaneFrame}
                 keyboardLift={
                   terminal.handle !== activeHandle && !rect
