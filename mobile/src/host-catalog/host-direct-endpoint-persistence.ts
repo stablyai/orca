@@ -3,6 +3,7 @@ import {
   type HostDirectEndpointFields
 } from './host-direct-endpoint-refresh'
 import { mutateStoredHosts } from './host-list-mutation-queue'
+import { replacePrimaryHostEndpoint } from './host-endpoints'
 import type { StoredHostProfile } from './host-profile'
 
 /** Mark the saved endpoint as the desktop's own when it lists it; resolves to the saved fields either way. */
@@ -22,7 +23,9 @@ export function adoptHostDirectEndpoint(
   endpoint: string
 ): Promise<HostDirectEndpointFields | null> {
   return updateHostDirectEndpoint(hostId, (row) =>
-    row.directEndpointOrigin === 'host' && row.endpoint === replaced ? { ...row, endpoint } : row
+    row.directEndpointOrigin === 'host' && row.endpoint === replaced
+      ? replacePrimaryHostEndpoint(row, endpoint)
+      : row
   )
 }
 

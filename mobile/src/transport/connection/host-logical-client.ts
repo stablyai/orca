@@ -15,6 +15,8 @@ import {
 } from '../../host-descriptors/direct-pairing-installations'
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
+import { hostEndpoints } from '../../host-catalog/host-endpoints'
+import { HostEndpointFallback } from './host-endpoint-fallback'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 
 export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSink): RpcClient {
@@ -32,9 +34,28 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
+  const endpoints = hostEndpoints(host)
+  const endpointFallback =
+    endpoints.length > 1
+      ? new HostEndpointFallback({
+          logical,
+          hostId: host.id,
+          endpoints,
+          activeEndpoint: host.endpoint,
+          hasRelay: host.relay !== undefined,
+          openDirect: (endpoint) =>
+            connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id }),
+          isForeground: () => AppState.currentState === 'active',
+          onSelected: (endpoint) =>
+            setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(endpoint))
+        })
+      : null
+  endpointFallback?.start()
   endpointLifecycle.setForeground(AppState.currentState === 'active')
+  endpointFallback?.setForeground(AppState.currentState === 'active')
   const appStateSubscription = AppState.addEventListener('change', (state) => {
     endpointLifecycle.setForeground(state === 'active')
+    endpointFallback?.setForeground(state === 'active')
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
@@ -53,6 +74,7 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
     stopRevocationWipe()
     stopPageCapabilities()
     appStateSubscription.remove()
+    endpointFallback?.stop()
     endpointLifecycle.stop()
     closeLogical()
   }
@@ -60,6 +82,7 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
   logical.notifyForeground = (reason = 'focus') => {
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.
     endpointLifecycle.nudge(reason)
+    endpointFallback?.nudge(reason)
     notifyLogicalForeground(reason)
   }
   return logical
