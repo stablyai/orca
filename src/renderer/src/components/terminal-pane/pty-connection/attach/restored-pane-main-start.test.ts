@@ -314,6 +314,8 @@ describe('restored panes and initial activation tabs start in main, never throug
     mocks.storeState.terminalPaneStartsByPaneKey = {}
     mocks.storeState.sleepingAgentSessionsByPaneKey = {}
     mocks.storeState.deleteStateByWorktreeId = {}
+    mocks.storeState.repos = []
+    mocks.storeState.worktreesByRepo = {}
     mocks.storeState.clearSleepingAgentSession.mockReset()
     resumeSleptPane.mockReset()
     vi.stubGlobal('window', {
@@ -429,6 +431,33 @@ describe('restored panes and initial activation tabs start in main, never throug
     expect(session.startFreshSpawn).not.toHaveBeenCalled()
     expect(ptyId).toBe('pty-woken')
   })
+
+  it.each([
+    { host: 'a macOS/Linux workspace', connectionId: undefined, shell: 'zsh' },
+    { host: 'an SSH workspace', connectionId: 'ssh-1', shell: 'powershell.exe' }
+  ])(
+    'restores a saved-shell tab on $host through the window start, never a main start that refuses the shell',
+    async ({ connectionId, shell }) => {
+      mocks.storeState.repos = [{ id: 'repo-1', ...(connectionId ? { connectionId } : {}) }]
+      mocks.storeState.worktreesByRepo = { 'repo-1': [{ id: WORKTREE_ID, repoId: 'repo-1' }] }
+      mocks.storeState.tabsByWorktree = {
+        [WORKTREE_ID]: [{ id: TAB_ID, ptyId: null, generation: 0, shellOverride: shell }]
+      }
+
+      // Relaunch: an unbound restored pane, then a Restart of it.
+      const restored = makeSession()
+      runDeferredSessionAttach(restored)
+      await flushAsync()
+      const restarted = makeSession({ pendingReplacedPtyId: 'pty-restored-old' })
+      restarted.deps.restartsPane = true
+      runDeferredSessionAttach(restarted)
+      await flushAsync()
+
+      expect(restored.startFreshSpawn).toHaveBeenCalledTimes(1)
+      expect(restarted.startFreshSpawn).toHaveBeenCalledTimes(1)
+      expect(mocks.layoutApplyCalls).toEqual([])
+    }
+  )
 
   it('sleep-wake attach never falls back to window startFreshSpawn, on success or failure', async () => {
     const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }

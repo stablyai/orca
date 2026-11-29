@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { collectPersistedTerminalLeafIds } from '../../terminal/surface/mobile-session-layout-projection'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
@@ -27,21 +26,4 @@ export function storedPaneResumeRecordIn(
   { tabId, leafId }: RestoredPane
 ): boolean {
   return session?.sleepingAgentSessionsByPaneKey?.[`${tabId}:${leafId}`] !== undefined
-}
-
-/** Layout-owner build: the tab's saved shell (a Windows override), which mobile tab rows omit. */
-export function storedShellIn(
-  session: WorkspaceSessionState | null | undefined,
-  tabId: string
-): string | undefined {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return undefined
-  }
-  for (const tabs of Object.values(session?.tabsByWorktree ?? {})) {
-    const shell = tabs.find((candidate) => candidate.id === tabId)?.shellOverride
-    if (shell) {
-      return shell
-    }
-  }
-  return undefined
 }
