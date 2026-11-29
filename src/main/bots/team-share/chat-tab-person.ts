@@ -3,12 +3,8 @@
 // shared agent's Home has more than one list; everywhere else a worker's tab is the host's.
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import {
-  botHomeKey,
-  botHomeOfActsFor,
-  botHomeOpenable,
-  type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+import { soleTeammateOfActsFor } from '../../../shared/bots/bot-acts-for'
+import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -38,39 +34,36 @@ export function workerTabPerson(
   worktreeId: string
 ): NewChatTabPerson {
   const agent = sharedHomeAgent(worktreeId, bots)
-  return agent ? starterTabPerson(agent, dispatchStarter(dispatch)) : HOST_STATE_PERSON
+  return agent ? starterTabPerson(agent, runStarter(dispatch)) : HOST_STATE_PERSON
 }
 
-/** Whose work a chat is (a `starter_person` value), and the agent's Home it may take a tab in. A
- *  worker's is its Run's starter, in the Home it works in. Any other chat's is its creation stamp: in
- *  an agent's Home, whose Home it falls under; elsewhere, the one teammate it acts for, else the
- *  owner's. */
+/** Whose work a chat is (a `starter_person` value), and whom its tab is for. A worker's is its Run's
+ *  starter, its tab theirs in the Home it works in. Any other chat's is its creation stamp: in an
+ *  agent's Home, whose Home it falls under; else the one teammate it acts for, shared still or not
+ *  (a removed one's work is no one's, never the owner's); else the owner's. */
 export function chatPersonOf(
   sources: BotConversationActsForSources,
   bots: readonly Bot[],
   sessionId: string
-): { starter: string; home: Bot | undefined; worker: boolean } {
+): { starter: string; tab: NewChatTabPerson } {
   const db = sources.getOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
   if (worker) {
-    const run = db.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
-    return {
-      starter: dispatchStarter(run),
-      home: sharedHomeAgent(worker.worktreeId, bots),
-      worker: true
-    }
+    const starter = runStarter(db.getLatestDispatchForTerminal(worker.handle, worker.paneKey))
+    const agent = sharedHomeAgent(worker.worktreeId, bots)
+    return { starter, tab: agent ? starterTabPerson(agent, starter) : HOST_STATE_PERSON }
   }
   const workspaceId =
     getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
   const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
-  if (home) {
-    return { starter: botHomeKey(botHomeOfChat(sources, home, sessionId)), home, worker: false }
+  const of = home ? botHomeOfChat(sources, home, sessionId) : 'owner'
+  const tab = home ? botHomeTabPerson(home.id, of) : HOST_STATE_PERSON
+  if (of !== 'owner') {
+    return { starter: botHomeKey(of), tab }
   }
   const recorded = readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
-  const teammate = recorded
-    ? bots.map((bot) => botHomeOfActsFor(bot, recorded.actsFor)).find((of) => of !== 'owner')
-    : undefined
-  return { starter: botHomeKey(teammate ?? 'owner'), home: undefined, worker: false }
+  const teammate = recorded ? soleTeammateOfActsFor(recorded.actsFor) : null
+  return { starter: teammate ? botHomeKey({ accountId: teammate }) : 'owner', tab }
 }
 
 /** Whom a chat's tab is for (`chatPersonOf`): a worker's, its Run's starter's list in the Home; any
@@ -80,13 +73,7 @@ export function chatTabPersonOf(
   bots: readonly Bot[],
   sessionId: string
 ): NewChatTabPerson {
-  const { starter, home, worker } = chatPersonOf(sources, bots, sessionId)
-  if (!home) {
-    return HOST_STATE_PERSON
-  }
-  return worker
-    ? starterTabPerson(home, starter)
-    : botHomeTabPerson(home.id, starterHomeOf(starter))
+  return chatPersonOf(sources, bots, sessionId).tab
 }
 
 /** The tab a worker a Dispatch started takes in `agent`'s Home: the starter's own list there, the
@@ -103,7 +90,8 @@ export function starterTabPerson(
 }
 
 // Only the owner's own profile has Dispatches from before starters were stamped: as they were.
-function dispatchStarter(dispatch: DispatchContextRow | undefined): string {
+/** A Dispatch's stamped starter (`starter_person`); none with no Dispatch. */
+export function runStarter(dispatch: DispatchContextRow | undefined): string {
   return dispatch ? (dispatch.starter_person ?? 'owner') : 'no-one'
 }
 

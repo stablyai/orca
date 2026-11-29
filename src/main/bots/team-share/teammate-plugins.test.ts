@@ -10,7 +10,9 @@ import {
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { pluginAgentStatuses } from '../../plugins/runtime/plugin-runtime-binding'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { rig, settleTeammateRig } from './teammate-tabs.test-support'
+import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { applyAgentLaunchPluginHook } from '../../ipc/pty/spawn/spawn-agent-launch-plugin-hook'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { agentHooks, bothTerminals } from './teammate-terminals.test-support'
 
 afterEach(async () => {
@@ -107,4 +109,23 @@ it('lists a teammate’s agent to plugins in the Home, and the owner’s rows as
   } finally {
     hooks.detach()
   }
+})
+
+it('runs agent.launch.before on a teammate’s agent as a launch in the Home, its folder kind and all', async () => {
+  const K = personWorkspaceKey({ folderWorkspaceId: 'home-folder', ...TEAMMATE })
+  const seen: unknown[] = []
+  setPluginHookRunner({
+    wants: (event) => event === 'agent.launch.before',
+    run: async (_event, payload) => {
+      seen.push(payload)
+      return { kind: 'continue', payload }
+    }
+  })
+
+  await applyAgentLaunchPluginHook(
+    { launchAgent: 'claude', command: 'claude', worktreeId: K },
+    undefined
+  )
+
+  expect(seen).toMatchObject([{ workspaceId: 'folder:home-folder', workspaceKind: 'folder' }])
 })

@@ -1,14 +1,16 @@
 // Whose a worker in a shared agent's Home is, stamped once as its Run starts from facts nothing can
 // race: the owner's own work keeps today's tab in his list, a teammate's lands in their own
-// workspace, and a starter Orca cannot name still runs, with no tab. Never read later from what is
-// still around, nor from a window's graph.
+// workspace. Never read later from what is still around, nor from a window's graph.
 import { afterEach, expect, it } from 'vitest'
-import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { startingDispatchCreator } from '../../runtime/rpc/methods/orchestration/runs/dispatch-creator'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
-import { workerTabPerson } from './chat-tab-person'
-import { hostChatsOf, sessionCreator, startWorker } from './home-worker-start.test-support'
+import {
+  hostChatsOf,
+  sessionCreator,
+  startTerminalWorker,
+  startWorker
+} from './home-worker-start.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import { O, rig, SCOPE, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -140,23 +142,32 @@ it('lands the workers a teammate’s kept-open worker chat starts in their own w
   expect(r.mine().chats).toEqual([keptOpen.sessionId, worker.sessionId])
 })
 
-it('runs a worker Orca cannot name the starter of with no tab, never refused', async () => {
+it('lands the work a teammate’s kept-open terminal worker outside the Home starts in their own workspace', async () => {
   const r = await rig({ home: 'other' })
   startTerminalsOnTheHost(r)
-  // No Dispatch at all is no one's.
-  expect(workerTabPerson(r.runtime.bots.list(), undefined, r.home)).toBe('no-one')
-  const terminal = await createExistingWorktreeWorkerTerminal({
-    runtime: r.runtime,
-    worktreeId: r.home,
-    agent: 'codex',
-    taskId: 'task-unknown',
-    effects: [],
-    person: 'no-one'
-  })
+  // Their worker in a workspace that is no agent's Home runs in its one list, under no person key.
+  const theirs = await startTerminalWorker(
+    r,
+    sessionCreator(await r.create('mate-desk')),
+    r.workspace,
+    SCOPE
+  )
+  expect(r.runtime.isTeammatePtyId(theirs.ptyId!)).toBe(false)
+  // Its own Run is done; the terminal stays open and starts more work from the owner's runtime.
+  r.runtime
+    .getOrchestrationDb()
+    .db.prepare("UPDATE dispatch_contexts SET status = 'completed'")
+    .run()
+  const creator: DispatchCreator = {
+    kind: 'terminal',
+    handle: theirs.handle,
+    paneKey: theirs.paneKey ?? undefined
+  }
+  const worker = await startWorker(r, creator, r.home)
 
-  const ptyId = terminal.ptyId!
-  expect(r.runtime['ptysById'].get(ptyId)?.connected).toBe(true)
-  // No list anywhere, the owner's or a teammate's, holds its tab.
-  const lists = [...r.runtime['mobileSessionTabsByWorktree'].values()]
-  expect(JSON.stringify(lists)).not.toContain(ptyId)
+  expect(r.mine().chats).toEqual([worker.sessionId])
+  // A coordinator loop it starts (`orchestration.run`) is stamped theirs too.
+  expect(startingDispatchCreator(r.runtime, theirs.handle, undefined, undefined).starter).toBe(
+    `account:${TEAMMATE.accountId}`
+  )
 })

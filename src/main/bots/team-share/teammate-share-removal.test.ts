@@ -4,6 +4,7 @@
 // ends at startup.
 import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { toAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { mintServePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
@@ -93,13 +94,18 @@ it('ends at startup a teammate’s workspace whose share went while Orca was off
   const K = homeKey(r)
   const terminal = await openTerminal(r, 'mate-desk')
   await chatTabCommandsSettled()
-  // A terminal of theirs an earlier run left on the host, which this one never registered.
+  // Terminals of theirs an earlier run left on the host and on an SSH host (its id inside the app's),
+  // which this run never registered.
   const leftOver = mintServePtySessionId(K, randomUUID())
+  const leftOverSsh = toAppSshPtyId('ssh-host', mintServePtySessionId(K, randomUUID()))
   const controller = r.runtime['ptyController']!
   const killed: string[] = []
   r.runtime.setPtyController({
     ...controller,
-    listProcesses: async () => [{ id: leftOver, cwd: '', title: '' }],
+    listProcesses: async () => [
+      { id: leftOver, cwd: '', title: '' },
+      { id: leftOverSsh, cwd: '', title: '' }
+    ],
     kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
   })
   // The share is gone with no teardown, as when it was removed from another of the owner's computers.
@@ -109,9 +115,38 @@ it('ends at startup a teammate’s workspace whose share went while Orca was off
 
   r.runtime.finishInterruptedWorktreeRemovals()
 
-  await vi.waitFor(() => expect(killed.sort()).toEqual([leftOver, terminal.ptyId].sort()))
+  await vi.waitFor(() =>
+    expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
+  )
   await vi.waitFor(() => expect(saved()?.unifiedTabs?.[K] ?? []).toEqual([]))
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)).toBeUndefined()
+})
+
+it('keeps at startup a teammate’s workspace shared again while the hosts are still listing', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  const K = homeKey(r)
+  const terminal = await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  const shares = r.runtime.bots.list().find((bot) => bot.id === TEAMMATE.botId)!.shares
+  await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
+  const controller = r.runtime['ptyController']!
+  const killed: string[] = []
+  r.runtime.setPtyController({
+    ...controller,
+    // The owner shares the agent with them again while the hosts' inventory is in flight.
+    listProcesses: async () => {
+      await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares }))
+      return []
+    },
+    kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
+  })
+
+  await r.runtime.endUnsharedTeammateWorkspaces({ inventory: true })
+
+  expect(killed).toEqual([])
+  expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
+  expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
 })
 
 const homeKey = (r: Awaited<ReturnType<typeof rig>>) =>

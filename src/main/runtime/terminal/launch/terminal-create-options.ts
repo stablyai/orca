@@ -96,8 +96,6 @@ export type TerminalCreateOptions = {
   /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any
    *  host layout, and its PTY record stamped with them as it registers. */
   holder?: TeammateTabListKey
-  /** A worker whose starter Orca can't name in this Home: it runs with no tab in any list or window. */
-  tabless?: true
   agentSessionClaim?: AgentSessionExecutionClaim
   agentSessionCreateOperationId?: string
   /** The paired client's declared intent; the host's fork gate validates and may defer it. */

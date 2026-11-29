@@ -1,3 +1,4 @@
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   homeTabListOf,
@@ -75,13 +76,17 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
 }): Promise<RuntimeTerminalCreate> {
-  // A worker whose starter Orca can't name here runs with no tab, as its chat would.
-  const list =
-    args.person === 'no-one'
-      ? 'tabless'
-      : homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
+  // A terminal is its tab. The owner's work always names him, so no one here is a starter who is no
+  // teammate of this agent (or a worker chat with no Run): their terminal has nowhere to open.
+  if (args.person === 'no-one') {
+    throw new OrchestrationError(
+      'worker_starter_unknown',
+      "This worker's starter doesn't share this agent, so Orca can't open its terminal in the agent's Home. Start it from a chat or terminal of someone the agent is shared with."
+    )
+  }
+  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
   const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
-    ...(list === 'tabless' ? { tabless: true as const } : list !== 'host' ? { holder: list } : {}),
+    ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
     launchSource: 'orchestration',

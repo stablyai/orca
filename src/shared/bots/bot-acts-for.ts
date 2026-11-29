@@ -56,6 +56,17 @@ export function shareOwnsChat(askers: readonly BotRequestAsker[], accountId: str
   )
 }
 
+/** The one teammate a chat acts for alone (`shareOwnsChat`), by Orca account, whether or not their
+ *  share is still there; null for the owner's chat, several people's, or an unrecorded one. */
+export function soleTeammateOfActsFor(askers: readonly BotRequestAsker[]): string | null {
+  const first = askers[0]
+  if (first?.kind !== 'person' || first.role === 'owner') {
+    return null
+  }
+  const account = first.source === 'orca' ? first.userId : first.viaAccount
+  return account && shareOwnsChat(askers, account) ? account : null
+}
+
 /** Whom a chat acts for as the cloud keeps it on its thread: its owner, or one teammate; several
  *  people record nothing, which the cloud reads as the owner only. */
 export function threadActsFor(

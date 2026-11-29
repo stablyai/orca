@@ -155,40 +155,45 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
    *  drops its pages, list and saved row. `inventory` also asks the hosts for terminals this run
    *  never registered: at startup, a teammate's left running by an earlier one. */
   async endUnsharedTeammateWorkspaces(opts: { inventory?: boolean } = {}): Promise<void> {
-    const bots = this.store?.getBots?.() ?? []
-    const shared = (key: string) => {
-      const ref = parsePersonWorkspaceKey(key)
-      return bots.some(
-        (bot) =>
-          bot.id === ref?.botId &&
-          bot.shares?.some(
-            (share) =>
-              share.kind === 'account' && share.accountId === ref.accountId && botShareUsable(share)
-          )
-      )
-    }
     const listed = opts.inventory ? await this.ptyController?.listProcesses?.() : undefined
     const ptyIds = new Set([...this.ptysById.keys(), ...(listed ?? []).map((info) => info.id)])
     const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.ptysById.get(ptyId))
     const saved = this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
-    const ended = new Set(
+    const keys = new Set(
       [
         ...this.mobileSessionTabsByWorktree.keys(),
         ...[...ptyIds].map(filed),
         ...Object.keys(saved?.unifiedTabs ?? {}),
         ...Object.keys(saved?.tabsByWorktree ?? {})
-      ].filter((key): key is string => isPersonWorkspaceKey(key) && !shared(key))
+      ].filter((key): key is string => isPersonWorkspaceKey(key))
     )
-    for (const ptyId of ptyIds) {
-      if (ended.has(filed(ptyId) ?? '')) {
-        await this.stopTeammatePty(ptyId)
+    for (const key of keys) {
+      // Read as each one ends, never from before an await: a share made meanwhile keeps its workspace.
+      if (this.teammateStillShared(key)) {
+        continue
       }
-    }
-    if (this.store) {
-      for (const key of ended) {
+      for (const ptyId of ptyIds) {
+        if (filed(ptyId) === key) {
+          await this.stopTeammatePty(ptyId)
+        }
+      }
+      if (this.store && !this.teammateStillShared(key)) {
         await this.removeWorktreeMetadataAndHistory(this.store, key)
       }
     }
+  }
+
+  /** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
+  private teammateStillShared(key: string): boolean {
+    const ref = parsePersonWorkspaceKey(key)
+    return (this.store?.getBots?.() ?? []).some(
+      (bot) =>
+        bot.id === ref?.botId &&
+        bot.shares?.some(
+          (share) =>
+            share.kind === 'account' && share.accountId === ref.accountId && botShareUsable(share)
+        )
+    )
   }
 
   private async stopTeammatePty(ptyId: string): Promise<void> {

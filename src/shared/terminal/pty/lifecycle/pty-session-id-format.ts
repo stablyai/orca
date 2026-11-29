@@ -2,6 +2,7 @@
 
 import { parseWorkspaceKey } from '../../../workspace/identity/workspace-scope'
 import { isPersonWorkspaceKey } from '../../../workspace/identity/person-workspace-key'
+import { parseAppSshPtyId } from '../../../remote-runtime/ssh/ssh-pty-id'
 
 export const PTY_SESSION_ID_SEPARATOR = '@@'
 export const WORKTREE_ID_SEPARATOR = '::'
@@ -14,7 +15,9 @@ export function decodeSavedLocalPtyId(sessionId: string): string {
 }
 
 /** Require @@ plus a valid Git/folder workspace identity; arbitrary UUIDs must not invent memory owners. Return null for unminted IDs. */
-export function parsePtySessionId(sessionId: string): { worktreeId: string | null } {
+export function parsePtySessionId(appPtyId: string): { worktreeId: string | null } {
+  // An SSH host's terminal carries its host's own id inside (`ssh:<conn>@@<id>`); that id is minted.
+  const sessionId = parseAppSshPtyId(appPtyId)?.relayPtyId ?? appPtyId
   const idx = sessionId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
   if (idx <= 0) {
     return { worktreeId: null }
