@@ -2356,11 +2356,11 @@
           {
             "step": "old desktop opens the server workspace",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2406,11 +2406,11 @@
           {
             "step": "old desktop splits right",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2490,11 +2490,11 @@
           {
             "step": "old desktop closes the new pane",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2540,11 +2540,11 @@
           {
             "step": "after server restart",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2647,11 +2647,11 @@
           {
             "step": "old desktop opens the server workspace",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2697,11 +2697,11 @@
           {
             "step": "old desktop splits right",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2781,11 +2781,11 @@
           {
             "step": "old desktop closes the new pane",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2831,11 +2831,11 @@
           {
             "step": "after server restart",
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2916,11 +2916,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1", "tab2"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -2991,11 +2991,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1", "tab2"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -3056,11 +3056,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1", "tab2"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -3121,11 +3121,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab1", "tab2"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -3183,11 +3183,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab2", "tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -3250,11 +3250,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab2", "tab1"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
@@ -3322,11 +3322,11 @@
               ]
             },
             "server": {
-              "activeTab": null,
+              "activeTab": "tab1",
               "groups": [
                 {
                   "tabs": ["tab2", "tab1", "tab3"],
-                  "active": null
+                  "active": "tab1"
                 }
               ],
               "rows": [
