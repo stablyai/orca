@@ -30,6 +30,7 @@ import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
 import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { failureNamingHostCap } from './turn-host-cap-refusal'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -63,14 +64,20 @@ export function botAnswerOf(
     )
   }
   const answer = db.recordBotAnswer(original.id)
-  if (!answer) {
+  // A group room's request is answered once, as its room shows it.
+  if (!answer && record.group) {
     throw new OrchestrationError(
       'already_answered',
       "You already answered that request, so send new mail if there's more to say."
     )
   }
+  // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
+  // and the card shows the newest. Only the first records the outcome.
   return {
-    botAnswer: { requestId: original.id, view: botAnswerView(record, answer.posted, shownInRoom) }
+    botAnswer: {
+      requestId: original.id,
+      view: botAnswerView(record, answer?.posted ?? false, shownInRoom)
+    }
   }
 }
 
@@ -155,8 +162,9 @@ export async function settleBotRequestFailure(
   }
   const error = await readChatRequestError(failure)
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
+  const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
-  const reason = error ? redactFailure(error.text) : undefined
+  const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
   await settleBotRequests(runtime, failure.sessionId, failure.id, {

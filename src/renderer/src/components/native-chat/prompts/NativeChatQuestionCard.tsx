@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
@@ -10,12 +11,12 @@ import {
 } from './NativeChatQuestionCardHeader'
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
 import {
-  useReportNativeChatQuestionDraft,
   foldNativeChatQuestionOnEscape,
   confirmNativeChatQuestionOnCardEnter,
   type NativeChatQuestionCardProps
@@ -50,25 +51,19 @@ export function NativeChatQuestionCard({
   shouldFocus = false,
   answerInputRef,
   look,
-  draft
+  draft,
+  memoryKey
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
+  const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const blocked = isSubmitting || isCancelling
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
-  const [index, setIndex] = useState(0)
+  const { index, setIndex, selections, setSelections, otherText, setOtherText } =
+    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey })
   useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
   useNativeChatQuestionStepHeight(surfaceRef, index)
-  // Use indices because labels can repeat and the agent commits numbered rows.
-  const [selections, setSelections] = useState<number[][]>(
-    () => draft?.selections ?? prompt.questions.map(() => [])
-  )
-  const [otherText, setOtherText] = useState<string[]>(
-    () =>
-      draft?.otherText ?? prompt.questions.map((_, qi) => freeTextInputs?.[qi]?.initialValue ?? '')
-  )
-  useReportNativeChatQuestionDraft(draft, selections, otherText)
   // Holds a sent answer until the next commit, which carries the caller's own pending state;
   // after it, isSubmitting decides, so a refused, thrown or failed send leaves the card retryable.
   const latchRef = useRef(false)
@@ -276,7 +271,10 @@ export function NativeChatQuestionCard({
       aria-label={nativeChatQuestionCardLabel(t, q, index, total)}
       tabIndex={-1}
       // The card opens focused but must not look picked or ringed; options draw their own focus.
-      className={cn('flex min-h-0 shrink flex-col bg-chat-pane outline-none', look?.frameClassName)}
+      className={cn(
+        'flex min-h-0 shrink flex-col bg-chat-pane outline-none [[data-native-chat-dock-fit~=dock]_[data-native-chat-dock]_&]:shrink-0',
+        look?.frameClassName
+      )}
       aria-busy={isSubmitting}
       onKeyDown={(event) => {
         if (!confirmNativeChatQuestionOnCardEnter(event, currentAnswered, () => confirm(true))) {
@@ -284,25 +282,30 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-(--chat-content-max-width) flex-col px-3 pt-2 pb-4 sm:px-4">
+      <div className={cn(column, 'flex min-h-0 flex-col')}>
         <div
           ref={surfaceRef}
           data-native-chat-dock-clip
           className={cn(
-            'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm',
+            'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm',
             look?.surfaceClassName
           )}
         >
           <NativeChatQuestionCardHeader
-            steps={prompt.questions.map((question, i) => ({
-              // Questions never reorder within a card, so their position is their identity.
-              id: `question-${i}`,
-              header:
-                question.header ||
-                t('components.native-chat.question.step', 'Step {{value0}}', { value0: i + 1 }),
+            steps={prompt.questions.map((_, i) => ({
               answered: answeredAt(i)
             }))}
             index={index}
+            question={
+              look?.renderQuestion ? (
+                look.renderQuestion(q.question)
+              ) : (
+                <NativeChatQuestionText
+                  content={q.question}
+                  className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_p+p]:mt-2"
+                />
+              )
+            }
             disabled={isSubmitting}
             cancelDisabled={isCancelling}
             onGoTo={goTo}
@@ -312,47 +315,15 @@ export function NativeChatQuestionCard({
           {look?.header}
           <div
             data-native-chat-dock-unsqueezed
-            // Short of room (fit level card), the question, options and typed answer scroll as one body,
-            // still tall enough for the question's first line and option 1, and faded while more lies below.
-            className="native-chat-question-card-body scrollbar-sleek flex min-h-0 shrink flex-col [[data-native-chat-dock-fit~=card]_&]:min-h-[calc(var(--spacing)*26)] [[data-native-chat-dock-fit~=card]_&]:overflow-y-auto"
+            // Short of room, the whole card scrolls together so its question and actions stay reachable.
+            className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
           >
-            <div
-              // The fit keeps two lines of the question (or all of a shorter one) in view.
-              data-native-chat-dock-floor-lines={2}
-              className={cn(
-                // The card's heading, one step above its body text and scaling with it; it fades while more lies below.
-                'native-chat-question-card-question min-h-[1lh] shrink overflow-y-auto px-3.5 text-[length:calc(var(--text-sm)*15/13)] leading-snug font-semibold text-foreground scrollbar-sleek',
-                // Capped at whole lines plus its own top padding, so a long question never shows a cut line.
-                total > 1
-                  ? 'max-h-[calc(4lh+var(--spacing)*0.5)] pt-0.5 [[data-native-chat-dock-fit~=card]_&]:max-h-[calc(2lh+var(--spacing)*0.5)]'
-                  : 'max-h-[calc(4lh+var(--spacing)*3)] pt-3 [[data-native-chat-dock-fit~=card]_&]:max-h-[calc(2lh+var(--spacing)*3)]',
-                // In a scrolling body the question keeps two lines (scrolling for the rest), so option 1 starts in view.
-                '[[data-native-chat-dock-fit~=card]_&]:shrink-0'
-              )}
-            >
-              <div data-native-chat-dock-content>
-                {look?.renderQuestion ? (
-                  <div data-testid="native-chat-question-card-title">
-                    {look.renderQuestion(q.question)}
-                  </div>
-                ) : (
-                  <NativeChatQuestionText
-                    data-testid="native-chat-question-card-title"
-                    content={q.question}
-                    className="break-words [&_p]:my-0 [&_p+p]:mt-2"
-                  />
-                )}
-              </div>
-            </div>
             {q.options.length > 0 ? (
               // Padded so each tile's outside focus outline clears the scroll clip.
               <div
                 // The fit keeps option 1 whole before it lets the options shrink further.
                 data-native-chat-dock-floor-first-item
-                className={cn(
-                  'native-chat-question-card-options min-h-[calc(var(--spacing)*12)] shrink-[100] overflow-y-auto px-3.5 pt-2.5 pb-1 scrollbar-sleek',
-                  '[[data-native-chat-dock-fit~=card]_&]:min-h-0 [[data-native-chat-dock-fit~=card]_&]:shrink-0 [[data-native-chat-dock-fit~=card]_&]:overflow-visible'
-                )}
+                className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
               >
                 <div data-native-chat-dock-content className="flex flex-col gap-1.5">
                   {q.options.map((opt, i) => (

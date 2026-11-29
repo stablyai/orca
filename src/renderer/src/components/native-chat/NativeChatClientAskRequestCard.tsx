@@ -17,20 +17,24 @@ import {
   NATIVE_CHAT_INLINE_NAME,
   NATIVE_CHAT_ROW_SHARE
 } from './messages/events/native-chat-inline-chip'
-import type {
-  BotRequestCard,
-  BotRequestCardReading
+import {
+  botRequestCardRereads,
+  type BotRequestCard,
+  type BotRequestCardReading
 } from '../../../../shared/bots/bot-request-card'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
 
 /** Read from the chat's host while it is still open; each bot change there may be its answer. */
-function useClientAskReading(messageId: string | undefined): BotRequestCardReading {
+function useClientAskReading(
+  messageId: string | undefined,
+  sentAt: number | null
+): BotRequestCardReading {
   const target = useNativeChatVisualOwner()?.target ?? null
   const [reading, setReading] = useState<BotRequestCardReading>(NOT_READ)
   const settled = reading.outcome !== null
   useEffect(() => {
-    if (!target || !messageId || settled) {
+    if (!target || !messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
     let live = true
@@ -54,7 +58,7 @@ function useClientAskReading(messageId: string | undefined): BotRequestCardReadi
       live = false
       stops.forEach((stop) => stop())
     }
-  }, [target, messageId, settled])
+  }, [target, messageId, settled, sentAt])
   return reading
 }
 
@@ -70,11 +74,12 @@ export function NativeChatClientAskRequestCard({
   timestamp: number | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const reading = useClientAskReading(card.messageId)
+  const reading = useClientAskReading(card.messageId, timestamp)
   const here = useOwnInstallation() === client.installationId
   const computer = here
     ? t('bots.groups.thisComputer', 'This computer')
-    : client.computer || t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
+    : client.computer.trim() ||
+      t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
   const sent = Boolean(card.messageId)
   const held = useHeldPairedServerAsk(card.messageId, here && reading.outcome === null)
   const heading = !sent
@@ -97,9 +102,8 @@ export function NativeChatClientAskRequestCard({
           : t(
               'components.native-chat.clientAsk.waitingOn',
               'Waiting for approval on {{computer}}',
-              {
-                computer: client.computer
-              }
+              // The name with its fallback, so a nameless computer never reads "on ".
+              { computer }
             )
         : null
   return (

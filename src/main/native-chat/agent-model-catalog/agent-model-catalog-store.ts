@@ -3,6 +3,7 @@ import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-di
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
+  hydrateAgentModelCatalogEntries,
   createAgentModelCatalogEntryFactory,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
@@ -100,13 +101,10 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
-    for (const entry of await persistence.load()) {
-      if (!this.entries.has(entry.fingerprint)) {
-        this.entries.set(entry.fingerprint, entry)
-        this.dueEntries.add(entry.fingerprint)
-      }
+    hydrateAgentModelCatalogEntries(this.entries, this.dueEntries, await persistence.load())
+    if (this.evictOverCap() && this.persistence === persistence) {
+      persistence.save(() => [...this.entries.values()])
     }
-    this.evictOverCap()
   }
 
   flushPersistence(): Promise<void> {
@@ -135,20 +133,17 @@ export class AgentModelCatalogStore {
 
   /** Live saves must not delay account-level discovery. */
   isStale(entry: AgentModelCatalogEntry): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint))
+    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
   }
 
-  failureDetail(fingerprint: string): string | null {
-    return this.failures.detail(fingerprint)
-  }
+  failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
 
-  hasActiveFailure(fingerprint: string): boolean {
-    return this.failures.isActive(fingerprint)
-  }
+  hasActiveFailure = (fingerprint: string): boolean => this.failures.isActive(fingerprint)
 
-  failure(fingerprint: string): AgentModelCatalogFailure | null {
-    return this.failures.get(fingerprint)
-  }
+  failure = (fingerprint: string): AgentModelCatalogFailure | null => this.failures.get(fingerprint)
+
+  probeFailed: AgentModelCatalogFailures['probeFailed'] = (...failure) =>
+    this.failures.probeFailed(...failure)
 
   retirementRevision(agent: string): number {
     const revision = this.retirementRevisions.get(agent) ?? 0
@@ -190,6 +185,17 @@ export class AgentModelCatalogStore {
   expireScopes(agent?: string): void {
     this.inputs.expireScopes(agent)
   }
+
+  /** A user's Refresh of one catalog: a listing already running for it stands, else its next read
+   *  lists again past any failure hold. Its agent's other catalogs and chats are untouched. */
+  relistScope = (fingerprint: string): void => this.inputs.relistScope(fingerprint)
+
+  /** These catalogs' login now holds another account: the rows seen under it go, they list again. */
+  forgetSeenRows = (...forget: Parameters<AgentModelCatalogInputs['forgetSeenRows']>): void =>
+    this.inputs.forgetSeenRows(...forget)
+
+  /** The listings running now, for a later forgetSeenRows to tell from newer ones. */
+  runningListings = (): ReadonlySet<InFlightListing> => new Set(this.refreshes.values())
 
   expireFailure(fingerprint: string): void {
     this.failures.expire(fingerprint)
@@ -237,7 +243,7 @@ export class AgentModelCatalogStore {
     }
     this.entries.set(fingerprint, entry)
     if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-      this.persistence?.save(() => [...this.entries.values()])
+      this.persistence?.save(() => [...this.entries.values()], [entry])
     }
     this.listingWaiters.notify(fingerprint)
   }
@@ -334,8 +340,8 @@ export class AgentModelCatalogStore {
     )
   }
 
-  private evictOverCap(): void {
-    evictAgentModelCatalogEntries(
+  private evictOverCap(): boolean {
+    return evictAgentModelCatalogEntries(
       this.entries,
       this.dueEntries,
       this.partialAttempts,

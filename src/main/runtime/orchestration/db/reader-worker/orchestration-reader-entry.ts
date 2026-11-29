@@ -3,8 +3,10 @@
 // arrives, so it sees every commit main finished before sending it.
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -15,13 +17,17 @@ installWorkerSendLedger('orca-orchestration-reader')
 
 // Main's own lock wait; a longer one is the client's timeout to report.
 const BUSY_TIMEOUT_MS = 5000
+// Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
+const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
+const idleShrink = new SqliteIdleShrinkTimer()
 
 function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
     const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+    db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
     opened = { path, connection: { db } }
   }
   return opened.connection
@@ -58,10 +64,13 @@ function runRead(
   switch (request.read) {
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
+    case 'workerTerminalListPage':
+      return readWorkerTerminalListPage(connection, request.args)
   }
 }
 
 export function closeOrchestrationReader(): void {
+  idleShrink.clear()
   const closing = opened
   opened = null
   try {
@@ -74,7 +83,9 @@ export function closeOrchestrationReader(): void {
 const port = parentPort
 if (port) {
   port.on('message', (request: OrchestrationReaderRequest) => {
+    idleShrink.clear()
     port.postMessage(handleOrchestrationRead(request))
+    idleShrink.schedule(() => opened?.connection.db ?? null)
   })
   port.on('close', closeOrchestrationReader)
 }
