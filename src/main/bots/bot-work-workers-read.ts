@@ -1,8 +1,9 @@
 // A bot's work rows' workers as orchestration reads them now, in one batch.
+import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
 import {
-  resolveWorkerLineage,
-  type WorkerLineage
-} from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
+  batchReadDispatchWorkerRows,
+  batchResolveWorkerLineages
+} from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorker } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -17,27 +18,35 @@ export async function readWorkers(
   lineageOf?: Map<string, WorkerLineage>
 ): Promise<Map<string, BotWorkWorker | null>> {
   const db = runtime.getOrchestrationDb()
-  // One walk per lineage, shared by links to a worker's first Dispatch and its follow-ups. Null: its
-  // Task is gone.
-  const lineages = new Map<string, WorkerLineage>()
+  // Batch-resolve every lineage and its Tasks/WorkerDispatches/FederatedDispatches up front to avoid
+  // per-dispatch N+1 synchronous SQLite queries inside MessagePort microtasks.
+  const { lineages, dispatches } = batchResolveWorkerLineages(db, dispatchIds)
+  const latestTaskIds: string[] = []
+  for (const id of dispatchIds) {
+    const lineage = lineages.get(id)
+    if (lineage) {
+      lineageOf?.set(id, lineage)
+      latestTaskIds.push(lineage.latest.task_id)
+    }
+  }
+  const latestIds = [...new Set(dispatchIds.flatMap((id) => lineages.get(id)?.latest.id ?? []))]
+  const prefetched = batchReadDispatchWorkerRows(db, latestIds, {
+    existingDispatches: dispatches,
+    extraTaskIds: latestTaskIds
+  })
   const latestOf = new Map(
-    dispatchIds.flatMap((id) => {
-      try {
-        const lineage = resolveWorkerLineage(db, id, undefined, lineages)
-        if (lineage) {
-          lineageOf?.set(id, lineage)
-        }
-        const latest = lineage?.latest
-        return [[id, latest && (db.getTask(latest.task_id) ? latest : null)] as const]
-      } catch {
-        return []
-      }
+    dispatchIds.map((id) => {
+      const latest = lineages.get(id)?.latest
+      return [id, latest && (prefetched.tasks.has(latest.task_id) ? latest : null)] as const
     })
   )
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
-  const workerReads = await readDispatchWorkers(runtime, readable, { lostTerminalsEnded: true })
+  const workerReads = await readDispatchWorkers(runtime, readable, {
+    lostTerminalsEnded: true,
+    prefetched
+  })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
   for (const [dispatchId, latest] of latestOf) {
@@ -52,8 +61,8 @@ export async function readWorkers(
       continue
     }
     const read = reads.get(latest.id)
-    const durable = db.getWorkerDispatch(latest.id)
-    const federated = db.getFederatedDispatch(latest.id)
+    const durable = prefetched.workerDispatches.get(latest.id)
+    const federated = prefetched.federatedDispatches.get(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
