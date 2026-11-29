@@ -39,7 +39,7 @@ describe('botReadCovers', () => {
 })
 
 describe('botKeptItemsHeld', () => {
-  it('notes kept rows a read holds that aren’t noted yet, as the read holds them', () => {
+  it('notes kept rows their member’s read holds, unless already noted at that copy', () => {
     const noted = makeTestBotItem(6)
     const read = readOf({ ...list(), items: [row, noted, makeTestBotItem(7)] })
     const kept = new Map([
@@ -49,5 +49,20 @@ describe('botKeptItemsHeld', () => {
     ])
     const held = botKeptItemsHeld(kept, new Map([[noted.uid, noted]]), [read])
     expect([...held]).toEqual([[row.uid, row]])
+  })
+
+  it('notes a newer copy of a noted row, where the read now holds it', () => {
+    const moved = { ...row, lastActivityAt: 30 }
+    const read = readOf({ ...list(), items: [moved] })
+    const held = botKeptItemsHeld(new Map([[row.uid, key]]), new Map([[row.uid, row]]), [read])
+    expect([...held]).toEqual([[row.uid, moved]])
+  })
+
+  it('leaves a row another member’s read holds', () => {
+    const other: KeptOwnerRead = {
+      bot: { id: 'b', hostId: 'local' },
+      list: { read: { ...list(), items: [row] } }
+    }
+    expect(botKeptItemsHeld(new Map([[row.uid, key]]), new Map(), [other]).size).toBe(0)
   })
 })
