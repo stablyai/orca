@@ -343,10 +343,11 @@ function RightSidebarInner(): React.JSX.Element {
 
           {panelContent}
 
+          {/* 8px grab, all on the panel side: the workspace's scrollbars sit right at the seam. The tint stays 4px. */}
           <div
             ref={resizeHandleRef}
             className={cn(
-              'absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-ring/20 data-[gutter-hover]:bg-ring/20 active:bg-ring/30 transition-colors z-10',
+              'absolute top-0 left-0 w-2 pr-1 bg-clip-content h-full cursor-col-resize hover:bg-ring/20 data-[gutter-hover]:bg-ring/20 active:bg-ring/30 transition-colors z-10',
               isResizing && 'bg-ring/30'
             )}
             onMouseDown={onResizeStart}
