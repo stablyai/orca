@@ -39,7 +39,10 @@ import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  isBotItemPendingCommentSending,
+  type BotItemPendingComments
+} from '../../../../../shared/bots/bot-item-pending-comments'
 import {
   botItemPendingAnswersOnly,
   botItemPendingWordsBesideAnswers
@@ -403,6 +406,7 @@ export function BotItemActivityList({
               bot={bot}
               item={item}
               entry={beside === null ? { event } : { event, beside }}
+              sending={isBotItemPendingCommentSending(sending)}
               failed={
                 failed
                   ? {

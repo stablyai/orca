@@ -4,7 +4,7 @@
 // Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
 // its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -15,6 +15,7 @@ import {
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import { BOT_ITEM_SENDING_NOTE_AFTER_MS } from '../../../../../shared/bots/bot-item-pending-comments'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -81,6 +82,7 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
+  sending = false,
   failed,
   quickReplies
 }: {
@@ -91,6 +93,8 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
+  /** A comment sent from the box, still on its way to the host. */
+  sending?: boolean
   /** A comment sent from the box that the host refused. */
   failed?: { retry: () => void; discard: () => void }
   /** On the question the item waits on, until the owner replies. */
@@ -272,6 +276,7 @@ export function BotItemCommentCard({
               className={rows ? '' : undefined}
             />
           ) : null}
+          {sending ? <SendingNote sentAt={event.at} /> : null}
           {failed ? (
             <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
               <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
@@ -291,4 +296,25 @@ export function BotItemCommentCard({
       </div>
     </div>
   )
+}
+
+/** Shown once a send takes a moment (at once if it already has, as after reopening the item). */
+function SendingNote({ sentAt }: { sentAt: number }): React.JSX.Element | null {
+  const t = useTranslate()
+  const [shown, setShown] = useState(() => Date.now() - sentAt >= BOT_ITEM_SENDING_NOTE_AFTER_MS)
+  useEffect(() => {
+    if (shown) {
+      return
+    }
+    const timer = setTimeout(
+      () => setShown(true),
+      sentAt + BOT_ITEM_SENDING_NOTE_AFTER_MS - Date.now()
+    )
+    return () => clearTimeout(timer)
+  }, [shown, sentAt])
+  return shown ? (
+    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </p>
+  ) : null
 }

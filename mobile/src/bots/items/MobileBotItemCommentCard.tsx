@@ -1,7 +1,7 @@
 // One comment in an item's Activity, on its own card: a face, who and when on one line, the reply it
 // quotes, its words at chat's prose size with its images and files, a question's lines, and for a comment
-// sent from the box that didn't reach the host, Not sent · Retry · Discard.
-import { useEffect, useRef, type Ref } from 'react'
+// sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, UserRound } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
@@ -9,6 +9,7 @@ import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-nam
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
+import { BOT_ITEM_SENDING_NOTE_AFTER_MS } from '../../../../src/shared/bots/bot-item-pending-comments'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../MobileBotAvatar'
@@ -69,6 +70,7 @@ export function MobileBotItemCommentCard({
   entry,
   attachments,
   botAvatar,
+  sending = false,
   failed,
   ref,
   onShowQuestion,
@@ -88,6 +90,8 @@ export function MobileBotItemCommentCard({
   attachments: MobileBotItemAttachmentSource
   /** The item's bot's picture, beside its own comments. */
   botAvatar: MobileBotAvatarSource
+  /** A comment sent from the box, still on its way to the host. */
+  sending?: boolean
   /** A comment sent from the box that didn't reach the host; no Retry when it may have. */
   failed?: { retry: (() => void) | null; discard: () => void }
   ref?: Ref<HostInstance>
@@ -162,6 +166,7 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
+        {sending ? <SendingNote sentAt={event.at} /> : null}
         {failed ? (
           <View style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />
@@ -185,6 +190,28 @@ export function MobileBotItemCommentCard({
       </View>
     </View>
   )
+}
+
+/** Shown once a send takes a moment (at once if it already has, as after reopening the item). */
+function SendingNote({ sentAt }: { sentAt: number }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const [shown, setShown] = useState(() => Date.now() - sentAt >= BOT_ITEM_SENDING_NOTE_AFTER_MS)
+  useEffect(() => {
+    if (shown) {
+      return
+    }
+    const timer = setTimeout(
+      () => setShown(true),
+      sentAt + BOT_ITEM_SENDING_NOTE_AFTER_MS - Date.now()
+    )
+    return () => clearTimeout(timer)
+  }, [shown, sentAt])
+  return shown ? (
+    <Text style={styles.line} accessibilityLiveRegion="polite">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </Text>
+  ) : null
 }
 
 // The desktop's: held, then easing out; with reduced motion it holds a little longer and goes at once.
