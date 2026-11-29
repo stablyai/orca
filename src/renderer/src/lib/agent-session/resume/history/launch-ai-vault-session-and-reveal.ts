@@ -47,9 +47,13 @@ export async function launchAiVaultSessionAndReveal(
 }
 
 /** A local tab exists before its pane owns a PTY; closing the source chat before that would lose it on a failed start. */
-export function waitForAiVaultTerminalStartup(tabId: string): Promise<boolean> {
+export function waitForAiVaultTerminalStartup(
+  tabId: string,
+  worktreeId?: string
+): Promise<boolean> {
   return waitForTerminalTabStartup({
     tabId,
+    ...(worktreeId ? { worktreeId } : {}),
     getState: (): TerminalTabStartupState => useAppStore.getState(),
     subscribe: (listener) => useAppStore.subscribe(listener)
   })

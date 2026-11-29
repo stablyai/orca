@@ -51,6 +51,17 @@ describe('waitForTerminalTabStartup', () => {
     await expect(waitForTerminalTabStartup({ tabId: 'tab-1', ...store })).resolves.toBe(false)
   })
 
+  it('does not match a tab that only exists in another worktree', async () => {
+    const store = harness({
+      tabsByWorktree: { other: [{ id: 'tab-1', ptyId: 'pty-1' }] },
+      pendingStartupByTabId: {}
+    })
+
+    await expect(
+      waitForTerminalTabStartup({ tabId: 'tab-1', worktreeId: 'worktree', ...store })
+    ).resolves.toBe(false)
+  })
+
   it('waits for the queued startup to be spent before reporting a start', async () => {
     const store = harness(pendingState('tab-1'))
     const waiting = waitForTerminalTabStartup({ tabId: 'tab-1', ...store })
