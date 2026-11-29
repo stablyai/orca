@@ -23,6 +23,7 @@ import { MobileTasksFilterPage, type MobileTasksFilterPageKey } from './mobile-t
 import {
   ChoiceSection,
   GitHubItemsSections,
+  GiteaSections,
   GitHubProjectSections,
   GitLabSections,
   JiraSections,
@@ -89,6 +90,8 @@ function FilterSheetContent({
         <GitHubItemsSections model={model} pager={pager} />
       ) : provider === 'gitlab' ? (
         <GitLabSections model={model} pager={pager} />
+      ) : provider === 'gitea' ? (
+        <GiteaSections model={model} pager={pager} />
       ) : provider === 'linear' ? (
         <LinearSections model={model} pager={pager} />
       ) : (

@@ -57,6 +57,18 @@ export function taskProviderOptions(
       )
     },
     {
+      value: 'gitea',
+      label: 'Gitea',
+      subtitle: t('tasks.options.giteaDescription', 'Issues and pull requests'),
+      renderIcon: (selected) => (
+        <TaskProviderLogo
+          provider="gitea"
+          size={16}
+          color={selected ? colors.textPrimary : colors.textSecondary}
+        />
+      )
+    },
+    {
       value: 'linear',
       label: 'Linear',
       subtitle: t('tasks.options.linearDescription', 'Assigned and team issues'),
@@ -149,7 +161,7 @@ export function linearViewOptions(t: Translate): PickerOption<LinearViewMode>[] 
 }
 
 export function taskWorkspaceFallback(item: ActionableTaskItem): string {
-  if (item.provider === 'github' || item.provider === 'gitlab') {
+  if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
     return `${item.source.type}-${item.source.number}`
   }
   if (item.provider === 'jira') {
@@ -163,6 +175,7 @@ function taskWorkspaceSeedName(item: ActionableTaskItem): string {
   switch (item.provider) {
     case 'github':
     case 'gitlab':
+    case 'gitea':
       return resolveWorkItemAutoName({
         type: item.source.type,
         number: item.source.number,
