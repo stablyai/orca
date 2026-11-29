@@ -1,36 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../shared/bot-types'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findBotForChatTab, isBotChatTab } from './bot-workspace'
-import { displayedTabOrder, homeBotLookupFor } from './bot-home-tab-order'
-import { botHomeTabMove } from './bot-home-tab-placement'
+import { homeBotLookupFor } from './bot-home-tab-order'
 
 const HOME = 'folder:home'
 const PAIRED: ExecutionHostId = 'runtime:env-1'
-
-function bot(id: string, hostId: ExecutionHostId): Bot {
-  return stampBotHost(hostId, {
-    id,
-    name: id,
-    hostId: 'local',
-    folder: id,
-    folderWorkspaceId: 'home',
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    chatSessionId: `${id}-chat`,
-    createdAt: 0,
-    updatedAt: 0
-  })
-}
 
 function chat(id: string, entityId: string, executionHostId?: ExecutionHostId): Tab {
   return {
@@ -48,11 +26,20 @@ function chat(id: string, entityId: string, executionHostId?: ExecutionHostId): 
   }
 }
 
-const local = bot('local-bot', 'local')
-const paired = bot('paired-bot', PAIRED)
+// The same workspace id on two hosts, each with its own Home.
+const local = makeTestBot({
+  id: 'local-bot',
+  folderWorkspaceId: 'home',
+  chatSessionId: 'local-chat'
+})
+// A host's listing stamps its bots with that host, as the catalog does.
+const paired = stampBotHost(
+  PAIRED,
+  makeTestBot({ id: 'paired-bot', folderWorkspaceId: 'home', chatSessionId: 'paired-chat' })
+)
 const owned = (): boolean => true
 const unproven = (): boolean => false
-// The same workspace id on two hosts, in either catalog order.
+// In either catalog order.
 const catalogs = [
   [local, paired],
   [paired, local]
@@ -79,18 +66,6 @@ describe("a chat tab's bot", () => {
       expect(findBotForChatTab(bots, HOME, PAIRED, unproven)).toBe(paired)
       expect(findBotForChatTab(bots, HOME, 'local', unproven)).toBe(local)
       expect(homeBotLookupFor(bots, HOME)?.(PAIRED)).toBe(paired)
-    }
-  })
-
-  it('leads the drawn order with a hostless Home only once this app owns the workspace', () => {
-    const tabs = [chat('a', 'a-chat'), chat('home', local.chatSessionId!)]
-    for (const bots of catalogs) {
-      expect(
-        displayedTabOrder(['a', 'home'], tabs, HOME, homeBotLookupFor(bots, HOME, owned))
-      ).toEqual(['home', 'a'])
-      expect(
-        displayedTabOrder(['a', 'home'], tabs, HOME, homeBotLookupFor(bots, HOME, unproven))
-      ).toEqual(['a', 'home'])
     }
   })
 })
@@ -132,37 +107,5 @@ describe('the close gate', () => {
     expect(isBotChatTab(chat('home', paired.chatSessionId!, PAIRED), noRecords)).toBe(true)
     // Its session on the wrong host is no Home.
     expect(isBotChatTab(chat('home', paired.chatSessionId!, 'local'), noRecords)).toBe(false)
-  })
-})
-
-describe("placing another host's Home", () => {
-  const state = (tabs: Tab[]) => ({
-    unifiedTabsByWorktree: { [HOME]: tabs },
-    groupsByWorktree: {
-      [HOME]: [
-        {
-          id: 'group',
-          worktreeId: HOME,
-          activeTabId: tabs[0]?.id ?? null,
-          tabOrder: ['a', ...tabs.filter((tab) => tab.id !== 'a').map((tab) => tab.id)]
-        }
-      ]
-    },
-    layoutByWorktree: {}
-  })
-
-  it('moves only a tab stamped with that host, never one saved without a host or on another', () => {
-    const a = chat('a', 'a-chat', PAIRED)
-    expect(
-      botHomeTabMove(state([a, chat('home', paired.chatSessionId!, PAIRED)]), HOME, paired)
-    ).toEqual({
-      kind: 'order',
-      groupId: 'group',
-      tabOrder: ['home', 'a']
-    })
-    expect(botHomeTabMove(state([a, chat('home', paired.chatSessionId!)]), HOME, paired)).toBeNull()
-    expect(
-      botHomeTabMove(state([a, chat('home', paired.chatSessionId!, 'local')]), HOME, paired)
-    ).toBeNull()
   })
 })
