@@ -22,7 +22,7 @@ import type {
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
-import type { RuntimeAutomationBatchUpdate } from './runtime-automation-batch-update'
+import * as BatchUpdate from './runtime-automation-batch-update'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -278,9 +278,8 @@ export class RuntimeAutomationController {
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
-  async updateMany(entries: readonly RuntimeAutomationBatchUpdate[]) {
-    const { updateRuntimeAutomations } = await import('./runtime-automation-batch-update')
-    return updateRuntimeAutomations(this.store, entries)
+  updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
   async delete(

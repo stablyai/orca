@@ -1339,7 +1339,9 @@
         "notLoaded": "どの Agent も読み込みません"
       },
       "askNewHomeChat": "新規ホームチャットの前に確認",
-      "askNewHomeChatDescription": "ボットの現在の会話を新規ホームチャットに切り替える前に確認します。"
+      "askNewHomeChatDescription": "ボットの現在の会話を新規ホームチャットに切り替える前に確認します。",
+      "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
+      "memoryNoFact": "まず言葉を入力してください。"
     },
     "sharedLinks": {
       "bots": "Bots",
@@ -26158,6 +26160,8 @@
     },
     "resources": "リソース",
     "ptys": "PTY",
+    "memory": "メモリ",
+    "trackedMemoryOfCapacity": "物理メモリ {{capacity}} のうち {{tracked}} を集計",
     "countUnavailable": "ターミナル数を取得できません",
     "openToObserve": "リソースを開いてターミナルセッションを監視します。",
     "refresh": "更新",
@@ -28782,17 +28786,15 @@
       "ask": {
         "notSentYet": "まだ送信されていません",
         "recommended": "推奨",
-        "typeAnswer": "回答を入力してください",
         "replaced": "Agent が新たな質問をしました。確認してから返信してください。",
         "replacedByNewer": "新しい質問に置き換えられました",
         "skipped": "スキップ済み",
         "send": "送信",
         "sending": "送信中…",
-        "sendSome": "送信 {{count}}/{{total}}",
-        "sendSomeLabel": "{{total}} 件中 {{count}} 件の回答を送信",
         "changeAnswer": "{{question}}: {{answer}}。回答を変更",
         "heldImagesLimit": "回答は1件のコメントとして送信され、画像は{{max}}枚までです。保留中の回答を先に送信するか、いくつか削除してください。",
-        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。保留中の回答を先に送信するか、いくつか削除してください。"
+        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。保留中の回答を先に送信するか、いくつか削除してください。",
+        "suggested": "おすすめ"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {

@@ -1452,6 +1452,8 @@
       },
       "askNewHomeChat": "Demander avant un nouveau Home Chat",
       "askNewHomeChatDescription": "Demander confirmation avant de remplacer le Home Chat d’un bot par une nouvelle conversation.",
+      "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
+      "memoryNoFact": "Ajoutez d’abord quelques mots.",
       "muteNotifications": "Couper les notifications",
       "muteNotificationsDescription": "Ne plus envoyer de notifications système. Les indicateurs de non-lu s’affichent toujours.",
       "notifyNeedsPermission": "Autorisation requise",
@@ -26350,6 +26352,8 @@
     },
     "resources": "Ressources",
     "ptys": "PTY",
+    "memory": "Mémoire",
+    "trackedMemoryOfCapacity": "{{tracked}} comptabilisés sur {{capacity}} de RAM physique",
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
     "refresh": "Actualiser",
@@ -29324,7 +29328,6 @@
       "ask": {
         "notSentYet": "pas encore envoyée",
         "recommended": "Recommandé",
-        "typeAnswer": "Saisissez votre réponse",
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
         "replacedByNewer": "Remplacée par une question plus récente",
         "skipped": "Ignorées",
@@ -29332,9 +29335,8 @@
         "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Envoyez d’abord les réponses gardées jusqu’ici, ou retirez-en quelques-uns.",
         "send": "Envoyer",
         "sending": "Envoi…",
-        "sendSome": "Envoyer {{count}}/{{total}}",
-        "sendSomeLabel": "Envoyer {{count}} réponses sur {{total}}",
-        "changeAnswer": "{{question}} : {{answer}}. Modifier la réponse"
+        "changeAnswer": "{{question}} : {{answer}}. Modifier la réponse",
+        "suggested": "Suggérée"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {

@@ -1778,7 +1778,9 @@
       "connectorRequests": "{{count}} 個請求",
       "connectorRequests_other": "{{count}} 個請求",
       "connectorOnlyYou": "僅你自己",
-      "memorySource": "來自 {{source}}"
+      "memorySource": "來自 {{source}}",
+      "memoryAlreadySaved": "這條已經在記憶裡了",
+      "memoryNoFact": "請先輸入一些文字"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
@@ -26220,6 +26222,8 @@
     },
     "resources": "資源",
     "ptys": "PTY",
+    "memory": "記憶體",
+    "trackedMemoryOfCapacity": "已統計 {{tracked}}，實體記憶體總容量為 {{capacity}}",
     "countUnavailable": "無法取得終端機數量",
     "openToObserve": "開啟「資源」以查看終端機工作階段。",
     "refresh": "重新整理",
@@ -28532,17 +28536,15 @@
       "ask": {
         "notSentYet": "尚未傳送",
         "recommended": "建議",
-        "typeAnswer": "輸入你的回答",
         "replaced": "代理程式提出了新問題。請先閱讀，再回覆。",
         "replacedByNewer": "已由較新的問題取代",
         "skipped": "已略過",
         "send": "傳送",
         "sending": "正在傳送…",
-        "sendSome": "傳送 {{count}}/{{total}}",
-        "sendSomeLabel": "傳送 {{total}} 個回答中的 {{count}} 個",
         "changeAnswer": "{{question}}：{{answer}}。變更回答",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張圖片。請先送出目前保留的回答，或移除一些。",
-        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。"
+        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。",
+        "suggested": "建議"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
