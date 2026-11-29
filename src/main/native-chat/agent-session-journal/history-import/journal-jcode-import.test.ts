@@ -282,6 +282,39 @@ describe('jcode transcript import', () => {
     expect(JSON.stringify(imported.items)).not.toContain('QUJDREVGRw')
   })
 
+  it('keeps array-shaped tool output beyond the title limit', async () => {
+    const output = 'x'.repeat(200)
+    await writeSnapshot({
+      id,
+      working_dir: dir,
+      messages: [
+        {
+          id: 'result',
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'tool-1',
+              content: [{ type: 'text', text: output }]
+            }
+          ]
+        }
+      ]
+    })
+    const imported = await prepare(join(dir, `${id}.json`))
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) {
+      return
+    }
+    expect(imported.items.map((item) => item.body)).toEqual([
+      {
+        kind: 'message',
+        role: 'tool',
+        blocks: [{ type: 'tool-result', output, callId: 'tool-1' }]
+      }
+    ])
+  })
+
   it('skips system reminders and accepts a snapshot without a cwd', async () => {
     await writeSnapshot({
       id,

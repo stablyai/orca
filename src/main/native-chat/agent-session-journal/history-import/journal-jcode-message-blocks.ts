@@ -1,5 +1,4 @@
 import { arrayValue, asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractContentText } from '../../../ai-vault/parsing/session-scanner-text-normalization'
 import type {
   NativeChatBlock,
   NativeChatRole
@@ -48,10 +47,7 @@ function hasImagePart(value: unknown): boolean {
 }
 
 function toolResultOutput(value: unknown): string {
-  if (typeof value === 'string') {
-    return value
-  }
-  const text = extractContentText(value)
+  const text = toolResultText(value)
   if (text !== null) {
     return text
   }
@@ -64,6 +60,32 @@ function toolResultOutput(value: unknown): string {
   } catch {
     return String(value)
   }
+}
+
+/** Tool output is history, not a title: keep its full length and line breaks. */
+function toolResultText(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value.trim() || null
+  }
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const parts: string[] = []
+  for (const item of value) {
+    if (typeof item === 'string') {
+      const text = item.trim()
+      if (text) {
+        parts.push(text)
+      }
+      continue
+    }
+    const record = asRecord(item)
+    const text = extractString(record?.text) ?? extractString(record?.content)
+    if (text) {
+      parts.push(text)
+    }
+  }
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
 /** Jcode keeps arguments as an object, but older snapshots may carry a JSON string. */
