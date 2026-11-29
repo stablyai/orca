@@ -1,8 +1,8 @@
-//! Launches the Orca CLI by running the packaged Electron binary as Node.
+//! Launches the Kairo CLI by running the packaged Electron binary as Node.
 //!
 //! Why a native binary rather than the `.cmd` alone: `cmd.exe` reparses `%*` and
 //! executes or truncates embedded newlines, so orchestration message bodies
-//! cannot survive it (#8374). `orca.cmd` refuses those subcommands and defers
+//! cannot survive it (#8374). `kairo.cmd` refuses those subcommands and defers
 //! here.
 //!
 //! Why not a managed assembly: a small freshly-compiled MSIL image in a
@@ -10,15 +10,15 @@
 //! child process is the shape antivirus MSIL heuristics are trained on, and it
 //! was flagged as exactly that across several vendors (#23383).
 //!
-//! On a Windows server host, orcad copies this binary into its profile and
-//! writes `orca-launcher.cfg` beside it; that file selects the server mode.
+//! On a Windows server host, the daemon copies this binary into its profile and
+//! writes `kairo-launcher.cfg` beside it; that file selects the server mode.
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
 
-const SERVER_CONFIG_FILENAME: &str = "orca-launcher.cfg";
+const SERVER_CONFIG_FILENAME: &str = "kairo-launcher.cfg";
 
 #[cfg(windows)]
 mod administrator_status;
@@ -28,7 +28,7 @@ fn main() {
     administrator_status::run_if_requested();
     let launcher = match env::current_exe() {
         Ok(path) => path,
-        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
+        Err(error) => fail(&format!("Unable to start the Kairo CLI: {error}")),
     };
     if let Some(config) = launcher
         .parent()
@@ -40,21 +40,21 @@ fn main() {
 
     let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Kairo.exe next to \"{}\"",
             launcher.display()
         ))
     };
     let Some(app_directory) = resources_directory.parent() else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Kairo.exe next to \"{}\"",
             resources_directory.display()
         ))
     };
 
-    let electron_path = app_directory.join("Orca.exe");
+    let electron_path = app_directory.join("Kairo.exe");
     if !electron_path.is_file() {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Kairo.exe next to \"{}\"",
             resources_directory.display()
         ));
     }
@@ -66,7 +66,7 @@ fn main() {
         .join("index.js");
     if !cli_path.is_file() {
         fail(&format!(
-            "Unable to locate the Orca CLI entrypoint at \"{}\"",
+            "Unable to locate the Kairo CLI entrypoint at \"{}\"",
             cli_path.display()
         ));
     }
@@ -79,15 +79,8 @@ fn main() {
     );
     env::set_var("ELECTRON_RUN_AS_NODE", "1");
     env::set_var("ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER", "1");
-    let requested_command = env::var("ORCA_CLI_COMMAND").unwrap_or_default();
-    env::set_var(
-        "ORCA_CLI_COMMAND",
-        if requested_command == "orca-ide" {
-            "orca-ide"
-        } else {
-            "orca"
-        },
-    );
+    // Legacy Orca values are replaced, so children never advertise a name Kairo no longer ships.
+    env::set_var("ORCA_CLI_COMMAND", "kairo");
 
     run_cli(&electron_path, &cli_path)
 }
@@ -97,7 +90,7 @@ fn main() {
 fn run_server_cli(config_path: &Path) -> ! {
     let config = fs::read_to_string(config_path).unwrap_or_else(|error| {
         fail(&format!(
-            "Unable to read the Orca CLI configuration at \"{}\": {error}",
+            "Unable to read the Kairo CLI configuration at \"{}\": {error}",
             config_path.display()
         ))
     });
@@ -107,7 +100,7 @@ fn run_server_cli(config_path: &Path) -> ! {
     for path in [&node_path, &cli_path] {
         if !path.is_file() {
             fail(&format!(
-                "Unable to locate \"{}\"; reconnect to the Orca server to refresh the CLI",
+                "Unable to locate \"{}\"; reconnect to the Kairo server to refresh the CLI",
                 path.display()
             ));
         }
@@ -117,8 +110,8 @@ fn run_server_cli(config_path: &Path) -> ! {
         "NODE_OPTIONS",
         "NODE_REPL_EXTERNAL_MODULE",
         "ELECTRON_RUN_AS_NODE",
-        // A server started by the desktop's `orca serve` inherits this marker, which would make
-        // orchestration demand a bare `orca` resume command.
+        // A server started by the desktop's `kairo serve` inherits this marker, which would make
+        // orchestration demand a bare `kairo` resume command.
         "ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER",
     ] {
         env::remove_var(name);
@@ -136,7 +129,7 @@ fn config_value<'a>(config: &'a str, key: &str, config_path: &Path) -> &'a str {
         })
         .unwrap_or_else(|| {
             fail(&format!(
-                "The Orca CLI configuration at \"{}\" has no {key}",
+                "The Kairo CLI configuration at \"{}\" has no {key}",
                 config_path.display()
             ))
         })
@@ -150,7 +143,7 @@ fn run_cli(program: &Path, cli_path: &Path) -> ! {
 
     match command.status() {
         Ok(status) => exit(status.code().unwrap_or(1)),
-        Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
+        Err(error) => fail(&format!("Unable to start the Kairo CLI: {error}")),
     }
 }
 

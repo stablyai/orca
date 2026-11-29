@@ -119,7 +119,7 @@ export class CliInstaller extends CliPathRegistration {
     }
     if (initialStatus.state === 'conflict') {
       throw new Error(
-        `Refusing to replace non-Orca command at ${initialStatus.commandPath}. Remove it and register again if it is no longer needed.`
+        `Refusing to replace non-Kairo command at ${initialStatus.commandPath}. Remove it and register again if it is no longer needed.`
       )
     }
     const extractedRoot = await this.ensureLinuxAppImagePayload()
@@ -138,7 +138,7 @@ export class CliInstaller extends CliPathRegistration {
     if (status.installMethod === 'symlink') {
       await this.installSymlink(status)
     } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
-      // Why: packaged Windows already ships resources/bin/orca.exe; registration only owns the PATH entry.
+      // Why: packaged Windows already ships the Kairo CLI launcher; registration only owns the PATH entry.
     } else {
       await mkdir(dirname(status.commandPath), { recursive: true })
       await this.installWindowsWrapper(status.commandPath, status.launcherPath)

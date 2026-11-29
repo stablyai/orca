@@ -143,7 +143,7 @@ export async function inspectStableCommand(
 
 export async function quarantineCommandPath(commandPath: string): Promise<CommandQuarantine> {
   const commandDirectory = dirname(commandPath)
-  const directoryPath = join(commandDirectory, `.orca-cli-${process.pid}-${randomUUID()}`)
+  const directoryPath = join(commandDirectory, `.kairo-cli-${process.pid}-${randomUUID()}`)
   const heldPath = join(directoryPath, basename(commandPath))
   await mkdir(commandDirectory, { recursive: true })
   await mkdir(directoryPath, { mode: 0o700 })
@@ -221,7 +221,7 @@ export function buildMacPrivilegedSymlinkTransaction(
   args: MacPrivilegedSymlinkTransaction
 ): string {
   const commandDirectory = dirname(args.commandPath)
-  const transactionDirectory = join(commandDirectory, `.orca-cli-${process.pid}-${randomUUID()}`)
+  const transactionDirectory = join(commandDirectory, `.kairo-cli-${process.pid}-${randomUUID()}`)
   const heldPath = join(transactionDirectory, basename(args.commandPath))
   const publishDirectory = join(transactionDirectory, 'publish')
   const publishPath = join(publishDirectory, basename(args.commandPath))

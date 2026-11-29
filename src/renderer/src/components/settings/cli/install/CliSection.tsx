@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { CliInstallStatus } from '../../../../../../shared/cli/cli-install-types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { KAIRO_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
+import { CLI_COMMAND_NAME } from '../../../../../../shared/app-lifecycle/identity/product-identity'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
@@ -40,19 +41,19 @@ type CliSectionProps = {
 
 function getInstallDescription(platform: string): string {
   if (platform === 'darwin') {
-    return 'Register `orca` in /usr/local/bin.'
+    return `Register \`${CLI_COMMAND_NAME}\` in /usr/local/bin.`
   }
   if (platform === 'linux') {
-    return 'Register `orca-ide` in ~/.local/bin.'
+    return `Register \`${CLI_COMMAND_NAME}\` in ~/.local/bin.`
   }
   if (platform === 'win32') {
-    return 'Register `orca` in your user PATH.'
+    return `Register \`${CLI_COMMAND_NAME}\` in your user PATH.`
   }
   return 'CLI registration is not yet available on this platform.'
 }
 
-function getFallbackCommandName(platform: string): string {
-  return platform === 'linux' ? 'orca-ide' : 'orca'
+function getFallbackCommandName(_platform: string): string {
+  return CLI_COMMAND_NAME
 }
 
 export function CliSection({

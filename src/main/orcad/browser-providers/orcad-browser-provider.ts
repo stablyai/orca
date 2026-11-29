@@ -18,6 +18,10 @@ import { openServeBundlePark } from '../../../shared/remote-runtime/serve-superv
 import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  CLI_COMMAND_NAME,
+  PRODUCT_NAME
+} from '../../../shared/app-lifecycle/identity/product-identity'
 
 export type OrcadBrowserProvider = {
   kind: 'electron' | 'chromium'
@@ -83,24 +87,27 @@ export function installedElectronCandidates(
   const joinPath = platform === 'win32' ? win32.join : posix.join
   if (platform === 'darwin') {
     return [
-      '/Applications/Orca.app/Contents/MacOS/Orca',
-      joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')
+      `/Applications/${PRODUCT_NAME}.app/Contents/MacOS/${PRODUCT_NAME}`,
+      joinPath(homePath, 'Applications', `${PRODUCT_NAME}.app`, 'Contents', 'MacOS', PRODUCT_NAME)
     ]
   }
   if (platform === 'win32') {
     return [
       ...(environment.LOCALAPPDATA
-        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
+        ? [joinPath(environment.LOCALAPPDATA, 'Programs', PRODUCT_NAME, `${PRODUCT_NAME}.exe`)]
         : []),
-      ...(environment.ProgramFiles ? [joinPath(environment.ProgramFiles, 'Orca', 'Orca.exe')] : [])
+      ...(environment.ProgramFiles
+        ? [joinPath(environment.ProgramFiles, PRODUCT_NAME, `${PRODUCT_NAME}.exe`)]
+        : [])
     ]
   }
   const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
   return [
-    joinPath(homePath, '.local', 'bin', 'orca-ide'),
-    '/usr/local/bin/orca-ide',
-    '/usr/bin/orca-ide',
-    '/opt/Orca/orca-ide',
+    joinPath(homePath, '.local', 'bin', CLI_COMMAND_NAME),
+    `/usr/local/bin/${CLI_COMMAND_NAME}`,
+    `/usr/bin/${CLI_COMMAND_NAME}`,
+    `/opt/${PRODUCT_NAME}/${CLI_COMMAND_NAME}`,
+    `/opt/kairo/${CLI_COMMAND_NAME}`,
     // Last: hosts where an installer copy already works keep it.
     ...(servedAppImage && posix.isAbsolute(servedAppImage) ? [servedAppImage] : [])
   ]

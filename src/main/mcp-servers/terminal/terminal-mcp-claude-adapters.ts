@@ -2,6 +2,10 @@
 // `claude` terminal or an Agent Teams lead started by `orca claude-teams`.
 import { claudeServerConfig } from '../../bots/bot-tools-claude'
 import {
+  CLI_COMMAND_NAME,
+  CLI_DEV_COMMAND_NAME
+} from '../../../shared/app-lifecycle/identity/product-identity'
+import {
   claudeRefusesMcpConfig,
   launchFilePath,
   NOT_PLAIN,
@@ -46,7 +50,8 @@ export const claude: TerminalMcpAdapter = {
  *  teammate's command line; the relay env reaches teammates through the team's env. */
 export const claudeAgentTeams: TerminalMcpAdapter = {
   agent: 'claude',
-  executables: ['orca', 'orca-dev', 'orca-ide'],
+  // Legacy Orca names stay listed for panes started by an earlier build.
+  executables: [CLI_COMMAND_NAME, CLI_DEV_COMMAND_NAME, 'orca', 'orca-dev', 'orca-ide'],
   launcher: { subcommand: 'claude-teams', runs: 'claude' },
   // Agent Teams runs in neither WSL nor Windows (tui-agent-config.ts).
   wsl: false,

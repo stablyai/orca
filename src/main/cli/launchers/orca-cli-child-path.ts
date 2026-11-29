@@ -74,7 +74,7 @@ export function prependOrcaCliDirToChildPath(
     env[resolvePathEnvKey(env, platform)] = inheritedPath
       ? `${bundledCliBin}${pathDelimiter}${inheritedPath}`
       : bundledCliBin
-    // Why the native launcher on Windows: `orca.cmd` refuses message bodies cmd.exe would mangle.
+    // Why the native launcher on Windows: `kairo.cmd` refuses message bodies cmd.exe would mangle.
     return getBundledLauncherPath(platform, opts.resourcesPath)
   }
   return null

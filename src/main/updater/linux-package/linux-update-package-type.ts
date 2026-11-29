@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
+import { CLI_COMMAND_NAME } from '../../../shared/app-lifecycle/identity/product-identity'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
@@ -107,7 +108,7 @@ export function getLinuxRootPackageType(): LinuxRootPackageType | null {
 }
 
 // electron-builder's deb.packageName. dpkg writes this list for every package it installs.
-const DPKG_FILE_LIST = '/var/lib/dpkg/info/orca-ide.list'
+const DPKG_FILE_LIST = `/var/lib/dpkg/info/${CLI_COMMAND_NAME}.list`
 
 /** Repackagers can inherit deb/rpm markers; require the same manager discovery used for installation. */
 export function isExternallyManagedLinuxInstall(): boolean {

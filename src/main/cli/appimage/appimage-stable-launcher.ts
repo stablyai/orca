@@ -129,7 +129,7 @@ function replaceOwnedLauncher(
 ): boolean {
   const displacedPath = join(
     dirname(launcherPath),
-    `.orca-preserved-launcher-${process.pid}-${randomUUID()}`
+    `.kairo-preserved-launcher-${process.pid}-${randomUUID()}`
   )
   try {
     renameSync(launcherPath, displacedPath)

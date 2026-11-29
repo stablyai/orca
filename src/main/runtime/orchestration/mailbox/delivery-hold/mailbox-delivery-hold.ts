@@ -1,5 +1,8 @@
 import { orchestrationCheckRunFlag } from '../formatting/message-formatting'
-import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
+import {
+  KAIRO_CLI_COMMAND,
+  type OrchestrationCliCommand
+} from '../../workers/launch/orchestration-cli-command'
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 
@@ -108,7 +111,7 @@ export async function readMailboxDeliveryHold(
 export function describeMailboxDeliveryHold(
   recipient: string,
   hold: MailboxDeliveryHold,
-  receiverCli: OrchestrationCliCommand = 'orca'
+  receiverCli: OrchestrationCliCommand = KAIRO_CLI_COMMAND
 ): string {
   switch (hold.kind) {
     case 'asleep':

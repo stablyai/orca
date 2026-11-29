@@ -1,10 +1,11 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { CLI_COMMAND_NAME } from '../../../../../shared/app-lifecycle/identity/product-identity'
 import { getBrowserPlatform } from '../web-storage'
 
 export function createCliApi(): NonNullable<Partial<PreloadApi>['cli']> {
   const status = {
     platform: getBrowserPlatform(),
-    commandName: getBrowserPlatform() === 'linux' ? 'orca-ide' : 'orca',
+    commandName: CLI_COMMAND_NAME,
     commandPath: null,
     pathDirectory: null,
     pathConfigured: false,

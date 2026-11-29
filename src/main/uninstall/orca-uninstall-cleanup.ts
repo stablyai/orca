@@ -45,7 +45,7 @@ export type OrcaUninstallHost = {
   identity: OrcaInstallIdentity
   /** Persists `agentStatusHooksEnabled: false`, so startup reconciliation cannot reinstall. */
   disableAgentStatusHooks: () => Promise<void>
-  /** Null when this host cannot read the `orca` command registration. */
+  /** Null when this host cannot read the `kairo` command registration. */
   getCliStatus: () => Promise<CliInstallStatus | null>
   removeCli: () => Promise<CliInstallStatus>
   listHosts: () => Promise<OrcaUninstallHostEntry[]>

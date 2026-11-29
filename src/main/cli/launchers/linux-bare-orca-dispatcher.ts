@@ -23,12 +23,12 @@ import { CLI_COMMAND_NAME } from '../../../shared/app-lifecycle/identity/product
 const DISPATCHER_MARKER = '# kairo-bare-cli-dispatcher'
 
 export type LinuxBareOrcaDispatcherOptions = {
-  /** Packaged app resources root; the bundled `orca-ide` launcher lives under it. */
+  /** Packaged app resources root; the bundled `kairo` launcher lives under it. */
   resourcesPath: string
   homePath?: string
   /** Trusted caller override; production requires the complete AppImage runtime identity. */
   appImagePath?: string | null
-  /** Test seam — defaults to $XDG_CACHE_HOME/orca/appimage. */
+  /** Test seam — defaults to $XDG_CACHE_HOME/kairo/appimage. */
   appImageCacheRootPath?: string
   /** Test seam — defaults to running the AppImage's own `--appimage-extract`. */
   appImageExtractRunner?: (appImagePath: string, cwd: string) => Promise<void>
@@ -47,7 +47,7 @@ export type LinuxBareOrcaDispatcherResult = {
   target: string | null
 }
 
-// Team launchers invoke bare `orca`, and a login shell can drop Orca's PATH entry ahead of it.
+// Team launchers invoke bare `kairo`, and a login shell can drop Kairo's PATH entry ahead of it.
 // A regular file avoids the installer's legacy-symlink cleanup.
 export async function installLinuxBareOrcaDispatcher(
   options: LinuxBareOrcaDispatcherOptions
@@ -76,29 +76,28 @@ export function buildBareOrcaCliScript(launcherPath: string): string {
 }
 
 /**
- * Orca's own children reach this app's CLI, or a clear error once it is gone, never another `orca`
- * (GNOME's screen reader shares the name). Anyone else gets the next real `orca` on PATH first.
+ * This app's children reach this CLI, or a clear error once it is gone, never another `kairo`. Anyone else gets the next real `kairo` on PATH first.
  */
 export function buildBareOrcaDispatcherScript(launcherPath: string): string {
   return [
     '#!/usr/bin/env bash',
     `launcher=${quotePosixShellDoubleQuotedApostrophe(launcherPath)}`,
     'gone() {',
-    `  printf 'orca: Kairo is no longer installed at %s. Remove %s to stop this message.\\n' "$launcher" "\${BASH_SOURCE[0]}" >&2`,
+    `  printf 'kairo: Kairo is no longer installed at %s. Remove %s to stop this message.\\n' "$launcher" "\${BASH_SOURCE[0]}" >&2`,
     '  exit 127',
     '}',
-    // An agent's `orca …` must never start a talking screen reader, even once Orca is gone.
+    // An agent's bare `kairo` must reach this launcher even through a login shell.
     'if [ -n "${ORCA_CLI_BIN_DIR-}${ORCA_PANE_KEY-}${ORCA_USER_DATA_PATH-}" ]; then',
     '  [ -x "$launcher" ] && exec "$launcher" "$@"',
     '  gone',
     'fi',
-    // Skip every Orca dispatcher, not just this one, so none can hand the call back to Orca;
+    // Skip every Kairo dispatcher, not just this one, so none can hand the call back;
     // the real target runs with nothing added to its environment. Relative entries depend on the
     // caller's folder, so only absolute ones count.
     'IFS=: read -r -a path_dirs <<< "${PATH-}"',
     'for dir in "${path_dirs[@]}"; do',
     '  case "$dir" in /*) ;; *) continue ;; esac',
-    '  candidate="$dir/orca"',
+    '  candidate="$dir/kairo"',
     '  if [ -f "$candidate" ] && [ -x "$candidate" ] && ! [ "$candidate" -ef "${BASH_SOURCE[0]}" ]; then',
     '    marker=""',
     '    { IFS= read -r _ && IFS= read -r marker; } < "$candidate" 2>/dev/null',
@@ -113,7 +112,7 @@ export function buildBareOrcaDispatcherScript(launcherPath: string): string {
   ].join('\n')
 }
 
-/** Removes only Orca's own dispatcher; a user's `orca` at that path is left alone. */
+/** Removes only Kairo's own dispatcher; a user's `kairo` at that path is left alone. */
 export async function removeLinuxBareOrcaDispatcher(homePath = homedir()): Promise<boolean> {
   const dispatcherPath = join(homePath, '.local', 'bin', CLI_COMMAND_NAME)
   if (!(await isOwnedDispatcher(dispatcherPath))) {
@@ -121,7 +120,7 @@ export async function removeLinuxBareOrcaDispatcher(homePath = homedir()): Promi
   }
   const displacedPath = join(
     dirname(dispatcherPath),
-    `.orca-removed-dispatcher-${process.pid}-${randomUUID()}`
+    `.kairo-removed-dispatcher-${process.pid}-${randomUUID()}`
   )
   try {
     await rename(dispatcherPath, displacedPath)
@@ -200,7 +199,7 @@ async function isOwnedDispatcher(dispatcherPath: string): Promise<boolean> {
 
 async function publishDispatcher(dispatcherPath: string, content: string): Promise<boolean> {
   const directoryPath = dirname(dispatcherPath)
-  const temporaryPath = join(directoryPath, `.orca-dispatcher-${process.pid}-${randomUUID()}`)
+  const temporaryPath = join(directoryPath, `.kairo-dispatcher-${process.pid}-${randomUUID()}`)
   await mkdir(directoryPath, { recursive: true })
   await writeFile(temporaryPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o755 })
   try {
@@ -210,7 +209,7 @@ async function publishDispatcher(dispatcherPath: string, content: string): Promi
 
     const displacedPath = join(
       directoryPath,
-      `.orca-preserved-dispatcher-${process.pid}-${randomUUID()}`
+      `.kairo-preserved-dispatcher-${process.pid}-${randomUUID()}`
     )
     try {
       await rename(dispatcherPath, displacedPath)
