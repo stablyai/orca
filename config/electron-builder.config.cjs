@@ -120,35 +120,24 @@ const {
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
-const isMacDaily = process.env.ORCA_MAC_DAILY === '1'
 const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
 // Keep Windows dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable Windows cert.
 const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
-const isWinDaily = process.env.ORCA_WIN_DAILY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
-const isWinDevChannel = isWinHourly || isWinDaily || isWinAdhoc
-const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacDaily || isMacAdhoc
+const isWinDevChannel = isWinHourly || isWinAdhoc
+const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
 const isHourlyChannel = isMacHourly || isWinHourly
-const isDailyChannel = isMacDaily || isWinDaily
 const isAdhocChannel = isMacAdhoc || isWinAdhoc
 const devChannelBuildVersion = isHourlyChannel
   ? process.env.ORCA_HOURLY_BUILD_VERSION
-  : isDailyChannel
-    ? process.env.ORCA_DAILY_BUILD_VERSION
-    : isAdhocChannel
-      ? process.env.ORCA_ADHOC_BUILD_VERSION
-      : undefined
-// Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc/daily from hourly subscribers too.
-const devChannelRepo = isHourlyChannel
-  ? 'orca-hourly'
-  : isDailyChannel
-    ? 'orca-daily'
-    : isAdhocChannel
-      ? 'orca-adhoc'
-      : null
+  : isAdhocChannel
+    ? process.env.ORCA_ADHOC_BUILD_VERSION
+    : undefined
+// Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
+const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
@@ -238,7 +227,10 @@ const rpmElectronRuntimeDependencies = [
   'xdg-utils',
   'at-spi2-core',
   '(libuuid or libuuid1)',
-  'alsa-lib'
+  'libsecret',
+  // Electron links these but electron-builder's RPM defaults omit them.
+  'alsa-lib',
+  '(mesa-libgbm or libgbm1)'
 ]
 
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
@@ -363,11 +355,12 @@ module.exports = {
     '!resources/native-chat-visuals/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
-    // afterPack copies the target's speech engine to resources/node_modules; asar would duplicate it and ship other variants.
-    '!node_modules/{transcribe-cpp,@transcribe-cpp,koffi,@koromix}{,/**/*}',
+    // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
+    '!node_modules{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
-    // Linux packaging scripts and ripgrep licenses ship via linux/deb/rpm/extraResources, not app.asar.
+    // Platform CLI launchers/scripts and ripgrep licenses ship via extraResources, not app.asar.
+    '!resources/darwin{,/**/*}',
     '!resources/linux{,/**/*}',
     '!resources/licenses/ripgrep{,/**/*}',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.

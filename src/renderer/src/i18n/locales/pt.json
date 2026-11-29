@@ -2016,6 +2016,7 @@
     "chat": {
       "permissionsAgentsLink": "Configurações → Agentes",
       "permissionsTitle": "Permissões para novos chats",
+      "permissionsAgentList": "Permissões para novos chats, por agente",
       "permissionsDescription": "Somente novos chats. Os padrões de cada agente estão em Configurações → Agentes.",
       "description": "Escolha a aparência e o comportamento dos chats.",
       "names": {
@@ -9079,8 +9080,6 @@
           "rcDescription": "Versões candidatas publicadas antes de uma versão estável.",
           "hourlyLabel": "Por hora",
           "hourlyDescription": "Versão gerada a cada hora a partir de main.",
-          "dailyLabel": "Diário",
-          "dailyDescription": "Versão gerada uma vez por dia a partir de main.",
           "adhocLabel": "Pontual",
           "adhocDescription": "Versões pontuais de uma branch para experimentar alterações antes de integrá-las.",
           "devChannelPlatforms": "macOS e Windows",
@@ -16685,10 +16684,14 @@
           "874b72195b": "Quando esta automação criar um espaço de trabalho, prepare-o da mesma forma que criar uma worktree manualmente faz — execute a configuração do projeto e abra suas abas de terminal."
         },
         "externalScope": {
-          "uncheckedHost": "Os gerenciadores de automação externa em {{hostLabel}} não puderam ser verificados.",
-          "uncheckedHostCount_one": "Não foi possível verificar os gerenciadores de automações externos em {{count}} host.",
-          "uncheckedHostCount_other": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts.",
-          "uncheckedHostCount_many": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts."
+          "uncheckedHost": "Não foi possível verificar {{host}}",
+          "uncheckedHostCount_one": "Não foi possível verificar {{count}} host",
+          "uncheckedHostCount_other": "Não foi possível verificar {{count}} hosts",
+          "uncheckedHostCount_many": "Não foi possível verificar {{count}} hosts",
+          "retryUncheckedHosts": "Tentar novamente",
+          "uncheckedHostActions": "Ações do host",
+          "removeNamedUncheckedHost": "Remover {{host}}…",
+          "removeUncheckedHost": "Remover host…"
         },
         "AutomationPromptDisclosure": {
           "showLess": "Mostrar menos",

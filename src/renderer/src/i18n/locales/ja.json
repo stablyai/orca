@@ -51,6 +51,7 @@
       },
       "permissionsAgentsLink": "設定 → Agent",
       "permissionsTitle": "新しいチャットの権限",
+      "permissionsAgentList": "新しいチャットの権限（Agent 別）",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",
       "description": "チャットの外観と動作を選びます。",
       "names": {
@@ -13127,8 +13128,6 @@
           "rcDescription": "安定版の公開前に提供されるリリース候補版です。",
           "hourlyLabel": "毎時",
           "hourlyDescription": "main から 1 時間ごとに作成されます。",
-          "dailyLabel": "毎日",
-          "dailyDescription": "main から毎日 1 回作成されます。",
           "adhocLabel": "ブランチ版",
           "adhocDescription": "マージ前の変更を試すため、ブランチから個別に作成したバージョンです。",
           "devChannelPlatforms": "macOS と Windows",
@@ -18937,8 +18936,12 @@
           "failed": "その自動化操作は完了しませんでした。"
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} の外部自動化マネージャーをチェックできませんでした。",
-          "uncheckedHostCount_other": "{{count}} 台のホスト上の外部オートメーションマネージャーを確認できませんでした。"
+          "uncheckedHost": "{{host}} を確認できませんでした",
+          "uncheckedHostCount_other": "{{count}} 台のホストを確認できませんでした",
+          "retryUncheckedHosts": "再試行",
+          "uncheckedHostActions": "ホストの操作",
+          "removeNamedUncheckedHost": "{{host}} を削除…",
+          "removeUncheckedHost": "ホストを削除…"
         },
         "enablement": {
           "paused": "一時停止中"

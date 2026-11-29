@@ -38,7 +38,6 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   'node-pty',
   'posthog-node',
   'proper-lockfile',
-  'qrcode',
   'smol-toml',
   'ssh2',
   'tweetnacl',
@@ -457,12 +456,13 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
   if (!existsSync(nodePtyDir)) {
     return
   }
+  const architecture = normalizeElectronArchitecture(electronArch)
 
   // Remove only conpty.node/pdb fallbacks when PE machine proves source addon matches target, preventing silent fallback to unpatched teardown.
   // Keep other prebuilds: source builds omit console-list/winpty binaries, needed for membership probing and Windows <18309.
   // Host/target arch equality is insufficient: foreign or cross-built build/Release contents can differ from host architecture.
-  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, electronArch)) {
-    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${electronArch}`)
+  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, architecture)) {
+    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${architecture}`)
     for (const staleFallback of ['conpty.node', 'conpty.pdb']) {
       rmSync(join(prebuildDir, staleFallback), { force: true })
     }
@@ -560,9 +560,19 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(koffiDir, entry), { recursive: true, force: true })
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; pngjs/browser.js is a browserify bundle.
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'pngjs', 'browser.js'), { force: true })
+  rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
+  // yaml/browser and js-yaml/dist are browser-only bundles; Node runtime resolves dist/ and lib/.
+  rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
+  // ssh2 native crypto C++ source and README are compile-only/docs.
+  rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
+    recursive: true,
+    force: true
+  })
+  rmSync(join(nodeModulesDir, 'ssh2', 'README.md'), { force: true })
   // Browser-only SDK entry; desktop/Node runtime only imports sdk.mjs/core.mjs/bridge.mjs.
   rmSync(join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'), {
     force: true

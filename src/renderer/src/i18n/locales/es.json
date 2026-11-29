@@ -40,6 +40,7 @@
     "chat": {
       "permissionsAgentsLink": "Configuración → Agentes",
       "permissionsTitle": "Permisos para chats nuevos",
+      "permissionsAgentList": "Permisos para chats nuevos, por agente",
       "permissionsDescription": "Se aplica solo a chats nuevos. Los agentes que abres en una terminal usan Configuración → Agentes → Permisos de agentes.",
       "description": "Elige cómo se ven y se comportan los chats.",
       "names": {
@@ -13726,8 +13727,6 @@
           "rcDescription": "Versiones candidatas que se publican antes de una versión estable.",
           "hourlyLabel": "Cada hora",
           "hourlyDescription": "Se compila cada hora desde main.",
-          "dailyLabel": "Diario",
-          "dailyDescription": "Se compila una vez al día desde main.",
           "adhocLabel": "Puntual",
           "adhocDescription": "Versiones puntuales de una rama para probar cambios antes de integrarlos.",
           "devChannelPlatforms": "macOS y Windows",
@@ -19379,10 +19378,14 @@
           "failed": "Esa acción de automatización no se completó."
         },
         "externalScope": {
-          "uncheckedHost": "No se pudieron comprobar los gestores de automatizaciones externas en {{hostLabel}}.",
-          "uncheckedHostCount_one": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} host.",
-          "uncheckedHostCount_other": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} hosts.",
-          "uncheckedHostCount_many": "No se pudieron comprobar los gestores de automatizaciones externos en {{count}} hosts."
+          "uncheckedHost": "No se pudo comprobar {{host}}",
+          "uncheckedHostCount_one": "No se pudo comprobar {{count}} host",
+          "uncheckedHostCount_other": "No se pudieron comprobar {{count}} hosts",
+          "uncheckedHostCount_many": "No se pudieron comprobar {{count}} hosts",
+          "retryUncheckedHosts": "Reintentar",
+          "uncheckedHostActions": "Acciones del host",
+          "removeNamedUncheckedHost": "Quitar {{host}}…",
+          "removeUncheckedHost": "Quitar host…"
         },
         "enablement": {
           "paused": "En pausa"

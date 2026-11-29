@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",
+      "permissionsAgentList": "Berechtigungen für neue Chats, nach Agent",
       "permissionsDescription": "Nur für neue Chats. Agentenspezifische Standardwerte befinden sich unter Einstellungen → Agenten.",
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
@@ -13934,8 +13935,6 @@
           "rcDescription": "Release-Kandidaten vor der Veröffentlichung einer stabilen Version.",
           "hourlyLabel": "Stündlich",
           "hourlyDescription": "Wird stündlich aus main gebaut.",
-          "dailyLabel": "Täglich",
-          "dailyDescription": "Wird einmal täglich aus main gebaut.",
           "adhocLabel": "Ad hoc",
           "adhocDescription": "Einmalige Versionen aus einem Branch, um Änderungen vor dem Merge auszuprobieren.",
           "devChannelPlatforms": "macOS und Windows",
@@ -19843,9 +19842,13 @@
           "failed": "Diese Automatisierungsaktion wurde nicht abgeschlossen."
         },
         "externalScope": {
-          "uncheckedHost": "Externe Automatisierungsmanager auf {{hostLabel}} konnten nicht geprüft werden.",
-          "uncheckedHostCount_one": "Externe Automatisierungsmanager auf {{count}} Host konnten nicht geprüft werden.",
-          "uncheckedHostCount_other": "Externe Automatisierungsmanager auf {{count}} Hosts konnten nicht geprüft werden."
+          "uncheckedHost": "{{host}} konnte nicht geprüft werden",
+          "uncheckedHostCount_one": "{{count}} Host konnte nicht geprüft werden",
+          "uncheckedHostCount_other": "{{count}} Hosts konnten nicht geprüft werden",
+          "retryUncheckedHosts": "Erneut versuchen",
+          "uncheckedHostActions": "Host-Aktionen",
+          "removeNamedUncheckedHost": "{{host}} entfernen…",
+          "removeUncheckedHost": "Host entfernen…"
         },
         "enablement": {
           "paused": "Pausiert"

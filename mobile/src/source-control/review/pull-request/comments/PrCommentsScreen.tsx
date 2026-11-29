@@ -273,6 +273,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                     availability={tab.triage.availability}
                     success={askNotice.success}
                     error={askNotice.error}
+                    hostUpdate={askNotice.hostUpdate}
                     warning={askNotice.warning}
                     undeliveredPrompt={askNotice.undeliveredPrompt}
                     opens={askNotice.opens}

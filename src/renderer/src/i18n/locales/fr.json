@@ -418,6 +418,7 @@
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",
+      "permissionsAgentList": "Autorisations pour les nouveaux chats, par agent",
       "permissionsDescription": "S’applique uniquement aux nouveaux chats. Les agents ouverts dans un terminal utilisent Paramètres → Agents → Autorisations des agents.",
       "description": "Choisissez l’apparence et le comportement des chats.",
       "names": {
@@ -13765,8 +13766,6 @@
           "rcDescription": "Versions candidates publiées avant une version stable.",
           "hourlyLabel": "Horaire",
           "hourlyDescription": "Une version générée chaque heure à partir de main.",
-          "dailyLabel": "Quotidien",
-          "dailyDescription": "Une version générée chaque jour à partir de main.",
           "adhocLabel": "Ponctuel",
           "adhocDescription": "Versions ponctuelles issues d’une branche pour essayer des changements avant leur fusion.",
           "devChannelPlatforms": "macOS et Windows",
@@ -19707,10 +19706,14 @@
           "failed": "Cette action d’automatisation n’a pas abouti."
         },
         "externalScope": {
-          "uncheckedHost": "Les gestionnaires d'automatisation externes sur {{hostLabel}} n'ont pas pu être vérifiés.",
-          "uncheckedHostCount_one": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôte.",
-          "uncheckedHostCount_other": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôtes.",
-          "uncheckedHostCount_many": "Impossible de vérifier les gestionnaires d’automatisations externes sur {{count}} hôtes."
+          "uncheckedHost": "Impossible de vérifier {{host}}",
+          "uncheckedHostCount_one": "Impossible de vérifier {{count}} hôte",
+          "uncheckedHostCount_other": "Impossible de vérifier {{count}} hôtes",
+          "uncheckedHostCount_many": "Impossible de vérifier {{count}} hôtes",
+          "retryUncheckedHosts": "Réessayer",
+          "uncheckedHostActions": "Actions de l’hôte",
+          "removeNamedUncheckedHost": "Retirer {{host}}…",
+          "removeUncheckedHost": "Retirer l'hôte…"
         },
         "enablement": {
           "paused": "En pause"

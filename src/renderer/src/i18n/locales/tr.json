@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",
+      "permissionsAgentList": "Yeni sohbetlerin izinleri, ajana göre",
       "permissionsDescription": "Yalnızca yeni sohbetler için geçerlidir. Ajana özel varsayılanlar Ayarlar → Ajanlar bölümündedir.",
       "description": "Sohbetlerin görünümünü ve davranışını seçin.",
       "names": {
@@ -13937,8 +13938,6 @@
           "rcDescription": "Kararlı sürümden önce yayımlanan sürüm adayları.",
           "hourlyLabel": "Saatlik",
           "hourlyDescription": "main dalından her saat derlenir.",
-          "dailyLabel": "Günlük",
-          "dailyDescription": "main dalından günde bir kez derlenir.",
           "adhocLabel": "Tek seferlik",
           "adhocDescription": "Değişiklikleri birleştirilmeden önce denemek için bir daldan üretilen tek seferlik sürümler.",
           "devChannelPlatforms": "macOS ve Windows",
@@ -19843,9 +19842,13 @@
           "failed": "Bu otomasyon işlemi tamamlanmadı."
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} üzerindeki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_other": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_one": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi."
+          "uncheckedHost": "{{host}} kontrol edilemedi",
+          "uncheckedHostCount_one": "{{count}} sunucu kontrol edilemedi",
+          "uncheckedHostCount_other": "{{count}} sunucu kontrol edilemedi",
+          "retryUncheckedHosts": "Yeniden dene",
+          "uncheckedHostActions": "Sunucu işlemleri",
+          "removeNamedUncheckedHost": "{{host}} kaldır…",
+          "removeUncheckedHost": "Sunucuyu kaldır…"
         },
         "enablement": {
           "paused": "Duraklatıldı"

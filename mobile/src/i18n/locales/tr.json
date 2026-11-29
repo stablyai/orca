@@ -654,7 +654,8 @@
       "defaultMarker": "Varsayılan",
       "notReportedMarker": "Bildirilmedi",
       "moreModels": "Daha fazla model",
-      "fewerModels": "Daha az model"
+      "fewerModels": "Daha az model",
+      "permissionModesNeedNewerOrca": "Buradaki tüm sohbetler aynı izinleri kullanır. Her sohbet için mod seçmek daha yeni bir sürüm gerektirir."
     },
     "stopButton": {
       "stopAgent": "Ajanı durdur",
@@ -818,7 +819,6 @@
       "incompleteReply": "Ek değişti veya yanıtı eksikti. Kapatıp tekrar deneyin.",
       "notText": "Bu dosya metin olarak önizlenemez. Başka bir uygulamada açmak için kaydedin.",
       "openFailed": "Ek açılamadı. Tekrar deneyin.",
-      "hostUpdate": "Bu ana makine henüz metin eklerini açamıyor. O ana makinede Orca’yı güncelleyip tekrar deneyin.",
       "copyTooLarge": "Bu dosya kopyalanamayacak kadar büyük. Bunun yerine kaydedin.",
       "connectionChanged": "Bağlantı değişti. Eki yeniden açmayı deneyin.",
       "hostChanged": "Ekin ana makinesi değişti. Eki kapatıp yeniden açın.",
@@ -1395,8 +1395,7 @@
     "agentLaunchNotice": {
       "copyFailed": "Kopyalanamadı",
       "copyPrompt": "İstemi kopyala",
-      "statusUnreadable": "Bu sunucunun durumu okunamadı. Yeniden deneniyor…",
-      "updateRequired": "Telefonunuzdan ajan başlatmak için bu sunucudaki Orca'yı güncelleyin."
+      "statusUnreadable": "Bu sunucunun durumu okunamadı. Yeniden deneniyor…"
     },
     "agentSpinner": {
       "monitoring": "Arka plan görevleri izleniyor",
@@ -1516,7 +1515,6 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} gönderilmemiş not",
       "unsentNotes_other": "{{count}} gönderilmemiş not",
-      "updateRequired": "Bu sunucudaki Orca'yı güncelleyin",
       "viewedFiles_one": "{{count}} dosya görüntülendi",
       "viewedFiles_other": "{{count}} dosya görüntülendi",
       "notes_one": "{{count}} not",
@@ -1657,7 +1655,8 @@
       "startFrom": "Başlangıç noktası",
       "loadingProjects": "Projeler yükleniyor…",
       "newWorkspace": "Yeni çalışma alanı",
-      "create": "Oluştur"
+      "create": "Oluştur",
+      "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir."
     },
     "newWorktreeModal": {
       "remoteRepository": "Uzak repository"
@@ -1681,7 +1680,6 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Sunucular bölümüne dön",
-      "desktopTooOldBody": "Bu sunucudaki Orca, mevcut Orca Mobile sürümünüz için çok eski. Bu sunucudaki Orca'yı güncelleyin, ardından bağlanmayı tekrar deneyin.",
       "getVersion": "Orca {{version}} Sürümünü İndir",
       "mobileTooOldAppStore": "Bu sunucu, Orca Mobile'ın daha yeni bir sürümünü gerektiriyor. Orca Mobile'ı App Store üzerinden güncelleyin, ardından bu sunucuya bağlanmayı tekrar deneyin.",
       "mobileTooOldGooglePlay": "Bu sunucu, Orca Mobile'ın daha yeni bir sürümünü gerektiriyor. Orca Mobile'ı Google Play üzerinden güncelleyin, ardından bu sunucuya bağlanmayı tekrar deneyin.",
@@ -1692,7 +1690,6 @@
       "refreshRecoveryNote": "Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
       "refreshWorkspaceBody": "Bu sunucu için önbelleğe alınan çalışma alanı, sunucunun beklediğinden daha eski. Güncel sürümü indirmek için bu sunucuya yeniden bağlanın.",
       "refreshWorkspaceTitle": "Mobil çalışma alanını yenileyin",
-      "updateDesktopTitle": "Bu sunucudaki Orca'yı güncelleyin",
       "updateMobileTitle": "Orca Mobile'ı güncelleyin",
       "updateRecoveryNote": "Zaten güncellediniz mi? Sunucular bölümüne dönüp bağlantıyı yenileyin. Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
       "workspaceNeedsUpdateAppStore": "Bu sunucunun mobil çalışma alanı, Orca Mobile'ın daha yeni bir sürümünü gerektiriyor. Orca Mobile'ı App Store üzerinden güncelleyin, ardından bu sunucuya bağlanmayı tekrar deneyin.",
@@ -2347,7 +2344,8 @@
     "fileMediaPreview": {
       "downloading": "İndiriliyor: {{bytes}} / {{total}}",
       "loadFailed": "Medya yüklenemedi",
-      "loading": "Medya yükleniyor…"
+      "loading": "Medya yükleniyor…",
+      "needsNewerOrca": "Medya önizlemesi daha yeni bir sürüm gerektirir."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH bağlantısı doğrulanamadı. Sunucuya yeniden bağlanın ve tekrar deneyin."
@@ -2414,7 +2412,8 @@
       "open": "PDF aç",
       "openFailed": "Bu PDF açılamadı",
       "opening": "PDF açılıyor…",
-      "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin"
+      "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin",
+      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir."
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
@@ -2501,8 +2500,6 @@
     "bots": {
       "noBotsTitle": "Henüz bot yok",
       "seeAll": "Tüm botları gör",
-      "updateManyTitle": "Bilgisayarlarınızdaki Orca’yı güncelleyin",
-      "updateManyBody": "Bilgisayarlarınızdaki Orca sürümü botları henüz telefonunuzda gösteremiyor.",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offServerBody": "{{host}} üzerindeki botları açmak için {{desktop}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
@@ -2600,6 +2597,7 @@
       "impactUnknown": "Orada nelerin çalıştığı kontrol edilemedi. Orca'nın kendi çalıştırdığı ajanlar ve terminaller duracak.",
       "willRestart": "Yeniden başlatılacaklar",
       "moreRestart": "{{number}} tane daha",
+      "sshTerminal": "SSH terminali",
       "chat": "Sohbet",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
@@ -3285,7 +3283,8 @@
       "typeIntoTerminal": "Terminale yaz"
     },
     "contentRow": {
-      "dismissCreationWarning": "Çalışma alanı oluşturma uyarısını kapat"
+      "dismissCreationWarning": "Çalışma alanı oluşturma uyarısını kapat",
+      "setupNeedsNewerOrca": "Kurulum onaylandı. Burada çalıştırmak daha yeni bir sürüm gerektirir."
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}} numaralı satıra not ekle",
@@ -3566,8 +3565,7 @@
       "agentStartedIn": "{{label}} çalışma alanında ajan başlatıldı",
       "emptyPrompt": "Bu işlem için kaydedilen istem boş. Bilgisayarınızda Kaynak Kontrolü AI ayarlarını güncelleyin.",
       "loadFailed": "Kullanılabilir ajanlar yüklenemedi.",
-      "promptNotSent": "Ajan başlatıldı, ancak istem gönderilemedi.",
-      "updateRequired": "Telefonunuzdan ajan başlatmak için bu sunucudaki Orca'yı güncelleyin."
+      "promptNotSent": "Ajan başlatıldı, ancak istem gönderilemedi."
     },
     "prSidebarState": {
       "loadFailed": "Pull request yüklenemedi"
@@ -3603,7 +3601,6 @@
       "globalScope": "Genel",
       "label": "Etiket",
       "labelPlaceholder": "Geliştirme sunucusunu başlat",
-      "olderHostPromptTooLong": "Bu sunucu için çok uzun. Daha uzun istemleri kaydetmek için sunucudaki Orca'yı güncelleyin.",
       "projectScope": "Proje",
       "prompt": "İstem",
       "promptHint": "Becerileri, dosya yollarını ve yerleşik komutları destekler.",
@@ -3611,7 +3608,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} karakter",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "Kaydetmek için çok uzun.",
-      "terminalCommand": "Terminal Komutu"
+      "terminalCommand": "Terminal Komutu",
+      "longerPromptsNeedNewerOrca": "Bu bilgisayar için çok uzun. Daha uzun istemler daha yeni bir sürüm gerektirir."
     },
     "quickCommandLaunch": {
       "defaultLabel": "Hızlı komut",
@@ -3860,12 +3858,12 @@
     "useTerminalCreateActions": {
       "createFailed": "Terminal oluşturulamadı",
       "forkBusy": "Başka bir terminal açılıyor. Bekleyip {{agentName}} sohbetini açmayı tekrar deneyin.",
-      "forkUnavailable": "Bağlı ve güncel bir sunucuda {{agentName}} sohbetini açıp tekrar deneyin.",
       "inputLocked": "Terminal girişi başka bir istemci tarafından kilitlenmiş.",
       "notesSent": "Notlar gönderildi",
       "sendNotesError": "Notlar gönderilemedi",
       "sendNotesFailed": "Notlar gönderilemedi",
-      "terminalTitle": "Terminal"
+      "terminalTitle": "Terminal",
+      "forkUnavailableConnected": "{{agentName}} sohbetini bağlı bir bilgisayarda açıp yeniden deneyin."
     },
     "useTerminalInput": {
       "clearFailed": "Terminal temizlenemedi",
@@ -4226,7 +4224,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "İletim ayarları yüklenemedi. Yeniden denemek için bu ekranı tekrar açın.",
       "saveFailed": "İletim ayarları kaydedilemedi. Yeniden deneyin.",
-      "updateDesktopHint": "Bu telefonda bildirim almak için güncel bir sunucuyla eşleştirin."
+      "updateDesktopHint": "Bu telefonda bildirim almak için güncel bir sunucuyla eşleştirin.",
+      "needsNewerOrca": "Bu telefondaki bildirimler daha yeni bir sürüm gerektirir."
     },
     "notificationDisplayTest": {
       "accepted": "Orca'nın anlık bildirim hizmeti tarafından kabul edildi. Bildirimin gelip gelmediğini kontrol edin.",
@@ -4250,9 +4249,9 @@
       "disabled": "Orca bildirimleri kapalı. Bildirimleri açıp tekrar deneyin.",
       "osDisabled": "Sistem ayarlarında bildirimler kapalı. Bildirimlere izin verip tekrar deneyin.",
       "noToken": "Bu telefonda kullanılabilir anlık bildirim belirteci yok.",
-      "unsupportedHost": "Bu masaüstü anlık bildirimleri desteklemiyor. Almak için güncelleyin.",
       "registrationPending": "Bu masaüstünde anlık bildirim kaydı henüz hazır değil. Kısa süre sonra tekrar deneyin.",
-      "liveFallbackScheduled": "{{reason}} Yerel test planlandı. Bildirimi kontrol edin. Orca çalışır ve bağlı durumdayken canlı uyarılar alınabilir."
+      "liveFallbackScheduled": "{{reason}} Yerel test planlandı. Bildirimi kontrol edin. Orca çalışır ve bağlı durumdayken canlı uyarılar alınabilir.",
+      "needsNewerOrca": "Anlık bildirimler daha yeni bir sürüm gerektirir."
     },
     "notificationSettingsScreen": {
       "description": "Bir ajan sizden yanıt beklediğinde veya bir görevi tamamladığında bu cihazda bildirim alın.",
@@ -4473,7 +4472,8 @@
       "generateMessage": "Commit mesajını AI ile oluştur",
       "regenerateHint": "Yeniden oluşturmak için mesajı temizleyin.",
       "reconnectingToComputer": "Yeniden bağlanılıyor…",
-      "noChanges": "Değişiklik yok"
+      "noChanges": "Değişiklik yok",
+      "stageAllNeedsNewerOrca": "Tüm değişiklikleri hazırlamak için daha yeni bir sürüm gerekiyor. Hiçbir şey hazırlanmadı."
     },
     "createPrAction": {
       "checkingStatus": "İnceleme durumu kontrol ediliyor…",
@@ -5468,6 +5468,10 @@
       "createToken": "API belirteci oluştur",
       "failed": "Bağlantı başarısız",
       "serverNeedsUpdate": "Bu sunucunun önce Orca güncellemesi alması gerekiyor. Bunun yerine Jira’yı Orca masaüstünden bağla."
+    },
+    "github": {
+      "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
+      "repositoryServer": "bu depoyu çalıştıran sunucu"
     }
   },
   "terminal": {
@@ -5763,7 +5767,8 @@
       "reset": "Sıfırla",
       "done": "Tamam",
       "noMatchingRuns": "Eşleşen çalıştırma yok",
-      "needsNewerOrca": "Otomasyonları burada çalıştırmak için gerekli"
+      "needsNewerOrca": "Otomasyonları burada çalıştırmak için gerekli",
+      "agentVerificationNeedsNewerOrca": "Bu projenin ajanlarını denetlemek daha yeni bir sürüm gerektirir."
     },
     "orphanIssues": {
       "hostReselection": "Bu otomasyonu çalıştırmadan önce düzenleyin ve ana bilgisayarını yeniden seçin.",
@@ -6090,9 +6095,9 @@
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
-      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin."
     },
     "chat": {
       "nothingToReport": "Bildirilecek bir şey yok",
@@ -6693,7 +6698,8 @@
       "updateOrca": "Orca’yı güncelle",
       "openRequestFailed": "İstek açılamadı",
       "botNotFound": "Bot bulunamadı",
-      "openOn": "{{name}} öğesini şurada aç"
+      "openOn": "{{name}} öğesini şurada aç",
+      "needsNewerOrca": "Bu bağlantıyı açmak daha yeni bir sürüm gerektirir."
     },
     "settings": {
       "remove": "Kaldır",
@@ -6888,7 +6894,8 @@
       "remoteMayAnswer": "{{computer}} üzerinde hâlâ yanıt verebilir.",
       "remoteShortened": "Kısaltıldı. Yanıtın tamamı {{computer}} üzerinde.",
       "needsLocalBot": "Bu grubun bu bilgisayarda en az bir botu olmalı.",
-      "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın."
+      "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın.",
+      "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor."
     },
     "templates": {
       "title": "Bot şablonları",
@@ -7712,7 +7719,6 @@
       },
       "everyCall": "Her çağrı",
       "hostOffline": "{{bot}} botunun bilgisayarı çevrimdışı",
-      "hostNeedsUpdate": "{{bot}} bunu yapabilmeden önce Orca'nızın güncellenmesi gerekiyor.",
       "errors": {
         "notFound": "Bu webhook silindi.",
         "unavailable": "Webhook'lar şu anda kullanılamıyor."
@@ -7753,7 +7759,8 @@
         "unverifiableDetail": "{{bot}} botunun bilgisayarına ulaşılamıyor"
       },
       "copiedKey": "Anahtar kopyalandı",
-      "back": "Webhook'lara dön"
+      "back": "Webhook'lara dön",
+      "needsNewerOrca": "Webhook'lar daha yeni bir sürüm gerektirir."
     },
     "errors": {
       "generic": "Bir sorun oluştu. Tekrar deneyin."
@@ -7897,7 +7904,6 @@
         "open": "Oturum açma sayfasını aç",
         "notThisSignIn": "Bu adres bu oturum açma işlemine ait değil. Yönlendirildiğiniz sayfanın adresini yapıştırın."
       },
-      "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "none": "Yok",
       "from": "{{agent}} ajanından {{count}}",
       "more": "{{agent}} ajanından {{count}} tane daha",
@@ -7954,7 +7960,8 @@
       "emptyArgument": "Boş",
       "valueNew": "Yeni değer",
       "valueSaved": "Kaydedildi",
-      "hostMcpServers": "MCP sunucularınız"
+      "hostMcpServers": "MCP sunucularınız",
+      "signInNeedsNewerOrca": "Uygulamalarda oturum açmak daha yeni bir sürüm gerektirir."
     },
     "handToBot": {
       "title": "{{name}} öğesini bir bota devret",
@@ -8013,7 +8020,8 @@
       "more": "Diğer işlemler",
       "makeNew": "Bunun yerine yeni bir bot oluştur",
       "update": "{{bot}} botunu güncelle",
-      "updateDraft": "{{app}} içindeki {{name}} kaynağına eklenen yenilikleri aktarın."
+      "updateDraft": "{{app}} içindeki {{name}} kaynağına eklenen yenilikleri aktarın.",
+      "needsNewerOrca": "Bot içe aktarmak daha yeni bir sürüm gerektirir."
     },
     "saveFailed": "Kaydedilemedi",
     "chats": {
@@ -8523,7 +8531,6 @@
       "shuffle": "Başka bir görsel",
       "namePlaceholder": "Botunuza ad verin",
       "purposeLabel": "Kimlik",
-      "purposeTooLongForHost": "{{host}} üzerindeki Orca, amaç için en fazla 200 karakter kabul ediyor. Kısaltın veya {{host}} üzerindeki Orca'yı güncelleyin.",
       "purposePlaceholder": "Kim olduğu ve ne yaptığı",
       "create": "Oluştur",
       "fromTemplate": "Şablon kullan",
@@ -8539,7 +8546,8 @@
       "noChatAgents": "{{host}} üzerinde kullanılabilir sohbet ajanı yok.",
       "botsOffOn": "{{host}} üzerinde botlar kapalı",
       "updateDesktopFirst": "Önce {{host}} üzerinde Orca’yı güncelleyin",
-      "checking": "Kontrol ediliyor…"
+      "checking": "Kontrol ediliyor…",
+      "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin."
     },
     "workspaces": {
       "show": "{{name}} için çalışma alanlarını göster",

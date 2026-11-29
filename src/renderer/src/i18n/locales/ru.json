@@ -840,6 +840,7 @@
     "chat": {
       "permissionsAgentsLink": "Настройки → Агенты",
       "permissionsTitle": "Разрешения для новых чатов",
+      "permissionsAgentList": "Разрешения для новых чатов по агентам",
       "permissionsDescription": "Только для новых чатов. Настройки отдельных агентов находятся в разделе «Настройки → Агенты».",
       "description": "Выберите оформление и поведение чатов.",
       "names": {
@@ -14312,8 +14313,6 @@
           "rcDescription": "Кандидаты в релиз, которые выходят перед стабильной сборкой.",
           "hourlyLabel": "Почасовой",
           "hourlyDescription": "Сборки из main выходят каждый час.",
-          "dailyLabel": "Ежедневный",
-          "dailyDescription": "Сборки из main выходят раз в день.",
           "adhocLabel": "Разовый",
           "adhocDescription": "Разовые сборки из ветки, чтобы опробовать изменения до слияния.",
           "devChannelPlatforms": "macOS и Windows",
@@ -20383,11 +20382,15 @@
           "failed": "Действие с автоматизацией не завершилось."
         },
         "externalScope": {
-          "uncheckedHost": "Не удалось проверить внешние средства автоматизации на {{hostLabel}}.",
-          "uncheckedHostCount_one": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} сервере.",
-          "uncheckedHostCount_few": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} серверах.",
-          "uncheckedHostCount_many": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} серверах.",
-          "uncheckedHostCount_other": "Не удалось проверить внешние менеджеры автоматизаций на серверах ({{count}})."
+          "uncheckedHost": "Не удалось проверить {{host}}",
+          "uncheckedHostCount_one": "Не удалось проверить {{count}} сервер",
+          "uncheckedHostCount_few": "Не удалось проверить {{count}} сервера",
+          "uncheckedHostCount_many": "Не удалось проверить {{count}} серверов",
+          "uncheckedHostCount_other": "Не удалось проверить {{count}} сервера",
+          "retryUncheckedHosts": "Повторить",
+          "uncheckedHostActions": "Действия с сервером",
+          "removeNamedUncheckedHost": "Удалить {{host}}…",
+          "removeUncheckedHost": "Удалить сервер…"
         },
         "enablement": {
           "paused": "Приостановлено"

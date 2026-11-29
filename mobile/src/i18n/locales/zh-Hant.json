@@ -660,7 +660,8 @@
       "defaultMarker": "預設",
       "notReportedMarker": "未回報",
       "moreModels": "更多模型",
-      "fewerModels": "較少模型"
+      "fewerModels": "較少模型",
+      "permissionModesNeedNewerOrca": "這裡的所有聊天使用相同的權限。按聊天選擇模式需要更新的版本。"
     },
     "stopButton": {
       "stopAgent": "停止代理程式",
@@ -820,7 +821,6 @@
       "incompleteReply": "附件已變更或回應不完整。請關閉後重試。",
       "notText": "無法以文字預覽此檔案。請儲存後在其他應用程式中開啟。",
       "openFailed": "無法開啟附件。請重試。",
-      "hostUpdate": "此主機尚無法開啟文字附件。請更新該主機上的 Orca，然後重試。",
       "copyTooLarge": "檔案太大，無法複製。請改為儲存。",
       "connectionChanged": "連線已變更。請重試以重新開啟附件。",
       "hostChanged": "附件所在的主機已變更。請關閉附件並重新開啟。",
@@ -1391,8 +1391,7 @@
     "agentLaunchNotice": {
       "copyFailed": "無法複製",
       "copyPrompt": "複製提示詞",
-      "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "statusUnreadable": "無法讀取此主機的狀態。正在重試…"
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
@@ -1528,8 +1527,7 @@
       "terminal": "終端機",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 則未傳送的備註",
-      "unsentNotes_other": "{{count}} 則未傳送的備註",
-      "updateRequired": "請更新此主機上的 Orca"
+      "unsentNotes_other": "{{count}} 則未傳送的備註"
     },
     "diffReviewFileSummary": {
       "changed": "已變更",
@@ -1653,7 +1651,8 @@
       "noProjectsFound": "找不到專案",
       "note": "備註",
       "notePlaceholder": "寫備註",
-      "workspaceName": "工作區名稱"
+      "workspaceName": "工作區名稱",
+      "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。"
     },
     "newWorktreeModal": {
       "remoteRepository": "遠端存放庫"
@@ -1677,7 +1676,6 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "返回主機清單",
-      "desktopTooOldBody": "此主機上的 Orca 版本過舊，無法搭配目前的 Orca Mobile 使用。請更新此主機上的 Orca，再重新連線。",
       "getVersion": "取得 Orca {{version}}",
       "mobileTooOldAppStore": "此主機需要較新版本的 Orca Mobile。請從 App Store 更新 Orca Mobile，再重新連線至此主機。",
       "mobileTooOldGooglePlay": "此主機需要較新版本的 Orca Mobile。請從 Google Play 更新 Orca Mobile，再重新連線至此主機。",
@@ -1688,7 +1686,6 @@
       "refreshRecoveryNote": "如果仍顯示此訊息，請移除此主機並重新配對。",
       "refreshWorkspaceBody": "此主機的工作區快取版本低於主機要求的版本。請重新連線至此主機，以下載目前版本。",
       "refreshWorkspaceTitle": "重新整理行動版工作區",
-      "updateDesktopTitle": "更新此主機上的 Orca",
       "updateMobileTitle": "更新 Orca Mobile",
       "updateRecoveryNote": "已經更新了嗎？請返回「主機」並重新整理連線。如果仍顯示此訊息，請移除此主機並重新配對。",
       "workspaceNeedsUpdateAppStore": "此主機的行動版工作區需要較新版本的 Orca Mobile。請從 App Store 更新 Orca Mobile，再重新連線至此主機。",
@@ -2342,7 +2339,8 @@
     "fileMediaPreview": {
       "downloading": "正在下載 {{bytes}}，共 {{total}}",
       "loadFailed": "無法載入媒體",
-      "loading": "正在載入媒體…"
+      "loading": "正在載入媒體…",
+      "needsNewerOrca": "預覽媒體需要更新的版本。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -2409,7 +2407,8 @@
       "open": "開啟 PDF",
       "openFailed": "無法開啟此 PDF",
       "opening": "正在開啟 PDF…",
-      "updateRequired": "請更新 Orca Mobile 以開啟 PDF"
+      "updateRequired": "請更新 Orca Mobile 以開啟 PDF",
+      "needsNewerOrca": "開啟 PDF 需要更新的版本。"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
@@ -2496,8 +2495,6 @@
     "bots": {
       "noBotsTitle": "還沒有機器人",
       "seeAll": "查看所有機器人",
-      "updateManyTitle": "更新你電腦上的 Orca",
-      "updateManyBody": "這些電腦的 Orca 版本尚無法在你的手機上顯示機器人。",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
       "offManyTitle": "你的電腦已關閉機器人功能",
@@ -2591,6 +2588,7 @@
       "impactUnknown": "無法檢查電腦上正在執行的內容。由 Orca 自行執行的代理程式和終端機將會停止。",
       "willRestart": "將重新啟動",
       "moreRestart": "還有 {{number}} 個",
+      "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新"
@@ -3279,7 +3277,8 @@
       "liveInputLabel": "終端機即時輸入"
     },
     "contentRow": {
-      "dismissCreationWarning": "關閉工作區建立警告"
+      "dismissCreationWarning": "關閉工作區建立警告",
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
@@ -3560,8 +3559,7 @@
       "agentStartedIn": "已在 {{label}} 啟動代理程式",
       "emptyPrompt": "此動作儲存的提示詞為空白。請在電腦上更新「原始碼控制 AI」設定。",
       "loadFailed": "無法載入可用的代理程式。",
-      "promptNotSent": "代理程式已啟動，但提示詞未傳送。",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "promptNotSent": "代理程式已啟動，但提示詞未傳送。"
     },
     "prSidebarState": {
       "loadFailed": "無法載入 PR"
@@ -3597,7 +3595,6 @@
       "globalScope": "全域",
       "label": "名稱",
       "labelPlaceholder": "啟動開發伺服器",
-      "olderHostPromptTooLong": "對此主機來說過長。請在主機上更新 Orca 以儲存更長的提示詞。",
       "projectScope": "專案",
       "prompt": "提示詞",
       "promptHint": "支援技能、檔案路徑及內建命令。",
@@ -3605,7 +3602,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 個字元",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "內容過長，無法儲存。",
-      "terminalCommand": "終端機命令"
+      "terminalCommand": "終端機命令",
+      "longerPromptsNeedNewerOrca": "對這台電腦來說太長。更長的提示詞需要更新的版本。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "快速命令",
@@ -3848,12 +3846,12 @@
     "useTerminalCreateActions": {
       "createFailed": "建立終端機失敗",
       "forkBusy": "正在開啟另一個終端機。請稍候，再試著開啟 {{agentName}} 聊天。",
-      "forkUnavailable": "請在已連線且已更新的主機上開啟 {{agentName}} 聊天，然後重試。",
       "inputLocked": "終端機輸入已被另一個用戶端鎖定。",
       "notesSent": "已傳送備註",
       "sendNotesError": "無法傳送備註",
       "sendNotesFailed": "傳送備註失敗",
-      "terminalTitle": "終端機"
+      "terminalTitle": "終端機",
+      "forkUnavailableConnected": "請在已連線的主機上開啟 {{agentName}} 聊天，然後重試。"
     },
     "useTerminalInput": {
       "clearFailed": "無法清除終端機",
@@ -4233,7 +4231,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
       "saveFailed": "無法儲存通知傳送設定，請再試一次。",
-      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。"
+      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。",
+      "needsNewerOrca": "在此手機上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca 的推播服務已接受請求。請查看是否收到通知。",
@@ -4257,9 +4256,9 @@
       "disabled": "Orca 中的通知已關閉。請啟用通知後再試。",
       "osDisabled": "系統設定中的通知已關閉。請允許通知後再試。",
       "noToken": "此手機上沒有可用的推播權杖。",
-      "unsupportedHost": "此電腦不支援推播通知。請更新以接收推播。",
       "registrationPending": "此電腦的推播註冊尚未就緒。請稍後再試。",
-      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。"
+      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
+      "needsNewerOrca": "推播通知需要更新的版本。"
     },
     "notificationSettingsScreen": {
       "description": "當代理程式需要你的回應或完成任務時，在此裝置上接收通知。",
@@ -4458,7 +4457,8 @@
       "generateMessage": "使用 AI 產生提交訊息",
       "reconnectingToComputer": "正在重新連線…",
       "noChanges": "沒有變更",
-      "regenerateHint": "清除訊息以重新產生。"
+      "regenerateHint": "清除訊息以重新產生。",
+      "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。"
     },
     "createPrAction": {
       "checkingStatus": "正在檢查審查狀態…",
@@ -5453,6 +5453,10 @@
       "createToken": "建立 API 權杖",
       "failed": "連線失敗",
       "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連接 Jira。"
+    },
+    "github": {
+      "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
+      "repositoryServer": "執行此儲存庫的伺服器"
     }
   },
   "terminal": {
@@ -5746,7 +5750,8 @@
       "reset": "重設",
       "done": "完成",
       "noMatchingRuns": "沒有符合的執行",
-      "needsNewerOrca": "需要更新才能在這裡執行自動化"
+      "needsNewerOrca": "需要更新才能在這裡執行自動化",
+      "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。"
     },
     "orphanIssues": {
       "hostReselection": "執行此自動化之前，請先編輯它並重新選擇主機。",
@@ -6156,7 +6161,8 @@
       "offline": "{{name}} 已離線。請在它重新上線後再次開啟連結。",
       "chatOpenFailed": "{{name}} 無法開啟此聊天。請重試此連結。",
       "unreachableSingle": "無法連線至 {{name}}。請確認該電腦正在執行 Orca，然後重試。",
-      "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。"
+      "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。",
+      "needsNewerOrca": "開啟此連結需要更新的版本。"
     },
     "activity": {
       "loading": "正在載入活動…",
@@ -6380,7 +6386,8 @@
       "membersHere": "{{names}} 都在這裡。",
       "starting": "正在啟動…",
       "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆",
-      "stopValue": "停止 {{value0}}"
+      "stopValue": "停止 {{value0}}",
+      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。"
     },
     "templates": {
       "title": "機器人範本",
@@ -6450,9 +6457,9 @@
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
-      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
       "offEnd": "{{host}} 已關閉機器人功能。",
-      "readFailed": "無法載入 {{host}} 上的機器人。"
+      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。"
     },
     "items": {
       "chat": {
@@ -6922,7 +6929,6 @@
       },
       "everyCall": "每次呼叫",
       "hostOffline": "{{bot}} 的電腦已離線",
-      "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
         "unavailable": "Webhook 目前無法使用。"
@@ -6963,7 +6969,8 @@
         "unverifiableDetail": "無法連線 {{bot}} 的電腦"
       },
       "copiedKey": "已複製金鑰",
-      "back": "返回 Webhook"
+      "back": "返回 Webhook",
+      "needsNewerOrca": "Webhook 需要更新的版本。"
     },
     "errors": {
       "generic": "出了點問題。請重試。"
@@ -7107,7 +7114,6 @@
         "open": "開啟登入頁面",
         "notThisSignIn": "這個網址不屬於此次登入。請貼上你最後停留的頁面網址。"
       },
-      "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "none": "無",
       "from": "來自 {{agent}} 的 {{count}} 個",
       "more": "來自 {{agent}} 的另外 {{count}} 個",
@@ -7164,7 +7170,8 @@
       "emptyArgument": "空白",
       "valueNew": "新值",
       "valueSaved": "已儲存",
-      "hostMcpServers": "你的 MCP 伺服器"
+      "hostMcpServers": "你的 MCP 伺服器",
+      "signInNeedsNewerOrca": "登入 App 需要更新的版本。"
     },
     "handToBot": {
       "title": "把 {{name}} 移交給機器人",
@@ -7223,7 +7230,8 @@
       "nudgeMany": "我們在 {{app}} 中找到 {{count}} 個機器人。",
       "noFolders": "沒有資料夾",
       "more": "更多操作",
-      "makeNew": "改為建立新的機器人"
+      "makeNew": "改為建立新的機器人",
+      "needsNewerOrca": "匯入機器人需要更新的版本。"
     },
     "host": {
       "errors": {
@@ -8160,7 +8168,6 @@
       "shuffle": "換一張圖片",
       "namePlaceholder": "為你的機器人命名",
       "purposeLabel": "身分",
-      "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 個字元的用途說明。請縮短內容，或更新 {{host}} 上的 Orca。",
       "purposePlaceholder": "它是誰，負責做什麼",
       "create": "建立",
       "fromTemplate": "使用範本",
@@ -8176,7 +8183,8 @@
       "noChatAgents": "{{host}} 上沒有可用的聊天代理程式。",
       "botsOffOn": "{{host}} 已關閉機器人功能",
       "updateDesktopFirst": "請先更新 {{host}} 上的 Orca",
-      "checking": "檢查中…"
+      "checking": "檢查中…",
+      "longerPurposeNeedsNewerOrca": "用途超過 200 個字元。請縮短，或更新以支援更長的內容。"
     }
   },
   "hostMutation": {
