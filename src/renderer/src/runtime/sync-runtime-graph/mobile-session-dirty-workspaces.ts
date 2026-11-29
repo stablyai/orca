@@ -3,6 +3,7 @@ import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/work
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   sameDetectedWorktreeOwnershipBuckets,
+  sameRepoSessionOwnership,
   sameWorktreeOwnershipBuckets
 } from '@/lib/workspace/ownership/worktree-catalog-ownership-equality'
 import {
@@ -24,7 +25,6 @@ export type MobileSessionPublicationSources = {
 
 // Every field workspace owner resolution reads; the check below fails to compile on a new one.
 const DIRECT_OWNER_FIELDS = [
-  'repos',
   'folderWorkspaces',
   'projectGroups',
   'restoredRuntimeHostIdByWorkspaceSessionKey',
@@ -35,6 +35,7 @@ const DIRECT_OWNER_FIELDS = [
 ] as const satisfies readonly (keyof AppState)[]
 const OWNER_FIELDS = [
   ...DIRECT_OWNER_FIELDS,
+  'repos',
   'worktreesByRepo',
   'detectedWorktreesByRepo'
 ] as const satisfies readonly (keyof AppState)[]
@@ -123,6 +124,7 @@ export function collectDirtyMobileSessionWorkspaces(
     previous.publication.generatedTitlesEnabled !== next.publication.generatedTitlesEnabled ||
     !sameMembers(previous.ambiguousTerminalTabIds, next.ambiguousTerminalTabIds) ||
     DIRECT_OWNER_FIELDS.some((field) => before[field] !== after[field]) ||
+    !sameRepoSessionOwnership(before.repos, after.repos) ||
     !sameWorktreeOwnershipBuckets(selectWorktreesByRepo(before), selectWorktreesByRepo(after), {
       includeInstanceId: true
     }) ||

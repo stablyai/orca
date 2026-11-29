@@ -93,10 +93,12 @@ function useSettledSidebarWorktreeSortOrder(args: {
 
   // Why: only persist during live sessions so cold start reads the persisted order instead of overwriting it.
   useEffect(() => {
-    if (
-      sortedIds.length === 0 ||
-      smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live'
-    ) {
+    if (smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live') {
+      // Why: clear the dedupe cache outside live Smart so returning after Manual or external saves still writes.
+      lastPersistedSortOrderByHost.current = null
+      return
+    }
+    if (sortedIds.length === 0) {
       return
     }
     // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.
