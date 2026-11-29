@@ -20,13 +20,13 @@ export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) 
 /** Calls `retry` when installing may succeed again, and may call `resync` while waiting; returns a cancel. */
 export type WaitForLocalWatcherRetry = (
   retry: () => Promise<void>,
-  resync: () => void
+  resync: { rootKey: string; run: () => void }
 ) => () => void
 
 // Why the base cooldown: the fuse settles lazily on the next subscribe, so an escalated fuse costs one failed attempt per interval.
 // Nothing watches the root meanwhile, so overflow resyncs stand in for its events.
 export const waitForWatcherCrashFuseCooldown: WaitForLocalWatcherRetry = (retry, resync) => {
-  const stopResync = startCrashFuseResync(resync)
+  const stopResync = startCrashFuseResync(resync.rootKey, resync.run)
   const timer = setTimeout(() => {
     stopResync()
     void retry()
@@ -72,33 +72,36 @@ export function scheduleLocalCapacityRetry(
       }
     }
   }
-  const cancelWait = waitForRetry(async () => {
-    if (watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey) !== retry) {
-      return
-    }
-    watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
-    await Promise.all(
-      [...retry.listeners.values()].map(async (listener) => {
-        if (listener.isDestroyed()) {
-          return
-        }
-        await subscribe(worktreePath, listener).catch((error: unknown) => {
-          if (!isWatcherRemovalInProgressError(error)) {
-            console.error(`[filesystem-watcher] capacity retry failed for ${rootKey}:`, error)
+  const cancelWait = waitForRetry(
+    async () => {
+      if (watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey) !== retry) {
+        return
+      }
+      watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+      await Promise.all(
+        [...retry.listeners.values()].map(async (listener) => {
+          if (listener.isDestroyed()) {
+            return
+          }
+          await subscribe(worktreePath, listener).catch((error: unknown) => {
+            if (!isWatcherRemovalInProgressError(error)) {
+              console.error(`[filesystem-watcher] capacity retry failed for ${rootKey}:`, error)
+            }
+          })
+          // Writes after IPC returned but before installation require a resync.
+          const root = watcherLifecycleState.watchedRoots.get(rootKey)
+          if (root?.listeners.has(listener.id) && !listener.isDestroyed()) {
+            listener.send('fs:changed', {
+              worktreePath: root.rootPath,
+              events: [{ kind: 'overflow', absolutePath: root.rootPath }],
+              resync: true
+            } satisfies FsChangedPayload)
           }
         })
-        // Writes after IPC returned but before installation require a resync.
-        const root = watcherLifecycleState.watchedRoots.get(rootKey)
-        if (root?.listeners.has(listener.id) && !listener.isDestroyed()) {
-          listener.send('fs:changed', {
-            worktreePath: root.rootPath,
-            events: [{ kind: 'overflow', absolutePath: root.rootPath }],
-            resync: true
-          } satisfies FsChangedPayload)
-        }
-      })
-    )
-  }, resync)
+      )
+    },
+    { rootKey, run: resync }
+  )
   retry = { listeners: new Map(), cancelWait }
   watcherLifecycleState.pendingLocalCapacityRetries.set(rootKey, retry)
   for (const listener of listeners.values()) {
