@@ -49,12 +49,19 @@ const NO_UIDS: ReadonlySet<string> = new Set()
 // items it steps through, and this says whose each is until a read holds it again.
 const ownersByWalk = new Map<string, Owners>()
 
+/** A read of the member keyed `key` that has landed. */
+function isReadOf(read: { bot: Bot; list: { read: unknown } }, key: string | undefined): boolean {
+  return key !== undefined && read.list.read !== null && botRefKey(read.bot) === key
+}
+
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${group.id}`
-  // The owners kept from before a remount, and which of their items a read has held since.
+  // The owners kept from before a remount, which of their items a read has held since, and which of
+  // those a read then left out while its member was read: removed, for good.
   const [kept, setKept] = useState<Owners>(() => ownersByWalk.get(walkKey) ?? NO_OWNERS)
   const [readHeld, setReadHeld] = useState<ReadonlySet<string>>(NO_UIDS)
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(NO_UIDS)
   const [held, setHeld] = useState<Held | null>(null)
   const members = useBotGroupMembers(group, held?.key ?? null)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
@@ -99,51 +106,66 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const readBot = walk.uid ? merged.botOfUid(walk.uid) : null
+  const { uid: walkUid, members: walkMembers } = walk
+  const { botOfUid, reads: memberReads } = merged
+  const readBot = walkUid ? botOfUid(walkUid) : null
   // Reopened after a remount, or stepped to from there, while no read holds it (its member's kept list
   // is gone, its computer is offline, or it sits on a Closed page not read again): the member that held
   // it, so the item reads itself from its own bot and Back stays a way out. Missing list rows aren't
   // proof it's someone else's. Once a read has held it, though, that member's read being here without
-  // it means it was removed: then it closes as any removed item.
-  const { reads: memberReads } = merged
+  // it means it was removed: then it closes as any removed item, even after that member goes unread.
   const keptOwner = useCallback(
     (uid: string): string | undefined => {
       const key = kept.get(uid)
-      const removed =
-        key !== undefined &&
-        readHeld.has(uid) &&
-        memberReads.some((read) => read.list.read !== null && botRefKey(read.bot) === key)
-      return removed ? undefined : key
+      const gone =
+        removed.has(uid) || (readHeld.has(uid) && memberReads.some((read) => isReadOf(read, key)))
+      return gone ? undefined : key
     },
-    [kept, readHeld, memberReads]
+    [kept, readHeld, removed, memberReads]
   )
-  const keptKey = walk.uid !== null && !readBot ? keptOwner(walk.uid) : undefined
+  const keptKey = walkUid !== null && !readBot ? keptOwner(walkUid) : undefined
   const heldBot = keptKey ? (members.find((bot) => botRefKey(bot) === keptKey) ?? null) : null
   const openBot = readBot ?? heldBot
   // The open item's member stays read if its computer drops, so the item stays up offline.
   const nextHeld =
-    walk.uid === null
+    walkUid === null
       ? null
       : readBot
-        ? { uid: walk.uid, key: botRefKey(readBot) }
+        ? { uid: walkUid, key: botRefKey(readBot) }
         : keptKey
-          ? { uid: walk.uid, key: keptKey }
+          ? { uid: walkUid, key: keptKey }
           : held
   if (nextHeld?.uid !== held?.uid || nextHeld?.key !== held?.key) {
     setHeld(nextHeld)
   }
-  const { uid: walkUid, members: walkMembers } = walk
-  const { botOfUid } = merged
-  // Note each kept item a read holds, open or not. Closing the walk spends every kept owner.
+  // Note each kept item a read holds, open or not, and each of those its member's read then leaves out.
+  const seen = useMemo(() => {
+    if (walkUid === null || kept.size === 0) {
+      return null
+    }
+    return {
+      held: [...kept.keys()].filter((uid) => !readHeld.has(uid) && botOfUid(uid) !== null),
+      gone: [...readHeld].filter(
+        (uid) =>
+          !removed.has(uid) &&
+          botOfUid(uid) === null &&
+          memberReads.some((read) => isReadOf(read, kept.get(uid)))
+      )
+    }
+  }, [walkUid, kept, readHeld, removed, botOfUid, memberReads])
   if (walkUid === null) {
-    if (kept.size > 0 || readHeld.size > 0) {
+    // Closing the walk spends every kept owner.
+    if (kept.size > 0 || readHeld.size > 0 || removed.size > 0) {
       setKept(NO_OWNERS)
       setReadHeld(NO_UIDS)
+      setRemoved(NO_UIDS)
     }
-  } else if (kept.size > readHeld.size) {
-    const newly = [...kept.keys()].filter((uid) => !readHeld.has(uid) && botOfUid(uid) !== null)
-    if (newly.length > 0) {
-      setReadHeld(new Set([...readHeld, ...newly]))
+  } else if (seen) {
+    if (seen.held.length > 0) {
+      setReadHeld(new Set([...readHeld, ...seen.held]))
+    }
+    if (seen.gone.length > 0) {
+      setRemoved(new Set([...removed, ...seen.gone]))
     }
   }
   useEffect(() => {
