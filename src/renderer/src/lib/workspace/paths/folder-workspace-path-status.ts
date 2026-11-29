@@ -227,7 +227,7 @@ function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefi
         title,
         description: translate(
           'bots.homePathBlocked.notDirectory',
-          'Its folder path no longer points to a folder.'
+          'Its path is no longer a folder.'
         )
       }
     default:

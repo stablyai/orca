@@ -28307,7 +28307,7 @@
     "homePathBlocked": {
       "title": "Couldn't open Home",
       "missing": "Its folder was moved or deleted.",
-      "notDirectory": "Its folder path no longer points to a folder.",
+      "notDirectory": "Its path is no longer a folder.",
       "unavailable": "Orca can't check its folder right now."
     },
     "activity": {
