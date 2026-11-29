@@ -10,6 +10,7 @@ import {
   EDGE_CELL_ID,
   EDGE_DISPLACED_CHECK_WINDOW_MS,
   EDGE_DISPLACED_CHECKS_PER_SECOND,
+  EDGE_DISPLACER_LIVE_MS,
   EdgeAssignments,
   EdgeMoveBusyError,
   type EdgeRelayConfig
@@ -173,7 +174,8 @@ async function switchedAway(frontDoorUrls?: ReadonlySet<string>) {
   expect(second.assignmentEpoch).toBeGreaterThan(first.assignmentEpoch)
   expect(context.relay.assignment?.userId).toBe(SECOND.userId)
   expect(context.relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
-  context.advance(60 * 60_000)
+  // The second account then goes idle (the machine switched back): past EDGE_DISPLACER_LIVE_MS.
+  context.advance(2 * 60 * 60_000)
   context.relay.pushes.length = 0
   return { ...context, first, second, route }
 }
@@ -219,7 +221,7 @@ describe('edge account switch on one machine (plain edge)', () => {
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    advance(60 * 60_000)
+    advance(2 * 60 * 60_000)
     await edge.moveToEdge(SECOND, 0, 'us-central1')
     advance(5_000)
     const back = await edge.moveToEdge(SECOND, 0, 'us-central1')
@@ -397,7 +399,7 @@ describe('edge account switch on one machine (front doors)', () => {
 })
 
 describe('edge account switch guards', () => {
-  it('another account that asked within a minute is live too: no reclaim (no ping-pong)', async () => {
+  it('another account that asked within EDGE_DISPLACER_LIVE_MS may be live too: no reclaim (no ping-pong)', async () => {
     const { edge, relay, advance, first } = await switchedAway()
     await edge.moveToEdge(SECOND, 0, 'us-central1')
     relay.pushes.length = 0
@@ -408,7 +410,15 @@ describe('edge account switch guards', () => {
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
     expect(relay.pushes).toEqual([])
     expect(relay.assignment?.userId).toBe(SECOND.userId)
-    advance(2 * 60_000)
+    // An hour later the first account is still refused while the second may be live.
+    advance(60 * 60_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(relay.pushes).toEqual([])
+    advance(EDGE_DISPLACER_LIVE_MS)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(reclaimed.assignmentEpoch).toBeGreaterThan(first.assignmentEpoch)
     expect(relay.assignment?.userId).toBe(FIRST.userId)
