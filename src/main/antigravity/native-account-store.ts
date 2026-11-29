@@ -83,6 +83,8 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         requireProtection()
+        let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
+          'file access'
         try {
           const stat = await lstat(path)
           if (
@@ -99,7 +101,11 @@ export function createEncryptedAntigravityAccountStore(
           if (!raw) {
             throw new Error('vault disappeared')
           }
-          const value: unknown = JSON.parse(getSecretStore().decryptString(raw))
+          stage = 'decryption'
+          const decrypted = getSecretStore().decryptString(raw)
+          stage = 'JSON parsing'
+          const value: unknown = JSON.parse(decrypted)
+          stage = 'account validation'
           if (
             !isRecord(value) ||
             !Array.isArray(value.accounts) ||
@@ -147,7 +153,7 @@ export function createEncryptedAntigravityAccountStore(
           }
         } catch {
           throw new Error(
-            'Antigravity account snapshots could not be read; the existing vault was preserved.'
+            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
           )
         }
       })
