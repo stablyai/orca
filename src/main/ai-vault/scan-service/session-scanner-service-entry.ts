@@ -9,6 +9,7 @@ import {
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
 import { scanAiVaultSessions } from '../session-scanner'
+import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
@@ -60,12 +61,12 @@ function send(message: AiVaultServiceChildMessage): void {
 
 // Waits for the channel to take each page, so the history is never queued whole on either side.
 function sendAndDrain(message: AiVaultServiceChildMessage): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (!process.send) {
       resolve()
       return
     }
-    process.send(message, () => resolve())
+    process.send(message, (error: Error | null) => (error ? reject(error) : resolve()))
   })
 }
 
@@ -76,6 +77,10 @@ async function sendResult(id: number, value: AiVaultServiceResultValue): Promise
   }
   const { sessions } = value.value.result
   for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
+    // A cancel that lands while pages are going out stops them; the parent awaits only an answer.
+    if (cancelled.has(id)) {
+      throw createAiVaultScanCancelledError()
+    }
     await sendAndDrain({
       type: 'sessions',
       id,
@@ -190,6 +195,7 @@ async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
     })
   } finally {
     pending.delete(request.id)
+    cancelled.delete(request.id)
   }
 }
 

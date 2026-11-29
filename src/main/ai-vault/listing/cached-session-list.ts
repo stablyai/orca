@@ -183,9 +183,12 @@ function rememberCachedList(entry: CachedAiVaultList): void {
   cachedLists.delete(entry.key)
   cachedLists.set(entry.key, entry)
   // An expired list is never served, and a whole history's list is tens of MB of main's heap.
+  // The timer holds only the key, so a replaced or evicted list is freed right away.
+  const { key } = entry
   setTimeout(() => {
-    if (cachedLists.get(entry.key) === entry) {
-      cachedLists.delete(entry.key)
+    const current = cachedLists.get(key)
+    if (current && current.expiresAt <= Date.now()) {
+      cachedLists.delete(key)
     }
   }, entry.expiresAt - Date.now()).unref()
   for (const oldest of cachedLists.keys()) {
