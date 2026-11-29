@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  Platform,
   View,
   Text,
   ScrollView,
@@ -39,6 +38,8 @@ import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
+import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
+import { PhoneBarWordMeasures } from './PhoneBarWordMeasures'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -49,6 +50,7 @@ const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(built
 const BACKSPACE_KEY = builtIn('backspace')
 const PHONE_BAR_ARROWS = [builtIn('arrowUp'), builtIn('arrowDown')]
 const ENTER_KEY = builtIn('enter')
+const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} }
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
@@ -86,6 +88,7 @@ export function MobileSessionAccessoryKeys({
     smartRailEnabled
   } = controller
   const accessoryPresses = useRef(new Map<string, PreparedPress>())
+  const keyboardPresses = useKeyboardButtonPresses()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const latestSmartKeys = useMemo(
     () =>
@@ -99,13 +102,7 @@ export function MobileSessionAccessoryKeys({
   })
   const smartKeys = touch.shown
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const deleteFit = usePhoneBarDeleteFit()
-  // ⌫ leaving the bar mid-hold (a turn or a text size change) never gets its release.
-  useEffect(() => {
-    if (!deleteFit.showDelete) {
-      cancelAccessoryRepeat()
-    }
-  }, [deleteFit.showDelete, cancelAccessoryRepeat])
+  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
@@ -163,19 +160,27 @@ export function MobileSessionAccessoryKeys({
       const prepared = prepareBuiltInPress(key)
       accessoryPresses.current.set(key.id, prepared)
       if (event.type === 'keydown') {
+        if (variant === 'phoneBar') {
+          keyboardPresses.start(key.id)
+        }
         prepared.hold(TERMINAL_ACCESSORY_REPEAT_DELAY_MS)
       }
     },
     onPressOut: () => {
       if (key.repeatable) {
         stopAccessoryRepeat()
+        keyboardPresses.release(key.id)
       }
     },
     onPress: (event: GestureResponderEvent) => {
-      // Accessibility clicks have no touch-down to prepare a sender.
-      const prepared =
-        (key.repeatable && !isAccessibilityClick(event) && accessoryPresses.current.get(key.id)) ||
-        prepareBuiltInPress(key)
+      // Accessibility clicks have no touch-down to prepare a sender. A phone bar key's keyboard press
+      // sent at keydown, and its <button>'s clicks must not send again.
+      const prepared = keyboardPresses.isActive(key.id)
+        ? SENT_AT_KEYDOWN
+        : (key.repeatable &&
+            !isAccessibilityClick(event) &&
+            accessoryPresses.current.get(key.id)) ||
+          prepareBuiltInPress(key)
       accessoryPresses.current.delete(key.id)
       touch.fire(key.id, event, () => void prepared.tap())
     },
@@ -187,7 +192,7 @@ export function MobileSessionAccessoryKeys({
         }
       : undefined,
     delayLongPress: TERMINAL_ACCESSORY_REPEAT_DELAY_MS,
-    // A web <button> clicks on Enter keydown as well, which would send a held key twice.
+    // The row's held keys stay unroled on the page; the phone bar's are buttons (see onPress).
     accessibilityRole: key.repeatable ? undefined : ('button' as const),
     accessibilityLabel: terminalAccessoryKeyAccessibilityLabel(key, t) ?? sendKeyLabel(key.label)
   })
@@ -215,11 +220,6 @@ export function MobileSessionAccessoryKeys({
       ]
     const pasteWord = t('session.terminalMoreKeys.paste', 'Paste')
     const moreWord = t('session.sheets.more', 'More')
-    const measuredWords = [
-      ['paste', pasteWord],
-      ['enter', ENTER_KEY.label],
-      ['more', moreWord]
-    ] as const
     // A word that runs long in a language, or at a large text size, shrinks to fit its key.
     const barLabel = (text: string) => (
       <Text
@@ -236,9 +236,8 @@ export function MobileSessionAccessoryKeys({
         key={key.id}
         style={barKeyStyle(undefined)}
         {...builtInPressProps(key)}
-        // Native screens can call held keys buttons. The page (the installed app's WebView) keeps
-        // them unroled: a role="button" key is a <button>, whose Enter click would send twice.
-        accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+        // A button on the page too, so Space presses it and assistive tech names it one.
+        accessibilityRole="button"
       >
         <Text style={styles.keyText}>{key.label}</Text>
       </Pressable>
@@ -250,20 +249,10 @@ export function MobileSessionAccessoryKeys({
         onLayout={deleteFit.onBarLayout}
         {...touch.rowTouchHandlers}
       >
-        {/* Each word at its full width, unseen and unread, to tell whether ⌫ fits beside them. */}
-        {measuredWords.map(([word, text]) => (
-          <Text
-            key={word}
-            style={[styles.phoneBarLabel, styles.phoneBarMeasure]}
-            numberOfLines={1}
-            onLayout={deleteFit.onWordLayout(word)}
-            aria-hidden
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            {text}
-          </Text>
-        ))}
+        <PhoneBarWordMeasures
+          words={{ paste: pasteWord, enter: ENTER_KEY.label, more: moreWord }}
+          onWordLayout={deleteFit.onWordLayout}
+        />
         {PHONE_BAR_ARROWS.map(heldKey)}
         {/* The slot stays with nothing to paste; the clipboard's has-content check dims it, never a read. */}
         <Pressable

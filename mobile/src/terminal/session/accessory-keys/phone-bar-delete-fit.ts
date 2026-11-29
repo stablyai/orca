@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import {
   PHONE_BAR_GAP,
@@ -35,12 +35,19 @@ export function phoneBarFitsDelete(barWidth: number, words: PhoneBarWordWidths):
  * copies that nothing on the bar changes, and the bar spans the dock, so neither measurement depends
  * on the answer: it settles on the first layout and changes only when the width, text or language do.
  */
-export function usePhoneBarDeleteFit() {
+export function usePhoneBarDeleteFit(cancelAccessoryRepeat: () => void) {
   // Unmeasured, ⌫ shows: most phones fit it, so they never see the bar change on mount.
   const [barWidth, setBarWidth] = useState<number | null>(null)
   const [words, setWords] = useState<PhoneBarWordWidths>({ paste: 0, enter: 0, more: 0 })
+  const showDelete = barWidth === null || phoneBarFitsDelete(barWidth, words)
+  // ⌫ leaving the bar mid-hold (a turn or a text size change) never gets its release.
+  useEffect(() => {
+    if (!showDelete) {
+      cancelAccessoryRepeat()
+    }
+  }, [showDelete, cancelAccessoryRepeat])
   return {
-    showDelete: barWidth === null || phoneBarFitsDelete(barWidth, words),
+    showDelete,
     onBarLayout: (event: LayoutChangeEvent) => setBarWidth(event.nativeEvent.layout.width),
     onWordLayout: (word: PhoneBarWord) => (event: LayoutChangeEvent) => {
       const width = event.nativeEvent.layout.width
