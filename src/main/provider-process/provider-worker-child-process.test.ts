@@ -24,6 +24,7 @@ import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/
 import { spawnManagedProviderProcess } from './managed-provider-process'
 import { awaitProviderChildSpawn } from './provider-child'
 import { resolveProviderSpawner } from './provider-worker-child-process'
+import { ProviderStdioWriteQueue } from './provider-stdio-write-queue'
 import {
   createWorkerThreadChildProcessTestEntry,
   createWorkerThreadChildProcessTestHost
@@ -75,7 +76,9 @@ describe('agent launches on the Windows provider worker', () => {
     child.receive({ type: 'close', id: 3, code: 0, signal: null })
 
     await expect(listing).resolves.toBe('{"models":[]}\n')
-    expect(requests).toContainEqual({ type: 'stdin-write', id: 3, data: 'list models\n' })
+    expect(requests).toContainEqual(
+      expect.objectContaining({ type: 'stdin-write', id: 3, data: 'list models\n' })
+    )
     expect(requests).toContainEqual({ type: 'stdin-end', id: 3 })
   })
 
@@ -299,6 +302,72 @@ describe('agent output through a real process worker', () => {
 
       expect((await atClose).equals(writtenAroundExit())).toBe(true)
     } finally {
+      rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    }
+  }, 30_000)
+
+  // Starts a real child through the worker, and process creation can take seconds on Windows.
+  it('holds a stdin write queue at its limit while the agent reads nothing', async () => {
+    const agent = startAgent('setInterval(() => {}, 1000)')
+    const closed = new Promise<void>((resolve) => agent.on('close', () => resolve()))
+    const queue = new ProviderStdioWriteQueue(agent.stdin!, 1024 * 1024, () => {}, {
+      capacity: () => new Error('queue full'),
+      closed: () => new Error('stdin closed')
+    })
+    const line = `${'x'.repeat(256 * 1024 - 1)}\n`
+    const outcome: { refused?: Error } = {}
+    try {
+      // Unread lines must stay counted: the fifth no longer fits under the 1 MiB limit.
+      for (let written = 0; written < 16 && !outcome.refused; written++) {
+        queue.write(line).catch((error: Error) => {
+          outcome.refused ??= error
+        })
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      expect(outcome.refused?.message).toBe('queue full')
+    } finally {
+      queue.close(new Error('test done'))
+      agent.kill()
+      await closed
+    }
+  }, 30_000)
+
+  // The agent exits at once, leaving a detached grandchild that holds only its stderr. The
+  // grandchild leaves once its go file exists, and within 60 s regardless (past the test's timeout).
+  const EXITS_HOLDING_STDERR = `
+    const { spawn } = require('node:child_process')
+    const hold = "const fs = require('node:fs'); setInterval(() => fs.existsSync(process.argv[1]) && process.exit(0), 20); setTimeout(() => process.exit(0), 60000)"
+    spawn(process.execPath, ['-e', hold, process.argv[1]], { stdio: ['ignore', 'ignore', 'inherit'], detached: true }).unref()
+  `
+
+  // Starts a real child and grandchild through the worker, and process creation can take seconds on Windows.
+  it('ends stdout as the agent exits while a descendant still holds stderr', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-agent-output-'))
+    const go = join(directory, 'go')
+    try {
+      const agent = startAgent(EXITS_HOLDING_STDERR, go)
+      const events: string[] = []
+      agent.stdout!.resume()
+      agent.stderr!.resume()
+      const stdoutEnded = new Promise<void>((resolve) =>
+        agent.stdout!.once('end', () => {
+          events.push('stdout end')
+          resolve()
+        })
+      )
+      const closed = new Promise<void>((resolve) =>
+        agent.once('close', () => {
+          events.push('close')
+          resolve()
+        })
+      )
+
+      await stdoutEnded
+      writeFileSync(go, '')
+      await closed
+      expect(events).toEqual(['stdout end', 'close'])
+    } finally {
+      writeFileSync(go, '')
       rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }
   }, 30_000)

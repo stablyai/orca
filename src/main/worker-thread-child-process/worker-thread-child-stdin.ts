@@ -25,6 +25,9 @@ export function isWorkerChildStdinWriteError(error: unknown): boolean {
 
 /** Stdin pipe failures reach its 'error' listeners, as on a native pipe; without one they surface as child 'error' events. */
 export class WorkerThreadChildStdin extends EventEmitter {
+  private nextAck = 1
+  private readonly unwritten = new Map<number, () => void>()
+
   constructor(
     private readonly id: number,
     private readonly send: SendWorkerChildRequest
@@ -32,9 +35,26 @@ export class WorkerThreadChildStdin extends EventEmitter {
     super()
   }
 
-  write(data: string | Uint8Array): boolean {
-    this.send({ type: 'stdin-write', id: this.id, data })
+  /** `onWritten` runs once the child's pipe took the write, or once it never can. */
+  write(data: string | Uint8Array, onWritten?: () => void): boolean {
+    const ack = onWritten ? this.nextAck++ : undefined
+    if (ack !== undefined && onWritten) {
+      this.unwritten.set(ack, onWritten)
+    }
+    if (!this.send({ type: 'stdin-write', id: this.id, data, ...(ack ? { ack } : {}) })) {
+      this.settleWrites()
+    }
     return true
+  }
+
+  /** Settles one acknowledged write, or every pending one when the child or its worker is gone. */
+  settleWrites(ack?: number): void {
+    for (const [pending, onWritten] of this.unwritten) {
+      if (ack === undefined || pending === ack) {
+        this.unwritten.delete(pending)
+        onWritten()
+      }
+    }
   }
 
   end(data?: string | Uint8Array): void {
@@ -135,7 +155,14 @@ export class WorkerThreadChildProcess extends EventEmitter {
           }
         }
         return
+      case 'output-end':
+        this[event.stream].emit('end')
+        return
+      case 'stdin-written':
+        this.stdin.settleWrites(event.ack)
+        return
       case 'error':
+        this.stdin.settleWrites()
         if (isWorkerChildStdinWriteError(event.error) && this.stdin.listenerCount('error') > 0) {
           this.stdin.emit('error', toWorkerChildError(event.error))
           return
@@ -155,6 +182,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         return
       case 'close':
         this.closed = true
+        this.stdin.settleWrites()
         this.emit('close', event.code, event.signal)
     }
   }

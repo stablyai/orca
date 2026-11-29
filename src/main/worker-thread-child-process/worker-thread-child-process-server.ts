@@ -98,6 +98,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       port.postMessage({ type: 'error', id, error: toErrorPayload(error) })
     child.stdout?.on('data', (chunk: Buffer) => postOutput('stdout', chunk))
     child.stderr?.on('data', (chunk: Buffer) => postOutput('stderr', chunk))
+    child.stdout?.on('end', () => port.postMessage({ type: 'output-end', id, stream: 'stdout' }))
+    child.stderr?.on('end', () => port.postMessage({ type: 'output-end', id, stream: 'stderr' }))
     // An unhandled stream error would take the whole worker, and every other child, down.
     child.stdout?.on('error', () => {})
     child.stderr?.on('error', () => {})
@@ -242,7 +244,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           child[stream]?.resume()
         }
       } else if (request.type === 'stdin-write') {
-        child.stdin?.write(request.data)
+        const { ack } = request
+        child.stdin?.write(
+          request.data,
+          ack === undefined
+            ? undefined
+            : () => port.postMessage({ type: 'stdin-written', id: request.id, ack })
+        )
       } else if (request.type === 'stdin-end') {
         child.stdin?.end()
       } else {

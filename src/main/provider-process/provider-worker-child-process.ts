@@ -63,9 +63,11 @@ class ProviderWorkerChildProcess extends EventEmitter {
     })
     this.stdin = new Writable({
       decodeStrings: false,
+      // Done once the child's pipe took it, as on a native pipe, so a bounded writer still counts what the agent hasn't read.
       write: (chunk: Buffer | string, _encoding, callback) => {
-        worker.stdin.write(typeof chunk === 'string' ? chunk : new Uint8Array(chunk))
-        callback()
+        worker.stdin.write(typeof chunk === 'string' ? chunk : new Uint8Array(chunk), () =>
+          callback()
+        )
       },
       final: (callback) => {
         worker.stdin.end()
@@ -75,6 +77,8 @@ class ProviderWorkerChildProcess extends EventEmitter {
     worker.manualOutputCredit = true
     for (const name of ['stdout', 'stderr'] as const) {
       worker[name].on('data', (chunk: Buffer) => this.relayOutput(name, chunk))
+      // A child can close one pipe and keep running; its reader sees that end, as on a native pipe.
+      worker[name].once('end', () => this.endStream(name))
       // A reader that destroyed its stream takes no more output, so it must not hold the worker back.
       this[name].once('close', () => {
         this.releaseCredit(name)
@@ -156,10 +160,16 @@ class ProviderWorkerChildProcess extends EventEmitter {
     }
   }
 
+  private endStream(name: 'stdout' | 'stderr'): void {
+    if (!this[name].writableEnded) {
+      this[name].end()
+    }
+  }
+
   private endOutput(): Promise<void> {
     if (!this.outputEnded) {
-      this.stdout.end()
-      this.stderr.end()
+      this.endStream('stdout')
+      this.endStream('stderr')
       this.outputEnded = Promise.all([outputDrained(this.stdout), outputDrained(this.stderr)]).then(
         () => undefined
       )
