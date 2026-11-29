@@ -133,6 +133,40 @@ describe('pty transcript secret scan', () => {
     }
   })
 
+  it('lets a generic host account name hide neither a token nor the hostname around it', () => {
+    const userInfo = vi
+      .spyOn(os, 'userInfo')
+      .mockReturnValue({ ...os.userInfo(), username: 'runner' })
+    const hostname = vi.spyOn(os, 'hostname').mockReturnValue('runner-qzbox')
+    try {
+      const half = 'Q7mZ2pK9vR4tW8yB3nC6hJ1fL5dS0gA'
+      const text = [
+        `key=${half}runner${half}`,
+        'host runner-qzbox up',
+        `/home/runner/${half}${half}`,
+        'test runner done'
+      ].join('\n')
+      expect(scanTranscriptForSecrets(text).map((finding) => finding.kind)).toEqual([
+        'opaque-token',
+        'local-hostname',
+        'opaque-token'
+      ])
+      const redacted = redactTranscript(text).text
+      expect(redacted).toBe(
+        [
+          `key=${'X'.repeat(68)}`,
+          'host xxxxxxxxxxxx up',
+          `/home/runner/${'X'.repeat(62)}`,
+          'test runner done'
+        ].join('\n')
+      )
+      expect(scanTranscriptForSecrets(redacted)).toEqual([])
+    } finally {
+      hostname.mockRestore()
+      userInfo.mockRestore()
+    }
+  })
+
   it('redacts a whole address that contains the scanning user name', () => {
     const userInfo = vi.spyOn(os, 'userInfo').mockReturnValue({ ...os.userInfo(), username: 'qzr' })
     try {
