@@ -14,7 +14,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
-import { structuredStateKey } from '../transcript/persistence/mobile-native-chat-transcript-writer'
+import { structuredStateOwner } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
@@ -26,12 +26,23 @@ export function pendingStructuredPromptIdentity(
   return prompt ? { itemId: prompt.itemId, expectedRevision: prompt.revision } : undefined
 }
 
+/** The state was reduced for this chat over this very client connection, not one with the same key. */
+function reducedFor(
+  state: StructuredAgentSessionState,
+  key: string | null,
+  client: RpcClient | null
+): boolean {
+  const owner = structuredStateOwner(state)
+  return owner !== undefined && owner.key === key && owner.client === client
+}
+
 export async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
   stateRef: { readonly current: StructuredAgentSessionState }
-  /** The pressed card's chat (host, agent and session); the state read must be that chat's. */
+  /** The pressed card's chat (host, agent and session); the state read must be that chat's, reduced
+   *  over the client this Cancel sends through. */
   sessionKey?: string | null
   promptCancelSupported: boolean | null
   prompt?: PromptIdentity
@@ -58,7 +69,7 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     (!prompt ||
       // stateRef follows the shown chat a layout effect late: it must be this chat's state.
       current.requestMarker?.sessionId !== sessionId ||
-      (args.sessionKey !== undefined && structuredStateKey(current) !== args.sessionKey) ||
+      (args.sessionKey !== undefined && !reducedFor(current, args.sessionKey, client)) ||
       !actionableStructuredPrompts(current).some(
         (item) => item.itemId === prompt.itemId && item.revision === prompt.expectedRevision
       ))

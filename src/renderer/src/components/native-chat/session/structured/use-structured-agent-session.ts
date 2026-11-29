@@ -227,7 +227,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     admit,
     capturePresentation
   })
-  const promptCancel = useStructuredPromptCancel({ admit, stateRef, target, capturePresentation })
+  const promptCancel = useStructuredPromptCancel({ admit, sessionId, target, capturePresentation })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
