@@ -25,7 +25,12 @@ import {
   noteRemoteRunLinkPeerRun
 } from './remote-placements'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
-import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
+import {
+  oneLineComputerName,
+  workerReportFacts,
+  workerReportSignInMessage,
+  workerReportStartStoppedOn
+} from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -55,12 +60,12 @@ export function importRemoteOwnedItem(
   server: RemoteServerPin,
   item: PulledRemoteOwnedItem,
   options: {
-    /** For a link a re-pair closed: the server's name, and how to wake the Run's coordinator. */
-    name: string
+    /** The server's current name, which reports and a re-pair's notice name it by. */
+    name?: string
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
     deletedChat?: (run: RunRow) => string | undefined
-  } = { name: server.environment_id }
+  } = {}
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
   return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
@@ -77,7 +82,7 @@ export function importRemoteOwnedItem(
       closeRemoteRunLink(
         db,
         link.conversation_id,
-        `The pairing with ${options.name} was re-made.`,
+        `The pairing with ${options.name ?? server.environment_id} was re-made.`,
         options.notify
       )
     }
@@ -95,7 +100,7 @@ export function importRemoteOwnedItem(
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
+      ? importWorkerMail(db, link, parsed.value, options)
       : importWorkerState(db, link, parsed.value)
   })
 }
@@ -164,7 +169,7 @@ function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   mail: RemoteOwnedWorkerMail,
-  deletedChat: ((run: RunRow) => string | undefined) | undefined
+  { name, deletedChat }: { name?: string; deletedChat?: (run: RunRow) => string | undefined }
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
@@ -190,22 +195,24 @@ function importWorkerMail(
     from: mail.message.from,
     body: mail.message.body
   })
-  // The server can only say "this computer"; here it has the name this Orca paired it under.
-  const signIn = workerReportSignInMessage(
-    mail.message.payload,
-    link.server_name ?? link.environment_id
-  )
+  // The server can only name itself; here it has this Orca's name for it, current over stored.
+  const computer =
+    oneLineComputerName(name) || oneLineComputerName(link.server_name) || link.environment_id
+  const payload = mail.message.payload ?? null
+  const facts = workerReportFacts(payload)
+  const signIn = workerReportSignInMessage(facts, computer)
+  const report = workerReportStartStoppedOn({ body: presented.body, facts, payload }, computer)
   db.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
     subject: mail.message.subject,
-    body: signIn ? `${signIn}\n${presented.body}` : presented.body,
+    body: signIn ? `${signIn}\n${report.body}` : report.body,
     type: mail.message.type,
     priority: mail.message.priority,
     threadId: mail.message.threadId ?? undefined,
     replyTo: mail.message.replyTo ?? undefined,
-    payload: mail.message.payload ?? undefined,
+    payload: report.payload ?? undefined,
     runId: link.run_id
   })
   if (mail.dispatchId && mail.taskId) {

@@ -2,6 +2,7 @@ import { redactString } from '../../../../../shared/observability/redactor'
 import { replaceDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
+import { workerStartStoppedWhere } from '../launch/worker-agent-computer-words'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
@@ -86,10 +87,12 @@ function describeUsageLimitNextStep(
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
-    const { text, detail, kind } = stop.requestError
+    const { text, detail, kind, computer } = stop.requestError
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     return [
       `Worker ${stop.from} hit an error while running task ${context.task}.`,
+      // Next to Orca's own header, ahead of any agent text, where a paired home looks for it.
+      ...(kind === 'hostStopped' && computer ? [workerStartStoppedWhere(computer)] : []),
       `Error: ${text}`,
       ...(detail ? [`Details from the agent: ${detail}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),

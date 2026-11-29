@@ -14,10 +14,14 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
-import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  START_STOPPED_FENCE_SUFFIX,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { oneLineComputerName, THIS_COMPUTER } from '../launch/worker-agent-computer-words'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -115,10 +119,16 @@ export async function escalateChatWorkerError(
     const { kind } = error
     const text = redactFailure(error.text)
     const detail = error.detail && redactFailure(error.detail)
+    // A start Orca stopped names the computer it ran on; a paired home renames it on import.
+    const computer =
+      kind === 'hostStopped'
+        ? oneLineComputerName(deps.machineName?.()) || THIS_COMPUTER
+        : undefined
     const limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const fence = `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
@@ -134,7 +144,7 @@ export async function escalateChatWorkerError(
         { kind: 'local', dispatch },
         {
           presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+          fence: kind === 'hostStopped' ? `${fence}${START_STOPPED_FENCE_SUFFIX}` : fence,
           legacyStopKey: `request:${request.kind}:${request.id}`,
           legacyReportId: escalationId(dispatch.id, request),
           // The limit was the worker's last news and Orca still continues it: no news. Safe for any
@@ -151,6 +161,7 @@ export async function escalateChatWorkerError(
               ...(detail ? { detail } : {}),
               ...(kind ? { kind } : {}),
               ...(limit ? { usageLimit: limit } : {}),
+              ...(computer ? { computer } : {}),
               facts: {
                 sessionId: request.sessionId,
                 agent: request.agent,
@@ -159,6 +170,7 @@ export async function escalateChatWorkerError(
                 ...(kind ? { failureKind: kind } : {}),
                 error: text,
                 ...(detail ? { detail } : {}),
+                ...(computer ? { computer } : {}),
                 ...(limit?.resetsAt !== undefined
                   ? { resetsAt: new Date(limit.resetsAt).toISOString() }
                   : {}),

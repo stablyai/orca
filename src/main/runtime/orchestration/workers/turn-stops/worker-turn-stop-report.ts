@@ -95,6 +95,8 @@ export type WorkerRequestError = {
   usageLimit?: { resetsAt?: number; continuesAt?: number; continues?: boolean }
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
+  /** For a start Orca stopped: the computer it ran on, as this Orca names it. */
+  computer?: string
   /** What the coordinator's mail carries about the failed request. */
   facts: Record<string, unknown>
 }
@@ -116,6 +118,8 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** This computer's name; empty or absent reads as "this computer". */
+  machineName?: () => string
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
@@ -304,6 +308,14 @@ export function failedLeadTurnFence(since: number): string {
 
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
+}
+
+/** Ends a request's fence when Orca stopped its start: the fence outlives the rest's sent report, so
+ *  a restart still knows no turn ran and never confirms that start. */
+export const START_STOPPED_FENCE_SUFFIX = ':start-stopped'
+
+export function isStartStoppedFence(fence: string | null): boolean {
+  return fence?.endsWith(START_STOPPED_FENCE_SUFFIX) === true
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

@@ -29,7 +29,9 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
 
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
   onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps)
+    // A start Orca stopped names this computer, as its settings name it.
+    const machineName = () => this.readMachineName()
+    void escalateChatWorkerError(failure, { ...this.workerTurnStopReportDeps, machineName })
     this.botSessions.requestFailed(failure)
   }
 

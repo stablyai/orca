@@ -136,6 +136,10 @@ describe('the model-wait notice', () => {
     })
     expect(lastSeenField(waiting.body)).toBe(expected)
     expect(waiting.body).toContain('10 min')
+    // Silence is all Orca saw: the notice says so and guesses at no cause.
+    expect(waiting.body).toBe(
+      `Worker ${handle} has made no progress on task "work" (${taskId}) for 10 min. Last seen: ${expected} It is still running; nothing was stopped.`
+    )
     expectOnlySanitized([waiting.body, waiting.payload ?? ''], inside, past)
 
     watch.dispose()
