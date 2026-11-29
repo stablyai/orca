@@ -70,6 +70,15 @@ function leafRows(container: HTMLElement): HTMLElement[] {
   )
 }
 
+// The cap is measured at the sixth direct row of the scroller's rows block, so every agent row
+// must be a direct child there; a wrapper around the rows would silently uncap the list.
+function directScrollRows(scroller: Element | null): Element[] {
+  const rowsBlock = scroller?.firstElementChild?.firstElementChild
+  return rowsBlock
+    ? [...rowsBlock.children].filter((row) => row.hasAttribute('data-settings-row'))
+    : []
+}
+
 it('scrolls the per-agent permission rows under a fixed header row', () => {
   const { container } = render(
     <SettingsGroup title="Behavior">
@@ -84,6 +93,7 @@ it('scrolls the per-agent permission rows under a fixed header row', () => {
   expect(scroller?.contains(header)).toBe(false)
   expect(agentRows.length).toBeGreaterThan(5)
   expect(agentRows.every((row) => scroller?.contains(row))).toBe(true)
+  expect(directScrollRows(scroller)).toHaveLength(agentRows.length)
 })
 
 it('scrolls the default launch mode rows inside their card past five rows', () => {
@@ -97,6 +107,7 @@ it('scrolls the default launch mode rows inside their card past five rows', () =
   const rows = leafRows(container)
   expect(rows.length).toBeGreaterThan(5)
   expect(rows.every((row) => scroller?.contains(row))).toBe(true)
+  expect(directScrollRows(scroller)).toHaveLength(rows.length)
 })
 
 it('renders five or fewer default launch mode rows without a scroller', () => {

@@ -167,3 +167,21 @@ export const shellManyAgentsScrolled = defineFixture({
   render: () => <InSettingsShell />,
   interact: scrollListsToBottom
 })
+
+// Keyboard focus on a control below the cap: focus() scrolls it into view, and the ring must
+// stay clear of the scroller edge.
+async function focusLastScrolledControl(frame: HTMLElement): Promise<void> {
+  await waitForLayout()
+  const scroller = frame.querySelector<HTMLElement>('[data-settings-scroll-rows] > div')
+  const controls = scroller?.querySelectorAll<HTMLElement>('button, [role="combobox"], input')
+  const last = controls ? [...controls].at(-1) : undefined
+  last?.focus({ focusVisible: true } as FocusOptions)
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
+export const shellManyAgentsKeyboardFocus = defineFixture({
+  width: 820,
+  setup: () => seedChatAgents(null, 2),
+  render: () => <InSettingsShell />,
+  interact: focusLastScrolledControl
+})
