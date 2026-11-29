@@ -1,5 +1,8 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
+import {
+  noteReattachedTerminalRuntimeReleaseUser,
+  noteTerminalRuntimeReleaseUser
+} from '../../../node-runtime/managed-runtime-release-users'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
@@ -201,7 +204,9 @@ export async function executePtySpawn(
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
-    if (!ctx.result.isReattach) {
+    if (ctx.result.isReattach) {
+      void noteReattachedTerminalRuntimeReleaseUser(ctx.result.pid)
+    } else {
       noteTerminalRuntimeReleaseUser(
         ctx.spawnOptions.env,
         ctx.spawnOptions.shellOverride,
