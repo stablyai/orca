@@ -101,6 +101,20 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
   return args.length === 1 || (args.length === 2 && /^[A-Za-z0-9_.-]+$/.test(args[1]))
 }
 
+/** Exec form (`command` + `args`): args are passed verbatim, so paths with spaces or `&` are safe. */
+export function isOwnedNativeExecInvocation(
+  command: string,
+  args: readonly string[],
+  scriptNames: ReadonlySet<string>,
+  agentName: string
+): boolean {
+  return (
+    NATIVE_EXE_SUFFIX.test(command.trim().replaceAll('\\', '/')) &&
+    args[0] === agentName &&
+    (args.length === 1 || (args.length === 2 && isManagedScriptPathValue(args[1], scriptNames)))
+  )
+}
+
 function isOrcaPowerShellTail(tail: string): boolean {
   let rest = tail.trim()
   if (rest.startsWith(';')) {

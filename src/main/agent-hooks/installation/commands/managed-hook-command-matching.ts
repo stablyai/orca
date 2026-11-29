@@ -1,5 +1,9 @@
 import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
-import { isOwnedManagedHookCommand, NATIVE_EXE_SUFFIX } from './managed-hook-command-ownership'
+import {
+  isOwnedManagedHookCommand,
+  isOwnedNativeExecInvocation,
+  NATIVE_EXE_SUFFIX
+} from './managed-hook-command-ownership'
 
 import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
 import { isPlainObject } from '../configuration/hooks-json-read'
@@ -8,9 +12,17 @@ const POSIX_SIMPLE_SHELL_EXECUTABLE = /^(?:\/bin\/sh|sh|bash|cmd|cmd\.exe)$/i
 const CMD_EXECUTABLE = /^cmd(?:\.exe)?$/i
 const POWERSHELL_EXECUTABLE = /(?:^|\/)(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)$/i
 
+type NativeExecMatcher = (command: string, args: readonly string[]) => boolean
+// Exec-form args can't be joined into a faithful command string, so matchers may check them directly.
+type ManagedCommandPredicate = ((command?: string) => boolean) & {
+  matchesNativeExec?: NativeExecMatcher
+}
+
 // Match only commands whose ownership by Orca is established, so user-maintained or composite
 // commands that merely reference an Orca hook are never removed.
-export function createManagedCommandMatcher(scriptFileName: string): (command: unknown) => boolean {
+export function createManagedCommandMatcher(
+  scriptFileName: string
+): ((command: unknown) => boolean) & { matchesNativeExec: NativeExecMatcher } {
   const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
   // Sweep every platform suffix after a platform switch.
   const scriptNames = new Set([
@@ -21,10 +33,14 @@ export function createManagedCommandMatcher(scriptFileName: string): (command: u
   ])
   const agentName = getWindowsNativeHookAgent(scriptFileName)
   // hooks.json is user-editable, so a command may not be a string.
-  return (command) =>
+  const matcher = (command: unknown): boolean =>
     typeof command === 'string' &&
     command.trim().length > 0 &&
     isOwnedManagedHookCommand(command, scriptNames, agentName)
+  return Object.assign(matcher, {
+    matchesNativeExec: (command: string, args: readonly string[]) =>
+      isOwnedNativeExecInvocation(command, args, scriptNames, agentName)
+  })
 }
 
 export function removeManagedCommands(
@@ -74,7 +90,7 @@ export function removeManagedCommands(
   })
 }
 
-function hookHasManagedCommand(hook: HookCommandConfig, matches: (value?: string) => boolean) {
+function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
   if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }
@@ -98,6 +114,9 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: (value?: string
       return matches(args[2])
     }
     return false
+  }
+  if (NATIVE_EXE_SUFFIX.test(normalizedCommand) && matches.matchesNativeExec) {
+    return matches.matchesNativeExec(hook.command, args)
   }
   if (POWERSHELL_EXECUTABLE.test(normalizedCommand) || NATIVE_EXE_SUFFIX.test(normalizedCommand)) {
     // Joining is only faithful when each configured argument is a single token.

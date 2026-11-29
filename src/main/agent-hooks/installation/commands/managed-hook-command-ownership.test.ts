@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createManagedCommandMatcher } from './managed-hook-command-matching'
+import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
 import { wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
@@ -195,4 +195,28 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       )
     ).toBe(false)
   })
+
+  // #52446: exec-form native hooks under spaced or `&` profiles must stay Orca-owned.
+  it.each(['C:\\Users\\dev', 'C:\\Users\\John Smith', 'C:\\Users\\Jane & Doe'])(
+    'removes exec-form native hooks under %s but keeps user hooks',
+    (home) => {
+      const dir = `${home}\\.orca\\agent-hooks`
+      const orcaHook = {
+        type: 'command' as const,
+        command: `${dir}\\orca-agent-hook.exe`,
+        args: ['claude', `${dir}\\claude-hook.cmd`],
+        timeout: 10
+      }
+      const userHook = {
+        type: 'command' as const,
+        command: `${dir}\\orca-agent-hook.exe`,
+        args: ['claude', `${home}\\my-hook.cmd`]
+      }
+      const cleaned = removeManagedCommands(
+        [{ hooks: [orcaHook, userHook] }, { hooks: [orcaHook] }],
+        createManagedCommandMatcher('claude-hook.cmd')
+      )
+      expect(cleaned).toEqual([{ hooks: [userHook] }])
+    }
+  )
 })
