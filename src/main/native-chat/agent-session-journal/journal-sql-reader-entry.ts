@@ -17,6 +17,7 @@ import { compareJournalLegacyChat } from './database/journal-legacy-compare'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
+import { JournalSqlSavedCuts } from './journal-sql-saved-cut'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
@@ -28,6 +29,7 @@ if (
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
+const savedCuts = new JournalSqlSavedCuts(workerData.originalFilename)
 const idleShrink = new SqliteIdleShrinkTimer()
 let db: Database.Database | undefined
 let original: Database.Database | undefined
@@ -128,7 +130,10 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
       }
     })
 })
-port.on('close', () => idleShrink.clear())
+port.on('close', () => {
+  idleShrink.clear()
+  savedCuts.close()
+})
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
   try {
@@ -166,6 +171,9 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
           id,
           state: journalDomainImportState(db, operation.sessionId)
         })
+        break
+      case 'saved-cut':
+        reply({ type: 'saved-cut', id, result: savedCuts.read(db, operation.sessionId) })
         break
       case 'domain-history':
         reply({

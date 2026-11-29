@@ -84,8 +84,8 @@ export function createStructuredAgentSessionHostMutationContext(
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     serialize: input.serialize,
     openConversation: input.conversationDelivery.open,
-    claimAgent: (sessionId, callerKey) =>
-      agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey),
+    claimAgent: (sessionId, callerKey, member) =>
+      agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey, member),
     startFlights: input.runtimeState.startFlights,
     startupAttempts: input.runtimeState.startupAttempts,
     deliveryOrder: input.runtimeState.deliveryOrder,

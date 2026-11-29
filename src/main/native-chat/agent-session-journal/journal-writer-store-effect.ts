@@ -12,12 +12,21 @@ import { commitAgentSessionPublicationFence } from '../../runtime/agent-session/
 import { markJournalChatForgotten } from './journal-forgotten-chats'
 import { absorbForgottenJournalLegacyChat } from './database/journal-legacy-compare'
 import { forgetJournalConnectorReplies } from './connector-replies/journal-connector-replies'
+import { assertJournalSqlOpenMember } from './journal-sql-open-members'
 
 export function applyJournalWriterStoreEffect(
   db: Database.Database,
   effect: Extract<JournalWriterEffect, { kind: 'store' }>,
   rows: readonly (JournalRow | JournalWriterCoordinate)[] = []
 ): JournalWriterStoreResult {
+  const input = effect.mutation.input
+  if (input.kind === 'command' && input.command.kind === 'reserve' && input.command.member !== undefined) {
+    assertJournalSqlOpenMember(db, input.command.request.sessionId, input.command.member)
+  } else if (input.kind === 'record' && input.command.kind === 'prove' && input.command.member !== undefined) {
+    assertJournalSqlOpenMember(db, input.sessionId, input.command.member)
+  } else if (input.kind === 'operation' && input.openMember) {
+    assertJournalSqlOpenMember(db, input.openMember.id, input.openMember.member)
+  }
   const resolved = resolveJournalWriterStoreMutation(
     db,
     effect.mutation.input,
@@ -29,7 +38,6 @@ export function applyJournalWriterStoreEffect(
       .at(-1),
     effect.mutation.runtime
   )
-  const input = effect.mutation.input
   if (input.kind === 'command' && input.command.kind === 'tab-visibility') {
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
@@ -57,6 +65,7 @@ export function applyJournalWriterStoreEffect(
     kind: 'store',
     disposition: resolved.changed ? 'applied' : 'noop',
     writes: resolved.acknowledged,
+    membership: resolved.membership,
     value: resolved.value
   }
 }

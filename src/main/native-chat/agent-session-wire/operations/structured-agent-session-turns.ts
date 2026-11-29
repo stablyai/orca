@@ -36,6 +36,8 @@ import {
   type AgentSessionAttachmentExpiredError
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
+import { JournalIndeterminateWriteError } from '../../agent-session-journal/journal-sql-owner'
+import { agentSessionOperationOutcomeUnknown } from './structured-agent-session-replay-outcome'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import './structured-agent-session-turns-prompt'
 import './structured-agent-session-turns-cancel'
@@ -98,10 +100,14 @@ export function agentSessionAttachmentExpiredRefusal(error: AgentSessionAttachme
 /** Both journal admission writes preserve refusal and receipt replay semantics before provider effects. */
 export function agentSessionAdmissionWriteRefusal(
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'logger'>,
-  error: unknown
+  error: unknown,
+  operationId: string
 ): { ok: false; refusal: AgentSessionWireRefusal } {
   if (error instanceof CommandReceiptExistsError) {
     throw error
+  }
+  if (error instanceof JournalIndeterminateWriteError) {
+    return { ok: false, refusal: agentSessionOperationOutcomeUnknown(operationId) }
   }
   ctx.logger.warn('recording a message failed', {
     scope: 'send-journal-write',
@@ -186,7 +192,7 @@ export async function performSend(
     }
   } catch (error) {
     forgetNativeChatPrompt(ctx.journal, input.clientMessageId)
-    return agentSessionAdmissionWriteRefusal(ctx, error)
+    return agentSessionAdmissionWriteRefusal(ctx, error, input.clientMessageId)
   }
   return {
     ok: true,

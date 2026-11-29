@@ -94,8 +94,13 @@ let durableFor: ((chatKey: string, force: boolean) => Promise<boolean> | undefin
 export const providerRelayRouteInstalled = (): boolean => providerRelayRoute() !== null
 
 /** The session host's journal barrier; acks wait on it so replay after a crash loses nothing. */
-export function installProviderRelayDurability(barrier: typeof durableFor): void {
+export function installProviderRelayDurability(barrier: typeof durableFor): () => void {
   durableFor = barrier
+  return () => {
+    if (durableFor === barrier) {
+      durableFor = null
+    }
+  }
 }
 
 function policyFor(

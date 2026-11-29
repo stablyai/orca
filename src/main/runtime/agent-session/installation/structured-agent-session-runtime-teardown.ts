@@ -32,12 +32,15 @@ export async function tearDownRuntime(
   // Record quit before any await so an interrupted shutdown is not mistaken for a crash.
   recordAgentSessionRuntimeEnd(trigger)
   // Stop delivery before recovery can wake queued sends and start children teardown would kill.
-  const backgroundWork = installed.stopBackgroundWork?.()
   installed.host.stopDelivery()
-  await backgroundWork
-  // Drain an in-flight recovery before stopping children; recovery may still
-  // be writing lifecycle rows or acquiring a replacement child.
-  await installed.waitForRecovery()
+  try {
+    await installed.stopBackgroundWork?.()
+    // Keep lease coverage through recovery and witness capture.
+    await installed.waitForRecovery()
+  } catch (error) {
+    await installed.host.stopLeaseRenewal()
+    throw error
+  }
   const failures: unknown[] = []
   // Evict host sessions first so child stop, tail drain, settlement and lease release run with their sinks.
   // closeAll backs up unindexed/refused children; drain their late exit callbacks before closing the database.

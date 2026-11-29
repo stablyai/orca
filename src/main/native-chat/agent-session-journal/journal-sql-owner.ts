@@ -41,15 +41,45 @@ export class JournalSqlOwner {
   private closing = false
   private didExit = false
   private recordInstallationRequired = false
+  private legacyTabIds: readonly string[] = []
   private recordInstallation: Promise<JournalSqlStoredRecords> | undefined
   private closed: Promise<void> | undefined
-  onFault: (error: Error) => void = () => {}
+  private readonly faultListeners = new Set<(error: Error) => void>()
+  private readonly cutListeners = new Set<(id: string) => void>()
   private readonly stalls = new JournalSqlWriterStallReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
 
   fault(error: Error): void {
     this.fail(error)
+  }
+
+  get terminalFailure(): Error | undefined {
+    return this.failure
+  }
+
+  observeFault(listener: (error: Error) => void): () => void {
+    if (this.failure) {
+      listener(this.failure)
+      return () => {}
+    }
+    this.faultListeners.add(listener)
+    return () => this.faultListeners.delete(listener)
+  }
+
+  observeSavedCutChanges(listener: (id: string) => void): () => void {
+    this.cutListeners.add(listener)
+    return () => this.cutListeners.delete(listener)
+  }
+
+  private savedCutChanged(id: string): void {
+    for (const listener of this.cutListeners) {
+      try {
+        listener(id)
+      } catch (error) {
+        console.warn('observing a saved chat change failed', error)
+      }
+    }
   }
 
   constructor(
@@ -67,6 +97,7 @@ export class JournalSqlOwner {
     })
     this.worker.on('message', (response: JournalSqlResponse) => this.receive(response))
     this.worker.on('error', (error) => this.fail(error))
+    this.worker.on('messageerror', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
       this.didExit = true
       this.exited.resolve()
@@ -84,7 +115,8 @@ export class JournalSqlOwner {
     return this.recordInstallationRequired
   }
 
-  installRecords(): Promise<JournalSqlStoredRecords> {
+  installRecords(legacyTabIds: readonly string[] = []): Promise<JournalSqlStoredRecords> {
+    this.legacyTabIds = legacyTabIds
     this.recordInstallationRequired = true
     return this.finishRecordInstallation()
   }
@@ -93,7 +125,7 @@ export class JournalSqlOwner {
     if (!this.recordInstallation) {
       const installing = this.request({
         type: 'maintenance',
-        operation: { kind: 'records-install' }
+        operation: { kind: 'records-install', legacyTabIds: this.legacyTabIds }
       })
         .then((response) => {
           if (
@@ -121,6 +153,9 @@ export class JournalSqlOwner {
     if (response.type !== 'committed') {
       throw new Error('journal writer returned no commit')
     }
+    if (response.commit.savedCutChanged || response.commit.forkInstalled) {
+      this.savedCutChanged(command.target.sessionId)
+    }
     return response.commit
   }
 
@@ -136,6 +171,21 @@ export class JournalSqlOwner {
     const response = await this.request({ type: 'maintenance', operation })
     if (response.type !== 'maintenance') {
       throw new Error('journal writer returned no maintenance result')
+    }
+    switch (operation.kind) {
+      case 'import-finish':
+        this.savedCutChanged(operation.header.sessionId)
+        break
+      case 'import-page':
+        if (response.result === true) {
+          this.savedCutChanged(operation.target.sessionId)
+        }
+        break
+      case 'import-discard':
+      case 'legacy-compare-settle':
+      case 'legacy-copy-failed':
+        this.savedCutChanged(operation.sessionId)
+        break
     }
     return response.result
   }
@@ -214,6 +264,9 @@ export class JournalSqlOwner {
   }
 
   private receive(response: JournalSqlResponse): void {
+    if (this.failure) {
+      return
+    }
     if (response.type === 'ready') {
       this.ready.resolve(response.readOnly)
       return
@@ -234,7 +287,7 @@ export class JournalSqlOwner {
           ? new JournalIndeterminateWriteError('journal commit outcome is unknown', { cause })
           : cause
       )
-      if (response.fatal || response.id === undefined) {
+      if (response.fatal || response.id === undefined || response.outcome === 'indeterminate') {
         this.fail(cause)
       }
       return
@@ -259,6 +312,13 @@ export class JournalSqlOwner {
       )
     }
     this.pending.clear()
-    this.onFault(error)
+    for (const listener of this.faultListeners) {
+      try {
+        listener(error)
+      } catch (failure) {
+        console.error('handling a failed journal writer failed', failure)
+      }
+    }
+    this.faultListeners.clear()
   }
 }

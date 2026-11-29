@@ -2,14 +2,11 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
-import {
-  readSavedUsageLimitCut,
-  type HostUsageLimitCut
-} from './structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 
-export function start(
+export function create(
   context: StructuredAgentSessionMutationContext,
   host: Pick<StructuredAgentSessionHost, 'send'>,
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
@@ -18,23 +15,21 @@ export function start(
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
-    readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readSavedCut: (id) => context.deps.journalDatabase.readSavedCut(id),
+    observeSavedCutChanges: (listener) => context.deps.journalDatabase.observeSavedCutChanges(listener),
     serialize: context.serialize,
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     now: context.now
   })
-  limit.start()
   return limit
 }
 
 /** A reopened chat re-reads its cut from the loaded journal. */
 export function opened(
-  limit: Pick<StructuredAgentSessionUsageLimitContinue, 'forget'> | undefined,
   queued: { onOpened: (id: string) => void },
   id: string
 ): void {
-  limit?.forget(id)
   queued.onOpened(id)
 }
 

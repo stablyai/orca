@@ -215,6 +215,10 @@ async function runAttachUnderAbort(
       recordPhase,
       acquireSignal: lock.signal,
       lock,
+      member: options.member,
+      ...(options.member === undefined ? {} : {
+        assertOpenMember: () => context.deps.journalDatabase.assertOpenMember(sessionId, options.member!)
+      }),
       ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
@@ -296,6 +300,7 @@ async function runAttachUnderAbort(
           attemptSink,
           fenceBefore,
           startedFor: options.startedFor,
+          member: options.member,
           recordOutcome
         })
         if (published) {

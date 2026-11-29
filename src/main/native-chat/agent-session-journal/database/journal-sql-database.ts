@@ -15,7 +15,7 @@ import type { JournalWriterCommit } from '../journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
 import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
-import { assertJournalChatReadable } from '../replay/journal-open-failure'
+import { assertJournalChatReadable, journalOpenRefusalError } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
@@ -67,6 +67,7 @@ export class JournalSqlDatabase {
       options,
       this.readOnly ? null : stateDirectory
     )
+    writer.observeFault(() => this.stopMaintenance())
   }
 
   static async open(
@@ -87,8 +88,18 @@ export class JournalSqlDatabase {
     return this.closed
   }
 
-  set onFault(listener: (error: Error) => void) {
-    this.writer.onFault = listener
+  get terminalFailure(): Error | undefined {
+    return this.writer.terminalFailure
+  }
+
+  observeFault(listener: (error: Error) => void): () => void {
+    return this.writer.observeFault(listener)
+  }
+
+  assertAvailable(): void {
+    if (this.terminalFailure) {
+      throw journalOpenRefusalError(this.terminalFailure)
+    }
   }
 
   /** An invalid acknowledged result cannot become a stale base for another write. */
@@ -98,7 +109,9 @@ export class JournalSqlDatabase {
 
   /** The installed record-store slot owns maintenance, including before chat-host construction. */
   startMaintenance(): Promise<void> {
-    return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
+    return this.readOnly || this.closed || this.terminalFailure
+      ? Promise.resolve()
+      : this.maintenance.start()
   }
 
   stopMaintenance(): void {
@@ -149,14 +162,15 @@ export class JournalSqlDatabase {
   }
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
-  async installRecords(): Promise<AgentSessionStoreState> {
+  async installRecords(legacyTabIds?: readonly string[]): Promise<AgentSessionStoreState> {
     this.assertOpen()
     if (this.readOnly) {
       return this.observeRecords(true)
     }
     try {
-      return this.restoreRecordTabs(await this.writer.installRecords())
+      return this.restoreRecordTabs(await this.writer.installRecords(legacyTabIds))
     } catch {
+      this.assertAvailable()
       // Saved chats remain readable; the writer retries installation before admitting any mutation.
       return this.observeRecords(true)
     }
@@ -198,6 +212,20 @@ export class JournalSqlDatabase {
       throw new Error('journal reader returned no epoch')
     }
     return result.epoch
+  }
+
+  async readSavedCut(sessionId: string) {
+    this.assertOpen()
+    const saved = await this.readers.savedCut(sessionId)
+    if (saved.kind !== 'prepare') {
+      return saved
+    }
+    const epoch = await this.ensureSessionEpoch(sessionId)
+    return epoch === null ? { kind: 'unavailable' as const } : this.readers.savedCut(sessionId)
+  }
+
+  observeSavedCutChanges(listener: (id: string) => void): () => void {
+    return this.writer.observeSavedCutChanges(listener)
   }
 
   /** In the chat's lane: a fork install moves the physical epoch that later opens must target. */
@@ -294,6 +322,10 @@ export class JournalSqlDatabase {
     return this.writer.effects(effects).finally(release)
   }
 
+  async assertOpenMember(id: string, member: number): Promise<void> {
+    await this.effects([{ kind: 'assert-open-member', id, member }])
+  }
+
   /** Planning and ordered reads share the chat's lane; ordinary readers see the last COMMIT. */
   serialize<T>(
     sessionId: string,
@@ -323,6 +355,7 @@ export class JournalSqlDatabase {
   }
 
   private assertOpen(): void {
+    this.assertAvailable()
     if (this.closed) {
       throw new AgentSessionJournalError('journal_closed', 'the chat journal database is closed')
     }

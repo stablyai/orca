@@ -25,6 +25,8 @@ export type AgentSessionStoreState = {
   >
   /** Chat tab id → the conversation it shows; null until this store first records a tab. */
   sessionTabs: AgentSessionTabTable | null
+  /** Installation snapshot of the writer's current open identities. */
+  openMembers?: [id: string, member: number][]
   /** Prior runtime endings, read at load; missing/null evidence attributes no death to Orca. */
   runtimeEnds?: ReadonlyMap<string, AgentSessionOrcaStopCause> | null
 }

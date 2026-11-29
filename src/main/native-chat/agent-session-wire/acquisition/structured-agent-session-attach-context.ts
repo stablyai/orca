@@ -74,6 +74,7 @@ export type StructuredAgentSessionAttachOptions = {
   /** An agent start's: its steps run outside the session's serialize and commit under it. */
   lock?: StructuredAgentSessionAttachLock
   startupAttemptId?: string
+  member?: number
   /** The attach made its child the session's. */
   onPublished?: () => void
 }

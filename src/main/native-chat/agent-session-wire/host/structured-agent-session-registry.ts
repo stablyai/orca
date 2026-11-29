@@ -75,5 +75,5 @@ export function onStructuredAgentSessionsHeldChanged(
 }
 
 export function getStructuredAgentSessionHost(): StructuredAgentSessionHost | null {
-  return host
+  return host?.deps?.journalDatabase?.terminalFailure ? null : host
 }

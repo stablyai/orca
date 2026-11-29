@@ -81,7 +81,7 @@ export type JournalSqlMaintenance =
       durable: boolean
       destination?: LegacyDestinationIdentity
     }
-  | { kind: 'records-install' }
+  | { kind: 'records-install'; legacyTabIds?: readonly string[] }
   | { kind: 'wsl-workspace-rekey'; worktreeIds: readonly (readonly [string, string])[] }
   | JournalForkStageOperation
   | { kind: 'outline-cache'; cache: JournalOutlineCache }

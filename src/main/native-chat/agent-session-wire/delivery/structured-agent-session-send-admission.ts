@@ -128,7 +128,7 @@ export async function admitStructuredAgentSessionSend(
     }
     return { ok: true as const, value: result.value }
   } catch (error) {
-    return agentSessionAdmissionWriteRefusal(ctx, error)
+    return agentSessionAdmissionWriteRefusal(ctx, error, params.envelope.clientOperationId)
   }
 }
 

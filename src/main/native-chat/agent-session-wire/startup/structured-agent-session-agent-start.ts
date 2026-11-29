@@ -71,7 +71,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  member?: number
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -99,7 +100,7 @@ export async function claimStructuredAgentSessionAgent(
       sessionId,
       startedFor,
       (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
+        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey, member)
     )
   }
 }
@@ -127,13 +128,15 @@ export function startStructuredAgentSessionAgentForOperation(
 export async function claimOperationStart(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  member?: number
 ): Promise<StructuredAgentSessionStartClaim> {
   const claim = await claimStructuredAgentSessionAgent(
     context,
     sessionId,
     undefined,
-    telemetryCallerKey
+    telemetryCallerKey,
+    member
   )
   return {
     outcome: claim.outcome.catch((error: unknown) => {
@@ -153,7 +156,8 @@ async function runStart(
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
   attemptId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  member?: number
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
@@ -184,6 +188,7 @@ async function runStart(
   try {
     attached = await attachStructuredAgentSessionForStart(context, callerKey, params, {
       lock,
+      member,
       startupAttemptId: attemptId,
       ...(telemetryCallerKey ? { telemetryCallerKey } : {}),
       ...(startedFor === undefined ? {} : { startedFor }),

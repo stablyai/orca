@@ -73,7 +73,6 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
       }
     },
     { name: 'dispose-idle-sweep', run: () => collaborators.idleSweep.dispose() },
-    { name: 'stop-lease-renewal', run: () => collaborators.runtimeState.stopLeaseRenewal() },
     // Abort before drain so unanswered startup cannot block quit.
     {
       name: 'abort-acquires',
@@ -95,6 +94,7 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
           }
         )
     },
+    { name: 'stop-lease-renewal', run: () => collaborators.runtimeState.stopLeaseRenewal() },
     { name: 'flush-event-sinks', run: () => collaborators.runtimeState.flushAllEventSinks() }
   ]
 }

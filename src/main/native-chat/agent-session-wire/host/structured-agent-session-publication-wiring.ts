@@ -14,6 +14,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   client: () => StructuredAgentSessionClientDelivery
   delivery: () => StructuredAgentSessionConversationDelivery
   opened: (id: string) => void
+  handleChanged: (id: string) => void
   workChanged?: (id: string) => void
   logger: () => StructuredAgentSessionLogger
   now: () => number
@@ -41,6 +42,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
     deliverSettleEdge: (id, journal) => input.delivery().afterSettleEdge(id, journal),
     logger: deferredStructuredAgentSessionLogger(input.logger),
     onOpened: input.opened,
+    onHandleChanged: input.handleChanged,
     workChanged: input.workChanged,
     now: input.now
   })

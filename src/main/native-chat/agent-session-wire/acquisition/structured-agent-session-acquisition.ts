@@ -64,6 +64,11 @@ export async function acquireOwner(
       })
     }
     // Right before the spawn: a close, Stop or quit that landed during any wait above launches nothing.
+    try {
+      await input.assertOpenMember?.()
+    } catch (error) {
+      throw new AgentSessionPreSpawnError(error)
+    }
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
@@ -127,7 +132,7 @@ export async function acquireOwner(
           }
         : {}),
       now: input.now()
-    })
+    }, input.member)
     if (record.lease.claimStatus !== 'live') {
       recordStructuredChatAgentStart(
         {

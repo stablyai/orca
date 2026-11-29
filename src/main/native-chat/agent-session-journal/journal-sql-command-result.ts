@@ -72,6 +72,7 @@ export function finishJournalSqlCommand(
   const queue = readJournalDomainQueueRevision(db, command.target.sessionId)
   return {
     cursor,
+    ...(coordinates.length > 0 || result.inputChanged ? { savedCutChanged: true as const } : {}),
     inputChanged:
       result.inputChanged ||
       coordinates.some(

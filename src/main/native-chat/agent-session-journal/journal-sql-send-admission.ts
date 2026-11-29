@@ -23,6 +23,7 @@ import {
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
+import { journalSqlOpenMemberIsCurrent } from './journal-sql-open-members'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -115,7 +116,9 @@ export function applyJournalSqlSendAdmission(
   // Provider startup may prove a launch while this send waits for the writer.
   if (
     launch &&
-    (eligibility.record?.lease.runtimeFence !== launch.runtimeFence ||
+    (!journalSqlOpenMemberIsCurrent(db, target.sessionId, launch.member) ||
+      eligibility.record?.location.executionHostId !== launch.executionHostId ||
+      eligibility.record.lease.runtimeFence !== launch.runtimeFence ||
       eligibility.record?.launchedAccount?.fence !== launch.launchFence)
   ) {
     return superseded()
@@ -162,13 +165,17 @@ export function applyJournalSqlSendAdmission(
       queue = next.card !== null
     }
   }
-  if (
-    operation.continuationOfTurnItemId !== undefined &&
-    (queue ||
-      readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
-  ) {
-    return superseded()
+  if (operation.continuationOfTurnItemId !== undefined) {
+    const cut = readJournalSqlUsageLimitCut(eligibility.context)
+    const cancelled = eligibility.record?.usageLimitContinueCancel
+    if (
+      !launch || queue || cut?.turnItemId !== operation.continuationOfTurnItemId ||
+      cut.resetsAt !== launch.cutResetAt ||
+      (cancelled?.turnItemId === cut.turnItemId &&
+        (cut.resetsAt === undefined || cancelled.resetsAt === cut.resetsAt))
+    ) {
+      return superseded()
+    }
   }
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.

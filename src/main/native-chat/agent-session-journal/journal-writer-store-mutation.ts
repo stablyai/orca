@@ -28,6 +28,7 @@ import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts
 } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
+import type { JournalOpenMemberChanges } from './journal-sql-open-members'
 
 export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
@@ -50,6 +51,7 @@ export function resolveJournalWriterStoreMutation(
   acknowledged: AgentSessionStoreRowWrites
   value: unknown
   changed: boolean
+  membership?: JournalOpenMemberChanges
 } {
   if (
     mutation.kind === 'command' &&
@@ -152,6 +154,7 @@ export function resolveJournalWriterStoreMutation(
     }
   }
   const draft = copyAgentSessionStoreCache(state)
+  const touchedTabs = draft.sessionTabs?.trackChanges()
   const action = mutation.kind === 'operation' ? mutation.record : undefined
   const head =
     mutation.kind === 'rewind-complete' ||
@@ -274,6 +277,18 @@ export function resolveJournalWriterStoreMutation(
     writes,
     acknowledged,
     value,
-    changed: changed !== null || touched.operations.remove.length > 0
+    changed: changed !== null || touched.operations.remove.length > 0,
+    membership: {
+      recordIds: [...writes.records.upsert.map(([id]) => id), ...writes.records.remove],
+      ...(writes.sessionTabs && state.sessionTabs && draft.sessionTabs && touchedTabs
+        ? { tabs: [...touchedTabs].map((id) => [id, draft.sessionTabs!.isOpen(id)]) }
+        : writes.sessionTabs
+          ? {
+              reset: draft.sessionTabs
+                ? [...draft.sessionTabs.sessionIds(), ...draft.sessionTabs.backgroundSessionIds()]
+                : (identity.legacyRecordIds ?? [])
+            }
+          : {})
+    }
   }
 }

@@ -14,8 +14,12 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
       | 'listBackgroundSessionIds'
       | 'isSessionInBackground'
       | 'cancelUsageLimitContinue'
+      | 'listOpenMembers'
+      | 'openMember'
+      | 'onOpenMembersChanged'
     >
   }
+  observeSavedCutChanges: (listener: (id: string) => void) => () => void
   serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>
   send: (
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]

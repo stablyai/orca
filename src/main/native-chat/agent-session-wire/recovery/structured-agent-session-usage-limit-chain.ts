@@ -1,6 +1,4 @@
 import { createHash } from 'node:crypto'
-import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
-import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
@@ -32,11 +30,3 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & { chain: number; fence?: number }
 
-/** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
-export async function readSavedUsageLimitCut(
-  database: JournalSqlDatabase,
-  id: string
-): Promise<HostUsageLimitCut | null> {
-  const epoch = await database.ensureSessionEpoch(id)
-  return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
-}

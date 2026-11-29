@@ -177,6 +177,26 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
+  listOpenMembers = (): Iterable<readonly [id: string, member: number]> =>
+    this.transactions.openMembers.entries()
+
+  openMember = (id: string): number | undefined => this.transactions.openMembers.get(id)
+
+  onOpenMembersChanged = (
+    listener: Parameters<typeof this.transactions.openMemberListeners.add>[0]
+  ): (() => void) => {
+    this.transactions.openMemberListeners.add(listener)
+    return () => this.transactions.openMemberListeners.delete(listener)
+  }
+
+  listRenewableLeases = (): AgentSessionRecord[] =>
+    this.transactions.leaseHolders.listRenewable(this.state)
+
+  hasRenewableLeases = (): boolean => this.transactions.leaseHolders.hasRenewable()
+
+  onRenewableLeasesChanged = (listener: () => void): (() => void) =>
+    this.transactions.leaseHolders.onRenewableChange(listener)
+
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */
   replacedRuntime = (sessionId: string) => this.transactions.replacedRuntimes.get(sessionId)
 
@@ -241,7 +261,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   reserveOwner = async (
     request: AgentSessionReserveRequest,
-    check?: () => void
+    check?: () => void,
+    member?: number
   ): Promise<AgentSessionReserveResult> => {
     this.refuseDeletedSession(request.sessionId)
     return this.commitStoreCommand(
@@ -253,6 +274,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
             typeof request.spawnToken === 'function' ? request.spawnToken() : request.spawnToken
         },
         leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS,
+        member,
         legacyTabIds: this.transactions.legacySessionTabIds
       },
       check
@@ -264,10 +286,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   commitProcessIdentity = (args: AgentSessionProcessIdentityCommit): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'process', args })
 
-  proveOwner = (args: Parameters<ReturnType<typeof createAgentSessionOwnerProof>>[0]) =>
+  proveOwner = (args: Parameters<ReturnType<typeof createAgentSessionOwnerProof>>[0], member?: number) =>
     this.updateRecord(args.sessionId, {
       kind: 'prove',
       args,
+      member,
       leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS
     })
 
@@ -334,10 +357,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.commitStoreCommand({ kind: 'admit-launch', args })
 
   recordOperationOutcome = (
-    args: Parameters<typeof settleAgentSessionOperationInto>[1]
+    args: Parameters<typeof settleAgentSessionOperationInto>[1],
+    openMember?: { id: string; member: number }
   ): Promise<void> =>
     this.transactions.commitReceipt(
-      this.transactions.mutationReceipt({ kind: 'operation', operation: args })
+      this.transactions.mutationReceipt({ kind: 'operation', operation: args, openMember })
     )
 
   /** Commit settlement with the journal write, including any action-owned record transformation;

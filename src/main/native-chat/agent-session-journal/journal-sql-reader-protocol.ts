@@ -17,6 +17,7 @@ import type {
   JournalDomainHistoryWork
 } from './journal-domain-history-page'
 import type { JournalDomainImportState } from './journal-domain-import-rows'
+import type { JournalSqlSavedCut } from './journal-sql-saved-cut'
 
 /** A chat that can't be compared answers with its error. */
 export type JournalLegacyChatComparison = { revision: string; held: boolean } | { error: string }
@@ -35,6 +36,7 @@ export type JournalSqlReaderOperation =
   | { kind: 'point'; request: JournalSqlPointRead }
   | { kind: 'conversion-prepare'; sessionId: string }
   | { kind: 'import-state'; sessionId: string }
+  | { kind: 'saved-cut'; sessionId: string }
   | { kind: 'conversion-page'; conversionId: number }
   | { kind: 'conversion-release'; conversionId: number }
   | { kind: 'legacy-compare'; sessionId: string }
@@ -53,6 +55,7 @@ export type JournalSqlReaderReply = (
   | { type: 'point'; id: number; result: JournalSqlPointReadResult }
   | { type: 'prepared'; id: number; conversion: JournalDomainImportHeader | null }
   | { type: 'import-state'; id: number; state: JournalDomainImportState }
+  | { type: 'saved-cut'; id: number; result: JournalSqlSavedCut }
   | { type: 'rows'; id: number; page: JournalDomainImportPage | null }
   | { type: 'released'; id: number }
   | { type: 'legacy-compare'; id: number; result: JournalLegacyChatComparison | null }

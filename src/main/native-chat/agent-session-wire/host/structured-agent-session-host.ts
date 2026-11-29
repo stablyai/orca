@@ -31,7 +31,11 @@ export class StructuredAgentSessionHost {
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
     delivery: () => this.conversationDelivery,
-    opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
+    opened: (id) => usageLimit.opened(this.queued, id),
+    handleChanged: (id) => {
+      this.lifetime.idleSweep.handlesChanged()
+      this.usageLimitContinue.handleChanged(id)
+    },
     workChanged: (id) => this.runtimeState.refreshActivity(id),
     logger: () => this.deps.logger,
     now: () => this.now(),
@@ -63,11 +67,11 @@ export class StructuredAgentSessionHost {
   readonly restartResume: StructuredAgentSessionRestartResume
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
+  private stopWatchingWriter: (() => void) | undefined
 
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
-    this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
       this.sessions,
@@ -132,9 +136,23 @@ export class StructuredAgentSessionHost {
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
-    this.runtimeState.startLeaseRenewal()
-    this.lifetime.idleSweep.start()
+    this.usageLimitContinue = usageLimit.create(this.mutationContext(), this, this.clientDelivery)
+    try {
+      this.deps.journalDatabase.assertAvailable()
+      this.stopWatchingWriter = this.deps.journalDatabase.observeFault(() => {
+        this.stopDelivery()
+        this.runtimeState.acquireAborts.abortAll('chat journal writer failed')
+        void this.stopLeaseRenewal()
+      })
+      this.clientDelivery.watchAtRestCommands(deps.adapter)
+      this.usageLimitContinue.start()
+      this.runtimeState.startLeaseRenewal()
+    } catch (error) {
+      void this.disposeActivation().catch((failure: unknown) =>
+        deps.logger.warn('disposing a failed chat host activation failed', { scope: 'host-activation', error: failure })
+      )
+      throw error
+    }
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
@@ -228,9 +246,19 @@ export class StructuredAgentSessionHost {
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
+    this.lifetime.idleSweep.dispose()
     this.sessions.endPublications()
     ;[this.conversationDelivery, this.queued.drain].forEach((d) => d.dispose())
     this.usageLimitContinue.dispose()
+  }
+
+  stopLeaseRenewal = (): Promise<void> => this.runtimeState.stopLeaseRenewal()
+
+  async disposeActivation(): Promise<void> {
+    this.stopWatchingWriter?.()
+    this.stopWatchingWriter = undefined
+    this.stopDelivery()
+    await Promise.all([this.stopLeaseRenewal(), this.clientDelivery.closeAll()])
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {

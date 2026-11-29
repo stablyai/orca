@@ -19,6 +19,7 @@ export class AgentSessionTabTable {
   private readonly background = new Set<string>()
   /** TEMPORARY, with `backfillBackgroundSessions`: set once chats from before the list are added. */
   backgroundBackfilled = false
+  private touched?: Set<string>
 
   constructor(
     entries: Iterable<readonly [tabId: string, sessionId: string]> = [],
@@ -59,6 +60,7 @@ export class AgentSessionTabTable {
   }
 
   hide(sessionId: string): string | undefined {
+    this.touched?.add(sessionId)
     this.background.delete(sessionId)
     const tabId = this.tabBySession.get(sessionId)
     if (tabId !== undefined) {
@@ -80,6 +82,14 @@ export class AgentSessionTabTable {
 
   backgroundSessionIds(): string[] {
     return [...this.background]
+  }
+
+  isOpen(id: string): boolean {
+    return this.tabBySession.has(id) || this.background.has(id)
+  }
+
+  trackChanges(): ReadonlySet<string> {
+    return (this.touched = new Set())
   }
 
   clone(): AgentSessionTabTable {
