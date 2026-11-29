@@ -4,7 +4,15 @@ import {
   statusPreviewForEntry
 } from './activity-thread-presentation'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
+import {
+  isTerminalLeafId,
+  parsePaneKey
+} from '../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  collectRuntimePaneLeafIds,
+  liveSlotIdsAreDense
+} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { resolveAgentRowPaneLiveTitle } from '../../dashboard/rows/agent-row-pane-live-title'
 import type {
@@ -176,6 +184,31 @@ function buildPaneThread(
   return { ...built, events: [...built.events].sort((a, b) => b.observedAt - a.observedAt) }
 }
 
+/** Numeric slots map to leaves by position only while they are dense; after a pane closes they
+ *  can name the wrong leaf, so keep just the titles keyed by a durable leaf id. */
+function trustedPaneTitles(
+  layout: TerminalLayoutSnapshot | undefined,
+  paneTitles: Record<number, string> | undefined
+): Record<number, string> | undefined {
+  if (!paneTitles) {
+    return undefined
+  }
+  const keys = Object.keys(paneTitles)
+  // Same density test the sidebar's title-derived rows use.
+  const slots = keys
+    .map(Number)
+    .filter((slot) => slot >= FIRST_PANE_ID)
+    .sort((a, b) => a - b)
+  if (
+    slots.length === 0 ||
+    liveSlotIdsAreDense(slots, collectRuntimePaneLeafIds(layout?.root).length)
+  ) {
+    return paneTitles
+  }
+  const byLeafId = keys.filter(isTerminalLeafId)
+  return Object.fromEntries(byLeafId.map((key) => [key, paneTitles[key as unknown as number]]))
+}
+
 export function buildAgentPaneThreads(
   args: {
     events: ActivityEvent[]
@@ -191,7 +224,10 @@ export function buildAgentPaneThreads(
   const paneLiveTitleFor = (paneKey: string, tabId: string): string | null | undefined =>
     resolveAgentRowPaneLiveTitle(
       args.paneTitles?.terminalLayoutsByTabId[tabId],
-      args.paneTitles?.runtimePaneTitlesByTabId[tabId],
+      trustedPaneTitles(
+        args.paneTitles?.terminalLayoutsByTabId[tabId],
+        args.paneTitles?.runtimePaneTitlesByTabId[tabId]
+      ),
       parsePaneKey(paneKey)?.leafId,
       // Status entries carry no runtime pane slot; the leaf id locates the pane.
       undefined
