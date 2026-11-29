@@ -15,9 +15,16 @@ import {
   UNTAKEN_START_LOOK_MS,
   type UntakenSweepReads
 } from './bot-request-untaken-sweep'
-import { wakeUntakenBotRequestSweep } from './bot-request-untaken-wake'
+import {
+  registerUntakenBotRequestSweep,
+  wakeUntakenBotRequestSweep
+} from './bot-request-untaken-wake'
 import { tellSenderPending } from './bot-request-sender-notice'
-import { owePendingNotice } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
+import {
+  owedPendingNoticeWhy,
+  owePendingNotice
+} from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
+import { releaseHeldBotMail } from '../../../../../bots/bot-paused-mail'
 
 // A bot request delivered to a chat that never takes it (the M4 stall seen from the mailbox) tells
 // its sender once, with the chat's hold when one is known, and never ends the request. Real
@@ -39,7 +46,14 @@ beforeEach(() => {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000a5c0')
   }).id
+  // This database has had pending words for a month.
+  setFloor('-30 days')
 })
+
+/** When this database first had pending words, relative to now. */
+function setFloor(ago: string): void {
+  db.db.prepare(`UPDATE bot_request_pending_floor SET since = datetime('now', ?)`).run(ago)
+}
 afterEach(() => {
   db.close()
   rmSync(directory, { recursive: true, force: true })
@@ -191,9 +205,9 @@ it('says nothing while the chat works, while its bot is paused, or while its fac
   expect(askerMail()).toEqual([])
 })
 
-it('looks only at open, unread, owed questions and handoffs to a chat, in the last day', async () => {
+it('looks only at open, unread, owed questions and handoffs to a chat, sent since pending words began', async () => {
   request('too new', { minutesAgo: 14 })
-  request('too old', { minutesAgo: 25 * 60 })
+  request('before pending words began', { minutesAgo: 31 * 24 * 60 })
   request('status', { purpose: 'status' })
   request('a room request', { group: true })
   request('to a Run', { to: `run:${runId}` })
@@ -504,35 +518,111 @@ it('gives a Retry card word decided before its sender could be verified, once it
   expect(owedRows()).toEqual([])
 })
 
-it('a word owed past the last day is still given once the chat or sender can be read', async () => {
-  const r1 = request('owed', { minutesAgo: 20 })
+it('a request waiting longer than a day is still told once its chat can be read', async () => {
+  const r1 = request('waited', { minutesAgo: 30 * 60 })
   expect(await sweep({ paused: () => false, facts: async () => null })).toBe(1)
-  expect(owedRows()).toEqual([r1])
-  // A long wait follows: the request is now older than the day the sweep looks back.
-  db.db
-    .prepare(
-      `UPDATE bot_requests SET created_at = datetime('now', '-30 hours') WHERE message_id = ?`
-    )
-    .run(r1)
-  expect(untaken()).toEqual([r1])
   await sweep()
   expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
-  expect(owedRows()).toEqual([])
 })
 
-it('a restart after a long downtime still looks at requests sent the day before it went down', async () => {
+it('the first database with pending words never tells requests sent before them', async () => {
+  setFloor('-0 seconds')
+  request('sent before the upgrade', { minutesAgo: 60 })
+  expect(untaken()).toEqual([])
+  // The floor is written once: opening the database again keeps it.
+  const floor = db.db.prepare('SELECT since FROM bot_request_pending_floor').get()?.since
+  db.close()
+  db = new OrchestrationDb(join(directory, 'orchestration.db'))
+  expect(db.db.prepare('SELECT since FROM bot_request_pending_floor').get()?.since).toBe(floor)
+})
+
+it('a restart after a long downtime looks at requests from before it, even with newer mail first', async () => {
   await withFakeTimers(async () => {
-    // Sent shortly before Orca went down two days ago; nothing newer arrived.
+    // Sent two days ago, shortly before Orca went down.
     const r1 = request('before the downtime', { minutesAgo: 2 * 24 * 60 })
     db.db
       .prepare(`UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?`)
       .run(r1)
-    expect(untaken()).toEqual([])
+    // New mail arrives as Orca comes back, before the sweep has loaded.
+    db.insertMessage({
+      from: ASKER(),
+      to: OTHER_CHAT,
+      subject: 'hello',
+      body: 'hi',
+      type: 'status'
+    })
     const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
     await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
     expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
     stop()
   })
+})
+
+it('a sweep running across a sleep longer than a day still tells a request from before it', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  try {
+    const r1 = request('before the sleep', { minutesAgo: 1 })
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, reads())
+    // The computer sleeps for over a day; the request is that much older when it wakes.
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000)
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET created_at = datetime('now', '-25 hours') WHERE message_id = ?`
+      )
+      .run(r1)
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toEqual([{ body: expect.stringContaining(r1), thread: null }])
+    stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('a paused chat keeps a decided word for when its bot resumes', async () => {
+  await withFakeTimers(async () => {
+    const r1 = request('card')
+    owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: true }))
+    let paused = true
+    const stop = startBotRequestUntakenSweep(runtime(), db, () => true, {
+      paused: () => paused,
+      facts: async () => ({ admit: IDLE, working: false })
+    })
+    await vi.advanceTimersByTimeAsync(UNTAKEN_START_LOOK_MS)
+    expect(askerMail()).toEqual([])
+    // Still armed while paused.
+    expect(vi.getTimerCount()).toBe(1)
+    expect(owedRows()).toEqual([r1])
+    paused = false
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(askerMail()).toEqual([{ body: expect.stringContaining('Retry card'), thread: null }])
+    stop()
+  })
+})
+
+it('resuming a bot wakes the sweep for the requests its pause held', () => {
+  const live = { ...(runtime() as object), redriveStructuredSessionMail: () => {} }
+  const wake = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only these members before it finds no session records
+  const owner = live as never
+  registerUntakenBotRequestSweep(owner, wake)
+  releaseHeldBotMail(owner, { id: 'helper' })
+  expect(wake).toHaveBeenCalled()
+})
+
+it('a later decided word replaces the one saved, so a Retry card is never lost', () => {
+  const r1 = request('kept as a card later')
+  owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: false }))
+  owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: true }))
+  expect(owedPendingNoticeWhy(db, r1)).toContain('"card":true')
+})
+
+it('drops a saved word whose mail its chat no longer owes', async () => {
+  const r1 = request('handed over as a pointer')
+  owePendingNotice(db, r1, JSON.stringify({ kind: 'not-started', card: false }))
+  db.db.prepare(`UPDATE messages SET delivered_at = datetime('now') WHERE id = ?`).run(r1)
+  await sweep()
+  expect(owedRows()).toEqual([])
+  expect(askerMail()).toEqual([])
 })
 
 it('looks again after a pass that could not read when requests are due', async () => {

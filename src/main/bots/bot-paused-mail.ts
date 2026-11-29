@@ -7,6 +7,10 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 import type { BotController } from './bot-controller'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
+import {
+  wakeUntakenBotRequestSweep,
+  type UntakenSweepOwner
+} from '../runtime/rpc/methods/orchestration/messaging/bot-request-untaken-wake'
 
 type BotMailRuntime = {
   bots: Pick<BotController, 'list'>
@@ -27,9 +31,12 @@ export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: strin
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle
  *  edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
-  runtime: BotMailRuntime & { redriveStructuredSessionMail: (sessionId: string) => void },
+  runtime: BotMailRuntime &
+    UntakenSweepOwner & { redriveStructuredSessionMail: (sessionId: string) => void },
   bot: Pick<Bot, 'id'>
 ): void {
+  // Requests the pause held are looked at again once they could have turned untaken since.
+  wakeUntakenBotRequestSweep(runtime)
   const store = readAgentSessionRecordStore()
   if (!store) {
     return
