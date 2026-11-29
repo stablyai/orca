@@ -167,6 +167,9 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   private async loadOnWorker(cacheFile: string): Promise<void> {
+    if (this.stopping) {
+      return
+    }
     try {
       let fallback = false
       let fallbackState: State | null = null

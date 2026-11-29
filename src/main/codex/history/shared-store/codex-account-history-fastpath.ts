@@ -12,6 +12,7 @@ import {
   MERGE_PENDING_SUFFIX
 } from '../../../filesystem/merged-directory-link'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
+import { HISTORY_CLEANUP_MANIFEST } from './codex-account-history-cleanup-manifest'
 import { readEntries } from './codex-account-history-folder-listing'
 import { hasExpectedSharedSqliteHome } from './codex-account-sqlite-home-config'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
@@ -149,6 +150,7 @@ export async function isCodexAccountHistoryCleanlyLinked(
     readEntries(args.storeHome)
   ])
 
+  let hasCleanupManifest = false
   for (const entry of accountEntries) {
     if (
       entry.name.endsWith(MERGE_PENDING_SUFFIX) ||
@@ -157,6 +159,12 @@ export async function isCodexAccountHistoryCleanlyLinked(
     ) {
       return false
     }
+    if (entry.isFile() && entry.name === HISTORY_CLEANUP_MANIFEST) {
+      hasCleanupManifest = true
+    }
+  }
+  if (!hasCleanupManifest) {
+    return false
   }
 
   const directoriesToCheck = new Set([WRITER_LOCKS, ...STORE_DIRECTORIES])

@@ -63,7 +63,7 @@ class TestUsageStore extends UsageProviderStoreLifecycle<'processedFiles', TestS
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasData',
       scan: async () => {
-        scanCalls.push(Date.now())
+        scanCalls.push(scanCalls.length + 1)
         return { sessions: [], dailyAggregates: [] }
       },
       splitCacheFile: async (request) => {

@@ -110,6 +110,7 @@ export function createUsageService(host: UsageStoreHost) {
     await Promise.allSettled(active)
     await Promise.all(all.map((store) => store.settleScansForShutdown()))
     await Promise.all(all.map((store) => store.flush()))
+    await stopUsageScanWorker()
   }
   const ready = Promise.resolve()
   const dispatch = async (

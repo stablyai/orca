@@ -145,5 +145,10 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await win.share()).toBe('shared')
     expect(keepsSpy).not.toHaveBeenCalled()
     expect(winManifestSpy).not.toHaveBeenCalled()
+
+    // Missing .orca-history-cleanup.json must not take the fast path; it recreates the manifest.
+    rmSync(join(f.account, '.orca-history-cleanup.json'))
+    expect(await f.share()).toBe('shared')
+    expect(lstatSync(join(f.account, '.orca-history-cleanup.json')).isFile()).toBe(true)
   })
 })
