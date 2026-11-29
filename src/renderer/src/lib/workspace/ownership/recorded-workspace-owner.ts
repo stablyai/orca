@@ -29,11 +29,27 @@ export function recordedWorkspaceOwner(
     : null
 }
 
+/**
+ * Whether this app's records prove it owns the workspace, so its chats saved without a host are its own.
+ * Startup lists this app's records before other hosts'; a session restored onto another host stays that
+ * host's until its records arrive and hydration clears the hint, so this app cannot claim it meanwhile.
+ */
+export function workspaceIsProvenLocal(
+  state: WorktreeRuntimeOwnerState,
+  workspaceId: string
+): boolean {
+  const restoredHost = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId]
+  return (
+    (!restoredHost || restoredHost === LOCAL_EXECUTION_HOST_ID) &&
+    recordedWorkspaceOwner(state, workspaceId) === LOCAL_EXECUTION_HOST_ID
+  )
+}
+
 /** Whether the workspace's chats saved without a host are this app's; asked at most once. */
 export function hostlessChatsAreLocal(
   state: WorktreeRuntimeOwnerState,
   workspaceId: string
 ): () => boolean {
   let local: boolean | undefined
-  return () => (local ??= recordedWorkspaceOwner(state, workspaceId) === LOCAL_EXECUTION_HOST_ID)
+  return () => (local ??= workspaceIsProvenLocal(state, workspaceId))
 }

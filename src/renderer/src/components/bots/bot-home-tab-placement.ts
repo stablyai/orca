@@ -10,6 +10,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   isBotHomeTab,
   isBotSideChatTab,
+  isHostedBotChatTab,
   selectLocalBotHomeTabs,
   type HostlessChatsAreLocal
 } from '../../../../shared/bots/bot-home-tab'
@@ -39,7 +40,8 @@ export function botHomeTabMove(
   const home =
     bot.hostId === LOCAL_EXECUTION_HOST_ID
       ? selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)?.home
-      : tabs.find((tab) => isBotHomeTab(tab, bot))
+      : // Only a tab stamped with this bot's host is its Home: never one saved without a host or another host's.
+        tabs.find((tab) => isHostedBotChatTab(tab, bot) && isBotHomeTab(tab, bot))
   const groups = state.groupsByWorktree[worktreeId] ?? []
   if (!home) {
     return null
@@ -157,7 +159,9 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
       state.workspaceSessionReady !== previous.workspaceSessionReady ||
       // Hostless chats are claimed from these records, which can arrive after the tabs.
       selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
-      state.projectGroups !== previous.projectGroups
+      state.projectGroups !== previous.projectGroups ||
+      state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+        previous.restoredRuntimeHostIdByWorkspaceSessionKey
     ) {
       place()
     }

@@ -10,8 +10,12 @@ const EMPTY_TABS: Tab[] = []
 const EMPTY_GROUPS: TabGroup[] = []
 
 /** A bot's Home stays open, as its tab's close is locked; a pinned tab closes only as one of several groups. */
-export function canCloseChatPane(groupCount: number, tab: Tab | undefined): boolean {
-  if (tab && isBotChatTab(tab)) {
+export function canCloseChatPane(
+  groupCount: number,
+  tab: Tab | undefined,
+  lockedHome: boolean
+): boolean {
+  if (lockedHome) {
     return false
   }
   return groupCount > 1 || !tab?.isPinned
@@ -22,6 +26,9 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
   const tabs = useAppStore((state) => state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_TABS)
   const groups = useAppStore((state) => state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS)
   const groupTabs = useMemo(() => tabs.filter((tab) => tab.groupId === groupId), [tabs, groupId])
+  const tab = groupTabs.find((candidate) => candidate.id === tabId)
+  // The same test the close command applies, so the pane never offers a close that does nothing.
+  const lockedHome = useAppStore((state) => tab !== undefined && isBotChatTab(tab, state))
   const { closeItem } = useTabGroupTabCloseCommands({ worktreeId })
   const closeLabel =
     groups.length < 2 || groupTabs.length > 1
@@ -32,10 +39,7 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
       runNativeChatSplitTarget({ kind: 'workspace-tab', unifiedTabId: tabId, groupId }, 'right'),
     onSplitDown: () =>
       runNativeChatSplitTarget({ kind: 'workspace-tab', unifiedTabId: tabId, groupId }, 'down'),
-    canClosePane: canCloseChatPane(
-      groups.length,
-      groupTabs.find((tab) => tab.id === tabId)
-    ),
+    canClosePane: canCloseChatPane(groups.length, tab, lockedHome),
     closeLabel,
     onClosePane: () => closeItem(tabId)
   }

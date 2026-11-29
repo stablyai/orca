@@ -25,11 +25,7 @@ import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conve
 import { useAppStore } from '../../../store/index'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
-import {
-  isBotHomeTab,
-  isBotSideChatTab,
-  isHostedBotChatTab
-} from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
@@ -99,17 +95,12 @@ function TabBarItemRow({
     worktreeId,
     item.type === 'agent-session' ? item.data.executionHostId : undefined
   )
-  const isBotHome = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
+  // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
+  // records own the workspace; the session then names its Home, as the close command tests it.
+  const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
   // Why: Orca names a bot's main chat "Home" in its record; that name reads in the UI language.
   const conversationName =
-    isBotHome && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
-  // The session names the Home; the host gate keeps a hostless tab this app may not own unlocked.
-  const isBotChat = useAppStore(
-    (state) =>
-      isBotHome &&
-      item.type === 'agent-session' &&
-      isHostedBotChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
-  )
+    isBotChat && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const homeRule = useBotHomeRuleApplies(bot)
   const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
   const ruledSideChat = useAppStore(
