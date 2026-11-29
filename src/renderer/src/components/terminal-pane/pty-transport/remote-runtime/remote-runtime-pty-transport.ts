@@ -383,6 +383,9 @@ export function createRemoteRuntimePtyTransport(
     }
   })
   let isFirstConnect = true
+  // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
+  let userWakeRequested = false
+  let resubscribeWokeForUse = false
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -1117,6 +1120,9 @@ export function createRemoteRuntimePtyTransport(
         return finishBoundedWait()
       }
       const request = nextRequest
+      if (request === 'activate' && userWakeRequested) {
+        resubscribeWokeForUse = true
+      }
       try {
         // Why: a joined pre-publication inventory cannot prove this leaf is gone (#20923).
         const listed =
@@ -1136,8 +1142,13 @@ export function createRemoteRuntimePtyTransport(
                   })
                 })
               ).snapshot
-            : // Reconnect is machinery, not user wake; leave intentionally slept pending panes asleep.
-              await activateHostSessionSurface(hostTabId, worktree, 'automatic', requestRemainingMs)
+            : // Reconnect is machinery: only the user's wake (a reveal or key) wakes a slept pane.
+              await activateHostSessionSurface(
+                hostTabId,
+                worktree,
+                userWakeRequested ? 'user' : 'automatic',
+                requestRemainingMs
+              )
         lastRequestError = null
         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
         if (nextHandle) {
@@ -1350,6 +1361,11 @@ export function createRemoteRuntimePtyTransport(
     if (!isCurrent() || recovery.currentPhase === 'disconnected') {
       return undefined
     }
+    if (paneHandle && hostHandle !== paneHandle && keepsTypingThroughWake()) {
+      // Why: opening the pane is the user's wake, so the terminal the host gives it is the one typed into.
+      recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
+    }
+    userWakeRequested = false
     handle = hostHandle
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
@@ -2016,6 +2032,24 @@ export function createRemoteRuntimePtyTransport(
     return inputKind !== 'query-reply' && shouldHoldInput()
   }
 
+  // Why: the pane's own gate, re-read now; startup work (an agent resume) must not run behind typed keys.
+  function keepsTypingThroughWake(): boolean {
+    return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
+  }
+
+  function requestUserWake(): void {
+    if (
+      destroyed ||
+      terminalEnded ||
+      recovery.currentPhase === 'idle' ||
+      !isWebTerminalSurfaceTabId(tabId ?? '')
+    ) {
+      return
+    }
+    userWakeRequested = true
+    recovery.retryNow()
+  }
+
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
   function restoredInputEndpoint(sessionId: string | undefined): RemoteRuntimeInputEndpoint | null {
     const restoredHandle = sessionId ? getRemoteRuntimeTerminalHandle(sessionId) : null
@@ -2590,7 +2624,9 @@ export function createRemoteRuntimePtyTransport(
   function rebindRemoteTerminalHandle(
     nextHandle: string,
     nextIncarnationId: string | null = null,
-    replacedPtyId: string | null = remotePtyId
+    replacedPtyId: string | null = remotePtyId,
+    // A handle published while the user's wake is in flight is the woken successor, however it arrives.
+    wokeForUse = resubscribeWokeForUse
   ): void {
     clearPublishedHandleWait()
     const nextPtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2600,9 +2636,14 @@ export function createRemoteRuntimePtyTransport(
         nextIncarnationId !== null &&
         authoritativePtyIncarnationId !== nextIncarnationId)
     // A newly learned stamp is not evidence that held typing belongs to another process.
-    if (changed) {
+    if (changed && wokeForUse && handle && keepsTypingThroughWake()) {
+      heldInputRelease = null
+      inputJournal.discard()
+      recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
+    } else if (changed) {
       discardPendingInput()
     }
+    resubscribeWokeForUse = false
     unregisterShutdownHandlers(replacedPtyId)
     handle = nextHandle
     remotePtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2795,12 +2836,15 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<void> {
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       const hostTabId = toHostSessionTabId(tabId)
+      resubscribeWokeForUse = false
       let nextHandle = await waitForResubscribeHostSessionHandle(
         hostTabId,
         previousHandle,
         replacementPolicy,
         recoveryEpoch
       )
+      const wokeForUse = resubscribeWokeForUse
+      resubscribeWokeForUse = false
       if (destroyed || !connected || handle !== previousHandle) {
         return
       }
@@ -2863,8 +2907,9 @@ export function createRemoteRuntimePtyTransport(
       if (effectivePolicy === 'require-replacement' && nextHandle === previousHandle) {
         return
       }
+      userWakeRequested = false
       if (nextHandle !== previousHandle) {
-        rebindRemoteTerminalHandle(nextHandle)
+        rebindRemoteTerminalHandle(nextHandle, null, remotePtyId, wokeForUse)
       }
       clearPublishedHandleWait()
       await subscribeToHandle(
@@ -4128,6 +4173,9 @@ export function createRemoteRuntimePtyTransport(
 
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
+      if (inputKind === 'driving') {
+        requestUserWake()
+      }
       if (releaseThenShouldHold(inputKind)) {
         if (!data) {
           return true
@@ -4146,6 +4194,9 @@ export function createRemoteRuntimePtyTransport(
     sendInputImmediate: (data: string): boolean => sendInputImmediateNow(data),
 
     sendInputAccepted(data, inputKind, options) {
+      if (inputKind === 'driving') {
+        requestUserWake()
+      }
       if (releaseThenShouldHold(inputKind) && data) {
         if (inputBatcher.hasPendingValidation()) {
           return holdAcceptedAfterValidation(data, inputKind, options)
@@ -4244,6 +4295,8 @@ export function createRemoteRuntimePtyTransport(
     notifyErrorSurfaceDismissed() {
       surfacedErrorMessages.clear()
     },
+
+    wakeForUse: requestUserWake,
 
     reopenAfterHostReturned() {
       // Why only an idle pane: one already retrying or connected owns its own path back.
