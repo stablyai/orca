@@ -5,7 +5,7 @@ import {
   RUNTIME_RPC_REPLY_STAGED_CODE,
   type RuntimeRpcStagedReplyPart
 } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import type { RpcResponse } from './rpc-wire-types'
+import type { RpcFailure, RpcResponse } from './rpc-wire-types'
 import type { SendRequestOptions, UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
 
 // Why: the phone holds the joined reply and its parse at once; a larger one is refused, not risked.
@@ -28,7 +28,7 @@ export function readMobileStagedReply(
 }
 
 async function readStagedParts(
-  response: RpcResponse,
+  response: RpcFailure,
   session: UnvalidatedRpcRequestPort,
   options: SendRequestOptions | undefined
 ): Promise<RpcResponse> {
