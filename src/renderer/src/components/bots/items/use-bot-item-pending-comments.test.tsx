@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemPendingCommentSendingSince } from '../../../../../shared/bots/bot-item-pending-comments'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
@@ -191,4 +192,29 @@ it('reads the later ask in the same view, and leaves other failures to Retry', a
   hostAsks(uid, askEvent('e3', 'Merge PR #22 and #23?'))
   await act(async () => settle!.refuse('item_changed'))
   await shown(view, (read) => read.item?.waitingAsk === 'e3')
+})
+
+it('waits Sending… from a Retry, not from the failed send, and keeps the comment’s time', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const uid = 'retry-age'
+    hostAsks(uid, askEvent('e2', 'Merge PR #22?'))
+    const view = openItem(uid)
+    await shown(view, (read) => read.eventsRead)
+    vi.setSystemTime(NOW)
+    act(() => view.result.current.pending.send('No', [], 'e2', undefined))
+    const sentNow = () => botItemPendingCommentSendingSince(view.result.current.pending.shown[0]!)
+    expect(sentNow()).toBe(NOW)
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    await act(async () => settle!.refuse('unavailable'))
+    await waitFor(() => expect(view.result.current.pending.shown[0]?.failed).toBe(true))
+    expect(sentNow()).toBeNull()
+    vi.setSystemTime(NOW + 60_000)
+    act(() => view.result.current.pending.retry(view.result.current.pending.shown[0]!.event.id))
+    expect(sentNow()).toBe(NOW + 60_000)
+    expect(view.result.current.pending.shown[0]!.event.at).toBe(NOW)
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(2))
+  } finally {
+    vi.useRealTimers()
+  }
 })

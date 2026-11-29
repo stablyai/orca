@@ -521,6 +521,7 @@ it('locks the lines of a send on its way, and Send then posts nothing', () => {
     questionId: null,
     plain: false,
     intent,
+    attemptAt: NOW,
     failed: false
   }
   hook.rerender({ pending: [entry] })

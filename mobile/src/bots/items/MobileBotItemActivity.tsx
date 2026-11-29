@@ -29,7 +29,7 @@ import {
   type BotItemEvent
 } from '../../../../src/shared/bots/bot-items'
 import {
-  isBotItemPendingCommentSending,
+  botItemPendingCommentSendingSince,
   type BotItemPendingComments
 } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
@@ -365,7 +365,7 @@ export function MobileBotItemActivity({
             entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
             attachments={attachments}
             botAvatar={botAvatar}
-            sending={isBotItemPendingCommentSending(sending)}
+            sendingSince={botItemPendingCommentSendingSince(sending)}
             failed={
               failed
                 ? {

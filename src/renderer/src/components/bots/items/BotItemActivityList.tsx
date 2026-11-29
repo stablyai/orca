@@ -37,7 +37,7 @@ import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import {
-  isBotItemPendingCommentSending,
+  botItemPendingCommentSendingSince,
   type BotItemPendingComments
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import {
@@ -378,7 +378,7 @@ export function BotItemActivityList({
               bot={bot}
               item={item}
               entry={beside === null ? { event } : { event, beside }}
-              sending={isBotItemPendingCommentSending(sending)}
+              sendingSince={botItemPendingCommentSendingSince(sending)}
               failed={
                 failed
                   ? {

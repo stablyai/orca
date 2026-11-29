@@ -70,7 +70,7 @@ export function MobileBotItemCommentCard({
   entry,
   attachments,
   botAvatar,
-  sending = false,
+  sendingSince = null,
   failed,
   ref,
   onShowQuestion,
@@ -90,8 +90,8 @@ export function MobileBotItemCommentCard({
   attachments: MobileBotItemAttachmentSource
   /** The item's bot's picture, beside its own comments. */
   botAvatar: MobileBotAvatarSource
-  /** A comment sent from the box, still on its way to the host. */
-  sending?: boolean
+  /** A comment sent from the box, still on its way to the host: when this attempt went. */
+  sendingSince?: number | null
   /** A comment sent from the box that didn't reach the host; no Retry when it may have. */
   failed?: { retry: (() => void) | null; discard: () => void }
   ref?: Ref<HostInstance>
@@ -166,7 +166,7 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
-        {sending ? <SendingNote sentAt={event.at} /> : null}
+        {sendingSince !== null ? <SendingNote key={sendingSince} sentAt={sendingSince} /> : null}
         {failed ? (
           <View style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />

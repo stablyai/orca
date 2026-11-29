@@ -35,6 +35,8 @@ export type BotItemPendingComment = {
   /** What it answers, as this device composed it: never posted, kept whatever the host takes, so the
    *  ask shows its lines as sent, and they can't be sent twice, whatever the comment's words. */
   intent?: BotItemPendingIntent
+  /** This machine's time of the send now on its way (a Retry's, after one): Sending… waits from it. */
+  attemptAt: number
   failed: boolean
   /** Failed after it went out, with no request id to dedupe a Retry by: it may be on the host, so it
    *  offers only Discard until the read shows it. */
@@ -97,14 +99,14 @@ function botItemPendingCommentsShownByRead(
   return { done, confirmed, floors }
 }
 
-/** Its card says Sending… this long after it was sent, so a quick send doesn't flicker. */
+/** Its card says Sending… this long after the send now on its way, so a quick send doesn't flicker. */
 export const BOT_ITEM_SENDING_NOTE_AFTER_MS = 1000
 
-/** On its way: neither taken by the host nor refused. */
-export function isBotItemPendingCommentSending(
-  entry: Pick<BotItemPendingComment, 'failed' | 'eventId'>
-): boolean {
-  return !entry.failed && entry.eventId === null
+/** When the send now on its way went, while neither taken by the host nor refused; else null. */
+export function botItemPendingCommentSendingSince(
+  entry: Pick<BotItemPendingComment, 'failed' | 'eventId' | 'attemptAt'>
+): number | null {
+  return !entry.failed && entry.eventId === null ? entry.attemptAt : null
 }
 
 export function botItemPendingCommentText(entry: BotItemPendingComment): string {
@@ -330,6 +332,7 @@ export function createBotItemPendingCommentsHook({
             ? { skipped }
             : {}),
           ...(intent ? { intent } : {}),
+          attemptAt: Date.now(),
           failed: false
         }
         write(key, (prev) => [...prev, entry])
@@ -338,7 +341,7 @@ export function createBotItemPendingCommentsHook({
       retry: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
         if (entry?.failed && !entry.mayHaveArrived) {
-          update(key, id, { failed: false })
+          update(key, id, { failed: false, attemptAt: Date.now() })
           deliver(key, entry, delivery)
         }
       },
