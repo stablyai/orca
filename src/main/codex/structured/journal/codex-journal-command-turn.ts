@@ -68,6 +68,8 @@ export function writeCodexCommandFailure(
 
 type CarriedCommand = {
   command: StructuredAgentSessionCommandRun
+  /** The thread that claimed it: another thread's turn under the same id is that thread's own. */
+  threadId: string
   compacted: boolean
   failureShown: boolean
 }
@@ -75,9 +77,9 @@ type CarriedCommand = {
 // Settled commands whose provider turn Codex may still repeat a failed completion for. A link goes
 // once it is older than the Stop's window: a repeat after that is past the Stop's window too, so it
 // is a real failure with or without the link. Ages read the frames' receipt clock, the clock the
-// Stop rule compares, so a clock jump moves both alike. Each link is a whole provider turn, so a
-// chat settles a few inside one window; past this cap the oldest goes even inside it, only to
-// bound memory.
+// Stop rule compares, so a link can be evicted early on a clock jump, as that rule can misjudge
+// one. Each link is a whole provider turn, so a chat settles a few inside one window; past this
+// cap the oldest goes even inside it, only to bound memory. Reuse counts share the cap.
 const MAX_SETTLED_COMMAND_TURNS = 64
 
 const threadTurnKey = (threadId: string, providerTurnId: string): string =>
@@ -109,6 +111,12 @@ export class CodexJournalCommandTurn {
     if (link) {
       this.settledTurns.delete(key)
       this.reusing.set(key, link.reuse + 1)
+      // A reusing turn that never ends would keep its count: past the cap the oldest goes, and
+      // that turn's end then meets the plain settlement id, as a reuse does once its link is gone.
+      const oldest = this.reusing.keys().next().value
+      if (this.reusing.size > MAX_SETTLED_COMMAND_TURNS && oldest !== undefined) {
+        this.reusing.delete(oldest)
+      }
     }
   }
 
@@ -124,14 +132,14 @@ export class CodexJournalCommandTurn {
   }
 
   // Repeated claims must return the same command when a refused frame is retried.
-  claim(providerTurnId: string): StructuredAgentSessionCommandRun | null {
-    const carried = this.carried.get(providerTurnId)
+  claim(threadId: string, providerTurnId: string): StructuredAgentSessionCommandRun | null {
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (carried || !this.awaiting) {
       return carried?.command ?? null
     }
     const command = this.awaiting
     this.awaiting = null
-    this.carried.set(providerTurnId, { command, compacted: false, failureShown: false })
+    this.carried.set(providerTurnId, { command, threadId, compacted: false, failureShown: false })
     return command
   }
 
@@ -150,7 +158,7 @@ export class CodexJournalCommandTurn {
    *  carried one on this thread. */
   journalTurnId(threadId: string, providerTurnId: string): string {
     return (
-      this.carried.get(providerTurnId)?.command.turnId ??
+      this.carriedOn(threadId, providerTurnId)?.command.turnId ??
       this.settledTurns.get(threadTurnKey(threadId, providerTurnId))?.turnId ??
       providerTurnId
     )
@@ -169,8 +177,8 @@ export class CodexJournalCommandTurn {
     return turnId
   }
 
-  compacted(providerTurnId: string): void {
-    const carried = this.carried.get(providerTurnId)
+  compacted(threadId: string, providerTurnId: string): void {
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (carried) {
       carried.compacted = true
     }
@@ -185,7 +193,7 @@ export class CodexJournalCommandTurn {
       completedAt: number
     }
   ): CodexCommandEnd {
-    const carried = this.carried.get(providerTurnId)
+    const carried = this.carriedOn(ended.threadId, providerTurnId)
     if (!carried) {
       return { failure: null, mutations: [] }
     }
@@ -243,9 +251,9 @@ export class CodexJournalCommandTurn {
 
   // Codex's own terminal error frame was admitted: the command's row only repeats it. A frame
   // that names no turn belongs to the active one, as its row does.
-  errorShown(params: unknown, activeTurnId: string | null = null): void {
+  errorShown(threadId: string, params: unknown, activeTurnId: string | null = null): void {
     const providerTurnId = readCodexTurnId(params) ?? activeTurnId
-    const carried = providerTurnId ? this.carried.get(providerTurnId) : undefined
+    const carried = providerTurnId ? this.carriedOn(threadId, providerTurnId) : undefined
     // Retried stream errors do not end the command.
     if (carried && readCodexJournalRecord(params).willRetry !== true) {
       carried.failureShown = true
@@ -257,7 +265,7 @@ export class CodexJournalCommandTurn {
     // A repeat of this end reuses a settlement id already written, so it needs no count.
     const reuse = this.reusing.get(key) ?? 0
     this.reusing.delete(key)
-    const carried = this.carried.get(providerTurnId)
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (!carried) {
       return
     }
@@ -274,6 +282,11 @@ export class CodexJournalCommandTurn {
       }
       this.settledTurns.delete(id)
     }
+  }
+
+  private carriedOn(threadId: string, providerTurnId: string): CarriedCommand | undefined {
+    const carried = this.carried.get(providerTurnId)
+    return carried?.threadId === threadId ? carried : undefined
   }
 
   clear(): void {

@@ -109,7 +109,9 @@ export class CodexJournalTurnBoundaries {
     this.deps.commands.started(event.threadId, turnId)
     const startedAt = this.receiptTime(event)
     const command =
-      event.threadId === this.deps.primaryThreadId() ? this.deps.commands.claim(turnId) : null
+      event.threadId === this.deps.primaryThreadId()
+        ? this.deps.commands.claim(event.threadId, turnId)
+        : null
     const opener = command
       ? null
       : this.replyOpener(event.threadId, turnId, event.dispatchSequenceAtReceipt)
