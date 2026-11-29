@@ -189,6 +189,80 @@ describe('direct not-sent producers', () => {
   })
 })
 
+describe('DirectRpcClient stream adapter', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    mockSockets.length = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This socket fixture supplies the constructor, states, handlers, send and close consumed by the real client.
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    globalThis.WebSocket = originalWebSocket
+  })
+
+  const subscribed = (socket: MockWebSocket | undefined) =>
+    (socket?.sent ?? []).some((payload) => payload.includes('"stats.subscribe"'))
+
+  async function authenticate(socket: MockWebSocket, beforeAuthenticated: () => void) {
+    socket.open()
+    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    await vi.advanceTimersByTimeAsync(0)
+    beforeAuthenticated()
+    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  for (const failure of ['attempted', 'not-admitted'] as const) {
+    it(`T-D35b: a live subscribe whose frame is ${failure} ends the stream instead of counting it sent`, async () => {
+      const { client, socket } = connectAuthenticated()
+      await vi.advanceTimersByTimeAsync(0)
+      if (failure === 'attempted') {
+        socket.throwOnSend = true
+      } else {
+        socket.readyState = MockWebSocket.CLOSED
+      }
+      const events: unknown[] = []
+      client.subscribe('stats.subscribe', {}, (event) => events.push(event))
+      expect(events).toEqual([expect.objectContaining({ type: 'error' })])
+      client.close()
+    })
+  }
+
+  for (const failure of ['attempted', 'not-admitted'] as const) {
+    it(`T-D35b: a replay the socket ${failure === 'attempted' ? 'throws on' : 'refuses'} stays unsent and replays on the next connection`, async () => {
+      const { client, socket } = connectAuthenticated()
+      await vi.advanceTimersByTimeAsync(0)
+      socket.drop()
+      // Queued while reconnecting: nothing is written yet.
+      client.subscribe('stats.subscribe', {}, () => {})
+      await vi.advanceTimersByTimeAsync(5_000)
+      const second = mockSockets.at(-1)!
+      expect(second).not.toBe(socket)
+      await authenticate(second, () => {
+        if (failure === 'attempted') {
+          second.throwOnSend = true
+        } else {
+          second.readyState = MockWebSocket.CLOSED
+        }
+      })
+      expect(subscribed(second)).toBe(false)
+      if (second.readyState !== MockWebSocket.CLOSED) {
+        second.drop()
+      } else {
+        second.onclose?.()
+      }
+      await vi.advanceTimersByTimeAsync(30_000)
+      const third = mockSockets.at(-1)!
+      expect(third).not.toBe(second)
+      await authenticate(third, () => {})
+      expect(subscribed(third)).toBe(true)
+      client.close()
+    })
+  }
+})
+
 describe('request tracker FrameSend branches', () => {
   function tracker(sendFrame: () => FrameSend) {
     return new RpcClientRequestTracker({

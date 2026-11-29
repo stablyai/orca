@@ -73,8 +73,9 @@ export type GenerationStore = {
   ): Promise<StagedGeneration>
   commitGeneration(staged: StagedGeneration): Promise<ActiveGeneration>
   // Commit later: the next readActiveGeneration for this host with no readers commits it, because commit deletes the old build.
-  // Resolves once the stage waits, so a claim released after it sees the stage.
-  deferCommit(staged: StagedGeneration): Promise<void>
+  // Resolves once the stage waits, so a claim released after it sees the stage. `current` is read when
+  // the queued step runs: an abandoned or already-deleted stage retires only itself and resolves false.
+  deferCommit(staged: StagedGeneration, current?: () => boolean): Promise<boolean>
   // A mounted page reading this host's active build; release when it stops reading it.
   holdGeneration: ReturnType<typeof createDeferredCommits>['hold']
   // May this page fetch the build for a deferred commit, after any page already fetching it.
@@ -312,12 +313,20 @@ export function createGenerationStore(options: {
       serialize(() => stage(hostKey, result, signal, reusable)),
     commitGeneration: (staged) => serialize(() => commitOrClean(staged)),
     // Queued like a commit, so a waiting stage never changes while a commit holds its activation interval.
-    deferCommit: (staged) =>
+    deferCommit: (staged, current = () => true) =>
       serialize(async () => {
-        const replaced = deferred.defer(requireIssuedHandle(staged))
+        const incoming = requireIssuedHandle(staged)
+        // A host-cache delete queued ahead may already have removed it; adopting it would later read as a
+        // failed commit. Neither case touches the stage already waiting.
+        if (!current() || !(await fs.fileExists(joinUri(incoming.directory, MANIFEST_FILE_NAME)))) {
+          await orphans.retire(incoming.hostKey, incoming.directory)
+          return false
+        }
+        const replaced = deferred.defer(incoming)
         if (replaced !== null) {
           await orphans.retire(replaced.hostKey, replaced.directory)
         }
+        return true
       }),
     holdGeneration: deferred.hold,
     claimUpdate: deferred.claim,

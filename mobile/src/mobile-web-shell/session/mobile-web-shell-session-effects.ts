@@ -39,7 +39,8 @@ type FetchArgs = {
 async function fetchAndStage(
   args: FetchArgs,
   foreground: boolean,
-  land: (staged: StagedGeneration) => Promise<void>
+  // `abandoned` stays live after staging, for a land that waits on the store queue.
+  land: (staged: StagedGeneration, abandoned: () => boolean) => Promise<void>
 ): Promise<void> {
   const { client, store, hostKey, tag, send, isCurrent } = args
   const controller = new AbortController()
@@ -77,7 +78,7 @@ async function fetchAndStage(
       await store.abortStagedGeneration(staged).catch(() => undefined)
       return
     }
-    await land(staged)
+    await land(staged, abandoned)
   } catch (error) {
     if (!abandoned()) {
       send({
@@ -155,10 +156,12 @@ export async function stageUpdate(
   }
   const buildId = opened.manifest.buildId
   try {
-    await fetchAndStage({ ...args, client, tag: { check } }, false, async (staged) => {
-      // Waiting before the claim is released, so a page waiting on this claim reads already-staged.
-      await store.deferCommit(staged)
-      send({ type: 'update-staged', check, buildId })
+    await fetchAndStage({ ...args, client, tag: { check } }, false, async (staged, abandoned) => {
+      // Waiting before the claim is released, so a page waiting on this claim reads already-staged. The
+      // queued step rechecks currentness; an abandoned stage is retired there and reports nothing.
+      if (await store.deferCommit(staged, () => !abandoned())) {
+        send({ type: 'update-staged', check, buildId })
+      }
     })
   } finally {
     claim.release()

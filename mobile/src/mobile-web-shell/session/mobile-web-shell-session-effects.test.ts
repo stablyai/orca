@@ -50,7 +50,7 @@ const staged: StagedGeneration = {
 }
 
 function fakeStore(claim: () => Promise<UpdateClaim>) {
-  const deferCommit = vi.fn(async () => {})
+  const deferCommit = vi.fn(async (_staged: StagedGeneration, _current?: () => boolean) => true)
   const store = {
     claimUpdate: vi.fn(claim),
     openReusableAssets: vi.fn(async () => undefined),
@@ -110,7 +110,7 @@ describe('stage-update claim custody', () => {
     const { store, deferCommit } = fakeStore(async () => ({ kind: 'claimed', release }))
     const run = context(store)
     await runShellEffect({ kind: 'stage-update', check: 1 }, run.value)
-    expect(deferCommit).toHaveBeenCalledWith(staged)
+    expect(deferCommit).toHaveBeenCalledWith(staged, expect.any(Function))
     expect(run.events).toEqual([{ type: 'update-staged', check: 1, buildId: BUILD_B }])
     expect(release).toHaveBeenCalledTimes(1)
     expect(run.value.checkDownloads.size).toBe(0)
@@ -181,6 +181,36 @@ describe('stage-update claim custody', () => {
     expect(store.abortStagedGeneration).toHaveBeenCalledWith(staged)
     expect(run.events).toEqual([])
   })
+})
+
+describe('C2-1: deferred custody before success', () => {
+  for (const kept of [true, false]) {
+    it(`waits for the queued deferral before ${kept ? 'reporting staged' : 'staying silent'} and releasing`, async () => {
+      const release = vi.fn()
+      const { store, deferCommit } = fakeStore(async () => ({ kind: 'claimed', release }))
+      let settle: (value: boolean) => void = () => {}
+      deferCommit.mockImplementation(() => new Promise<boolean>((resolve) => (settle = resolve)))
+      const run = context(store)
+      const pending = runShellEffect({ kind: 'stage-update', check: 1 }, run.value)
+      for (let index = 0; index < 10 && deferCommit.mock.calls.length === 0; index += 1) {
+        await Promise.resolve()
+      }
+      expect(deferCommit).toHaveBeenCalledTimes(1)
+      expect(run.events).toEqual([])
+      expect(release).not.toHaveBeenCalled()
+      // The queued step reads currentness when it runs, not when it was queued.
+      const current = deferCommit.mock.calls[0]?.[1]
+      expect(current?.()).toBe(true)
+      run.current.value = false
+      expect(current?.()).toBe(false)
+      settle(kept)
+      await pending
+      expect(run.events).toEqual(
+        kept ? [{ type: 'update-staged', check: 1, buildId: BUILD_B }] : []
+      )
+      expect(release).toHaveBeenCalledTimes(1)
+    })
+  }
 })
 
 describe('manifest reads', () => {
