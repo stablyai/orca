@@ -95,9 +95,7 @@ export function ignoresSharedSetupScripts(repo: Pick<Repo, 'hookSettings'>): boo
   )
 }
 
-// Dismissals are keyed by the project's repo id alone, so one dismissal covers every host that
-// registers that repo: a recipe makes a fresh host per workspace, and a host-qualified key never
-// matched the next one.
+// The persisted key names the source repo, independent of a recipe VM’s checkout registration.
 export function getSetupScriptPromptDismissalKey(repoId: string): string {
   return `${SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX}${repoId}`
 }
@@ -113,6 +111,22 @@ export function isSetupScriptPromptDismissed(
   dismissedEntries: readonly string[]
 ): boolean {
   return dismissedEntries.some((entry) => getSetupScriptPromptDismissalRepoId(entry) === repoId)
+}
+
+/** An existing dismissal of a recipe checkout can be promoted once its source record arrives. */
+export function setupScriptPromptDismissal(
+  checkoutRepoId: string | undefined,
+  sourceRepoId: string | undefined,
+  entries: readonly string[]
+) {
+  const repoId = sourceRepoId ?? checkoutRepoId
+  const sourceDismissed = repoId !== undefined && isSetupScriptPromptDismissed(repoId, entries)
+  const promote =
+    !sourceDismissed &&
+    checkoutRepoId !== undefined &&
+    checkoutRepoId !== repoId &&
+    isSetupScriptPromptDismissed(checkoutRepoId, entries)
+  return { repoId, dismissed: sourceDismissed || promote, promote }
 }
 
 function isUnchangedDismissalList(

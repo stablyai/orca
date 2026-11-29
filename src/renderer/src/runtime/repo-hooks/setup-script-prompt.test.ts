@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   filterSetupScriptPromptDismissalsToValidRepos,
   getSetupScriptPromptDismissalKey,
-  isSetupScriptPromptDismissed
+  isSetupScriptPromptDismissed,
+  setupScriptPromptDismissal
 } from './setup-script-prompt'
+
+import { projectEphemeralVmWorkspaceRuntimes } from '../../store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const PREFIX = 'generation-v1:'
 
@@ -12,8 +15,39 @@ describe('setup script prompt dismissals', () => {
     const dismissed = [getSetupScriptPromptDismissalKey('repo-1')]
 
     expect(isSetupScriptPromptDismissed('repo-1', dismissed)).toBe(true)
-    // A recipe workspace registers the repo on a fresh host; the key no longer names a host.
     expect(isSetupScriptPromptDismissed('repo-2', dismissed)).toBe(false)
+  })
+
+  it('keeps a dismissal across fresh VM registrations for the same source', () => {
+    const [first, second] = Object.values(
+      projectEphemeralVmWorkspaceRuntimes(
+        ['one', 'two'].map((id) => ({
+          id,
+          workspaceId: id,
+          recipeId: 'recipe',
+          repoId: 'source',
+          status: 'running' as const,
+          cleanupStatus: 'not_started' as const,
+          createdAt: 1,
+          updatedAt: 1
+        }))
+      )
+    )
+    const clicked = setupScriptPromptDismissal('registration-one', first.sourceRepoId, [])
+    expect(clicked.repoId).toBe('source')
+    const entries = [getSetupScriptPromptDismissalKey('source')]
+    expect(
+      setupScriptPromptDismissal('registration-two', second.sourceRepoId, entries).dismissed
+    ).toBe(true)
+    expect(setupScriptPromptDismissal('source', undefined, entries).dismissed).toBe(true)
+    expect(
+      setupScriptPromptDismissal('other-registration', 'other-source', entries).dismissed
+    ).toBe(false)
+    expect(
+      setupScriptPromptDismissal('registration-one', first.sourceRepoId, [
+        getSetupScriptPromptDismissalKey('registration-one')
+      ])
+    ).toEqual({ repoId: 'source', dismissed: true, promote: true })
   })
 
   it('honors a legacy host-qualified dismissal for the same repo', () => {
