@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './worktree-activation'
@@ -240,5 +241,40 @@ describe('folder activation route', () => {
     })
     activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, { runtimeEnvironmentId: null })
     expect(pathChecks).toEqual(['env-web', 'env-web'])
+  })
+
+  it("opens an older SSH folder on the host its repos give it, not this computer's", () => {
+    // Neither the folder nor its group saved a host; the repo inside it is on SSH target box.
+    const legacy: FolderWorkspace = {
+      ...folder('local', 'group-legacy'),
+      executionHostId: undefined
+    }
+    const repo: Repo = {
+      id: 'repo-api',
+      path: `${legacy.folderPath}/api`,
+      displayName: 'api',
+      badgeColor: '#000',
+      addedAt: 0,
+      projectGroupId: 'group-legacy',
+      connectionId: 'box'
+    }
+    const setActive = vi.fn(useAppStore.getState().setActiveFolderWorkspace)
+    setStore({
+      folderWorkspaces: [legacy],
+      projectGroups: [{ ...group('group-legacy', 'local'), executionHostId: undefined }],
+      repos: [repo],
+      activeWorkspaceExecutionHostId: null,
+      setActiveFolderWorkspace: setActive
+    })
+    activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID)
+    expect(lastNotice().id).toBe(`folder-path-blocked:ssh:box:${FOLDER_ID}`)
+    openTransports = new Set([null])
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_ID, {
+      revealInSidebar: false,
+      providesInitialSurface: true
+    })
+    expect(pathChecks).toEqual([null, null])
+    expect('opened' in outcome).toBe(true)
+    expect(setActive).toHaveBeenCalledWith(FOLDER_ID, 'ssh:box')
   })
 })

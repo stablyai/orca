@@ -32,7 +32,7 @@ export function folderActivationRouteHostId(
 export function folderActivationTransport(
   state: FolderWorkspaceRuntimeOwnerState,
   folderWorkspaceId: string,
-  folderHostId: ExecutionHostId
+  folderHostId: ExecutionHostId | undefined
 ): string | null {
   return getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, folderHostId)
 }
