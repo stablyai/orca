@@ -201,7 +201,10 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
+  idleSweep?: Pick<
+    StructuredAgentSessionIdleSweepDeps,
+    'intervalMs' | 'idleMs' | 'maxIdleChildren' | 'capDebounceMs'
+  >
   usageLimitAutoContinue?: {
     isEnabled: () => boolean
     subscribe: (changed: () => void) => () => void

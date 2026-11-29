@@ -3,6 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { releaseSettledStructuredWorkerIfIdle } from './settled-worker-session-release'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -304,6 +305,7 @@ function reconcileWorkerDoneMessage(
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)
   }
   const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId) ?? undefined
+  releaseSettledStructuredWorkerIfIdle(db, dispatch.process_incarnation)
 
   if (outcome === 'failed') {
     onLog(`Task ${taskId} failed by worker report`)

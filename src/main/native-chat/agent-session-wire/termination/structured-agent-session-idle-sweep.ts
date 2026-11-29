@@ -1,7 +1,10 @@
 // Derive owed work each tick, independent of viewers; retire quiet children and cached folds,
 // preserving durable conversations for the next send.
 
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import {
+  DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN,
+  DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
+} from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
@@ -9,16 +12,27 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import {
+  collectIdleChildLruOverflow,
+  countReadyUnviewedChildren,
+  evictIdleChildLruCandidate,
+  resolveIdleChildCap,
+  type IdleChildLruCapOption
+} from './structured-agent-session-idle-lru'
+
+export { DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN }
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
+export const DEFAULT_IDLE_CAP_CHECK_DEBOUNCE_MS = 2_000
 
 export type StructuredAgentSessionIdleSweepDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
     lastActivityAt: (sessionId: string) => number | undefined
     touch: (sessionId: string) => void
+    observeWorkChanged?: (listener: (sessionId: string) => void) => () => void
   }
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   now: () => number
@@ -42,6 +56,10 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
+  /** Maximum idle unviewed ready children to keep when idleMs !== null; null disables the cap. */
+  maxIdleChildren?: IdleChildLruCapOption
+  /** Debounce for between-tick cap enforcement when children open/settle; null disables background cap timers. */
+  capDebounceMs?: number | null
   /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
 }
@@ -71,6 +89,8 @@ export function structuredAgentSessionChildHasOpenWork(
 
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
+  private capTimer: ReturnType<typeof setTimeout> | null = null
+  private stopObservingWork: (() => void) | null = null
   private running = false
 
   constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
@@ -81,6 +101,9 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS
     )
     this.timer.unref?.()
+    if (!this.stopObservingWork && this.deps.sessions.observeWorkChanged) {
+      this.stopObservingWork = this.deps.sessions.observeWorkChanged(() => this.scheduleCapCheck())
+    }
   }
 
   dispose(): void {
@@ -88,6 +111,9 @@ export class StructuredAgentSessionIdleSweep {
       clearInterval(this.timer)
       this.timer = null
     }
+    this.clearCapTimer()
+    this.stopObservingWork?.()
+    this.stopObservingWork = null
   }
 
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */
@@ -95,6 +121,7 @@ export class StructuredAgentSessionIdleSweep {
     if (this.running || this.deps.isDisposed()) {
       return
     }
+    this.clearCapTimer()
     this.running = true
     try {
       const agentIdleMs = this.idleWindow()
@@ -109,9 +136,80 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
+      await this.enforceIdleChildCap().catch((error: unknown) =>
+        this.deps.logger.warn('enforcing idle child cap failed', {
+          scope: 'idle-sweep',
+          error
+        })
+      )
     } finally {
       this.running = false
     }
+  }
+
+  private clearCapTimer(): void {
+    if (this.capTimer) {
+      clearTimeout(this.capTimer)
+      this.capTimer = null
+    }
+  }
+
+  private capDebounceMs(): number | null {
+    if (this.deps.capDebounceMs !== undefined) {
+      return this.deps.capDebounceMs
+    }
+    return this.deps.intervalMs === undefined ? DEFAULT_IDLE_CAP_CHECK_DEBOUNCE_MS : null
+  }
+
+  private scheduleCapCheck(): void {
+    if (this.deps.isDisposed() || !this.timer || this.capTimer) {
+      return
+    }
+    const debounceMs = this.capDebounceMs()
+    if (debounceMs === null) {
+      return
+    }
+    const cap = resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow())
+    if (cap === null || this.deps.sessions.size <= cap) {
+      return
+    }
+    if (countReadyUnviewedChildren(this.deps.sessions, this.deps.viewed) <= cap) {
+      return
+    }
+    this.capTimer = setTimeout(() => {
+      this.capTimer = null
+      void this.tick()
+    }, debounceMs)
+    this.capTimer.unref?.()
+  }
+
+  private async enforceIdleChildCap(): Promise<void> {
+    const canEvict = (): boolean =>
+      !this.deps.isDisposed() &&
+      resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow()) !== null
+    const cap = resolveIdleChildCap(this.deps.maxIdleChildren, this.idleWindow())
+    if (cap === null || this.deps.isDisposed()) {
+      return
+    }
+    const overflow = await collectIdleChildLruOverflow(this.deps, cap, (id, session) =>
+      this.owesWork(id, session)
+    )
+    if (overflow.length === 0) {
+      return
+    }
+    await Promise.allSettled(
+      overflow.map((sessionId) =>
+        evictIdleChildLruCandidate(this.deps, sessionId, canEvict, (id, session) =>
+          this.owesWork(id, session)
+        ).catch((error: unknown) =>
+          this.deps.logger.warn('an idle LRU eviction step failed', {
+            scope: 'idle-sweep',
+            sessionId,
+            error
+          })
+        )
+      )
+    )
   }
 
   /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps

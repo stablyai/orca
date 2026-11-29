@@ -3,6 +3,7 @@ import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/ag
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import { resolveStructuredWorkerIdentityForSession } from '../structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { releaseSettledStructuredWorkerIfIdle } from '../../workers/lifecycle/settled-worker-session-release'
 
 // A turn waiting on the user (approval or question) has not finished, so it holds the countdown like working.
 export function terminalPhaseInTurn(phase: AgentPhase | undefined): boolean {
@@ -31,14 +32,18 @@ export class WorkerAutoReleaseActivity {
 
   observeChat(summary: Pick<AgentSessionStatusSummary, 'sessionId' | 'status'>): void {
     const working = chatStatusInTurn(summary.status)
-    if (this.chatWorking.get(summary.sessionId) === working) {
+    const wasWorking = this.chatWorking.get(summary.sessionId)
+    if (wasWorking === working) {
       return
     }
     this.chatWorking.set(summary.sessionId, working)
     const db = this.getDb()
-    const paneKey = db && resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
-    if (paneKey) {
-      this.apply(paneKey, working)
+    const identity = db ? resolveStructuredWorkerIdentityForSession(summary.sessionId, db) : null
+    if (identity?.paneKey) {
+      this.apply(identity.paneKey, working)
+      if (wasWorking === true && !working && db) {
+        releaseSettledStructuredWorkerIfIdle(db, identity.processIncarnation)
+      }
     }
   }
 

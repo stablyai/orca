@@ -31,6 +31,7 @@ export class StructuredAgentSessionConversations extends Map<
   >()
   private ended = false
   private readonly activity = new Map<string, number>()
+  private readonly workChangedListeners = new Set<(sessionId: string) => void>()
   private readonly settledTurns: StructuredAgentSessionSettledTurnRoutes
   private readonly snapshots: StructuredAgentSessionSnapshotRoutes
 
@@ -61,7 +62,7 @@ export class StructuredAgentSessionConversations extends Map<
     [...this].flatMap(([sessionId, { child }]) => (child ? [sessionId] : []))
 
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
-    session.workChanged = () => this.delivery.workChanged?.(sessionId)
+    session.workChanged = () => this.notifyWorkChanged(sessionId)
     const { journal } = session
     if (this.get(sessionId)?.journal === journal) {
       this.touch(sessionId)
@@ -202,7 +203,7 @@ export class StructuredAgentSessionConversations extends Map<
 
   publish(sessionId: string, kind: JournalPublication['kind'], commit?: JournalWriterCommit): void {
     if (kind === 'operational') {
-      this.delivery.workChanged?.(sessionId)
+      this.notifyWorkChanged(sessionId)
     }
     const observers = this.observers.get(sessionId)
     if (!observers?.size) {
@@ -265,7 +266,7 @@ export class StructuredAgentSessionConversations extends Map<
     this.delivery.forget?.(sessionId)
     this.activity.delete(sessionId)
     const removed = super.delete(sessionId)
-    this.delivery.workChanged?.(sessionId)
+    this.notifyWorkChanged(sessionId)
     if (removed) {
       this.publish(sessionId, 'detach')
     }
@@ -286,5 +287,17 @@ export class StructuredAgentSessionConversations extends Map<
 
   lastActivityAt(sessionId: string): number | undefined {
     return this.activity.get(sessionId)
+  }
+
+  observeWorkChanged = (listener: (sessionId: string) => void): (() => void) => {
+    this.workChangedListeners.add(listener)
+    return () => this.workChangedListeners.delete(listener)
+  }
+
+  private notifyWorkChanged(sessionId: string): void {
+    this.delivery.workChanged?.(sessionId)
+    for (const listener of this.workChangedListeners) {
+      listener(sessionId)
+    }
   }
 }
