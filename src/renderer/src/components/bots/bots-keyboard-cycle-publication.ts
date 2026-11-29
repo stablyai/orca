@@ -7,11 +7,7 @@ import {
   type BotsKeyboardCycleEntry
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
 import type { Bot } from '../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+import { botRowRevealPlan, botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
 import { openBotFromSidebar } from './BotRow'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 
@@ -47,42 +43,51 @@ function readCycleEntries(args: {
   onOpenBot: () => void
 }): BotsKeyboardCycleEntry[] {
   const list = args.listRef.current
-  // Search results cover the list only once a query is typed; an empty search leaves it showing.
-  if (!args.listShown || !list || list.closest('[data-bot-sidebar-list-under-results]')) {
+  const cyclable = botsListIsCyclable({
+    shown: args.listShown,
+    mounted: list !== null,
+    underSearchResults: list?.closest('[data-bot-sidebar-list-under-results]') != null
+  })
+  if (!cyclable || !list) {
     return []
   }
-  const result: BotsKeyboardCycleEntry[] = []
-  for (const entry of args.entries) {
-    result.push({
-      worktreeId: folderWorkspaceKey(entry.home.id),
-      executionHostId: entry.bot.hostId,
-      open: () => openBotFromSidebar(entry.bot, args.onOpenBot),
-      reveal: () => revealRow(list, entry.id, null)
-    })
-    const frame = list.querySelector(`[data-bot-sidebar-entry="${CSS.escape(entry.id)}"]`)
-    for (const line of frame?.querySelectorAll<HTMLElement>('[data-bot-sidebar-line]') ?? []) {
-      const identity = line.dataset.botSidebarLine ?? ''
-      const worktreeId = getWorktreeIdFromHostIdentity(identity)
-      // A line runs on its bot's computer unless it names another.
-      const executionHostId =
-        getExecutionHostIdFromWorktreeHostIdentity(identity) ?? entry.bot.hostId
-      result.push({
-        worktreeId,
-        executionHostId,
-        open: () => {
-          args.onOpenBot()
-          void activateWorktreeFromSidebar(worktreeId, executionHostId, { revealInSidebar: false })
-          return true
-        },
-        reveal: () => revealRow(list, entry.id, identity)
-      })
-    }
-  }
-  return result
+  const rows = planBotsCycleRows(
+    args.entries.map((entry) => ({
+      entryKey: entry.id,
+      homeId: entry.home.id,
+      hostId: entry.bot.hostId,
+      bot: entry.bot
+    })),
+    (entryKey) =>
+      [
+        ...(findEntryFrame(list, entryKey)?.querySelectorAll<HTMLElement>(
+          '[data-bot-sidebar-line]'
+        ) ?? [])
+      ].map((line) => line.dataset.botSidebarLine ?? '')
+  )
+  return rows.map((row) => ({
+    worktreeId: row.worktreeId,
+    executionHostId: row.executionHostId,
+    open:
+      row.lineIdentity === null
+        ? () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
+        : () => {
+            args.onOpenBot()
+            void activateWorktreeFromSidebar(row.worktreeId, row.executionHostId, {
+              revealInSidebar: false
+            })
+            return true
+          },
+    reveal: () => revealRow(list, row.owner.entryKey, row.lineIdentity)
+  }))
+}
+
+function findEntryFrame(list: HTMLElement, entryKey: string): Element | null {
+  return list.querySelector(`[data-bot-sidebar-entry="${CSS.escape(entryKey)}"]`)
 }
 
 function findRow(list: HTMLElement, entryKey: string, lineIdentity: string | null): Element | null {
-  const frame = list.querySelector(`[data-bot-sidebar-entry="${CSS.escape(entryKey)}"]`)
+  const frame = findEntryFrame(list, entryKey)
   const row = lineIdentity
     ? frame?.querySelector(`[data-bot-sidebar-line="${CSS.escape(lineIdentity)}"]`)
     : frame
@@ -91,12 +96,12 @@ function findRow(list: HTMLElement, entryKey: string, lineIdentity: string | nul
 
 function revealRow(list: HTMLElement, entryKey: string, lineIdentity: string | null): void {
   const row = findRow(list, entryKey, lineIdentity)
-  if (row) {
+  const seek = botSidebarVirtualScrollers.get(list)
+  const plan = botRowRevealPlan({ mounted: row !== null, canSeek: seek !== undefined })
+  if (plan === 'reveal' && row) {
     revealElementInScrollContainer(list, row, 'auto')
-    return
-  }
-  // Past the virtual list's window: jump near the entry, then reveal its row once it mounts.
-  if (botSidebarVirtualScrollers.get(list)?.(entryKey)) {
+  } else if (plan === 'jump-then-reveal' && seek?.(entryKey)) {
+    // The jump mounts the entry; its row is revealed on the next frame, once it has laid out.
     requestAnimationFrame(() => {
       const mounted = findRow(list, entryKey, lineIdentity)
       if (mounted) {
