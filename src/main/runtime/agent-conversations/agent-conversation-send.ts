@@ -120,6 +120,13 @@ async function admitTarget(
     )
   }
   const { sessionId } = running
+  if (sessionId.startsWith('bot-group-')) {
+    // As the chat's own send refuses: a group member speaks through its room, for its audience.
+    throw new AgentConversationRefusal(
+      CODES.unavailable,
+      `Agent ${orcaSessionId} belongs to a bot group. Send through the group's conversation instead. Nothing was sent.`
+    )
+  }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
