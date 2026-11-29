@@ -81,6 +81,9 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   useEffect(() => {
     hostUpdateRef.current = hostUpdate
   })
+  // Only "already in use" is the computer's to fix; a server's own refusal keeps its sentence here.
+  const computerUpdateLine = (message: string) =>
+    message === 'dictation_already_active' ? hostUpdateRef.current.message : undefined
 
   // Bring a dictation's target back: its screen if one is still mounted, otherwise open the session again.
   const openOwner = useCallback(
@@ -117,20 +120,16 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       screen.reportFailure(err)
       // A setup refusal opens the setup sheet, which is read on its own.
       if (!isDictationSetupRequiredError(err.message)) {
-        speak(dictationFailureMessage(err.message, translate, hostUpdateRef.current.message))
+        speak(dictationFailureMessage(err.message, translate, computerUpdateLine(err.message)))
       }
       return
     }
     triggerError()
-    const update = hostUpdateRef.current
-    const computerUpdate = err.message === 'dictation_already_active'
+    const line = computerUpdateLine(err.message)
+    const action = line === undefined ? null : hostUpdateRef.current.action
     setToast({
-      message: dictationFailureMessage(
-        err.message,
-        translate,
-        computerUpdate ? update.message : undefined
-      ),
-      ...(computerUpdate && update.action ? { action: update.action } : {})
+      message: dictationFailureMessage(err.message, translate, line),
+      ...(action ? { action } : {})
     })
   })
 
